@@ -42,19 +42,19 @@ Conventions used by every task:
     - Unit tests: both files parse; every required Trusted_Assumption is present; each rejection above is reported with the offending row or entry.
     - _Requirements: 39.7, 39.8_
 
-- [ ] 2. Feasibility check: a Dafny-to-Python spike and the checker's speed
-  - [ ] 2.1 Build the spike: a small Dafny `Json` and `Check` compiled to Python and called through a stub adapter (`kernel/spike/`, `scripts/kernel_spike.py`)
+- [x] 2. Feasibility check: a Dafny-to-Python spike and the checker's speed
+  - [x] 2.1 Build the spike: a small Dafny `Json` and `Check` compiled to Python and called through a stub adapter (`kernel/spike/`, `scripts/kernel_spike.py`)
     - Write about 50 lines of Dafny: a `Json` datatype (null, boolean, number as `real`, string, array, object) and a `Check` function for `type` and `properties` only, with a lemma that it equals a ghost `Valid` for those two keywords. No other Kernel code is written before this task ends.
     - Verify it with the pinned toolchain under the resource limit, translate it with `dafny translate py`, and call the result from a stub adapter that converts Python values to the compiled types (`int` exactly, `float` through `as_integer_ratio()`, `str` as a sequence of Unicode scalar values).
     - Confirm on the pinned version each fact the design relies on, and write down any that differs: `real` compiles to an exact rational; strings are sequences of Unicode scalar values under `--unicode-char`; `--resource-limit` bounds a proof by solver resource units; `--random-seed` (or `measure-complexity --iterations`) re-verifies under other seeds; translating the same source twice gives byte-identical Python; and the translated modules can be imported from a subpackage directory without editing them.
     - Check that an astral character, a 100-digit integer, `1.0`, and `-0.0` pass through the stub adapter and come back as expected.
     - _Requirements: 36.1, 39.1, 39.3_
-  - [ ] 2.2 Measure documents per second of the compiled checker (`scripts/kernel_spike.py`)
+  - [x] 2.2 Measure documents per second of the compiled checker (`scripts/kernel_spike.py`)
     - Generate, from a fixed seed, a collection with the shape of criterion 29.6: 100,000 newline-delimited documents, mean serialized size at most 2 KB, at most 1,000 distinct Paths, nesting depth up to 10. Build by hand the `type` and `properties` schema that describes it.
     - Time three parts separately on the Reference_Laptop: parsing, conversion through the stub adapter, and the compiled `Check`. Report documents per second for one process and for 8 worker processes over fixed-size chunks, as the median of 3 runs.
     - From those numbers, estimate the time to certify one run on the 29.6 collection and the time to certify every run of the benchmarks of Requirements 31 and 33 at their proposed sizes. State the assumption that the full `Check` costs more per document than the two-keyword spike, with a measured factor from a schema using nested `properties` at depth 10.
     - _Requirements: 36.1_
-  - [ ] 2.3 Decide the verification tool and record the decision (`design.md`, Open Decisions, "Verification tool")
+  - [x] 2.3 Decide the verification tool and record the decision (`design.md`, Open Decisions, "Verification tool")
     - Choose one of three outcomes and write it, with the measured documents per second, into the Open Decisions row: (1) Dafny as designed; (2) Dafny for `Widens`, `Disjoint`, `Join`, and `Canon`, with harness certification limited to collections of at most `bench.certify_max_documents` documents (a Resource_Parameter with no limit by default) and the numbers of certified and skipped runs reported; (3) the Lean 4 fallback with a native checker, which replaces `kernel/` and the adapter and keeps the rest of the design.
     - Present the numbers and the proposed outcome to the user and take their decision; the requirements give no numeric cut-off, so this is not decided silently.
     - For outcome (2), record the value chosen for `bench.certify_max_documents`; 38 reads it and reports each run above it as skipped; for outcome (3), stop and return to the design before 3.

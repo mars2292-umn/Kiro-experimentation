@@ -19,8 +19,8 @@ core_sha256 = "6911a615966a3cfbcf81a43c3b8e9706cc1509fe64880dd5ba24307492d5c2ea"
 options = ["--unicode-char:true"]
 target = "py"
 # Passed to `dafny verify --resource-limit`. Solver resource units, not
-# seconds, so a proof that fits here fits on every machine. The feasibility
-# step of milestone M0 confirms the unit and the value on this release.
+# seconds, so a proof that fits here fits on every machine. The proofs of the
+# feasibility spike used between 20,000 and 110,000 units each.
 resource_limit = 10000000
 
 [dafny.archives.arm64-macos]
