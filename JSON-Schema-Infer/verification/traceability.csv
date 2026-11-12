@@ -1,0 +1,6 @@
+criterion,method,evidence,primary
+29.5,Example,test:tests/unit/test_lockfile.py::test_the_lock_file_resolves_each_package_to_one_version,yes
+36.1,Example,test:tests/unit/test_lockfile.py::test_the_dafny_runtime_is_pinned_to_the_toolchain_release,yes
+39.1,Example,test:tests/unit/test_toolchain.py::test_a_matching_installation_passes,yes
+39.7,Example,test:tests/unit/test_registers.py::test_the_traceability_matrix_parses,yes
+39.8,Example,test:tests/unit/test_registers.py::test_every_required_assumption_is_registered,yes

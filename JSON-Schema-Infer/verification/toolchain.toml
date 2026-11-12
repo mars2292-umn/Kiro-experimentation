@@ -1,0 +1,46 @@
+# The proof toolchain (Requirement 39.1): exactly one Dafny and one Z3.
+#
+# Needed only to change the Kernel under kernel/. Installing and running
+# jsinfer needs neither, because the compiled Kernel is committed.
+#
+# Dafny's release archives are self-contained (they carry their own .NET
+# runtime) and bundle the Z3 binary pinned here, so one archive per platform
+# installs both. scripts/verify.py checks an installation against this file.
+
+[dafny]
+version = "4.11.0"
+release = "https://github.com/dafny-lang/dafny/releases/tag/v4.11.0"
+# DafnyCore.dll holds the verifier front end and the compilers. It is managed
+# code, so its digest is the same on every platform.
+core_file = "DafnyCore.dll"
+core_sha256 = "6911a615966a3cfbcf81a43c3b8e9706cc1509fe64880dd5ba24307492d5c2ea"
+# Options every invocation uses. Strings are sequences of Unicode scalar
+# values (the Kernel's string model), and the compilation target is Python.
+options = ["--unicode-char:true"]
+target = "py"
+# Passed to `dafny verify --resource-limit`. Solver resource units, not
+# seconds, so a proof that fits here fits on every machine. The feasibility
+# step of milestone M0 confirms the unit and the value on this release.
+resource_limit = 10000000
+
+[dafny.archives.arm64-macos]
+file = "dafny-4.11.0-arm64-macos-13.zip"
+sha256 = "c90c75e7d5db9c6ccbb7127840dfe43f0ac938b039a7ebed146d8ead383a572f"
+
+[dafny.archives.x64-macos]
+file = "dafny-4.11.0-x64-macos-13.zip"
+sha256 = "5fc0de946c5b2fad33f16bd22a5b06f4fd0dfa7f6d770284237e3f1f3ca9f73d"
+
+[dafny.archives.x64-linux]
+file = "dafny-4.11.0-x64-ubuntu-22.04.zip"
+sha256 = "a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179"
+
+[z3]
+version = "4.12.1"
+# Path of the solver inside the Dafny installation directory.
+file = "z3/bin/z3-4.12.1"
+
+[z3.sha256]
+arm64-macos = "7d15df1e4ba8f60b0808dce02ec85e0dd6dac4b975231a2f7b35fe8789464208"
+x64-macos = "7d2c7621e41a5eda0ead218663e66d7a15e0a5f5e1461958f5cb9c264d2f663a"
+x64-linux = "22214e518eed9eec867d18b485e7b2570d09cbf1d94a47c8eec6ec4de0287eff"

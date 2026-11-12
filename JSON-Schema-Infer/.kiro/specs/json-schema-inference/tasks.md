@@ -21,20 +21,20 @@ Conventions used by every task:
 
 ### M0: Feasibility and Kernel core
 
-- [ ] 1. Set up the project, the proof toolchain, and the verification registers
-  - [ ] 1.1 Create the project skeleton (`pyproject.toml`, `uv.lock`, `src/jsinfer/`, `tests/`)
+- [x] 1. Set up the project, the proof toolchain, and the verification registers
+  - [x] 1.1 Create the project skeleton (`pyproject.toml`, `uv.lock`, `src/jsinfer/`, `tests/`)
     - Create the package layout of the design: `kernel/` for Dafny source, `verification/`, `scripts/`, `src/jsinfer/` with its subpackages (`kernel/`, `config/`, `core/`, `io/`, `mdl/`, `decide/`, `structure/`, `deps/`, `values/`, `robust/`, `corpus/`, `learn/`, `pipeline/`, `bench/`), and `tests/` with `unit/`, `property/`, `integration/`, `bench_smoke/`, `fixtures/`, and `strategies.py`.
     - Pin every dependency with `==` in `pyproject.toml` and lock it in `uv.lock`. At this milestone the runtime dependencies are `DafnyRuntimePython` (pinned to the Dafny release of 1.2), `orjson`, and `jsonschema-rs`; the dev group holds `pytest`, `hypothesis`, and `regress`. Later tasks add their own pins.
     - Configure pytest and the two Hypothesis profiles: `ci` (`max_examples=100`, `derandomize=True`) and `nightly` (`max_examples=500`). State in `tests/README` or the conftest docstring that every property test carries the tag comment `# Feature: json-schema-inference, Property N: <title>`.
     - Write a smoke test that the lock file resolves each package to exactly one version.
     - _Requirements: 29.5, 36.1_
-  - [ ] 1.2 Pin Dafny and Z3 (`verification/toolchain.toml`)
+  - [x] 1.2 Pin Dafny and Z3 (`verification/toolchain.toml`)
     - Write `verification/toolchain.toml` with exactly one Dafny version and one Z3 version, each with the SHA-256 of its release archive per platform, the per-proof resource limit passed to `dafny verify --resource-limit`, and the Dafny options the project always uses (`--unicode-char`, the Python target).
     - Write `scripts/verify.py` with a `toolchain` helper that locates the installed `dafny` and `z3`, compares version and digest with the file, and returns a named mismatch. The `verify` command of 8 calls it as its first step.
     - Document the install steps in the repository README: Dafny and Z3 are needed only to change the Kernel; installing and running jsinfer needs neither.
     - Unit tests: a matching toolchain passes; a wrong version and a wrong digest are each reported by name.
     - _Requirements: 39.1_
-  - [ ] 1.3 Create the traceability matrix and the Trusted_Assumption register (`verification/traceability.csv`, `verification/trusted.toml`)
+  - [x] 1.3 Create the traceability matrix and the Trusted_Assumption register (`verification/traceability.csv`, `verification/trusted.toml`)
     - Create `verification/traceability.csv` with the columns `criterion, method, evidence`, plus a `primary` flag so that a criterion can list secondary evidence beside its one primary row. `method` is a Verification_Method: one of Proof, Checked, Static, Property, Example, Inspection (the glossary's order, strongest first), or Measured, which stands outside that order. `evidence` is a typed reference: `lemma:<Module>.<Name>`, `test:<pytest node id>`, `static:<test name>`, `check:<run-time check name>`, or `table:<benchmark table title>`.
     - Create `verification/trusted.toml` with one entry per Trusted_Assumption, each with an id, what is assumed, which guarantees depend on it, and a justification. Enter at least: the Dafny verifier; the Z3 solver; the Dafny-to-Python compiler and runtime; CPython; the Ingestor's parsers; the adapter; and the Format_Oracle, assumed only to be a fixed function.
     - Give the register a second section, `escapes`, for Dafny escapes (`assume`, `{:axiom}`, `{:verify false}`, `{:extern}`, bodyless declarations), each with file, declaration name, and justification. It starts empty: the Kernel is designed to need none, because the oracles are parameters.
