@@ -1,0 +1,110 @@
+"""Worker pool helpers: fixed work units, ordered parallel runs, one thread per unit.
+
+Stages that do independent per-chunk or per-Path work run it through this
+module, so that the worker count changes how fast a run is and nothing else
+(Requirements 27.5 and 29.4):
+
+Work units
+    ``chunks`` cuts ``n_items`` items into ranges of ``chunk_size``. The cut
+    depends on the data and on the chunk-size Resource_Parameter only; the
+    worker count is not an argument.
+
+Ordered runs
+    ``run_chunks`` runs one function over the units in at most ``workers``
+    joblib (loky) processes and returns the results in the order the units
+    were given, whichever unit finished first. With one worker the units run
+    in the calling process. Callers reduce the results only with exact
+    operations (integer counts, or ``math.fsum`` over the floats themselves),
+    so a reduction over the ordered results is the same for every worker
+    count.
+
+One thread per unit
+    Every unit runs under ``single_threaded``, with one worker too, so a unit
+    sees one OpenMP and BLAS thread whatever the worker count. The limit
+    reaches the pools of libraries already loaded when the unit starts, which
+    is why the modules that define units import numpy and scikit-learn at
+    import time and not inside the unit. It is process-wide while it holds,
+    so it is not safe when several host threads run inference at once.
+
+Errors
+    An error raised by a unit, in a worker or in the calling process, is
+    re-raised in the parent as a ``StageError`` that names the stage and
+    keeps the original error as its cause.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from typing import TypeVar
+
+from joblib import Parallel, delayed
+from threadpoolctl import threadpool_limits
+
+U = TypeVar("U")
+R = TypeVar("R")
+
+
+class StageError(RuntimeError):
+    """A unit of a stage failed; ``stage`` names the stage and ``__cause__`` is the unit's error."""
+
+    def __init__(self, stage: str, cause: BaseException) -> None:
+        super().__init__(stage, cause)
+        self.stage = stage
+        self.cause = cause
+
+    def __str__(self) -> str:
+        name = type(self.cause).__name__
+        detail = str(self.cause)
+        # An error raised without a message would leave a dangling ": ".
+        return f"{self.stage}: {name}: {detail}" if detail else f"{self.stage}: {name}"
+
+
+def _positive_int(name: str, value: int) -> None:
+    # bool is an int to isinstance; True would otherwise pass as 1.
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be an integer >= 1, got {value!r}")
+
+
+def chunks(n_items: int, chunk_size: int) -> list[range]:
+    """Cut the indices ``0..n_items-1`` into consecutive ranges of ``chunk_size``; the last may be shorter."""
+    if isinstance(n_items, bool) or not isinstance(n_items, int) or n_items < 0:
+        raise ValueError(f"n_items must be an integer >= 0, got {n_items!r}")
+    _positive_int("chunk_size", chunk_size)
+    return [
+        range(start, min(start + chunk_size, n_items))
+        for start in range(0, n_items, chunk_size)
+    ]
+
+
+@contextmanager
+def single_threaded() -> Iterator[None]:
+    """Limit every OpenMP and BLAS pool threadpoolctl controls to one thread for the block."""
+    with threadpool_limits(limits=1):
+        yield
+
+
+def _run_unit(fn: Callable[[U], R], unit: U) -> R:
+    """Run one unit under the one-thread limit; module-level so a worker can unpickle it."""
+    with single_threaded():
+        return fn(unit)
+
+
+def run_chunks(fn: Callable[[U], R], units: Iterable[U], workers: int, stage: str) -> list[R]:
+    """Apply ``fn`` to each unit in at most ``workers`` processes; results come back in unit order.
+
+    With ``workers == 1`` the units run in the calling process. ``fn`` and the
+    units must be picklable otherwise. A unit's error is re-raised as a
+    ``StageError`` naming ``stage``.
+    """
+    _positive_int("workers", workers)
+    work = list(units)
+    try:
+        if workers == 1:
+            return [_run_unit(fn, unit) for unit in work]
+        # joblib returns a list in submission order, not completion order.
+        return list(
+            Parallel(n_jobs=workers, backend="loky")(delayed(_run_unit)(fn, unit) for unit in work)
+        )
+    except Exception as exc:
+        raise StageError(stage, exc) from exc
