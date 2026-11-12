@@ -9,15 +9,16 @@ An entry also declares whether the Technique's cost grows faster than
 linearly in its Observations and, if so, which ``sample.*``
 Resource_Parameter bounds its input (Requirement 29.8).
 
-The Decision_Point table, from which a Technique's served kinds and its rank
-in each kind's priority order are derived, belongs to this module as well; its
-place is marked at the end of the file.
+The Decision_Point table follows the Technique table (Requirement 28.3). It
+is the one place that says which Techniques serve a Decision_Point kind, in
+which priority order, and what the kind's Fallback_Behavior is; a Technique's
+served kinds and its rank in each are derived from it, never declared twice.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
@@ -200,6 +201,346 @@ def sample_params() -> tuple[str, ...]:
 
 
 # --- Decision_Point table (sub-task 12.2) -----------------------------------
-# DecisionPointSpec, the table of Decision_Point kinds with their serving
-# Techniques and Fallback_Behaviors, serves(), rank(), and describe() go here.
-# Nothing of it is written yet.
+
+Outcome = str
+"""What a Fallback_Behavior returns: the name of the constant outcome it stands for."""
+
+TIE_RULES: tuple[str, ...] = (
+    "record",
+    "list",
+    "plain_array",
+    "no_pattern_then_fewer_subpatterns",
+    "open",
+    "nearest_observed_extreme",
+    "widening",
+)
+"""The names of the description-length tie rules a requirement mandates.
+
+This module holds the names only; the DecisionEngine implements the function
+behind each one and applies it before its generic tie chain.
+"""
+
+_KIND = re.compile(_NAME)
+
+
+@dataclass(frozen=True)
+class DecisionPointSpec:
+    """One Decision_Point kind.
+
+    ``serving`` lists the Technique ids that serve the kind, in priority
+    order. ``fallback`` is the kind's one Fallback_Behavior: it returns a
+    constant outcome and invokes no Technique, and ``fallback_doc`` describes
+    it in words. ``tie_rule`` names the description-length tie rule a
+    requirement mandates for the kind, if any. ``gates`` holds pairs
+    ``(technique, gate)``: the serving Technique serves the kind only while
+    the gate Technique is enabled as well.
+    """
+
+    kind: str
+    serving: tuple[str, ...]
+    fallback_doc: str
+    fallback: Callable[..., Outcome]
+    tie_rule: str | None = None
+    gates: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, str) or _KIND.fullmatch(self.kind) is None:
+            raise RegistryError(f"Decision_Point kind {self.kind!r} is not a lower-case name")
+        # A bare string here would be read character by character.
+        if not isinstance(self.serving, tuple) or not all(isinstance(name, str) and name for name in self.serving):
+            raise RegistryError(f"Decision_Point {self.kind!r}: serving must be a tuple of Technique ids")
+        if not self.serving:
+            raise RegistryError(f"Decision_Point {self.kind!r} is served by no Technique")
+        if len(set(self.serving)) != len(self.serving):
+            raise RegistryError(f"Decision_Point {self.kind!r}: serving names a Technique twice")
+        if not callable(self.fallback):
+            raise RegistryError(f"Decision_Point {self.kind!r} has no Fallback_Behavior function")
+        if not isinstance(self.fallback_doc, str) or not self.fallback_doc.strip():
+            raise RegistryError(f"Decision_Point {self.kind!r}: the Fallback_Behavior is not described")
+        if self.tie_rule is not None and self.tie_rule not in TIE_RULES:
+            raise RegistryError(f"Decision_Point {self.kind!r} names unknown tie rule {self.tie_rule!r}")
+        if not isinstance(self.gates, tuple) or not all(
+            isinstance(pair, tuple) and len(pair) == 2 and all(isinstance(name, str) for name in pair)
+            for pair in self.gates
+        ):
+            raise RegistryError(f"Decision_Point {self.kind!r}: gates must be a tuple of (technique, gate) pairs")
+        gated = [served for served, _ in self.gates]
+        if len(set(gated)) != len(gated):
+            raise RegistryError(f"Decision_Point {self.kind!r}: a Technique has two serving gates")
+        for served, gate in self.gates:
+            if served not in self.serving:
+                raise RegistryError(f"Decision_Point {self.kind!r}: gated Technique {served!r} does not serve it")
+            if served == gate:
+                raise RegistryError(f"Decision_Point {self.kind!r}: Technique {served!r} is its own serving gate")
+
+
+def constant(outcome: Outcome) -> Callable[..., Outcome]:
+    """A Fallback_Behavior function: it returns ``outcome`` whatever view it is given."""
+
+    def fallback(view: object = None) -> Outcome:
+        return outcome
+
+    fallback.__name__ = fallback.__qualname__ = f"fallback_{outcome}"
+    return fallback
+
+
+def build_decision_points(
+    specs: Iterable[DecisionPointSpec], techniques: Mapping[str, TechniqueSpec]
+) -> Mapping[str, DecisionPointSpec]:
+    """Index the Decision_Point kinds by name, in the order given.
+
+    Raises ``RegistryError`` when a kind is registered twice or an entry names
+    a Technique, as server or as serving gate, that ``techniques`` does not hold.
+    """
+    table: dict[str, DecisionPointSpec] = {}
+    for spec in specs:
+        if spec.kind in table:
+            raise RegistryError(f"Decision_Point kind {spec.kind!r} is registered twice")
+        for technique_id in spec.serving:
+            if technique_id not in techniques:
+                raise RegistryError(
+                    f"Decision_Point {spec.kind!r}: serving Technique {technique_id!r} is not registered"
+                )
+        for _, gate in spec.gates:
+            if gate not in techniques:
+                raise RegistryError(f"Decision_Point {spec.kind!r}: gate Technique {gate!r} is not registered")
+        table[spec.kind] = spec
+    return MappingProxyType(table)
+
+
+# The Decision_Point kinds, in the order of the design's table.
+_DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
+    DecisionPointSpec(
+        kind="record_or_map",
+        serving=("decide.dm_record_map", "decide.mdl"),
+        fallback_doc="Record",
+        fallback=constant("record"),
+        tie_rule="record",
+    ),
+    DecisionPointSpec(
+        kind="record_map_partition",
+        serving=("structure.hybrid_record_map",),
+        fallback_doc="no partition",
+        fallback=constant("no_partition"),
+    ),
+    DecisionPointSpec(
+        kind="closed_or_open_record",
+        serving=("decide.dm_closed_record", "decide.mdl"),
+        fallback_doc="open",
+        fallback=constant("open"),
+    ),
+    DecisionPointSpec(
+        kind="variant_grouping",
+        serving=("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "variants.bernoulli_mixture"),
+        fallback_doc="one Variant",
+        fallback=constant("one_variant"),
+    ),
+    DecisionPointSpec(
+        kind="merge_or_split",
+        serving=("decide.dm_merge_split", "decide.mdl"),
+        fallback_doc="split (keep separate)",
+        fallback=constant("split"),
+    ),
+    DecisionPointSpec(
+        kind="field_groups",
+        serving=("groups.fpgrowth_slim", "groups.bmf"),
+        fallback_doc="none (no Field_Groups)",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="tuple_or_list",
+        serving=("decide.dm_tuple_list", "decide.mdl"),
+        fallback_doc="List",
+        fallback=constant("list"),
+        tie_rule="list",
+    ),
+    DecisionPointSpec(
+        kind="array_pattern",
+        serving=("structure.array_grammar",),
+        fallback_doc="the plain List or Tuple schema",
+        fallback=constant("plain_array"),
+        tie_rule="plain_array",
+    ),
+    DecisionPointSpec(
+        kind="shared_definition",
+        serving=("structure.shared_defs", "structure.recursion"),
+        fallback_doc="inline",
+        fallback=constant("inline"),
+    ),
+    DecisionPointSpec(
+        kind="cooccurrence_rule",
+        serving=("rules.cooccurrence",),
+        fallback_doc="none (no rules)",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="discriminator",
+        serving=("rules.decision_trees",),
+        fallback_doc="none",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="exclusion_rule",
+        serving=("rules.exclusion",),
+        fallback_doc="none",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="key",
+        serving=("rules.keys",),
+        fallback_doc="none",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="reference",
+        serving=("rules.fd_ind",),
+        fallback_doc="none",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="fd",
+        serving=("rules.fd_ind",),
+        fallback_doc="none",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="string_constraint",
+        serving=(
+            "values.latent_type",
+            "values.format",
+            "values.semantic_type",
+            "corpus.name_suggest",
+            "corpus.cf_suggest",
+            "values.pattern",
+        ),
+        fallback_doc="none (no Format or Pattern)",
+        fallback=constant("none"),
+        tie_rule="no_pattern_then_fewer_subpatterns",
+    ),
+    DecisionPointSpec(
+        kind="closed_or_open_enum",
+        serving=("decide.dm_closed_enum", "values.enum_estimation"),
+        fallback_doc="open",
+        fallback=constant("open"),
+        tie_rule="open",
+        # The Decision_Model judges the estimate's candidates, so it has nothing to judge without it (15.7).
+        gates=(("decide.dm_closed_enum", "values.enum_estimation"),),
+    ),
+    DecisionPointSpec(
+        kind="bound",
+        serving=("values.bounds",),
+        fallback_doc="omit",
+        fallback=constant("omit"),
+        tie_rule="nearest_observed_extreme",
+    ),
+    DecisionPointSpec(
+        kind="document_outlier",
+        serving=("robust.isolation_forest", "robust.lof"),
+        fallback_doc="not flagged",
+        fallback=constant("not_flagged"),
+    ),
+    DecisionPointSpec(
+        kind="value_exception",
+        serving=("robust.mdl_exceptions",),
+        fallback_doc="widen",
+        fallback=constant("widen"),
+        tie_rule="widening",
+    ),
+    DecisionPointSpec(
+        kind="version_split",
+        serving=("robust.change_point",),
+        fallback_doc="single schema",
+        fallback=constant("single_schema"),
+    ),
+    DecisionPointSpec(
+        kind="suggestion",
+        serving=("corpus.name_suggest", "corpus.cf_suggest"),
+        fallback_doc="none (no suggestion)",
+        fallback=constant("none"),
+    ),
+    DecisionPointSpec(
+        kind="relaxation",
+        serving=("decide.mdl",),
+        fallback_doc="the documented candidate order, least widening first",
+        fallback=constant("candidate_order"),
+    ),
+    DecisionPointSpec(
+        kind="judgment_model",
+        serving=("decide.weak_supervision",),
+        fallback_doc="the Decision_Model trained on synthetic examples only",
+        fallback=constant("synthetic_only"),
+    ),
+)
+
+DECISION_POINTS: Mapping[str, DecisionPointSpec] = build_decision_points(_DECISION_POINTS, TECHNIQUES)
+"""Every Decision_Point kind by name, in table order. An unregistered serving id fails here, at import."""
+
+
+def decision_point_kinds() -> tuple[str, ...]:
+    """The Decision_Point kinds in table order."""
+    return tuple(DECISION_POINTS)
+
+
+def decision_point(kind: str) -> DecisionPointSpec:
+    """The entry of ``kind``; ``KeyError`` when there is none."""
+    return DECISION_POINTS[kind]
+
+
+def serves(technique_id: str) -> tuple[str, ...]:
+    """The Decision_Point kinds the Technique serves, in table order; ``KeyError`` for an unregistered id."""
+    get(technique_id)
+    return tuple(kind for kind, spec in DECISION_POINTS.items() if technique_id in spec.serving)
+
+
+def rank(technique_id: str, kind: str) -> int:
+    """The Technique's place in the priority order of ``kind``, 1 for the first.
+
+    Raises ``KeyError`` when the id or the kind is not registered or the
+    Technique does not serve the kind.
+    """
+    get(technique_id)
+    serving = DECISION_POINTS[kind].serving
+    if technique_id not in serving:
+        raise KeyError(f"Technique {technique_id!r} does not serve Decision_Point {kind!r}")
+    return serving.index(technique_id) + 1
+
+
+def serving_gate(technique_id: str, kind: str) -> str | None:
+    """The Technique that must also be enabled for ``technique_id`` to serve ``kind``, or ``None``."""
+    rank(technique_id, kind)
+    return dict(DECISION_POINTS[kind].gates).get(technique_id)
+
+
+@dataclass(frozen=True)
+class ServedPoint:
+    """One Decision_Point kind as a Technique serves it: its rank there and the kind's Fallback_Behavior."""
+
+    kind: str
+    rank: int
+    fallback_doc: str
+
+
+@dataclass(frozen=True)
+class TechniqueDescription:
+    """What the registry records about one Technique (Requirement 28.1)."""
+
+    id: str
+    default_enabled: bool
+    served: tuple[ServedPoint, ...]
+    prerequisites: tuple[str, ...]
+
+
+def describe() -> tuple[TechniqueDescription, ...]:
+    """One description per registered Technique, in registration order."""
+    return tuple(
+        TechniqueDescription(
+            id=spec.id,
+            default_enabled=spec.default_enabled,
+            served=tuple(
+                ServedPoint(kind=kind, rank=rank(spec.id, kind), fallback_doc=DECISION_POINTS[kind].fallback_doc)
+                for kind in serves(spec.id)
+            ),
+            prerequisites=spec.prerequisites,
+        )
+        for spec in TECHNIQUES.values()
+    )
