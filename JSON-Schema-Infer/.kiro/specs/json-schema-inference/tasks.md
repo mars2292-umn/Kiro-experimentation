@@ -206,7 +206,7 @@ Conventions used by every task:
 - [ ] 8. The verify and trace commands, the Trusted_Assumption register, and the verified-build stamp
   - [ ] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
     - `scripts/verify.py verify` first checks the installed Dafny and Z3 against `toolchain.toml` (version and SHA-256) and stops with the mismatch when they differ.
-    - It then runs `dafny verify` over the whole of `kernel/` with the per-proof resource limit from `toolchain.toml` and a fixed `--random-seed`. It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the runs under further seeds.
+    - It then runs `dafny verify` over the whole of `kernel/` with the options and the per-proof resource limit from `toolchain.toml` (`dafny verify` takes no seed and is deterministic for a given toolchain). It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the seed-varied runs, which use `dafny measure-complexity --mutations`.
     - Print one line per module with the proofs checked and the largest resource use, so a proof close to the limit is visible before it becomes unstable.
     - Add a CI job that runs `verify` on every change under `kernel/` and nightly.
     - Tests on a fixture Kernel directory (small `.dfy` files, skipped when Dafny is absent): a passing file exits 0; a false lemma exits non-zero and is named; a lemma that exceeds a tiny resource limit is reported as over the limit.
