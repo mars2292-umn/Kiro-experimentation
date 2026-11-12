@@ -206,3 +206,14 @@ def test_digest_is_the_sha256_of_the_compact_form():
     assert digest(value) == hashlib.sha256(canonical_bytes(value)).hexdigest()
     assert digest(value) == hashlib.sha256('{"a":[1,"é"]}'.encode("utf-8")).hexdigest()
     assert digest(value) != digest({"a": [1, "e"]})
+
+
+def test_a_digest_does_not_depend_on_key_order_but_stored_bytes_keep_it() -> None:
+    from jsinfer.core.determinism import sorted_canonical_bytes
+
+    first, second = {"b": 1, "a": {"y": [1, {"q": 0, "p": 1}], "x": 2}}, {"a": {"x": 2, "y": [1, {"p": 1, "q": 0}]}, "b": 1}
+    assert first == second
+    assert canonical_bytes(first) != canonical_bytes(second)  # stored documents keep the written order
+    assert sorted_canonical_bytes(first) == sorted_canonical_bytes(second) == b'{"a":{"x":2,"y":[1,{"p":1,"q":0}]},"b":1}'
+    assert digest(first) == digest(second)
+    assert digest(first) != digest({"a": {"x": 2, "y": [{"p": 1, "q": 0}, 1]}, "b": 1})  # array order is content

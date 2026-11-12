@@ -10,6 +10,7 @@ import pytest
 
 from jsinfer.values import patterns
 from jsinfer.values.patterns import (
+    MAX_GROUP_DEPTH,
     ALNUM,
     ALPHA,
     DIGIT,
@@ -230,12 +231,17 @@ def test_a_string_outside_the_fragment_is_refused(source: str, construct: str) -
     assert in_fragment(source) is False
 
 
-def test_the_largest_count_python_compiles_is_accepted() -> None:
-    source = anchored("[0-9]{" + str(MAX_REPEAT_COUNT) + "}")
-    assert parse_pattern(source) == Repeat(DIGIT, MAX_REPEAT_COUNT, MAX_REPEAT_COUNT)
-    re.compile(source)
-    with pytest.raises(OverflowError):
-        re.compile(anchored("[0-9]{" + str(MAX_REPEAT_COUNT + 1) + "}"))
+def test_a_count_above_the_fragment_limit_is_refused() -> None:
+    assert MAX_REPEAT_COUNT == 1000
+    top = anchored("[0-9]{" + str(MAX_REPEAT_COUNT) + "}")
+    assert parse_pattern(top) == Repeat(DIGIT, MAX_REPEAT_COUNT, MAX_REPEAT_COUNT)
+    assert parse_pattern(anchored("[0-9]{0," + str(MAX_REPEAT_COUNT) + "}")) == Repeat(DIGIT, 0, MAX_REPEAT_COUNT)
+    # One more is a Pattern Python still compiles, but it is outside the fragment.
+    over = anchored("[0-9]{" + str(MAX_REPEAT_COUNT + 1) + "}")
+    re.compile(over)
+    assert parse_pattern(over) is None and not in_fragment(over)
+    assert parse_pattern(anchored("[0-9]{1," + str(MAX_REPEAT_COUNT + 1) + "}")) is None
+    assert parse_pattern(anchored("[0-9]{" + "9" * 400 + "}")) is None
 
 
 def test_every_accepted_non_printer_spelling_compiles_in_python_without_a_warning() -> None:
@@ -266,10 +272,10 @@ def test_a_value_that_is_not_a_string_is_refused_without_raising(value) -> None:
     assert in_fragment(value) is False  # type: ignore[arg-type]
 
 
-def test_deep_nesting_is_parsed_without_exhausting_the_stack() -> None:
-    depth = 20_000
-    plain = anchored("(?:" * depth + "a" + ")" * depth)
-    assert parse_pattern(plain) == Lit("a")
+def test_groups_nested_deeper_than_the_fragment_limit_are_refused() -> None:
+    assert MAX_GROUP_DEPTH == 32
+    depth = MAX_GROUP_DEPTH
+    assert parse_pattern(anchored("(?:" * depth + "a" + ")" * depth)) == Lit("a")
     repeated = parse_pattern(anchored("(?:" * depth + "a" + ")?" * depth))
     levels = 0
     while isinstance(repeated, Repeat):
@@ -278,6 +284,9 @@ def test_deep_nesting_is_parsed_without_exhausting_the_stack() -> None:
         levels += 1
     assert levels == depth and repeated == Lit("a")
     assert parse_pattern(anchored("(?:" * depth + "a" + ")" * (depth - 1))) is None
+    # One level more is outside the fragment, and so is any depth far beyond it (without a deep stack).
+    assert parse_pattern(anchored("(?:" * (depth + 1) + "a" + ")" * (depth + 1))) is None
+    assert parse_pattern(anchored("(?:" * 20_000 + "a" + ")" * 20_000)) is None
 
 
 def test_in_fragment_is_parse_pattern_is_not_none() -> None:

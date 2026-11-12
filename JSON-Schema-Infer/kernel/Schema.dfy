@@ -17,9 +17,9 @@
 // constraints on a schema document that the type does not already enforce:
 // counting bounds are non-negative, combinator lists are non-empty, `type`
 // names are JSON type names, and `type`, `required` and each
-// `dependentRequired` list hold no name twice. It does not ask for a non-empty
-// `type` list or `prefixItems`. Whether references resolve and are guarded is a
-// separate question.
+// `dependentRequired` list hold no name twice. A `type` list and `prefixItems`
+// hold at least one member, as the draft's meta-schema requires. Whether
+// references resolve and are guarded is a separate question.
 //
 // Every function that walks a sequence has a quantified body, which the lemmas
 // are about, and a `by method` body with loops, which is what is compiled. The
@@ -330,7 +330,9 @@ module Schema {
     // combinator lists
     && BranchesOk(k.anyOf) && BranchesOk(k.oneOf) && BranchesOk(k.allOf)
     // lists with unique members
-    && (k.type_.Some? ==> AllTypeNames(k.type_.value) && NoDuplicates(k.type_.value))
+    && (k.type_.Some? ==> |k.type_.value| > 0 && AllTypeNames(k.type_.value) && NoDuplicates(k.type_.value))
+    // a tuple prefix has at least one position
+    && (k.prefixItems.Schemas? ==> |k.prefixItems.value| > 0)
     && (k.required.Some? ==> NoDuplicates(k.required.value))
     && (k.dependentRequired.Some? ==>
           Ascending(Names(k.dependentRequired.value))
@@ -474,13 +476,15 @@ module Schema {
     assert TypeNames[6] == "integer";
   }
 
-  // A list that is present and empty is well-formed, except a combinator list.
-  // An empty `properties` is not the same schema as an absent one.
+  // A list that is present and empty is well-formed, except a combinator
+  // list, a `type` list, and `prefixItems`, which the meta-schema requires to
+  // hold a member. An empty `properties` is not the same schema as an absent one.
   lemma ExampleEmptyListsAreWellFormed()
-    ensures WellFormedSchema(Node(EmptyKeywords.(type_ := Some([]))))
+    ensures !WellFormedSchema(Node(EmptyKeywords.(type_ := Some([]))))
     ensures WellFormedSchema(Node(EmptyKeywords.(required := Some([]))))
     ensures WellFormedSchema(Node(EmptyKeywords.(enum := Some([]))))
-    ensures WellFormedSchema(Node(EmptyKeywords.(prefixItems := Schemas([]))))
+    ensures !WellFormedSchema(Node(EmptyKeywords.(prefixItems := Schemas([]))))
+    ensures WellFormedSchema(Node(EmptyKeywords.(prefixItems := Schemas([True]))))
     ensures WellFormedSchema(Node(EmptyKeywords.(properties := Properties([]))))
     ensures WellFormedSchema(Node(EmptyKeywords.(patternProperties := Patterns([]))))
     ensures WellFormedSchema(Node(EmptyKeywords.(dependentRequired := Some([]))))

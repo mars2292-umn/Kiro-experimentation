@@ -146,17 +146,22 @@ def canonical_value(value: Any) -> Any:
 
 
 def value_order(value: Any) -> OrderKey:
-    """The sort key that orders any two JSON values: type rank, then value.
+    """The sort key that orders any two JSON values: type rank (numbers as one type), then value.
 
     For a scalar this is its ``canonical_key``, so two scalars sort as equal
     exactly when they are equal as JSON; strings are in code-point order.
     Arrays and objects are ordered by the canonical bytes of their
-    ``canonical_value``. The type rank separates INTEGER from NUMBER, so the
-    integral numbers come before the non-integral ones, each group ascending.
+    ``canonical_value``. All numbers share one rank here and sort by
+    Number_Value, so ``0.5, 1, 1.5, 2`` is written in that order; an integral
+    and a non-integral number are never equal, so this stays consistent with
+    ``canonical_key``.
     """
     kind = jtype(value)
     if kind in (JType.ARRAY, JType.OBJECT):
         return (kind, canonical_bytes(canonical_value(value)))
+    if kind is JType.NUMBER:
+        # Python compares an int with a float exactly, so mixed keys order by value.
+        return (JType.INTEGER, float(value))
     return _scalar_key(value, kind)
 
 

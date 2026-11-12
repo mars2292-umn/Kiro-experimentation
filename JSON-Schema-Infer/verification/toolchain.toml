@@ -17,6 +17,10 @@ core_sha256 = "6911a615966a3cfbcf81a43c3b8e9706cc1509fe64880dd5ba24307492d5c2ea"
 # Options every invocation uses. Strings are sequences of Unicode scalar
 # values (the Kernel's string model), and the compilation target is Python.
 options = ["--unicode-char:true"]
+# Options of `dafny verify` and `dafny measure-complexity` only. Dafny's own
+# per-proof time limit is turned off: it depends on the machine, and the
+# resource limit below already bounds every proof the same way everywhere.
+verify_options = ["--verification-time-limit:0"]
 target = "py"
 # Passed to `dafny verify --resource-limit`. Solver resource units, not
 # seconds, so a proof that fits here fits on every machine. The proofs of the

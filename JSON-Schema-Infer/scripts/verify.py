@@ -87,6 +87,7 @@ class Toolchain:
     dafny_core_file: str
     dafny_core_sha256: str
     dafny_options: tuple[str, ...]
+    dafny_verify_options: tuple[str, ...]  # for `dafny verify` and `measure-complexity` only
     dafny_target: str
     resource_limit: int
     archives: dict[str, tuple[str, str]]  # platform -> (archive file name, SHA-256)
@@ -122,6 +123,7 @@ def load_toolchain(path: Path = TOOLCHAIN_FILE) -> Toolchain:
             dafny_core_file=dafny["core_file"],
             dafny_core_sha256=dafny["core_sha256"],
             dafny_options=tuple(dafny["options"]),
+            dafny_verify_options=tuple(dafny.get("verify_options", ())),
             dafny_target=dafny["target"],
             resource_limit=dafny["resource_limit"],
             archives=archives,
@@ -448,6 +450,7 @@ def run_proofs(
             str(home / "dafny"),
             "verify",
             *toolchain.dafny_options,
+            *toolchain.dafny_verify_options,
             "--resource-limit",
             str(limit),
             "--log-format",

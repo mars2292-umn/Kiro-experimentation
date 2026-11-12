@@ -8,6 +8,7 @@ import re
 import pytest
 
 from jsinfer.values.patterns import (
+    MAX_REPEAT_COUNT,
     ALNUM,
     ALPHA,
     DIGIT,
@@ -239,8 +240,9 @@ def test_nested_repetitions_with_zero_lower_bounds_terminate() -> None:
     assert match(empty_rounds, "aab") is None
 
 
-def test_a_huge_count_on_an_operand_that_can_be_empty_terminates() -> None:
-    node = parse_pattern("^(?:(?:(?:a|)*){0,4000000000}(?:|b){7,4000000000}[0-9]{0,4000000000})$(?!\\n)")
+def test_the_largest_count_on_an_operand_that_can_be_empty_terminates() -> None:
+    top = str(MAX_REPEAT_COUNT)
+    node = parse_pattern("^(?:(?:(?:a|)*){0," + top + "}(?:|b){7," + top + "}[0-9]{0," + top + "})$(?!\\n)")
     assert node is not None
     assert match(node, "a" * 30 + "bbb" + "12") == Decomposition(0, (30, 3, 2))
     assert match(node, "a" * 30 + "bbb" + "12a") is None

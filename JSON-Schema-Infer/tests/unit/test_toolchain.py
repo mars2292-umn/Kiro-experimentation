@@ -115,3 +115,9 @@ def test_a_malformed_pin_is_rejected(verify, tmp_path: Path, old: str, new: str,
     broken.write_text(text.replace(old, new, 1), encoding="utf-8")
     with pytest.raises(verify.ToolchainFileError, match=message):
         verify.load_toolchain(broken)
+
+
+def test_the_proofs_run_without_dafnys_machine_dependent_time_limit(verify) -> None:
+    toolchain = verify.load_toolchain()
+    assert "--verification-time-limit:0" in toolchain.dafny_verify_options
+    assert "--verification-time-limit:0" not in toolchain.dafny_options  # `dafny translate` does not take it

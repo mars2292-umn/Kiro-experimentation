@@ -102,6 +102,17 @@ def canonical_bytes(value: Any) -> bytes:
     return text.encode("utf-8")
 
 
+def sorted_canonical_bytes(value: Any) -> bytes:
+    """The compact form with the keys of every object in code-point order.
+
+    Two values that are equal as JSON apart from key order have the same
+    bytes here. This is the form digests are taken over; stored documents use
+    ``canonical_bytes``, which keeps the order the keys were written in.
+    """
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True)
+    return text.encode("utf-8")
+
+
 def digest(value: Any) -> str:
-    """The SHA-256 of a value's compact canonical form, in hexadecimal."""
-    return hashlib.sha256(canonical_bytes(value)).hexdigest()
+    """The SHA-256 of ``sorted_canonical_bytes(value)``, in hexadecimal: key order does not change a digest."""
+    return hashlib.sha256(sorted_canonical_bytes(value)).hexdigest()

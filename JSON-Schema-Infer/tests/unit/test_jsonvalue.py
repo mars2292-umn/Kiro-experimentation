@@ -157,42 +157,17 @@ def test_an_object_with_a_key_that_is_not_a_string_is_rejected() -> None:
 
 
 def test_value_order_sorts_by_type_rank_then_value() -> None:
-    values = [
-        {"a": 1},
-        [2],
-        "b",
-        0.5,
-        10,
-        None,
-        True,
-        "B",
-        -1.5,
-        2.0,
-        False,
-        [1, 5],
-        {"a": 0},
-        -3,
-        "",
-    ]
-    expected = [
-        None,
-        False,
-        True,
-        -3,
-        2.0,
-        10,
-        -1.5,
-        0.5,
-        "",
-        "B",
-        "b",
-        [1, 5],
-        [2],
-        {"a": 0},
-        {"a": 1},
-    ]
+    values = [{"a": 1}, [2], "b", 0.5, 10, None, True, "B", -1.5, 2.0, False, [1, 5], {"a": 0}, -3, ""]
+    # Numbers are one type here: integral and non-integral values interleave by value.
+    expected = [None, False, True, -3, -1.5, 0.5, 2.0, 10, "", "B", "b", [1, 5], [2], {"a": 0}, {"a": 1}]
     assert sorted(values, key=value_order) == expected
     assert sorted(reversed(values), key=value_order) == expected
+
+
+def test_numbers_sort_by_value_whether_or_not_they_are_integral() -> None:
+    assert sorted([2, 1.5, 1, 0.5], key=value_order) == [0.5, 1, 1.5, 2]
+    assert sorted([2**70, 2.0**70 + 2.0**20, 2**70 - 1], key=value_order) == [2**70 - 1, 2**70, 2.0**70 + 2.0**20]
+    assert value_order(1) == value_order(1.0) and value_order(1) != value_order(1.5)
 
 
 def test_value_order_is_strict_exactly_where_canonical_keys_differ() -> None:
@@ -266,11 +241,15 @@ def test_number_subclasses_give_plain_python_numbers() -> None:
     assert type(canonical_value({"a": Count(3)})["a"]) is int
 
 
-def test_value_order_of_a_scalar_is_its_canonical_key() -> None:
-    for scalar in (None, True, 1.0, -0.0, float(BIG), np.float64(0.5), 0.1, "a"):
+def test_value_order_of_a_scalar_that_is_not_a_non_integral_number_is_its_canonical_key() -> None:
+    for scalar in (None, True, 1.0, -0.0, float(BIG), "a"):
         assert value_order(scalar) == canonical_key(scalar)
         assert type(value_order(scalar)[1]) is type(canonical_key(scalar)[1])
     assert type(value_order(1.0)[1]) is int
+    # A non-integral number takes the rank of the integers, so that numbers interleave.
+    for scalar in (np.float64(0.5), 0.1):
+        assert value_order(scalar) == (JType.INTEGER, float(scalar))
+        assert canonical_key(scalar) == (JType.NUMBER, float(scalar))
 
 
 def test_value_order_keys_of_containers_are_equal_exactly_for_equal_values() -> None:

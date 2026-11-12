@@ -402,10 +402,13 @@ _CLASS_SET_OPERATORS = "&~|"
 
 _DIGITS = "0123456789"
 
-# The largest repetition count Python's ``re`` compiles (one below its
-# ``MAXREPEAT`` on a 64-bit build). A larger count is not a Pattern both
-# dialects can evaluate, so the parser refuses it.
-MAX_REPEAT_COUNT = 2**32 - 2
+# The two size limits of the Pattern_Fragment (glossary). A repetition count
+# above the first, or groups nested deeper than the second, puts a Pattern
+# outside the fragment: the engines disagree on what they accept there (the
+# Validator refuses large counts that Python compiles), so no dialect agreement
+# is claimed for it. Induced Patterns are far below both.
+MAX_REPEAT_COUNT = 1000
+MAX_GROUP_DEPTH = 32
 
 
 def parse_pattern(source: str) -> Ast | None:
@@ -426,7 +429,8 @@ def parse_pattern(source: str) -> Ast | None:
       ``&&``, ``~~`` or ``||`` is refused;
     - non-capturing groups ``(?:…)`` and alternation ``|``;
     - ``?``, ``*``, ``+``, ``{m}`` and ``{m,n}`` (ASCII digits, ``m <= n``,
-      counts up to ``MAX_REPEAT_COUNT``) directly after a class or a group.
+      counts up to ``MAX_REPEAT_COUNT``) directly after a class or a group,
+      with groups nested at most ``MAX_GROUP_DEPTH`` deep.
 
     The printer's canonical spelling is not required: ``\\/`` and ``/``,
     ``[ba]`` and ``[ab]``, ``{02}`` and ``{2}`` are read alike, and the result
@@ -477,6 +481,8 @@ def _parse_body(body: str) -> Ast | None:
             # Only the non-capturing group; a capturing group, a lookaround,
             # a flag group, and a named group all fail here.
             if not body.startswith("(?:", pos):
+                return None
+            if len(enclosing) == MAX_GROUP_DEPTH:
                 return None
             enclosing.append((options, items))
             options, items = [], []
