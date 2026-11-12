@@ -1,0 +1,80 @@
+# jsinfer: prove the Kernel with the pinned Dafny and Z3 on every change under
+# kernel/ and every night (Requirement 39.1).
+#
+# scripts/verify.py uses the standard library only, so the job installs no
+# Python package. The Dafny release archive is self-contained and bundles the
+# pinned Z3; its name and SHA-256 are read from verification/toolchain.toml,
+# so a new pin needs no change here.
+#
+# tests/unit/test_verify_command.py reads this file as text.
+name: jsinfer verify
+
+on:
+  push:
+    paths:
+      - "JSON-Schema-Infer/kernel/**"
+      - "JSON-Schema-Infer/verification/**"
+      - "JSON-Schema-Infer/scripts/verify.py"
+      - ".github/workflows/jsinfer-verify.yml"
+  pull_request:
+    paths:
+      - "JSON-Schema-Infer/kernel/**"
+      - "JSON-Schema-Infer/verification/**"
+      - "JSON-Schema-Infer/scripts/verify.py"
+      - ".github/workflows/jsinfer-verify.yml"
+  schedule:
+    # Nightly, 03:17 UTC.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: JSON-Schema-Infer
+
+jobs:
+  verify:
+    name: Kernel proofs
+    # x64-linux in verification/toolchain.toml; the archive is built for this release.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Read the pinned Dafny archive from toolchain.toml
+        id: pin
+        run: |
+          python - <<'EOF' >> "$GITHUB_OUTPUT"
+          import tomllib
+          with open("verification/toolchain.toml", "rb") as handle:
+              dafny = tomllib.load(handle)["dafny"]
+          archive = dafny["archives"]["x64-linux"]
+          print("file=" + archive["file"])
+          print("sha256=" + archive["sha256"])
+          print("url=" + dafny["release"].replace("/tag/", "/download/") + "/" + archive["file"])
+          EOF
+
+      - name: Install the pinned Dafny and Z3
+        run: |
+          mkdir -p .toolchain
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/dafny.zip" "${{ steps.pin.outputs.url }}"
+          echo "${{ steps.pin.outputs.sha256 }}  $RUNNER_TEMP/dafny.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/dafny.zip" -d .toolchain
+
+      - name: Check the installation against the pin
+        run: python scripts/verify.py toolchain
+
+      # The toolchain check again, then every proof under kernel/ within the
+      # per-proof resource limit. Non-zero when a proof fails, times out, or
+      # goes over the limit.
+      - name: Verify the Kernel
+        run: python scripts/verify.py verify
+
+      - name: Check the traceability matrix
+        run: python scripts/verify.py trace

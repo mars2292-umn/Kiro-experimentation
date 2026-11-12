@@ -1,0 +1,5 @@
+criterion,method,evidence,primary
+1.1,Example,test:tests/unit/test_sample.py::test_a_file_is_parsed,yes
+1.2,Property,test:tests/unit/test_sample.py::TestRuns::test_two_runs_agree,yes
+1.3,Checked,check:pipeline.soundness:final_pass,yes
+1.5,Measured,table:Runtime on the reference laptop,yes

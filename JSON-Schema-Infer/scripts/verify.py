@@ -1,22 +1,29 @@
 """The proof workflow of the Kernel (Requirement 39).
 
-This file is the one entry point for everything that keeps the proofs honest.
-At this stage it holds the parts the later commands are built on:
+This file is the one entry point for everything that keeps the proofs honest:
 
 - the toolchain check: is the installed Dafny and Z3 the pinned one
   (``verification/toolchain.toml``, Requirement 39.1);
+- the ``verify`` command: the toolchain check, then ``dafny verify`` over the
+  whole Kernel directory under the per-proof resource limit, with one report
+  line per module (Requirement 39.1);
 - the loaders of the traceability matrix (``verification/traceability.csv``,
   Requirement 39.7) and of the Trusted_Assumption register
   (``verification/trusted.toml``, Requirement 39.8). Every command reads those
   files only through these loaders, so a malformed row is rejected in one
-  place.
+  place;
+- the ``trace`` command: every acceptance criterion of ``requirements.md``
+  against the matrix, with each evidence reference resolved (Requirement 39.7).
 
-Usage: ``python scripts/verify.py toolchain``.
+Usage: ``python scripts/verify.py toolchain | verify | trace``. Each command
+exits 0 on success, 1 when its check fails, and 2 when an input file cannot be
+read.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import hashlib
 import os
@@ -25,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -35,6 +43,10 @@ VERIFICATION = REPO_ROOT / "verification"
 TOOLCHAIN_FILE = VERIFICATION / "toolchain.toml"
 TRACEABILITY_FILE = VERIFICATION / "traceability.csv"
 TRUSTED_FILE = VERIFICATION / "trusted.toml"
+KERNEL_DIR = REPO_ROOT / "kernel"
+REQUIREMENTS_FILE = REPO_ROOT / ".kiro" / "specs" / "json-schema-inference" / "requirements.md"
+TESTS_ROOT = REPO_ROOT / "tests"
+SOURCE_ROOT = REPO_ROOT / "src" / "jsinfer"
 
 # Where `locate_dafny` looks, in this order.
 DAFNY_HOME_ENV = "JSINFER_DAFNY_HOME"
@@ -218,6 +230,322 @@ def check_toolchain(
 
 
 # ---------------------------------------------------------------------------
+# Reading Dafny source
+# ---------------------------------------------------------------------------
+
+DEFAULT_MODULE = "(default module)"
+_DFY_NAME = r"[A-Za-z_][\w'?]*"
+_DFY_TOKEN = re.compile(
+    rf"\b(?:abstract\s+)?module\s+(?P<module>{_DFY_NAME}(?:\.{_DFY_NAME})*)"
+    rf"|\b(?P<kind>lemma|function|predicate|method)\b\s*(?:\{{:[^{{}}]*\}}\s*)*(?P<name>{_DFY_NAME})"
+    rf"|\b(?:class|trait|datatype|codatatype|newtype)\b\s*(?:\{{:[^{{}}]*\}}\s*)*(?P<type>{_DFY_NAME})"
+    r"|(?P<open>\{)|(?P<close>\})"
+)
+
+
+def kernel_files(kernel_dir: Path) -> list[Path]:
+    """The ``.dfy`` files under ``kernel_dir``, in code-point order of their relative paths."""
+    return sorted(kernel_dir.rglob("*.dfy"), key=lambda path: path.relative_to(kernel_dir).as_posix())
+
+
+def dafny_code(text: str) -> str:
+    """``text`` with every comment and the content of every string and character literal blanked.
+
+    Line breaks and the length of each line are kept, so a position in the
+    result is the same position in the source.
+    """
+    out = list(text)
+    size = len(text)
+
+    def blank(start: int, stop: int) -> None:
+        for index in range(start, min(stop, size)):
+            if out[index] != "\n":
+                out[index] = " "
+
+    i = 0
+    while i < size:
+        two = text[i : i + 2]
+        char = text[i]
+        if two == "//":
+            end = text.find("\n", i)
+            end = size if end < 0 else end
+            blank(i, end)
+            i = end
+        elif two == "/*":
+            depth, j = 1, i + 2  # block comments nest
+            while j < size and depth:
+                if text[j : j + 2] == "/*":
+                    depth, j = depth + 1, j + 2
+                elif text[j : j + 2] == "*/":
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            blank(i, j)
+            i = j
+        elif two == '@"':
+            j = i + 2  # a verbatim string: "" stands for one quote
+            while j < size and (text[j] != '"' or text[j + 1 : j + 2] == '"'):
+                j += 2 if text[j] == '"' else 1
+            blank(i + 2, j)
+            i = j + 1
+        elif char == '"':
+            j = i + 1
+            while j < size and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            blank(i + 1, j)
+            i = j + 1
+        elif char == "'" and (i == 0 or re.match(r"[\w'?]", text[i - 1]) is None):
+            # A character literal; a quote that follows a name character is part of an identifier.
+            literal = re.compile(r"'(?:\\u\{[0-9A-Fa-f]+\}|\\.|[^\\'\n])'").match(text, i)
+            if literal:
+                blank(i + 1, literal.end() - 1)
+                i = literal.end()
+            else:
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def kernel_declarations(kernel_dir: Path) -> dict[str, str]:
+    """The declarations of the Dafny source under ``kernel_dir``: qualified name -> kind.
+
+    The kinds are ``module``, ``lemma``, ``function``, ``predicate`` and
+    ``method``. A name is qualified as Dafny displays it: by the modules
+    around it, and by its class, trait or datatype when it is a member
+    (``Module.Name``, ``Module.Type.Member``); a declaration outside every
+    module has its bare name.
+    """
+    found: dict[str, str] = {}
+    for path in kernel_files(kernel_dir):
+        scopes: list[str | None] = []  # one entry per open brace: the module or type it opens, or None
+        opening: str | None = None  # a module or type whose brace has not come yet
+        for token in _DFY_TOKEN.finditer(dafny_code(path.read_text(encoding="utf-8", errors="replace"))):
+            modules = [name for name in scopes if name is not None]
+            if token.group("module"):
+                opening = token.group("module")
+                found.setdefault(".".join([*modules, opening]), "module")
+            elif token.group("type"):
+                opening = token.group("type")  # its members, if it has any, are in the next braces
+            elif token.group("kind"):
+                opening = None  # the type declared before this one had no member
+                found.setdefault(".".join([*modules, token.group("name")]), token.group("kind"))
+            elif token.group("open"):
+                scopes.append(opening)
+                opening = None
+            elif scopes:
+                scopes.pop()
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Proofs (39.1)
+# ---------------------------------------------------------------------------
+
+# How one proof ended. Dafny's log says only Passed or Failed; its messages tell the three failures apart.
+PASSED, FAILED, TIMED_OUT, OVER_LIMIT = "passed", "failed", "timed-out", "over-limit"
+_OUT_OF_RESOURCE = re.compile(r"Verification out of resource \((?P<name>[^()\s]+)\)")
+_TIMED_OUT = re.compile(r"Verification of '(?P<name>[^']+)' timed out")
+_LOG_COLUMNS = ("TestResult.DisplayName", "TestResult.Outcome", "TestResult.ResourceCount")
+
+
+@dataclass(frozen=True)
+class Proof:
+    """One proof Dafny attempted: the declaration it belongs to, how it ended, and the solver resource it used."""
+
+    name: str  # as Dafny displays it, for example "Check.CheckCorrect (correctness)"
+    declaration: str  # the lemma, function or method: "Check.CheckCorrect"
+    outcome: str  # PASSED, FAILED, TIMED_OUT or OVER_LIMIT
+    resource: int
+
+
+@dataclass(frozen=True)
+class ProofRun:
+    """The result of ``dafny verify`` over a Kernel directory."""
+
+    proofs: tuple[Proof, ...]
+    status: int  # Dafny's exit status
+    output: str  # what Dafny printed
+    resource_limit: int
+
+    @property
+    def failures(self) -> tuple[Proof, ...]:
+        """The proofs that did not pass, one per declaration and outcome, by name."""
+        distinct = {(proof.declaration, proof.outcome): proof for proof in self.proofs if proof.outcome != PASSED}
+        return tuple(distinct[key] for key in sorted(distinct))
+
+    @property
+    def ok(self) -> bool:
+        return self.status == 0 and not self.failures
+
+
+def _dafny(command: Sequence[str], cwd: Path) -> tuple[int, str]:
+    """Run Dafny; no overall time limit, because Dafny bounds each proof itself."""
+    try:
+        done = subprocess.run(list(command), cwd=cwd, capture_output=True, text=True, check=False)
+    except OSError as error:
+        return 127, f"<{type(error).__name__}: {error}>"
+    # The "Results File" line names the temporary log, which is gone when the caller reads this.
+    lines = [line for line in (done.stdout + done.stderr).splitlines() if not line.startswith("Results File:")]
+    return done.returncode, "\n".join(lines).strip()
+
+
+def parse_proof_log(log: str, output: str) -> tuple[Proof, ...]:
+    """The proofs of a ``--log-format csv`` log, classified with the messages of ``output``."""
+    over = {match.group("name") for match in _OUT_OF_RESOURCE.finditer(output)}
+    timed_out = {match.group("name") for match in _TIMED_OUT.finditer(output)}
+    proofs: list[Proof] = []
+    reader = csv.DictReader(log.splitlines())
+    if reader.fieldnames is None:
+        return ()
+    missing = [column for column in _LOG_COLUMNS if column not in reader.fieldnames]
+    if missing:
+        raise ValueError(f"the Dafny proof log lacks the columns {missing}")
+    for row in reader:
+        name = row["TestResult.DisplayName"]
+        declaration = re.sub(r"\s*\([^()]*\)$", "", name)
+        if row["TestResult.Outcome"] == "Passed":
+            outcome = PASSED
+        elif declaration in over:
+            outcome = OVER_LIMIT
+        elif declaration in timed_out:
+            outcome = TIMED_OUT
+        else:
+            outcome = FAILED
+        proofs.append(Proof(name, declaration, outcome, int(row["TestResult.ResourceCount"])))
+    # A declaration Dafny reported but did not log is still a failure.
+    logged = {(proof.declaration, proof.outcome) for proof in proofs}
+    for outcome, names in ((OVER_LIMIT, over), (TIMED_OUT, timed_out)):
+        for declaration in sorted(names):
+            if (declaration, outcome) not in logged:
+                proofs.append(Proof(declaration, declaration, outcome, 0))
+    return tuple(proofs)
+
+
+def run_proofs(
+    toolchain: Toolchain,
+    home: Path,
+    kernel_dir: Path,
+    *,
+    resource_limit: int | None = None,
+    execute: Callable[[Sequence[str], Path], tuple[int, str]] = _dafny,
+) -> ProofRun:
+    """Run ``dafny verify`` over every ``.dfy`` file under ``kernel_dir`` with the pinned options.
+
+    ``resource_limit`` replaces the limit of ``toolchain.toml`` (tests pass a
+    tiny one). A directory without Dafny files is an empty, successful run.
+    """
+    limit = toolchain.resource_limit if resource_limit is None else resource_limit
+    files = [path.relative_to(kernel_dir).as_posix() for path in kernel_files(kernel_dir)]
+    if not files:
+        return ProofRun((), 0, "", limit)
+    with tempfile.TemporaryDirectory(prefix="jsinfer-verify-") as scratch:
+        log = Path(scratch) / "proofs.csv"
+        command = [
+            str(home / "dafny"),
+            "verify",
+            *toolchain.dafny_options,
+            "--resource-limit",
+            str(limit),
+            "--log-format",
+            f"csv;LogFileName={log}",
+            *files,
+        ]
+        status, output = execute(command, kernel_dir)
+        proofs = parse_proof_log(log.read_text(encoding="utf-8"), output) if log.is_file() else ()
+    return ProofRun(proofs, status, output, limit)
+
+
+def module_of(declaration: str, modules: Sequence[str]) -> str:
+    """The longest module in ``modules`` that ``declaration`` lies in, or the default module."""
+    parts = declaration.split(".")
+    for length in range(len(parts) - 1, 0, -1):
+        if ".".join(parts[:length]) in modules:
+            return ".".join(parts[:length])
+    return DEFAULT_MODULE
+
+
+def module_report(run: ProofRun, modules: Sequence[str]) -> list[str]:
+    """One line per module: the proofs checked and the largest resource use, with the proof that used it."""
+    by_module: dict[str, list[Proof]] = {}
+    for proof in run.proofs:
+        by_module.setdefault(module_of(proof.declaration, modules), []).append(proof)
+    lines = []
+    for module in sorted(by_module):
+        proofs = by_module[module]
+        passed = sum(1 for proof in proofs if proof.outcome == PASSED)
+        largest = max(proofs, key=lambda proof: (proof.resource, proof.name))
+        share = 100 * largest.resource / run.resource_limit
+        lines.append(
+            f"{module}: {passed} of {len(proofs)} proofs pass; largest resource use {largest.resource} "
+            f"({share:.1f}% of the limit {run.resource_limit}) by {largest.name}"
+        )
+    return lines
+
+
+def failure_report(run: ProofRun) -> list[str]:
+    """One line per declaration whose proof failed, timed out, or went over the resource limit."""
+    reasons = {
+        FAILED: "the proof fails",
+        TIMED_OUT: "the proof timed out",
+        OVER_LIMIT: f"the proof is over the resource limit of {run.resource_limit}",
+    }
+    lines = [f"{proof.declaration}: {reasons[proof.outcome]}" for proof in run.failures]
+    if run.status != 0 and not lines:
+        lines.append(f"dafny verify exited with status {run.status} without naming a proof that failed; see its output")
+    return lines
+
+
+def command_verify(
+    kernel_dir: Path = KERNEL_DIR,
+    *,
+    resource_limit: int | None = None,
+    toolchain_file: Path = TOOLCHAIN_FILE,
+    home: Path | None = None,
+    check: Callable[[Toolchain, Path | None], list[Mismatch]] = check_toolchain,
+) -> int:
+    """The ``verify`` command: the toolchain check, then every proof under ``kernel_dir``.
+
+    ``home`` is the Dafny installation (located when None). Returns the exit
+    status: 0 when everything passed, 1 on a toolchain mismatch or a proof
+    that did not pass, 2 when an input cannot be read.
+    """
+    try:
+        toolchain = load_toolchain(toolchain_file)
+    except ToolchainFileError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not kernel_dir.is_dir():
+        print(f"{kernel_dir}: no such Kernel directory", file=sys.stderr)
+        return 2
+    home = locate_dafny() if home is None else home
+    mismatches = check(toolchain, home)
+    if mismatches:
+        print("the installed toolchain is not the pinned one; no proof was run", file=sys.stderr)
+        for mismatch in mismatches:
+            print(mismatch, file=sys.stderr)
+        return 1
+    assert home is not None
+    print(f"toolchain: Dafny {toolchain.dafny_version} and Z3 {toolchain.z3_version} at {home} match the pin")
+    files = kernel_files(kernel_dir)
+    if not files:
+        print(f"proofs: no Dafny file under {kernel_dir}; nothing to verify")
+        return 0
+    run = run_proofs(toolchain, home, kernel_dir, resource_limit=resource_limit)
+    modules = sorted(name for name, kind in kernel_declarations(kernel_dir).items() if kind == "module")
+    for line in module_report(run, modules):
+        print(line)
+    if run.ok:
+        print(f"proofs: all {len(run.proofs)} pass within the resource limit {run.resource_limit} ({len(files)} Dafny files)")
+        return 0
+    if run.output:
+        print(run.output, file=sys.stderr)
+    for line in failure_report(run):
+        print(line, file=sys.stderr)
+    return 1
+
+
+# ---------------------------------------------------------------------------
 # Traceability matrix (39.7)
 # ---------------------------------------------------------------------------
 
@@ -352,6 +680,413 @@ def load_trusted(path: Path = TRUSTED_FILE) -> TrustedRegister:
 
 
 # ---------------------------------------------------------------------------
+# The trace command (39.7)
+# ---------------------------------------------------------------------------
+
+_REQUIREMENT_HEADING = re.compile(r"### Requirement (\d+):")
+_CRITERION_START = re.compile(r"(\d+)\. ")
+_CRITERION_ID = re.compile(r"[1-9]\d*\.[1-9]\d*")
+_THEOREM = re.compile(r"\bK(10|[1-9])\b")
+TABLE_2 = "**Table 2"
+THEOREM_REQUIREMENT = 37  # theorem Kn is criterion 37.n
+
+
+class RequirementsError(ValueError):
+    """``requirements.md`` does not have the shape the trace command reads."""
+
+
+@dataclass(frozen=True)
+class Criterion:
+    """One acceptance criterion: ``requirement.number``, and whether it is phrased "FOR ALL"."""
+
+    id: str
+    requirement: int
+    number: int
+    for_all: bool
+
+
+@dataclass(frozen=True)
+class TableRow:
+    """One row of Table 2: its criteria, the methods of its Method cell in order, and the theorems (n of Kn) its Evidence cell names."""
+
+    criteria: tuple[str, ...]
+    methods: tuple[str, ...]
+    theorems: tuple[int, ...]
+    line: int
+
+
+@dataclass(frozen=True)
+class Requirements:
+    criteria: tuple[Criterion, ...]
+    table: tuple[TableRow, ...]
+
+    def criterion(self, criterion_id: str) -> Criterion | None:
+        return next((c for c in self.criteria if c.id == criterion_id), None)
+
+    def row_of(self, criterion_id: str) -> TableRow | None:
+        return next((row for row in self.table if criterion_id in row.criteria), None)
+
+
+def _is_for_all(text: str) -> bool:
+    """Is the criterion phrased "FOR ALL"? A quoted "FOR ALL" (criterion 39.7 talks about the phrase) does not count."""
+    return re.search(r"\bFOR ALL\b", re.sub(r'"[^"]*"', "", text)) is not None
+
+
+def _table_row(line: str, number: int, where: str) -> TableRow:
+    cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+    if len(cells) != 4:
+        raise RequirementsError(f"{where}:{number}: a Table 2 row has the cells Criteria, Property, Method, Evidence")
+    criteria = tuple(part.strip() for part in cells[0].split(","))
+    for criterion in criteria:
+        if _CRITERION_ID.fullmatch(criterion) is None:
+            raise RequirementsError(f"{where}:{number}: {criterion!r} in the Criteria cell is not a criterion")
+    methods = []
+    for part in cells[2].split(";"):
+        words = part.split()
+        if not words or words[0] not in METHODS:
+            raise RequirementsError(f"{where}:{number}: the Method cell part {part.strip()!r} does not start with a method of {list(METHODS)}")
+        methods.append(words[0])
+    theorems = tuple(dict.fromkeys(int(n) for n in _THEOREM.findall(cells[3])))
+    return TableRow(criteria, tuple(methods), theorems, number)
+
+
+def parse_requirements(path: Path = REQUIREMENTS_FILE) -> Requirements:
+    """The acceptance criteria and the Table 2 rows of ``requirements.md``.
+
+    A criterion is a numbered line under the "Acceptance Criteria" heading of a
+    "Requirement N" section. The criteria of a requirement must be numbered
+    1, 2, 3, ... without a gap, and every criterion Table 2 names must exist;
+    otherwise the file is rejected with a :class:`RequirementsError`.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise RequirementsError(f"{path}: {error}") from None
+    texts: dict[tuple[int, int], list[str]] = {}
+    table: list[TableRow] = []
+    requirement: int | None = None
+    in_criteria = False
+    current: tuple[int, int] | None = None
+    in_table = False
+    for number, line in enumerate(lines, start=1):
+        if in_table:
+            if line.lstrip().startswith("|"):
+                cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                is_heading = cells[0] == "Criteria" or all(re.fullmatch(r":?-+:?", cell) for cell in cells)
+                if not is_heading:
+                    table.append(_table_row(line, number, str(path)))
+                continue
+            if not line.strip() and not table:
+                continue
+            in_table = False
+        if line.startswith(TABLE_2):
+            in_table, requirement, in_criteria, current = True, None, False, None
+            continue
+        if line.startswith("#"):
+            heading = _REQUIREMENT_HEADING.match(line)
+            if heading:
+                requirement = int(heading.group(1))
+                if any(key[0] == requirement for key in texts):
+                    raise RequirementsError(f"{path}:{number}: Requirement {requirement} appears twice")
+                in_criteria = False
+            elif line.startswith("#### "):
+                in_criteria = requirement is not None and line.strip() == "#### Acceptance Criteria"
+            else:
+                requirement, in_criteria = None, False
+            current = None
+            continue
+        if not in_criteria or requirement is None:
+            continue
+        start = _CRITERION_START.match(line)
+        if start:
+            current = (requirement, int(start.group(1)))
+            expected = sum(1 for key in texts if key[0] == requirement) + 1
+            if current[1] != expected:
+                raise RequirementsError(f"{path}:{number}: Requirement {requirement} numbers a criterion {current[1]} where {expected} is next")
+            texts[current] = [line[start.end() :]]
+        elif not line.strip():
+            current = None
+        elif current is not None:
+            texts[current].append(line)
+    criteria = tuple(
+        Criterion(f"{key[0]}.{key[1]}", key[0], key[1], _is_for_all(" ".join(texts[key]))) for key in sorted(texts)
+    )
+    known = {criterion.id for criterion in criteria}
+    seen: dict[str, int] = {}
+    for row in table:
+        for criterion_id in row.criteria:
+            if criterion_id not in known:
+                raise RequirementsError(f"{path}:{row.line}: Table 2 names criterion {criterion_id}, which does not exist")
+            if criterion_id in seen:
+                raise RequirementsError(f"{path}:{row.line}: Table 2 names criterion {criterion_id} twice (also line {seen[criterion_id]})")
+            seen[criterion_id] = row.line
+    return Requirements(criteria, tuple(table))
+
+
+def _python_functions(path: Path) -> set[str]:
+    """The functions of a Python file by dotted name: ``function`` and ``Class.method``."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    names: set[str] = set()
+
+    def visit(body: list[ast.stmt], prefix: str) -> None:
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names.add(prefix + node.name)
+            elif isinstance(node, ast.ClassDef):
+                visit(node.body, f"{prefix}{node.name}.")
+
+    visit(tree.body, "")
+    return names
+
+
+def _python_strings(path: Path) -> set[str]:
+    """Every string literal of a Python file."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    return {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+
+
+def _inside(path: Path, root: Path) -> bool:
+    return path.resolve().is_relative_to(root.resolve())
+
+
+class EvidenceResolver:
+    """Decides whether the evidence a matrix row names exists.
+
+    - ``lemma:Module.Name``: a lemma of that module in the Kernel directory. A
+      function, predicate or method of that name also resolves, because
+      Requirement 37 lets a theorem hold as a postcondition.
+    - ``test:<pytest node id>``: a test function in a file under the tests
+      root; the id starts with the path relative to the directory that holds
+      the tests root (``tests/unit/test_x.py::test_y``).
+    - ``static:<test name>``: a test function of that name in any test file
+      under the tests root.
+    - ``check:<module>:<function>``: a function of a module under the source
+      root. The module is dotted and relative to the source root; the name of
+      the source root itself may lead it (``jsinfer.pipeline.x`` or
+      ``pipeline.x``).
+    - ``table:<title>``: a string literal of ``bench/reporting.py`` under the
+      source root.
+    """
+
+    TABLE_MODULE = Path("bench") / "reporting.py"
+
+    def __init__(self, kernel_dir: Path = KERNEL_DIR, tests_root: Path = TESTS_ROOT, source_root: Path = SOURCE_ROOT) -> None:
+        self.kernel_dir = kernel_dir
+        self.tests_root = tests_root
+        self.source_root = source_root
+        self._declarations: dict[str, str] | None = None
+        self._test_names: set[str] | None = None
+
+    def problem(self, row: TraceRow) -> str | None:
+        """None when the evidence of ``row`` exists; otherwise why it does not resolve."""
+        return {"lemma": self._lemma, "test": self._test, "static": self._static, "check": self._check, "table": self._table}[row.kind](
+            row.reference
+        )
+
+    def _lemma(self, reference: str) -> str | None:
+        if self._declarations is None:
+            self._declarations = kernel_declarations(self.kernel_dir) if self.kernel_dir.is_dir() else {}
+        kind = self._declarations.get(reference)
+        if "." not in reference:
+            return "a lemma is named Module.Name"
+        if kind is None or kind == "module":
+            return f"no lemma {reference} in {self.kernel_dir}"
+        return None
+
+    def _test(self, reference: str) -> str | None:
+        file, _, rest = reference.partition("::")
+        name = re.sub(r"\[.*\]$", "", rest).replace("::", ".")
+        path = self.tests_root.parent / file
+        if not name:
+            return "a test is named <file>::<function>"
+        if not _inside(path, self.tests_root) or not path.is_file():
+            return f"no test file {file} under {self.tests_root}"
+        *classes, function = name.split(".")
+        if not function.startswith("test") or not all(part.startswith("Test") for part in classes):
+            return f"{rest} is not a name pytest collects (test*, in classes Test*)"
+        if name not in _python_functions(path):
+            return f"no test {rest} in {file}"
+        return None
+
+    def _static(self, reference: str) -> str | None:
+        if self._test_names is None:
+            self._test_names = set()
+            if self.tests_root.is_dir():
+                files = sorted(path for pattern in ("test_*.py", "*_test.py") for path in self.tests_root.rglob(pattern))
+                for path in files:
+                    names = (name.rpartition(".")[2] for name in _python_functions(path))
+                    self._test_names.update(name for name in names if name.startswith("test"))
+        if reference not in self._test_names:
+            return f"no test named {reference} under {self.tests_root}"
+        return None
+
+    def _check(self, reference: str) -> str | None:
+        module, colon, function = reference.partition(":")
+        parts = module.split(".")
+        if not colon or not function or not all(part.isidentifier() for part in parts):
+            return "a run-time check is named <module>:<function>"
+        if parts[0] == self.source_root.name:
+            parts = parts[1:]  # the source root itself is its __init__.py
+        base = self.source_root.joinpath(*parts)
+        for path in (base.with_suffix(".py"), base / "__init__.py"):
+            if path.is_file():
+                if function in _python_functions(path):
+                    return None
+                return f"no function {function} in {path}"
+        return f"no module {module} under {self.source_root}"
+
+    def _table(self, reference: str) -> str | None:
+        path = self.source_root / self.TABLE_MODULE
+        if not path.is_file():
+            return f"no {self.TABLE_MODULE.as_posix()} under {self.source_root}"
+        if reference not in _python_strings(path):
+            return f"no table titled {reference!r} in {path}"
+        return None
+
+
+@dataclass(frozen=True)
+class TraceReport:
+    """What the trace command found. ``failures`` fail every run; the two pending lists fail only a strict run."""
+
+    failures: tuple[str, ...]
+    pending_criteria: tuple[str, ...]  # criteria without a primary row
+    pending_secondary: tuple[str, ...]  # one line per method a Table 2 row names after its first and the matrix lacks
+    pending_by_requirement: tuple[tuple[int, int, int], ...]  # (requirement, pending criteria, criteria)
+    criteria: int
+    rows: int
+    strict: bool
+
+    @property
+    def ok(self) -> bool:
+        return not self.failures and not (self.strict and (self.pending_criteria or self.pending_secondary))
+
+
+def _weaker(method: str, than: str) -> bool:
+    """Does ``method`` fall short of ``than``, the first method of a Table 2 row?"""
+    if than == "Measured" or method == "Measured":
+        return method != than  # Measured stands outside the order and never stands in for another method
+    return ORDERED_METHODS.index(method) > ORDERED_METHODS.index(than)
+
+
+def trace(requirements: Requirements, rows: Sequence[TraceRow], resolver: EvidenceResolver, *, strict: bool = False) -> TraceReport:
+    """Check the matrix ``rows`` against ``requirements`` (Requirement 39.7).
+
+    The rows come from :func:`load_traceability`, which has already rejected a
+    criterion with two primary rows.
+    """
+    failures: list[str] = []
+    known = {criterion.id: criterion for criterion in requirements.criteria}
+    by_criterion: dict[str, list[TraceRow]] = {}
+    resolved: set[int] = set()  # the lines of the rows whose evidence exists
+    for row in rows:
+        label = f"line {row.line}: {row.criterion} {row.method} {row.kind}:{row.reference}"
+        if row.criterion not in known:
+            failures.append(f"{label}: there is no criterion {row.criterion}")
+            continue
+        by_criterion.setdefault(row.criterion, []).append(row)
+        problem = resolver.problem(row)
+        if problem is None:
+            resolved.add(row.line)
+        else:
+            failures.append(f"{label}: the evidence does not resolve: {problem}")
+
+    def theorem_is_proven(theorem: int) -> bool:
+        own = by_criterion.get(f"{THEOREM_REQUIREMENT}.{theorem}", [])
+        return any(row.kind == "lemma" and row.line in resolved for row in own)
+
+    pending_criteria: list[str] = []
+    pending_secondary: list[str] = []
+    for criterion in requirements.criteria:
+        own = by_criterion.get(criterion.id, [])
+        primary = next((row for row in own if row.primary), None)
+        table_row = requirements.row_of(criterion.id)
+        if primary is None:
+            pending_criteria.append(criterion.id)
+        else:
+            if criterion.for_all and primary.method in ("Example", "Inspection"):
+                failures.append(f'line {primary.line}: {criterion.id} is phrased "FOR ALL" and has the primary method {primary.method}')
+            if table_row is not None and _weaker(primary.method, table_row.methods[0]):
+                failures.append(
+                    f"line {primary.line}: {criterion.id} has the primary method {primary.method}, "
+                    f"weaker than {table_row.methods[0]}, the first method Table 2 names for it"
+                )
+        if table_row is None:
+            continue
+        for method in table_row.methods[1:]:
+            if any(row.method == method for row in own):
+                continue
+            proven = [f"K{n}" for n in table_row.theorems if theorem_is_proven(n)]
+            if method == "Proof" and proven:
+                failures.append(
+                    f"{criterion.id}: Table 2 names Proof as further evidence and {', '.join(proven)} has a lemma row, "
+                    f"so a secondary Proof row is required"
+                )
+            else:
+                pending_secondary.append(f"{criterion.id} {method}")
+    by_requirement = []
+    for requirement in sorted({criterion.requirement for criterion in requirements.criteria}):
+        ids = [criterion.id for criterion in requirements.criteria if criterion.requirement == requirement]
+        by_requirement.append((requirement, sum(1 for i in ids if i in pending_criteria), len(ids)))
+    return TraceReport(
+        tuple(failures), tuple(pending_criteria), tuple(pending_secondary), tuple(by_requirement), len(requirements.criteria), len(rows), strict
+    )
+
+
+def command_trace(
+    requirements_file: Path = REQUIREMENTS_FILE,
+    matrix_file: Path = TRACEABILITY_FILE,
+    *,
+    kernel_dir: Path = KERNEL_DIR,
+    tests_root: Path = TESTS_ROOT,
+    source_root: Path = SOURCE_ROOT,
+    strict: bool = False,
+) -> int:
+    """The ``trace`` command. Returns 0 when the matrix passes, 1 when it fails, 2 when the requirements cannot be read."""
+    try:
+        requirements = parse_requirements(requirements_file)
+    except RequirementsError as error:
+        print(error, file=sys.stderr)
+        return 2
+    try:
+        rows = load_traceability(matrix_file)
+    except OSError as error:
+        print(f"{matrix_file}: {error}", file=sys.stderr)
+        return 2
+    except RegisterError as error:  # a malformed row, or a criterion with two primary rows
+        print(error, file=sys.stderr)
+        return 1
+    report = trace(requirements, rows, EvidenceResolver(kernel_dir, tests_root, source_root), strict=strict)
+    pending = len(report.pending_criteria)
+    print(
+        f"trace: {report.criteria} criteria in {len(report.pending_by_requirement)} requirements, "
+        f"{len(requirements.table)} Table 2 rows, {report.rows} matrix rows"
+    )
+    if pending:
+        print(f"pending: {pending} of {report.criteria} criteria have no primary row")
+        for requirement, count, total in report.pending_by_requirement:
+            if count:
+                print(f"  Requirement {requirement}: {count} of {total} pending")
+    if report.pending_secondary:
+        print(f"pending: {len(report.pending_secondary)} secondary rows Table 2 names are not in the matrix yet")
+        print("  " + "; ".join(report.pending_secondary))
+    for failure in report.failures:
+        print(failure, file=sys.stderr)
+    if strict and (report.pending_criteria or report.pending_secondary):
+        print("strict: a criterion without a primary row and a pending secondary row are failures", file=sys.stderr)
+    if report.ok:
+        print("trace: passed" if not (pending or report.pending_secondary) else "trace: passed, with the pending rows above")
+        return 0
+    print(f"trace: failed ({len(report.failures)} failures)", file=sys.stderr)
+    return 1
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
@@ -360,6 +1095,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="verify.py", description="The proof workflow of the Kernel (Requirement 39).")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("toolchain", help="check the installed Dafny and Z3 against verification/toolchain.toml")
+    verify = commands.add_parser("verify", help="check the toolchain, then prove every lemma of the Kernel")
+    verify.add_argument("--kernel", type=Path, default=KERNEL_DIR, help="the Kernel directory (default: kernel/)")
+    verify.add_argument("--resource-limit", type=int, default=None, help="per-proof resource limit (default: the one in toolchain.toml)")
+    tracer = commands.add_parser("trace", help="check the traceability matrix against the requirements")
+    tracer.add_argument("--requirements", type=Path, default=REQUIREMENTS_FILE, help="the requirements document")
+    tracer.add_argument("--matrix", type=Path, default=TRACEABILITY_FILE, help="the traceability matrix")
+    tracer.add_argument("--kernel", type=Path, default=KERNEL_DIR, help="where lemma evidence is looked up")
+    tracer.add_argument("--tests", type=Path, default=TESTS_ROOT, help="where test and static evidence is looked up")
+    tracer.add_argument("--source", type=Path, default=SOURCE_ROOT, help="where run-time checks and benchmark tables are looked up")
+    tracer.add_argument("--strict", action="store_true", help="a criterion without a row and a pending secondary row are failures")
     args = parser.parse_args(argv)
     if args.command == "toolchain":
         try:
@@ -374,6 +1119,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not mismatches:
             print(f"Dafny {toolchain.dafny_version} and Z3 {toolchain.z3_version} at {home} match the pin")
         return 1 if mismatches else 0
+    if args.command == "verify":
+        if args.resource_limit is not None and args.resource_limit < 1:
+            parser.error("--resource-limit must be a positive integer")
+        return command_verify(args.kernel, resource_limit=args.resource_limit)
+    if args.command == "trace":
+        return command_trace(
+            args.requirements, args.matrix, kernel_dir=args.kernel, tests_root=args.tests, source_root=args.source, strict=args.strict
+        )
     return 2
 
 
