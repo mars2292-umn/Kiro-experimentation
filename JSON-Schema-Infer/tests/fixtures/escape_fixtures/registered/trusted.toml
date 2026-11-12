@@ -1,0 +1,49 @@
+# A fixture register that names every escape of Oracle.dfy: one entry by the
+# bare file name, one with the directory in front.
+
+escapes = [
+  {file = "Oracle.dfy", name = "Oracle.Answer", justification = "The oracle is supplied by the host."},
+  {file = "registered/Oracle.dfy", name = "Oracle.Table.Total", justification = "Excluded middle, stated for the fixture."},
+]
+
+[[assumptions]]
+id = "dafny-verifier"
+assumes = "The dafny-verifier fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "z3-solver"
+assumes = "The z3-solver fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "dafny-python-compiler"
+assumes = "The dafny-python-compiler fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "cpython"
+assumes = "The cpython fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "ingestor-parsers"
+assumes = "The ingestor-parsers fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "adapter"
+assumes = "The adapter fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "format-oracle"
+assumes = "The format-oracle fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."

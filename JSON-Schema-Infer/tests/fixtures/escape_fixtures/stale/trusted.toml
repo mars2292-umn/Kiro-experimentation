@@ -1,0 +1,47 @@
+# A fixture register with an entry for an escape that Plain.dfy no longer has.
+
+escapes = [
+  {file = "Plain.dfy", name = "Plain.Removed", justification = "Was an axiom once; now it is proven."},
+]
+
+[[assumptions]]
+id = "dafny-verifier"
+assumes = "The dafny-verifier fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "z3-solver"
+assumes = "The z3-solver fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "dafny-python-compiler"
+assumes = "The dafny-python-compiler fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "cpython"
+assumes = "The cpython fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "ingestor-parsers"
+assumes = "The ingestor-parsers fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "adapter"
+assumes = "The adapter fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."
+
+[[assumptions]]
+id = "format-oracle"
+assumes = "The format-oracle fixture assumption holds."
+guarantees = ["K1"]
+justification = "A fixture entry."

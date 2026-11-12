@@ -4,9 +4,12 @@ This file is the one entry point for everything that keeps the proofs honest:
 
 - the toolchain check: is the installed Dafny and Z3 the pinned one
   (``verification/toolchain.toml``, Requirement 39.1);
-- the ``verify`` command: the toolchain check, then ``dafny verify`` over the
-  whole Kernel directory under the per-proof resource limit, with one report
-  line per module (Requirement 39.1);
+- the ``verify`` command: the toolchain check, then the escape scan, then
+  ``dafny verify`` over the whole Kernel directory under the per-proof
+  resource limit, with one report line per module (Requirement 39.1);
+- the escape scan: every ``assume``, ``{:axiom}``, ``{:verify false}``,
+  ``{:extern}`` and bodyless declaration in the Kernel source must be named
+  in the register, and every register entry must match one (Requirement 39.2);
 - the loaders of the traceability matrix (``verification/traceability.csv``,
   Requirement 39.7) and of the Trusted_Assumption register
   (``verification/trusted.toml``, Requirement 39.8). Every command reads those
@@ -503,13 +506,19 @@ def command_verify(
     toolchain_file: Path = TOOLCHAIN_FILE,
     home: Path | None = None,
     check: Callable[[Toolchain, Path | None], list[Mismatch]] = check_toolchain,
+    trusted_file: Path | None = None,
 ) -> int:
-    """The ``verify`` command: the toolchain check, then every proof under ``kernel_dir``.
+    """The ``verify`` command: the toolchain check, the escape scan, then every proof under ``kernel_dir``.
 
-    ``home`` is the Dafny installation (located when None). Returns the exit
-    status: 0 when everything passed, 1 on a toolchain mismatch or a proof
-    that did not pass, 2 when an input cannot be read.
+    ``home`` is the Dafny installation (located when None) and
+    ``trusted_file`` the Trusted_Assumption register (``trusted.toml`` when
+    None). Returns the exit status: 0 when everything passed; 1 on a
+    toolchain mismatch, a register that is malformed or lacks a required
+    assumption, an escape the register does not name, a register entry that
+    matches no escape, or a proof that did not pass; 2 when an input cannot
+    be read.
     """
+    trusted_file = TRUSTED_FILE if trusted_file is None else trusted_file
     try:
         toolchain = load_toolchain(toolchain_file)
     except ToolchainFileError as error:
@@ -528,6 +537,29 @@ def command_verify(
     assert home is not None
     print(f"toolchain: Dafny {toolchain.dafny_version} and Z3 {toolchain.z3_version} at {home} match the pin")
     files = kernel_files(kernel_dir)
+    # The escape scan comes before any proof: a proof that rests on an unregistered escape shows nothing.
+    if not trusted_file.is_file():
+        print(f"{trusted_file}: no such Trusted_Assumption register", file=sys.stderr)
+        return 2
+    try:
+        register = load_trusted(trusted_file)
+    except RegisterError as error:  # a malformed entry, or a required assumption that is missing
+        print("the Trusted_Assumption register is not acceptable; no proof was run", file=sys.stderr)
+        print(error, file=sys.stderr)
+        return 1
+    escapes = scan_escapes(kernel_dir)
+    problems = check_escapes(escapes, register, kernel_dir)
+    if problems:
+        print("the Kernel source and the escapes of the Trusted_Assumption register differ; no proof was run", file=sys.stderr)
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 1
+    if escapes:
+        print(f"escapes: {len(escapes)} in {len(files)} Dafny files, each named in {trusted_file.name}")
+        for escape in escapes:
+            print(f"  {escape}")
+    else:
+        print(f"escapes: none in {len(files)} Dafny files")
     if not files:
         print(f"proofs: no Dafny file under {kernel_dir}; nothing to verify")
         return 0
@@ -677,6 +709,294 @@ def load_trusted(path: Path = TRUSTED_FILE) -> TrustedRegister:
         where = f"{path}: escape {entry.get('name', index)!r}"
         escapes.append(Escape(_text(entry, "file", where), _text(entry, "name", where), _text(entry, "justification", where)))
     return TrustedRegister(tuple(assumptions), tuple(escapes))
+
+
+# ---------------------------------------------------------------------------
+# Escape scan (39.2)
+# ---------------------------------------------------------------------------
+
+# The kinds of Dafny escape the scan reports: an `assume` statement, an
+# `{:axiom}`, `{:verify false}` or `{:extern}` attribute, and a function,
+# predicate, lemma, method or constructor without a body.
+ASSUME, AXIOM, VERIFY_FALSE, EXTERN, BODYLESS = "assume", "axiom", "verify-false", "extern", "bodyless"
+ESCAPE_KINDS = (ASSUME, AXIOM, VERIFY_FALSE, EXTERN, BODYLESS)
+TOP_LEVEL = "(top level)"  # the name of an escape outside every declaration and module
+
+_ESCAPE_WORDING = {
+    ASSUME: "an assume statement",
+    AXIOM: "an {:axiom} attribute",
+    VERIFY_FALSE: "a {:verify false} attribute",
+    EXTERN: "an {:extern} attribute",
+    BODYLESS: "a declaration without a body",
+}
+_ATTRIBUTE_LIST = r"(?:\{\s*:[^{}]*\}\s*)*"
+_ESC_TOKEN = re.compile(
+    r"(?P<attribute>\{\s*:)|(?P<open>\{)|(?P<close>\})|(?P<lpar>[(\[])|(?P<rpar>[)\]])"
+    rf"|(?P<at>@[A-Za-z_]\w*)|(?P<word>{_DFY_NAME}|\d\w*)"
+    r"|(?P<symbol>\|\||:\||<==>|==>|<==|::|:=|[^\s\w])"
+)
+# What follows a declaration keyword: its attributes, then its name (a constructor may have none).
+_ESC_HEAD = re.compile(rf"\s*(?:method(?![\w'?])\s*)?(?P<attributes>{_ATTRIBUTE_LIST})(?P<name>{_DFY_NAME}(?:\.{_DFY_NAME})*)?")
+_ESC_ATTRIBUTE = re.compile(r"\{\s*:\s*(?P<name>[A-Za-z_]\w*)(?P<arguments>[^{}]*)(?P<end>\}?)")
+_ESC_AT_ARGUMENTS = re.compile(r"\s*\((?P<arguments>[^()]*)\)")
+# From the end of an @-attribute to the name of the declaration it is on.
+_ESC_AT_TARGET = re.compile(
+    r"(?:\s*\([^()]*\))?(?:\s*(?:@[A-Za-z_]\w*(?:\s*\([^()]*\))?|[a-z]+(?![\w'?])))*?"
+    r"\s*(?:module|class|trait|datatype|codatatype|newtype|type|const|function|predicate|lemma|method|copredicate|colemma)(?![\w'?])"
+    rf"\s*(?:method(?![\w'?])\s*)?{_ATTRIBUTE_LIST}(?P<name>{_DFY_NAME}(?:\.{_DFY_NAME})*)"
+)
+_BODY_KEYWORDS = ("function", "predicate", "lemma", "method", "constructor", "copredicate", "colemma")
+_SCOPE_KEYWORDS = ("module", "class", "trait", "datatype", "codatatype", "newtype", "type")
+_OTHER_DECLARATION_KEYWORDS = ("const", "import", "export", "include", "iterator", "abstract")
+_CLAUSE_KEYWORDS = ("requires", "ensures", "decreases", "reads", "modifies", "invariant")
+# After one of these a `{` does not open the body: an expression is still expected (so it opens a set
+# display), the display's own keyword stands before it (`multiset{1}`), or it opens the block of a
+# statement inside an expression (`assert P by { }`, `calc { }`).
+_OPERAND_EXPECTED = frozenset(
+    (*_CLAUSE_KEYWORDS, "in", "then", "else", "if", "match", "assert", "assume", "expect", "by", "calc", "multiset", "iset")
+    + ("||", ":|", "<==>", "==>", "<==", "::", ":=", *"=<+-/%!,:;&")
+)
+# The same for a `{` after the head of a type, where it would otherwise open the members.
+_TYPE_OPERAND_EXPECTED = _OPERAND_EXPECTED | frozenset(("(", "[", "|", "*", "witness"))
+
+
+@dataclass(frozen=True)
+class FoundEscape:
+    """One escape in the Kernel source: its file (relative to the Kernel directory), the declaration it is in, its kind, its line."""
+
+    file: str
+    name: str
+    kind: str  # one of ESCAPE_KINDS
+    line: int
+
+    def __str__(self) -> str:
+        return f"{self.file}:{self.line}: {_ESCAPE_WORDING[self.kind]} ({self.kind}) in {self.name}"
+
+
+@dataclass
+class _Signature:
+    """A function, predicate, lemma, method or constructor whose body has not come yet."""
+
+    name: str
+    position: int
+    depth: int  # the number of braces open where it is declared
+    parens: int = 0
+    in_clause: bool = False
+    bars: int = 0  # the single `|` of the current clause, to tell the closing bar of |s| from an opening one
+    matches: int = 0  # `match` expressions of the current clause whose braces have not come
+
+
+def _attribute_kind(name: str, arguments: str | None) -> str | None:
+    """The escape an attribute is, if it is one. ``arguments`` is None when they could not be read."""
+    name = name.lower()
+    if name in (AXIOM, EXTERN):
+        return name
+    if name == "verify" and (arguments is None or arguments.strip() not in ("", "true")):
+        return VERIFY_FALSE  # anything but a plain `true` is taken as switching verification off
+    return None
+
+
+def _operand_expected(previous: str | None, before: str | None, signature: _Signature) -> bool:
+    """Does a `{` after the token ``previous`` continue an expression, rather than open the body?"""
+    if previous == "*":  # `decreases *` and `reads *` are complete; elsewhere `*` multiplies
+        return before not in _CLAUSE_KEYWORDS
+    if previous == ">":  # closes the type arguments of a result type, or compares inside a clause
+        return signature.in_clause
+    if previous == "|":
+        return signature.bars % 2 == 1
+    return previous in _OPERAND_EXPECTED
+
+
+def scan_source(text: str, file: str) -> list[FoundEscape]:
+    """The escapes of one Dafny source text, in source order. ``file`` is the name they are reported under.
+
+    Comments and literals are blanked first (:func:`dafny_code`), so nothing
+    inside them is reported. An escape is named after the declaration it is
+    on or in, qualified as :func:`kernel_declarations` qualifies names; one
+    on a module, type or constant has that name, and one outside everything
+    has :data:`TOP_LEVEL`.
+
+    This is a scan, not a parser. A `{` after a declaration's signature is
+    taken as its body unless the token before it shows that an expression
+    continues (``reads {this}``, ``ensures s == {1}``) or a ``match`` of the
+    same clause still waits for its braces. Where that guess can be wrong it
+    is wrong towards reporting a declaration as bodyless. A bodyless member
+    of a trait or of an abstract module is reported like any other.
+    """
+    code = dafny_code(text)
+    line_starts = [0, *(match.end() for match in re.finditer(r"\n", code))]
+    found: list[FoundEscape] = []
+    stack: list[tuple[str, str | None]] = []  # one per open brace: ("scope", name), ("body", name) or ("expression", None)
+    signature: _Signature | None = None
+    opening: str | None = None  # a module or type whose brace has not come yet
+    type_keyword: str | None = None  # the keyword that declared it
+    constrained = False  # that type is a `type` or `newtype` and its `|` has come, so a `>` compares
+    closed_body: str | None = None  # the declaration whose body has just closed; `by method` may follow
+    by_method = 0  # how much of `by method` has been read after that body
+    previous: str | None = None
+    before: str | None = None
+
+    def qualified(name: str) -> str:
+        return ".".join([*(scope for kind, scope in stack if kind == "scope" and scope is not None), name])
+
+    def owner() -> str:
+        """The declaration an escape at the current position belongs to."""
+        if signature is not None:
+            return signature.name
+        for kind, name in reversed(stack):
+            if kind == "body" and name is not None:
+                return name
+        scopes = [scope for kind, scope in stack if kind == "scope" and scope is not None]
+        return ".".join(scopes) if scopes else TOP_LEVEL
+
+    def report(name: str, kind: str, position: int) -> None:
+        line = next(n for n in range(len(line_starts), 0, -1) if line_starts[n - 1] <= position)
+        escape = FoundEscape(file, name, kind, line)
+        if escape not in found:
+            found.append(escape)
+
+    def report_attribute(name: str, position: int) -> None:
+        attribute = _ESC_ATTRIBUTE.match(code, position)
+        if attribute is not None:
+            kind = _attribute_kind(attribute.group("name"), attribute.group("arguments") if attribute.group("end") else None)
+            if kind is not None:
+                report(name, kind, position)
+
+    def flush() -> None:
+        nonlocal signature
+        if signature is not None:
+            report(signature.name, BODYLESS, signature.position)
+            signature = None
+
+    def at_declaration_level() -> bool:
+        if signature is not None:
+            return signature.parens == 0 and len(stack) == signature.depth
+        return not stack or stack[-1][0] == "scope"
+
+    position = 0
+    while (token := _ESC_TOKEN.search(code, position)) is not None:
+        position = token.end()
+        text_of = token.group(0)
+        kind = token.lastgroup
+        if closed_body is not None:  # a body has just closed: `by method { ... }` is a second body of the same declaration
+            if (by_method, text_of) in ((0, "by"), (1, "method")):
+                by_method += 1
+                continue
+            if by_method == 2 and kind == "open":
+                stack.append(("body", closed_body))
+                closed_body, by_method, previous, before = None, 0, None, None
+                continue
+            closed_body, by_method = None, 0
+        if kind == "word" and at_declaration_level():
+            word = text_of
+            if word in (*_BODY_KEYWORDS, *_SCOPE_KEYWORDS, *_OTHER_DECLARATION_KEYWORDS):
+                flush()
+                opening = None
+                if word in (*_BODY_KEYWORDS, *_SCOPE_KEYWORDS, "const"):
+                    head = _ESC_HEAD.match(code, position)
+                    assert head is not None  # every part of the pattern is optional
+                    name = qualified(head.group("name") or word)
+                    for attribute in re.finditer(r"\{\s*:", head.group("attributes")):
+                        report_attribute(name, head.start("attributes") + attribute.start())
+                    position = head.end()
+                    if word in _BODY_KEYWORDS:
+                        signature = _Signature(name, token.start(), len(stack))
+                    elif word in _SCOPE_KEYWORDS:
+                        opening, constrained, type_keyword = head.group("name"), False, word
+                previous, before = None, None
+                continue
+        if kind == "word":
+            if text_of == "assume":
+                report(owner(), ASSUME, token.start())
+            elif signature is not None and at_declaration_level():
+                if text_of in _CLAUSE_KEYWORDS:
+                    signature.in_clause, signature.bars, signature.matches = True, 0, 0
+                elif text_of == "match":
+                    signature.matches += 1
+        elif kind == "at":
+            arguments = _ESC_AT_ARGUMENTS.match(code, position)
+            unread = arguments is None and code[position:].lstrip().startswith("(")  # nested parentheses
+            at_kind = _attribute_kind(text_of[1:], None if unread else arguments.group("arguments") if arguments else "")
+            target = _ESC_AT_TARGET.match(code, position) if at_declaration_level() else None
+            if target is not None:
+                flush()  # an @-attribute stands before the declaration it is on, so the one before has ended
+            if at_kind is not None:
+                report(qualified(target.group("name")) if target is not None else owner(), at_kind, token.start())
+        elif kind == "attribute":
+            report_attribute(owner(), token.start())
+            stack.append(("expression", None))
+        elif kind == "open":
+            if signature is not None and at_declaration_level():
+                if _operand_expected(previous, before, signature):
+                    stack.append(("expression", None))
+                elif signature.matches:
+                    signature.matches -= 1
+                    stack.append(("expression", None))
+                else:
+                    stack.append(("body", signature.name))
+                    signature = None
+            elif signature is None and opening is not None and at_declaration_level():
+                if previous in _TYPE_OPERAND_EXPECTED or (previous == ">" and constrained):
+                    stack.append(("expression", None))  # a display in a default value, a constraint or a witness
+                else:
+                    stack.append(("scope", opening))
+                    opening = None
+            else:
+                stack.append(("expression", None))
+        elif kind == "close":
+            if signature is not None and len(stack) == signature.depth:
+                flush()  # the module or type around it closes
+            if stack:
+                closed = stack.pop()
+                if closed[0] == "body":
+                    closed_body, by_method = closed[1], 0
+                if closed[0] != "expression":
+                    opening = None  # a type declared in the scope that closes had no member
+            else:
+                opening = None
+        elif signature is not None:
+            if kind == "lpar":
+                signature.parens += 1
+            elif kind == "rpar":
+                signature.parens = max(0, signature.parens - 1)
+            elif text_of == "|" and at_declaration_level():
+                signature.bars += 1
+        elif text_of == "|" and opening is not None and type_keyword in ("type", "newtype"):
+            constrained = True
+        before, previous = previous, text_of
+    flush()
+    return sorted(found, key=lambda escape: (escape.line, ESCAPE_KINDS.index(escape.kind), escape.name))
+
+
+def scan_escapes(kernel_dir: Path) -> list[FoundEscape]:
+    """Every escape in the Dafny files under ``kernel_dir``, by file (in code-point order of the relative paths) and line."""
+    found: list[FoundEscape] = []
+    for path in kernel_files(kernel_dir):
+        file = path.relative_to(kernel_dir).as_posix()
+        found.extend(scan_source(path.read_text(encoding="utf-8", errors="replace"), file))
+    return found
+
+
+def _register_file(file: str, kernel_dir: Path) -> str:
+    """A register entry's file as the scan names files: relative to the Kernel directory, whose own name may lead it."""
+    file = file.replace("\\", "/").removeprefix("./")
+    return file.removeprefix(kernel_dir.name + "/")
+
+
+def check_escapes(found: Sequence[FoundEscape], register: TrustedRegister, kernel_dir: Path = KERNEL_DIR) -> list[str]:
+    """Compare the escapes found with the register's ``escapes``, by file and declaration name (Requirement 39.2).
+
+    Returns one line per escape the register does not name, then one per
+    register entry that matches nothing in the source; an empty list means
+    the two agree.
+    """
+    registered = {(_register_file(entry.file, kernel_dir), entry.name) for entry in register.escapes}
+    present = {(escape.file, escape.name) for escape in found}
+    problems = [f"{escape}: not listed in the Trusted_Assumption register" for escape in found if (escape.file, escape.name) not in registered]
+    for entry in register.escapes:
+        if (_register_file(entry.file, kernel_dir), entry.name) not in present:
+            problems.append(f"register entry {entry.file} {entry.name}: no escape in the source matches it; remove the stale entry")
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -1098,6 +1418,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify = commands.add_parser("verify", help="check the toolchain, then prove every lemma of the Kernel")
     verify.add_argument("--kernel", type=Path, default=KERNEL_DIR, help="the Kernel directory (default: kernel/)")
     verify.add_argument("--resource-limit", type=int, default=None, help="per-proof resource limit (default: the one in toolchain.toml)")
+    verify.add_argument("--trusted", type=Path, default=TRUSTED_FILE, help="the Trusted_Assumption register (default: verification/trusted.toml)")
     tracer = commands.add_parser("trace", help="check the traceability matrix against the requirements")
     tracer.add_argument("--requirements", type=Path, default=REQUIREMENTS_FILE, help="the requirements document")
     tracer.add_argument("--matrix", type=Path, default=TRACEABILITY_FILE, help="the traceability matrix")
@@ -1122,7 +1443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "verify":
         if args.resource_limit is not None and args.resource_limit < 1:
             parser.error("--resource-limit must be a positive integer")
-        return command_verify(args.kernel, resource_limit=args.resource_limit)
+        return command_verify(args.kernel, resource_limit=args.resource_limit, trusted_file=args.trusted)
     if args.command == "trace":
         return command_trace(
             args.requirements, args.matrix, kernel_dir=args.kernel, tests_root=args.tests, source_root=args.source, strict=args.strict
