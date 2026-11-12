@@ -62,7 +62,7 @@ Conventions used by every task:
     - _Requirements: 36.1_
 
 - [ ] 3. Kernel data and specification: Json, Schema, Guard, Valid
-  - [ ] 3.1 Define JSON values in the Kernel (`kernel/Json.dfy`)
+  - [x] 3.1 Define JSON values in the Kernel (`kernel/Json.dfy`)
     - Define `datatype Json = Null | Bool(b) | Num(n: real) | Str(s: string) | Arr(seq<Json>) | Obj(seq<(string, Json)>)`. Numbers are `real` (a Number_Value, exact); strings are sequences of Unicode scalar values. No floating-point type appears anywhere in the Kernel.
     - Define the well-formedness predicate for objects: keys are distinct and in strictly increasing code-point order, at every depth. With it, Dafny equality on `Json` is JSON equality with numbers compared by Number_Value, which is the equality `enum`, `const`, and `uniqueItems` use.
     - Define `Size(v)`, strictly larger than the size of every member or element, with the lemmas the termination measures need. Define `IsInteger(n)` as a zero fractional part, and `Pointer` as a sequence of string tokens with a function that appends an object key or an array index.
@@ -204,7 +204,7 @@ Conventions used by every task:
     - **Validates: Requirements 36.4, 36.5, 39.6**
 
 - [ ] 8. The verify and trace commands, the Trusted_Assumption register, and the verified-build stamp
-  - [ ] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
+  - [x] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
     - `scripts/verify.py verify` first checks the installed Dafny and Z3 against `toolchain.toml` (version and SHA-256) and stops with the mismatch when they differ.
     - It then runs `dafny verify` over the whole of `kernel/` with the options and the per-proof resource limit from `toolchain.toml` (`dafny verify` takes no seed and is deterministic for a given toolchain). It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the seed-varied runs, which use `dafny measure-complexity --mutations`.
     - Print one line per module with the proofs checked and the largest resource use, so a proof close to the limit is visible before it becomes unstable.
@@ -228,7 +228,7 @@ Conventions used by every task:
     - `stamp.py` exposes `kernel_stamp()`, returning the Kernel version, the digest of the installed generated files, and `verified`, which is true exactly when that digest equals the one in the shipped `verified.json`. A missing or unreadable `verified.json` gives `verified = false`. It never raises and never stops a run; 25 records the result in the Inference_Report and 28 in the Certificate.
     - Tests: a clean tree is verified; one changed byte in a generated file gives `verified = false`; a missing `verified.json` gives `verified = false`; the digest does not depend on the order in which the file system lists the files; a built wheel contains `verified.json`.
     - _Requirements: 39.9, 39.3_
-  - [ ] 8.5 Write the `trace` command (`scripts/verify.py`, `verification/traceability.csv`)
+  - [x] 8.5 Write the `trace` command (`scripts/verify.py`, `verification/traceability.csv`)
     - `scripts/verify.py trace` parses every acceptance criterion of Requirements 1 to 39 out of `requirements.md` (requirement number and criterion number), notes which are phrased "FOR ALL", and parses each Table 2 row into the ordered list of methods its Method cell names, separated by `;` (for example "Checked; Proof"; the method is the first word of each part, so "Proof for the canonical form" reads as Proof), together with the Kernel theorems (K1 to K10) its Evidence cell names.
     - It reads `traceability.csv` and resolves each evidence reference: a lemma by name in `kernel/`; a test by pytest node id; a static rule by test name; a run-time check as `module:function` naming a function under `src/jsinfer/`; a benchmark table by its title in `bench/reporting.py`.
     - It fails when: a criterion has two primary rows; a row names a criterion that does not exist; evidence does not resolve; a "FOR ALL" criterion has the method Example or Inspection; or a Table 2 criterion has a primary method weaker than the first method of its row.
@@ -246,7 +246,7 @@ Conventions used by every task:
 ### M1: Core
 
 - [ ] 10. Determinism and sampling utilities and the static source rules
-  - [ ] 10.1 Implement seeded random streams, canonical ordering, and the canonical JSON encoder (`src/jsinfer/core/determinism.py`)
+  - [x] 10.1 Implement seeded random streams, canonical ordering, and the canonical JSON encoder (`src/jsinfer/core/determinism.py`)
     - `rng(seed, purpose, *keys)` returns `np.random.default_rng(SeedSequence(seed, spawn_key=(h(purpose), *map(h, keys))))`, where `h` is a 32-bit BLAKE2b digest of the key's canonical bytes (UTF-8 for a string, decimal text for an integer, the rendered string for a Path). A stream is named by its use (Technique and Path), never by execution order.
     - `DEFAULT_SEED = 0`, a constant that is not derived from the clock or from system entropy.
     - Ordering helpers that sort strings by Unicode code point and return the members of a set or the items of a dict in that order, so callers never iterate a hashed collection directly. Python's `hash()` is not used anywhere.
@@ -278,14 +278,14 @@ Conventions used by every task:
     - Each failure message names the file, the line, and the rule, and the test fails the build.
     - Unit tests of the lint itself: one small source fixture per rule that must be reported, and one compliant fixture per rule that must pass; a file under a `kernel/_generated/` directory that iterates a `set` is not reported; a clock call in an allow-listed module is not reported and the same call in any other module is.
     - _Requirements: 27.14_
-  - [ ] 10.6 Add the lock-file and supported-interpreter checks (`tests/unit/test_lockfile.py`, CI configuration)
+  - [x] 10.6 Add the lock-file and supported-interpreter checks (`tests/unit/test_lockfile.py`, CI configuration)
     - A test parses `uv.lock` and `pyproject.toml` and fails when any package resolves to more than one version, or when a direct dependency is not pinned with `==`. The lock covers the dependencies used only by the Trainer and the Evaluation_Harness too.
     - A test checks that the supported CPython minor versions declared in the project metadata start at 3.11.
     - The CI matrix installs from the lock file and runs the test suite on every declared CPython minor version, on macOS and on Linux. The integration tests of 27, which run the tool end to end through the API and the command line, run on every cell of this matrix.
     - _Requirements: 29.1, 29.5_
 
 - [ ] 11. Core data models (Path, JSON value model, ObservationStore and views, Schema_Model, Provenance_Record, Inference_Report)
-  - [ ] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
+  - [x] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
     - `Step(kind, key)` is a frozen, ordered dataclass with kind 0 = Key (carries the key), 1 = Elem (`[*]`), 2 = MapVal (`{*}`), so steps order Key < Elem < MapVal and keys order by code point. `Path = tuple[Step, ...]`, and `()` is the root.
     - `render(path)` writes `$`, `.name` (or `["name"]` when the name is not an identifier), `[*]`, and `{*}`, for example `$.users[*].tags{*}`; `parse(text)` is its inverse and raises `ValueError` on malformed text.
     - `ShapePath` is the column key of the ObservationStore: a tuple of `{*}` and `[*]` steps only, since every object step is a wildcard there.
@@ -353,7 +353,7 @@ Conventions used by every task:
     - _Requirements: 2.4, 2.7_
 
 - [ ] 12. Configuration, the Technique registry, the threshold and resource registries, and the Model_Bundle reader
-  - [ ] 12.1 Implement the Technique registry (`src/jsinfer/config/registry.py`)
+  - [x] 12.1 Implement the Technique registry (`src/jsinfer/config/registry.py`)
     - `TechniqueSpec(id, area, tier, default_enabled, implemented, prerequisites, superlinear, sample_param, thresholds)`. A duplicate id fails at import.
     - Register the 35 Techniques of Table 1 under unique ids: `variants.minhash_lsh`, `variants.dbscan`, `variants.hdbscan`, `variants.bernoulli_mixture`; `groups.fpgrowth_slim`, `groups.bmf`; `structure.hybrid_record_map`, `structure.shared_defs`, `structure.recursion`, `structure.array_grammar`; `rules.cooccurrence`, `rules.decision_trees`, `rules.exclusion`, `rules.keys`, `rules.fd_ind`; `values.latent_type`, `values.format`, `values.semantic_type`, `values.pattern`, `values.enum_estimation`, `values.bounds`; `robust.isolation_forest`, `robust.lof`, `robust.mdl_exceptions`, `robust.change_point`; `decide.mdl`, `decide.dm_record_map`, `decide.dm_closed_record`, `decide.dm_tuple_list`, `decide.dm_closed_enum`, `decide.dm_merge_split`, `decide.weak_supervision`; `corpus.name_suggest`, `corpus.cf_suggest`, `corpus.nearest_schema`.
     - Tiers: Must for the four `variants.*`, `rules.cooccurrence`, `values.latent_type`, `values.format`, `values.enum_estimation`, `values.bounds`, `decide.mdl`, and the five `decide.dm_*`; Could for `groups.bmf`, `structure.array_grammar`, `rules.keys`, `rules.fd_ind`, `values.semantic_type`, `robust.change_point`, and `corpus.cf_suggest`; Should for the rest.
@@ -609,11 +609,11 @@ Conventions used by every task:
 ### M2: Decisions
 
 - [ ] 18. Safe regex AST (the Pattern_Fragment): printer and parser
-  - [ ] 18.1 Define the safe regex AST and its printer (`src/jsinfer/values/patterns.py`)
+  - [x] 18.1 Define the safe regex AST and its printer (`src/jsinfer/values/patterns.py`)
     - Define immutable AST node types for the Pattern_Fragment: literal character, character class (a set of explicit ASCII characters and ASCII ranges), concatenation, alternation, and repetition (`?`, `*`, `+`, `{m}`, `{m,n}`). The constructors refuse a repetition applied to anything but a character class or a group, a non-ASCII class member, and `m > n`.
     - Provide the five named classes that producers of Patterns use: `[0-9]`, `[a-z]`, `[A-Z]`, `[A-Za-z]`, `[0-9A-Za-z]`.
     - `print_pattern(ast) -> str` writes every Pattern as `^(?:alt1|…|altk)$(?!\n)`: the body sits in one non-capturing group, and the closing `(?!\n)` is the only lookaround. Under ECMA-262 and Python `re` search semantics the printed Pattern then matches only when the body matches the whole string, including any trailing line terminator.
-    - Escape a literal only when it is an ECMA syntax character (`^$\.*+?()[]{}|/`); write every other character raw, non-ASCII ones included. Inside a class, escape `]`, `\`, `^`, and `-`. Never print a backreference, a flag, `.`, a shorthand class, or a Unicode property class.
+    - Escape a literal only when it is an ECMA syntax character (`^$\.*+?()[]{}|/`); write every other character raw, non-ASCII ones included. Inside a class, escape `[`, `]`, `\`, `^`, and `-` (an unescaped `[` is valid but makes Python `re` warn about a possible nested set). Never print a backreference, a flag, `.`, a shorthand class, or a Unicode property class.
     - A repeated literal is always wrapped in a group, so a repeated astral character prints as `(?:😀){2}` and means the same in UTF-16 and code-point engines.
     - `normalize(ast)` merges adjacent atoms whose classes overlap and flattens nested concatenations and alternations, so that a string has at most one decomposition under a normalized Pattern.
     - Unit tests: escaping of each syntax character, class printing, astral repetition, anchoring of one and of several alternatives, constructor refusals.
@@ -1291,7 +1291,7 @@ Conventions used by every task:
 ### M3: Learning
 
 - [ ] 31. Field-name normalization, the Synthetic_Generator, and labels
-  - [ ] 31.1 Implement field-name normalization (`src/jsinfer/corpus/normalize.py`)
+  - [x] 31.1 Implement field-name normalization (`src/jsinfer/corpus/normalize.py`)
     - `normalize_name(name: str) -> tuple[str, ...]`: split the name into tokens at every underscore, at every hyphen, and at each transition from a lowercase letter or a digit to an uppercase letter; drop empty tokens; apply `casefold()` to every token.
     - `emailAddress`, `email_address`, `email-address`, and `EMAIL_ADDRESS` must all give `("email", "address")`. Characters other than underscores and hyphens never split and are never removed (`$schema` gives `("$schema",)`); a name made only of underscores and hyphens, and the empty string, give the empty tuple. A run of uppercase letters is one token (`HTTPServer` gives `("httpserver",)`), because the rule splits only after a lowercase letter or a digit.
     - Provide `render_normalized(tokens) -> str` (tokens joined by `_`) for places that need a string key, such that `normalize_name(render_normalized(t)) == t` for every tuple `t` that `normalize_name` returns. This is what "idempotent" means for the function.
