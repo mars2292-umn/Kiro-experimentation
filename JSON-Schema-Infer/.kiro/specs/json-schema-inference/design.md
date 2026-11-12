@@ -589,7 +589,7 @@ flowchart LR
 | Module | Contents | Proves |
 |---|---|---|
 | `Json` | `datatype Json = Null \| Bool(b) \| Num(n: real) \| Str(s: string) \| Arr(seq<Json>) \| Obj(seq<(string, Json)>)` with distinct keys in strictly increasing code-point order (well-formedness, which the adapter establishes by sorting), so that Dafny equality is JSON equality; `Size`; numbers compare by Number_Value | |
-| `Schema` | `datatype Schema = True \| False \| Node(Keywords)`; `Keywords` has one optional field per keyword of 2.4; `datatype Pattern = Frag(Regex) \| Opaque(source: string)`; `Root(schema, defs: map<string, Schema>)`; `Guard(root)`, which returns a rank per `$defs` entry or `None` | Guardedness is decidable (8.9) |
+| `Schema` | `datatype Schema = True \| False \| Node(Keywords)`; `Keywords` has one optional field per keyword of 2.4 (the keywords that hold a sequence of subschemas, `properties`, `patternProperties`, `prefixItems`, `anyOf`, `oneOf`, and `allOf`, use the non-generic wrappers `PropertyList`, `PatternList`, and `SchemaList` in place of `Option<seq<...>>`, because Dafny cannot prove termination of a recursion through a generic wrapper); `datatype Pattern = Frag(Regex) \| Opaque(source: string)`; `Root(schema, defs: map<string, Schema>)`; `Guard(root)`, which returns a rank per `$defs` entry or `None` | Guardedness is decidable (8.9) |
 | `Valid` | `ghost predicate Valid(root, s, v, o: Oracles)`, the draft 2020-12 meaning of every keyword | Total on Guarded roots |
 | `Check` | `function Check(root, s, v, o): Verdict`, with `Verdict = Accept \| Reject(keyword: Pointer, instance: Pointer)` | K1 |
 | `Naive` | `NaiveOf(v)`, `Join(a, b)` over the five Naive_Merge keywords | K2 |
@@ -1539,7 +1539,7 @@ What these do not say: that the Python outside the Kernel calls them correctly (
 ### Schema corpus
 
 ### Property 38: Field-name normalization
-*For any* token sequence rendered as camelCase, PascalCase, snake_case, kebab-case, or SCREAMING_SNAKE_CASE, all renderings normalize to the same tuple, and normalization is idempotent.
+*For any* token sequence rendered as camelCase, PascalCase, snake_case, kebab-case, or SCREAMING_SNAKE_CASE, all renderings normalize to the same tuple, and normalization is idempotent. A token is lowercase letters followed by digits, and a single-letter token is not followed by another token: the capitalized styles would otherwise produce a digit-to-uppercase transition or a run of uppercase letters, which the rule of 24.2 reads differently from the separated styles.
 **Validates: Requirements 24.2**
 
 ### Property 39: Suggestions are ranked and accounted for
