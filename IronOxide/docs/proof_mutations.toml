@@ -4555,3 +4555,23 @@ replace = "    let nested = match n4.checked_add(0) {\n"
 expect = ["bound_v.rs"]
 package = "rsk-link"
 
+
+# 2026-11-27: the hardware trait's contract on the register model
+# (Sched/ApplyHw.lean), on the translation of `apply::apply_on`.
+[[mutation]]
+id = "lean-code-enable-calls-the-disable-driver"
+kills = "`apply_on_agree` (Sched/ApplyHw.lean): `Action::Enable` on the register model sets the line's enable bit as the hardware model's step says; with the clear register's driver called for it the bit would be cleared where the model records it set"
+file = "proofs/aeneas/lean/Sched/ApplyOn.lean"
+find = "  | arch.cm4.entry.Action.Enable n =>\n    let r1 ← arch.cm4.drivers.nvic_enable driversRegsInst r n"
+replace = "  | arch.cm4.entry.Action.Enable n =>\n    let r1 ← arch.cm4.drivers.nvic_disable driversRegsInst r n"
+expect = ["Sched/ApplyHw.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-basepri-action-sets-primask"
+kills = "`apply_on_agree` (Sched/ApplyHw.lean): `Action::SetBasepri` is the BASEPRI write of the leaves; with `cpsid i` called for it the model's BASEPRI would not be the hardware's (A1 on the hardware, `apply_core_a1_reg`)"
+file = "proofs/aeneas/lean/Sched/ApplyOn.lean"
+find = "    let l1 ← LeavesInst.write_basepri l v"
+replace = "    let l1 ← LeavesInst.primask_set l"
+expect = ["Sched/ApplyHw.lean"]
+prover = "lean"

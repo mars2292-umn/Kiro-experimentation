@@ -570,96 +570,14 @@ impl KernelArch for Cm4Hw {
 
     /// Trusted (docs/proof_assumptions.toml): each action is exactly one
     /// register-access function of the Kernel_Unsafe_Module, whose own
-    /// justification identifier names its Kani harness or review.
+    /// justification identifier names its Kani harness or review. Since
+    /// 2026-11-27 the choice of the function is `apply::apply_on`, which
+    /// Lean reads (`proofs/aeneas/lean/Sched/ApplyHw.lean`: the contract
+    /// above, for BASEPRI, PRIMASK and the interrupt lines, of that
+    /// function on the register model); the contract stays trusted here.
     #[verifier::external_body]
     fn apply(&mut self, a: Action) {
-        use super::unsafe_module::hw;
-        match a {
-            Action::SetBasepri(v) => hw::write_basepri(v),
-            Action::Pend(n) => hw::nvic_set_pending(n),
-            Action::Enable(n) => hw::nvic_enable(n),
-            Action::Disable(n) => hw::nvic_disable(n),
-            Action::SetPriority(n, p) => hw::nvic_set_priority(n, p),
-            Action::ArmCompare(at) => hw::timebase_arm(at),
-            Action::RearmCompare(at) => hw::timebase_rearm(at),
-            Action::CancelCompare => hw::timebase_cancel(),
-            Action::TimebaseAck => hw::timebase_ack(),
-            Action::TimebaseInit => hw::timebase_init(),
-            Action::DwtEnable => hw::dwt_enable(),
-            Action::LoadView(_, view) => {
-                // Δ_view (R13.6, task 19.3): the view load's own cycles, inside
-                // Δ_dispatch, recorded apart for review (HIL builds).
-                #[cfg(feature = "trace-ram")]
-                let start = hw::dwt_cyccnt();
-                hw::mpu_load(&view);
-                #[cfg(feature = "trace-ram")]
-                super::unsafe_module::stats_entry(super::unsafe_module::ENTRY_VIEW, hw::dwt_cyccnt().wrapping_sub(start));
-            }
-            Action::FpuAccess(on) => hw::fpu_set_access(on),
-            Action::WriteFrame(frame, entry) => super::unsafe_module::build_frame(
-                frame,
-                entry,
-                super::unsafe_module::stubs::job_end_trampoline as *const () as usize as u32,
-            ),
-            Action::PrimaskSet => hw::primask_set(),
-            Action::PrimaskClear => hw::primask_clear(),
-            Action::PrigroupAllPreempt => hw::set_prigroup_all_preempt(),
-            Action::Nonbasethrdena(on) => hw::set_nonbasethrdena(on),
-            Action::Disdefwbuf(on) => hw::set_disdefwbuf(on),
-            Action::FpuEager(fz) => hw::fpu_configure_eager(fz),
-            Action::KernelExceptionPriorities => hw::set_kernel_exception_priorities(),
-            Action::MpuEnableBackground => hw::mpu_enable_background(),
-            Action::ClearFaultStatus => hw::clear_fault_status(),
-            Action::ClearPending(n) => hw::nvic_clear_pending(n),
-            Action::DmaProgram(ptr_reg, ptr, cnt_reg, len) => hw::dma_program(ptr_reg, ptr, cnt_reg, len),
-            Action::DmaStop(reg) => {
-                // Traced and recorded (HIL builds) so that the rig can see
-                // the stop precede the Partition's re-initialization
-                // (R17.6, task 7.4).
-                super::trace(b"dmastop", reg);
-                #[cfg(feature = "trace-ram")]
-                super::unsafe_module::action_push(1, reg);
-                hw::dma_stop(reg)
-            }
-            Action::DmaListOff(reg) => hw::dma_list_off(reg),
-            Action::DmaShortsOff(reg) => hw::dma_list_off(reg),
-            Action::DmaWrite(reg, value) => hw::dma_write(reg, value),
-            Action::PpiDisableAll => hw::ppi_disable_all(),
-            Action::ReinitPartition(p) => {
-                super::trace(b"reinit", p as u32);
-                #[cfg(feature = "trace-ram")]
-                super::unsafe_module::action_push(2, p as u32);
-                hw::partition_reinit(p)
-            }
-            Action::WatchdogStart(reload) => {
-                // The boot-check suite's watchdog case (task 7.2): a 50 ms
-                // reload, never fed, so that the reset lands inside the run
-                // and the next boot fails the watchdog check.
-                #[cfg(feature = "boot-mutation")]
-                let reload = if super::unsafe_module::boot_mutation() == super::MUT_WATCHDOG { 1639 } else { reload };
-                hw::watchdog_start(reload)
-            }
-            Action::WatchdogFeed => {
-                // The boot-check suite's watchdog case (task 7.2): never fed,
-                // so that the reset's next boot fails the watchdog check.
-                #[cfg(feature = "boot-mutation")]
-                if super::unsafe_module::boot_mutation() == super::MUT_WATCHDOG {
-                    return;
-                }
-                hw::watchdog_feed()
-            }
-            Action::Copy(dst, src, len) => hw::copy_words(dst, src, len),
-            Action::Trace(tag, v) => {
-                // A window entry of 5.8a goes to the actions record too (kind
-                // 3, the vector): the trace ring holds the last 512 entries
-                // only, the record survives the run.
-                #[cfg(feature = "trace-ram")]
-                if tag == TR_WINDOW {
-                    super::unsafe_module::action_push(3, v);
-                }
-                super::trace(super::trace_tag(tag), v)
-            }
-        }
+        super::apply::apply_on(&mut super::drivers::Mmio::new(), &mut super::apply::Target, a)
     }
 
     /// Proven since 2026-11-21 (it was trusted whole): the copy

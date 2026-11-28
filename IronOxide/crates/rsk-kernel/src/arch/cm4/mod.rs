@@ -59,6 +59,7 @@
 // so this module denies `unsafe_code` and contains none (R6.3).
 #![deny(unsafe_code)]
 
+pub mod apply;
 pub mod drivers;
 pub mod entry;
 pub mod ghostv;

@@ -367,6 +367,24 @@ D='crate::arch::cm4::drivers'
 cp /tmp/drivers-out/Drivers.lean ../../proofs/aeneas/lean/Hw/Drivers.lean
 ```
 
+`lean/Sched/ApplyOn.lean` (2026-11-27) holds the two definitions Aeneas
+gives for `apply::apply_on` that no other translation has: the trait
+`Leaves` and the function. The run below also prints the types `Action`
+and `View` (in `Sched/Kernel.lean`) and the trait `Regs` with the
+register drivers (in `Hw/Drivers.lean`), the same text as there; the file
+imports both and keeps only the two. `lean/Sched/ApplyHw.lean`
+(handwritten) proves the `KernelArch` contract of `apply_on` on the
+register model.
+
+```sh
+cd crates/rsk-kernel
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::arch::cm4::apply::apply_on' --include 'rsk_logic::logic::mpu' \
+    --dest-file /tmp/apply.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/apply-out /tmp/apply.llbc
+# Sched/ApplyOn.lean: the header of that file, then `Leaves` and `apply_on` of /tmp/apply-out/Apply.lean
+```
+
 `lean/Hw/TimeBase.lean` (2026-11-26) is the Aeneas translation of
 `ArchState::extend` (`crates/rsk-kernel/src/arch/cm4/plan.rs`), the wrap
 extension of the 32-bit counter, which the Kernel's translation does not
