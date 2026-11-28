@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:49fd89a6d9e7de2bebda032cbf43d3a63f8d78b9bc106d8684e00771f8a7de5b",
-  "target": "nrf52840/r0p1",
+  "binary_hash": "sha256:6fa1511f09a1285f9706aafb928eaa48445ec74839d7e51353f975e53dc9cb39",
+  "target": "nrf52840_coverage/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "j_rel",
-      "cycles": 6553,
+      "cycles": 6807,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -15,8 +15,8 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)"
       ],
       "measured": {
-        "runs": 20998,
-        "max_observed": 5242,
+        "runs": 23997,
+        "max_observed": 5445,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -26,7 +26,7 @@
     },
     {
       "symbol": "delta_irq",
-      "cycles": 2710,
+      "cycles": 3027,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -34,8 +34,8 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)"
       ],
       "measured": {
-        "runs": 1501,
-        "max_observed": 2168,
+        "runs": 1500,
+        "max_observed": 2421,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -45,7 +45,7 @@
     },
     {
       "symbol": "delta_stamp",
-      "cycles": 200,
+      "cycles": 165,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -54,7 +54,7 @@
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 160,
+        "max_observed": 132,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -64,7 +64,7 @@
     },
     {
       "symbol": "delta_wake",
-      "cycles": 200,
+      "cycles": 165,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -73,7 +73,7 @@
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 160,
+        "max_observed": 132,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -83,16 +83,16 @@
     },
     {
       "symbol": "l_kernel",
-      "cycles": 5435,
+      "cycles": 6515,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
-        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (4348 cycles over 1 entries, closed by a timer entry; the longest single Rust half 3125; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 0 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
+        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (5212 cycles over 1 entries, closed by a timer entry; the longest single Rust half 3617; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 0 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 237841,
-        "max_observed": 4348,
+        "runs": 282821,
+        "max_observed": 5212,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -102,7 +102,7 @@
     },
     {
       "symbol": "delta_dispatch",
-      "cycles": 3573,
+      "cycles": 3813,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -110,8 +110,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 22501,
-        "max_observed": 2858,
+        "runs": 25500,
+        "max_observed": 3050,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -121,7 +121,7 @@
     },
     {
       "symbol": "delta_timer",
-      "cycles": 3907,
+      "cycles": 4522,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -129,8 +129,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 21898,
-        "max_observed": 3125,
+        "runs": 21896,
+        "max_observed": 3617,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -140,7 +140,7 @@
     },
     {
       "symbol": "delta_detect",
-      "cycles": 3907,
+      "cycles": 4522,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -148,8 +148,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 21898,
-        "max_observed": 3125,
+        "runs": 21896,
+        "max_observed": 3617,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -159,7 +159,7 @@
     },
     {
       "symbol": "delta_lock_in",
-      "cycles": 570,
+      "cycles": 579,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -167,8 +167,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 16501,
-        "max_observed": 456,
+        "runs": 27002,
+        "max_observed": 463,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -178,7 +178,7 @@
     },
     {
       "symbol": "delta_lock_out",
-      "cycles": 2278,
+      "cycles": 2440,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -186,8 +186,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 16501,
-        "max_observed": 1822,
+        "runs": 27002,
+        "max_observed": 1952,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -197,7 +197,7 @@
     },
     {
       "symbol": "delta_complete",
-      "cycles": 3030,
+      "cycles": 4262,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -205,8 +205,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 22501,
-        "max_observed": 2424,
+        "runs": 25500,
+        "max_observed": 3409,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -216,7 +216,7 @@
     },
     {
       "symbol": "delta_svc",
-      "cycles": 298,
+      "cycles": 283,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -224,8 +224,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 20645,
-        "max_observed": 238,
+        "runs": 23635,
+        "max_observed": 226,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -235,7 +235,7 @@
     },
     {
       "symbol": "delta_dma_write",
-      "cycles": 898,
+      "cycles": 914,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -244,7 +244,7 @@
       ],
       "measured": {
         "runs": 83998,
-        "max_observed": 718,
+        "max_observed": 731,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -262,7 +262,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 22501,
+        "runs": 25507,
         "max_observed": 403,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -273,7 +273,7 @@
     },
     {
       "symbol": "delta_send",
-      "cycles": 3323,
+      "cycles": 3482,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -281,8 +281,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 5398,
-        "max_observed": 2658,
+        "runs": 6895,
+        "max_observed": 2785,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -292,7 +292,7 @@
     },
     {
       "symbol": "delta_recv",
-      "cycles": 1452,
+      "cycles": 1453,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -300,8 +300,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 26398,
-        "max_observed": 1161,
+        "runs": 39894,
+        "max_observed": 1162,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

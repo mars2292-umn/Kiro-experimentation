@@ -4,13 +4,13 @@
  "PM_SET": "0=1,1=60",
  "heart": "fixed",
  "binaries": {
-  "pacemaker": "sha256:6debf7783d35cf4f3378e9ae319a32265e3b3c4247424a3cb2fe8077af777d0d",
-  "heart-sim": "sha256:2cb21fa6223e37825d1648e23cc18510a712cecd5f5abb910e40fb9e2b67976c"
+  "pacemaker": "sha256:99bc2cb3a129062dd700c2b45dc2e06c6dcc928ed02c302da3ec1e60fbcd354b",
+  "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
  },
  "capture": {
   "rate_hz": 100000,
   "seconds": 3600.0,
-  "sha256": "sha256:f671614db3e701e1a72bf9575203a1693aedbb86de8cb691b8274ac11b863901"
+  "sha256": "sha256:522d0d984097a9df40d3da89c4d9304c39b8a64584445843ad89d7885ab86f11"
  },
  "judge": {
   "mode": "DDD",

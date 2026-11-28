@@ -79,7 +79,11 @@ rsk::app! {
         state pulse.count: u32 = 0;
         state log.loop_spin: u32 = 0;
         state log.loop_busy: u32 = 0;
-        task log (periodic, period = 40.ms(), deadline = 40.ms(), budget = 6.ms(), priority = 2);
+        // 2026-11-28: 4.5 ms (6 ms before), on the user's word that the measure
+        // configuration's analysis pass: with `sampler` at 700 us the measured
+        // analysis put `log` and `sampler` over their deadlines, and `sensor`'s
+        // Budget cannot go below its measured Job with the margin (R28.4).
+        task log (periodic, period = 40.ms(), deadline = 40.ms(), budget = 4500.us(), priority = 2);
         task pulse (sporadic, binds = GPIOTE, mit = 15.ms(), mit_policy = defer, deadline = 15.ms(),
                     budget = 500.us(), priority = 4);
     }
@@ -131,7 +135,10 @@ rsk::app! {
         // services and the buffers' setup, 25,786 cycles measured), which
         // with the 25 % margin passes the plain Budget by 0.7 % and would
         // have the measured analysis rejected under R28.4.
-        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 600.us(),
+        // Budget 700 µs since 2026-11-28 (600 before): that night's run measured
+        // 39,817 cycles with the margin against 38,400 (R28.4); the maximum moves
+        // by one timer entry (about 3,700 cycles) from run to run.
+        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 700.us(),
                       priority = 1, resources = [stats]);
     }
 

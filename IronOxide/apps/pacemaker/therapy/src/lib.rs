@@ -138,12 +138,27 @@ pub struct Inbox {
     /// A command came (at most one is taken in a Job), and its message.
     pub has_command: bool,
     pub command: [u32; pm_core::wire::PROGRAM_WORDS],
+    /// The command's parameter set as `pm_core::validate` returned it, when
+    /// the command is a Program or a Temporary: [`Inbox::take`] validates,
+    /// so the Job does it before its Critical_Section and not inside it
+    /// (2026-11-28; until then `taken` called `validate` under `timing`).
+    set: Option<pm_core::Params>,
 }
 
 impl Inbox {
     #[must_use]
     pub const fn none() -> Inbox {
-        Inbox { heard: false, peer_changed: false, refused: 0, has_command: false, command: [0; pm_core::wire::PROGRAM_WORDS] }
+        Inbox { heard: false, peer_changed: false, refused: 0, has_command: false, command: [0; pm_core::wire::PROGRAM_WORDS], set: None }
+    }
+
+    /// The Job's command is `m`; a Program's or a Temporary's parameter set
+    /// is validated here.
+    pub fn take(&mut self, m: [u32; pm_core::wire::PROGRAM_WORDS]) {
+        use pm_core::wire::{code, code_of, set_of};
+        let c = code_of(&m);
+        self.has_command = true;
+        self.command = m;
+        self.set = if c == code::PROGRAM || c == code::TEMPORARY { pm_core::validate(&set_of(&m)) } else { None };
     }
 }
 
@@ -725,12 +740,11 @@ fn heard(link: &mut LinkSide, inbox: &Inbox) {
 // For `on_control`'s contract: the mark of the trip level is `trip`'s and `on_control`'s alone.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((^link).tripped == (*link).tripped))]
 fn taken(link: &mut LinkSide, inbox: &Inbox) -> (Option<pm_core::Command>, bool) {
-    use pm_core::wire::{code, code_of, set_of};
+    use pm_core::wire::{code, code_of};
     let mut command = None;
     let mut answered = false;
     if inbox.has_command {
         let c = code_of(&inbox.command);
-        let set = set_of(&inbox.command);
         if c == code::BATTERY {
             link.battery = pm_core::wire::value_of(&inbox.command);
             answered = true;
@@ -738,9 +752,9 @@ fn taken(link: &mut LinkSide, inbox: &Inbox) -> (Option<pm_core::Command>, bool)
             link.activity = pm_core::wire::value_of(&inbox.command);
             answered = true;
         } else if c == code::PROGRAM {
-            command = pm_core::validate(&set).map(pm_core::Command::Program);
+            command = inbox.set.map(pm_core::Command::Program);
         } else if c == code::TEMPORARY {
-            command = pm_core::validate(&set).map(pm_core::Command::StartTemporary);
+            command = inbox.set.map(pm_core::Command::StartTemporary);
         } else if c == code::END_TEMPORARY {
             command = Some(pm_core::Command::EndTemporary);
         } else if c == code::PACE_NOW {
@@ -976,8 +990,7 @@ pub fn control(mut cx: rsk_ctx::Control) {
             Ok(Some(m)) => {
                 inbox.heard = true;
                 if pm_core::wire::code_of(&m) != pm_core::wire::code::HEARD {
-                    inbox.has_command = true;
-                    inbox.command = m;
+                    inbox.take(m);
                     k = MESSAGES;
                 }
             }

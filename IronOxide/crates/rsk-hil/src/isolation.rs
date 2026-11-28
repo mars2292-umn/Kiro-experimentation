@@ -452,11 +452,12 @@ mod tests {
         assert_eq!(a[25].address, None, "part1 owns no read-only window");
         assert_eq!(w[2].attempts[25].address, Some(0x4000_3534), "part2's own SPIM0 window is read-only to it: RXD.PTR (DD-08, R17.3)");
         assert_eq!(w[2].attempts[25].class, Class::Write);
-        // part1's code: after the Kernel's 128 KiB of flash and the 64 KiB shared region (2026-11-06).
-        assert_eq!(a[0].address, Some(0x0003_0100));
+        // part1's code: after the Kernel's 256 KiB of flash and the 64 KiB shared region (the isolation
+        // configuration is declared on the Target `nrf52840_coverage` since 2026-11-27, 73d90082).
+        assert_eq!(a[0].address, Some(0x0005_0100));
         assert_eq!(a[2].class, Class::Fetch);
-        assert_eq!(a[3].address, Some(0x2000_8000 + 4096 + 0x100));
-        assert_eq!(a[5].address, Some(0x2000_8010));
+        assert_eq!(a[3].address, Some(0x2001_0000 + 4096 + 0x100));
+        assert_eq!(a[5].address, Some(0x2001_0010));
         assert_eq!(a[6].address, None, "part0 owns no peripheral");
         assert_eq!(a[8 + 6].address, Some(0x4000_3000), "part2's SPIM0 window");
         assert_eq!(a[16].address, Some(0x2000_0100));
@@ -469,11 +470,11 @@ mod tests {
         assert_eq!(a[23].class, Class::Write);
         assert_eq!(a[23].kind, MEMMANAGE);
         // part1's RAM is the last region since 2026-11-18 (24 KiB in a 32 KiB region).
-        assert_eq!(a[24].address, Some(0x2001_8000 - 4));
+        assert_eq!(a[24].address, Some(0x2002_0000 - 4));
         // HW-09: part1's RAM region has its two top subregions disabled (SRD 0xC0):
         // the attempt is in the first of them, 6 eighths of 32 KiB above the base.
         assert_eq!(m.partitions[1].mpu.ram.srd, 0xC0);
-        assert_eq!(a[26].address, Some(0x2001_8000 + 6 * 0x1000 + 0x10));
+        assert_eq!(a[26].address, Some(0x2002_0000 + 6 * 0x1000 + 0x10));
         assert_eq!(a[26].class, Class::Write);
         assert_eq!(a[26].kind, MEMMANAGE);
         assert_eq!(w[0].attempts[26].address, None, "part0's RAM region has no disabled subregion");
@@ -502,7 +503,7 @@ mod tests {
         assert_eq!(side.stack_overflow_refused, Some(true));
         assert_eq!(side.srd_refused, Some((1, true)));
         // The disabled subregion's fault absent from the record: the access was granted.
-        let granted: Vec<Fault> = faults.iter().filter(|f| f.address != 0x2001_E010).cloned().collect();
+        let granted: Vec<Fault> = faults.iter().filter(|f| f.address != 0x2002_6010).cloned().collect();
         let (ok, _, side) = judge_matrix(&w, &events, &granted);
         assert!(!ok);
         assert_eq!(side.srd_refused, Some((1, false)));

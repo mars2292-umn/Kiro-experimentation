@@ -34,8 +34,9 @@ pub const WIDTH_TOLERANCE_US: f64 = 200.0;
 /// PM-PAR-05 for the Power-On Reset and Pace-Now pulse, µs.
 pub const WIDTH_TOLERANCE_TIGHT_US: f64 = 20.0;
 /// PM-PAR-15: a Sense this close before a Pace need not cancel it, µs
-/// (4 ms since task 9.2: the deadline of the slower sense Task).
-pub const INHIBITION_WINDOW_US: f64 = 4_000.0;
+/// (6 ms since 2026-11-28: the deadline of the slower sense Task; 4 ms from
+/// task 9.2 until then).
+pub const INHIBITION_WINDOW_US: f64 = 6_000.0;
 
 /// One high pulse of a channel: its rising edge and its width, in µs from
 /// the capture's first sample.

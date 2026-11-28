@@ -27,7 +27,10 @@
 //! the user's decision of 2026-11-23. Since 2026-11-24 they are 450 µs, also
 //! by the user's decision: on the stage E3 code a Job of 261 µs with two of
 //! the Kernel's timer entries inside it reached 350 µs in DDD and restarted
-//! the Partition (findings B36). The three responses of the Partition
+//! the Partition (findings B36). Since 2026-11-28 the deadlines are 3, 4.5
+//! and 6 ms, the user's decision: on the records of that day the Analyzer's
+//! bounds were 2.556, 3.976 and 5.424 ms (PM-PAR-15 is 6 ms with them; design,
+//! "Other things the runs settled"). The three responses of the Partition
 //! are RESTART_PARTITION (PM23.3), so a Budget set too low restarts pacing.
 //! The QEMU variant keeps Budgets of 1 ms: its execution times are the
 //! emulator's and are not measured.
@@ -66,11 +69,11 @@ rsk::app! {
         // QEMU only: the Release_Sources of the sense Tasks.
         signal sensed_a;
         signal sensed_v;
-        task pace (sporadic, binds = CMSDK_DUALTIMER, mit = 20.ms(), mit_policy = defer, deadline = 2.ms(),
+        task pace (sporadic, binds = CMSDK_DUALTIMER, mit = 20.ms(), mit_policy = defer, deadline = 3.ms(),
                    budget = 1.ms(), priority = 7, resources = [timing]);
-        task sense_v (sporadic, signal = sensed_v, mit = 50.ms(), mit_policy = defer, deadline = 3.ms(),
+        task sense_v (sporadic, signal = sensed_v, mit = 50.ms(), mit_policy = defer, deadline = 4500.us(),
                       budget = 1.ms(), priority = 6, resources = [timing]);
-        task sense_a (sporadic, signal = sensed_a, mit = 50.ms(), mit_policy = defer, deadline = 4.ms(),
+        task sense_a (sporadic, signal = sensed_a, mit = 50.ms(), mit_policy = defer, deadline = 6.ms(),
                       budget = 1.ms(), priority = 5, resources = [timing]);
         task control (periodic, period = 20.ms(), deadline = 20.ms(), budget = 5.ms(), priority = 4,
                       resources = [timing], raises = [sensed_a, sensed_v]);

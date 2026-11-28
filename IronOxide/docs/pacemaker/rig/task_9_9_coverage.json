@@ -1,59 +1,59 @@
 {
   "items": [
     {
-      "branch_outcomes": 622,
+      "branch_outcomes": 1058,
       "own": {
         "branch_outcomes": 12,
         "taken": 9
       },
-      "percent": 54,
+      "percent": 46,
       "shared": {
-        "branch_outcomes": 610,
-        "taken": 328
+        "branch_outcomes": 1046,
+        "taken": 479
       },
-      "taken": 337,
+      "taken": 488,
       "task": "therapy.pace"
     },
     {
-      "branch_outcomes": 618,
+      "branch_outcomes": 1054,
       "own": {
         "branch_outcomes": 8,
-        "taken": 4
+        "taken": 5
       },
-      "percent": 53,
+      "percent": 45,
       "shared": {
-        "branch_outcomes": 610,
-        "taken": 328
+        "branch_outcomes": 1046,
+        "taken": 479
       },
-      "taken": 332,
+      "taken": 484,
       "task": "therapy.sense_v"
     },
     {
-      "branch_outcomes": 618,
+      "branch_outcomes": 1054,
       "own": {
         "branch_outcomes": 8,
-        "taken": 4
+        "taken": 5
       },
-      "percent": 53,
+      "percent": 45,
       "shared": {
-        "branch_outcomes": 610,
-        "taken": 328
+        "branch_outcomes": 1046,
+        "taken": 479
       },
-      "taken": 332,
+      "taken": 484,
       "task": "therapy.sense_a"
     },
     {
-      "branch_outcomes": 800,
+      "branch_outcomes": 1218,
       "own": {
-        "branch_outcomes": 190,
-        "taken": 106
+        "branch_outcomes": 172,
+        "taken": 105
       },
-      "percent": 54,
+      "percent": 47,
       "shared": {
-        "branch_outcomes": 610,
-        "taken": 328
+        "branch_outcomes": 1046,
+        "taken": 479
       },
-      "taken": 434,
+      "taken": 584,
       "task": "therapy.control"
     }
   ],
@@ -75,7 +75,6 @@
       "not_taken": [
         "375:12 true",
         "386:15 false",
-        "403:16 false",
         "426:12 true",
         "426:12 false"
       ],
@@ -119,68 +118,139 @@
       "of": "shared"
     },
     {
-      "branch_outcomes": 24,
+      "branch_outcomes": 32,
       "file": "apps/pacemaker/comms/src/lib.rs",
       "function": "pacemaker_comms::link",
       "not_taken": [
-        "170:8 true",
-        "205:12 true",
-        "206:12 true",
-        "206:12 false",
-        "220:16 false",
-        "223:8 false"
+        "185:8 true",
+        "223:12 true",
+        "224:12 true",
+        "224:12 false",
+        "228:8 false",
+        "229:16 true",
+        "234:12 true",
+        "235:12 true",
+        "235:12 false",
+        "249:16 false",
+        "252:8 false"
       ],
       "of": "shared"
     },
     {
-      "branch_outcomes": 40,
+      "branch_outcomes": 62,
       "file": "apps/pacemaker/comms/src/proto.rs",
       "function": "pacemaker_comms::proto::answer",
       "not_taken": [
-        "248:20 false",
-        "266:8 true",
-        "274:8 true",
-        "274:40 true",
-        "275:12 true",
-        "275:12 false",
-        "275:27 true",
-        "275:27 false",
-        "280:12 true",
-        "280:12 false",
-        "280:40 true",
-        "280:40 false",
-        "290:20 true",
-        "290:20 false",
-        "303:8 true",
-        "304:12 true",
-        "304:12 false",
-        "313:8 true",
-        "313:41 true",
-        "322:8 true",
-        "322:39 false",
-        "322:71 true",
-        "322:71 false",
-        "323:12 true",
-        "327:12 true",
-        "330:12 true"
+        "419:20 false",
+        "437:8 true",
+        "445:8 true",
+        "445:40 true",
+        "446:12 true",
+        "446:12 false",
+        "446:27 true",
+        "446:27 false",
+        "451:12 true",
+        "451:12 false",
+        "451:40 true",
+        "451:40 false",
+        "461:20 true",
+        "461:20 false",
+        "474:8 true",
+        "475:12 true",
+        "475:12 false",
+        "484:8 true",
+        "484:41 true",
+        "493:8 true",
+        "493:39 false",
+        "493:71 true",
+        "493:71 false",
+        "494:12 true",
+        "498:12 true",
+        "501:12 true",
+        "506:16 true",
+        "506:16 false",
+        "509:20 true",
+        "509:20 false",
+        "509:43 true",
+        "509:43 false",
+        "520:8 true",
+        "520:8 false",
+        "520:43 true",
+        "520:43 false",
+        "522:12 true",
+        "522:12 false",
+        "522:24 true",
+        "522:24 false",
+        "525:20 true",
+        "525:20 false",
+        "526:12 true",
+        "526:12 false",
+        "536:29 true",
+        "536:29 false",
+        "536:48 true",
+        "536:48 false"
       ],
       "of": "shared"
     },
     {
-      "branch_outcomes": 20,
+      "branch_outcomes": 8,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::asks_disabled",
+      "not_taken": [
+        "306:6 true",
+        "306:6 false",
+        "306:40 true",
+        "306:40 false",
+        "306:81 true",
+        "306:81 false",
+        "307:13 true",
+        "307:13 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 2,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::disabled_at_ert",
+      "not_taken": [
+        "298:5 true",
+        "298:5 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 28,
       "file": "apps/pacemaker/comms/src/proto.rs",
       "function": "pacemaker_comms::proto::idle_or_part",
       "not_taken": [
-        "223:8 true",
-        "223:28 true",
-        "223:28 false",
-        "223:58 true",
-        "223:58 false",
-        "225:26 true",
-        "225:26 false",
-        "226:16 true",
-        "226:16 false",
-        "232:87 true"
+        "365:8 true",
+        "365:28 true",
+        "365:28 false",
+        "365:58 true",
+        "365:58 false",
+        "367:26 true",
+        "367:26 false",
+        "368:16 true",
+        "368:16 false",
+        "376:8 true",
+        "376:31 true",
+        "376:31 false",
+        "376:50 true",
+        "376:50 false",
+        "380:8 true",
+        "395:87 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 4,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::level",
+      "not_taken": [
+        "252:19 true",
+        "252:19 false",
+        "253:8 true",
+        "253:8 false"
       ],
       "of": "shared"
     },
@@ -189,7 +259,65 @@
       "file": "apps/pacemaker/comms/src/proto.rs",
       "function": "pacemaker_comms::proto::peer_changed",
       "not_taken": [
-        "146:8 true"
+        "174:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 4,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::record_in",
+      "not_taken": [
+        "232:8 true",
+        "232:8 false",
+        "232:27 true",
+        "232:27 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 38,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::request_of",
+      "not_taken": [
+        "559:8 true",
+        "559:8 false",
+        "560:19 true",
+        "560:19 false",
+        "562:8 true",
+        "562:8 false",
+        "562:41 true",
+        "562:41 false",
+        "563:19 true",
+        "563:19 false",
+        "563:68 true",
+        "563:68 false",
+        "565:8 true",
+        "565:8 false",
+        "566:19 true",
+        "566:19 false",
+        "568:8 true",
+        "568:8 false",
+        "569:19 true",
+        "569:19 false",
+        "571:8 true",
+        "571:8 false",
+        "572:19 true",
+        "572:19 false",
+        "572:33 true",
+        "572:33 false",
+        "574:8 true",
+        "574:8 false",
+        "575:12 true",
+        "575:12 false",
+        "575:26 true",
+        "575:26 false",
+        "578:24 true",
+        "578:24 false",
+        "579:12 true",
+        "579:12 false",
+        "583:34 true",
+        "583:34 false"
       ],
       "of": "shared"
     },
@@ -198,7 +326,16 @@
       "file": "apps/pacemaker/comms/src/proto.rs",
       "function": "pacemaker_comms::proto::status",
       "not_taken": [
-        "196:8 false"
+        "336:8 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 2,
+      "file": "apps/pacemaker/comms/src/proto.rs",
+      "function": "pacemaker_comms::proto::take_request",
+      "not_taken": [
+        "201:8 true"
       ],
       "of": "shared"
     },
@@ -207,7 +344,178 @@
       "file": "apps/pacemaker/comms/src/proto.rs",
       "function": "pacemaker_comms::proto::take_resend",
       "not_taken": [
-        "156:8 true"
+        "184:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 4,
+      "file": "apps/pacemaker/diag/src/lib.rs",
+      "function": "pacemaker_diag::history",
+      "not_taken": [
+        "72:12 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 10,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::job",
+      "not_taken": [
+        "344:16 true",
+        "345:16 true",
+        "347:12 true",
+        "349:16 true",
+        "349:16 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 6,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::next_marker",
+      "not_taken": [
+        "490:12 false",
+        "490:32 true",
+        "490:32 false",
+        "494:12 true",
+        "494:12 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 34,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::read",
+      "not_taken": [
+        "408:12 true",
+        "408:12 false",
+        "408:39 true",
+        "408:39 false",
+        "413:19 true",
+        "413:19 false",
+        "414:20 true",
+        "414:20 false",
+        "419:19 true",
+        "419:19 false",
+        "420:16 true",
+        "420:16 false",
+        "432:19 true",
+        "432:19 false",
+        "433:16 true",
+        "433:16 false",
+        "442:31 true",
+        "442:31 false",
+        "443:32 true",
+        "443:32 false",
+        "443:74 true",
+        "443:74 false",
+        "447:23 true",
+        "447:23 false",
+        "449:24 true",
+        "449:24 false",
+        "457:19 true",
+        "457:19 false",
+        "461:19 true",
+        "461:19 false",
+        "465:19 true",
+        "465:19 false",
+        "466:16 true",
+        "466:16 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 32,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::record",
+      "not_taken": [
+        "280:12 true",
+        "283:12 true",
+        "286:33 false",
+        "287:88 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 22,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::request",
+      "not_taken": [
+        "378:12 true",
+        "378:12 false",
+        "380:19 true",
+        "380:19 false",
+        "382:19 true",
+        "382:19 false",
+        "383:30 true",
+        "383:30 false",
+        "386:19 true",
+        "386:19 false",
+        "386:51 true",
+        "386:51 false",
+        "388:19 true",
+        "388:19 false",
+        "388:52 true",
+        "388:52 false",
+        "390:19 true",
+        "390:19 false",
+        "390:44 true",
+        "390:44 false",
+        "390:57 true",
+        "390:57 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 6,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::start_trend",
+      "not_taken": [
+        "321:34 true",
+        "321:34 false",
+        "322:30 true",
+        "322:30 false",
+        "322:59 true",
+        "322:59 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 10,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::History::take",
+      "not_taken": [
+        "229:24 true",
+        "231:35 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 6,
+      "file": "apps/pacemaker/diag/src/history.rs",
+      "function": "pacemaker_diag::history::bin",
+      "not_taken": [
+        "171:8 true",
+        "175:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 8,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::Timing::batch",
+      "not_taken": [
+        "883:20 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 2,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::Timing::delivered",
+      "not_taken": [
+        "916:12 false"
       ],
       "of": "shared"
     },
@@ -216,45 +524,24 @@
       "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::init",
       "not_taken": [
-        "419:12 true",
-        "424:26 false",
-        "425:20 false"
+        "612:12 true",
+        "617:26 false",
+        "618:20 false"
       ],
       "of": "control"
     },
     {
-      "branch_outcomes": 48,
+      "branch_outcomes": 18,
       "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_control",
       "not_taken": [
-        "453:12 true",
-        "465:12 true",
-        "477:16 true",
-        "480:23 false",
-        "483:23 true",
-        "483:23 false",
-        "485:23 true",
-        "485:23 false",
-        "487:23 true",
-        "487:23 false",
-        "489:23 true",
-        "489:23 false",
-        "491:23 true",
-        "491:23 false",
-        "496:43 false",
-        "499:12 false",
-        "501:16 true",
-        "508:20 true",
-        "508:20 false",
-        "510:27 true",
-        "510:27 false",
-        "521:20 true",
-        "521:20 false",
-        "527:24 true",
-        "529:24 true",
-        "529:24 false",
-        "529:70 true",
-        "529:70 false"
+        "667:43 false",
+        "670:12 false",
+        "672:16 true",
+        "674:20 true",
+        "674:20 false",
+        "674:41 true",
+        "674:41 false"
       ],
       "of": "control"
     },
@@ -263,9 +550,9 @@
       "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_pace",
       "not_taken": [
-        "381:12 true",
-        "387:49 true",
-        "388:24 true"
+        "571:12 true",
+        "577:49 true",
+        "578:24 true"
       ],
       "of": "pace"
     },
@@ -274,28 +561,97 @@
       "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_sense",
       "not_taken": [
-        "403:12 true",
-        "403:25 true",
-        "403:38 true",
-        "407:16 false"
+        "596:25 true",
+        "596:38 true",
+        "600:16 false"
       ],
       "of": "sense_v, sense_a"
     },
     {
       "branch_outcomes": 10,
       "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::augmentation",
+      "not_taken": [
+        "442:8 true",
+        "443:12 true",
+        "443:12 false",
+        "445:19 true",
+        "445:19 false",
+        "450:22 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 8,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::before",
+      "not_taken": [
+        "404:32 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 18,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::control",
       "not_taken": [
-        "624:42 true"
+        "1006:48 true",
+        "1008:16 false",
+        "1019:42 true"
       ],
       "of": "control"
     },
     {
-      "branch_outcomes": 6,
+      "branch_outcomes": 18,
       "file": "apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::event",
       "not_taken": [
-        "343:24 true"
+        "524:23 true",
+        "531:50 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 8,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::heard",
+      "not_taken": [
+        "703:8 true",
+        "715:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 8,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::kind_of",
+      "not_taken": [
+        "465:34 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 2,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::record",
+      "not_taken": [
+        "346:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 12,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::served",
+      "not_taken": [
+        "781:12 true",
+        "781:58 true",
+        "781:58 false",
+        "787:8 true",
+        "787:60 true",
+        "787:60 false",
+        "787:81 true",
+        "787:81 false"
       ],
       "of": "shared"
     },
@@ -332,37 +688,93 @@
       "of": "not counted: evaluated by the compiler only"
     },
     {
-      "branch_outcomes": 12,
-      "file": "crates/pm-core/src/frame.rs",
-      "function": "pm_core::frame::Assembly::accept",
+      "branch_outcomes": 20,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::taken",
       "not_taken": [
-        "256:12 true",
-        "256:12 false",
-        "256:26 true",
-        "256:26 false",
-        "260:12 true",
-        "260:12 false",
-        "267:15 true",
-        "267:15 false",
-        "268:16 true",
-        "268:16 false",
-        "279:12 true",
-        "279:12 false"
+        "734:12 true",
+        "737:19 false",
+        "740:19 true",
+        "740:19 false",
+        "742:19 true",
+        "742:19 false",
+        "744:19 true",
+        "744:19 false",
+        "746:19 true",
+        "746:19 false",
+        "748:19 true",
+        "748:19 false",
+        "750:19 true",
+        "750:19 false",
+        "756:19 true",
+        "756:19 false"
       ],
       "of": "shared"
     },
     {
-      "branch_outcomes": 20,
+      "branch_outcomes": 12,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::threshold",
+      "not_taken": [
+        "837:8 false",
+        "840:8 true",
+        "840:8 false",
+        "845:8 true",
+        "845:8 false",
+        "845:30 true",
+        "845:30 false",
+        "849:8 true",
+        "849:8 false",
+        "851:16 true",
+        "851:16 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 4,
+      "file": "apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::trip",
+      "not_taken": [
+        "810:8 true",
+        "810:8 false",
+        "812:15 true",
+        "812:15 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 12,
+      "file": "crates/pm-core/src/frame.rs",
+      "function": "pm_core::frame::Assembly::accept",
+      "not_taken": [
+        "318:12 true",
+        "318:12 false",
+        "318:26 true",
+        "318:26 false",
+        "322:12 true",
+        "322:12 false",
+        "329:15 true",
+        "329:15 false",
+        "330:16 true",
+        "330:16 false",
+        "341:12 true",
+        "341:12 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 22,
       "file": "crates/pm-core/src/frame.rs",
       "function": "pm_core::frame::decode",
       "not_taken": [
-        "170:37 true",
-        "174:8 true",
-        "174:29 true",
-        "174:46 true",
-        "174:72 true",
-        "174:86 true",
-        "184:19 true"
+        "227:37 true",
+        "233:20 true",
+        "234:8 true",
+        "234:29 true",
+        "234:46 true",
+        "234:72 true",
+        "234:86 true",
+        "245:19 true"
       ],
       "of": "shared"
     },
@@ -371,7 +783,7 @@
       "file": "crates/pm-core/src/frame.rs",
       "function": "pm_core::frame::encode",
       "not_taken": [
-        "142:18 true"
+        "185:18 true"
       ],
       "of": "shared"
     },
@@ -380,12 +792,12 @@
       "file": "crates/pm-core/src/frame.rs",
       "function": "pm_core::frame::set_part",
       "not_taken": [
-        "213:8 true",
-        "213:8 false",
-        "221:11 true",
-        "221:11 false",
-        "222:12 true",
-        "222:12 false"
+        "275:8 true",
+        "275:8 false",
+        "283:11 true",
+        "283:11 false",
+        "284:12 true",
+        "284:12 false"
       ],
       "of": "shared"
     },
@@ -394,10 +806,10 @@
       "file": "crates/pm-core/src/frame.rs",
       "function": "pm_core::frame::words_in_part",
       "not_taken": [
-        "197:8 true",
-        "197:8 false",
-        "199:15 true",
-        "199:15 false"
+        "258:8 true",
+        "258:8 false",
+        "260:15 true",
+        "260:15 false"
       ],
       "of": "shared"
     },
@@ -406,10 +818,7 @@
       "file": "crates/pm-core/src/mode.rs",
       "function": "pm_core::mode::Mode::timing_chamber",
       "not_taken": [
-        "250:12 true",
-        "250:12 false",
-        "250:38 true",
-        "250:38 false"
+        "250:38 true"
       ],
       "of": "shared"
     },
@@ -480,19 +889,12 @@
       "function": "pm_core::rate::smoothed",
       "not_taken": [
         "172:20 true",
-        "172:20 false",
         "173:22 true",
-        "173:22 false",
-        "176:8 true",
         "176:8 false",
         "176:19 true",
-        "176:19 false",
-        "178:15 true",
         "178:15 false",
-        "178:28 true",
         "178:28 false",
-        "179:12 true",
-        "179:12 false"
+        "179:12 true"
       ],
       "of": "shared"
     },
@@ -504,6 +906,38 @@
         "88:8 true",
         "91:21 true",
         "94:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 2,
+      "file": "crates/pm-core/src/record.rs",
+      "function": "pm_core::record::admitted",
+      "not_taken": [
+        "235:8 true",
+        "235:8 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 14,
+      "file": "crates/pm-core/src/record.rs",
+      "function": "pm_core::record::parts",
+      "not_taken": [
+        "207:8 true",
+        "207:8 false",
+        "207:35 true",
+        "207:35 false",
+        "209:15 true",
+        "209:15 false",
+        "209:39 true",
+        "209:39 false",
+        "209:64 true",
+        "209:64 false",
+        "211:15 true",
+        "211:15 false",
+        "213:15 true",
+        "213:15 false"
       ],
       "of": "shared"
     },
@@ -530,17 +964,14 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::atr_atrial",
       "not_taken": [
-        "435:20 true",
-        "438:8 true",
-        "439:12 true",
-        "439:12 false",
-        "440:16 true",
-        "440:16 false",
-        "443:19 true",
-        "443:19 false",
-        "450:27 true",
-        "455:31 true",
-        "455:31 false"
+        "494:20 true",
+        "498:12 true",
+        "499:16 true",
+        "499:16 false",
+        "502:19 true",
+        "509:27 true",
+        "514:31 true",
+        "514:31 false"
       ],
       "of": "shared"
     },
@@ -549,13 +980,13 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::atr_ventricular",
       "not_taken": [
-        "402:8 true",
-        "410:16 true",
-        "410:16 false",
-        "413:43 true",
-        "413:43 false",
-        "417:16 true",
-        "417:16 false"
+        "461:8 true",
+        "469:16 true",
+        "469:16 false",
+        "472:43 true",
+        "472:43 false",
+        "476:16 true",
+        "476:16 false"
       ],
       "of": "shared"
     },
@@ -564,13 +995,12 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::atrial_event",
       "not_taken": [
-        "501:21 false",
-        "505:12 false",
-        "509:20 true",
-        "513:16 true",
-        "521:12 false",
-        "522:46 true",
-        "529:53 false"
+        "560:21 false",
+        "564:12 false",
+        "568:20 true",
+        "580:12 false",
+        "581:46 true",
+        "588:53 false"
       ],
       "of": "shared"
     },
@@ -579,7 +1009,7 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::blanked",
       "not_taken": [
-        "729:32 true"
+        "788:32 true"
       ],
       "of": "shared"
     },
@@ -588,10 +1018,10 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::coupled",
       "not_taken": [
-        "315:5 true",
-        "315:5 false",
-        "315:30 true",
-        "315:30 false"
+        "366:5 true",
+        "366:5 false",
+        "366:30 true",
+        "366:30 false"
       ],
       "of": "shared"
     },
@@ -600,12 +1030,12 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::depleted",
       "not_taken": [
-        "739:8 true",
-        "739:8 false",
-        "741:15 true",
-        "741:15 false",
-        "741:29 true",
-        "741:29 false"
+        "798:8 true",
+        "798:8 false",
+        "800:15 true",
+        "800:15 false",
+        "800:29 true",
+        "800:29 false"
       ],
       "of": "shared"
     },
@@ -619,9 +1049,32 @@
         "245:12 true",
         "245:12 false",
         "249:37 true",
-        "249:68 true",
         "253:8 true",
         "256:8 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 34,
+      "file": "crates/pm-core/src/step.rs",
+      "function": "pm_core::step::escape_modifiers",
+      "not_taken": [
+        "288:22 true",
+        "289:20 true",
+        "290:20 true",
+        "291:27 false",
+        "291:46 true",
+        "297:12 true",
+        "297:12 false",
+        "302:37 true",
+        "304:12 true",
+        "305:20 true",
+        "305:20 false",
+        "305:96 true",
+        "305:96 false",
+        "306:19 false",
+        "307:20 true",
+        "307:98 true"
       ],
       "of": "shared"
     },
@@ -630,9 +1083,9 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::in_force",
       "not_taken": [
-        "774:8 true",
-        "788:8 true",
-        "791:8 true"
+        "833:8 true",
+        "847:8 true",
+        "850:8 true"
       ],
       "of": "shared"
     },
@@ -641,7 +1094,7 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::is_pvc",
       "not_taken": [
-        "323:5 false"
+        "374:5 false"
       ],
       "of": "shared"
     },
@@ -650,19 +1103,19 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::paced_av",
       "not_taken": [
-        "270:8 false",
-        "270:25 true",
-        "270:25 false",
-        "270:45 true",
-        "270:45 false",
-        "270:64 true",
-        "270:64 false",
-        "275:21 true",
-        "275:21 false",
-        "276:8 true",
-        "276:8 false",
-        "278:15 true",
-        "278:15 false"
+        "321:8 false",
+        "321:25 true",
+        "321:25 false",
+        "321:45 true",
+        "321:45 false",
+        "321:64 true",
+        "321:64 false",
+        "326:21 true",
+        "326:21 false",
+        "327:8 true",
+        "327:8 false",
+        "329:15 true",
+        "329:15 false"
       ],
       "of": "shared"
     },
@@ -671,8 +1124,7 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::rearmed",
       "not_taken": [
-        "604:8 true",
-        "604:8 false"
+        "663:8 false"
       ],
       "of": "shared"
     },
@@ -681,19 +1133,19 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::resolve",
       "not_taken": [
-        "828:8 true",
-        "840:21 true",
-        "840:44 true",
-        "840:44 false",
-        "842:31 true",
-        "843:31 true",
-        "843:31 false",
-        "846:8 false",
-        "849:8 true",
-        "849:21 true",
-        "849:21 false",
-        "849:39 true",
-        "849:39 false"
+        "887:8 true",
+        "899:21 true",
+        "899:44 true",
+        "899:44 false",
+        "901:31 true",
+        "902:31 true",
+        "902:31 false",
+        "905:8 false",
+        "908:8 true",
+        "908:21 true",
+        "908:21 false",
+        "908:39 true",
+        "908:39 false"
       ],
       "of": "shared"
     },
@@ -702,9 +1154,9 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::sense",
       "not_taken": [
-        "972:8 true",
-        "984:37 true",
-        "984:37 false"
+        "1070:8 true",
+        "1082:37 true",
+        "1082:37 false"
       ],
       "of": "shared"
     },
@@ -713,60 +1165,77 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::serviced",
       "not_taken": [
-        "931:35 true",
-        "935:17 true"
+        "1026:35 true",
+        "1030:17 true"
       ],
       "of": "shared"
     },
     {
-      "branch_outcomes": 50,
+      "branch_outcomes": 52,
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::step",
       "not_taken": [
-        "1069:47 false",
-        "1070:16 true",
-        "1070:37 true",
-        "1070:37 false",
-        "1081:23 false",
-        "1081:40 true",
-        "1081:61 true",
-        "1081:61 false",
-        "1099:67 false",
-        "1112:16 true",
-        "1118:16 true",
-        "1121:16 true",
-        "1121:41 true",
-        "1121:41 false",
-        "1121:66 true",
-        "1121:66 false",
-        "1121:92 true",
-        "1121:92 false",
-        "1121:126 true",
-        "1121:126 false",
-        "1130:16 true",
-        "1130:25 true",
-        "1130:25 false",
-        "1155:16 true",
-        "1190:62 true",
-        "1190:62 false",
-        "1190:76 true",
-        "1190:76 false",
-        "1202:24 true",
-        "1202:24 false"
+        "1172:28 true",
+        "1173:16 true",
+        "1173:37 true",
+        "1173:37 false",
+        "1182:16 false",
+        "1184:23 true",
+        "1184:23 false",
+        "1184:40 true",
+        "1184:40 false",
+        "1184:61 true",
+        "1184:61 false",
+        "1202:16 true",
+        "1202:67 true",
+        "1202:67 false",
+        "1215:16 true",
+        "1221:16 true",
+        "1224:16 true",
+        "1224:41 true",
+        "1224:41 false",
+        "1224:66 true",
+        "1224:66 false",
+        "1224:92 true",
+        "1224:92 false",
+        "1224:126 true",
+        "1224:126 false",
+        "1233:16 true",
+        "1233:25 true",
+        "1233:25 false",
+        "1258:16 true",
+        "1293:62 true",
+        "1293:62 false",
+        "1293:76 true",
+        "1293:76 false",
+        "1302:68 true",
+        "1302:68 false",
+        "1315:24 true",
+        "1315:24 false"
       ],
       "of": "shared"
     },
     {
-      "branch_outcomes": 6,
+      "branch_outcomes": 16,
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::switched",
       "not_taken": [
-        "898:30 true",
-        "898:30 false",
-        "898:39 true",
-        "898:39 false",
-        "898:70 true",
-        "898:70 false"
+        "965:41 true",
+        "965:41 false",
+        "965:57 true",
+        "965:57 false",
+        "966:58 true",
+        "966:58 false",
+        "971:39 true",
+        "971:39 false",
+        "972:65 true",
+        "972:65 false",
+        "984:30 true",
+        "984:30 false",
+        "984:39 true",
+        "984:39 false",
+        "984:70 true",
+        "984:70 false"
       ],
       "of": "shared"
     },
@@ -775,7 +1244,7 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::tick",
       "not_taken": [
-        "699:12 false"
+        "758:12 false"
       ],
       "of": "shared"
     },
@@ -784,24 +1253,74 @@
       "file": "crates/pm-core/src/step.rs",
       "function": "pm_core::step::ventricular_event",
       "not_taken": [
-        "359:8 false",
-        "366:49 false",
-        "368:8 false",
-        "371:29 false",
-        "371:48 true",
-        "374:24 true"
+        "413:8 false",
+        "420:49 false",
+        "422:8 false",
+        "425:29 false",
+        "425:48 true",
+        "428:24 true"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 16,
+      "file": "crates/pm-core/src/step.rs",
+      "function": "pm_core::step::waiting",
+      "not_taken": [
+        "928:57 true",
+        "928:57 false",
+        "930:64 true",
+        "930:64 false",
+        "935:5 true",
+        "936:12 true",
+        "937:12 true",
+        "938:12 true"
       ],
       "of": "shared"
     },
     {
       "branch_outcomes": 8,
-      "file": "crates/pm-core/src/step.rs",
-      "function": "pm_core::step::waiting",
+      "file": "crates/pm-core/src/threshold.rs",
+      "function": "pm_core::threshold::lower_amplitude",
       "not_taken": [
-        "867:5 true",
-        "868:12 true",
-        "869:12 true",
-        "870:12 true"
+        "64:8 true",
+        "64:8 false",
+        "66:15 true",
+        "66:15 false",
+        "68:15 true",
+        "68:15 false",
+        "70:15 true",
+        "70:15 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 6,
+      "file": "crates/pm-core/src/threshold.rs",
+      "function": "pm_core::threshold::lower_width",
+      "not_taken": [
+        "40:8 true",
+        "40:8 false",
+        "42:15 true",
+        "42:15 false",
+        "45:15 true",
+        "45:15 false"
+      ],
+      "of": "shared"
+    },
+    {
+      "branch_outcomes": 8,
+      "file": "crates/pm-core/src/threshold.rs",
+      "function": "pm_core::threshold::step_down",
+      "not_taken": [
+        "95:8 true",
+        "95:8 false",
+        "100:15 true",
+        "100:15 false",
+        "105:15 true",
+        "105:15 false",
+        "110:15 true",
+        "110:15 false"
       ],
       "of": "shared"
     },
@@ -810,8 +1329,7 @@
       "file": "crates/pm-core/src/time.rs",
       "function": "pm_core::time::Micros::elapsed_since",
       "not_taken": [
-        "114:12 true",
-        "118:16 true"
+        "114:12 true"
       ],
       "of": "shared"
     },
@@ -838,8 +1356,8 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_amplitude",
       "not_taken": [
-        "236:5 true",
-        "236:20 true"
+        "238:5 true",
+        "238:20 true"
       ],
       "of": "control"
     },
@@ -848,7 +1366,7 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_atr_duration",
       "not_taken": [
-        "260:17 false"
+        "262:17 false"
       ],
       "of": "control"
     },
@@ -857,7 +1375,7 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_lrl",
       "not_taken": [
-        "228:32 false"
+        "230:32 false"
       ],
       "of": "control"
     },
@@ -866,7 +1384,7 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_rate_smoothing",
       "not_taken": [
-        "268:21 false"
+        "270:21 false"
       ],
       "of": "control"
     },
@@ -875,8 +1393,8 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_sensitivity",
       "not_taken": [
-        "252:5 true",
-        "252:25 true"
+        "254:5 true",
+        "254:25 true"
       ],
       "of": "control"
     },
@@ -885,23 +1403,25 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::is_width",
       "not_taken": [
-        "244:5 true"
+        "246:5 true"
       ],
       "of": "control"
     },
     {
-      "branch_outcomes": 24,
+      "branch_outcomes": 28,
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::limits_hold",
       "not_taken": [
-        "333:9 false",
-        "334:16 false",
-        "335:16 false",
-        "336:17 false",
-        "342:22 true",
-        "343:5 false",
-        "343:17 false",
-        "343:27 false"
+        "339:9 false",
+        "340:16 false",
+        "341:16 false",
+        "342:17 false",
+        "347:34 false",
+        "347:67 true",
+        "348:22 true",
+        "349:5 false",
+        "349:17 false",
+        "349:27 false"
       ],
       "of": "control"
     },
@@ -910,7 +1430,7 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::stepped",
       "not_taken": [
-        "220:5 false"
+        "222:5 false"
       ],
       "of": "control"
     },
@@ -919,63 +1439,68 @@
       "file": "crates/pm-core/src/validate.rs",
       "function": "pm_core::validate::validate",
       "not_taken": [
-        "361:8 true",
-        "365:18 false",
-        "366:12 false",
-        "367:12 false",
-        "368:12 false",
-        "369:12 false",
-        "370:12 false",
-        "371:13 false",
-        "371:47 true",
-        "371:47 false",
+        "367:8 true",
+        "371:18 false",
         "372:12 false",
         "373:12 false",
         "374:12 false",
         "375:12 false",
         "376:12 false",
-        "377:12 false",
+        "377:13 false",
+        "377:47 true",
+        "377:47 false",
         "378:12 false",
         "379:12 false",
         "380:12 false",
-        "381:13 false",
-        "381:46 true",
-        "381:46 false",
-        "382:34 false",
+        "381:12 false",
+        "382:12 false",
         "383:12 false",
         "384:12 false",
         "385:12 false",
         "386:12 false",
-        "387:12 false",
-        "388:12 false",
+        "387:13 false",
+        "387:46 true",
+        "387:46 false",
+        "388:34 false",
         "389:12 false",
         "390:12 false",
-        "392:8 true",
-        "398:8 true"
+        "391:12 false",
+        "392:12 false",
+        "393:12 false",
+        "394:12 false",
+        "395:12 false",
+        "396:12 false",
+        "398:8 true",
+        "404:8 true"
       ],
       "of": "control"
     },
     {
-      "branch_outcomes": 28,
+      "branch_outcomes": 34,
       "file": "crates/pm-core/src/wire.rs",
       "function": "pm_core::wire::admitted",
       "not_taken": [
-        "140:8 true",
-        "145:8 true",
-        "145:30 true",
-        "149:20 true",
-        "150:12 true",
-        "150:12 false",
-        "155:12 true",
-        "159:15 true",
-        "160:12 true",
-        "160:12 false",
-        "164:15 false",
-        "164:35 true",
-        "164:35 false",
-        "164:63 true",
-        "164:63 false",
-        "173:12 true"
+        "144:8 true",
+        "149:8 true",
+        "149:30 true",
+        "153:20 true",
+        "154:12 true",
+        "154:12 false",
+        "159:12 true",
+        "163:15 true",
+        "164:12 true",
+        "164:12 false",
+        "168:15 true",
+        "169:12 true",
+        "169:12 false",
+        "173:15 false",
+        "173:35 true",
+        "173:35 false",
+        "173:63 true",
+        "173:63 false",
+        "173:86 true",
+        "173:86 false",
+        "182:12 true"
       ],
       "of": "shared"
     },
@@ -984,53 +1509,35 @@
       "file": "crates/pm-core/src/wire.rs",
       "function": "pm_core::wire::message_with_set",
       "not_taken": [
-        "81:11 true",
-        "81:11 false"
-      ],
-      "of": "shared"
-    },
-    {
-      "branch_outcomes": 2,
-      "file": "crates/pm-hw/src/lib.rs",
-      "function": "pm_hw::Driver<B>::disarm_and_check",
-      "not_taken": [
-        "310:12 false"
-      ],
-      "of": "shared"
-    },
-    {
-      "branch_outcomes": 2,
-      "file": "crates/pm-hw/src/lib.rs",
-      "function": "pm_hw::Driver<B>::extend",
-      "not_taken": [
-        "294:12 true"
+        "85:11 true",
+        "85:11 false"
       ],
       "of": "shared"
     }
   ],
   "sets": [
     {
-      "binary_hash": "sha256:3538ee39a9385e091d6bfe9bed9f06827e76056dc0f0e2f69e3ee373e660df55",
+      "binary_hash": "sha256:1e701ab1dd62fb781ee0d66ae9128481af443de3cc7895c67e1274438ab4389b",
       "scenario": "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)",
       "set": "vvi-90"
     },
     {
-      "binary_hash": "sha256:be3f8046048f18fe11e791ccf291ecc711e9889995dd8228763e15dde46d0453",
+      "binary_hash": "sha256:4bd962630cbe2391ee1c00128c1006dde7d13bee9c76f280f9e8613f9062198f",
       "scenario": "nrf52840_measure, set aai-90, Heart_Simulator `fixed` (300 s)",
       "set": "aai-90"
     },
     {
-      "binary_hash": "sha256:ff222877b1d22e07cb471dc29a057df69699feccf21d0e3e48cb3dd05b353a0e",
+      "binary_hash": "sha256:dcb1c1c7cf4b14ed28bf525d5bb6701b122778cceb23fb2e8c9892e0896bbfbe",
       "scenario": "nrf52840_measure, set ddd-90, Heart_Simulator `fixed` (300 s)",
       "set": "ddd-90"
     },
     {
-      "binary_hash": "sha256:79f8bd807aa9189f33235eb6cd5245f3152a36bdef024f27fe68889c5d26b802",
+      "binary_hash": "sha256:457a6de1bfd376383d3d4eaf6814f11ee4355a8fcd09bcc6088ef0b3ad1e1b33",
       "scenario": "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)",
       "set": "dddr-e4"
     }
   ],
   "task": "9.9",
   "threshold_percent": 50,
-  "verdict": "pass"
+  "verdict": "FAIL"
 }

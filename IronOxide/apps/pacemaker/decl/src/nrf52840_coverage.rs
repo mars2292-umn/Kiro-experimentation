@@ -33,12 +33,12 @@ rsk::app! {
         // The Jobs since `control` last sent a batch to `diag` (task 22.1).
         state control.events_age: u32 = 0;
         // Released by the end of a pulse: compares 4 and 5 of TIMER3 (PM27.5).
-        task pace (sporadic, binds = TIMER3, mit = 20.ms(), mit_policy = defer, deadline = 2.ms(),
+        task pace (sporadic, binds = TIMER3, mit = 20.ms(), mit_policy = defer, deadline = 3.ms(),
                    budget = 450.us(), priority = 7, resources = [timing]);
         // Released by the Chamber's edge counter reaching its compare.
-        task sense_v (sporadic, binds = TIMER2, mit = 50.ms(), mit_policy = defer, deadline = 3.ms(),
+        task sense_v (sporadic, binds = TIMER2, mit = 50.ms(), mit_policy = defer, deadline = 4500.us(),
                       budget = 450.us(), priority = 6, resources = [timing]);
-        task sense_a (sporadic, binds = TIMER1, mit = 50.ms(), mit_policy = defer, deadline = 4.ms(),
+        task sense_a (sporadic, binds = TIMER1, mit = 50.ms(), mit_policy = defer, deadline = 6.ms(),
                       budget = 450.us(), priority = 5, resources = [timing]);
         task control (periodic, period = 20.ms(), deadline = 20.ms(), budget = 5.ms(), priority = 4,
                       resources = [timing]);

@@ -50,7 +50,7 @@ import e1_runs as e1  # noqa: E402
 
 TOL = 8_000
 EDGE = 8_000       # around the end of a refractory or blanking period
-WINDOW = 4_000     # PM-PAR-15
+WINDOW = 6_000     # PM-PAR-15
 NOMINAL = {"LRL": 60, "URL": 120, "FIXED_AV": 150, "DYNAMIC_AV": 0, "MIN_DYNAMIC_AV": 50, "SENSED_AV_OFFSET": 0, "VRP": 320, "ARP": 250,
            "PVARP": 250, "PVARP_EXTENSION": 0, "V_BLANKING": 40, "A_WIDTH": 400, "V_WIDTH": 400}
 LETTERS = {"DDD": ("AV", "AV", "D"), "VDD": ("V", "AV", "D"), "DDI": ("AV", "AV", "I"), "DOO": ("AV", "", "O"), "AAT": ("A", "A", "T"), "VVT": ("V", "V", "T"),

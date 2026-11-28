@@ -3,26 +3,26 @@
   "records": [
     {
       "item": "therapy.pace",
-      "wcet_cycles": 20662,
+      "wcet_cycles": 22379,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2552 cycles",
-        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "374 executions, below PAR-02's 10000",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2974 cycles",
+        "branch coverage 46 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
-        "runs": 375,
-        "max_observed": 16529,
+        "runs": 374,
+        "max_observed": 17903,
         "margin_percent": 25,
-        "coverage_branch_percent": 54,
+        "coverage_branch_percent": 46,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -30,11 +30,11 @@
     },
     {
       "item": "therapy.sense_v",
-      "wcet_cycles": 20579,
+      "wcet_cycles": 22912,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
@@ -42,14 +42,14 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
-        "branch coverage 53 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2794 cycles",
+        "branch coverage 45 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 16463,
+        "max_observed": 18329,
         "margin_percent": 25,
-        "coverage_branch_percent": 53,
+        "coverage_branch_percent": 45,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -57,11 +57,11 @@
     },
     {
       "item": "therapy.sense_a",
-      "wcet_cycles": 21804,
+      "wcet_cycles": 22729,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
@@ -69,14 +69,14 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2600 cycles",
-        "branch coverage 53 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2786 cycles",
+        "branch coverage 45 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 17443,
+        "max_observed": 18183,
         "margin_percent": 25,
-        "coverage_branch_percent": 53,
+        "coverage_branch_percent": 45,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -84,25 +84,25 @@
     },
     {
       "item": "therapy.control",
-      "wcet_cycles": 36555,
+      "wcet_cycles": 43440,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
-        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2822 cycles",
+        "branch coverage 47 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 15000,
-        "max_observed": 29244,
+        "max_observed": 34752,
         "margin_percent": 25,
-        "coverage_branch_percent": 54,
+        "coverage_branch_percent": 47,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -110,11 +110,11 @@
     },
     {
       "item": "comms.link",
-      "wcet_cycles": 36803,
+      "wcet_cycles": 38765,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
@@ -127,7 +127,34 @@
       ],
       "measured": {
         "runs": 6000,
-        "max_observed": 29442,
+        "max_observed": 31012,
+        "margin_percent": 25,
+        "coverage_branch_percent": 0,
+        "scenarios": [
+          "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
+        ]
+      }
+    },
+    {
+      "item": "diag.history",
+      "wcet_cycles": 17013,
+      "method": "measured",
+      "tool": "xtask pm-measure: the Kernel's Budget accounting",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
+      "clock_hz": 64000000,
+      "icache": "off",
+      "conditions": [
+        "the Task entry: one Job's execution from the Budget accounting (R18.1)",
+        "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
+        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
+        "3000 executions, below PAR-02's 10000",
+        "branch coverage not measured (R34.4)",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2890 cycles"
+      ],
+      "measured": {
+        "runs": 3000,
+        "max_observed": 13610,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -137,25 +164,25 @@
     },
     {
       "item": "therapy.pace#cs:timing",
-      "wcet_cycles": 12599,
+      "wcet_cycles": 13917,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "375 executions, below PAR-02's 10000",
-        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "374 executions, below PAR-02's 10000",
+        "branch coverage 46 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
-        "runs": 375,
-        "max_observed": 10079,
+        "runs": 374,
+        "max_observed": 11133,
         "margin_percent": 25,
-        "coverage_branch_percent": 54,
+        "coverage_branch_percent": 46,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -163,11 +190,11 @@
     },
     {
       "item": "therapy.sense_v#cs:timing",
-      "wcet_cycles": 12493,
+      "wcet_cycles": 12918,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
@@ -175,13 +202,13 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage 53 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "branch coverage 45 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 9994,
+        "max_observed": 10334,
         "margin_percent": 25,
-        "coverage_branch_percent": 53,
+        "coverage_branch_percent": 45,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -189,11 +216,11 @@
     },
     {
       "item": "therapy.sense_a#cs:timing",
-      "wcet_cycles": 13715,
+      "wcet_cycles": 14340,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
@@ -201,13 +228,13 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage 53 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "branch coverage 45 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 10972,
+        "max_observed": 11472,
         "margin_percent": 25,
-        "coverage_branch_percent": 53,
+        "coverage_branch_percent": 45,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]
@@ -215,24 +242,24 @@
     },
     {
       "item": "therapy.control#cs:timing",
-      "wcet_cycles": 21789,
+      "wcet_cycles": 21833,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:de2b22620d0164afa4d69fa2a21ae35840e28abdd359935c071705833efec079",
-      "target": "nrf52840/r0p1",
+      "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+      "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
       "conditions": [
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
+        "branch coverage 47 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
-        "runs": 15000,
-        "max_observed": 17431,
+        "runs": 27749,
+        "max_observed": 17466,
         "margin_percent": 25,
-        "coverage_branch_percent": 54,
+        "coverage_branch_percent": 47,
         "scenarios": [
           "nrf52840_measure, set vvi-90, Heart_Simulator `fixed` (300 s)"
         ]

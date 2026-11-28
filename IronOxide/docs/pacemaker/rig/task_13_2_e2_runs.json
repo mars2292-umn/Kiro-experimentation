@@ -6,13 +6,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "silent",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:6e6d8f26f29a6b8359d9887627d8e8f8e184ce0c6e11672676fa81538b3eda48"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:96d031c52b4e28540ac3537089d67885a683f64b7af66731197fe91bfc73af90"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:4d205b96a07f1aa84c485cf0bdb467b9a53ef274f6df940e7049fe46f9ccde91"
+    "sha256": "sha256:155167af3740c201bedba6a9486336b5be3127ad68d4af1135fa7426fb433377"
    },
    "counts": {
     "started": 1,
@@ -21,7 +21,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 57,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -71,13 +71,13 @@
    "PM_SET": "0=4,1=90",
    "heart": "fixed",
    "binaries": {
-    "pacemaker": "sha256:936b66ea6765ee5e0f981c3aa1ea135c231806da878f0b7dfbe5aaf1e74e9a19",
-    "heart-sim": "sha256:2cb21fa6223e37825d1648e23cc18510a712cecd5f5abb910e40fb9e2b67976c"
+    "pacemaker": "sha256:568a2e85650ed2be0a972e48e73842f7e3d9796ee3570f023bc2e0242071877d",
+    "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:9fa3b7a883763dc002981fc8c8da76b74029946f030ee03d56f6191c76cabd7a"
+    "sha256": "sha256:ce587f470277b6f043ff315e5b3669baf22b3f99a39528732bc218ed5f95a4d5"
    },
    "counts": {
     "started": 1,
@@ -86,7 +86,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 102,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -119,8 +119,8 @@
     "errors_us": {
      "atrial_escape": {
       "count": 41,
-      "min": -2.0,
-      "max": -1.0
+      "min": -3.0,
+      "max": -2.0
      },
      "paced_av": {
       "count": 41,
@@ -136,13 +136,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 600,900,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:5fa038dde877db101bfa4d0a1482577da222f07320675e052e0f6a36f68bb340"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:0c530623916a243fc22750f1c047e1a2f6e808792dfd2e9c86be7d97dc93dbb3"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:0833a42f8c7c4096cd3dd620725ec96ba700d1d78367899263c6882f09051b8d"
+    "sha256": "sha256:d5b642ff22879e1d3d8d467ef4f7b4e8747cb1e2430f08fd7597ea6e69cb3811"
    },
    "counts": {
     "started": 1,
@@ -151,7 +151,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 68,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -182,7 +182,7 @@
     "errors_us": {
      "sensed_av": {
       "count": 30,
-      "min": -1.0,
+      "min": -2.0,
       "max": 0.0
      }
     },
@@ -194,13 +194,13 @@
    "PM_SET": "0=1,1=60,7=30",
    "heart": "env 600,900,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:fff710403e88978919bed55851f3ca61d1f3900817833b2e9b36070f0ba4a424",
-    "heart-sim": "sha256:5fa038dde877db101bfa4d0a1482577da222f07320675e052e0f6a36f68bb340"
+    "pacemaker": "sha256:84d0de46ec716180b76367c0d16d312fa5a60ff873aca087db84f7bdc513c46b",
+    "heart-sim": "sha256:0c530623916a243fc22750f1c047e1a2f6e808792dfd2e9c86be7d97dc93dbb3"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:e055bd1508d782a722d634558a9b1439d01a8a7e667713202712bef952394ca7"
+    "sha256": "sha256:55f8812a1eded1725a12ea71144e38c8cd1f90a99249b95c7467214ca52d581d"
    },
    "counts": {
     "started": 1,
@@ -209,7 +209,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 68,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -252,13 +252,13 @@
    "PM_SET": "0=2,1=60",
    "heart": "env 600,900,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:c5b47ccfc8e7b69e84cab14b49a9e09dc0f7f01d12c9fe8f1c195295925daed8",
-    "heart-sim": "sha256:5fa038dde877db101bfa4d0a1482577da222f07320675e052e0f6a36f68bb340"
+    "pacemaker": "sha256:df32675ec4b228ec44f58cc472ca9f2895b1c22c1f6e99600a0d737aefaf502e",
+    "heart-sim": "sha256:0c530623916a243fc22750f1c047e1a2f6e808792dfd2e9c86be7d97dc93dbb3"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:48e1d667da35aacb39be922585da086c46c11f4775d9bfc177ba092d84e65afa"
+    "sha256": "sha256:9e09a6c905d4ff798badd6e0e0be61a317864607098d230377bba5dcbb94232b"
    },
    "counts": {
     "started": 1,
@@ -267,7 +267,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 68,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -310,13 +310,13 @@
    "PM_SET": "0=3,1=60",
    "heart": "env 600,900,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:7cf7ece225138e55beaf162130eb793b7376ae08e603a1d0e69b07829c6d7b00",
-    "heart-sim": "sha256:5fa038dde877db101bfa4d0a1482577da222f07320675e052e0f6a36f68bb340"
+    "pacemaker": "sha256:d549f99a3a9329aaade065d833b062ad7eb01070b2974b4e8c6423dba89f7782",
+    "heart-sim": "sha256:0c530623916a243fc22750f1c047e1a2f6e808792dfd2e9c86be7d97dc93dbb3"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:38633975919f4e08f9ddec3f82234d26de4254e7ad2c0638cb9bea02791cb4fa"
+    "sha256": "sha256:88497d8d38fb0a4f2e088fd326e17fae46ccdab8e231c125c7acd21bc1d5fc57"
    },
    "counts": {
     "started": 1,
@@ -325,7 +325,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 77,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -362,7 +362,7 @@
     "errors_us": {
      "atrial_escape": {
       "count": 9,
-      "min": -3.0,
+      "min": -4.0,
       "max": -3.0
      },
      "paced_av": {
@@ -372,8 +372,8 @@
      },
      "lrl": {
       "count": 18,
-      "min": -4.0,
-      "max": -3.0
+      "min": -5.0,
+      "max": -4.0
      }
     },
     "verdict": "PASS"
@@ -384,13 +384,13 @@
    "PM_SET": "0=1,1=60,5=1",
    "heart": "env 600,600,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:2c390eec868bab6573e6586cd1a6adb28c806c8c25c9a9b2fb6bdf600150caba",
-    "heart-sim": "sha256:580f8e43abb585159c3c7552194d25a3b87e19562433fb399950ae69dd4f1b02"
+    "pacemaker": "sha256:126fe8fc566e239c96ed46a5f6f7555e640ef5841ecb12fee9d11ee18ab2d09f",
+    "heart-sim": "sha256:e768fc19dd5197189aae95f41a0c237621795a55087b52a245bc136f8f17b355"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:fa38d67561fa81606aa710f09d68e24471ec9d24f71d9da1afae752c6b90cd71"
+    "sha256": "sha256:db210696a4f48631db414748cd542e35ab12956d68c067fed37f674d747d66e7"
    },
    "counts": {
     "started": 1,
@@ -399,7 +399,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 118,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -442,13 +442,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 600,545,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:913c87259f8cceadff2d8cf9b9db84e43fafa9f9f646e8bc0bdbd84b46df41b2"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:9b154a9f63cd650bf93870dabb735a74e9e22ea35099058ce35176dedf1d7767"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:2283785fb15983981ca491f8baf01f2142814eaade860b1a8766522fa2ae1ada"
+    "sha256": "sha256:75d67d15b923e3ae91bde59050ded5c89eceac037805f6f88061ba21317898f3"
    },
    "counts": {
     "started": 1,
@@ -457,7 +457,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 132,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -488,7 +488,7 @@
     "errors_us": {
      "sensed_av": {
       "count": 50,
-      "min": -1.0,
+      "min": -2.0,
       "max": 0.0
      }
     },
@@ -500,13 +500,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 600,460,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:95b0e4b724265d7b74bcf75c19a2dc79a97b1cbd4bdcfed7c8c21fcf93ca3a03"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:44a43fa17420d33567d83d514142e60274d58b8813288562a39cb8396d21e63d"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:c8426b5eda05cf4b977443601b96b61748625456e538c317c47ac40649043948"
+    "sha256": "sha256:989d4aafc88074ca14fb50089bb14edab5d82bf8f9ad545a3d7b58ca6829a211"
    },
    "counts": {
     "started": 1,
@@ -515,7 +515,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 138,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -547,12 +547,12 @@
     "errors_us": {
      "url": {
       "count": 29,
-      "min": -2.0,
-      "max": -1.0
+      "min": -3.0,
+      "max": -2.0
      },
      "sensed_av": {
       "count": 15,
-      "min": -1.0,
+      "min": -2.0,
       "max": 0.0
      }
     },
@@ -564,22 +564,22 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 600,400,0,0,0",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:cce9e4d6c21ae549fc2ac6dbf2ffcf10c30544e7b6a51a19da39fdc67f4c3e8e"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:34973119a31fbcb36d073feb0ea9dbd9e7573ce1245d3ca5d624660342fc96ff"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:60266e0fd918c74373e26a08f1da8a5afb4813adf35a38f39a9c4019b626ceea"
+    "sha256": "sha256:122e4cceb163984c6a350cff9670813cdcfbbce61573ed2943cd79d4e708c7b2"
    },
    "counts": {
     "started": 1,
     "hw_fault": 0,
-    "records": 169,
+    "records": 170,
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 137,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -587,32 +587,96 @@
     "mode": "DDD",
     "paces": {
      "atrial": 0,
-     "ventricular": 38
+     "ventricular": 39
     },
     "senses_on_the_wire": {
      "atrial": 75,
      "ventricular": 0
     },
     "violations": [],
-    "judged_paces": 1,
-    "unjudged_stretches": 37,
+    "judged_paces": 3,
+    "unjudged_stretches": 36,
     "counts": {
-     "atrial_senses_effective": 37,
-     "tracked": 37,
-     "atrial_senses_in_the_pvarp": 1
+     "atrial_senses_effective": 36,
+     "tracked": 36,
+     "atrial_senses_in_the_pvarp": 3
     },
     "pulse_widths": {
      "ventricular": {
-      "count": 38,
+      "count": 39,
       "min_us": 400.0,
       "max_us": 400.0
      }
     },
     "errors_us": {
      "sensed_av": {
-      "count": 1,
+      "count": 3,
       "min": -1.0,
-      "max": -1.0
+      "max": 0.0
+     }
+    },
+    "verdict": "PASS"
+   }
+  },
+  {
+   "name": "ddd_atrial_430",
+   "PM_SET": "0=1,1=60",
+   "heart": "env 600,430,0,0,0",
+   "binaries": {
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:e4c99a4b2d384a15b9687b82233483f25765ce485ac5c3550009912251fea083"
+   },
+   "capture": {
+    "rate_hz": 1000000,
+    "seconds": 30,
+    "sha256": "sha256:e5c4c0ab597329a854614c3e84b6aa6e475024c758f8c9734369095db4c90106"
+   },
+   "counts": {
+    "started": 1,
+    "hw_fault": 0,
+    "records": 174,
+    "too_late": 0,
+    "moved": 0,
+    "forced": 0,
+    "dropped": 0,
+    "late_arms": 0,
+    "untimed": 0
+   },
+   "judge": {
+    "mode": "DDD",
+    "paces": {
+     "atrial": 0,
+     "ventricular": 46
+    },
+    "senses_on_the_wire": {
+     "atrial": 69,
+     "ventricular": 0
+    },
+    "violations": [],
+    "judged_paces": 42,
+    "unjudged_stretches": 0,
+    "counts": {
+     "atrial_senses_effective": 46,
+     "tracked": 46,
+     "atrial_senses_in_the_pvarp": 23
+    },
+    "pulse_widths": {
+     "ventricular": {
+      "count": 46,
+      "min_us": 400.0,
+      "max_us": 400.0
+     }
+    },
+    "errors_us": {
+     "sensed_av": {
+      "count": 21,
+      "min": -1.0,
+      "max": 0.0
+     },
+     "url": {
+      "count": 21,
+      "min": -3.0,
+      "max": -2.0
      }
     },
     "verdict": "PASS"
@@ -623,13 +687,13 @@
    "PM_SET": "0=1,1=60,17=100",
    "heart": "env 500,900,200,900,0",
    "binaries": {
-    "pacemaker": "sha256:a0ef12d90325cc618cd0765c8cfa8fd438deda7f237d5ffe41686de69a617888",
-    "heart-sim": "sha256:86ab1d0b9f96ea7e7024fe6b5e5ac3a877699e2999fe8e9016c3ba397356d61a"
+    "pacemaker": "sha256:d098ca6ad686a1334cbe340527abe15593936e6b9605e04e4062a6b61bd831ac",
+    "heart-sim": "sha256:3b2dea0ffe0f8bc0f6b7cb96c7a499ffabe1b4a1ad751474cfb422d379daa7ff"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:a5de0ffb8b79bcb3d1470ebc92a829f641f25e1ddd5cbb65fc9b615d55339ec2"
+    "sha256": "sha256:c1a27636d81b0ef4ecafffd16a15e3a0e5e136d8ecbb088a2a9bb452d7cd870f"
    },
    "counts": {
     "started": 1,
@@ -638,7 +702,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 117,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -683,8 +747,8 @@
      },
      "url": {
       "count": 15,
-      "min": -2.0,
-      "max": -1.0
+      "min": -3.0,
+      "max": -2.0
      }
     },
     "verdict": "PASS"
@@ -695,13 +759,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 500,900,200,900,0",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:86ab1d0b9f96ea7e7024fe6b5e5ac3a877699e2999fe8e9016c3ba397356d61a"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:3b2dea0ffe0f8bc0f6b7cb96c7a499ffabe1b4a1ad751474cfb422d379daa7ff"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:ce5c6a41f2969632b89c281efb8687b5e9effc7cd9c3a614fa83725b42050534"
+    "sha256": "sha256:e4668f865d6cefd0911aeb7d06b548a1a80e3acfc8e54f91225c785992002752"
    },
    "counts": {
     "started": 1,
@@ -710,7 +774,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 118,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -754,13 +818,13 @@
    "PM_SET": "0=1,1=60",
    "heart": "fixed",
    "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:2cb21fa6223e37825d1648e23cc18510a712cecd5f5abb910e40fb9e2b67976c"
+    "pacemaker": "sha256:dbef6e56d4e08df9ec65c6bb884faed2b206f082f8bbf6afe02d84ab7da05f46",
+    "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:45490db8df09d973d356c0efcce8abbae1d43a630f5563444f1d80abaa5e51fd"
+    "sha256": "sha256:7a93d20981236c094d82a6231ba95e8fdb07f6f0d262ad591df1ee2a136979d3"
    },
    "counts": {
     "started": 1,
@@ -769,7 +833,7 @@
     "too_late": 0,
     "moved": 0,
     "forced": 0,
-    "dropped": 137,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -813,13 +877,13 @@
    "PM_SET": "0=9,1=60",
    "heart": "fixed",
    "binaries": {
-    "pacemaker": "sha256:59e6aac1cccea26f99b0d263a592059c47cf63832108e7e1110302d6d84e32ac",
-    "heart-sim": "sha256:2cb21fa6223e37825d1648e23cc18510a712cecd5f5abb910e40fb9e2b67976c"
+    "pacemaker": "sha256:5b2cbf959f1efee2da381b7e60ea98e19b4ee8d066e470b53c0ff37887239973",
+    "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:14f441bda06f773321cf11bc639f72bd1acaaa743fba9a8d68f40b811d67ab68"
+    "sha256": "sha256:00cd2d51e24f1cbb4a566474fce2ec269426e257f53d94abef36db9e1d56919b"
    },
    "counts": {
     "started": 1,
@@ -828,7 +892,7 @@
     "too_late": 0,
     "moved": 57,
     "forced": 0,
-    "dropped": 82,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -857,8 +921,8 @@
     },
     "triggered_delay_us": {
      "count": 34,
-     "min": 620.0,
-     "max": 621.0
+     "min": 697.0,
+     "max": 698.0
     },
     "errors_us": {},
     "verdict": "PASS"
@@ -869,13 +933,13 @@
    "PM_SET": "0=10,1=60",
    "heart": "fixed",
    "binaries": {
-    "pacemaker": "sha256:8359f9a603544d8b0c2d26635e79a7f0067079f4de0f3099c2062fa46fab72e2",
-    "heart-sim": "sha256:2cb21fa6223e37825d1648e23cc18510a712cecd5f5abb910e40fb9e2b67976c"
+    "pacemaker": "sha256:1b8135274b95e33fc5b3829a6452ad673e82fa481237c05d07519903212cb065",
+    "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
    },
    "capture": {
     "rate_hz": 1000000,
     "seconds": 30,
-    "sha256": "sha256:db44734df1f8fc1a850c3e5ecc5dd14dc8231e5ffc8ad30eeca67353326bd06c"
+    "sha256": "sha256:6a72cfcb9b5523c1968a5c0beca6b099ec22256a61ad36f55be1e4f68db56a6a"
    },
    "counts": {
     "started": 1,
@@ -884,7 +948,7 @@
     "too_late": 0,
     "moved": 56,
     "forced": 0,
-    "dropped": 80,
+    "dropped": 0,
     "late_arms": 0,
     "untimed": 0
    },
@@ -913,74 +977,10 @@
     },
     "triggered_delay_us": {
      "count": 34,
-     "min": 621.0,
-     "max": 622.0
+     "min": 697.0,
+     "max": 698.0
     },
     "errors_us": {},
-    "verdict": "PASS"
-   }
-  },
-  {
-   "name": "ddd_atrial_430",
-   "PM_SET": "0=1,1=60",
-   "heart": "env 600,430,0,0,0",
-   "binaries": {
-    "pacemaker": "sha256:5e1d1bd1b36fe5d265fc1acab9f3372c6e12123615d08922ab0a8b6620897369",
-    "heart-sim": "sha256:55abefc9f988c4dcf4fc2bb8648ec37881ef335070c80a73a09ef433973c4fe6"
-   },
-   "capture": {
-    "rate_hz": 1000000,
-    "seconds": 30,
-    "sha256": "sha256:d1b57a300fe7edb0d2e80fa8d8a427bb3add13ad4e710ccbcc1d22a935fdac9f"
-   },
-   "counts": {
-    "started": 1,
-    "hw_fault": 0,
-    "records": 173,
-    "too_late": 0,
-    "moved": 0,
-    "forced": 0,
-    "dropped": 141,
-    "late_arms": 0,
-    "untimed": 0
-   },
-   "judge": {
-    "mode": "DDD",
-    "paces": {
-     "atrial": 0,
-     "ventricular": 47
-    },
-    "senses_on_the_wire": {
-     "atrial": 70,
-     "ventricular": 0
-    },
-    "violations": [],
-    "judged_paces": 42,
-    "unjudged_stretches": 0,
-    "counts": {
-     "atrial_senses_effective": 47,
-     "tracked": 47,
-     "atrial_senses_in_the_pvarp": 23
-    },
-    "pulse_widths": {
-     "ventricular": {
-      "count": 47,
-      "min_us": 400.0,
-      "max_us": 400.0
-     }
-    },
-    "errors_us": {
-     "url": {
-      "count": 21,
-      "min": -3.0,
-      "max": -2.0
-     },
-     "sensed_av": {
-      "count": 21,
-      "min": -1.0,
-      "max": 0.0
-     }
-    },
     "verdict": "PASS"
    }
   }

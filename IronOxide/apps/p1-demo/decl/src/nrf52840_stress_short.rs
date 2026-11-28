@@ -93,7 +93,11 @@ rsk::app! {
         state sampler.dma_footprint_125k: u32 = 0;
         state sampler.dma_end: u32 = 0;
         state sampler.dma_after_stop: u32 = 0;
-        task filter (periodic, period = 25.ms(), deadline = 25.ms(), budget = 800.us(), priority = 3, fpu,
+        // Budget 900 µs here (800 until 2026-11-28): the hour-long run of that
+        // night measured 41,422 cycles, 51,778 with the margin against 51,200
+        // (R28.4); the maximum moves by one timer entry (about 3,700 cycles)
+        // from run to run. The short twin carries the same Budget.
+        task filter (periodic, period = 25.ms(), deadline = 25.ms(), budget = 900.us(), priority = 3, fpu,
                      resources = [stats]);
         // Budget 900 µs here (500 in the plain demo): the first Job of each
         // incarnation starts the EasyDMA traffic scenario (task 19.2), which

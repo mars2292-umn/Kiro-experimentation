@@ -13,11 +13,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795595580.690991,
+     "done": 1795867974.070182,
      "ok": true,
      "op": "up",
-     "sent": 1795595580.439998,
-     "started": 1795595580.439998
+     "sent": 1795867973.818235,
+     "started": 1795867973.818235
     },
     {
      "detail": {
@@ -34,11 +34,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795595581.490921,
+     "done": 1795867974.870079,
      "ok": true,
      "op": "set:0=8,1=90",
-     "sent": 1795595580.691121,
-     "started": 1795595580.691105
+     "sent": 1795867974.070391,
+     "started": 1795867974.070376
     },
     {
      "detail": {
@@ -52,13 +52,13 @@
        "state": 1,
        "verdicts": 1
       },
-      "transfers": 14
+      "transfers": 13
      },
-     "done": 1795595582.340954,
+     "done": 1795867975.670131,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795595581.491041,
-     "started": 1795595581.491041
+     "sent": 1795867974.870231,
+     "started": 1795867974.870231
     },
     {
      "detail": {
@@ -74,11 +74,11 @@
        "verdicts": 2
       }
      },
-     "done": 1795595591.691004,
+     "done": 1795867985.020178,
      "ok": true,
      "op": "pace-now",
-     "sent": 1795595591.488993,
-     "started": 1795595591.488991
+     "sent": 1795867984.8172,
+     "started": 1795867984.817195
     },
     {
      "detail": {
@@ -91,22 +91,22 @@
       "state": 3,
       "verdicts": 2
      },
-     "done": 1795595591.840981,
+     "done": 1795867985.170189,
      "ok": true,
      "op": "status",
-     "sent": 1795595591.691109,
-     "started": 1795595591.691109
+     "sent": 1795867985.020304,
+     "started": 1795867985.020304
     }
    ],
    "cycle_in_force_us": 666663,
    "bound_ms": 1833.326,
-   "from_the_stubs_send_to_the_first_pace_now_pulse_ms": 1090.419054031372,
+   "from_the_stubs_send_to_the_first_pace_now_pulse_ms": 1091.400146484375,
    "the_pulse_generators_share_ms": {
     "stated": "one link period to the transfer, one to link's Job, one control period, one Pace-Now LRL interval: 50 + 50 + 20 + 923"
    },
    "pulses_between_the_send_and_the_first_pace_now_pulse": [
     {
-     "after_send_ms": 151.80706977844238,
+     "after_send_ms": 153.6722183227539,
      "width_us": 400
     }
    ],
@@ -151,11 +151,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795595613.049155,
+     "done": 1795868006.44543,
      "ok": true,
      "op": "up",
-     "sent": 1795595612.796175,
-     "started": 1795595612.796175
+     "sent": 1795868006.19234,
+     "started": 1795868006.19234
     },
     {
      "detail": {
@@ -171,11 +171,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795595613.249147,
+     "done": 1795868006.645374,
      "ok": true,
      "op": "magnet-response:1",
-     "sent": 1795595613.049264,
-     "started": 1795595613.049262
+     "sent": 1795868006.445571,
+     "started": 1795868006.445568
     },
     {
      "detail": {
@@ -191,11 +191,11 @@
        "verdicts": 2
       }
      },
-     "done": 1795595613.449224,
+     "done": 1795868006.845432,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795595613.249257,
-     "started": 1795595613.249255
+     "sent": 1795868006.645489,
+     "started": 1795868006.645487
     },
     {
      "detail": {
@@ -212,11 +212,11 @@
        "verdicts": 3
       }
      },
-     "done": 1795595614.24916,
+     "done": 1795868007.645312,
      "ok": true,
      "op": "set:0=8,1=60",
-     "sent": 1795595613.449346,
-     "started": 1795595613.44933
+     "sent": 1795868006.84556,
+     "started": 1795868006.845545
     },
     {
      "detail": {
@@ -230,13 +230,13 @@
        "state": 1,
        "verdicts": 3
       },
-      "transfers": 2
+      "transfers": 1
      },
-     "done": 1795595614.499174,
+     "done": 1795868007.845343,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795595614.249273,
-     "started": 1795595614.249273
+     "sent": 1795868007.645413,
+     "started": 1795868007.645413
     },
     {
      "detail": {
@@ -252,11 +252,11 @@
        "verdicts": 4
       }
      },
-     "done": 1795595630.449303,
+     "done": 1795868023.795501,
      "ok": true,
      "op": "battery:1",
-     "sent": 1795595630.247366,
-     "started": 1795595630.247363
+     "sent": 1795868023.593416,
+     "started": 1795868023.593411
     },
     {
      "detail": {
@@ -272,11 +272,11 @@
        "verdicts": 5
       }
      },
-     "done": 1795595638.749372,
+     "done": 1795868032.095556,
      "ok": true,
      "op": "battery:2",
-     "sent": 1795595638.546412,
-     "started": 1795595638.546408
+     "sent": 1795868031.892517,
+     "started": 1795868031.89251
     },
     {
      "detail": {
@@ -292,11 +292,11 @@
        "verdicts": 6
       }
      },
-     "done": 1795595655.649482,
+     "done": 1795868048.99562,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795595655.448457,
-     "started": 1795595655.448454
+     "sent": 1795868048.793572,
+     "started": 1795868048.793568
     },
     {
      "detail": {
@@ -312,11 +312,11 @@
        "verdicts": 7
       }
      },
-     "done": 1795595655.849475,
+     "done": 1795868049.19557,
      "ok": true,
      "op": "magnet-response:0",
-     "sent": 1795595655.649604,
-     "started": 1795595655.649602
+     "sent": 1795868048.995755,
+     "started": 1795868048.995752
     },
     {
      "detail": {
@@ -332,11 +332,11 @@
        "verdicts": 8
       }
      },
-     "done": 1795595686.797341,
+     "done": 1795868080.145725,
      "ok": true,
      "op": "magnet-response:1",
-     "sent": 1795595686.595364,
-     "started": 1795595686.595362
+     "sent": 1795868079.942785,
+     "started": 1795868079.942783
     }
    ],
    "phases": [
@@ -384,7 +384,7 @@
      "phase": "magnet released: VVI at 60 ppm",
      "expected_us": 1000000,
      "intervals_us": {
-      "count": 6,
+      "count": 5,
       "min": 999995,
       "max": 999996
      },
@@ -394,7 +394,7 @@
      "phase": "magnet response Off, magnet applied: VVI at 60 ppm",
      "expected_us": 1000000,
      "intervals_us": {
-      "count": 5,
+      "count": 6,
       "min": 999995,
       "max": 999996
      },
@@ -427,11 +427,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795595690.777045,
+     "done": 1795868084.098737,
      "ok": true,
      "op": "up",
-     "sent": 1795595690.525069,
-     "started": 1795595690.525069
+     "sent": 1795868083.846795,
+     "started": 1795868083.846795
     },
     {
      "detail": {
@@ -447,11 +447,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795595690.97702,
+     "done": 1795868084.298752,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795595690.777071,
-     "started": 1795595690.77707
+     "sent": 1795868084.098763,
+     "started": 1795868084.098763
     },
     {
      "detail": {
@@ -468,11 +468,11 @@
        "verdicts": 2
       }
      },
-     "done": 1795595691.776975,
+     "done": 1795868085.09893,
      "ok": true,
      "op": "set:0=1,1=60",
-     "sent": 1795595690.977063,
-     "started": 1795595690.977058
+     "sent": 1795868084.298779,
+     "started": 1795868084.298775
     },
     {
      "detail": {
@@ -488,11 +488,11 @@
       },
       "transfers": 14
      },
-     "done": 1795595692.626931,
+     "done": 1795868085.948738,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795595691.777002,
-     "started": 1795595691.777002
+     "sent": 1795868085.098959,
+     "started": 1795868085.098959
     },
     {
      "detail": {
@@ -508,11 +508,11 @@
        "verdicts": 3
       }
      },
-     "done": 1795595701.926582,
+     "done": 1795868095.248827,
      "ok": true,
      "op": "battery:2",
-     "sent": 1795595701.723614,
-     "started": 1795595701.723613
+     "sent": 1795868095.046857,
+     "started": 1795868095.046855
     },
     {
      "detail": {
@@ -528,11 +528,11 @@
        "verdicts": 5
       }
      },
-     "done": 1795595712.326365,
+     "done": 1795868105.648933,
      "ok": true,
      "op": "battery:3",
-     "sent": 1795595712.124359,
-     "started": 1795595712.124358
+     "sent": 1795868105.446894,
+     "started": 1795868105.446892
     },
     {
      "detail": {
@@ -548,11 +548,11 @@
        "verdicts": 6
       }
      },
-     "done": 1795595720.776285,
+     "done": 1795868114.098956,
      "ok": true,
      "op": "battery:4",
-     "sent": 1795595720.574293,
-     "started": 1795595720.574292
+     "sent": 1795868113.896966,
+     "started": 1795868113.896964
     },
     {
      "detail": {
@@ -568,11 +568,11 @@
        "verdicts": 8
       }
      },
-     "done": 1795595730.026355,
+     "done": 1795868123.349023,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795595729.824264,
-     "started": 1795595729.824263
+     "sent": 1795868123.148015,
+     "started": 1795868123.148012
     }
    ],
    "phases": [
@@ -679,7 +679,7 @@
      "detail": {
       "atrial": 0,
       "ventricular": 0,
-      "seconds": 7.950078916549683
+      "seconds": 7.950091075897217
      }
     },
     {
@@ -722,7 +722,7 @@
        "min": 500,
        "max": 500
       },
-      "first_pulse_ms_after_the_level_was_sent": 877.032995223999,
+      "first_pulse_ms_after_the_level_was_sent": 876.6541481018066,
       "status": {
        "battery": 0,
        "code": 4,
@@ -743,26 +743,26 @@
    "part_1": {
     "reset": "the core's system reset (one write to its reset register through board A's probe)",
     "resets_seen_on_the_pin": 1,
-    "pins_undriven_after_the_reset_us": 1769,
-    "first_pace_ms_after_the_reset_with_the_probe_detaching": 974.015
+    "pins_undriven_after_the_reset_us": 1942,
+    "first_pace_ms_after_the_reset_with_the_probe_detaching": 973.434
    },
    "part_2": {
     "start": "under an attached probe-rs run",
     "undriven_stretches_seen": 1,
-    "first_pace_ms_after_the_pins_were_driven": 923.114,
+    "first_pace_ms_after_the_pins_were_driven": 923.115,
     "widths_us": {
-     "count": 10,
+     "count": 9,
      "min": 500,
      "max": 500
     },
     "intervals_us": {
-     "count": 9,
+     "count": 8,
      "min": 923071,
      "max": 923072
     },
-    "paces": 10
+    "paces": 9
    },
-   "first_pace_ms_after_a_reset": 924.883,
+   "first_pace_ms_after_a_reset": 925.057,
    "bound_ms": 951.077,
    "verdict": "PASS",
    "task": "16.6"
@@ -774,8 +774,8 @@
   "C": "1366:1061:001050211852"
  },
  "binaries": {
-  "pacemaker": "sha256:085c9f96566fd63f8248c608469e9a38410e84a9e237ac46c63004607d7db101",
-  "heart-sim": "sha256:6e6d8f26f29a6b8359d9887627d8e8f8e184ce0c6e11672676fa81538b3eda48",
+  "pacemaker": "sha256:6d70f5625cde9cfca71b1544ddd03e0a4565a77aecdecbf1dbe761d233750aa7",
+  "heart-sim": "sha256:96d031c52b4e28540ac3537089d67885a683f64b7af66731197fe91bfc73af90",
   "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d"
  },
  "capture": {

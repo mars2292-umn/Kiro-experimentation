@@ -283,7 +283,9 @@ def st_scratch():
 def run_safe_state():
     heart("silent")
     pg = build("nrf52840,debug-port,quiet,rig,set-env,trace-ram", "target/pacemaker-safe", {"PM_SET": f"0={VOO},1=120,11=1900"})
-    cap, _, ev = run_attached(pg, 64)
+    # 70 s (64 until 2026-11-28): the capture begins before the flashing, which took long enough on
+    # two runs of that day to leave 4.6 s and 5.1 s of the 6 s asked after the last Pace.
+    cap, _, ev = run_attached(pg, 70)
     v, a = after_boot(cap.pulses(st.VENTRICULAR)), after_boot(cap.pulses(st.ATRIAL))
     evs = own_events(ev, partitions())
     last = v[-1] if v else None
