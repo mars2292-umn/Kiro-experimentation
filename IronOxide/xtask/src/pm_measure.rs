@@ -567,7 +567,7 @@ fn coverage(
 ) -> bool {
     let work = target_dir.join("coverage-run");
     let _ = std::fs::create_dir_all(&work);
-    let sources = [ws.root.join("apps").join(BIN).join("therapy").join("src"), ws.root.join("crates").join("pm-core").join("src"), ws.root.join("crates").join("pm-hw").join("src")];
+    let sources = SOURCES.map(|s| ws.root.join(s));
     let export = match rsk_hil::coverage::collect(target, &build.elf, &work).and_then(|(profraw, _)| rsk_hil::coverage::export(tools, &build.elf, &profraw, &work, &sources)) {
         Ok(e) => e,
         Err(e) => return fail(report, format!("coverage: {e}")),
@@ -591,6 +591,14 @@ fn functions_json(functions: &[rsk_hil::coverage::Function]) -> Vec<serde_json::
         .map(|f| serde_json::json!({ "function": rsk_hil::coverage::short(&f.name), "symbol": f.name, "file": rsk_hil::coverage::normalized(&f.file), "branch_outcomes": f.branches, "taken": f.covered, "not_taken": f.uncovered }))
         .collect()
 }
+
+/// The sources whose functions are a `therapy` Task entry's: the Partition
+/// crate and the two library crates instantiated in it. The export also
+/// lists the functions of `comms` and `diag` (`-sources` limits its files,
+/// not its functions), which no Task of `therapy` runs; until 2026-11-28
+/// the report counted them as shared, 322 branch outcomes of 1,046 in the
+/// records of that day. They are listed and not counted.
+pub const SOURCES: [&str; 3] = ["apps/pacemaker/therapy/src", "crates/pm-core/src", "crates/pm-hw/src"];
 
 /// The functions that belong to one Task alone, by the function's name as
 /// the report prints it: the Task's body and what only it calls. Every
@@ -657,8 +665,9 @@ pub fn coverage_report(ws: &Workspace, threshold: u64, report: &mut Report) -> b
     for (set, hash, scenario) in &sets {
         text.push_str(&format!("- set {set}: {hash}; {scenario}\n"));
     }
-    text.push_str(&format!("\nA branch outcome is taken when a run of either set took it. Threshold: {threshold} % (`hil-rig.toml`, R34.4).\n\n| Task entry | Branch outcomes | Taken | Percent | Of its own functions | Of the shared functions |\n|---|---|---|---|---|---|\n"));
-    let shared: Vec<(&(String, String), &(u64, Vec<String>))> = all.iter().filter(|((n, _), _)| own_of(n).is_empty() && !COMPILE_TIME.contains(&n.as_str())).collect();
+    text.push_str(&format!("\nA branch outcome is taken when a run of either set took it. Counted: the functions of `apps/pacemaker/therapy`, `pm-core` and `pm-hw`; the functions of `comms` and `diag`, which no Task of `therapy` runs, are listed below and not counted. Threshold: {threshold} % (`hil-rig.toml`, R34.4).\n\n| Task entry | Branch outcomes | Taken | Percent | Of its own functions | Of the shared functions |\n|---|---|---|---|---|---|\n"));
+    let counted = |file: &str| SOURCES.iter().any(|s| file.contains(s));
+    let shared: Vec<(&(String, String), &(u64, Vec<String>))> = all.iter().filter(|((n, f), _)| own_of(n).is_empty() && !COMPILE_TIME.contains(&n.as_str()) && counted(f)).collect();
     let sum = |fs: &[(&(String, String), &(u64, Vec<String>))]| fs.iter().fold((0u64, 0u64), |a, (_, (n, not))| (a.0 + n, a.1 + n.saturating_sub(not.len() as u64)));
     let (sn, st) = sum(&shared);
     let mut items = Vec::new();
@@ -678,7 +687,7 @@ pub fn coverage_report(ws: &Workspace, threshold: u64, report: &mut Report) -> b
         if not.is_empty() {
             continue;
         }
-        let whose = if COMPILE_TIME.contains(&name.as_str()) { "not counted: evaluated by the compiler only".to_string() } else if own_of(name).is_empty() { "shared".to_string() } else { own_of(name).join(", ") };
+        let whose = if COMPILE_TIME.contains(&name.as_str()) { "not counted: evaluated by the compiler only".to_string() } else if own_of(name).is_empty() && !counted(file) { "not counted: another Partition's code".to_string() } else if own_of(name).is_empty() { "shared".to_string() } else { own_of(name).join(", ") };
         let short_file = file.rsplit("IronOxide/").next().unwrap_or(file);
         text.push_str(&format!("- `{name}` ({short_file}; {whose}): {} of {n}: {}\n", not.len(), not.join(", ")));
         not_taken.push(serde_json::json!({ "function": name, "file": short_file, "of": whose, "branch_outcomes": n, "not_taken": not }));

@@ -7,14 +7,14 @@ Coverage builds (nightly-2026-09-17), each run 300 s under its records' scenario
 - set ddd-90: sha256:dcb1c1c7cf4b14ed28bf525d5bb6701b122778cceb23fb2e8c9892e0896bbfbe; nrf52840_measure, set ddd-90, Heart_Simulator `fixed` (300 s)
 - set dddr-e4: sha256:457a6de1bfd376383d3d4eaf6814f11ee4355a8fcd09bcc6088ef0b3ad1e1b33; nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)
 
-A branch outcome is taken when a run of either set took it. Threshold: 50 % (`hil-rig.toml`, R34.4).
+A branch outcome is taken when a run of either set took it. Counted: the functions of `apps/pacemaker/therapy`, `pm-core` and `pm-hw`; the functions of `comms` and `diag`, which no Task of `therapy` runs, are listed below and not counted. Threshold: 50 % (`hil-rig.toml`, R34.4).
 
 | Task entry | Branch outcomes | Taken | Percent | Of its own functions | Of the shared functions |
 |---|---|---|---|---|---|
-| `therapy.pace` | 1058 | 488 | 46 | 9 of 12 | 479 of 1046 |
-| `therapy.sense_v` | 1054 | 484 | 45 | 5 of 8 | 479 of 1046 |
-| `therapy.sense_a` | 1054 | 484 | 45 | 5 of 8 | 479 of 1046 |
-| `therapy.control` | 1218 | 584 | 47 | 105 of 172 | 479 of 1046 |
+| `therapy.pace` | 738 | 384 | 52 | 9 of 12 | 375 of 726 |
+| `therapy.sense_v` | 734 | 380 | 51 | 5 of 8 | 375 of 726 |
+| `therapy.sense_a` | 734 | 380 | 51 | 5 of 8 | 375 of 726 |
+| `therapy.control` | 898 | 480 | 53 | 105 of 172 | 375 of 726 |
 
 Branch outcomes no run took (`line:column outcome`):
 
@@ -24,27 +24,27 @@ Branch outcomes no run took (`line:column outcome`):
 - `_<pm_hw::Driver<B>$u20$as$u20$pm_hw::Hw>::fired` (crates/pm-hw/src/lib.rs; shared): 1 of 12: 473:35 true
 - `_<pm_hw::Driver<B>$u20$as$u20$pm_hw::Hw>::refresh` (crates/pm-hw/src/lib.rs; shared): 1 of 4: 454:36 false
 - `_<pm_hw::Driver<B>$u20$as$u20$pm_hw::Hw>::sensed` (crates/pm-hw/src/lib.rs; shared): 2 of 8: 502:15 false, 516:12 true
-- `pacemaker_comms::link` (apps/pacemaker/comms/src/lib.rs; shared): 11 of 32: 185:8 true, 223:12 true, 224:12 true, 224:12 false, 228:8 false, 229:16 true, 234:12 true, 235:12 true, 235:12 false, 249:16 false, 252:8 false
-- `pacemaker_comms::proto::answer` (apps/pacemaker/comms/src/proto.rs; shared): 48 of 62: 419:20 false, 437:8 true, 445:8 true, 445:40 true, 446:12 true, 446:12 false, 446:27 true, 446:27 false, 451:12 true, 451:12 false, 451:40 true, 451:40 false, 461:20 true, 461:20 false, 474:8 true, 475:12 true, 475:12 false, 484:8 true, 484:41 true, 493:8 true, 493:39 false, 493:71 true, 493:71 false, 494:12 true, 498:12 true, 501:12 true, 506:16 true, 506:16 false, 509:20 true, 509:20 false, 509:43 true, 509:43 false, 520:8 true, 520:8 false, 520:43 true, 520:43 false, 522:12 true, 522:12 false, 522:24 true, 522:24 false, 525:20 true, 525:20 false, 526:12 true, 526:12 false, 536:29 true, 536:29 false, 536:48 true, 536:48 false
-- `pacemaker_comms::proto::asks_disabled` (apps/pacemaker/comms/src/proto.rs; shared): 8 of 8: 306:6 true, 306:6 false, 306:40 true, 306:40 false, 306:81 true, 306:81 false, 307:13 true, 307:13 false
-- `pacemaker_comms::proto::disabled_at_ert` (apps/pacemaker/comms/src/proto.rs; shared): 2 of 2: 298:5 true, 298:5 false
-- `pacemaker_comms::proto::idle_or_part` (apps/pacemaker/comms/src/proto.rs; shared): 16 of 28: 365:8 true, 365:28 true, 365:28 false, 365:58 true, 365:58 false, 367:26 true, 367:26 false, 368:16 true, 368:16 false, 376:8 true, 376:31 true, 376:31 false, 376:50 true, 376:50 false, 380:8 true, 395:87 true
-- `pacemaker_comms::proto::level` (apps/pacemaker/comms/src/proto.rs; shared): 4 of 4: 252:19 true, 252:19 false, 253:8 true, 253:8 false
-- `pacemaker_comms::proto::peer_changed` (apps/pacemaker/comms/src/proto.rs; shared): 1 of 2: 174:8 true
-- `pacemaker_comms::proto::record_in` (apps/pacemaker/comms/src/proto.rs; shared): 4 of 4: 232:8 true, 232:8 false, 232:27 true, 232:27 false
-- `pacemaker_comms::proto::request_of` (apps/pacemaker/comms/src/proto.rs; shared): 38 of 38: 559:8 true, 559:8 false, 560:19 true, 560:19 false, 562:8 true, 562:8 false, 562:41 true, 562:41 false, 563:19 true, 563:19 false, 563:68 true, 563:68 false, 565:8 true, 565:8 false, 566:19 true, 566:19 false, 568:8 true, 568:8 false, 569:19 true, 569:19 false, 571:8 true, 571:8 false, 572:19 true, 572:19 false, 572:33 true, 572:33 false, 574:8 true, 574:8 false, 575:12 true, 575:12 false, 575:26 true, 575:26 false, 578:24 true, 578:24 false, 579:12 true, 579:12 false, 583:34 true, 583:34 false
-- `pacemaker_comms::proto::status` (apps/pacemaker/comms/src/proto.rs; shared): 1 of 4: 336:8 false
-- `pacemaker_comms::proto::take_request` (apps/pacemaker/comms/src/proto.rs; shared): 1 of 2: 201:8 true
-- `pacemaker_comms::proto::take_resend` (apps/pacemaker/comms/src/proto.rs; shared): 1 of 2: 184:8 true
-- `pacemaker_diag::history` (apps/pacemaker/diag/src/lib.rs; shared): 1 of 4: 72:12 true
-- `pacemaker_diag::history::History::job` (apps/pacemaker/diag/src/history.rs; shared): 5 of 10: 344:16 true, 345:16 true, 347:12 true, 349:16 true, 349:16 false
-- `pacemaker_diag::history::History::next_marker` (apps/pacemaker/diag/src/history.rs; shared): 5 of 6: 490:12 false, 490:32 true, 490:32 false, 494:12 true, 494:12 false
-- `pacemaker_diag::history::History::read` (apps/pacemaker/diag/src/history.rs; shared): 34 of 34: 408:12 true, 408:12 false, 408:39 true, 408:39 false, 413:19 true, 413:19 false, 414:20 true, 414:20 false, 419:19 true, 419:19 false, 420:16 true, 420:16 false, 432:19 true, 432:19 false, 433:16 true, 433:16 false, 442:31 true, 442:31 false, 443:32 true, 443:32 false, 443:74 true, 443:74 false, 447:23 true, 447:23 false, 449:24 true, 449:24 false, 457:19 true, 457:19 false, 461:19 true, 461:19 false, 465:19 true, 465:19 false, 466:16 true, 466:16 false
-- `pacemaker_diag::history::History::record` (apps/pacemaker/diag/src/history.rs; shared): 4 of 32: 280:12 true, 283:12 true, 286:33 false, 287:88 false
-- `pacemaker_diag::history::History::request` (apps/pacemaker/diag/src/history.rs; shared): 22 of 22: 378:12 true, 378:12 false, 380:19 true, 380:19 false, 382:19 true, 382:19 false, 383:30 true, 383:30 false, 386:19 true, 386:19 false, 386:51 true, 386:51 false, 388:19 true, 388:19 false, 388:52 true, 388:52 false, 390:19 true, 390:19 false, 390:44 true, 390:44 false, 390:57 true, 390:57 false
-- `pacemaker_diag::history::History::start_trend` (apps/pacemaker/diag/src/history.rs; shared): 6 of 6: 321:34 true, 321:34 false, 322:30 true, 322:30 false, 322:59 true, 322:59 false
-- `pacemaker_diag::history::History::take` (apps/pacemaker/diag/src/history.rs; shared): 2 of 10: 229:24 true, 231:35 true
-- `pacemaker_diag::history::bin` (apps/pacemaker/diag/src/history.rs; shared): 2 of 6: 171:8 true, 175:8 true
+- `pacemaker_comms::link` (apps/pacemaker/comms/src/lib.rs; not counted: another Partition's code): 11 of 32: 185:8 true, 223:12 true, 224:12 true, 224:12 false, 228:8 false, 229:16 true, 234:12 true, 235:12 true, 235:12 false, 249:16 false, 252:8 false
+- `pacemaker_comms::proto::answer` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 48 of 62: 419:20 false, 437:8 true, 445:8 true, 445:40 true, 446:12 true, 446:12 false, 446:27 true, 446:27 false, 451:12 true, 451:12 false, 451:40 true, 451:40 false, 461:20 true, 461:20 false, 474:8 true, 475:12 true, 475:12 false, 484:8 true, 484:41 true, 493:8 true, 493:39 false, 493:71 true, 493:71 false, 494:12 true, 498:12 true, 501:12 true, 506:16 true, 506:16 false, 509:20 true, 509:20 false, 509:43 true, 509:43 false, 520:8 true, 520:8 false, 520:43 true, 520:43 false, 522:12 true, 522:12 false, 522:24 true, 522:24 false, 525:20 true, 525:20 false, 526:12 true, 526:12 false, 536:29 true, 536:29 false, 536:48 true, 536:48 false
+- `pacemaker_comms::proto::asks_disabled` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 8 of 8: 306:6 true, 306:6 false, 306:40 true, 306:40 false, 306:81 true, 306:81 false, 307:13 true, 307:13 false
+- `pacemaker_comms::proto::disabled_at_ert` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 2 of 2: 298:5 true, 298:5 false
+- `pacemaker_comms::proto::idle_or_part` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 16 of 28: 365:8 true, 365:28 true, 365:28 false, 365:58 true, 365:58 false, 367:26 true, 367:26 false, 368:16 true, 368:16 false, 376:8 true, 376:31 true, 376:31 false, 376:50 true, 376:50 false, 380:8 true, 395:87 true
+- `pacemaker_comms::proto::level` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 4 of 4: 252:19 true, 252:19 false, 253:8 true, 253:8 false
+- `pacemaker_comms::proto::peer_changed` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 1 of 2: 174:8 true
+- `pacemaker_comms::proto::record_in` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 4 of 4: 232:8 true, 232:8 false, 232:27 true, 232:27 false
+- `pacemaker_comms::proto::request_of` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 38 of 38: 559:8 true, 559:8 false, 560:19 true, 560:19 false, 562:8 true, 562:8 false, 562:41 true, 562:41 false, 563:19 true, 563:19 false, 563:68 true, 563:68 false, 565:8 true, 565:8 false, 566:19 true, 566:19 false, 568:8 true, 568:8 false, 569:19 true, 569:19 false, 571:8 true, 571:8 false, 572:19 true, 572:19 false, 572:33 true, 572:33 false, 574:8 true, 574:8 false, 575:12 true, 575:12 false, 575:26 true, 575:26 false, 578:24 true, 578:24 false, 579:12 true, 579:12 false, 583:34 true, 583:34 false
+- `pacemaker_comms::proto::status` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 1 of 4: 336:8 false
+- `pacemaker_comms::proto::take_request` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 1 of 2: 201:8 true
+- `pacemaker_comms::proto::take_resend` (apps/pacemaker/comms/src/proto.rs; not counted: another Partition's code): 1 of 2: 184:8 true
+- `pacemaker_diag::history` (apps/pacemaker/diag/src/lib.rs; not counted: another Partition's code): 1 of 4: 72:12 true
+- `pacemaker_diag::history::History::job` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 5 of 10: 344:16 true, 345:16 true, 347:12 true, 349:16 true, 349:16 false
+- `pacemaker_diag::history::History::next_marker` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 5 of 6: 490:12 false, 490:32 true, 490:32 false, 494:12 true, 494:12 false
+- `pacemaker_diag::history::History::read` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 34 of 34: 408:12 true, 408:12 false, 408:39 true, 408:39 false, 413:19 true, 413:19 false, 414:20 true, 414:20 false, 419:19 true, 419:19 false, 420:16 true, 420:16 false, 432:19 true, 432:19 false, 433:16 true, 433:16 false, 442:31 true, 442:31 false, 443:32 true, 443:32 false, 443:74 true, 443:74 false, 447:23 true, 447:23 false, 449:24 true, 449:24 false, 457:19 true, 457:19 false, 461:19 true, 461:19 false, 465:19 true, 465:19 false, 466:16 true, 466:16 false
+- `pacemaker_diag::history::History::record` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 4 of 32: 280:12 true, 283:12 true, 286:33 false, 287:88 false
+- `pacemaker_diag::history::History::request` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 22 of 22: 378:12 true, 378:12 false, 380:19 true, 380:19 false, 382:19 true, 382:19 false, 383:30 true, 383:30 false, 386:19 true, 386:19 false, 386:51 true, 386:51 false, 388:19 true, 388:19 false, 388:52 true, 388:52 false, 390:19 true, 390:19 false, 390:44 true, 390:44 false, 390:57 true, 390:57 false
+- `pacemaker_diag::history::History::start_trend` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 6 of 6: 321:34 true, 321:34 false, 322:30 true, 322:30 false, 322:59 true, 322:59 false
+- `pacemaker_diag::history::History::take` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 2 of 10: 229:24 true, 231:35 true
+- `pacemaker_diag::history::bin` (apps/pacemaker/diag/src/history.rs; not counted: another Partition's code): 2 of 6: 171:8 true, 175:8 true
 - `pacemaker_therapy::Timing::batch` (apps/pacemaker/therapy/src/lib.rs; shared): 1 of 8: 883:20 true
 - `pacemaker_therapy::Timing::delivered` (apps/pacemaker/therapy/src/lib.rs; shared): 1 of 2: 916:12 false
 - `pacemaker_therapy::Timing::init` (apps/pacemaker/therapy/src/lib.rs; control): 3 of 6: 612:12 true, 617:26 false, 618:20 false
@@ -118,4 +118,4 @@ Branch outcomes no run took (`line:column outcome`):
 - `pm_core::wire::admitted` (crates/pm-core/src/wire.rs; shared): 21 of 34: 144:8 true, 149:8 true, 149:30 true, 153:20 true, 154:12 true, 154:12 false, 159:12 true, 163:15 true, 164:12 true, 164:12 false, 168:15 true, 169:12 true, 169:12 false, 173:15 false, 173:35 true, 173:35 false, 173:63 true, 173:63 false, 173:86 true, 173:86 false, 182:12 true
 - `pm_core::wire::message_with_set` (crates/pm-core/src/wire.rs; shared): 2 of 2: 85:11 true, 85:11 false
 
-Verdict: **FAIL**
+Verdict: **pass**

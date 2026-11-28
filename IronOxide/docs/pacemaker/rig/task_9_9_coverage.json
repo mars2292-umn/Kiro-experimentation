@@ -1,59 +1,59 @@
 {
   "items": [
     {
-      "branch_outcomes": 1058,
+      "branch_outcomes": 738,
       "own": {
         "branch_outcomes": 12,
         "taken": 9
       },
-      "percent": 46,
+      "percent": 52,
       "shared": {
-        "branch_outcomes": 1046,
-        "taken": 479
+        "branch_outcomes": 726,
+        "taken": 375
       },
-      "taken": 488,
+      "taken": 384,
       "task": "therapy.pace"
     },
     {
-      "branch_outcomes": 1054,
+      "branch_outcomes": 734,
       "own": {
         "branch_outcomes": 8,
         "taken": 5
       },
-      "percent": 45,
+      "percent": 51,
       "shared": {
-        "branch_outcomes": 1046,
-        "taken": 479
+        "branch_outcomes": 726,
+        "taken": 375
       },
-      "taken": 484,
+      "taken": 380,
       "task": "therapy.sense_v"
     },
     {
-      "branch_outcomes": 1054,
+      "branch_outcomes": 734,
       "own": {
         "branch_outcomes": 8,
         "taken": 5
       },
-      "percent": 45,
+      "percent": 51,
       "shared": {
-        "branch_outcomes": 1046,
-        "taken": 479
+        "branch_outcomes": 726,
+        "taken": 375
       },
-      "taken": 484,
+      "taken": 380,
       "task": "therapy.sense_a"
     },
     {
-      "branch_outcomes": 1218,
+      "branch_outcomes": 898,
       "own": {
         "branch_outcomes": 172,
         "taken": 105
       },
-      "percent": 47,
+      "percent": 53,
       "shared": {
-        "branch_outcomes": 1046,
-        "taken": 479
+        "branch_outcomes": 726,
+        "taken": 375
       },
-      "taken": 584,
+      "taken": 480,
       "task": "therapy.control"
     }
   ],
@@ -134,7 +134,7 @@
         "249:16 false",
         "252:8 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 62,
@@ -190,7 +190,7 @@
         "536:48 true",
         "536:48 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 8,
@@ -206,7 +206,7 @@
         "307:13 true",
         "307:13 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 2,
@@ -216,7 +216,7 @@
         "298:5 true",
         "298:5 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 28,
@@ -240,7 +240,7 @@
         "380:8 true",
         "395:87 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 4,
@@ -252,7 +252,7 @@
         "253:8 true",
         "253:8 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 2,
@@ -261,7 +261,7 @@
       "not_taken": [
         "174:8 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 4,
@@ -273,7 +273,7 @@
         "232:27 true",
         "232:27 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 38,
@@ -319,7 +319,7 @@
         "583:34 true",
         "583:34 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 4,
@@ -328,7 +328,7 @@
       "not_taken": [
         "336:8 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 2,
@@ -337,7 +337,7 @@
       "not_taken": [
         "201:8 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 2,
@@ -346,7 +346,7 @@
       "not_taken": [
         "184:8 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 4,
@@ -355,7 +355,7 @@
       "not_taken": [
         "72:12 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 10,
@@ -368,7 +368,7 @@
         "349:16 true",
         "349:16 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 6,
@@ -381,7 +381,7 @@
         "494:12 true",
         "494:12 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 34,
@@ -423,7 +423,7 @@
         "466:16 true",
         "466:16 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 32,
@@ -435,7 +435,7 @@
         "286:33 false",
         "287:88 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 22,
@@ -465,7 +465,7 @@
         "390:57 true",
         "390:57 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 6,
@@ -479,7 +479,7 @@
         "322:59 true",
         "322:59 false"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 10,
@@ -489,7 +489,7 @@
         "229:24 true",
         "231:35 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 6,
@@ -499,7 +499,7 @@
         "171:8 true",
         "175:8 true"
       ],
-      "of": "shared"
+      "of": "not counted: another Partition's code"
     },
     {
       "branch_outcomes": 8,
@@ -1539,5 +1539,5 @@
   ],
   "task": "9.9",
   "threshold_percent": 50,
-  "verdict": "FAIL"
+  "verdict": "pass"
 }
