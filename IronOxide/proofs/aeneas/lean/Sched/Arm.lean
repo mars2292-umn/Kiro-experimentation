@@ -181,6 +181,10 @@ inductive Instr where
   | ldrpost (rt : Nat) (imm : W)
   /-- `strd rt, rt2, [sp, #-imm]!`. -/
   | strdpre (rt rt2 : Nat) (imm : W)
+  /-- `pop` of the registers of the mask and the PC: a return. -/
+  | poppc (regs : Nat)
+  /-- `ldr pc, [sp], #imm`: a return. -/
+  | ldrpc (imm : W)
   deriving DecidableEq, Repr
 
 /-! ## The decoders (chapter A7, by encoding) -/
@@ -250,6 +254,8 @@ def decode16 (h : Nat) : Option Instr :=
   -- Added on 2026-11-27 for the Link_Checker's decoder
   -- (`Tools/LinkThumbSpec.lean`); no stub contains one.
   else if h / 512 = 0x5E ∧ h / 256 % 2 = 0 ∧ h % 256 ≠ 0 then some (.pop (h % 256))
+  -- POP T1 with the PC: 1011 110 1 register_list (the list may be empty)
+  else if h / 512 = 0x5E ∧ h / 256 % 2 = 1 then some (.poppc (h % 256))
   else none
 
 /-- A modified immediate constant that is a plain byte: `i:imm3` is 0000
@@ -354,13 +360,19 @@ def decode32 (h1 h2 : Nat) : Option Instr :=
   -- LDR (immediate) T4 with Rn the SP, P = 0, U = 1, W = 1:
   -- 1111 1000 0101 1101 | Rt 1 0 1 1 imm8 (A7.7.43; Rt = PC is a branch)
   else if h1 = 0xF85D ∧ h2 / 256 % 16 = 11 then
-    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 then none
+    if h2 / 4096 = 13 then none
+    else if h2 / 4096 = 15 then some (.ldrpc (BitVec.ofNat 32 (h2 % 256)))
     else some (.ldrpost (h2 / 4096) (BitVec.ofNat 32 (h2 % 256)))
   -- STRD (immediate) T1 with Rn the SP, P = 1, U = 0, W = 1:
   -- 1110 1001 0110 1101 | Rt Rt2 imm8 (A7.7.166; neither register SP or PC)
   else if h1 = 0xE96D then
     if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h2 / 256 % 16 = 15 ∨ h2 / 256 % 16 = 13 then none
     else some (.strdpre (h2 / 4096) (h2 / 256 % 16) (BitVec.ofNat 32 (h2 % 256 * 4)))
+  -- POP T2 with the PC: 1110 1000 1011 1101 | 1 M (0) register_list, M clear
+  -- (A7.7.99: P and M both set is UNPREDICTABLE), two registers or more
+  else if h1 = 0xE8BD ∧ h2 / 32768 = 1 ∧ h2 / 16384 % 2 = 0 ∧ h2 / 8192 % 2 = 0 ∧
+      1 ≤ (maskRegs (h2 % 8192)).length then
+    some (.poppc (h2 % 8192))
   else none
 
 /-! ## Conditions and the IT block (A7.3) -/
@@ -529,6 +541,22 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
     if a.toNat % 4 ≠ 0 then none
     else some { s with
       mem := wrw (wrw s.mem a (getR s rt)) (a + 4#32) (getR s rt2), sp := a, pc := next }
+  | .poppc regs =>
+    -- A7.7.99 with the PC in the list: the registers, then the PC from the
+    -- next word (as `bx`, only the PC is loaded here)
+    if s.sp.toNat % 4 ≠ 0 then none
+    else
+      let ld := fun i => rdw s.mem (s.sp + BitVec.ofNat 32 (4 * regPos regs i))
+      let n := (maskRegs regs).length
+      some { s with
+        r := fun i => if i ≤ 12 ∧ regs / 2 ^ i % 2 = 1 then ld i else s.r i,
+        lr := if regs / 2 ^ 14 % 2 = 1 then ld 14 else s.lr,
+        sp := s.sp + BitVec.ofNat 32 (4 * (n + 1)),
+        pc := rdw s.mem (s.sp + BitVec.ofNat 32 (4 * n)) }
+  | .ldrpc imm =>
+    -- A7.7.43, post-indexed, Rt the PC
+    if s.sp.toNat % 4 ≠ 0 then none
+    else some { s with sp := s.sp + imm, pc := rdw s.mem s.sp }
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own
 condition; any other instruction is executed when the current condition

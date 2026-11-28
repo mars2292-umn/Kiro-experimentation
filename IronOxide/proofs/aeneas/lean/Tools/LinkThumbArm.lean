@@ -108,9 +108,19 @@ theorem execI_sp (i : Arm.Instr) (len : Arm.W) (s t : Arm.St)
     (try dsimp only at hx)
     exact gen _ _ hx rfl
 
-/-- From the operation to the step. -/
-theorem sp_step (e : AEff) (i : Arm.Instr) (h : SpAgrees e i) (len : Arm.W) (s t : Arm.St)
-    (hx : Arm.execI i len s = some t) : SpStep e s t := by
+/-- An instruction that does not load the PC from the stack. -/
+def NoPopPc (i : Arm.Instr) : Prop := (∀ regs, i ≠ .poppc regs) ∧ ∀ imm, i ≠ .ldrpc imm
+
+theorem retSp_plain {i : Arm.Instr} (hn : NoPopPc i) {s t : Arm.St}
+    (h : LinkThumb.retSp i s t) : t.sp = s.sp := by
+  obtain ⟨h1, h2⟩ := hn
+  cases i <;> first | exact h | exact absurd rfl (h1 _) | exact absurd rfl (h2 _)
+
+/-- From the operation to the step. Since 2026-11-27 for an instruction
+that does not load the PC from the stack: the two that do (`poppc`,
+`ldrpc`, read as returns) raise SP, which `ret_step` states. -/
+theorem sp_step (e : AEff) (i : Arm.Instr) (h : SpAgrees e i) (hn : NoPopPc i) (len : Arm.W)
+    (s t : Arm.St) (hx : Arm.execI i len s = some t) : SpStep e s t := by
   rcases execI_sp i len s t hx with k | ⟨u, hu, k⟩
   · cases e with
     | spDown n => exact Or.inr k
@@ -133,7 +143,7 @@ theorem sp_step (e : AEff) (i : Arm.Instr) (h : SpAgrees e i) (len : Arm.W) (s t
     | call _ => exact k.trans hu'
     | branch _ => exact k.trans hu'
     | cbranch _ => exact k.trans hu'
-    | ret => exact k.trans hu'
+    | ret => exact k.trans (retSp_plain hn hu')
     | ibranch _ => exact k.trans hu'
     | icall _ => exact k.trans hu'
     | plain => exact k.trans hu'
@@ -142,20 +152,32 @@ theorem sp_step (e : AEff) (i : Arm.Instr) (h : SpAgrees e i) (len : Arm.W) (s t
 decodes, whatever one step of the machine does to SP is what the compiled
 decoder read: the change, or none. -/
 theorem decode16_sp_step (hw : U16) (pc : U32) (hpc : pc.val < 1073741824) (i : Arm.Instr)
-    (hd : Arm.decode16 hw.val = some i) :
+    (hd : Arm.decode16 hw.val = some i) (hn : NoPopPc i) :
     decode16_static hw pc ⦃ d =>
       ∀ s t, Arm.execI i 2#32 s = some t → SpStep (absD d) s t ⦄ := by
   refine WP.spec_mono (decode16_arm hw pc hpc i hd) ?_
   intro d hdd s t hx
-  exact sp_step _ i hdd.1 _ s t hx
+  exact sp_step _ i hdd.1 hn _ s t hx
 
 /-- **One step of the machine, 32-bit.** -/
 theorem decode32_sp_step (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824)
-    (i : Arm.Instr) (hd : Arm.decode32 hw1.val hw2.val = some i) :
+    (i : Arm.Instr) (hd : Arm.decode32 hw1.val hw2.val = some i) (hn : NoPopPc i) :
     decode32_static hw1 hw2 pc ⦃ d =>
       ∀ s t, Arm.execI i 4#32 s = some t → SpStep (absD d) s t ⦄ := by
   refine WP.spec_mono (decode32_arm hw1 hw2 pc hpc i hd) ?_
   intro d hdd s t hx
-  exact sp_step _ i hdd.1 _ s t hx
+  exact sp_step _ i hdd.1 hn _ s t hx
+
+/-- **A return that loads the PC from the stack does not lower SP**: one
+step of `pop {.., pc}` or `ldr pc, [sp], #imm`, read as a return, leaves
+SP (its condition failed) or raises it by the words popped. -/
+theorem ret_step (i : Arm.Instr) (h : SpAgrees .ret i) (len : Arm.W) (s t : Arm.St)
+    (hx : Arm.execI i len s = some t) :
+    t.sp = s.sp ∨ LinkThumb.retSp i s t := by
+  rcases execI_sp i len s t hx with k | ⟨u, hu, k⟩
+  · exact Or.inl k
+  · have hu' : LinkThumb.retSp i s u := h len s u hu
+    right
+    cases i <;> first | exact k.trans hu'
 
 end rsk_link

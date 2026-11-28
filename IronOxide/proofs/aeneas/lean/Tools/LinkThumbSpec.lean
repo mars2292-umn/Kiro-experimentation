@@ -99,6 +99,8 @@ def KeepsSp : Instr → Prop
   | .strpre _ _ => False
   | .ldrpost _ _ => False
   | .strdpre _ _ _ => False
+  | .poppc _ => False
+  | .ldrpc _ => False
 
 theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
     (hk : KeepsSp i) : t.sp = s.sp := by
@@ -177,6 +179,8 @@ theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
   | strpre rt imm => exact False.elim hk
   | ldrpost rt imm => exact False.elim hk
   | strdpre rt rt2 imm => exact False.elim hk
+  | poppc regs => exact False.elim hk
+  | ldrpc imm => exact False.elim hk
 
 theorem eff_push_sp (regs : Nat) (len : W) (s t : St) (h : eff (.push regs) len s = some t) :
     t.sp = s.sp - BitVec.ofNat 32 (4 * (maskRegs regs).length) := by
@@ -229,6 +233,20 @@ theorem eff_strdpre_sp (rt rt2 : Nat) (imm : W) (len : W) (s t : St)
   · exact absurd h (by simp)
   · rw [← Option.some.inj h]
 
+theorem eff_poppc_sp (regs : Nat) (len : W) (s t : St) (h : eff (.poppc regs) len s = some t) :
+    t.sp = s.sp + BitVec.ofNat 32 (4 * ((maskRegs regs).length + 1)) := by
+  unfold eff at h; (try dsimp only at h)
+  split at h
+  · exact absurd h (by simp)
+  · rw [← Option.some.inj h]
+
+theorem eff_ldrpc_sp (imm : W) (len : W) (s t : St) (h : eff (.ldrpc imm) len s = some t) :
+    t.sp = s.sp + imm := by
+  unfold eff at h; (try dsimp only at h)
+  split at h
+  · exact absurd h (by simp)
+  · rw [← Option.some.inj h]
+
 theorem eff_vpush_sp (d regs : Nat) (len : W) (s t : St)
     (h : eff (.vpush d regs) len s = some t) : t.sp = s.sp - BitVec.ofNat 32 (4 * regs) := by
   unfold eff at h; (try dsimp only at h)
@@ -263,7 +281,9 @@ theorem sp_plain (i : Instr) (hk : KeepsSp i) (e : AEff)
   | call _ => exact hs
   | branch _ => exact hs
   | cbranch _ => exact hs
-  | ret => exact hs
+  | ret =>
+    show retSp i s t
+    cases i <;> first | exact hs | exact False.elim hk
   | ibranch _ => exact hs
   | icall _ => exact hs
   | plain => exact hs
@@ -512,6 +532,17 @@ theorem d16_agrees (h pc : Nat) (hh : h < 65536) (hpc : pc < 1073741824) (i : In
     have := eff_pop_sp _ len s t ht
     rw [maskRegs_wide _ (by omega)] at this
     exact this
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- pop with the PC (T1; 2026-11-27): read as a return
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .ret := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    refine ⟨?_, rfl⟩
+    intro len s t ht
+    exact eff_poppc_sp _ len s t ht
   exact absurd hd (by simp)
 
 /-! ## The 32-bit encodings -/
@@ -844,6 +875,16 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
   · -- ldr rt, [sp], #imm8
     rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
     · exact absurd hd (by simp)
+    rcases ite_some_cases hd with ⟨c3, hd⟩ | ⟨c3, hd⟩
+    · -- ldr pc, [sp], #imm8: read as a return
+      have e := Option.some.inj hd
+      subst e
+      have hD : D32 a b pc = some .ret := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, rfl⟩
+      intro len s t ht
+      exact eff_ldrpc_sp _ len s t ht
     have e := Option.some.inj hd
     subst e
     have hD : D32 a b pc = some (.spUp (b % 256)) := by
@@ -866,6 +907,16 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
     have q := eff_strdpre_sp _ _ _ len s t ht
     show t.sp = s.sp - BitVec.ofNat 32 (4 * (b % 256))
     rw [q, Nat.mul_comm]
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- pop.w with the PC (T2): read as a return
+    have e := Option.some.inj hd
+    subst e
+    have hD : D32 a b pc = some .ret := by
+      unfold D32
+      eval_ifs
+    refine ⟨_, hD, ?_, rfl⟩
+    intro len s t ht
+    exact eff_poppc_sp _ len s t ht
   exact absurd hd (by simp)
 
 end LinkThumb

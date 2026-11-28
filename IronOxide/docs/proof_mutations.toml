@@ -4480,6 +4480,16 @@ replace = "      ok true\n    else ok false\n  else ok false"
 expect = ["Tools/"]
 prover = "lean"
 
+# 2026-11-27: one step of the machine follows a passage of the body certificate (Tools/LinkStepPass.lean).
+[[mutation]]
+id = "lean-link-reading-of-a-plain-instruction-unconstrained"
+kills = "`falls_reading` and `fall_not_stops` (Tools/LinkStepPass.lean; run 2026-11-27, killed at `falls_reading`): an instruction that transfers no control is not read as a call, a branch or a return (`NotCtl`, the last clause of `TargetAgrees`); with the clause saying nothing, an instruction that goes to the next address could be one the check took to stop, and `step_follows` has no passage for it"
+file = "proofs/aeneas/lean/Tools/LinkThumbDefs.lean"
+find = "  | .ldrpc _ => e = .ret\n  | _ => NotCtl e"
+replace = "  | .ldrpc _ => e = .ret\n  | _ => True"
+expect = ["Tools/"]
+prover = "lean"
+
 # 2026-11-26: the Link_Checker's nodes and bounds (rsk-link/src/bound_v.rs).
 [[mutation]]
 id = "link-frame-skips-a-decrement"

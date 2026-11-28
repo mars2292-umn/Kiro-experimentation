@@ -170,6 +170,17 @@ def D32 (a b pc : Nat) : Option AEff :=
 
 /-! ## The agreement statements -/
 
+/-- What an instruction read as a return does to SP (2026-11-27): a `pop`
+with the PC raises it by the words popped, the PC's included;
+`ldr pc, [sp], #imm` by the immediate; any other instruction read as a
+return (`bx lr`) leaves it, which is what the statement said of every
+return before the two forms were in the semantics. -/
+def retSp (i : Instr) (s t : St) : Prop :=
+  match i with
+  | .poppc regs => t.sp = s.sp + BitVec.ofNat 32 (4 * ((maskRegs regs).length + 1))
+  | .ldrpc imm => t.sp = s.sp + imm
+  | _ => t.sp = s.sp
+
 /-- The stack-pointer change the Link_Checker reads is the one the
 operation makes: for every state in which the instruction's operation has
 a result. `spDynamic` and `spUnread` claim nothing (the Link_Checker
@@ -181,9 +192,20 @@ def SpAgrees (e : AEff) (i : Instr) : Prop :=
     | .spUp n => t.sp = s.sp + BitVec.ofNat 32 n
     | .spDynamic => True
     | .spUnread => True
+    | .ret => retSp i s t
     | _ => t.sp = s.sp
 
-/-- The target the Link_Checker reads is the address the operation loads:
+/-- A reading that names no transfer of control: not a call, a branch, a
+return or an indirect one. -/
+def NotCtl (e : AEff) : Prop :=
+  match e with
+  | .call _ | .branch _ | .cbranch _ | .ret | .ibranch _ | .icall _ => False
+  | _ => True
+
+/-- (Since 2026-11-27 the last clause says more than nothing: an
+instruction that transfers no control is not read as a transfer, and the
+two returns that load the PC from the stack are read as returns.)
+The target the Link_Checker reads is the address the operation loads:
 the instruction's address plus 4 plus its offset. For `bx` the reading is
 a return for LR and an indirect branch through the register otherwise. -/
 def TargetAgrees (e : AEff) (i : Instr) (pc : Nat) : Prop :=
@@ -193,6 +215,8 @@ def TargetAgrees (e : AEff) (i : Instr) (pc : Nat) : Prop :=
   | .bcond _ off => ∃ t, e = .branch t ∧ BitVec.ofNat 32 t = BitVec.ofNat 32 pc + 4#32 + off
   | .cbz _ _ off => ∃ t, e = .cbranch t ∧ BitVec.ofNat 32 t = BitVec.ofNat 32 pc + 4#32 + off
   | .bx rm => if rm = 14 then e = .ret else e = .ibranch rm
-  | _ => True
+  | .poppc _ => e = .ret
+  | .ldrpc _ => e = .ret
+  | _ => NotCtl e
 
 end LinkThumb

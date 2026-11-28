@@ -133,6 +133,16 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
     split at h
     · simp at h
     · simp only [Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+  | poppc regs =>
+    simp only [eff] at h
+    split at h
+    · simp at h
+    · simp only [Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+  | ldrpc imm =>
+    simp only [eff] at h
+    split at h
+    · simp at h
+    · simp only [Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
 
 /-- **An instruction other than `cps` leaves both masks**, executed or
 skipped by its condition. -/
