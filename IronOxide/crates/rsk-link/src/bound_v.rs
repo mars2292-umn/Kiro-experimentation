@@ -26,6 +26,10 @@
 //! The body these are computed from is `flow::body`'s, whose walk and
 //! stack heights are checked by `flow_v::flow_ok` (2026-11-27).
 //!
+//! - `table_scan` (2026-11-27): the words of a read-only table that are
+//!   function addresses with the Thumb bit, every one and nothing else
+//!   (`graph::table_words` takes them from here).
+//!
 //! What stays outside: the literal reads, the symbol table and the read-only tables the
 //! indirect calls are resolved from, the walk itself (checked by `cert`),
 //! and the text of the report.
@@ -247,6 +251,112 @@ pub fn unread_of(insns: &Vec<Insn>) -> (v: Vec<u32>)
             }
         }
         i += 1;
+    }
+    v
+}
+
+// ------------------------------------------------- the indirect calls' tables
+
+/// The word at offset `off` of a section's bytes, least significant byte first.
+pub open spec fn word_spec(d: Seq<u8>, off: int) -> u32 {
+    (d[off] as u32) | ((d[off + 1] as u32) << 8u32) | ((d[off + 2] as u32) << 16u32) | ((d[off + 3] as u32) << 24u32)
+}
+
+fn word(d: &[u8], off: usize) -> (r: u32)
+    requires off + 3 < d@.len(),
+    ensures r == word_spec(d@, off as int),
+{
+    (d[off] as u32) | ((d[off + 1] as u32) << 8u32) | ((d[off + 2] as u32) << 16u32) | ((d[off + 3] as u32) << 24u32)
+}
+
+/// The first function at the address `a`, if one is.
+fn func_at(funcs: &Vec<u32>, a: u32) -> (r: Option<usize>)
+    ensures
+        match r {
+            Some(i) => i < funcs@.len() && funcs@[i as int] == a,
+            None => forall|i: int| 0 <= i < funcs@.len() ==> funcs@[i] != a,
+        },
+{
+    let mut i: usize = 0;
+    while i < funcs.len()
+        invariant
+            i <= funcs.len(),
+            forall|k: int| 0 <= k < i ==> funcs@[k] != a,
+        decreases funcs.len() - i,
+    {
+        if funcs[i] == a {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The word at the offset `off` of a table is the address of function `i`
+/// with the Thumb bit: a candidate target of an indirect call (PR-18).
+pub open spec fn table_hit(d: Seq<u8>, funcs: Seq<u32>, off: int, i: int) -> bool {
+    &&& 0 <= off
+    &&& off + 4 <= d.len()
+    &&& 0 <= i < funcs.len()
+    &&& word_spec(d, off) & 1 == 1
+    &&& funcs[i] == word_spec(d, off) & 0xFFFF_FFFE
+}
+
+/// **The scan of a read-only table for function addresses** (2026-11-27;
+/// until then a loop of `graph::table_words`): every word at an offset
+/// `skip` plus a multiple of 4 (where the word's address is a multiple of
+/// 4) that is a function's address with the Thumb bit is in the result, as
+/// its offset and a function at that address, and the result holds
+/// nothing else. An indirect call that materialises no address is resolved
+/// to these, so a word left out would be a callee left out.
+pub fn table_scan(d: &[u8], skip: usize, funcs: &Vec<u32>) -> (v: Vec<(usize, usize)>)
+    requires skip < 4,
+    ensures
+        forall|off: int, i: int| skip <= off && (off - skip) % 4 == 0 && #[trigger] table_hit(d@, funcs@, off, i) ==> exists|n: int| 0 <= n < v@.len() && (#[trigger] v@[n]).0 == off && v@[n].1 < funcs@.len() && funcs@[v@[n].1 as int] == funcs@[i],
+        forall|n: int| 0 <= n < v@.len() ==> skip <= (#[trigger] v@[n]).0 && (v@[n].0 - skip) % 4 == 0 && table_hit(d@, funcs@, v@[n].0 as int, v@[n].1 as int),
+{
+    let mut v: Vec<(usize, usize)> = Vec::new();
+    let mut off: usize = skip;
+    while off < d.len() && d.len() - off >= 4
+        invariant
+            skip <= off,
+            (off - skip) % 4 == 0,
+            forall|o: int, i: int| skip <= o < off && (o - skip) % 4 == 0 && #[trigger] table_hit(d@, funcs@, o, i) ==> exists|n: int| 0 <= n < v@.len() && (#[trigger] v@[n]).0 == o && v@[n].1 < funcs@.len() && funcs@[v@[n].1 as int] == funcs@[i],
+            forall|n: int| 0 <= n < v@.len() ==> skip <= (#[trigger] v@[n]).0 && (v@[n].0 - skip) % 4 == 0 && table_hit(d@, funcs@, v@[n].0 as int, v@[n].1 as int),
+        decreases d.len() - off,
+    {
+        let w = word(d, off);
+        let ghost before = v@;
+        let found = if w & 1 == 1 { func_at(funcs, w & 0xFFFF_FFFE) } else { None };
+        match found {
+            Some(i) => {
+                v.push((off, i));
+                assert(v@[before.len() as int] == (off, i));
+                assert forall|n: int| 0 <= n < v@.len() implies skip <= (#[trigger] v@[n]).0 && (v@[n].0 - skip) % 4 == 0 && table_hit(d@, funcs@, v@[n].0 as int, v@[n].1 as int) by {
+                    if n < before.len() {
+                        assert(v@[n] == before[n]);
+                    }
+                }
+                assert forall|o: int, j: int| skip <= o < off + 4 && (o - skip) % 4 == 0 && #[trigger] table_hit(d@, funcs@, o, j) implies exists|n: int| 0 <= n < v@.len() && (#[trigger] v@[n]).0 == o && v@[n].1 < funcs@.len() && funcs@[v@[n].1 as int] == funcs@[j] by {
+                    if o < off {
+                        let n = choose|n: int| 0 <= n < before.len() && (#[trigger] before[n]).0 == o && before[n].1 < funcs@.len() && funcs@[before[n].1 as int] == funcs@[j];
+                        assert(v@[n] == before[n]);
+                    } else {
+                        assert(o == off);
+                        assert(v@[before.len() as int].0 == o);
+                    }
+                }
+            }
+            None => {
+                assert forall|o: int, j: int| skip <= o < off + 4 && (o - skip) % 4 == 0 && #[trigger] table_hit(d@, funcs@, o, j) implies exists|n: int| 0 <= n < v@.len() && (#[trigger] v@[n]).0 == o && v@[n].1 < funcs@.len() && funcs@[v@[n].1 as int] == funcs@[j] by {
+                    if o >= off {
+                        assert(o == off);
+                        assert(false);
+                    }
+                }
+            }
+        }
+        off += 4;
     }
     v
 }

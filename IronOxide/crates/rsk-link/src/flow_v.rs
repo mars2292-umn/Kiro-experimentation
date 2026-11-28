@@ -29,15 +29,108 @@
 //! decoded as instructions) and the frame model's premise was that no
 //! instruction is executed twice.
 //!
-//! Taken as given: each `Insn` of the list is the decoder's answer for the
-//! bytes at its address (`flow::walk` stores `thumb::decode`'s result);
-//! the functions named in `noreturn` do not return; a call returns with SP
+//! - **decoded** (2026-11-27, later): the effect stored for each
+//!   instruction is the static decoders' answer for the halfwords at its
+//!   address (`decoded`; a pc-relative load as `thumb::resolved` reads it).
+//!
+//! Taken as given: the functions named in `noreturn` do not return; a call returns with SP
 //! as it was; control that leaves the body is the call graph's.
 
-use crate::thumb::{Effect, Insn};
+use crate::thumb::{Decoded, Effect, FpClass, Insn};
 use vstd::prelude::*;
 
 verus! {
+
+#[verifier::external_type_specification]
+#[allow(dead_code)]
+pub struct ExDecoded(Decoded);
+
+/// What the static decoders answer: their code is outside `verus!` (it is
+/// translated to Lean, where `flow_ok`'s translation calls the translated
+/// decoders themselves; `Tools/LinkFlowProofs.lean`).
+pub uninterp spec fn dec16(hw: u16, pc: u32) -> Decoded;
+
+pub uninterp spec fn dec32(hw1: u16, hw2: u16, pc: u32) -> Decoded;
+
+#[verifier::external_body]
+fn decode16_x(hw: u16, pc: u32) -> (d: Decoded)
+    ensures d == dec16(hw, pc),
+{
+    crate::thumb::decode16_static(hw, pc)
+}
+
+#[verifier::external_body]
+fn decode32_x(hw1: u16, hw2: u16, pc: u32) -> (d: Decoded)
+    ensures d == dec32(hw1, hw2, pc),
+{
+    crate::thumb::decode32_static(hw1, hw2, pc)
+}
+
+fn same_class(a: &FpClass, b: &FpClass) -> (r: bool)
+    ensures r == (*a == *b),
+{
+    match a {
+        FpClass::Move => match b { FpClass::Move => true, _ => false },
+        FpClass::Arith => match b { FpClass::Arith => true, _ => false },
+        FpClass::FpscrWrite => match b { FpClass::FpscrWrite => true, _ => false },
+        FpClass::FpscrRead => match b { FpClass::FpscrRead => true, _ => false },
+    }
+}
+
+/// Whether two effects are the same.
+fn same_effect(a: &Effect, b: &Effect) -> (r: bool)
+    ensures r == (*a == *b),
+{
+    match a {
+        Effect::SpDown(x) => match b { Effect::SpDown(y) => *x == *y, _ => false },
+        Effect::SpUp(x) => match b { Effect::SpUp(y) => *x == *y, _ => false },
+        Effect::SpDynamic => match b { Effect::SpDynamic => true, _ => false },
+        Effect::SpUnread => match b { Effect::SpUnread => true, _ => false },
+        Effect::Call(x) => match b { Effect::Call(y) => *x == *y, _ => false },
+        Effect::Branch(x) => match b { Effect::Branch(y) => *x == *y, _ => false },
+        Effect::IndirectCall(x) => match b { Effect::IndirectCall(y) => *x == *y, _ => false },
+        Effect::IndirectBranch(x) => match b { Effect::IndirectBranch(y) => *x == *y, _ => false },
+        Effect::Return => match b { Effect::Return => true, _ => false },
+        Effect::Constant(x, v) => match b { Effect::Constant(y, w) => *x == *y && *v == *w, _ => false },
+        Effect::SwitchTable => match b { Effect::SwitchTable => true, _ => false },
+        Effect::Svc(x) => match b { Effect::Svc(y) => *x == *y, _ => false },
+        Effect::Fp(x) => match b { Effect::Fp(y) => same_class(x, y), _ => false },
+        Effect::Msr(x) => match b { Effect::Msr(y) => *x == *y, _ => false },
+        Effect::Mrs(x) => match b { Effect::Mrs(y) => *x == *y, _ => false },
+        Effect::Cps => match b { Effect::Cps => true, _ => false },
+        Effect::CompareBranch(x) => match b { Effect::CompareBranch(y) => *x == *y, _ => false },
+        Effect::Nop => match b { Effect::Nop => true, _ => false },
+        Effect::Dsb => match b { Effect::Dsb => true, _ => false },
+        Effect::Other => match b { Effect::Other => true, _ => false },
+    }
+}
+
+/// The effect `e` is what the static decoding `d` is read as: `d`'s own
+/// effect, or for a pc-relative load a constant in its register or nothing
+/// known (`thumb::resolved`).
+pub open spec fn reads(d: Decoded, e: Effect) -> bool {
+    match d {
+        Decoded::Is(x) => x == e,
+        Decoded::Literal(rt, _) => match e {
+            Effect::Constant(r, _) => r == rt,
+            Effect::Other => true,
+            _ => false,
+        },
+    }
+}
+
+fn reads_check(d: &Decoded, e: &Effect) -> (r: bool)
+    ensures r == reads(*d, *e),
+{
+    match d {
+        Decoded::Is(x) => same_effect(x, e),
+        Decoded::Literal(rt, _) => match e {
+            Effect::Constant(r, _) => *r == *rt,
+            Effect::Other => true,
+            _ => false,
+        },
+    }
+}
 
 /// The bound on a height's magnitude.
 pub const BIG: i64 = 0x100_0000_0000;
@@ -109,6 +202,44 @@ pub fn halves(code: &[u8], base: u32, x: &Insn) -> (r: (u32, u32))
     (a, b)
 }
 
+/// **The effect stored for `x` is the decoders' answer for the halfwords
+/// at its address** (2026-11-27; until then taken as given of the walk):
+/// the address below 2^30 (the decoders' target arithmetic), the halfwords
+/// decoded by the 16-bit or the 32-bit decoder as `x.len` says.
+pub open spec fn decoded(code: Seq<u8>, base: u32, x: Insn) -> bool {
+    &&& x.address < 0x4000_0000
+    &&& h1s(code, base, x) <= 0xFFFF
+    &&& h2s(code, base, x) <= 0xFFFF
+    &&& reads(
+        if x.len == 2 {
+            dec16(h1s(code, base, x) as u16, x.address)
+        } else {
+            dec32(h1s(code, base, x) as u16, h2s(code, base, x) as u16, x.address)
+        },
+        x.effect,
+    )
+}
+
+fn decoded_check(code: &[u8], base: u32, x: &Insn) -> (r: bool)
+    requires placed(code@, base, *x),
+    ensures r ==> decoded(code@, base, *x),
+{
+    if x.address >= 0x4000_0000 {
+        false
+    } else {
+        let (h1, h2) = halves(code, base, x);
+        if h1 > 0xFFFF || h2 > 0xFFFF {
+            false
+        } else if x.len == 2 {
+            let d = decode16_x(h1 as u16, x.address);
+            reads_check(&d, &x.effect)
+        } else {
+            let d = decode32_x(h1 as u16, h2 as u16, x.address);
+            reads_check(&d, &x.effect)
+        }
+    }
+}
+
 /// `it` (A7.7.38): 1011 1111 firstcond mask, the mask not 0000.
 pub open spec fn is_it(x: Insn, h: u32) -> bool {
     x.len == 2 && h & 0xFF00 == 0xBF00 && h & 0xF != 0
@@ -147,9 +278,41 @@ pub open spec fn governs(code: Seq<u8>, base: u32, insns: Seq<Insn>, p: int, m: 
     &&& insns[j].address as int == it_addr(code, base, insns[p].address as int, m)
 }
 
-/// Every instruction of the list under an `it` of the list is marked.
+/// A reading that transfers control: a branch, a call, a return, an
+/// indirect one, a table branch.
+pub open spec fn ctl(e: Effect) -> bool {
+    e is Branch || e is CompareBranch || e is Call || e is IndirectCall || e is IndirectBranch
+        || e is Return || e is SwitchTable
+}
+
+pub fn ctl_of(e: &Effect) -> (r: bool)
+    ensures r == ctl(*e),
+{
+    match e {
+        Effect::Branch(_) => true,
+        Effect::CompareBranch(_) => true,
+        Effect::Call(_) => true,
+        Effect::IndirectCall(_) => true,
+        Effect::IndirectBranch(_) => true,
+        Effect::Return => true,
+        Effect::SwitchTable => true,
+        _ => false,
+    }
+}
+
+/// Instruction `j`, under an `it`, as the IT block's rules have it
+/// (A7.7.38): it is marked, it is not itself an `it`, and unless it is the
+/// block's last it transfers no control. So the processor's IT state can
+/// be followed along the list (`Tools/LinkItRun.lean`; 2026-11-27).
+pub open spec fn calm(code: Seq<u8>, base: u32, insns: Seq<Insn>, cond: Seq<bool>, j: int, last: bool) -> bool {
+    &&& cond[j]
+    &&& !is_it(insns[j], h1s(code, base, insns[j]))
+    &&& (last || !ctl(insns[j].effect))
+}
+
+/// Every instruction of the list under an `it` of the list is `calm`.
 pub open spec fn cond_ok(code: Seq<u8>, base: u32, insns: Seq<Insn>, cond: Seq<bool>) -> bool {
-    forall|p: int, m: int, j: int| #[trigger] governs(code, base, insns, p, m, j) ==> cond[j]
+    forall|p: int, m: int, j: int| #[trigger] governs(code, base, insns, p, m, j) ==> calm(code, base, insns, cond, j, m + 1 == it_count(h1s(code, base, insns[p])))
 }
 
 /// Control does not pass from `x` to the next address (when `x` is under
@@ -396,6 +559,7 @@ pub open spec fn node_ok(code: Seq<u8>, base: u32, insns: Seq<Insn>, cond: Seq<b
     let need = d[i] as int + delta(x.effect, cond[i]);
     let lim = if i + 1 < insns.len() { insns[i + 1].address as int } else { end };
     &&& placed(code, base, x)
+    &&& decoded(code, base, x)
     &&& -BIG <= d[i] <= BIG
     &&& d[i] as int + crate::bound_v::down(x.effect) <= frame
     &&& (cond[i] || !hard(x, h1s(code, base, x), h2s(code, base, x), noreturn)) ==> (lands(insns, d, a + x.len, need) || ends_in_call(x, end))
@@ -478,6 +642,8 @@ fn node_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, noret
     let x = &insns[i];
     if !placed_check(code, base, x) {
         false
+    } else if !decoded_check(code, base, x) {
+        false
     } else if d[i] < -BIG || d[i] > BIG {
         false
     } else {
@@ -498,20 +664,43 @@ fn node_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, noret
     }
 }
 
-/// Every instruction of the list at address `q` is marked.
-fn marked(insns: &Vec<Insn>, cond: &Vec<bool>, q: u64) -> (r: bool)
-    requires cond@.len() == insns@.len(),
-    ensures r == (forall|j: int| 0 <= j < insns@.len() && (#[trigger] insns@[j]).address as int == q as int ==> cond@[j]),
+fn calm_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, j: usize, last: bool) -> (r: bool)
+    requires
+        j < insns@.len(),
+        cond@.len() == insns@.len(),
+        placed(code@, base, insns@[j as int]),
+    ensures r == calm(code@, base, insns@, cond@, j as int, last),
+{
+    let x = &insns[j];
+    let (h1, _) = halves(code, base, x);
+    if !cond[j] {
+        false
+    } else if x.len == 2 && h1 & 0xFF00 == 0xBF00 && h1 & 0xF != 0 {
+        false
+    } else if last {
+        true
+    } else {
+        !ctl_of(&x.effect)
+    }
+}
+
+/// Every instruction of the list at address `q` is `calm`.
+fn marked(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, q: u64, last: bool) -> (r: bool)
+    requires
+        cond@.len() == insns@.len(),
+        forall|k: int| 0 <= k < insns@.len() ==> placed(code@, base, #[trigger] insns@[k]),
+    ensures r == (forall|j: int| 0 <= j < insns@.len() && (#[trigger] insns@[j]).address as int == q as int ==> calm(code@, base, insns@, cond@, j, last)),
 {
     let mut j: usize = 0;
     while j < insns.len()
         invariant
             j <= insns.len(),
             cond@.len() == insns@.len(),
-            forall|k: int| 0 <= k < j && (#[trigger] insns@[k]).address as int == q as int ==> cond@[k],
+            forall|k: int| 0 <= k < insns@.len() ==> placed(code@, base, #[trigger] insns@[k]),
+            forall|k: int| 0 <= k < j && (#[trigger] insns@[k]).address as int == q as int ==> calm(code@, base, insns@, cond@, k, last),
         decreases insns.len() - j,
     {
-        if insns[j].address as u64 == q && !cond[j] {
+        if insns[j].address as u64 == q && !calm_check(code, base, insns, cond, j, last) {
             return false;
         }
         j += 1;
@@ -589,8 +778,8 @@ fn it_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, p: usiz
         p < insns@.len(),
         cond@.len() == insns@.len(),
         base as int + code@.len() <= u32::MAX,
-        placed(code@, base, insns@[p as int]),
-    ensures r ==> forall|m: int, j: int| #[trigger] governs(code@, base, insns@, p as int, m, j) ==> cond@[j],
+        forall|k: int| 0 <= k < insns@.len() ==> placed(code@, base, #[trigger] insns@[k]),
+    ensures r ==> forall|m: int, j: int| #[trigger] governs(code@, base, insns@, p as int, m, j) ==> calm(code@, base, insns@, cond@, j, m + 1 == it_count(h1s(code@, base, insns@[p as int]))),
 {
     let x = &insns[p];
     let (h1, _) = halves(code, base, x);
@@ -610,10 +799,11 @@ fn it_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>, p: usiz
             count as int == it_count(h1s(code@, base, insns@[p as int])),
             q as int == it_addr(code@, base, insns@[p as int].address as int, m as int),
             q <= insns@[p as int].address as int + 2 + 4 * m,
-            forall|mm: int, j: int| mm < m && #[trigger] governs(code@, base, insns@, p as int, mm, j) ==> cond@[j],
+            forall|k: int| 0 <= k < insns@.len() ==> placed(code@, base, #[trigger] insns@[k]),
+            forall|mm: int, j: int| mm < m && #[trigger] governs(code@, base, insns@, p as int, mm, j) ==> calm(code@, base, insns@, cond@, j, mm + 1 == it_count(h1s(code@, base, insns@[p as int]))),
         decreases count - m,
     {
-        if !marked(insns, cond, q) {
+        if !marked(code, base, insns, cond, q, m + 1 == count) {
             return false;
         }
         let step: u64 = if q >= base as u64 && q - base as u64 + 1 < code.len() as u64 {
@@ -646,7 +836,7 @@ fn marks_check(code: &[u8], base: u32, insns: &Vec<Insn>, cond: &Vec<bool>) -> (
             base as int + code@.len() <= u32::MAX,
             p <= n,
             forall|k: int| 0 <= k < n ==> placed(code@, base, #[trigger] insns@[k]),
-            forall|pp: int, m: int, j: int| pp < p && #[trigger] governs(code@, base, insns@, pp, m, j) ==> cond@[j],
+            forall|pp: int, m: int, j: int| pp < p && #[trigger] governs(code@, base, insns@, pp, m, j) ==> calm(code@, base, insns@, cond@, j, m + 1 == it_count(h1s(code@, base, insns@[pp]))),
         decreases n - p,
     {
         if !it_check(code, base, insns, cond, p) {

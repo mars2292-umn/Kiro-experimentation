@@ -4490,6 +4490,43 @@ replace = "  | .ldrpc _ => e = .ret\n  | _ => True"
 expect = ["Tools/"]
 prover = "lean"
 
+# 2026-11-27: the decoder's answer, the IT block's rules and the tables' scan in the body certificate (rsk-link/src/flow_v.rs, bound_v.rs).
+[[mutation]]
+id = "flow-effect-not-compared-with-the-decoder"
+kills = "flow_v::node_check (R37.1; 2026-11-27): the effect stored for an instruction is the static decoders' answer for the halfwords at its address; unchecked, the walk could store a reading the decoder did not give and the certificate would be of another body"
+file = "crates/rsk-link/src/flow_v.rs"
+find = "    } else if !decoded_check(code, base, x) {\n        false\n"
+replace = "    } else if false {\n        false\n"
+expect = ["flow_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "flow-branch-inside-an-it-block"
+kills = "flow_v::calm_check: an instruction under an `it` other than the block's last transfers no control (A7.7.38); with a branch allowed there the processor's IT state would not be clear at the branch's target, which the list does not mark"
+file = "crates/rsk-link/src/flow_v.rs"
+find = "    } else {\n        !ctl_of(&x.effect)\n    }"
+replace = "    } else {\n        true\n    }"
+expect = ["flow_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-table-word-not-scanned"
+kills = "bound_v::table_scan (PR-18; 2026-11-27): every word of a read-only table that is a function's address with the Thumb bit is a candidate target of an indirect call; with the words of odd value passed over no target is found and an indirect call that materialises no address is bounded by nothing"
+file = "crates/rsk-link/src/bound_v.rs"
+find = "        let found = if w & 1 == 1 { func_at(funcs, w & 0xFFFF_FFFE) } else { None };"
+replace = "        let found = if w & 1 == 0 { func_at(funcs, w & 0xFFFF_FFFE) } else { None };"
+expect = ["bound_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "lean-code-a-branch-is-no-transfer-of-control"
+kills = "`ctl_of_ok` (Tools/LinkFlowProofs.lean): the compiled `ctl_of` answers true for a branch; if it did not, an instruction under an `it` could branch out of the middle of the block and `it_inv_step` (Tools/LinkItRun.lean) would not have the next address to follow ITSTATE to"
+file = "proofs/aeneas/lean/Tools/Link.lean"
+find = "  | thumb.Effect.Call _ => ok true\n  | thumb.Effect.Branch _ => ok true\n  | thumb.Effect.IndirectCall _ => ok true"
+replace = "  | thumb.Effect.Call _ => ok true\n  | thumb.Effect.Branch _ => ok false\n  | thumb.Effect.IndirectCall _ => ok true"
+expect = ["Tools/"]
+prover = "lean"
+
 # 2026-11-26: the Link_Checker's nodes and bounds (rsk-link/src/bound_v.rs).
 [[mutation]]
 id = "link-frame-skips-a-decrement"

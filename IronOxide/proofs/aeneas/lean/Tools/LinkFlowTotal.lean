@@ -1,4 +1,5 @@
 import Tools.LinkFlowProofs
+import Tools.LinkThumbProofs32
 open Aeneas Aeneas.Std Result
 
 /-! # The compiled flow check returns (2026-11-27)
@@ -58,6 +59,45 @@ macro "mbind" : tactic =>
   unfold flow_v.halves
   step*
   all_goals (rw [off_post, U32.cast_Usize_val_eq]; omega)
+
+@[step] theorem same_class_t (a b : thumb.FpClass) : flow_v.same_class a b ⦃ _ => True ⦄ := by
+  unfold flow_v.same_class
+  cases a <;> cases b <;> exact tt _
+
+@[step] theorem same_effect_t (a b : thumb.Effect) : flow_v.same_effect a b ⦃ _ => True ⦄ := by
+  unfold flow_v.same_effect
+  cases a <;> cases b <;> first | exact tt _ | step*
+
+@[step] theorem reads_check_t (d : thumb.Decoded) (e : thumb.Effect) :
+    flow_v.reads_check d e ⦃ _ => True ⦄ := by
+  unfold flow_v.reads_check
+  cases d
+  · step*
+  · cases e <;> exact tt _
+
+@[step] theorem decoded_check_t (code : Slice U8) (base : U32) (x : thumb.Insn)
+    (hp : PlacedL code base x) : flow_v.decoded_check code base x ⦃ _ => True ⦄ := by
+  unfold flow_v.decoded_check
+  split
+  · exact tt _
+  rename_i ha
+  have hpc : x.address.val < 1073741824 := by scalar_tac
+  step as ⟨ h1, h2 ⟩
+  split
+  · exact tt _
+  split
+  · exact tt _
+  split
+  · simp only [lift, bind_ok]
+    unfold flow_v.decode16_x
+    refine WP.spec_bind (Pₘ := fun _ => True)
+      (WP.spec_mono (decode16_spec _ x.address hpc) (fun _ _ => trivial)) (fun d _ => ?_)
+    exact reads_check_t d x.effect
+  · simp only [lift, bind_ok]
+    unfold flow_v.decode32_x
+    refine WP.spec_bind (Pₘ := fun _ => True)
+      (WP.spec_mono (decode32_spec _ _ x.address hpc) (fun _ _ => trivial)) (fun d _ => ?_)
+    exact reads_check_t d x.effect
 
 @[step] theorem has_t (v : alloc.vec.Vec U32) (c : U32) : flow_v.has v c ⦃ _ => True ⦄ := by
   unfold flow_v.has flow_v.has_loop
@@ -246,6 +286,11 @@ theorem delta_of_t (e : thumb.Effect) (c : Bool) : flow_v.delta_of e c ⦃ _ => 
   · have hp := hb rfl
     simp only [↓reduceIte]
     have hbig := big_val
+    step as ⟨ bd ⟩
+    cases bd
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact tt _
+    simp only [↓reduceIte]
     step*
     refine WP.spec_bind (Pₘ := fun p : thumb.Effect × I64 => 0 ≤ p.2.val ∧ p.2.val ≤ 4294967295)
       ?_ (fun p hp2 => ?_)
@@ -264,7 +309,8 @@ theorem node_check_s (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb
     (hd : d.val.length = insns.val.length) (hc : cond.val.length = insns.val.length)
     (hend : base.val + code.val.length ≤ 4294967295) (hi : i.val < insns.val.length) :
     flow_v.node_check code base insns cond noreturn d frame i
-      ⦃ b => b = true → NodeOk code base insns.val cond.val noreturn d.val frame i.val ⦄ :=
+      ⦃ b => b = true → NodeOk code base insns.val cond.val noreturn d.val frame i.val ∧
+        DecodedL code base (insns.val[i.val]!) ⦄ :=
   spec_of_total (node_check_t code base insns cond noreturn d frame i hd hc hend hi)
     (fun _ hr hb => node_check_ok hd hc hend hi (hb ▸ hr))
 
@@ -276,7 +322,8 @@ theorem node_check_s (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb
     (hend : base.val + code.val.length ≤ 4294967295) :
     flow_v.nodes_check code base insns cond noreturn d frame
       ⦃ b => b = true → ∀ k, k < insns.val.length →
-        NodeOk code base insns.val cond.val noreturn d.val frame k ⦄ := by
+        NodeOk code base insns.val cond.val noreturn d.val frame k ∧
+          DecodedL code base (insns.val[k]!) ⦄ := by
   refine spec_of_total ?_ (fun _ hr hb => nodes_check_ok hd hc hend (hb ▸ hr))
   unfold flow_v.nodes_check flow_v.nodes_check_loop
   dsimp only
@@ -308,13 +355,39 @@ theorem node_check_s (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb
     step*
   · trivial
 
-@[step] theorem marked_t (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec Bool) (q : U64)
-    (hc : cond.val.length = insns.val.length) : flow_v.marked insns cond q ⦃ _ => True ⦄ := by
+@[step] theorem ctl_of_t (e : thumb.Effect) : flow_v.ctl_of e ⦃ _ => True ⦄ := by
+  rw [ctl_of_ok]; exact tt _
+
+@[step] theorem calm_check_t (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
+    (cond : alloc.vec.Vec Bool) (j : Usize) (last : Bool)
+    (hc : cond.val.length = insns.val.length) (hj : j.val < insns.val.length)
+    (hp : PlacedL code base (insns.val[j.val]!)) :
+    flow_v.calm_check code base insns cond j last ⦃ _ => True ⦄ := by
+  unfold flow_v.calm_check
+  step as ⟨ x, hx ⟩
+  have ex : x = insns.val[j.val]! := by
+    rw [hx]; exact (getElem!_pos insns.val j.val hj).symm
+  subst ex
+  step*
+
+@[step] theorem marked_t (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
+    (cond : alloc.vec.Vec Bool) (q : U64) (last : Bool)
+    (hc : cond.val.length = insns.val.length)
+    (hpl : ∀ k, k < insns.val.length → PlacedL code base (insns.val[k]!)) :
+    flow_v.marked code base insns cond q last ⦃ _ => True ⦄ := by
   unfold flow_v.marked flow_v.marked_loop
   apply loop.spec_decr_nat (fun (j : Usize) => insns.val.length - j.val) (fun _ => True)
   · intro j _
     unfold flow_v.marked_loop.body
-    step*
+    have hvl : (alloc.vec.Vec.len insns).val = insns.val.length := by simp [alloc.vec.Vec.len]
+    by_cases hlt : j.val < insns.val.length
+    · have hlt' : j < alloc.vec.Vec.len insns := by scalar_tac
+      simp only [hlt', ite_true]
+      have := hpl j.val hlt
+      step*
+    · have hlt' : ¬ j < alloc.vec.Vec.len insns := by scalar_tac
+      simp only [hlt', ite_false]
+      simp [WP.spec_ok]
   · trivial
 
 theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
@@ -329,6 +402,7 @@ theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
 @[step] theorem it_loop_t (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
     (cond : alloc.vec.Vec Bool) (count : Usize) (q : U64) (m : Usize)
     (hc : cond.val.length = insns.val.length) (hcount : count.val ≤ 4)
+    (hpl : ∀ k, k < insns.val.length → PlacedL code base (insns.val[k]!))
     (hq : q.val ≤ 4294967295 + 2 + 4 * m.val) :
     flow_v.it_check_loop code base insns cond count q m ⦃ _ => True ⦄ := by
   unfold flow_v.it_check_loop
@@ -342,6 +416,7 @@ theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
     by_cases hlt : m1.val < count.val
     · have hlt' : m1 < count := by scalar_tac
       simp only [hlt', ite_true]
+      step as ⟨ i0, hi0 ⟩
       step as ⟨ b ⟩
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte]; simp [WP.spec_ok]
@@ -349,12 +424,12 @@ theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
         step*
         refine WP.spec_bind (Pₘ := fun st : U64 => st.val = 2 ∨ st.val = 4) ?_ (fun st hst => ?_)
         · (step*)
-          · have h35 : i3.val < i5.val := by scalar_tac
-            rw [i5_post, c2] at h35
-            rw [i1_post] at i2_post
-            rw [i6_post] at i7_post
-            have h7 : i7.val + 1 < code.val.length := by omega
-            rw [i8_post, usize_of_u64 code i7 (by omega)]
+          · have h35 : i4.val < i6.val := by scalar_tac
+            rw [i6_post, c2] at h35
+            rw [i2_post] at i3_post
+            rw [i7_post] at i8_post
+            have h7 : i8.val + 1 < code.val.length := by omega
+            rw [i9_post, usize_of_u64 code i8 (by omega)]
             exact h7
         · (step*)
           all_goals (rcases hst with e | e <;> scalar_tac)
@@ -366,8 +441,9 @@ theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
 @[step] theorem it_check_t (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
     (cond : alloc.vec.Vec Bool) (p : Usize)
     (hc : cond.val.length = insns.val.length) (hp : p.val < insns.val.length)
-    (hpl : PlacedL code base (insns.val[p.val]!)) :
+    (hpl : ∀ k, k < insns.val.length → PlacedL code base (insns.val[k]!)) :
     flow_v.it_check code base insns cond p ⦃ _ => True ⦄ := by
+  have hpp := hpl p.val hp
   unfold flow_v.it_check
   step as ⟨ x, hx ⟩
   have ex : x = insns.val[p.val]! := by
@@ -405,7 +481,6 @@ theorem usize_of_u64 (code : Slice U8) (x : U64) (h : x.val < code.val.length) :
     by_cases hlt : p.val < insns.val.length
     · have hlt' : p < alloc.vec.Vec.len insns := by scalar_tac
       simp only [hlt', ite_true]
-      have := hpl p.val hlt
       step as ⟨ b ⟩
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte]; simp [WP.spec_ok]
@@ -478,7 +553,7 @@ theorem flow_ok_total (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thum
   cases b1
   · simp only [Bool.false_eq_true, ↓reduceIte]; exact tt _
   simp only [↓reduceIte]
-  exact marks_check_t code base insns cond hc (fun k hk => (hb1 rfl k hk).1)
+  exact marks_check_t code base insns cond hc (fun k hk => (hb1 rfl k hk).1.1)
 
 /-- **The compiled `flow_ok` returns, and its true is `FlowL`.** -/
 theorem flow_ok_spec (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)

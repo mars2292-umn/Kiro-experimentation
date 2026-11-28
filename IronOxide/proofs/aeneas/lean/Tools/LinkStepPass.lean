@@ -185,6 +185,60 @@ theorem fall_not_stops {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     · cases (FlowP.ok_inj hhard)
   all_goals cases (FlowP.ok_inj hhard)
 
+/-! ## The reading is the decoder's -/
+
+theorem reads_abs {d : thumb.Decoded} {e : thumb.Effect} (h : ReadsL d e) : absE e = absD d := by
+  cases d with
+  | Is y => rw [show y = e from h]; rfl
+  | Literal rt a =>
+    rcases h with ⟨v, rfl⟩ | rfl <;> rfl
+
+/-- **What the wrapper adds to the static decoding**: a pc-relative load
+is read as a constant in its register or as nothing known, either of
+which is the static decoding's reading (no SP change, no target). -/
+theorem resolved_reads (rt : U8) (a : U32) (w : Option U32) (e : thumb.Effect)
+    (h : thumb.resolved rt w = ok e) : ReadsL (.Literal rt a) e ∧ absE e = .plain := by
+  unfold thumb.resolved at h
+  cases w with
+  | none => rw [← FlowP.ok_inj h]; exact ⟨Or.inr rfl, rfl⟩
+  | some v => rw [← FlowP.ok_inj h]; exact ⟨Or.inl ⟨v, rfl⟩, rfl⟩
+
+theorem cast16 (h : U32) (hh : h.val ≤ 65535) : (UScalar.cast .U16 h).val = h.val := by
+  have e : (UScalar.cast .U16 h).val = h.val % 65536 := UScalar.cast_val_eq .U16 h
+  rw [e]; omega
+
+/-- **The reading the check accepted agrees with the instruction**: for an
+instruction of a list that satisfies `FlowL` whose halfwords the semantics
+decodes to `instr`, the stack-pointer change and the target stored for it
+are the ones `instr` makes (`decode16_arm`, `decode32_arm`, for the
+decoders' answer the check compared the stored effect with). -/
+theorem decoded_agrees {code : Slice U8} {base : U32} {insns : List thumb.Insn}
+    {cond : List Bool} {noreturn : alloc.vec.Vec U32} {d : List I64} {frame : U32}
+    (F : FlowL code base insns cond noreturn d frame) {i : Nat} (hi : i < insns.length)
+    {h1 h2 : U32} (hh : flow_v.halves code base (insns[i]!) = ok (h1, h2))
+    {instr : Arm.Instr} (hdec : Decodes (insns[i]!) h1 h2 instr) :
+    SpAgrees (absE (insns[i]!).effect) instr ∧
+      TargetAgrees (absE (insns[i]!).effect) instr (insns[i]!).address.val := by
+  obtain ⟨hpc, g1, g2, dd, hg, hb1, hb2, hdd, hr⟩ := F.decoded i hi
+  rw [hh] at hg
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (FlowP.ok_inj hg)
+  rw [reads_abs hr]
+  rcases hdec with ⟨hl, hd⟩ | ⟨hl, hd⟩
+  · have hl2 : (insns[i]!).len = 2#u32 := by scalar_tac
+    rw [if_pos hl2] at hdd
+    have hd' : Arm.decode16 (UScalar.cast .U16 h1).val = some instr := by
+      rw [cast16 h1 hb1]; exact hd
+    exact FlowP.of_spec
+      (P := fun d => SpAgrees (absD d) instr ∧ TargetAgrees (absD d) instr (insns[i]!).address.val)
+      (decode16_arm _ _ hpc instr hd') hdd
+  · have hl2 : ¬ (insns[i]!).len = 2#u32 := by scalar_tac
+    rw [if_neg hl2] at hdd
+    have hd' : Arm.decode32 (UScalar.cast .U16 h1).val (UScalar.cast .U16 h2).val = some instr := by
+      rw [cast16 h1 hb1, cast16 h2 hb2]; exact hd
+    exact FlowP.of_spec
+      (P := fun d => SpAgrees (absD d) instr ∧ TargetAgrees (absD d) instr (insns[i]!).address.val)
+      (decode32_arm _ _ _ hpc instr hd') hdd
+
 /-! ## One step of the machine and the certificate -/
 
 /-- A call, or a return or indirect branch: where the certificate's
@@ -222,21 +276,22 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     {h1 h2 : U32} (hh : flow_v.halves code base (insns[i]!) = ok (h1, h2))
     {instr : Arm.Instr}
     (hdec : Decodes (insns[i]!) h1 h2 instr)
-    (htg : TargetAgrees (absE (insns[i]!).effect) instr (insns[i]!).address.val)
     {s t : Arm.St} (hpc : s.pc = BitVec.ofNat 32 (insns[i]!).address.val)
     (hit : cond[i]! = false → s.it.toNat % 16 = 0)
     (hx : Arm.execI instr (BitVec.ofNat 32 (insns[i]!).len.val) s = some t) :
     CallOrRet instr ∨
-    (∃ a, t.pc = BitVec.ofNat 32 a ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
+    (∃ a, t.pc = BitVec.ofNat 32 a ∧ a < 4294967296 ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
     ∃ j, Pass code base insns cond noreturn i j ∧ t.pc = BitVec.ofNat 32 (insns[j]!).address.val := by
+  have htg := (decoded_agrees F hi hh hdec).2
   by_cases hcr : CallOrRet instr
   · exact Or.inl hcr
   right
-  obtain ⟨_, _, _, _, hfall, hbr⟩ := F.nodes i hi
+  obtain ⟨⟨pl1, pl2, pl3, _⟩, _, _, _, hfall, hbr⟩ := F.nodes i hi
+  have hfits := F.fits
   -- the next address
   have fallcase : ¬ Stops code base noreturn (insns[i]!) (cond[i]!) →
       t.pc = s.pc + BitVec.ofNat 32 (insns[i]!).len.val →
-      (∃ a, t.pc = BitVec.ofNat 32 a ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
+      (∃ a, t.pc = BitVec.ofNat 32 a ∧ a < 4294967296 ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
       ∃ j, Pass code base insns cond noreturn i j ∧
         t.pc = BitVec.ofNat 32 (insns[j]!).address.val := by
     intro hns hn
@@ -244,12 +299,12 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
       rw [hn, hpc, BitVec.ofNat_add]
     rcases hfall hns with ⟨j, hj, haj, _⟩ | ⟨_, hend⟩
     · exact Or.inr ⟨j, ⟨hi, hj, Or.inl ⟨hns, haj⟩⟩, by rw [hpcn, haj]⟩
-    · exact Or.inl ⟨_, hpcn, by omega⟩
+    · exact Or.inl ⟨_, hpcn, by omega, by omega⟩
   -- the target of a branch
   have tgt : ∀ tt : Nat,
       (absE (insns[i]!).effect = .branch tt ∨ absE (insns[i]!).effect = .cbranch tt) →
       t.pc = BitVec.ofNat 32 tt →
-      (∃ a, t.pc = BitVec.ofNat 32 a ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
+      (∃ a, t.pc = BitVec.ofNat 32 a ∧ a < 4294967296 ∧ ¬ (base.val ≤ a ∧ a < base.val + code.val.length)) ∨
       ∃ j, Pass code base insns cond noreturn i j ∧
         t.pc = BitVec.ofNat 32 (insns[j]!).address.val := by
     intro tt hab hpt
@@ -265,7 +320,9 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
         simp only [] at hbr
         obtain ⟨j, hj, haj, _⟩ := hbr (by omega) (by omega)
         exact ⟨j, ⟨hi, hj, Or.inr (Or.inl ⟨u, Or.inr he, haj⟩)⟩, by rw [hpt, haj, hab]⟩
-    · exact Or.inl ⟨tt, hpt, hin⟩
+    · refine Or.inl ⟨tt, hpt, ?_, hin⟩
+      cases he : (insns[i]!).effect <;> rw [he] at hab <;> simp [absE] at hab
+      all_goals (first | scalar_tac | (rw [← hab]; scalar_tac) | (subst hab; scalar_tac))
   rcases execI_pc instr _ s t hx with ⟨hnext, hskip⟩ | hpa | ⟨c, off, hins, htk⟩
   · -- the next address: skipped by its condition, or `it`
     rcases hskip with h0 | ⟨fc, m, hins⟩
@@ -316,5 +373,18 @@ theorem step_spc {e : AEff} {instr : Arm.Instr} {c : Bool} {len : Arm.W} {s t : 
   have := hsp len s u hu
   rw [he] at this
   exact hs.trans this
+
+/-- `step_spc` for an instruction of the list: its reading is the
+decoder's (`decoded_agrees`). -/
+theorem step_spc_list {code : Slice U8} {base : U32} {insns : List thumb.Insn}
+    {cond : List Bool} {noreturn : alloc.vec.Vec U32} {d : List I64} {frame : U32}
+    (F : FlowL code base insns cond noreturn d frame) {i : Nat} (hi : i < insns.length)
+    {h1 h2 : U32} (hh : flow_v.halves code base (insns[i]!) = ok (h1, h2))
+    {instr : Arm.Instr} (hdec : Decodes (insns[i]!) h1 h2 instr)
+    (hn : NoPopPc instr) (hn1 : ∀ fc m, instr ≠ .it fc m) (hn2 : ∀ cc o, instr ≠ .bcond cc o)
+    {len : Arm.W} {s t : Arm.St} (hit : cond[i]! = false → s.it.toNat % 16 = 0)
+    (hx : Arm.execI instr len s = some t) :
+    SpStepC (absE (insns[i]!).effect) (cond[i]!) s t :=
+  step_spc (decoded_agrees F hi hh hdec).1 hn hn1 hn2 hit hx
 
 end rsk_link

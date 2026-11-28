@@ -589,6 +589,80 @@ theorem placed_check_ok {code : Slice U8} {base : U32} {x : thumb.Insn}
   have hsl : (Slice.len code).val = code.val.length := by simp
   refine ⟨hb, hlen, by omega, _, i5, i6, by omega, hi5, hi6, hl⟩
 
+theorem same_class_ok {a b : thumb.FpClass} (h : flow_v.same_class a b = ok true) : a = b := by
+  unfold flow_v.same_class at h
+  cases a <;> cases b <;> first | rfl | (cases (ok_inj h))
+
+theorem same_effect_ok {a b : thumb.Effect} (h : flow_v.same_effect a b = ok true) : a = b := by
+  unfold flow_v.same_effect at h
+  cases a <;> cases b <;> simp only [] at h <;>
+    first
+    | rfl
+    | (cases (ok_inj h))
+    | (rw [same_class_ok h])
+    | (have hq := ok_inj h; simp at hq; subst hq; rfl)
+    | (split at h <;> first
+        | (cases (ok_inj h))
+        | (have hq := ok_inj h; simp at hq; subst_vars; rfl))
+    | (simp_all)
+
+/-- The effect `e` is what the static decoding `d` is read as: `d`'s own
+effect, or for a pc-relative load a constant in its register or nothing
+known. `flow_v::reads`. -/
+def ReadsL (d : thumb.Decoded) (e : thumb.Effect) : Prop :=
+  match d with
+  | .Is y => y = e
+  | .Literal rt _ => (∃ v, e = .Constant rt v) ∨ e = .Other
+
+theorem reads_check_ok {d : thumb.Decoded} {e : thumb.Effect}
+    (h : flow_v.reads_check d e = ok true) : ReadsL d e := by
+  unfold flow_v.reads_check at h
+  cases d with
+  | Is y => exact same_effect_ok h
+  | Literal rt a =>
+    cases e <;> simp only [] at h <;>
+      first
+      | (cases (ok_inj h))
+      | exact Or.inr rfl
+      | (have hq := ok_inj h; simp at hq; subst hq; exact Or.inl ⟨_, rfl⟩)
+
+/-- The effect stored for `x` is the compiled decoders' answer for the
+halfwords at its address. `flow_v::decoded`. -/
+def DecodedL (code : Slice U8) (base : U32) (x : thumb.Insn) : Prop :=
+  x.address.val < 1073741824 ∧
+  ∃ (h1 h2 : U32) (d : thumb.Decoded), flow_v.halves code base x = ok (h1, h2) ∧
+    h1.val ≤ 65535 ∧ h2.val ≤ 65535 ∧
+    (if x.len = 2#u32 then thumb.decode16_static (UScalar.cast .U16 h1) x.address = ok d
+     else thumb.decode32_static (UScalar.cast .U16 h1) (UScalar.cast .U16 h2) x.address = ok d) ∧
+    ReadsL d x.effect
+
+theorem decoded_check_ok {code : Slice U8} {base : U32} {x : thumb.Insn}
+    (h : flow_v.decoded_check code base x = ok true) : DecodedL code base x := by
+  unfold flow_v.decoded_check at h
+  split at h
+  · cases (ok_inj h)
+  rename_i ha
+  simp only [bind_eq_ok, Prod.exists, Aeneas.Std.uncurry] at h
+  obtain ⟨h1, h2, hh, h⟩ := h
+  split at h
+  · cases (ok_inj h)
+  rename_i hb1
+  split at h
+  · cases (ok_inj h)
+  rename_i hb2
+  refine ⟨by scalar_tac, h1, h2, ?_⟩
+  split at h
+  · rename_i hl
+    simp only [bind_eq_ok, lift, bind_ok] at h
+    obtain ⟨d, hd, h⟩ := h
+    unfold flow_v.decode16_x at hd
+    exact ⟨d, hh, by scalar_tac, by scalar_tac, by rw [if_pos hl]; exact hd, reads_check_ok h⟩
+  · rename_i hl
+    simp only [bind_eq_ok, lift, bind_ok] at h
+    obtain ⟨d, hd, h⟩ := h
+    unfold flow_v.decode32_x at hd
+    exact ⟨d, hh, by scalar_tac, by scalar_tac, by rw [if_neg hl]; exact hd, reads_check_ok h⟩
+
 /-- Control does not pass from `x` to the next address: `x` is under no
 `it` of the list and `flow_v::hard_of` answers true for it. -/
 def Stops (code : Slice U8) (base : U32) (noreturn : alloc.vec.Vec U32) (x : thumb.Insn)
@@ -784,7 +858,8 @@ theorem node_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thum
     (hd : d.val.length = insns.val.length) (hc : cond.val.length = insns.val.length)
     (hend : base.val + code.val.length ≤ 4294967295) (hi : i.val < insns.val.length)
     (h : flow_v.node_check code base insns cond noreturn d frame i = ok true) :
-    NodeOk code base insns.val cond.val noreturn d.val frame i.val := by
+    NodeOk code base insns.val cond.val noreturn d.val frame i.val ∧
+      DecodedL code base (insns.val[i.val]!) := by
   unfold flow_v.node_check at h
   simp only [bind_eq_ok] at h
   obtain ⟨x, hx, b, hb, h⟩ := h
@@ -796,6 +871,14 @@ theorem node_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thum
     cases (ok_inj h)
   | true =>
     have hp := placed_check_ok hb
+    simp only [ite_true, bind_eq_ok] at h
+    obtain ⟨bd, hbd, h⟩ := h
+    cases bd with
+    | false =>
+      simp only [Bool.false_eq_true, ite_false] at h
+      cases (ok_inj h)
+    | true =>
+    have hdd := decoded_check_ok hbd
     simp only [ite_true, bind_eq_ok] at h
     obtain ⟨i1, hi1, i2, hi2, h⟩ := h
     have e1 := vidx (by omega) hi1
@@ -855,7 +938,7 @@ theorem node_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thum
       have hf := fall_check_ok hd hc hi hb2
       have hbr := branch_check_ok hd hend hi h
       rw [en, e5] at hf hbr
-      exact ⟨hp, hlo', hhi', hfr', hf, hbr⟩
+      exact ⟨⟨hp, hlo', hhi', hfr', hf, hbr⟩, hdd⟩
 
 theorem nodes_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
     (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec U32) (d : alloc.vec.Vec I64)
@@ -865,7 +948,8 @@ theorem nodes_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thum
     ∀ (m : Nat) (i : Usize), n.val - i.val = m →
       flow_v.nodes_check_loop code base insns cond noreturn d frame n i = ok true →
       ∀ k, i.val ≤ k → k < insns.val.length →
-        NodeOk code base insns.val cond.val noreturn d.val frame k := by
+        NodeOk code base insns.val cond.val noreturn d.val frame k ∧
+          DecodedL code base (insns.val[k]!) := by
   intro m
   induction m with
   | zero =>
@@ -907,7 +991,8 @@ theorem nodes_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thu
     (hd : d.val.length = insns.val.length) (hc : cond.val.length = insns.val.length)
     (hend : base.val + code.val.length ≤ 4294967295)
     (h : flow_v.nodes_check code base insns cond noreturn d frame = ok true) :
-    ∀ k, k < insns.val.length → NodeOk code base insns.val cond.val noreturn d.val frame k := by
+    ∀ k, k < insns.val.length → NodeOk code base insns.val cond.val noreturn d.val frame k ∧
+      DecodedL code base (insns.val[k]!) := by
   unfold flow_v.nodes_check at h
   dsimp only at h
   intro k hk
@@ -916,16 +1001,101 @@ theorem nodes_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thu
 
 /-! ## The `it` marks -/
 
-/-- Every instruction of the list at the address `q` is marked. -/
-def Marked (insns : List thumb.Insn) (cond : List Bool) (q : Nat) : Prop :=
-  ∀ j, j < insns.length → (insns[j]!).address.val = q → cond[j]! = true
+/-- A reading that transfers control. `flow_v::ctl`. -/
+def ctlL (e : thumb.Effect) : Bool :=
+  match e with
+  | .Branch _ | .CompareBranch _ | .Call _ | .IndirectCall _ | .IndirectBranch _
+  | .Return | .SwitchTable => true
+  | _ => false
 
-theorem marked_loop_ok (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec Bool) (q : U64)
+theorem ctl_of_ok (e : thumb.Effect) : flow_v.ctl_of e = ok (ctlL e) := by
+  unfold flow_v.ctl_of ctlL
+  cases e <;> rfl
+
+/-- The number of instructions the `it` with first halfword `h1` governs;
+0 when `x` is no `it`. `flow_v::is_it`, `flow_v::it_count`. -/
+def itCount (x : thumb.Insn) (h1 : U32) : Nat :=
+  if x.len = 2#u32 ∧ (h1 &&& 65280#u32) = 48896#u32 ∧ (h1 &&& 15#u32 != 0#u32) = true then
+    (if (h1 &&& 1#u32 != 0#u32) = true then 4
+     else if (h1 &&& 2#u32 != 0#u32) = true then 3
+     else if (h1 &&& 4#u32 != 0#u32) = true then 2 else 1)
+  else 0
+
+/-- Instruction `j`, under an `it`, as the IT block's rules have it: it is
+marked, it is not itself an `it`, and unless it is the block's last it
+transfers no control. `flow_v::calm`. -/
+def CalmL (code : Slice U8) (base : U32) (insns : List thumb.Insn) (cond : List Bool)
+    (j : Nat) (last : Bool) : Prop :=
+  cond[j]! = true ∧
+  (∀ h1 h2, flow_v.halves code base (insns[j]!) = ok (h1, h2) → itCount (insns[j]!) h1 = 0) ∧
+  (last = false → ctlL (insns[j]!).effect = false)
+
+theorem calm_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.Insn}
+    {cond : alloc.vec.Vec Bool} {j : Usize} {last : Bool}
+    (hc : cond.val.length = insns.val.length) (hj : j.val < insns.val.length)
+    (h : flow_v.calm_check code base insns cond j last = ok true) :
+    CalmL code base insns.val cond.val j.val last := by
+  unfold flow_v.calm_check at h
+  rw [bind_eq_ok] at h
+  obtain ⟨x, hx, h⟩ := h
+  have ex := vidx hj hx
+  subst ex
+  simp only [bind_eq_ok, Prod.exists, Aeneas.Std.uncurry] at h
+  obtain ⟨h1, h2, hh, b, hb, h⟩ := h
+  have eb := vidx (by omega) hb
+  subst eb
+  cases hcb : cond.val[j.val]! with
+  | false =>
+    rw [hcb] at h
+    simp only [Bool.false_eq_true, ite_false] at h
+    cases (ok_inj h)
+  | true =>
+    rw [hcb] at h
+    simp only [ite_true] at h
+    have rest : ∀ (r : Result Bool), r = ok true →
+        r = (if last = true then ok true
+          else do let b1 ← flow_v.ctl_of (insns.val[j.val]!).effect; ok (decide (¬ b1 = true))) →
+        (last = false → ctlL (insns.val[j.val]!).effect = false) := by
+      intro r hr he hl
+      rw [he, hl] at hr
+      simp only [Bool.false_eq_true, ite_false, ctl_of_ok, bind_ok] at hr
+      have := ok_inj hr
+      simpa using this
+    have noit : ¬ ((insns.val[j.val]!).len = 2#u32 ∧ (h1 &&& 65280#u32) = 48896#u32 ∧
+        (h1 &&& 15#u32 != 0#u32) = true) →
+        ∀ g1 g2, flow_v.halves code base (insns.val[j.val]!) = ok (g1, g2) →
+          itCount (insns.val[j.val]!) g1 = 0 := by
+      intro hn g1 g2 hg
+      rw [hh] at hg
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hg)
+      unfold itCount
+      rw [if_neg hn]
+    split at h
+    · rename_i hl2
+      simp only [lift, bind_ok] at h
+      split at h
+      · rename_i hm
+        split at h
+        · cases (ok_inj h)
+        · rename_i hz
+          exact ⟨hcb, noit (fun hx => hz hx.2.2), rest _ h rfl⟩
+      · rename_i hm
+        exact ⟨hcb, noit (fun hx => hm hx.2.1), rest _ h rfl⟩
+    · rename_i hl2
+      exact ⟨hcb, noit (fun hx => hl2 hx.1), rest _ h rfl⟩
+
+/-- Every instruction of the list at the address `q` is `CalmL`. -/
+def Marked (code : Slice U8) (base : U32) (insns : List thumb.Insn) (cond : List Bool)
+    (q : Nat) (last : Bool) : Prop :=
+  ∀ j, j < insns.length → (insns[j]!).address.val = q → CalmL code base insns cond j last
+
+theorem marked_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
+    (cond : alloc.vec.Vec Bool) (q : U64) (last : Bool)
     (hc : cond.val.length = insns.val.length) :
     ∀ (m : Nat) (j : Usize), insns.val.length - j.val = m →
-      flow_v.marked_loop insns cond q j = ok true →
+      flow_v.marked_loop code base insns cond q last j = ok true →
       ∀ k, j.val ≤ k → k < insns.val.length → (insns.val[k]!).address.val = q.val →
-        cond.val[k]! = true := by
+        CalmL code base insns.val cond.val k last := by
   intro m
   induction m with
   | zero =>
@@ -944,12 +1114,13 @@ theorem marked_loop_ok (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec 
       U32.cast_U64_val_eq _
     have o1 : (1#usize).val = 1 := rfl
     have fin : ∀ j1 : Usize, j + 1#usize = ok j1 → cf = ControlFlow.cont j1 →
-        (k = j.val → cond.val[k]! = true) → cond.val[k]! = true := by
+        (k = j.val → CalmL code base insns.val cond.val k last) →
+        CalmL code base insns.val cond.val k last := by
       intro j1 hj1 hcf hkj
       subst hcf
       have e1 := uadd hj1
       rw [o1] at e1
-      have hrec : flow_v.marked_loop insns cond q j1 = ok true := by
+      have hrec : flow_v.marked_loop code base insns cond q last j1 = ok true := by
         unfold flow_v.marked_loop
         simp only [flow_v.marked_loop.body, lift, bind_ok]
         exact hloop
@@ -960,7 +1131,6 @@ theorem marked_loop_ok (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec 
     · rename_i heq
       simp only [bind_eq_ok] at hb
       obtain ⟨b, hbi, hb⟩ := hb
-      have eb := vidx (by omega) hbi
       cases b with
       | false =>
         simp only [Bool.false_eq_true, ite_false] at hb
@@ -970,7 +1140,8 @@ theorem marked_loop_ok (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec 
       | true =>
         simp only [ite_true, bind_eq_ok] at hb
         obtain ⟨j1, hj1, hb⟩ := hb
-        exact fin j1 hj1 (ok_inj hb).symm (fun hki => by rw [hki, ← eb])
+        exact fin j1 hj1 (ok_inj hb).symm
+          (fun hki => by rw [hki]; exact calm_check_ok hc (by omega) hbi)
     · rename_i hne
       simp only [bind_eq_ok] at hb
       obtain ⟨j1, hj1, hb⟩ := hb
@@ -980,11 +1151,14 @@ theorem marked_loop_ok (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec 
       subst hki
       scalar_tac
 
-theorem marked_ok {insns : alloc.vec.Vec thumb.Insn} {cond : alloc.vec.Vec Bool} {q : U64}
-    (hc : cond.val.length = insns.val.length) (h : flow_v.marked insns cond q = ok true) :
-    Marked insns.val cond.val q.val := by
+theorem marked_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.Insn}
+    {cond : alloc.vec.Vec Bool} {q : U64} {last : Bool}
+    (hc : cond.val.length = insns.val.length)
+    (h : flow_v.marked code base insns cond q last = ok true) :
+    Marked code base insns.val cond.val q.val last := by
   intro j hj hq
-  exact marked_loop_ok insns cond q hc _ 0#usize rfl h j (by simp) hj hq
+  unfold flow_v.marked at h
+  exact marked_loop_ok code base insns cond q last hc _ 0#usize rfl h j (by simp) hj hq
 
 /-- `l` is the length of the instruction at the address `q`, as the
 compiled check reads it: from the halfword there, or 2 when `q` has no
@@ -1028,7 +1202,7 @@ theorem it_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.I
     ∀ (n : Nat) (q : U64) (m : Usize), count.val - m.val = n →
       flow_v.it_check_loop code base insns cond count q m = ok true →
       ∀ k q', m.val + k < count.val → Chain code base q.val k q' →
-        Marked insns.val cond.val q' := by
+        Marked code base insns.val cond.val q' (decide (m.val + k + 1 = count.val)) := by
   intro n
   induction n with
   | zero =>
@@ -1040,7 +1214,10 @@ theorem it_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.I
     simp only [flow_v.it_check_loop.body] at h
     have hlt : m < count := by scalar_tac
     simp only [hlt, ite_true, bind_eq_ok] at h
-    obtain ⟨cf, ⟨b, hb, hcf⟩, hloop⟩ := h
+    obtain ⟨cf, ⟨i0, hi0, b, hb, hcf⟩, hloop⟩ := h
+    have ei0 := uadd hi0
+    have o1' : (1#usize).val = 1 := rfl
+    rw [o1'] at ei0
     cases b with
     | false =>
       simp only [Bool.false_eq_true, ite_false] at hcf
@@ -1048,16 +1225,21 @@ theorem it_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.I
       subst hcf
       simp at hloop
     | true =>
-      have hmk := marked_ok hc hb
+      have hmk0 := marked_ok hc hb
+      have hmk : Marked code base insns.val cond.val q.val (decide (m.val + 0 + 1 = count.val)) := by
+        have e : (i0 = count) ↔ (m.val + 0 + 1 = count.val) := by
+          constructor
+          · intro hh; rw [← hh]; omega
+          · intro hh; exact UScalar.eq_of_val_eq (by omega)
+        rw [← decide_eq_decide.mpr e]
+        exact hmk0
       simp only [ite_true, bind_eq_ok, lift, bind_ok] at hcf
-      obtain ⟨st, hst, q1, hq1, m1, hm1, hcf⟩ := hcf
+      obtain ⟨st, hst, q1, hq1, hcf⟩ := hcf
       have hcf := ok_inj hcf
       subst hcf
       have eq1 := uadd hq1
-      have em1 := uadd hm1
-      have o1 : (1#usize).val = 1 := rfl
-      rw [o1] at em1
-      have hrec : flow_v.it_check_loop code base insns cond count q1 m1 = ok true := by
+      have em1 := ei0
+      have hrec : flow_v.it_check_loop code base insns cond count q1 i0 = ok true := by
         unfold flow_v.it_check_loop
         simp only [flow_v.it_check_loop.body]
         exact hloop
@@ -1115,16 +1297,10 @@ theorem it_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.I
         have el := lenat_unique hl hstep
         subst el
         rw [← eq1] at hrest
-        exact ih q1 m1 (by omega) hrec k' q' (by omega) hrest
-
-/-- The number of instructions the `it` with first halfword `h1` governs;
-0 when `x` is no `it`. `flow_v::is_it`, `flow_v::it_count`. -/
-def itCount (x : thumb.Insn) (h1 : U32) : Nat :=
-  if x.len = 2#u32 ∧ (h1 &&& 65280#u32) = 48896#u32 ∧ (h1 &&& 15#u32 != 0#u32) = true then
-    (if (h1 &&& 1#u32 != 0#u32) = true then 4
-     else if (h1 &&& 2#u32 != 0#u32) = true then 3
-     else if (h1 &&& 4#u32 != 0#u32) = true then 2 else 1)
-  else 0
+        have hr := ih q1 i0 (by omega) hrec k' q' (by omega) hrest
+        have e : (i0.val + k' + 1 = count.val) ↔ (m.val + (k' + 1) + 1 = count.val) := by omega
+        rw [← decide_eq_decide.mpr e]
+        exact hr
 
 /-- Every instruction of the list that the `it` at index `p` governs is
 marked. `flow_v::cond_ok`, for one `it`. -/
@@ -1132,7 +1308,8 @@ def ItOk (code : Slice U8) (base : U32) (insns : List thumb.Insn) (cond : List B
     (p : Nat) : Prop :=
   ∀ h1 h2, flow_v.halves code base (insns[p]!) = ok (h1, h2) →
     ∀ m q, m < itCount (insns[p]!) h1 →
-      Chain code base ((insns[p]!).address.val + 2) m q → Marked insns cond q
+      Chain code base ((insns[p]!).address.val + 2) m q →
+        Marked code base insns cond q (decide (m + 1 = itCount (insns[p]!) h1))
 
 theorem it_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.Insn}
     {cond : alloc.vec.Vec Bool} {p : Usize}
@@ -1150,9 +1327,19 @@ theorem it_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.
   rw [hh] at hg
   have hg := Prod.mk.inj (ok_inj hg)
   obtain ⟨rfl, rfl⟩ := hg
+  have hic : ∀ c : Nat, (insns.val[p.val]!).len = 2#u32 ∧ (h1 &&& 65280#u32) = 48896#u32 ∧
+      (h1 &&& 15#u32 != 0#u32) = true →
+      c = (if (h1 &&& 1#u32 != 0#u32) = true then 4
+        else if (h1 &&& 2#u32 != 0#u32) = true then 3
+        else if (h1 &&& 4#u32 != 0#u32) = true then 2 else 1) →
+      itCount (insns.val[p.val]!) h1 = c := by
+    intro c hit hcv
+    unfold itCount
+    rw [if_pos hit, hcv]
   unfold itCount at hm
   split at hm
   · rename_i hit
+    have hit' := hit
     obtain ⟨a1, a2, a3⟩ := hit
     simp only [lift, bind_ok] at h
     rw [if_pos a1, if_pos a2, if_pos a3] at h
@@ -1182,8 +1369,14 @@ theorem it_check_ok {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thumb.
           · rename_i c3
             rw [if_neg c3, ← ok_inj hcount]; rfl
     rw [← eq0] at hch
-    exact it_loop_ok code base insns cond count hc _ q0 0#usize rfl h m q
+    have hr := it_loop_ok code base insns cond count hc _ q0 0#usize rfl h m q
       (by rw [hcv]; simpa using hm) hch
+    have e : ((0#usize).val + m + 1 = count.val) ↔ (m + 1 = itCount (insns.val[p.val]!) h1) := by
+      rw [hic count.val hit' hcv]
+      have : (0#usize).val = 0 := rfl
+      omega
+    rw [← decide_eq_decide.mpr e]
+    exact hr
   · omega
 
 theorem marks_loop_ok (code : Slice U8) (base : U32) (insns : alloc.vec.Vec thumb.Insn)
@@ -1240,6 +1433,7 @@ structure FlowL (code : Slice U8) (base : U32) (insns : List thumb.Insn) (cond :
   zero : (d[0]!).val = 0
   ordered : Ordered insns
   nodes : ∀ k, k < insns.length → NodeOk code base insns cond noreturn d frame k
+  decoded : ∀ k, k < insns.length → DecodedL code base (insns[k]!)
   marks : ∀ p, p < insns.length → ItOk code base insns cond p
 
 /-- **The compiled `flow_ok` answers true only for a list, marks and
@@ -1324,7 +1518,9 @@ theorem flow_ok_sound {code : Slice U8} {base : U32} {insns : alloc.vec.Vec thum
       simp only [ite_true] at h
       unfold flow_v.marks_check at h
       dsimp only at h
-      refine ⟨hn, hc, hd, hend, ?_, ?_, order_check_ok hb, nodes_check_ok hd hc hend hb1, ?_⟩
+      have hnd := nodes_check_ok hd hc hend hb1
+      refine ⟨hn, hc, hd, hend, ?_, ?_, order_check_ok hb, fun k hk => (hnd k hk).1,
+        fun k hk => (hnd k hk).2, ?_⟩
       · have : (0#usize).val = 0 := rfl
         rw [this] at ex0
         rw [← ex0]; exact hfirst'

@@ -131,13 +131,21 @@ pub enum Decoded {
     Literal(u8, u32),
 }
 
+/// What a pc-relative load to `rt` is read as, given the word of the image
+/// at its literal's address when the image has it: the constant, or
+/// nothing known. (A function of its own since 2026-11-27: this is all the
+/// wrapper adds to the static decoding, and it is translated to Lean.)
+pub fn resolved(rt: u8, word: Option<u32>) -> Effect {
+    match word {
+        Some(v) => Effect::Constant(rt, v),
+        None => Effect::Other,
+    }
+}
+
 fn resolve(d: Decoded, literal: &dyn Fn(u32) -> Option<u32>) -> Effect {
     match d {
         Decoded::Is(e) => e,
-        Decoded::Literal(rt, addr) => match literal(addr) {
-            Some(v) => Effect::Constant(rt, v),
-            None => Effect::Other,
-        },
+        Decoded::Literal(rt, addr) => resolved(rt, literal(addr)),
     }
 }
 

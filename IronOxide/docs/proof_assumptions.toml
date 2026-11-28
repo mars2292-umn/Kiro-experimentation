@@ -410,3 +410,24 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExInsn: `rsk_link::thumb::Insn` (address, length, effect: public fields), one decoded instruction, read by the same three functions. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the decoder's tests and its Lean proof (`Tools/LinkThumbArm.lean`) are of the functions that build its values."
+
+[[assumption]]
+file = "crates/rsk-link/src/flow_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExDecoded: `rsk_link::thumb::Decoded`, the static decoders' answer (an effect, or the register and address of a pc-relative load), declared outside `verus!` with the decoders; `reads_check` matches on its variants. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed)."
+
+[[assumption]]
+file = "crates/rsk-link/src/flow_v.rs"
+construct = "#[verifier::external_body]"
+item = "decode16_x"
+why = "A call of `thumb::decode16_static`, which is outside `verus!` because it is translated to Lean from that file. Specification: the result is the uninterpreted `dec16` of the arguments (that the decoder is a function of its arguments, and nothing of what it answers)."
+evidence = "The function is pure Rust over integers (no state, no `unsafe`; the crate forbids it). In Lean the translation of `flow_ok` calls the translated decoder itself, and `flow_ok_sound` and `decoded_agrees` (`Tools/LinkFlowProofs.lean`, `Tools/LinkStepPass.lean`) are about that function, against the instruction semantics (`decode16_arm`)."
+
+[[assumption]]
+file = "crates/rsk-link/src/flow_v.rs"
+construct = "#[verifier::external_body]"
+item = "decode32_x"
+why = "As `decode16_x`, for `thumb::decode32_static` and the uninterpreted `dec32`."
+evidence = "As for `decode16_x` (`decode32_arm`)."

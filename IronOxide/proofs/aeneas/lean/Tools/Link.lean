@@ -65,7 +65,7 @@ structure thumb.Insn where
   effect : thumb.Effect
 
 /-- [rsk_link::bound_v::frame_of]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 77:4-90:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 81:4-94:5
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.frame_of_loop.body
@@ -105,7 +105,7 @@ def bound_v.frame_of_loop.body
   else ok (done f)
 
 /-- [rsk_link::bound_v::frame_of]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 77:4-90:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 81:4-94:5
     Visibility: public -/
 @[rust_loop]
 def bound_v.frame_of_loop
@@ -117,14 +117,14 @@ def bound_v.frame_of_loop
     (f, i)
 
 /-- [rsk_link::bound_v::frame_of]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 71:0-92:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 75:0-96:1
     Visibility: public -/
 @[reducible]
 def bound_v.frame_of (insns : alloc.vec.Vec thumb.Insn) : Result Std.U32 := do
   bound_v.frame_of_loop insns 0#u32 0#usize
 
 /-- [rsk_link::bound_v::dynamic_of]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 100:4-113:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 104:4-117:5
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.dynamic_of_loop.body
@@ -164,7 +164,7 @@ def bound_v.dynamic_of_loop.body
   else ok (done d)
 
 /-- [rsk_link::bound_v::dynamic_of]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 100:4-113:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 104:4-117:5
     Visibility: public -/
 @[rust_loop]
 def bound_v.dynamic_of_loop
@@ -176,14 +176,14 @@ def bound_v.dynamic_of_loop
     (d, i)
 
 /-- [rsk_link::bound_v::dynamic_of]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 95:0-115:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 99:0-119:1
     Visibility: public -/
 @[reducible]
 def bound_v.dynamic_of (insns : alloc.vec.Vec thumb.Insn) : Result Bool := do
   bound_v.dynamic_of_loop insns false 0#usize
 
 /-- [rsk_link::bound_v::edge_of]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 131:0-140:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 135:0-144:1
     Visibility: public -/
 def bound_v.edge_of
   (e : thumb.Effect) (address : Std.U32) («end» : Std.U32) :
@@ -222,7 +222,7 @@ def bound_v.edge_of
   | thumb.Effect.Other => ok none
 
 /-- [rsk_link::bound_v::direct_of]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 150:4-184:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 154:4-188:5
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.direct_of_loop.body
@@ -246,7 +246,7 @@ def bound_v.direct_of_loop.body
   else ok (done v)
 
 /-- [rsk_link::bound_v::direct_of]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 150:4-184:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 154:4-188:5
     Visibility: public -/
 @[rust_loop]
 def bound_v.direct_of_loop
@@ -259,7 +259,7 @@ def bound_v.direct_of_loop
     (v, i)
 
 /-- [rsk_link::bound_v::direct_of]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 144:0-186:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 148:0-190:1
     Visibility: public -/
 @[reducible]
 def bound_v.direct_of
@@ -270,7 +270,7 @@ def bound_v.direct_of
     0#usize
 
 /-- [rsk_link::bound_v::unread_of]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 216:4-250:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 220:4-254:5
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.unread_of_loop.body
@@ -312,7 +312,7 @@ def bound_v.unread_of_loop.body
   else ok (done v)
 
 /-- [rsk_link::bound_v::unread_of]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 216:4-250:5
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 220:4-254:5
     Visibility: public -/
 @[rust_loop]
 def bound_v.unread_of_loop
@@ -325,7 +325,7 @@ def bound_v.unread_of_loop
     (v, i)
 
 /-- [rsk_link::bound_v::unread_of]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 210:0-252:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 214:0-256:1
     Visibility: public -/
 @[reducible]
 def bound_v.unread_of
@@ -333,17 +333,17 @@ def bound_v.unread_of
   bound_v.unread_of_loop insns (alloc.vec.Vec.new Std.U32) 0#usize
 
 /-- [rsk_link::bound_v::BASIC_FRAME]
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 257:0-257:32
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 367:0-367:32
     Visibility: public -/
 @[global_simps, irreducible] def bound_v.BASIC_FRAME : Std.U32 := 32#u32
 
 /-- [rsk_link::bound_v::FP_FRAME]
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 260:0-260:30
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 370:0-370:30
     Visibility: public -/
 @[global_simps, irreducible] def bound_v.FP_FRAME : Std.U32 := 104#u32
 
 /-- [rsk_link::bound_v::MspInputs]
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 264:0-279:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 374:0-389:1
     Visibility: public -/
 structure bound_v.MspInputs where
   worst : Std.U64
@@ -355,7 +355,7 @@ structure bound_v.MspInputs where
   any_fp : Bool
 
 /-- [rsk_link::bound_v::msp_value]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 310:0-363:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 420:0-473:1
     Visibility: public -/
 def bound_v.msp_value
   (i : bound_v.MspInputs) :
@@ -424,7 +424,7 @@ def bound_v.msp_value
                           else ok (some (y, y1, x8, x8))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 386:4-405:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 496:4-515:1
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.jobs_bound_loop.body
@@ -449,7 +449,7 @@ def bound_v.jobs_bound_loop.body
   else ok (done (some bound))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 386:4-405:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 496:4-515:1
     Visibility: public -/
 @[rust_loop]
 def bound_v.jobs_bound_loop
@@ -462,7 +462,7 @@ def bound_v.jobs_bound_loop
     (bound, k)
 
 /-- [rsk_link::bound_v::jobs_bound]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 379:0-405:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 489:0-515:1
     Visibility: public -/
 @[reducible]
 def bound_v.jobs_bound
@@ -669,962 +669,8 @@ def cert.check
   let n := alloc.vec.Vec.len g
   cert.check_loop g panic_usage n true 0#usize
 
-/-- [rsk_link::flow_v::BIG]
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 43:0-43:37
-    Visibility: public -/
-@[global_simps, irreducible] def flow_v.BIG : Std.I64 := 1099511627776#i64
-
-/-- [rsk_link::flow_v::hw]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 50:0-55:1
-    Visibility: public -/
-def flow_v.hw (code : Slice Std.U8) (off : Std.Usize) : Result Std.U32 := do
-  let i ← Slice.index_usize code off
-  let i1 ← lift (UScalar.cast .U32 i)
-  let i2 ← off + 1#usize
-  let i3 ← Slice.index_usize code i2
-  let i4 ← lift (UScalar.cast .U32 i3)
-  let i5 ← i4 <<< 8#u32
-  ok (i1 ||| i5)
-
-/-- [rsk_link::flow_v::len_of]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 62:0-66:1
-    Visibility: public -/
-def flow_v.len_of (h : Std.U32) : Result Std.U32 := do
-  let i ← h >>> 11#u32
-  if i >= 29#u32
-  then ok 4#u32
-  else ok 2#u32
-
-/-- [rsk_link::flow_v::placed_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 76:0-90:1
-    Visibility: public -/
-def flow_v.placed_check
-  (code : Slice Std.U8) (base : Std.U32) (x : thumb.Insn) : Result Bool := do
-  if x.address < base
-  then ok false
-  else
-    if x.len != 2#u32
-    then
-      if x.len != 4#u32
-      then ok false
-      else
-        let i ← x.address - base
-        let off ← lift (UScalar.cast .Usize i)
-        let i1 := Slice.len code
-        if off > i1
-        then ok false
-        else
-          let i2 ← lift (UScalar.cast .Usize x.len)
-          let i3 := Slice.len code
-          let i4 ← i3 - off
-          if i2 > i4
-          then ok false
-          else
-            let i5 ← flow_v.hw code off
-            let i6 ← flow_v.len_of i5
-            ok (x.len = i6)
-    else
-      let i ← x.address - base
-      let off ← lift (UScalar.cast .Usize i)
-      let i1 := Slice.len code
-      if off > i1
-      then ok false
-      else
-        let i2 ← lift (UScalar.cast .Usize x.len)
-        let i3 := Slice.len code
-        let i4 ← i3 - off
-        if i2 > i4
-        then ok false
-        else
-          let i5 ← flow_v.hw code off
-          let i6 ← flow_v.len_of i5
-          ok (x.len = i6)
-
-/-- [rsk_link::flow_v::halves]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 101:0-110:1
-    Visibility: public -/
-def flow_v.halves
-  (code : Slice Std.U8) (base : Std.U32) (x : thumb.Insn) :
-  Result (Std.U32 × Std.U32)
-  := do
-  let i ← x.address - base
-  let off ← lift (UScalar.cast .Usize i)
-  let a ← flow_v.hw code off
-  let total := Slice.len code
-  if x.len = 4#u32
-  then
-    let i1 ← total - off
-    if i1 >= 4#usize
-    then let i2 ← off + 2#usize
-         let b ← flow_v.hw code i2
-         ok (a, b)
-    else ok (a, 0#u32)
-  else ok (a, 0#u32)
-
-/-- [rsk_link::flow_v::has]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 175:4-187:1 -/
-@[rust_loop_body]
-def flow_v.has_loop.body
-  (v : alloc.vec.Vec Std.U32) (c : Std.U32) (i : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  let i1 := alloc.vec.Vec.len v
-  if i < i1
-  then
-    let i2 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) v i
-    if i2 = c
-    then ok (done true)
-    else let i3 ← i + 1#usize
-         ok (cont i3)
-  else ok (done false)
-
-/-- [rsk_link::flow_v::has]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 175:4-187:1 -/
-@[rust_loop]
-def flow_v.has_loop
-  (v : alloc.vec.Vec Std.U32) (c : Std.U32) (i : Std.Usize) : Result Bool := do
-  loop
-    (fun i1 => flow_v.has_loop.body v c i1)
-    i
-
-/-- [rsk_link::flow_v::has]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 171:0-187:1 -/
-@[reducible]
-def flow_v.has (v : alloc.vec.Vec Std.U32) (c : Std.U32) : Result Bool := do
-  flow_v.has_loop v c 0#usize
-
-/-- [rsk_link::flow_v::hard_of]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 189:0-201:1
-    Visibility: public -/
-def flow_v.hard_of
-  (x : thumb.Insn) (h1 : Std.U32) (h2 : Std.U32)
-  (noreturn : alloc.vec.Vec Std.U32) :
-  Result Bool
-  := do
-  match x.effect with
-  | thumb.Effect.SpDown _ => ok false
-  | thumb.Effect.SpUp _ => ok false
-  | thumb.Effect.SpDynamic => ok false
-  | thumb.Effect.SpUnread => ok false
-  | thumb.Effect.Call c => flow_v.has noreturn c
-  | thumb.Effect.Branch _ =>
-    if x.len = 2#u32
-    then let i ← lift (h1 &&& 63488#u32)
-         ok (i = 57344#u32)
-    else
-      let i ← lift (h1 &&& 63488#u32)
-      if i = 61440#u32
-      then let i1 ← lift (h2 &&& 53248#u32)
-           ok (i1 = 36864#u32)
-      else ok false
-  | thumb.Effect.IndirectCall _ => ok false
-  | thumb.Effect.IndirectBranch _ => ok true
-  | thumb.Effect.Return => ok true
-  | thumb.Effect.Constant _ _ => ok false
-  | thumb.Effect.SwitchTable => ok true
-  | thumb.Effect.Svc _ => ok false
-  | thumb.Effect.Fp _ => ok false
-  | thumb.Effect.Msr _ => ok false
-  | thumb.Effect.Mrs _ => ok false
-  | thumb.Effect.Cps => ok false
-  | thumb.Effect.CompareBranch _ => ok false
-  | thumb.Effect.Nop => ok false
-  | thumb.Effect.Dsb => ok false
-  | thumb.Effect.Other =>
-    if x.len = 2#u32
-    then let i ← lift (h1 &&& 65280#u32)
-         ok (i = 56832#u32)
-    else ok false
-
-/-- [rsk_link::flow_v::delta_of]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 214:0-222:1
-    Visibility: public -/
-def flow_v.delta_of (e : thumb.Effect) (c : Bool) : Result Std.I64 := do
-  match e with
-  | thumb.Effect.SpDown n => ok (UScalar.hcast .I64 n)
-  | thumb.Effect.SpUp n =>
-    if c
-    then ok 0#i64
-    else let i ← lift (UScalar.hcast .I64 n)
-         -. i
-  | thumb.Effect.SpDynamic => ok 0#i64
-  | thumb.Effect.SpUnread => ok 0#i64
-  | thumb.Effect.Call _ => ok 0#i64
-  | thumb.Effect.Branch _ => ok 0#i64
-  | thumb.Effect.IndirectCall _ => ok 0#i64
-  | thumb.Effect.IndirectBranch _ => ok 0#i64
-  | thumb.Effect.Return => ok 0#i64
-  | thumb.Effect.Constant _ _ => ok 0#i64
-  | thumb.Effect.SwitchTable => ok 0#i64
-  | thumb.Effect.Svc _ => ok 0#i64
-  | thumb.Effect.Fp _ => ok 0#i64
-  | thumb.Effect.Msr _ => ok 0#i64
-  | thumb.Effect.Mrs _ => ok 0#i64
-  | thumb.Effect.Cps => ok 0#i64
-  | thumb.Effect.CompareBranch _ => ok 0#i64
-  | thumb.Effect.Nop => ok 0#i64
-  | thumb.Effect.Dsb => ok 0#i64
-  | thumb.Effect.Other => ok 0#i64
-
-/-- [rsk_link::flow_v::lands_at]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 229:0-238:1 -/
-def flow_v.lands_at
-  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
-  (need : Std.I64) (j : Std.Usize) :
-  Result Bool
-  := do
-  let i := alloc.vec.Vec.len insns
-  if j < i
-  then
-    let i1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-        insns j
-    if i1.address = t
-    then
-      let i2 ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.I64) d j
-      ok (i2 >= need)
-    else ok false
-  else ok false
-
-/-- [rsk_link::flow_v::lands_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 246:4-255:5 -/
-@[rust_loop_body]
-def flow_v.lands_check_loop.body
-  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
-  (need : Std.I64) (found : Bool) (j : Std.Usize) :
-  Result (ControlFlow (Bool × Std.Usize) Bool)
-  := do
-  let i := alloc.vec.Vec.len insns
-  if j < i
-  then
-    if found
-    then ok (done found)
-    else
-      let found1 ← flow_v.lands_at insns d t need j
-      let j1 ← j + 1#usize
-      ok (cont (found1, j1))
-  else ok (done found)
-
-/-- [rsk_link::flow_v::lands_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 246:4-255:5 -/
-@[rust_loop]
-def flow_v.lands_check_loop
-  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
-  (need : Std.I64) (found : Bool) (j : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun (found1, j1) => flow_v.lands_check_loop.body insns d t need found1 j1)
-    (found, j)
-
-/-- [rsk_link::flow_v::lands_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 240:0-257:1 -/
-def flow_v.lands_check
-  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
-  (need : Std.I64) (hint : Std.Usize) :
-  Result Bool
-  := do
-  let found ← flow_v.lands_at insns d t need hint
-  flow_v.lands_check_loop insns d t need found 0#usize
-
-/-- [rsk_link::flow_v::slot_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 351:0-380:1 -/
-def flow_v.slot_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (d : alloc.vec.Vec Std.I64) (a : Std.U32) (wide : Bool) (lim : Std.U32)
-  (pos : Std.U32) (need : Std.I64) :
-  Result Bool
-  := do
-  let i ← lift (UScalar.cast .U64 base)
-  let i1 := Slice.len code
-  let i2 ← lift (UScalar.cast .U64 i1)
-  let «end» ← i + i2
-  let i3 ← pos - base
-  let off ← lift (UScalar.cast .Usize i3)
-  let e ←
-    if wide
-    then flow_v.hw code off
-    else do
-         let i4 ← Slice.index_usize code off
-         ok (UScalar.cast .U32 i4)
-  let i4 ← lift (UScalar.cast .U64 a)
-  let i5 ← i4 + 4#u64
-  let i6 ← lift (UScalar.cast .U64 e)
-  let i7 ← 2#u64 * i6
-  let t ← i5 + i7
-  let pad ←
-    if wide
-    then ok false
-    else
-      do
-      let i8 ← pos + 1#u32
-      if i8 = lim
-      then let i9 ← lift (UScalar.cast .U64 lim)
-           ok (t < i9)
-      else ok false
-  if pad
-  then ok true
-  else
-    if t >= «end»
-    then ok false
-    else
-      let i8 ← lift (UScalar.cast .U32 t)
-      let i9 := alloc.vec.Vec.len insns
-      flow_v.lands_check insns d i8 need i9
-
-/-- [rsk_link::flow_v::table_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 328:4-346:5 -/
-@[rust_loop_body]
-def flow_v.table_check_loop.body
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (d : alloc.vec.Vec Std.I64) (lim : Std.U32) (a : Std.U32) (wide : Bool)
-  (sz : Std.U32) (need : Std.I64) (pos : Std.U32) (good : Bool) :
-  Result (ControlFlow (Std.U32 × Bool) Bool)
-  := do
-  if pos < lim
-  then
-    if good
-    then
-      let good1 ← flow_v.slot_check code base insns d a wide lim pos need
-      let pos1 ← pos + sz
-      ok (cont (pos1, good1))
-    else ok (done good)
-  else ok (done good)
-
-/-- [rsk_link::flow_v::table_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 328:4-346:5 -/
-@[rust_loop]
-def flow_v.table_check_loop
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (d : alloc.vec.Vec Std.I64) (lim : Std.U32) (a : Std.U32) (wide : Bool)
-  (sz : Std.U32) (need : Std.I64) (pos : Std.U32) (good : Bool) :
-  Result Bool
-  := do
-  loop
-    (fun (pos1, good1) => flow_v.table_check_loop.body code base insns d lim a
-      wide sz need pos1 good1)
-    (pos, good)
-
-/-- [rsk_link::flow_v::table_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 302:0-348:1 -/
-def flow_v.table_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (lim : Std.U32) :
-  Result Bool
-  := do
-  let x ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-      insns i
-  let (h1, h2) ← flow_v.halves code base x
-  if h1 != 59615#u32
-  then ok false
-  else
-    if x.len != 4#u32
-    then ok false
-    else
-      let i1 ← lift (UScalar.cast .U64 base)
-      let i2 := Slice.len code
-      let i3 ← lift (UScalar.cast .U64 i2)
-      let «end» ← i1 + i3
-      let i4 ← lift (UScalar.cast .U64 lim)
-      let i5 ← lift (UScalar.cast .U64 x.address)
-      let i6 ← i5 + 4#u64
-      if i4 < i6
-      then ok false
-      else
-        let i7 ← lift (UScalar.cast .U64 lim)
-        if i7 > «end»
-        then ok false
-        else
-          let i8 ← lift (h2 &&& 16#u32)
-          let sz ← if i8 != 0#u32
-                     then ok 2#u32
-                     else ok 1#u32
-          let i9 ← lim - x.address
-          let i10 ← i9 - 4#u32
-          let i11 ← i10 % sz
-          if i11 != 0#u32
-          then ok false
-          else
-            let need ←
-              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                Std.I64) d i
-            let pos ← x.address + 4#u32
-            flow_v.table_check_loop code base insns d lim x.address (i8 !=
-              0#u32) sz need pos true
-
-/-- [rsk_link::flow_v::fall_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 411:0-442:1 -/
-def flow_v.fall_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (need : Std.I64) :
-  Result Bool
-  := do
-  let x ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-      insns i
-  let i1 ← lift (UScalar.cast .U64 base)
-  let i2 := Slice.len code
-  let i3 ← lift (UScalar.cast .U64 i2)
-  let «end» ← i1 + i3
-  let (h1, h2) ← flow_v.halves code base x
-  let i4 ← lift (UScalar.cast .U64 x.address)
-  let i5 ← lift (UScalar.cast .U64 x.len)
-  let next ← i4 + i5
-  let b ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) cond i
-  let stops ← if b
-                then ok false
-                else flow_v.hard_of x h1 h2 noreturn
-  if stops
-  then ok true
-  else
-    let call_at_end ←
-      match x.effect with
-      | thumb.Effect.SpDown _ => ok false
-      | thumb.Effect.SpUp _ => ok false
-      | thumb.Effect.SpDynamic => ok false
-      | thumb.Effect.SpUnread => ok false
-      | thumb.Effect.Call _ => ok (next = «end»)
-      | thumb.Effect.Branch _ => ok false
-      | thumb.Effect.IndirectCall _ => ok false
-      | thumb.Effect.IndirectBranch _ => ok false
-      | thumb.Effect.Return => ok false
-      | thumb.Effect.Constant _ _ => ok false
-      | thumb.Effect.SwitchTable => ok false
-      | thumb.Effect.Svc _ => ok false
-      | thumb.Effect.Fp _ => ok false
-      | thumb.Effect.Msr _ => ok false
-      | thumb.Effect.Mrs _ => ok false
-      | thumb.Effect.Cps => ok false
-      | thumb.Effect.CompareBranch _ => ok false
-      | thumb.Effect.Nop => ok false
-      | thumb.Effect.Dsb => ok false
-      | thumb.Effect.Other => ok false
-    if call_at_end
-    then ok true
-    else
-      let i6 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-      if next > i6
-      then ok false
-      else
-        let i7 := alloc.vec.Vec.len insns
-        let i8 ← i7 - 1#usize
-        let hint ←
-          if i < i8
-          then i + 1#usize
-          else ok (alloc.vec.Vec.len insns)
-        let i9 ← lift (UScalar.cast .U32 next)
-        flow_v.lands_check insns d i9 need hint
-
-/-- [rsk_link::flow_v::branch_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 445:0-468:1 -/
-def flow_v.branch_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (need : Std.I64) :
-  Result Bool
-  := do
-  let x ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-      insns i
-  let i1 ← lift (UScalar.cast .U64 base)
-  let i2 := Slice.len code
-  let i3 ← lift (UScalar.cast .U64 i2)
-  let «end» ← i1 + i3
-  let i4 := alloc.vec.Vec.len insns
-  let i5 ← i4 - 1#usize
-  let lim ←
-    if i < i5
-    then
-      do
-      let i6 ← i + 1#usize
-      let i7 ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-          insns i6
-      ok i7.address
-    else ok (UScalar.cast .U32 «end»)
-  match x.effect with
-  | thumb.Effect.SpDown _ => ok true
-  | thumb.Effect.SpUp _ => ok true
-  | thumb.Effect.SpDynamic => ok true
-  | thumb.Effect.SpUnread => ok true
-  | thumb.Effect.Call _ => ok true
-  | thumb.Effect.Branch t =>
-    if base <= t
-    then
-      let i6 ← lift (UScalar.cast .U64 t)
-      if i6 < «end»
-      then
-        let i7 := alloc.vec.Vec.len insns
-        flow_v.lands_check insns d t need i7
-      else ok true
-    else ok true
-  | thumb.Effect.IndirectCall _ => ok true
-  | thumb.Effect.IndirectBranch _ => ok true
-  | thumb.Effect.Return => ok true
-  | thumb.Effect.Constant _ _ => ok true
-  | thumb.Effect.SwitchTable => flow_v.table_check code base insns d i lim
-  | thumb.Effect.Svc _ => ok true
-  | thumb.Effect.Fp _ => ok true
-  | thumb.Effect.Msr _ => ok true
-  | thumb.Effect.Mrs _ => ok true
-  | thumb.Effect.Cps => ok true
-  | thumb.Effect.CompareBranch t =>
-    if base <= t
-    then
-      let i6 ← lift (UScalar.cast .U64 t)
-      if i6 < «end»
-      then
-        let i7 := alloc.vec.Vec.len insns
-        flow_v.lands_check insns d t need i7
-      else ok true
-    else ok true
-  | thumb.Effect.Nop => ok true
-  | thumb.Effect.Dsb => ok true
-  | thumb.Effect.Other => ok true
-
-/-- [rsk_link::flow_v::node_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 470:0-499:1 -/
-def flow_v.node_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (i : Std.Usize) :
-  Result Bool
-  := do
-  let x ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-      insns i
-  let b ← flow_v.placed_check code base x
-  if b
-  then
-    let i1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.I64) d i
-    let i2 ← -. flow_v.BIG
-    if i1 < i2
-    then ok false
-    else
-      if i1 > flow_v.BIG
-      then ok false
-      else
-        let (e, dn) ←
-          match x.effect with
-          | thumb.Effect.SpDown n =>
-            do
-            let dn1 ← lift (UScalar.hcast .I64 n)
-            ok (x.effect, dn1)
-          | thumb.Effect.SpUp _ => ok (x.effect, 0#i64)
-          | thumb.Effect.SpDynamic => ok (thumb.Effect.SpDynamic, 0#i64)
-          | thumb.Effect.SpUnread => ok (thumb.Effect.SpUnread, 0#i64)
-          | thumb.Effect.Call _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Branch _ => ok (x.effect, 0#i64)
-          | thumb.Effect.IndirectCall _ => ok (x.effect, 0#i64)
-          | thumb.Effect.IndirectBranch _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Return => ok (thumb.Effect.Return, 0#i64)
-          | thumb.Effect.Constant _ _ => ok (x.effect, 0#i64)
-          | thumb.Effect.SwitchTable => ok (thumb.Effect.SwitchTable, 0#i64)
-          | thumb.Effect.Svc _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Fp _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Msr _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Mrs _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Cps => ok (thumb.Effect.Cps, 0#i64)
-          | thumb.Effect.CompareBranch _ => ok (x.effect, 0#i64)
-          | thumb.Effect.Nop => ok (thumb.Effect.Nop, 0#i64)
-          | thumb.Effect.Dsb => ok (thumb.Effect.Dsb, 0#i64)
-          | thumb.Effect.Other => ok (thumb.Effect.Other, 0#i64)
-        let i3 ← i1 + dn
-        let i4 ← lift (UScalar.hcast .I64 frame)
-        if i3 > i4
-        then ok false
-        else
-          let b1 ←
-            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool)
-              cond i
-          let i5 ← flow_v.delta_of e b1
-          let need ← i1 + i5
-          let b2 ← flow_v.fall_check code base insns cond noreturn d i need
-          if b2
-          then flow_v.branch_check code base insns d i need
-          else ok false
-  else ok false
-
-/-- [rsk_link::flow_v::marked]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 507:4-520:1 -/
-@[rust_loop_body]
-def flow_v.marked_loop.body
-  (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec Bool) (q : Std.U64)
-  (j : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  let i := alloc.vec.Vec.len insns
-  if j < i
-  then
-    let i1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-        insns j
-    let i2 ← lift (UScalar.cast .U64 i1.address)
-    if i2 = q
-    then
-      let b ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) cond j
-      if b
-      then let j1 ← j + 1#usize
-           ok (cont j1)
-      else ok (done false)
-    else let j1 ← j + 1#usize
-         ok (cont j1)
-  else ok (done true)
-
-/-- [rsk_link::flow_v::marked]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 507:4-520:1 -/
-@[rust_loop]
-def flow_v.marked_loop
-  (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec Bool) (q : Std.U64)
-  (j : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun j1 => flow_v.marked_loop.body insns cond q j1)
-    j
-
-/-- [rsk_link::flow_v::marked]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 502:0-520:1 -/
-@[reducible]
-def flow_v.marked
-  (insns : alloc.vec.Vec thumb.Insn) (cond : alloc.vec.Vec Bool) (q : Std.U64)
-  :
-  Result Bool
-  := do
-  flow_v.marked_loop insns cond q 0#usize
-
-/-- [rsk_link::flow_v::order_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 542:4-556:1 -/
-@[rust_loop_body]
-def flow_v.order_check_loop.body
-  (insns : alloc.vec.Vec thumb.Insn) (n : Std.Usize) (i : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  let i1 ← n - 1#usize
-  if i < i1
-  then
-    let i2 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-        insns i
-    let i3 ← i + 1#usize
-    let i4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-        insns i3
-    if i2.address >= i4.address
-    then ok (done false)
-    else ok (cont i3)
-  else ok (done true)
-
-/-- [rsk_link::flow_v::order_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 542:4-556:1 -/
-@[rust_loop]
-def flow_v.order_check_loop
-  (insns : alloc.vec.Vec thumb.Insn) (n : Std.Usize) (i : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun i1 => flow_v.order_check_loop.body insns n i1)
-    i
-
-/-- [rsk_link::flow_v::order_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 536:0-556:1 -/
-def flow_v.order_check (insns : alloc.vec.Vec thumb.Insn) : Result Bool := do
-  let n := alloc.vec.Vec.len insns
-  flow_v.order_check_loop insns n 0#usize
-
-/-- [rsk_link::flow_v::nodes_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 568:4-584:1 -/
-@[rust_loop_body]
-def flow_v.nodes_check_loop.body
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (n : Std.Usize) (i : Std.Usize)
-  :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  if i < n
-  then
-    let b ← flow_v.node_check code base insns cond noreturn d frame i
-    if b
-    then let i1 ← i + 1#usize
-         ok (cont i1)
-    else ok (done false)
-  else ok (done true)
-
-/-- [rsk_link::flow_v::nodes_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 568:4-584:1 -/
-@[rust_loop]
-def flow_v.nodes_check_loop
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (n : Std.Usize) (i : Std.Usize)
-  :
-  Result Bool
-  := do
-  loop
-    (fun i1 => flow_v.nodes_check_loop.body code base insns cond noreturn d
-      frame n i1)
-    i
-
-/-- [rsk_link::flow_v::nodes_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 559:0-584:1 -/
-def flow_v.nodes_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) :
-  Result Bool
-  := do
-  let n := alloc.vec.Vec.len insns
-  flow_v.nodes_check_loop code base insns cond noreturn d frame n 0#usize
-
-/-- [rsk_link::flow_v::it_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 603:4-630:1 -/
-@[rust_loop_body]
-def flow_v.it_check_loop.body
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (count : Std.Usize) (q : Std.U64) (m : Std.Usize)
-  :
-  Result (ControlFlow (Std.U64 × Std.Usize) Bool)
-  := do
-  if m < count
-  then
-    let b ← flow_v.marked insns cond q
-    if b
-    then
-      let i ← lift (UScalar.cast .U64 base)
-      let step ←
-        if q >= i
-        then
-          do
-          let i1 ← lift (UScalar.cast .U64 base)
-          let i2 ← q - i1
-          let i3 ← i2 + 1#u64
-          let i4 := Slice.len code
-          let i5 ← lift (UScalar.cast .U64 i4)
-          if i3 < i5
-          then
-            let i6 ← lift (UScalar.cast .U64 base)
-            let i7 ← q - i6
-            let i8 ← lift (UScalar.cast .Usize i7)
-            let i9 ← flow_v.hw code i8
-            let i10 ← flow_v.len_of i9
-            ok (UScalar.cast .U64 i10)
-          else ok 2#u64
-        else ok 2#u64
-      let q1 ← q + step
-      let m1 ← m + 1#usize
-      ok (cont (q1, m1))
-    else ok (done false)
-  else ok (done true)
-
-/-- [rsk_link::flow_v::it_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 603:4-630:1 -/
-@[rust_loop]
-def flow_v.it_check_loop
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (count : Std.Usize) (q : Std.U64) (m : Std.Usize)
-  :
-  Result Bool
-  := do
-  loop
-    (fun (q1, m1) => flow_v.it_check_loop.body code base insns cond count q1
-      m1)
-    (q, m)
-
-/-- [rsk_link::flow_v::it_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 587:0-630:1 -/
-def flow_v.it_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (p : Std.Usize) :
-  Result Bool
-  := do
-  let x ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
-      insns p
-  let (h1, _) ← flow_v.halves code base x
-  if x.len = 2#u32
-  then
-    let i ← lift (h1 &&& 65280#u32)
-    if i = 48896#u32
-    then
-      let i1 ← lift (h1 &&& 15#u32)
-      if i1 != 0#u32
-      then
-        let i2 ← lift (h1 &&& 1#u32)
-        let count ←
-          if i2 != 0#u32
-          then ok 4#usize
-          else
-            do
-            let i3 ← lift (h1 &&& 2#u32)
-            if i3 != 0#u32
-            then ok 3#usize
-            else
-              let i4 ← lift (h1 &&& 4#u32)
-              if i4 != 0#u32
-              then ok 2#usize
-              else ok 1#usize
-        let i3 ← lift (UScalar.cast .U64 x.address)
-        let q ← i3 + 2#u64
-        flow_v.it_check_loop code base insns cond count q 0#usize
-      else ok true
-    else ok true
-  else ok true
-
-/-- [rsk_link::flow_v::marks_check]: loop body 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 642:4-658:1 -/
-@[rust_loop_body]
-def flow_v.marks_check_loop.body
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (n : Std.Usize) (p : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  if p < n
-  then
-    let b ← flow_v.it_check code base insns cond p
-    if b
-    then let p1 ← p + 1#usize
-         ok (cont p1)
-    else ok (done false)
-  else ok (done true)
-
-/-- [rsk_link::flow_v::marks_check]: loop 0:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 642:4-658:1 -/
-@[rust_loop]
-def flow_v.marks_check_loop
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (n : Std.Usize) (p : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun p1 => flow_v.marks_check_loop.body code base insns cond n p1)
-    p
-
-/-- [rsk_link::flow_v::marks_check]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 633:0-658:1 -/
-def flow_v.marks_check
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) :
-  Result Bool
-  := do
-  let n := alloc.vec.Vec.len insns
-  flow_v.marks_check_loop code base insns cond n 0#usize
-
-/-- [rsk_link::flow_v::flow_ok]:
-    Source: 'crates/rsk-link/src/flow_v.rs', lines 662:0-685:1
-    Visibility: public -/
-def flow_v.flow_ok
-  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
-  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
-  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) :
-  Result Bool
-  := do
-  let n := alloc.vec.Vec.len insns
-  if n < 1#usize
-  then ok false
-  else
-    let i := alloc.vec.Vec.len cond
-    if i != n
-    then ok false
-    else
-      let i1 := alloc.vec.Vec.len d
-      if i1 != n
-      then ok false
-      else
-        let i2 := Slice.len code
-        let i3 ← lift (UScalar.cast .U64 i2)
-        let i4 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-        if i3 > i4
-        then ok false
-        else
-          let i5 ← lift (UScalar.cast .U64 base)
-          let i6 := Slice.len code
-          let i7 ← lift (UScalar.cast .U64 i6)
-          let i8 ← i5 + i7
-          let i9 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-          if i8 > i9
-          then ok false
-          else
-            let i10 ←
-              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                thumb.Insn) insns 0#usize
-            if i10.address != base
-            then ok false
-            else
-              let i11 ←
-                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                  Std.I64) d 0#usize
-              if i11 != 0#i64
-              then ok false
-              else
-                let b ← flow_v.order_check insns
-                if b
-                then
-                  let b1 ←
-                    flow_v.nodes_check code base insns cond noreturn d frame
-                  if b1
-                  then flow_v.marks_check code base insns cond
-                  else ok false
-                else ok false
-
-/-- [rsk_link::thumb::sign_extend]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 79:0-82:1 -/
-def thumb.sign_extend (v : Std.U32) (bits : Std.U32) : Result Std.I32 := do
-  let shift ← 32#u32 - bits
-  let i ← v <<< shift
-  let i1 ← lift (UScalar.hcast .I32 i)
-  i1 >>> shift
-
-/-- [rsk_link::thumb::thumb_expand_imm]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 85:0-106:1
-    Visibility: public -/
-def thumb.thumb_expand_imm (imm12 : Std.U32) : Result Std.U32 := do
-  let i ← imm12 >>> 10#i32
-  let a ← lift (i &&& 3#u32)
-  let i1 ← imm12 >>> 8#i32
-  let b ← lift (i1 &&& 3#u32)
-  let imm8 ← lift (imm12 &&& 255#u32)
-  if a = 0#u32
-  then
-    match b with
-    | 0#uscalar => ok imm8
-    | 1#uscalar => let i2 ← imm8 <<< 16#i32
-                   ok (i2 ||| imm8)
-    | 2#uscalar =>
-      let i2 ← imm8 <<< 24#i32
-      let i3 ← imm8 <<< 8#i32
-      ok (i2 ||| i3)
-    | _ =>
-      let i2 ← imm8 <<< 24#i32
-      let i3 ← imm8 <<< 16#i32
-      let i4 ← lift (i2 ||| i3)
-      let i5 ← imm8 <<< 8#i32
-      let i6 ← lift (i4 ||| i5)
-      ok (i6 ||| imm8)
-  else
-    let i2 ← lift (imm12 &&& 127#u32)
-    let unrotated ← lift (128#u32 ||| i2)
-    let i3 ← imm12 >>> 7#i32
-    let rot ← lift (i3 &&& 31#u32)
-    let i4 ← 32#u32 - rot
-    unrotated <<< i4
-
-/-- [rsk_link::thumb::Decoded]
-    Source: 'crates/rsk-link/src/thumb.rs', lines 126:0-132:1
-    Visibility: public -/
-@[discriminant isize]
-inductive thumb.Decoded where
-| Is : thumb.Effect → thumb.Decoded
-| Literal : Std.U8 → Std.U32 → thumb.Decoded
-
 /-- [rsk_link::thumb::ones16]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 237:0-239:1 -/
+    Source: 'crates/rsk-link/src/thumb.rs', lines 245:0-247:1 -/
 def thumb.ones16 (v : Std.U32) : Result Std.U32 := do
   let i ← lift (v &&& 1#u32)
   let i1 ← v >>> 1#i32
@@ -1673,8 +719,24 @@ def thumb.ones16 (v : Std.U32) : Result Std.U32 := do
   let i44 ← lift (i43 &&& 1#u32)
   i42 + i44
 
+/-- [rsk_link::thumb::Decoded]
+    Source: 'crates/rsk-link/src/thumb.rs', lines 126:0-132:1
+    Visibility: public -/
+@[discriminant isize]
+inductive thumb.Decoded where
+| Is : thumb.Effect → thumb.Decoded
+| Literal : Std.U8 → Std.U32 → thumb.Decoded
+
+/-- [rsk_link::thumb::sign_extend]:
+    Source: 'crates/rsk-link/src/thumb.rs', lines 79:0-82:1 -/
+def thumb.sign_extend (v : Std.U32) (bits : Std.U32) : Result Std.I32 := do
+  let shift ← 32#u32 - bits
+  let i ← v <<< shift
+  let i1 ← lift (UScalar.hcast .I32 i)
+  i1 >>> shift
+
 /-- [rsk_link::thumb::decode16_static]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 156:0-231:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 164:0-239:1
     Visibility: public -/
 def thumb.decode16_static
   (hw : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
@@ -1815,22 +877,28 @@ def thumb.decode16_static
                             then ok (thumb.Decoded.Is thumb.Effect.Nop)
                             else ok (thumb.Decoded.Is thumb.Effect.Other)
 
-/-- [rsk_link::thumb::both]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 246:0-252:1 -/
-def thumb.both (p : Bool) (q : Bool) : Result Bool := do
-  if p
-  then ok q
-  else ok false
+/-- [rsk_link::flow_v::decode16_x]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 56:0-60:1 -/
+def flow_v.decode16_x
+  (hw : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
+  thumb.decode16_static hw pc
 
 /-- [rsk_link::thumb::either]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 255:0-261:1 -/
+    Source: 'crates/rsk-link/src/thumb.rs', lines 263:0-269:1 -/
 def thumb.either (p : Bool) (q : Bool) : Result Bool := do
   if p
   then ok true
   else ok q
 
+/-- [rsk_link::thumb::both]:
+    Source: 'crates/rsk-link/src/thumb.rs', lines 254:0-260:1 -/
+def thumb.both (p : Bool) (q : Bool) : Result Bool := do
+  if p
+  then ok q
+  else ok false
+
 /-- [rsk_link::thumb::sp_unread]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 466:0-522:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 474:0-530:1
     Visibility: public -/
 def thumb.sp_unread (a : Std.U32) (b : Std.U32) : Result Bool := do
   let top ← a >>> 11#i32
@@ -1925,8 +993,42 @@ def thumb.sp_unread (a : Std.U32) (b : Std.U32) : Result Bool := do
               let b6 ← thumb.both (l = 1#u32) (rt = 13#u32)
               thumb.both b5 b6
 
+/-- [rsk_link::thumb::thumb_expand_imm]:
+    Source: 'crates/rsk-link/src/thumb.rs', lines 85:0-106:1
+    Visibility: public -/
+def thumb.thumb_expand_imm (imm12 : Std.U32) : Result Std.U32 := do
+  let i ← imm12 >>> 10#i32
+  let a ← lift (i &&& 3#u32)
+  let i1 ← imm12 >>> 8#i32
+  let b ← lift (i1 &&& 3#u32)
+  let imm8 ← lift (imm12 &&& 255#u32)
+  if a = 0#u32
+  then
+    match b with
+    | 0#uscalar => ok imm8
+    | 1#uscalar => let i2 ← imm8 <<< 16#i32
+                   ok (i2 ||| imm8)
+    | 2#uscalar =>
+      let i2 ← imm8 <<< 24#i32
+      let i3 ← imm8 <<< 8#i32
+      ok (i2 ||| i3)
+    | _ =>
+      let i2 ← imm8 <<< 24#i32
+      let i3 ← imm8 <<< 16#i32
+      let i4 ← lift (i2 ||| i3)
+      let i5 ← imm8 <<< 8#i32
+      let i6 ← lift (i4 ||| i5)
+      ok (i6 ||| imm8)
+  else
+    let i2 ← lift (imm12 &&& 127#u32)
+    let unrotated ← lift (128#u32 ||| i2)
+    let i3 ← imm12 >>> 7#i32
+    let rot ← lift (i3 &&& 31#u32)
+    let i4 ← 32#u32 - rot
+    unrotated <<< i4
+
 /-- [rsk_link::thumb::decode32_static]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 265:0-454:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 273:0-462:1
     Visibility: public -/
 def thumb.decode32_static
   (hw1 : Std.U16) (hw2 : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
@@ -2354,5 +1456,1524 @@ def thumb.decode32_static
                                               else
                                                 ok (thumb.Decoded.Is
                                                   thumb.Effect.Other)
+
+/-- [rsk_link::flow_v::decode32_x]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 63:0-67:1 -/
+def flow_v.decode32_x
+  (hw1 : Std.U16) (hw2 : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
+  thumb.decode32_static hw1 hw2 pc
+
+/-- [rsk_link::flow_v::same_class]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 69:0-78:1 -/
+def flow_v.same_class
+  (a : thumb.FpClass) (b : thumb.FpClass) : Result Bool := do
+  match a with
+  | thumb.FpClass.Move =>
+    match b with
+    | thumb.FpClass.Move => ok true
+    | thumb.FpClass.Arith => ok false
+    | thumb.FpClass.FpscrWrite => ok false
+    | thumb.FpClass.FpscrRead => ok false
+  | thumb.FpClass.Arith =>
+    match b with
+    | thumb.FpClass.Move => ok false
+    | thumb.FpClass.Arith => ok true
+    | thumb.FpClass.FpscrWrite => ok false
+    | thumb.FpClass.FpscrRead => ok false
+  | thumb.FpClass.FpscrWrite =>
+    match b with
+    | thumb.FpClass.Move => ok false
+    | thumb.FpClass.Arith => ok false
+    | thumb.FpClass.FpscrWrite => ok true
+    | thumb.FpClass.FpscrRead => ok false
+  | thumb.FpClass.FpscrRead =>
+    match b with
+    | thumb.FpClass.Move => ok false
+    | thumb.FpClass.Arith => ok false
+    | thumb.FpClass.FpscrWrite => ok false
+    | thumb.FpClass.FpscrRead => ok true
+
+/-- [rsk_link::flow_v::same_effect]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 81:0-106:1 -/
+def flow_v.same_effect
+  (a : thumb.Effect) (b : thumb.Effect) : Result Bool := do
+  match a with
+  | thumb.Effect.SpDown x =>
+    match b with
+    | thumb.Effect.SpDown y => ok (x = y)
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.SpUp x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp y => ok (x = y)
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.SpDynamic =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok true
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.SpUnread =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok true
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Call x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call y => ok (x = y)
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Branch x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch y => ok (x = y)
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.IndirectCall x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall y => ok (x = y)
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.IndirectBranch x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch y => ok (x = y)
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Return =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok true
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Constant x v =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant y w => if x = y
+                                   then ok (v = w)
+                                   else ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.SwitchTable =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok true
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Svc x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc y => ok (x = y)
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Fp x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp y => flow_v.same_class x y
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Msr x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr y => ok (x = y)
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Mrs x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs y => ok (x = y)
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Cps =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok true
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.CompareBranch x =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch y => ok (x = y)
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Nop =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok true
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Dsb =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok true
+    | thumb.Effect.Other => ok false
+  | thumb.Effect.Other =>
+    match b with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant _ _ => ok false
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok true
+
+/-- [rsk_link::flow_v::reads_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 122:0-133:1 -/
+def flow_v.reads_check
+  (d : thumb.Decoded) (e : thumb.Effect) : Result Bool := do
+  match d with
+  | thumb.Decoded.Is x => flow_v.same_effect x e
+  | thumb.Decoded.Literal rt _ =>
+    match e with
+    | thumb.Effect.SpDown _ => ok false
+    | thumb.Effect.SpUp _ => ok false
+    | thumb.Effect.SpDynamic => ok false
+    | thumb.Effect.SpUnread => ok false
+    | thumb.Effect.Call _ => ok false
+    | thumb.Effect.Branch _ => ok false
+    | thumb.Effect.IndirectCall _ => ok false
+    | thumb.Effect.IndirectBranch _ => ok false
+    | thumb.Effect.Return => ok false
+    | thumb.Effect.Constant r _ => ok (r = rt)
+    | thumb.Effect.SwitchTable => ok false
+    | thumb.Effect.Svc _ => ok false
+    | thumb.Effect.Fp _ => ok false
+    | thumb.Effect.Msr _ => ok false
+    | thumb.Effect.Mrs _ => ok false
+    | thumb.Effect.Cps => ok false
+    | thumb.Effect.CompareBranch _ => ok false
+    | thumb.Effect.Nop => ok false
+    | thumb.Effect.Dsb => ok false
+    | thumb.Effect.Other => ok true
+
+/-- [rsk_link::flow_v::BIG]
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 136:0-136:37
+    Visibility: public -/
+@[global_simps, irreducible] def flow_v.BIG : Std.I64 := 1099511627776#i64
+
+/-- [rsk_link::flow_v::hw]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 143:0-148:1
+    Visibility: public -/
+def flow_v.hw (code : Slice Std.U8) (off : Std.Usize) : Result Std.U32 := do
+  let i ← Slice.index_usize code off
+  let i1 ← lift (UScalar.cast .U32 i)
+  let i2 ← off + 1#usize
+  let i3 ← Slice.index_usize code i2
+  let i4 ← lift (UScalar.cast .U32 i3)
+  let i5 ← i4 <<< 8#u32
+  ok (i1 ||| i5)
+
+/-- [rsk_link::flow_v::len_of]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 155:0-159:1
+    Visibility: public -/
+def flow_v.len_of (h : Std.U32) : Result Std.U32 := do
+  let i ← h >>> 11#u32
+  if i >= 29#u32
+  then ok 4#u32
+  else ok 2#u32
+
+/-- [rsk_link::flow_v::placed_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 169:0-183:1
+    Visibility: public -/
+def flow_v.placed_check
+  (code : Slice Std.U8) (base : Std.U32) (x : thumb.Insn) : Result Bool := do
+  if x.address < base
+  then ok false
+  else
+    if x.len != 2#u32
+    then
+      if x.len != 4#u32
+      then ok false
+      else
+        let i ← x.address - base
+        let off ← lift (UScalar.cast .Usize i)
+        let i1 := Slice.len code
+        if off > i1
+        then ok false
+        else
+          let i2 ← lift (UScalar.cast .Usize x.len)
+          let i3 := Slice.len code
+          let i4 ← i3 - off
+          if i2 > i4
+          then ok false
+          else
+            let i5 ← flow_v.hw code off
+            let i6 ← flow_v.len_of i5
+            ok (x.len = i6)
+    else
+      let i ← x.address - base
+      let off ← lift (UScalar.cast .Usize i)
+      let i1 := Slice.len code
+      if off > i1
+      then ok false
+      else
+        let i2 ← lift (UScalar.cast .Usize x.len)
+        let i3 := Slice.len code
+        let i4 ← i3 - off
+        if i2 > i4
+        then ok false
+        else
+          let i5 ← flow_v.hw code off
+          let i6 ← flow_v.len_of i5
+          ok (x.len = i6)
+
+/-- [rsk_link::flow_v::halves]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 194:0-203:1
+    Visibility: public -/
+def flow_v.halves
+  (code : Slice Std.U8) (base : Std.U32) (x : thumb.Insn) :
+  Result (Std.U32 × Std.U32)
+  := do
+  let i ← x.address - base
+  let off ← lift (UScalar.cast .Usize i)
+  let a ← flow_v.hw code off
+  let total := Slice.len code
+  if x.len = 4#u32
+  then
+    let i1 ← total - off
+    if i1 >= 4#usize
+    then let i2 ← off + 2#usize
+         let b ← flow_v.hw code i2
+         ok (a, b)
+    else ok (a, 0#u32)
+  else ok (a, 0#u32)
+
+/-- [rsk_link::flow_v::decoded_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 223:0-241:1 -/
+def flow_v.decoded_check
+  (code : Slice Std.U8) (base : Std.U32) (x : thumb.Insn) : Result Bool := do
+  if x.address >= 1073741824#u32
+  then ok false
+  else
+    let (h1, h2) ← flow_v.halves code base x
+    if h1 > 65535#u32
+    then ok false
+    else
+      if h2 > 65535#u32
+      then ok false
+      else
+        if x.len = 2#u32
+        then
+          let i ← lift (UScalar.cast .U16 h1)
+          let d ← flow_v.decode16_x i x.address
+          flow_v.reads_check d x.effect
+        else
+          let i ← lift (UScalar.cast .U16 h1)
+          let i1 ← lift (UScalar.cast .U16 h2)
+          let d ← flow_v.decode32_x i i1 x.address
+          flow_v.reads_check d x.effect
+
+/-- [rsk_link::flow_v::ctl_of]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 288:0-301:1
+    Visibility: public -/
+def flow_v.ctl_of (e : thumb.Effect) : Result Bool := do
+  match e with
+  | thumb.Effect.SpDown _ => ok false
+  | thumb.Effect.SpUp _ => ok false
+  | thumb.Effect.SpDynamic => ok false
+  | thumb.Effect.SpUnread => ok false
+  | thumb.Effect.Call _ => ok true
+  | thumb.Effect.Branch _ => ok true
+  | thumb.Effect.IndirectCall _ => ok true
+  | thumb.Effect.IndirectBranch _ => ok true
+  | thumb.Effect.Return => ok true
+  | thumb.Effect.Constant _ _ => ok false
+  | thumb.Effect.SwitchTable => ok true
+  | thumb.Effect.Svc _ => ok false
+  | thumb.Effect.Fp _ => ok false
+  | thumb.Effect.Msr _ => ok false
+  | thumb.Effect.Mrs _ => ok false
+  | thumb.Effect.Cps => ok false
+  | thumb.Effect.CompareBranch _ => ok true
+  | thumb.Effect.Nop => ok false
+  | thumb.Effect.Dsb => ok false
+  | thumb.Effect.Other => ok false
+
+/-- [rsk_link::flow_v::has]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 338:4-350:1 -/
+@[rust_loop_body]
+def flow_v.has_loop.body
+  (v : alloc.vec.Vec Std.U32) (c : Std.U32) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) v i
+    if i2 = c
+    then ok (done true)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done false)
+
+/-- [rsk_link::flow_v::has]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 338:4-350:1 -/
+@[rust_loop]
+def flow_v.has_loop
+  (v : alloc.vec.Vec Std.U32) (c : Std.U32) (i : Std.Usize) : Result Bool := do
+  loop
+    (fun i1 => flow_v.has_loop.body v c i1)
+    i
+
+/-- [rsk_link::flow_v::has]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 334:0-350:1 -/
+@[reducible]
+def flow_v.has (v : alloc.vec.Vec Std.U32) (c : Std.U32) : Result Bool := do
+  flow_v.has_loop v c 0#usize
+
+/-- [rsk_link::flow_v::hard_of]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 352:0-364:1
+    Visibility: public -/
+def flow_v.hard_of
+  (x : thumb.Insn) (h1 : Std.U32) (h2 : Std.U32)
+  (noreturn : alloc.vec.Vec Std.U32) :
+  Result Bool
+  := do
+  match x.effect with
+  | thumb.Effect.SpDown _ => ok false
+  | thumb.Effect.SpUp _ => ok false
+  | thumb.Effect.SpDynamic => ok false
+  | thumb.Effect.SpUnread => ok false
+  | thumb.Effect.Call c => flow_v.has noreturn c
+  | thumb.Effect.Branch _ =>
+    if x.len = 2#u32
+    then let i ← lift (h1 &&& 63488#u32)
+         ok (i = 57344#u32)
+    else
+      let i ← lift (h1 &&& 63488#u32)
+      if i = 61440#u32
+      then let i1 ← lift (h2 &&& 53248#u32)
+           ok (i1 = 36864#u32)
+      else ok false
+  | thumb.Effect.IndirectCall _ => ok false
+  | thumb.Effect.IndirectBranch _ => ok true
+  | thumb.Effect.Return => ok true
+  | thumb.Effect.Constant _ _ => ok false
+  | thumb.Effect.SwitchTable => ok true
+  | thumb.Effect.Svc _ => ok false
+  | thumb.Effect.Fp _ => ok false
+  | thumb.Effect.Msr _ => ok false
+  | thumb.Effect.Mrs _ => ok false
+  | thumb.Effect.Cps => ok false
+  | thumb.Effect.CompareBranch _ => ok false
+  | thumb.Effect.Nop => ok false
+  | thumb.Effect.Dsb => ok false
+  | thumb.Effect.Other =>
+    if x.len = 2#u32
+    then let i ← lift (h1 &&& 65280#u32)
+         ok (i = 56832#u32)
+    else ok false
+
+/-- [rsk_link::flow_v::delta_of]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 377:0-385:1
+    Visibility: public -/
+def flow_v.delta_of (e : thumb.Effect) (c : Bool) : Result Std.I64 := do
+  match e with
+  | thumb.Effect.SpDown n => ok (UScalar.hcast .I64 n)
+  | thumb.Effect.SpUp n =>
+    if c
+    then ok 0#i64
+    else let i ← lift (UScalar.hcast .I64 n)
+         -. i
+  | thumb.Effect.SpDynamic => ok 0#i64
+  | thumb.Effect.SpUnread => ok 0#i64
+  | thumb.Effect.Call _ => ok 0#i64
+  | thumb.Effect.Branch _ => ok 0#i64
+  | thumb.Effect.IndirectCall _ => ok 0#i64
+  | thumb.Effect.IndirectBranch _ => ok 0#i64
+  | thumb.Effect.Return => ok 0#i64
+  | thumb.Effect.Constant _ _ => ok 0#i64
+  | thumb.Effect.SwitchTable => ok 0#i64
+  | thumb.Effect.Svc _ => ok 0#i64
+  | thumb.Effect.Fp _ => ok 0#i64
+  | thumb.Effect.Msr _ => ok 0#i64
+  | thumb.Effect.Mrs _ => ok 0#i64
+  | thumb.Effect.Cps => ok 0#i64
+  | thumb.Effect.CompareBranch _ => ok 0#i64
+  | thumb.Effect.Nop => ok 0#i64
+  | thumb.Effect.Dsb => ok 0#i64
+  | thumb.Effect.Other => ok 0#i64
+
+/-- [rsk_link::flow_v::lands_at]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 392:0-401:1 -/
+def flow_v.lands_at
+  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
+  (need : Std.I64) (j : Std.Usize) :
+  Result Bool
+  := do
+  let i := alloc.vec.Vec.len insns
+  if j < i
+  then
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+        insns j
+    if i1.address = t
+    then
+      let i2 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.I64) d j
+      ok (i2 >= need)
+    else ok false
+  else ok false
+
+/-- [rsk_link::flow_v::lands_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 409:4-418:5 -/
+@[rust_loop_body]
+def flow_v.lands_check_loop.body
+  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
+  (need : Std.I64) (found : Bool) (j : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i := alloc.vec.Vec.len insns
+  if j < i
+  then
+    if found
+    then ok (done found)
+    else
+      let found1 ← flow_v.lands_at insns d t need j
+      let j1 ← j + 1#usize
+      ok (cont (found1, j1))
+  else ok (done found)
+
+/-- [rsk_link::flow_v::lands_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 409:4-418:5 -/
+@[rust_loop]
+def flow_v.lands_check_loop
+  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
+  (need : Std.I64) (found : Bool) (j : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (found1, j1) => flow_v.lands_check_loop.body insns d t need found1 j1)
+    (found, j)
+
+/-- [rsk_link::flow_v::lands_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 403:0-420:1 -/
+def flow_v.lands_check
+  (insns : alloc.vec.Vec thumb.Insn) (d : alloc.vec.Vec Std.I64) (t : Std.U32)
+  (need : Std.I64) (hint : Std.Usize) :
+  Result Bool
+  := do
+  let found ← flow_v.lands_at insns d t need hint
+  flow_v.lands_check_loop insns d t need found 0#usize
+
+/-- [rsk_link::flow_v::slot_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 514:0-543:1 -/
+def flow_v.slot_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (d : alloc.vec.Vec Std.I64) (a : Std.U32) (wide : Bool) (lim : Std.U32)
+  (pos : Std.U32) (need : Std.I64) :
+  Result Bool
+  := do
+  let i ← lift (UScalar.cast .U64 base)
+  let i1 := Slice.len code
+  let i2 ← lift (UScalar.cast .U64 i1)
+  let «end» ← i + i2
+  let i3 ← pos - base
+  let off ← lift (UScalar.cast .Usize i3)
+  let e ←
+    if wide
+    then flow_v.hw code off
+    else do
+         let i4 ← Slice.index_usize code off
+         ok (UScalar.cast .U32 i4)
+  let i4 ← lift (UScalar.cast .U64 a)
+  let i5 ← i4 + 4#u64
+  let i6 ← lift (UScalar.cast .U64 e)
+  let i7 ← 2#u64 * i6
+  let t ← i5 + i7
+  let pad ←
+    if wide
+    then ok false
+    else
+      do
+      let i8 ← pos + 1#u32
+      if i8 = lim
+      then let i9 ← lift (UScalar.cast .U64 lim)
+           ok (t < i9)
+      else ok false
+  if pad
+  then ok true
+  else
+    if t >= «end»
+    then ok false
+    else
+      let i8 ← lift (UScalar.cast .U32 t)
+      let i9 := alloc.vec.Vec.len insns
+      flow_v.lands_check insns d i8 need i9
+
+/-- [rsk_link::flow_v::table_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 491:4-509:5 -/
+@[rust_loop_body]
+def flow_v.table_check_loop.body
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (d : alloc.vec.Vec Std.I64) (lim : Std.U32) (a : Std.U32) (wide : Bool)
+  (sz : Std.U32) (need : Std.I64) (pos : Std.U32) (good : Bool) :
+  Result (ControlFlow (Std.U32 × Bool) Bool)
+  := do
+  if pos < lim
+  then
+    if good
+    then
+      let good1 ← flow_v.slot_check code base insns d a wide lim pos need
+      let pos1 ← pos + sz
+      ok (cont (pos1, good1))
+    else ok (done good)
+  else ok (done good)
+
+/-- [rsk_link::flow_v::table_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 491:4-509:5 -/
+@[rust_loop]
+def flow_v.table_check_loop
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (d : alloc.vec.Vec Std.I64) (lim : Std.U32) (a : Std.U32) (wide : Bool)
+  (sz : Std.U32) (need : Std.I64) (pos : Std.U32) (good : Bool) :
+  Result Bool
+  := do
+  loop
+    (fun (pos1, good1) => flow_v.table_check_loop.body code base insns d lim a
+      wide sz need pos1 good1)
+    (pos, good)
+
+/-- [rsk_link::flow_v::table_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 465:0-511:1 -/
+def flow_v.table_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (lim : Std.U32) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns i
+  let (h1, h2) ← flow_v.halves code base x
+  if h1 != 59615#u32
+  then ok false
+  else
+    if x.len != 4#u32
+    then ok false
+    else
+      let i1 ← lift (UScalar.cast .U64 base)
+      let i2 := Slice.len code
+      let i3 ← lift (UScalar.cast .U64 i2)
+      let «end» ← i1 + i3
+      let i4 ← lift (UScalar.cast .U64 lim)
+      let i5 ← lift (UScalar.cast .U64 x.address)
+      let i6 ← i5 + 4#u64
+      if i4 < i6
+      then ok false
+      else
+        let i7 ← lift (UScalar.cast .U64 lim)
+        if i7 > «end»
+        then ok false
+        else
+          let i8 ← lift (h2 &&& 16#u32)
+          let sz ← if i8 != 0#u32
+                     then ok 2#u32
+                     else ok 1#u32
+          let i9 ← lim - x.address
+          let i10 ← i9 - 4#u32
+          let i11 ← i10 % sz
+          if i11 != 0#u32
+          then ok false
+          else
+            let need ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                Std.I64) d i
+            let pos ← x.address + 4#u32
+            flow_v.table_check_loop code base insns d lim x.address (i8 !=
+              0#u32) sz need pos true
+
+/-- [rsk_link::flow_v::fall_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 575:0-606:1 -/
+def flow_v.fall_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (need : Std.I64) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns i
+  let i1 ← lift (UScalar.cast .U64 base)
+  let i2 := Slice.len code
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let «end» ← i1 + i3
+  let (h1, h2) ← flow_v.halves code base x
+  let i4 ← lift (UScalar.cast .U64 x.address)
+  let i5 ← lift (UScalar.cast .U64 x.len)
+  let next ← i4 + i5
+  let b ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) cond i
+  let stops ← if b
+                then ok false
+                else flow_v.hard_of x h1 h2 noreturn
+  if stops
+  then ok true
+  else
+    let call_at_end ←
+      match x.effect with
+      | thumb.Effect.SpDown _ => ok false
+      | thumb.Effect.SpUp _ => ok false
+      | thumb.Effect.SpDynamic => ok false
+      | thumb.Effect.SpUnread => ok false
+      | thumb.Effect.Call _ => ok (next = «end»)
+      | thumb.Effect.Branch _ => ok false
+      | thumb.Effect.IndirectCall _ => ok false
+      | thumb.Effect.IndirectBranch _ => ok false
+      | thumb.Effect.Return => ok false
+      | thumb.Effect.Constant _ _ => ok false
+      | thumb.Effect.SwitchTable => ok false
+      | thumb.Effect.Svc _ => ok false
+      | thumb.Effect.Fp _ => ok false
+      | thumb.Effect.Msr _ => ok false
+      | thumb.Effect.Mrs _ => ok false
+      | thumb.Effect.Cps => ok false
+      | thumb.Effect.CompareBranch _ => ok false
+      | thumb.Effect.Nop => ok false
+      | thumb.Effect.Dsb => ok false
+      | thumb.Effect.Other => ok false
+    if call_at_end
+    then ok true
+    else
+      let i6 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+      if next > i6
+      then ok false
+      else
+        let i7 := alloc.vec.Vec.len insns
+        let i8 ← i7 - 1#usize
+        let hint ←
+          if i < i8
+          then i + 1#usize
+          else ok (alloc.vec.Vec.len insns)
+        let i9 ← lift (UScalar.cast .U32 next)
+        flow_v.lands_check insns d i9 need hint
+
+/-- [rsk_link::flow_v::branch_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 609:0-632:1 -/
+def flow_v.branch_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (d : alloc.vec.Vec Std.I64) (i : Std.Usize) (need : Std.I64) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns i
+  let i1 ← lift (UScalar.cast .U64 base)
+  let i2 := Slice.len code
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let «end» ← i1 + i3
+  let i4 := alloc.vec.Vec.len insns
+  let i5 ← i4 - 1#usize
+  let lim ←
+    if i < i5
+    then
+      do
+      let i6 ← i + 1#usize
+      let i7 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+          insns i6
+      ok i7.address
+    else ok (UScalar.cast .U32 «end»)
+  match x.effect with
+  | thumb.Effect.SpDown _ => ok true
+  | thumb.Effect.SpUp _ => ok true
+  | thumb.Effect.SpDynamic => ok true
+  | thumb.Effect.SpUnread => ok true
+  | thumb.Effect.Call _ => ok true
+  | thumb.Effect.Branch t =>
+    if base <= t
+    then
+      let i6 ← lift (UScalar.cast .U64 t)
+      if i6 < «end»
+      then
+        let i7 := alloc.vec.Vec.len insns
+        flow_v.lands_check insns d t need i7
+      else ok true
+    else ok true
+  | thumb.Effect.IndirectCall _ => ok true
+  | thumb.Effect.IndirectBranch _ => ok true
+  | thumb.Effect.Return => ok true
+  | thumb.Effect.Constant _ _ => ok true
+  | thumb.Effect.SwitchTable => flow_v.table_check code base insns d i lim
+  | thumb.Effect.Svc _ => ok true
+  | thumb.Effect.Fp _ => ok true
+  | thumb.Effect.Msr _ => ok true
+  | thumb.Effect.Mrs _ => ok true
+  | thumb.Effect.Cps => ok true
+  | thumb.Effect.CompareBranch t =>
+    if base <= t
+    then
+      let i6 ← lift (UScalar.cast .U64 t)
+      if i6 < «end»
+      then
+        let i7 := alloc.vec.Vec.len insns
+        flow_v.lands_check insns d t need i7
+      else ok true
+    else ok true
+  | thumb.Effect.Nop => ok true
+  | thumb.Effect.Dsb => ok true
+  | thumb.Effect.Other => ok true
+
+/-- [rsk_link::flow_v::node_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 634:0-665:1 -/
+def flow_v.node_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (i : Std.Usize) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns i
+  let b ← flow_v.placed_check code base x
+  if b
+  then
+    let b1 ← flow_v.decoded_check code base x
+    if b1
+    then
+      let i1 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.I64) d i
+      let i2 ← -. flow_v.BIG
+      if i1 < i2
+      then ok false
+      else
+        if i1 > flow_v.BIG
+        then ok false
+        else
+          let (e, dn) ←
+            match x.effect with
+            | thumb.Effect.SpDown n =>
+              do
+              let dn1 ← lift (UScalar.hcast .I64 n)
+              ok (x.effect, dn1)
+            | thumb.Effect.SpUp _ => ok (x.effect, 0#i64)
+            | thumb.Effect.SpDynamic => ok (thumb.Effect.SpDynamic, 0#i64)
+            | thumb.Effect.SpUnread => ok (thumb.Effect.SpUnread, 0#i64)
+            | thumb.Effect.Call _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Branch _ => ok (x.effect, 0#i64)
+            | thumb.Effect.IndirectCall _ => ok (x.effect, 0#i64)
+            | thumb.Effect.IndirectBranch _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Return => ok (thumb.Effect.Return, 0#i64)
+            | thumb.Effect.Constant _ _ => ok (x.effect, 0#i64)
+            | thumb.Effect.SwitchTable => ok (thumb.Effect.SwitchTable, 0#i64)
+            | thumb.Effect.Svc _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Fp _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Msr _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Mrs _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Cps => ok (thumb.Effect.Cps, 0#i64)
+            | thumb.Effect.CompareBranch _ => ok (x.effect, 0#i64)
+            | thumb.Effect.Nop => ok (thumb.Effect.Nop, 0#i64)
+            | thumb.Effect.Dsb => ok (thumb.Effect.Dsb, 0#i64)
+            | thumb.Effect.Other => ok (thumb.Effect.Other, 0#i64)
+          let i3 ← i1 + dn
+          let i4 ← lift (UScalar.hcast .I64 frame)
+          if i3 > i4
+          then ok false
+          else
+            let b2 ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool)
+                cond i
+            let i5 ← flow_v.delta_of e b2
+            let need ← i1 + i5
+            let b3 ← flow_v.fall_check code base insns cond noreturn d i need
+            if b3
+            then flow_v.branch_check code base insns d i need
+            else ok false
+    else ok false
+  else ok false
+
+/-- [rsk_link::flow_v::calm_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 667:0-685:1 -/
+def flow_v.calm_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (j : Std.Usize) (last : Bool) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns j
+  let (h1, _) ← flow_v.halves code base x
+  let b ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) cond j
+  if b
+  then
+    if x.len = 2#u32
+    then
+      let i ← lift (h1 &&& 65280#u32)
+      if i = 48896#u32
+      then
+        let i1 ← lift (h1 &&& 15#u32)
+        if i1 != 0#u32
+        then ok false
+        else
+          if last
+          then ok true
+          else let b1 ← flow_v.ctl_of x.effect
+               ok (¬ b1)
+      else
+        if last
+        then ok true
+        else let b1 ← flow_v.ctl_of x.effect
+             ok (¬ b1)
+    else if last
+         then ok true
+         else let b1 ← flow_v.ctl_of x.effect
+              ok (¬ b1)
+  else ok false
+
+/-- [rsk_link::flow_v::marked]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 695:4-709:1 -/
+@[rust_loop_body]
+def flow_v.marked_loop.body
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (q : Std.U64) (last : Bool) (j : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := alloc.vec.Vec.len insns
+  if j < i
+  then
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+        insns j
+    let i2 ← lift (UScalar.cast .U64 i1.address)
+    if i2 = q
+    then
+      let b ← flow_v.calm_check code base insns cond j last
+      if b
+      then let j1 ← j + 1#usize
+           ok (cont j1)
+      else ok (done false)
+    else let j1 ← j + 1#usize
+         ok (cont j1)
+  else ok (done true)
+
+/-- [rsk_link::flow_v::marked]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 695:4-709:1 -/
+@[rust_loop]
+def flow_v.marked_loop
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (q : Std.U64) (last : Bool) (j : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun j1 => flow_v.marked_loop.body code base insns cond q last j1)
+    j
+
+/-- [rsk_link::flow_v::marked]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 688:0-709:1 -/
+@[reducible]
+def flow_v.marked
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (q : Std.U64) (last : Bool) :
+  Result Bool
+  := do
+  flow_v.marked_loop code base insns cond q last 0#usize
+
+/-- [rsk_link::flow_v::order_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 731:4-745:1 -/
+@[rust_loop_body]
+def flow_v.order_check_loop.body
+  (insns : alloc.vec.Vec thumb.Insn) (n : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 ← n - 1#usize
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+        insns i
+    let i3 ← i + 1#usize
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+        insns i3
+    if i2.address >= i4.address
+    then ok (done false)
+    else ok (cont i3)
+  else ok (done true)
+
+/-- [rsk_link::flow_v::order_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 731:4-745:1 -/
+@[rust_loop]
+def flow_v.order_check_loop
+  (insns : alloc.vec.Vec thumb.Insn) (n : Std.Usize) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => flow_v.order_check_loop.body insns n i1)
+    i
+
+/-- [rsk_link::flow_v::order_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 725:0-745:1 -/
+def flow_v.order_check (insns : alloc.vec.Vec thumb.Insn) : Result Bool := do
+  let n := alloc.vec.Vec.len insns
+  flow_v.order_check_loop insns n 0#usize
+
+/-- [rsk_link::flow_v::nodes_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 757:4-773:1 -/
+@[rust_loop_body]
+def flow_v.nodes_check_loop.body
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (n : Std.Usize) (i : Std.Usize)
+  :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if i < n
+  then
+    let b ← flow_v.node_check code base insns cond noreturn d frame i
+    if b
+    then let i1 ← i + 1#usize
+         ok (cont i1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [rsk_link::flow_v::nodes_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 757:4-773:1 -/
+@[rust_loop]
+def flow_v.nodes_check_loop
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) (n : Std.Usize) (i : Std.Usize)
+  :
+  Result Bool
+  := do
+  loop
+    (fun i1 => flow_v.nodes_check_loop.body code base insns cond noreturn d
+      frame n i1)
+    i
+
+/-- [rsk_link::flow_v::nodes_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 748:0-773:1 -/
+def flow_v.nodes_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) :
+  Result Bool
+  := do
+  let n := alloc.vec.Vec.len insns
+  flow_v.nodes_check_loop code base insns cond noreturn d frame n 0#usize
+
+/-- [rsk_link::flow_v::it_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 792:4-820:1 -/
+@[rust_loop_body]
+def flow_v.it_check_loop.body
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (count : Std.Usize) (q : Std.U64) (m : Std.Usize)
+  :
+  Result (ControlFlow (Std.U64 × Std.Usize) Bool)
+  := do
+  if m < count
+  then
+    let i ← m + 1#usize
+    let b ← flow_v.marked code base insns cond q (i = count)
+    if b
+    then
+      let i1 ← lift (UScalar.cast .U64 base)
+      let step ←
+        if q >= i1
+        then
+          do
+          let i2 ← lift (UScalar.cast .U64 base)
+          let i3 ← q - i2
+          let i4 ← i3 + 1#u64
+          let i5 := Slice.len code
+          let i6 ← lift (UScalar.cast .U64 i5)
+          if i4 < i6
+          then
+            let i7 ← lift (UScalar.cast .U64 base)
+            let i8 ← q - i7
+            let i9 ← lift (UScalar.cast .Usize i8)
+            let i10 ← flow_v.hw code i9
+            let i11 ← flow_v.len_of i10
+            ok (UScalar.cast .U64 i11)
+          else ok 2#u64
+        else ok 2#u64
+      let q1 ← q + step
+      ok (cont (q1, i))
+    else ok (done false)
+  else ok (done true)
+
+/-- [rsk_link::flow_v::it_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 792:4-820:1 -/
+@[rust_loop]
+def flow_v.it_check_loop
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (count : Std.Usize) (q : Std.U64) (m : Std.Usize)
+  :
+  Result Bool
+  := do
+  loop
+    (fun (q1, m1) => flow_v.it_check_loop.body code base insns cond count q1
+      m1)
+    (q, m)
+
+/-- [rsk_link::flow_v::it_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 776:0-820:1 -/
+def flow_v.it_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (p : Std.Usize) :
+  Result Bool
+  := do
+  let x ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice thumb.Insn)
+      insns p
+  let (h1, _) ← flow_v.halves code base x
+  if x.len = 2#u32
+  then
+    let i ← lift (h1 &&& 65280#u32)
+    if i = 48896#u32
+    then
+      let i1 ← lift (h1 &&& 15#u32)
+      if i1 != 0#u32
+      then
+        let i2 ← lift (h1 &&& 1#u32)
+        let count ←
+          if i2 != 0#u32
+          then ok 4#usize
+          else
+            do
+            let i3 ← lift (h1 &&& 2#u32)
+            if i3 != 0#u32
+            then ok 3#usize
+            else
+              let i4 ← lift (h1 &&& 4#u32)
+              if i4 != 0#u32
+              then ok 2#usize
+              else ok 1#usize
+        let i3 ← lift (UScalar.cast .U64 x.address)
+        let q ← i3 + 2#u64
+        flow_v.it_check_loop code base insns cond count q 0#usize
+      else ok true
+    else ok true
+  else ok true
+
+/-- [rsk_link::flow_v::marks_check]: loop body 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 832:4-848:1 -/
+@[rust_loop_body]
+def flow_v.marks_check_loop.body
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (n : Std.Usize) (p : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if p < n
+  then
+    let b ← flow_v.it_check code base insns cond p
+    if b
+    then let p1 ← p + 1#usize
+         ok (cont p1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [rsk_link::flow_v::marks_check]: loop 0:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 832:4-848:1 -/
+@[rust_loop]
+def flow_v.marks_check_loop
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (n : Std.Usize) (p : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun p1 => flow_v.marks_check_loop.body code base insns cond n p1)
+    p
+
+/-- [rsk_link::flow_v::marks_check]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 823:0-848:1 -/
+def flow_v.marks_check
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) :
+  Result Bool
+  := do
+  let n := alloc.vec.Vec.len insns
+  flow_v.marks_check_loop code base insns cond n 0#usize
+
+/-- [rsk_link::flow_v::flow_ok]:
+    Source: 'crates/rsk-link/src/flow_v.rs', lines 852:0-875:1
+    Visibility: public -/
+def flow_v.flow_ok
+  (code : Slice Std.U8) (base : Std.U32) (insns : alloc.vec.Vec thumb.Insn)
+  (cond : alloc.vec.Vec Bool) (noreturn : alloc.vec.Vec Std.U32)
+  (d : alloc.vec.Vec Std.I64) (frame : Std.U32) :
+  Result Bool
+  := do
+  let n := alloc.vec.Vec.len insns
+  if n < 1#usize
+  then ok false
+  else
+    let i := alloc.vec.Vec.len cond
+    if i != n
+    then ok false
+    else
+      let i1 := alloc.vec.Vec.len d
+      if i1 != n
+      then ok false
+      else
+        let i2 := Slice.len code
+        let i3 ← lift (UScalar.cast .U64 i2)
+        let i4 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+        if i3 > i4
+        then ok false
+        else
+          let i5 ← lift (UScalar.cast .U64 base)
+          let i6 := Slice.len code
+          let i7 ← lift (UScalar.cast .U64 i6)
+          let i8 ← i5 + i7
+          let i9 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+          if i8 > i9
+          then ok false
+          else
+            let i10 ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                thumb.Insn) insns 0#usize
+            if i10.address != base
+            then ok false
+            else
+              let i11 ←
+                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                  Std.I64) d 0#usize
+              if i11 != 0#i64
+              then ok false
+              else
+                let b ← flow_v.order_check insns
+                if b
+                then
+                  let b1 ←
+                    flow_v.nodes_check code base insns cond noreturn d frame
+                  if b1
+                  then flow_v.marks_check code base insns cond
+                  else ok false
+                else ok false
+
+/-- [rsk_link::thumb::resolved]:
+    Source: 'crates/rsk-link/src/thumb.rs', lines 138:0-143:1
+    Visibility: public -/
+def thumb.resolved
+  (rt : Std.U8) (word : Option Std.U32) : Result thumb.Effect := do
+  match word with
+  | none => ok thumb.Effect.Other
+  | some v => ok (thumb.Effect.Constant rt v)
 
 end rsk_link

@@ -533,7 +533,7 @@ The certificate checker, the two static decoders and, since 2026-11-27, the node
 ```
 cd crates/rsk-link
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from 'crate::cert::check,crate::thumb::decode16_static,crate::thumb::decode32_static,crate::bound_v::frame_of,crate::bound_v::dynamic_of,crate::bound_v::direct_of,crate::bound_v::unread_of,crate::bound_v::msp_value,crate::bound_v::jobs_bound,crate::flow_v::flow_ok' \
+    --start-from 'crate::cert::check,crate::thumb::decode16_static,crate::thumb::decode32_static,crate::thumb::resolved,crate::bound_v::frame_of,crate::bound_v::dynamic_of,crate::bound_v::direct_of,crate::bound_v::unread_of,crate::bound_v::msp_value,crate::bound_v::jobs_bound,crate::flow_v::flow_ok' \
     --dest-file /tmp/link.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/link-out /tmp/link.llbc   # copy Link.lean to lean/Tools/
 ```

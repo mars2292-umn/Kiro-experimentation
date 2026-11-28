@@ -84,16 +84,26 @@ pub const TABLE_SECTIONS: [&str; 2] = [".rodata", ".rsk.tables"];
 /// address with the Thumb bit, at a 4-aligned address, as `(section,
 /// address of the word, function index)`.
 pub fn table_words(sections: &[(&str, u32, &[u8])], by_address: &BTreeMap<u32, usize>) -> Vec<(String, u32, usize)> {
+    // The function addresses in index order, for the verified scan (the
+    // map's values are the positions: `CallGraph::build`, `from_functions`).
+    let mut funcs: Vec<u32> = vec![0; by_address.len()];
+    let mut dense = true;
+    for (a, i) in by_address {
+        match funcs.get_mut(*i) {
+            Some(slot) => *slot = *a,
+            None => dense = false,
+        }
+    }
     let mut out = Vec::new();
     for (name, addr, data) in sections {
         // Words are read at 4-aligned addresses whatever the section's start.
         let skip = ((4 - (addr % 4)) % 4) as usize;
-        for (k, w) in data.get(skip..).unwrap_or(&[]).chunks_exact(4).enumerate() {
-            let v = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
-            if v & 1 == 1 {
-                if let Some(&i) = by_address.get(&(v & !1)) {
-                    out.push((name.to_string(), addr + (skip + 4 * k) as u32, i));
-                }
+        if dense {
+            for (off, i) in crate::bound_v::table_scan(data, skip, &funcs) {
+                // The first function at the address; the map names the same one
+                // (addresses are distinct).
+                let i = by_address.get(&funcs[i]).copied().unwrap_or(i);
+                out.push((name.to_string(), addr + off as u32, i));
             }
         }
     }
