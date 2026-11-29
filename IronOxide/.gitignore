@@ -1,5 +1,6 @@
 # Build output of the workspace, the verification job, and the fixtures.
 # vendor/ and Cargo.lock stay tracked (R58.1).
 /target/
-PACEMAKER.pdf# Python bytecode written when a rig script is run by hand.
+PACEMAKER.pdf
+# Python bytecode written when a rig script is run by hand.
 __pycache__/

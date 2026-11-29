@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(verus_keep_ghost), allow(unused_imports))]
 
+pub mod front_v;
 pub mod inputs;
 pub mod profile_version;
 pub mod report;

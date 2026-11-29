@@ -1508,11 +1508,32 @@ note = "16 of 16 altered values reported"
 [[row]]
 requirement = 28
 sentence = "The Analyzer refuses inputs it cannot trust: malformed files, missing or mismatched execution-time records, a measured time above a Task's Budget, a model for another binary, or anything its version does not support."
-implemented = "Input validation and the rejection rules are in crates/rsk-analyzer/src/inputs.rs, before any response-time computation; each rejection names the item."
+implemented = "The checks, the choice of an item's record and the resolution of the model's names are in crates/rsk-analyzer/src/front_v.rs, verified, and run before any response-time computation; `prepare` in crates/rsk-analyzer/src/inputs.rs copies the inputs' fields into that module's structures and words each rejection, which names the item. The schema validation of R28.1 is in crates/rsk-model."
 strength = "weaker"
-strength_note = "There is no formal statement of the rejection rules. Each of R28.1 to R28.8 has a test named after its criterion that feeds the Analyzer an input breaking that one rule and checks the rejection and what it names. That shows each rule fires on its example, not that no bad input passes."
-closed = "2026-11-16: the job's note for an R28.4 rejection no longer asserts a cause it did not check."
-gaps = "No proof that validation is complete. R28.4 compares a measured maximum plus a margin with the Budget, so it is only as good as the measurement (see R29)."
+strength_note = "Close since 2026-11-29 for R28.2 to R28.8. The rules that refuse an input before anything is resolved have one statement: the Analyzer finds nothing exactly when every rule holds, and every finding it reports is true of the input. The record of an item, the Budget rule of R28.4 and the resolution of a Critical_Section site to its Resource have statements on the function that does them. Weaker in two places. R28.1's schema validation is tested, not proven: it is a JSON reader over a third-party parser. And the statements are about the structures the checks read, into which `prepare` copies the fields of the parsed inputs one for one; that copy is ordinary code. Each of R28.1 to R28.8 also has a test named after its criterion."
+closed = "2026-11-16: the job's note for an R28.4 rejection no longer asserts a cause it did not check. 2026-11-29: the rejection rules and the resolution of names have formal statements (`front_v`), where there were tests only."
+gaps = "R28.1's schema validation and the copy of the parsed inputs into the checked structures are not proven. R28.4 compares a measured maximum plus a margin with the Budget, so it is only as good as the measurement (see R29). The wording of a rejection is not proven, only which rule fired and for which item."
+
+[[row.statement]]
+file = "crates/rsk-analyzer/src/front_v.rs"
+name = "screen"
+tool = "verus"
+says = "The function returns no finding exactly when all of this holds: the model's Profile version and variant are the ones this Analyzer implements; every Task, Resource and Endpoint is on core 0; the Build_Manifest records the model's checksum; every execution-time record is of the analysed binary (or, if measured, of a rig build the manifest lists), at the model's clock rate and the build's cache setting, and is not a placeholder unless placeholders are allowed; no static bound is below the observed maximum of a measured record of the same item; the Kernel's timing parameters are of a listed binary, at the same clock rate and cache setting, none observed above its bound, none of the required ones missing, none a placeholder unless allowed. Every finding it does return is true of the input."
+reviewed = "8fbc4a8c6b233dc1"
+
+[[row.statement]]
+file = "crates/rsk-analyzer/src/front_v.rs"
+name = "pick"
+tool = "verus"
+says = "The record chosen for an item is a usable record of that item: the first one of the designated method if a usable record of the item has that method, otherwise the first of those with the largest execution time. The function returns none exactly when the item has no usable record."
+reviewed = "434bf408e98f7dbe"
+
+[[row.statement]]
+file = "crates/rsk-analyzer/src/front_v.rs"
+name = "resolve"
+tool = "verus"
+says = "When the function returns a Task set, each Task has the model's Priority and Budget, the index and the overrun rule of the Partition it names, its kind and MIT policy; its entry's record is the one chosen for it and is not above its Budget; its period or MIT and its deadline are converted from ticks rounded down; each of its Critical_Section sites carries the execution time of the site's record and the Ceiling of the Resource of the Task's own Partition that the site names; each of its Endpoint roles adds a send and a receive site at the Kernel level and the role's declared operations to its cost; and every site names a Task of the set. When it refuses, the reason it gives is true of the input."
+reviewed = "39a20675d6401883"
 
 [[row.other]]
 kind = "tested-host"

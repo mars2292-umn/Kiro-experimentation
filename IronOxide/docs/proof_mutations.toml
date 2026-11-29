@@ -4575,3 +4575,114 @@ find = "    let l1 ← LeavesInst.write_basepri l v"
 replace = "    let l1 ← LeavesInst.primask_set l"
 expect = ["Sched/ApplyHw.lean"]
 prover = "lean"
+
+# 2026-11-29: the Analyzer's front end (crates/rsk-analyzer/src/front_v.rs):
+# the first gate, the record of an item, the resolution of names, the chains
+# and the report's rows.
+[[mutation]]
+id = "front-record-of-another-clock-is-usable"
+kills = "rec_why (R28.3; 2026-11-29): its answer is `why_of`, in which a record measured at another clock rate is not usable; `screen` and `pick` rest on it"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        clock: r.clock_hz != cpu_hz,\n        icache: !(r.icache == b.icache),"
+replace = "        clock: false,\n        icache: !(r.icache == b.icache),"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-pick-takes-the-last-of-the-largest"
+kills = "pick (R28.7; 2026-11-29): of the usable records with the largest WCET the first is the item's (`picked`), as the stable sort it replaced gave"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                    if recs[i].wcet > recs[k].wcet {"
+replace = "                    if recs[i].wcet >= recs[k].wcet {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-pick-designates-an-unusable-record"
+kills = "pick (R28.7; 2026-11-29): the designated method chooses among the usable records of the item only (`preferred`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            if recs[i].item == *item && recs[i].method == *m && usable(&recs[i], b, cpu_hz, o.allow_placeholders) {"
+replace = "            if recs[i].item == *item && recs[i].method == *m {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-task-takes-the-first-partition-of-its-id"
+kills = "partition_of (2026-11-29): the Partition of a Task is the last of the id (`part_last`), the one the map `prepare` built until then kept"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        if f.partitions[i].id == *id {\n            found = Some(i);"
+replace = "        if found.is_none() && f.partitions[i].id == *id {\n            found = Some(i);"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-site-takes-a-resource-of-another-partition"
+kills = "resource_of (R29.2; 2026-11-29): the Resource of a Critical_Section site is one of the Task's own Partition (`res_match`), so the Ceiling is that Resource's"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        if f.resources[i].partition == *part && dot_suffix("
+replace = "        if dot_suffix("
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-wcet-above-the-budget-is-taken"
+kills = "resolve_task (R28.4; 2026-11-29): a resolved Task's entry record is not above its Budget (`one_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "    if recs[entry].wcet > f.tasks[i].budget_cycles as u64 {"
+replace = "    if false {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-role-operations-are-always-one"
+kills = "ops_of (R40.2; 2026-11-29): a declared role's operations per Job are the model's (`declared_ops`), which the Task's Endpoint cost multiplies"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                    let ops = f.endpoints[x].roles[y].ops as u64;"
+replace = "                    let ops = 1u64;"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-chain-hop-need-not-follow-the-last"
+kills = "resolve_chains (R41.4; 2026-11-29): each hop starts at the Task the one before ends at (`hop_ok` for consecutive hops over one list of Tasks)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            } else if tasks[h] != from {"
+replace = "            } else if false {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-screen-takes-a-static-bound-below-the-observed"
+kills = "screen (R33.5; 2026-11-29): no finding exactly when `screen_ok`, which includes that no usable static record is below the observed maximum of its item's first usable measured record"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                    if seen > recs[i].wcet {"
+replace = "                    if false {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-site-ceiling-is-zero"
+kills = "resolve_task (R29.2; 2026-11-29): a site carries the Ceiling of its Resource (`cs_site_ok`); with 0 it would block no Task"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        sites.push(Site { task: i, ceiling: f.resources[res].ceiling, wcet: recs[k].wcet, endpoint: false });"
+replace = "        sites.push(Site { task: i, ceiling: 0, wcet: recs[k].wcet, endpoint: false });"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-screen-takes-a-set-without-a-required-symbol"
+kills = "lacks (R13.3; 2026-11-29): its answer is `lacking`, so `screen` refuses a Kernel_Timing_Parameter set without a required symbol (`params` would read 0 for it)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        if lookup(ps, required[s].as_str()).is_none() {"
+replace = "        if false {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-rows-charge-the-deadline-event-of-a-quiet-task"
+kills = "rows (R19.2; 2026-11-29): each row is `terms::spec_interferer`, in which a Task shown schedulable has no deadline event charged; the report's rows are then the interferers the verified recurrences used"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "    let base: u64 = if t.periodic { 0 } else if t.defer { 2 } else { 1 };\n    if quiet { base } else { base + 1 }\n}\n\n/// The terms are those"
+replace = "    let base: u64 = if t.periodic { 0 } else if t.defer { 2 } else { 1 };\n    if quiet { base + 1 } else { base + 1 }\n}\n\n/// The terms are those"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
