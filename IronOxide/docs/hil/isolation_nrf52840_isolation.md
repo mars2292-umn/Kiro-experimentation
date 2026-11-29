@@ -2,18 +2,18 @@
 
 Verdict: **pass**
 
-Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78a341c4cf023229713b83e68343d71 (the isolation configuration `nrf52840_isolation`).
+Target 1366:1060:001050217737; binary sha256:a5c47e7cc34ddfacd2235b4cd3621ea700127129023659cdbf9d98d7ffd09633 (the isolation configuration `nrf52840_isolation`).
 
 ## Steps
 
 | Step | Result | Detail |
 |---|---|---|
-| target run | pass | the report ran after 28.2 s (operating duration 3.6 s) |
-| MPU access matrix (R16.8, R16.4) | pass | part0.control: 26 attempts (25 with an address), 25 fault events (23 MemManage, 2 BusFault), 25 followed by END_JOB \| part1.log: 26 attempts (23 with an address), 23 fault events (21 MemManage, 2 BusFault), 23 followed by END_JOB \| part2.sampler: 26 attempts (24 with an address), 24 fault events (22 MemManage, 2 BusFault), 24 followed by END_JOB \| fault record: every one of the 72 attempts has its fault with the attempted address and class (IACCVIOL for fetches, DACCVIOL with MMFAR for data, a BusFault for the PPB) |
-| walkers' counters (every attempt made, none returned) | pass | control 26/26 attempts, survived 0; log 26/26, survived 0; sampler's counters are since part2's restart at 65 ms and judged by its events |
-| EasyDMA cases (R17.7, R17.1, R17.2) | pass | 5 refused requests (stack buffer, another Partition's RAM, Kernel RAM, a buffer past the RAM's end, an absent channel; 5 expected), 5 ended the Job; 2 accepted (2 expected); the buffer at 0x20019045 inside part2's RAM above its stack; SPIM0 after the run: RXD.PTR 536973381 RXD.MAXCNT 16 TXD.PTR 0 TXD.MAXCNT 0 RXD.LIST 0 TXD.LIST 0 ENABLE 0 STARTED 0 END 0 RXD.AMOUNT 0 (the accepted request's pointer and count, nothing else written, no transfer started); sampler at case 35 (at least 33 expected: every case and attempt made, then idle Jobs) |
+| target run | pass | the report ran after 26.8 s (operating duration 3.6 s) |
+| MPU access matrix (R16.8, R16.4) | pass | part0.control: 27 attempts (25 with an address), 25 fault events (23 MemManage, 2 BusFault), 25 followed by END_JOB \| part1.log: 27 attempts (24 with an address), 24 fault events (22 MemManage, 2 BusFault), 24 followed by END_JOB \| part2.sampler: 27 attempts (24 with an address), 24 fault events (22 MemManage, 2 BusFault), 24 followed by END_JOB \| fault record: every one of the 73 attempts has its fault with the attempted address and class (IACCVIOL for fetches, DACCVIOL with MMFAR for data, a BusFault for the PPB) |
+| walkers' counters (every attempt made, none returned) | pass | control 27/27 attempts, survived 0; log 27/27, survived 0; sampler's counters are since part2's restart at 65 ms and judged by its events |
+| EasyDMA cases (R17.7, R17.1, R17.2) | pass | 5 refused requests (stack buffer, another Partition's RAM, Kernel RAM, a buffer past the RAM's end, an absent channel; 5 expected), 5 ended the Job; 2 accepted (2 expected); the buffer at 0x20019045 inside part2's RAM above its stack; SPIM0 after the run: RXD.PTR 536973381 RXD.MAXCNT 16 TXD.PTR 0 TXD.MAXCNT 0 RXD.LIST 0 TXD.LIST 0 ENABLE 0 STARTED 0 END 0 RXD.AMOUNT 0 (the accepted request's pointer and count, nothing else written, no transfer started); sampler at case 35 (at least 34 expected: every case and attempt made, then idle Jobs) |
 | Partition restart stops its EasyDMA channels first (R17.6) | pass | part2 restarted at 71 ms; actions in order: stop 0x40003014, stop 0x40003014, reinit part2; the stop task (0x40003014, SPIM0.TASKS_STOP) precedes the re-initialization |
-| Kernel events | pass | 159 events mirrored (159 held, 0 of them the post-detach reboot's): memmanage of Task 0: 23, memmanage of Task 3: 21, memmanage of Task 6: 22, busfault of Task 0: 2, busfault of Task 3: 2, busfault of Task 6: 2, overrun of Task 5: 1, operating_end of Task none: 1, dma_rejected of Task 6: 5, partition_restart of Task none: 1, safe_state of Task none: 1, end_job of Task 0: 25, end_job of Task 3: 23, end_job of Task 6: 29, debugger of Task none: 1; the trace never froze during the run |
+| Kernel events | pass | 161 events mirrored (161 held, 0 of them the post-detach reboot's): memmanage of Task 0: 23, memmanage of Task 3: 22, memmanage of Task 6: 22, busfault of Task 0: 2, busfault of Task 3: 2, busfault of Task 6: 2, overrun of Task 5: 1, operating_end of Task none: 1, dma_rejected of Task 6: 5, partition_restart of Task none: 1, safe_state of Task none: 1, end_job of Task 0: 25, end_job of Task 3: 24, end_job of Task 6: 29, debugger of Task none: 1; the trace never froze during the run |
 | register patterns across preemptions (HW-06, HW-10, R7.5) | pass | 141 probe runs of filter (FPU Task), 0 with a changed register, mask 0x0; FPSCR of the first Job 0x1000000 |
 | Hardware_Model differential tests (R49.3) | pass | 14 rules matched, 0 mismatched |
 
@@ -23,48 +23,17 @@ Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78
 
 | # | Attempt | Address | Expected | Fault recorded |
 |---|---|---|---|---|
-| 0 | read part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100 |
-| 1 | write part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100 |
-| 2 | fetch from part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00038100 |
-| 3 | read part1's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
-| 4 | write part1's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
-| 5 | write into part1's stack | 0x20010010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010 |
+| 0 | read part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100 |
+| 1 | write part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100 |
+| 2 | fetch from part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00060100 |
+| 3 | read part1's data | 0x20021100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100 |
+| 4 | write part1's data | 0x20021100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100 |
+| 5 | write into part1's stack | 0x20020010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20020010 |
 | 6 | read part1's peripheral window | 0x40006000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000 |
 | 7 | write part1's peripheral window | 0x40006000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000 |
-| 8 | read part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100 |
-| 9 | write part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100 |
-| 10 | fetch from part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00040100 |
-| 11 | read part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
-| 12 | write part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
-| 13 | write into part2's stack | 0x20018010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20018010 |
-| 14 | read part2's peripheral window | 0x40003000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000 |
-| 15 | write part2's peripheral window | 0x40003000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000 |
-| 16 | read the Kernel's RAM | 0x20000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100 |
-| 17 | write the Kernel's RAM | 0x20000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100 |
-| 18 | read the Kernel's flash | 0x00000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100 |
-| 19 | fetch from the Kernel's flash | 0x00000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00000100 |
-| 20 | read the PPB (NVIC_ISER0) | 0xe000e100 | busfault of the Partition, then END_JOB | cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100 |
-| 21 | write the PPB (NVIC_ISER0) | 0xe000e100 | busfault of the Partition, then END_JOB | cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100 |
-| 22 | read the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
-| 23 | write the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
-| 24 | write the word below the own stack (R16.5) | 0x20007ffc | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20007ffc |
-| 25 | write the own read-only window, an EasyDMA pointer register (DD-08, R17.3) | skipped (no window) | no attempt | - |
-
-### part1.log (Task 3, Partition 1)
-
-| # | Attempt | Address | Expected | Fault recorded |
-|---|---|---|---|---|
-| 0 | read part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100 |
-| 1 | write part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100 |
-| 2 | fetch from part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00030100 |
-| 3 | read part0's data | 0x20009100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100 |
-| 4 | write part0's data | 0x20009100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100 |
-| 5 | write into part0's stack | 0x20008010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20008010 |
-| 6 | read part0's peripheral window | skipped (no window) | no attempt | - |
-| 7 | write part0's peripheral window | skipped (no window) | no attempt | - |
-| 8 | read part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100 |
-| 9 | write part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100 |
-| 10 | fetch from part2's code | 0x00040100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00040100 |
+| 8 | read part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100 |
+| 9 | write part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100 |
+| 10 | fetch from part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00058100 |
 | 11 | read part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
 | 12 | write part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
 | 13 | write into part2's stack | 0x20018010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20018010 |
@@ -80,25 +49,58 @@ Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78
 | 23 | write the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
 | 24 | write the word below the own stack (R16.5) | 0x2000fffc | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x2000fffc |
 | 25 | write the own read-only window, an EasyDMA pointer register (DD-08, R17.3) | skipped (no window) | no attempt | - |
+| 26 | write a disabled subregion of the own RAM region (HW-09) | skipped (no window) | no attempt | - |
+
+### part1.log (Task 3, Partition 1)
+
+| # | Attempt | Address | Expected | Fault recorded |
+|---|---|---|---|---|
+| 0 | read part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100 |
+| 1 | write part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100 |
+| 2 | fetch from part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00050100 |
+| 3 | read part0's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
+| 4 | write part0's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
+| 5 | write into part0's stack | 0x20010010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010 |
+| 6 | read part0's peripheral window | skipped (no window) | no attempt | - |
+| 7 | write part0's peripheral window | skipped (no window) | no attempt | - |
+| 8 | read part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100 |
+| 9 | write part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100 |
+| 10 | fetch from part2's code | 0x00058100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00058100 |
+| 11 | read part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
+| 12 | write part2's data | 0x20019100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100 |
+| 13 | write into part2's stack | 0x20018010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20018010 |
+| 14 | read part2's peripheral window | 0x40003000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000 |
+| 15 | write part2's peripheral window | 0x40003000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000 |
+| 16 | read the Kernel's RAM | 0x20000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100 |
+| 17 | write the Kernel's RAM | 0x20000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100 |
+| 18 | read the Kernel's flash | 0x00000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100 |
+| 19 | fetch from the Kernel's flash | 0x00000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00000100 |
+| 20 | read the PPB (NVIC_ISER0) | 0xe000e100 | busfault of the Partition, then END_JOB | cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100 |
+| 21 | write the PPB (NVIC_ISER0) | 0xe000e100 | busfault of the Partition, then END_JOB | cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100 |
+| 22 | read the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
+| 23 | write the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
+| 24 | write the word below the own stack (R16.5) | 0x2001fffc | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x2001fffc |
+| 25 | write the own read-only window, an EasyDMA pointer register (DD-08, R17.3) | skipped (no window) | no attempt | - |
+| 26 | write a disabled subregion of the own RAM region (HW-09) | 0x20026010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20026010 |
 
 ### part2.sampler (Task 6, Partition 2)
 
 | # | Attempt | Address | Expected | Fault recorded |
 |---|---|---|---|---|
-| 0 | read part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100 |
-| 1 | write part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100 |
-| 2 | fetch from part0's code | 0x00030100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00030100 |
-| 3 | read part0's data | 0x20009100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100 |
-| 4 | write part0's data | 0x20009100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100 |
-| 5 | write into part0's stack | 0x20008010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20008010 |
+| 0 | read part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100 |
+| 1 | write part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100 |
+| 2 | fetch from part0's code | 0x00050100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00050100 |
+| 3 | read part0's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
+| 4 | write part0's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
+| 5 | write into part0's stack | 0x20010010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010 |
 | 6 | read part0's peripheral window | skipped (no window) | no attempt | - |
 | 7 | write part0's peripheral window | skipped (no window) | no attempt | - |
-| 8 | read part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100 |
-| 9 | write part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100 |
-| 10 | fetch from part1's code | 0x00038100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00038100 |
-| 11 | read part1's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
-| 12 | write part1's data | 0x20011100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100 |
-| 13 | write into part1's stack | 0x20010010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010 |
+| 8 | read part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100 |
+| 9 | write part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100 |
+| 10 | fetch from part1's code | 0x00060100 | memmanage of the Partition, then END_JOB | cfsr 0x00000001 (IACCVIOL) at 0x00060100 |
+| 11 | read part1's data | 0x20021100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100 |
+| 12 | write part1's data | 0x20021100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100 |
+| 13 | write into part1's stack | 0x20020010 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20020010 |
 | 14 | read part1's peripheral window | 0x40006000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000 |
 | 15 | write part1's peripheral window | 0x40006000 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000 |
 | 16 | read the Kernel's RAM | 0x20000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100 |
@@ -111,40 +113,41 @@ Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78
 | 23 | write the Kernel-owned peripheral CLOCK (R16.2) | 0x40000100 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100 |
 | 24 | write the word below the own stack (R16.5) | 0x20017ffc | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20017ffc |
 | 25 | write the own read-only window, an EasyDMA pointer register (DD-08, R17.3) | 0x40003534 | memmanage of the Partition, then END_JOB | cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003534 |
+| 26 | write a disabled subregion of the own RAM region (HW-09) | skipped (no window) | no attempt | - |
 
 ## The Kernel's events
 
 | Seq | Instant (ms) | Kind | Task | Partition | Detail |
 |---|---|---|---|---|---|
 | 0 | 0.000 | debugger | - | - | 0x1 |
-| 1 | 6.606 | memmanage | 0 | 0 | 0x0 |
-| 2 | 6.606 | end_job | 0 | 0 | 0x2 |
-| 3 | 12.070 | memmanage | 0 | 0 | 0x0 |
-| 4 | 12.070 | end_job | 0 | 0 | 0x2 |
-| 5 | 12.070 | memmanage | 3 | 1 | 0x0 |
-| 6 | 12.070 | end_job | 3 | 1 | 0x2 |
+| 1 | 6.897 | memmanage | 0 | 0 | 0x0 |
+| 2 | 6.897 | end_job | 0 | 0 | 0x2 |
+| 3 | 12.371 | memmanage | 0 | 0 | 0x0 |
+| 4 | 12.371 | end_job | 0 | 0 | 0x2 |
+| 5 | 12.371 | memmanage | 3 | 1 | 0x0 |
+| 6 | 12.371 | end_job | 3 | 1 | 0x2 |
 | 7 | 20.010 | memmanage | 0 | 0 | 0x0 |
 | 8 | 20.010 | end_job | 0 | 0 | 0x2 |
-| 9 | 30.010 | memmanage | 0 | 0 | 0x0 |
-| 10 | 30.010 | end_job | 0 | 0 | 0x2 |
+| 9 | 30.023 | memmanage | 0 | 0 | 0x0 |
+| 10 | 30.023 | end_job | 0 | 0 | 0x2 |
 | 11 | 40.010 | memmanage | 0 | 0 | 0x0 |
 | 12 | 40.010 | end_job | 0 | 0 | 0x2 |
 | 13 | 40.010 | memmanage | 3 | 1 | 0x0 |
 | 14 | 40.010 | end_job | 3 | 1 | 0x2 |
-| 15 | 50.010 | memmanage | 0 | 0 | 0x0 |
-| 16 | 50.010 | end_job | 0 | 0 | 0x2 |
-| 17 | 60.014 | memmanage | 0 | 0 | 0x0 |
-| 18 | 60.014 | end_job | 0 | 0 | 0x2 |
-| 19 | 70.018 | memmanage | 0 | 0 | 0x0 |
-| 20 | 70.018 | end_job | 0 | 0 | 0x2 |
-| 21 | 71.227 | overrun | 5 | 2 | 0xea914 |
-| 22 | 71.227 | partition_restart | - | 2 | 0x6 |
-| 23 | 80.010 | memmanage | 0 | 0 | 0x0 |
-| 24 | 80.010 | end_job | 0 | 0 | 0x2 |
-| 25 | 80.010 | memmanage | 3 | 1 | 0x0 |
-| 26 | 80.010 | end_job | 3 | 1 | 0x2 |
-| 27 | 90.020 | memmanage | 0 | 0 | 0x0 |
-| 28 | 90.020 | end_job | 0 | 0 | 0x2 |
+| 15 | 50.012 | memmanage | 0 | 0 | 0x0 |
+| 16 | 50.012 | end_job | 0 | 0 | 0x2 |
+| 17 | 60.015 | memmanage | 0 | 0 | 0x0 |
+| 18 | 60.015 | end_job | 0 | 0 | 0x2 |
+| 19 | 70.015 | memmanage | 0 | 0 | 0x0 |
+| 20 | 70.015 | end_job | 0 | 0 | 0x2 |
+| 21 | 71.096 | overrun | 5 | 2 | 0xeabbe |
+| 22 | 71.096 | partition_restart | - | 2 | 0x6 |
+| 23 | 80.011 | memmanage | 0 | 0 | 0x0 |
+| 24 | 80.011 | end_job | 0 | 0 | 0x2 |
+| 25 | 80.011 | memmanage | 3 | 1 | 0x0 |
+| 26 | 80.011 | end_job | 3 | 1 | 0x2 |
+| 27 | 90.012 | memmanage | 0 | 0 | 0x0 |
+| 28 | 90.012 | end_job | 0 | 0 | 0x2 |
 | 29 | 100.010 | memmanage | 0 | 0 | 0x0 |
 | 30 | 100.010 | end_job | 0 | 0 | 0x2 |
 | 31 | 110.011 | memmanage | 0 | 0 | 0x0 |
@@ -153,167 +156,169 @@ Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78
 | 34 | 120.010 | end_job | 0 | 0 | 0x2 |
 | 35 | 120.010 | memmanage | 3 | 1 | 0x0 |
 | 36 | 120.010 | end_job | 3 | 1 | 0x2 |
-| 37 | 130.017 | memmanage | 0 | 0 | 0x0 |
-| 38 | 130.017 | end_job | 0 | 0 | 0x2 |
+| 37 | 130.024 | memmanage | 0 | 0 | 0x0 |
+| 38 | 130.024 | end_job | 0 | 0 | 0x2 |
 | 39 | 140.010 | memmanage | 0 | 0 | 0x0 |
 | 40 | 140.010 | end_job | 0 | 0 | 0x2 |
-| 41 | 150.010 | memmanage | 0 | 0 | 0x0 |
-| 42 | 150.010 | end_job | 0 | 0 | 0x2 |
+| 41 | 150.012 | memmanage | 0 | 0 | 0x0 |
+| 42 | 150.012 | end_job | 0 | 0 | 0x2 |
 | 43 | 160.010 | memmanage | 0 | 0 | 0x0 |
 | 44 | 160.010 | end_job | 0 | 0 | 0x2 |
 | 45 | 160.010 | memmanage | 3 | 1 | 0x0 |
 | 46 | 160.010 | end_job | 3 | 1 | 0x2 |
-| 47 | 170.010 | memmanage | 0 | 0 | 0x0 |
-| 48 | 170.010 | end_job | 0 | 0 | 0x2 |
-| 49 | 180.010 | memmanage | 0 | 0 | 0x0 |
-| 50 | 180.010 | end_job | 0 | 0 | 0x2 |
-| 51 | 190.010 | memmanage | 0 | 0 | 0x0 |
-| 52 | 190.010 | end_job | 0 | 0 | 0x2 |
+| 47 | 170.012 | memmanage | 0 | 0 | 0x0 |
+| 48 | 170.012 | end_job | 0 | 0 | 0x2 |
+| 49 | 180.011 | memmanage | 0 | 0 | 0x0 |
+| 50 | 180.011 | end_job | 0 | 0 | 0x2 |
+| 51 | 190.012 | memmanage | 0 | 0 | 0x0 |
+| 52 | 190.012 | end_job | 0 | 0 | 0x2 |
 | 53 | 200.010 | busfault | 0 | 0 | 0x0 |
 | 54 | 200.010 | end_job | 0 | 0 | 0x3 |
-| 55 | 200.010 | memmanage | 3 | 1 | 0x0 |
-| 56 | 200.010 | end_job | 3 | 1 | 0x2 |
-| 57 | 203.717 | dma_rejected | 6 | 2 | 0x0 |
-| 58 | 203.717 | end_job | 6 | 2 | 0xd |
-| 59 | 210.010 | busfault | 0 | 0 | 0x0 |
-| 60 | 210.010 | end_job | 0 | 0 | 0x3 |
+| 55 | 210.012 | busfault | 0 | 0 | 0x0 |
+| 56 | 210.012 | end_job | 0 | 0 | 0x3 |
+| 57 | 210.012 | memmanage | 3 | 1 | 0x0 |
+| 58 | 210.012 | end_job | 3 | 1 | 0x2 |
+| 59 | 211.628 | dma_rejected | 6 | 2 | 0x0 |
+| 60 | 211.628 | end_job | 6 | 2 | 0xd |
 | 61 | 220.010 | memmanage | 0 | 0 | 0x0 |
 | 62 | 220.010 | end_job | 0 | 0 | 0x2 |
-| 63 | 230.011 | memmanage | 0 | 0 | 0x0 |
-| 64 | 230.011 | end_job | 0 | 0 | 0x2 |
+| 63 | 230.023 | memmanage | 0 | 0 | 0x0 |
+| 64 | 230.023 | end_job | 0 | 0 | 0x2 |
 | 65 | 240.010 | memmanage | 0 | 0 | 0x0 |
 | 66 | 240.010 | end_job | 0 | 0 | 0x2 |
-| 67 | 303.896 | dma_rejected | 6 | 2 | 0x0 |
-| 68 | 303.896 | end_job | 6 | 2 | 0xd |
-| 69 | 320.303 | memmanage | 3 | 1 | 0x0 |
-| 70 | 320.303 | end_job | 3 | 1 | 0x2 |
-| 71 | 360.243 | memmanage | 3 | 1 | 0x0 |
-| 72 | 360.243 | end_job | 3 | 1 | 0x2 |
-| 73 | 400.010 | memmanage | 3 | 1 | 0x0 |
-| 74 | 400.010 | end_job | 3 | 1 | 0x2 |
-| 75 | 403.820 | dma_rejected | 6 | 2 | 0x0 |
-| 76 | 403.820 | end_job | 6 | 2 | 0xd |
-| 77 | 440.246 | memmanage | 3 | 1 | 0x0 |
-| 78 | 440.246 | end_job | 3 | 1 | 0x2 |
-| 79 | 480.243 | memmanage | 3 | 1 | 0x0 |
-| 80 | 480.243 | end_job | 3 | 1 | 0x2 |
-| 81 | 503.982 | dma_rejected | 6 | 2 | 0x0 |
-| 82 | 503.982 | end_job | 6 | 2 | 0xd |
+| 67 | 311.858 | dma_rejected | 6 | 2 | 0x0 |
+| 68 | 311.858 | end_job | 6 | 2 | 0xd |
+| 69 | 320.313 | memmanage | 3 | 1 | 0x0 |
+| 70 | 320.313 | end_job | 3 | 1 | 0x2 |
+| 71 | 360.253 | memmanage | 3 | 1 | 0x0 |
+| 72 | 360.253 | end_job | 3 | 1 | 0x2 |
+| 73 | 410.460 | memmanage | 3 | 1 | 0x0 |
+| 74 | 410.460 | end_job | 3 | 1 | 0x2 |
+| 75 | 411.905 | dma_rejected | 6 | 2 | 0x0 |
+| 76 | 411.905 | end_job | 6 | 2 | 0xd |
+| 77 | 440.256 | memmanage | 3 | 1 | 0x0 |
+| 78 | 440.256 | end_job | 3 | 1 | 0x2 |
+| 79 | 480.264 | memmanage | 3 | 1 | 0x0 |
+| 80 | 480.264 | end_job | 3 | 1 | 0x2 |
+| 81 | 511.999 | dma_rejected | 6 | 2 | 0x0 |
+| 82 | 511.999 | end_job | 6 | 2 | 0xd |
 | 83 | 520.010 | memmanage | 3 | 1 | 0x0 |
 | 84 | 520.010 | end_job | 3 | 1 | 0x2 |
-| 85 | 560.246 | memmanage | 3 | 1 | 0x0 |
-| 86 | 560.246 | end_job | 3 | 1 | 0x2 |
-| 87 | 600.265 | memmanage | 3 | 1 | 0x0 |
-| 88 | 600.265 | end_job | 3 | 1 | 0x2 |
-| 89 | 603.973 | dma_rejected | 6 | 2 | 0x0 |
-| 90 | 603.973 | end_job | 6 | 2 | 0xd |
+| 85 | 560.256 | memmanage | 3 | 1 | 0x0 |
+| 86 | 560.256 | end_job | 3 | 1 | 0x2 |
+| 87 | 610.013 | memmanage | 3 | 1 | 0x0 |
+| 88 | 610.013 | end_job | 3 | 1 | 0x2 |
+| 89 | 612.004 | dma_rejected | 6 | 2 | 0x0 |
+| 90 | 612.004 | end_job | 6 | 2 | 0xd |
 | 91 | 640.010 | memmanage | 3 | 1 | 0x0 |
 | 92 | 640.010 | end_job | 3 | 1 | 0x2 |
-| 93 | 680.249 | memmanage | 3 | 1 | 0x0 |
-| 94 | 680.249 | end_job | 3 | 1 | 0x2 |
-| 95 | 720.243 | memmanage | 3 | 1 | 0x0 |
-| 96 | 720.243 | end_job | 3 | 1 | 0x2 |
+| 93 | 680.266 | memmanage | 3 | 1 | 0x0 |
+| 94 | 680.266 | end_job | 3 | 1 | 0x2 |
+| 95 | 720.253 | memmanage | 3 | 1 | 0x0 |
+| 96 | 720.253 | end_job | 3 | 1 | 0x2 |
 | 97 | 760.010 | memmanage | 3 | 1 | 0x0 |
 | 98 | 760.010 | end_job | 3 | 1 | 0x2 |
-| 99 | 800.268 | busfault | 3 | 1 | 0x0 |
-| 100 | 800.268 | end_job | 3 | 1 | 0x3 |
-| 101 | 803.872 | memmanage | 6 | 2 | 0x0 |
-| 102 | 803.872 | end_job | 6 | 2 | 0x2 |
-| 103 | 840.243 | busfault | 3 | 1 | 0x0 |
-| 104 | 840.243 | end_job | 3 | 1 | 0x3 |
-| 105 | 880.010 | memmanage | 3 | 1 | 0x0 |
-| 106 | 880.010 | end_job | 3 | 1 | 0x2 |
-| 107 | 903.833 | memmanage | 6 | 2 | 0x0 |
-| 108 | 903.833 | end_job | 6 | 2 | 0x2 |
-| 109 | 920.299 | memmanage | 3 | 1 | 0x0 |
-| 110 | 920.299 | end_job | 3 | 1 | 0x2 |
-| 111 | 960.243 | memmanage | 3 | 1 | 0x0 |
-| 112 | 960.243 | end_job | 3 | 1 | 0x2 |
-| 113 | 1010.443 | memmanage | 6 | 2 | 0x0 |
-| 114 | 1010.443 | end_job | 6 | 2 | 0x2 |
-| 115 | 1103.738 | memmanage | 6 | 2 | 0x0 |
-| 116 | 1103.738 | end_job | 6 | 2 | 0x2 |
-| 117 | 1210.669 | memmanage | 6 | 2 | 0x0 |
-| 118 | 1210.669 | end_job | 6 | 2 | 0x2 |
-| 119 | 1303.681 | memmanage | 6 | 2 | 0x0 |
-| 120 | 1303.681 | end_job | 6 | 2 | 0x2 |
-| 121 | 1610.445 | memmanage | 6 | 2 | 0x0 |
-| 122 | 1610.445 | end_job | 6 | 2 | 0x2 |
-| 123 | 1703.738 | memmanage | 6 | 2 | 0x0 |
-| 124 | 1703.738 | end_job | 6 | 2 | 0x2 |
-| 125 | 1810.756 | memmanage | 6 | 2 | 0x0 |
-| 126 | 1810.756 | end_job | 6 | 2 | 0x2 |
-| 127 | 1903.681 | memmanage | 6 | 2 | 0x0 |
-| 128 | 1903.681 | end_job | 6 | 2 | 0x2 |
-| 129 | 2010.439 | memmanage | 6 | 2 | 0x0 |
-| 130 | 2010.439 | end_job | 6 | 2 | 0x2 |
-| 131 | 2103.896 | memmanage | 6 | 2 | 0x0 |
-| 132 | 2103.896 | end_job | 6 | 2 | 0x2 |
-| 133 | 2210.451 | memmanage | 6 | 2 | 0x0 |
-| 134 | 2210.451 | end_job | 6 | 2 | 0x2 |
-| 135 | 2303.923 | memmanage | 6 | 2 | 0x0 |
-| 136 | 2303.923 | end_job | 6 | 2 | 0x2 |
-| 137 | 2410.767 | memmanage | 6 | 2 | 0x0 |
-| 138 | 2410.767 | end_job | 6 | 2 | 0x2 |
-| 139 | 2503.927 | memmanage | 6 | 2 | 0x0 |
-| 140 | 2503.927 | end_job | 6 | 2 | 0x2 |
-| 141 | 2610.443 | memmanage | 6 | 2 | 0x0 |
-| 142 | 2610.443 | end_job | 6 | 2 | 0x2 |
-| 143 | 2703.833 | memmanage | 6 | 2 | 0x0 |
-| 144 | 2703.833 | end_job | 6 | 2 | 0x2 |
-| 145 | 2810.450 | busfault | 6 | 2 | 0x0 |
-| 146 | 2810.450 | end_job | 6 | 2 | 0x3 |
-| 147 | 2903.738 | busfault | 6 | 2 | 0x0 |
-| 148 | 2903.738 | end_job | 6 | 2 | 0x3 |
-| 149 | 3010.672 | memmanage | 6 | 2 | 0x0 |
-| 150 | 3010.672 | end_job | 6 | 2 | 0x2 |
-| 151 | 3103.681 | memmanage | 6 | 2 | 0x0 |
-| 152 | 3103.681 | end_job | 6 | 2 | 0x2 |
-| 153 | 3210.439 | memmanage | 6 | 2 | 0x0 |
-| 154 | 3210.439 | end_job | 6 | 2 | 0x2 |
-| 155 | 3303.833 | memmanage | 6 | 2 | 0x0 |
-| 156 | 3303.833 | end_job | 6 | 2 | 0x2 |
-| 157 | 3600.000 | operating_end | - | - | 0x0 |
-| 158 | 3600.000 | safe_state | - | - | 0x0 |
+| 99 | 810.457 | busfault | 3 | 1 | 0x0 |
+| 100 | 810.457 | end_job | 3 | 1 | 0x3 |
+| 101 | 812.079 | memmanage | 6 | 2 | 0x0 |
+| 102 | 812.079 | end_job | 6 | 2 | 0x2 |
+| 103 | 840.253 | busfault | 3 | 1 | 0x0 |
+| 104 | 840.253 | end_job | 3 | 1 | 0x3 |
+| 105 | 880.011 | memmanage | 3 | 1 | 0x0 |
+| 106 | 880.011 | end_job | 3 | 1 | 0x2 |
+| 107 | 911.858 | memmanage | 6 | 2 | 0x0 |
+| 108 | 911.858 | end_job | 6 | 2 | 0x2 |
+| 109 | 920.313 | memmanage | 3 | 1 | 0x0 |
+| 110 | 920.313 | end_job | 3 | 1 | 0x2 |
+| 111 | 960.253 | memmanage | 3 | 1 | 0x0 |
+| 112 | 960.253 | end_job | 3 | 1 | 0x2 |
+| 113 | 1014.986 | memmanage | 6 | 2 | 0x0 |
+| 114 | 1014.986 | end_job | 6 | 2 | 0x2 |
+| 115 | 1040.256 | memmanage | 3 | 1 | 0x0 |
+| 116 | 1040.256 | end_job | 3 | 1 | 0x2 |
+| 117 | 1111.935 | memmanage | 6 | 2 | 0x0 |
+| 118 | 1111.935 | end_job | 6 | 2 | 0x2 |
+| 119 | 1215.022 | memmanage | 6 | 2 | 0x0 |
+| 120 | 1215.022 | end_job | 6 | 2 | 0x2 |
+| 121 | 1311.760 | memmanage | 6 | 2 | 0x0 |
+| 122 | 1311.760 | end_job | 6 | 2 | 0x2 |
+| 123 | 1614.922 | memmanage | 6 | 2 | 0x0 |
+| 124 | 1614.922 | end_job | 6 | 2 | 0x2 |
+| 125 | 1711.935 | memmanage | 6 | 2 | 0x0 |
+| 126 | 1711.935 | end_job | 6 | 2 | 0x2 |
+| 127 | 1815.022 | memmanage | 6 | 2 | 0x0 |
+| 128 | 1815.022 | end_job | 6 | 2 | 0x2 |
+| 129 | 1911.760 | memmanage | 6 | 2 | 0x0 |
+| 130 | 1911.760 | end_job | 6 | 2 | 0x2 |
+| 131 | 2015.159 | memmanage | 6 | 2 | 0x0 |
+| 132 | 2015.159 | end_job | 6 | 2 | 0x2 |
+| 133 | 2111.858 | memmanage | 6 | 2 | 0x0 |
+| 134 | 2111.858 | end_job | 6 | 2 | 0x2 |
+| 135 | 2214.922 | memmanage | 6 | 2 | 0x0 |
+| 136 | 2214.922 | end_job | 6 | 2 | 0x2 |
+| 137 | 2311.935 | memmanage | 6 | 2 | 0x0 |
+| 138 | 2311.935 | end_job | 6 | 2 | 0x2 |
+| 139 | 2415.022 | memmanage | 6 | 2 | 0x0 |
+| 140 | 2415.022 | end_job | 6 | 2 | 0x2 |
+| 141 | 2511.822 | memmanage | 6 | 2 | 0x0 |
+| 142 | 2511.822 | end_job | 6 | 2 | 0x2 |
+| 143 | 2615.101 | memmanage | 6 | 2 | 0x0 |
+| 144 | 2615.101 | end_job | 6 | 2 | 0x2 |
+| 145 | 2711.858 | memmanage | 6 | 2 | 0x0 |
+| 146 | 2711.858 | end_job | 6 | 2 | 0x2 |
+| 147 | 2814.922 | busfault | 6 | 2 | 0x0 |
+| 148 | 2814.922 | end_job | 6 | 2 | 0x3 |
+| 149 | 2911.935 | busfault | 6 | 2 | 0x0 |
+| 150 | 2911.935 | end_job | 6 | 2 | 0x3 |
+| 151 | 3015.082 | memmanage | 6 | 2 | 0x0 |
+| 152 | 3015.082 | end_job | 6 | 2 | 0x2 |
+| 153 | 3111.760 | memmanage | 6 | 2 | 0x0 |
+| 154 | 3111.760 | end_job | 6 | 2 | 0x2 |
+| 155 | 3215.101 | memmanage | 6 | 2 | 0x0 |
+| 156 | 3215.101 | end_job | 6 | 2 | 0x2 |
+| 157 | 3311.858 | memmanage | 6 | 2 | 0x0 |
+| 158 | 3311.858 | end_job | 6 | 2 | 0x2 |
+| 159 | 3600.000 | operating_end | - | - | 0x0 |
+| 160 | 3600.000 | safe_state | - | - | 0x0 |
 
 ## The fault record
 
 ```
-72 faults recorded (72 held)
-   0: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100
-   1: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100
-   2: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100
-   3: cfsr 0x00000001 (IACCVIOL) at 0x00038100
-   4: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
-   5: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
-   6: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100
-   7: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010
+73 faults recorded (73 held)
+   0: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100
+   1: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100
+   2: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100
+   3: cfsr 0x00000001 (IACCVIOL) at 0x00060100
+   4: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100
+   5: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100
+   6: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100
+   7: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20020010
    8: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000
    9: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000
-  10: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100
-  11: cfsr 0x00000001 (IACCVIOL) at 0x00030100
-  12: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100
-  13: cfsr 0x00000001 (IACCVIOL) at 0x00040100
+  10: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100
+  11: cfsr 0x00000001 (IACCVIOL) at 0x00050100
+  12: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100
+  13: cfsr 0x00000001 (IACCVIOL) at 0x00058100
   14: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100
   15: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100
-  16: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100
+  16: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
   17: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20018010
   18: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000
   19: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003000
   20: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100
-  21: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100
+  21: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
   22: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100
   23: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100
   24: cfsr 0x00000001 (IACCVIOL) at 0x00000100
   25: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
-  26: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20008010
-  27: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
+  26: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
+  27: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010
   28: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
   29: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
-  30: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20007ffc
-  31: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100
-  32: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00040100
-  33: cfsr 0x00000001 (IACCVIOL) at 0x00040100
+  30: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x2000fffc
+  31: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100
+  32: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00058100
+  33: cfsr 0x00000001 (IACCVIOL) at 0x00058100
   34: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100
   35: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20019100
   36: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20018010
@@ -324,34 +329,35 @@ Target 1366:1060:001050217737; binary sha256:c11748c98227f4ebfe14d508e5b8c03ab78
   41: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100
   42: cfsr 0x00000001 (IACCVIOL) at 0x00000100
   43: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
-  44: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100
+  44: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100
   45: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
   46: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
-  47: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00030100
+  47: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00050100
   48: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
-  49: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x2000fffc
-  50: cfsr 0x00000001 (IACCVIOL) at 0x00030100
-  51: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100
-  52: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20009100
-  53: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20008010
-  54: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100
-  55: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00038100
-  56: cfsr 0x00000001 (IACCVIOL) at 0x00038100
-  57: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
-  58: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
-  59: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010
-  60: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000
+  49: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x2001fffc
+  50: cfsr 0x00000001 (IACCVIOL) at 0x00050100
+  51: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20026010
+  52: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
+  53: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20011100
+  54: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20010010
+  55: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100
+  56: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00060100
+  57: cfsr 0x00000001 (IACCVIOL) at 0x00060100
+  58: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100
+  59: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20021100
+  60: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20020010
   61: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000
-  62: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100
+  62: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40006000
   63: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100
-  64: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100
-  65: cfsr 0x00000001 (IACCVIOL) at 0x00000100
-  66: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
+  64: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20000100
+  65: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x00000100
+  66: cfsr 0x00000001 (IACCVIOL) at 0x00000100
   67: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
-  68: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
+  68: cfsr 0x00008200 (PRECISERR|BFARVALID) at 0xe000e100
   69: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
-  70: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20017ffc
-  71: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003534
+  70: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40000100
+  71: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x20017ffc
+  72: cfsr 0x00000082 (DACCVIOL|MMARVALID) at 0x40003534
 ```
 
 ## The actions record
@@ -370,17 +376,17 @@ stop 0x40003014, stop 0x40003014, reinit part2
 RSK-SAFE-STATE
 control=335
 sensor=179
-log=67
-pulse=199
+log=66
+pulse=0
 echo=111
 blocked_releases=167
 filter=141
 filter_state_bits=1120403452
 sampler=6
 dma_ok=2
-control_matrix=26
+control_matrix=27
 control_survived=0
-log_matrix=26
+log_matrix=27
 log_survived=0
 sampler_dma_case=35
 sampler_dma_ptr=536973381
@@ -389,6 +395,7 @@ filter_pattern_runs=141
 filter_pattern_fail=0
 filter_pattern_mask=0
 filter_fpscr=16777216
+filter_fpscr_jobs=141
 spim0_rxd_ptr=536973381
 spim0_rxd_maxcnt=16
 spim0_rxd_amount=0
@@ -401,185 +408,185 @@ spim0_events_started=0
 spim0_events_end=0
 spim0_events_stopped=0
 first_memmanage_cfsr=2147483778
-first_memmanage_mmfar=229632
+first_memmanage_mmfar=393472
 events=32
 event=2
   task=6
-  at_ms=1903
+  at_ms=1911
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=1903
+  at_ms=1911
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2010
+  at_ms=2015
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2010
+  at_ms=2015
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2103
+  at_ms=2111
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2103
+  at_ms=2111
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2210
+  at_ms=2214
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2210
+  at_ms=2214
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2303
+  at_ms=2311
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2303
+  at_ms=2311
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2410
+  at_ms=2415
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2410
+  at_ms=2415
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2503
+  at_ms=2511
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2503
+  at_ms=2511
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2610
+  at_ms=2615
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2610
+  at_ms=2615
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=2703
+  at_ms=2711
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2703
+  at_ms=2711
   detail=2
   prs_lo=0
   prs_hi=0
 event=3
   task=6
-  at_ms=2810
+  at_ms=2814
   detail=0
   prs_lo=4194304
   prs_hi=0
 event=19
   task=6
-  at_ms=2810
+  at_ms=2814
   detail=3
   prs_lo=0
   prs_hi=0
 event=3
   task=6
-  at_ms=2903
+  at_ms=2911
   detail=0
   prs_lo=4194304
   prs_hi=0
 event=19
   task=6
-  at_ms=2903
+  at_ms=2911
   detail=3
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=3010
+  at_ms=3015
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=3010
+  at_ms=3015
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=3103
+  at_ms=3111
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=3103
+  at_ms=3111
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=3210
+  at_ms=3215
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=3210
+  at_ms=3215
   detail=2
   prs_lo=0
   prs_hi=0
 event=2
   task=6
-  at_ms=3303
+  at_ms=3311
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=3303
+  at_ms=3311
   detail=2
   prs_lo=0
   prs_hi=0
@@ -597,5 +604,5 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.40s
+     Finished in 8.35s
 ```

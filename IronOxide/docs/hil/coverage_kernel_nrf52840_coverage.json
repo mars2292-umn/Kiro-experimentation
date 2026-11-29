@@ -1,15 +1,15 @@
 {
   "schema": "rsk-kernel-coverage/1",
   "configuration": "nrf52840_coverage",
-  "binary_hash": "sha256:d6e5b155b352e48cf06c2494a17354ab4467cf2a7a514e526c6309825c02579f",
+  "binary_hash": "sha256:e0448ca73e6192b654774e43c1d071b0fff542c69f749ee995f731cfb91c5a90",
   "totals": {
     "file": "total",
-    "lines_covered": 3701,
-    "lines": 6046,
-    "branches_covered": 909,
-    "branches": 1780,
-    "functions_covered": 331,
-    "functions": 497
+    "lines_covered": 3858,
+    "lines": 6390,
+    "branches_covered": 910,
+    "branches": 1792,
+    "functions_covered": 354,
+    "functions": 539
   },
   "files": [
     {
@@ -50,37 +50,46 @@
     },
     {
       "file": "crates/rsk-entry/src/lib.rs",
-      "lines_covered": 46,
-      "lines": 79,
-      "branches_covered": 16,
-      "branches": 26,
+      "lines_covered": 45,
+      "lines": 73,
+      "branches_covered": 15,
+      "branches": 24,
       "functions_covered": 5,
-      "functions": 14
+      "functions": 13
     },
     {
       "file": "crates/rsk-kernel/src/arch/bound.rs",
-      "lines_covered": 321,
-      "lines": 371,
+      "lines_covered": 329,
+      "lines": 379,
       "branches_covered": 90,
       "branches": 146,
       "functions_covered": 57,
       "functions": 64
     },
     {
+      "file": "crates/rsk-kernel/src/arch/cm4/apply.rs",
+      "lines_covered": 71,
+      "lines": 122,
+      "branches_covered": 1,
+      "branches": 2,
+      "functions_covered": 15,
+      "functions": 24
+    },
+    {
       "file": "crates/rsk-kernel/src/arch/cm4/drivers.rs",
-      "lines_covered": 65,
-      "lines": 121,
+      "lines_covered": 67,
+      "lines": 123,
       "branches_covered": 10,
       "branches": 24,
-      "functions_covered": 13,
-      "functions": 23
+      "functions_covered": 14,
+      "functions": 24
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/entry.rs",
-      "lines_covered": 610,
-      "lines": 1335,
-      "branches_covered": 131,
-      "branches": 392,
+      "lines_covered": 661,
+      "lines": 1460,
+      "branches_covered": 130,
+      "branches": 390,
       "functions_covered": 29,
       "functions": 61
     },
@@ -95,12 +104,12 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/mod.rs",
-      "lines_covered": 286,
-      "lines": 455,
-      "branches_covered": 69,
-      "branches": 112,
-      "functions_covered": 35,
-      "functions": 50
+      "lines_covered": 324,
+      "lines": 490,
+      "branches_covered": 71,
+      "branches": 114,
+      "functions_covered": 46,
+      "functions": 64
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/plan.rs",
@@ -112,13 +121,22 @@
       "functions": 6
     },
     {
+      "file": "crates/rsk-kernel/src/arch/cm4/ppi.rs",
+      "lines_covered": 0,
+      "lines": 45,
+      "branches_covered": 0,
+      "branches": 12,
+      "functions_covered": 0,
+      "functions": 3
+    },
+    {
       "file": "crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs",
-      "lines_covered": 212,
-      "lines": 409,
+      "lines_covered": 200,
+      "lines": 412,
       "branches_covered": 54,
       "branches": 132,
-      "functions_covered": 38,
-      "functions": 75
+      "functions_covered": 34,
+      "functions": 76
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
@@ -168,7 +186,7 @@
     {
       "file": "crates/rsk-logic/src/logic/kernel.rs",
       "lines_covered": 697,
-      "lines": 1302,
+      "lines": 1312,
       "branches_covered": 93,
       "branches": 212,
       "functions_covered": 24,

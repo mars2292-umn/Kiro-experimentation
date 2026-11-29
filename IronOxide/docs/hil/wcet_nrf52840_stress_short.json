@@ -3,10 +3,10 @@
   "records": [
     {
       "item": "part0.control",
-      "wcet_cycles": 26577,
+      "wcet_cycles": 26747,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -14,12 +14,12 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (timer, intake), 7726 cycles",
-        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (timer, intake), 7890 cycles",
+        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 18000,
-        "max_observed": 21261,
+        "max_observed": 21397,
         "margin_percent": 25,
         "coverage_branch_percent": 100,
         "scenarios": [
@@ -32,10 +32,10 @@
     },
     {
       "item": "part0.echo",
-      "wcet_cycles": 13073,
+      "wcet_cycles": 13372,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -44,12 +44,12 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "5999 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (timer, intake), 4980 cycles",
-        "branch coverage 100 % of the inputs (0 of 0 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (timer, intake), 5069 cycles",
+        "branch coverage 100 % of the inputs (0 of 0 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 5999,
-        "max_observed": 10458,
+        "max_observed": 10697,
         "margin_percent": 25,
         "coverage_branch_percent": 100,
         "scenarios": [
@@ -62,10 +62,10 @@
     },
     {
       "item": "part0.sensor",
-      "wcet_cycles": 435178,
+      "wcet_cycles": 438620,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -74,12 +74,12 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "8999 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 5 (dispatch, timer, intake), 13318 cycles",
-        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 6 (dispatch, timer, intake), 16921 cycles",
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 8999,
-        "max_observed": 348142,
+        "max_observed": 350896,
         "margin_percent": 25,
         "coverage_branch_percent": 83,
         "scenarios": [
@@ -92,10 +92,10 @@
     },
     {
       "item": "part1.log",
-      "wcet_cycles": 258385,
+      "wcet_cycles": 259398,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -104,12 +104,12 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "3375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 7922 cycles",
-        "branch coverage 90 % of the inputs (20 of 22 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8268 cycles",
+        "branch coverage 90 % of the inputs (20 of 22 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 3375,
-        "max_observed": 206708,
+        "max_observed": 207518,
         "margin_percent": 25,
         "coverage_branch_percent": 90,
         "scenarios": [
@@ -122,10 +122,10 @@
     },
     {
       "item": "part1.pulse",
-      "wcet_cycles": 17500,
+      "wcet_cycles": 19265,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -133,12 +133,12 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer), 8898 cycles",
-        "branch coverage 100 % of the inputs (10 of 10 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer), 11448 cycles",
+        "branch coverage 100 % of the inputs (10 of 10 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
-        "runs": 11948,
-        "max_observed": 14000,
+        "runs": 11945,
+        "max_observed": 15412,
         "margin_percent": 25,
         "coverage_branch_percent": 100,
         "scenarios": [
@@ -151,10 +151,10 @@
     },
     {
       "item": "part2.filter",
-      "wcet_cycles": 46909,
+      "wcet_cycles": 47518,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -163,14 +163,14 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "6300 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8134 cycles",
-        "branch coverage 69 % of the inputs (18 of 26 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8356 cycles",
+        "branch coverage 65 % of the inputs (17 of 26 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 6300,
-        "max_observed": 37527,
+        "max_observed": 38014,
         "margin_percent": 25,
-        "coverage_branch_percent": 69,
+        "coverage_branch_percent": 65,
         "scenarios": [
           "nrf52840_stress_short (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (0 transfer-ended observations, 0 still running after a stop)",
@@ -181,10 +181,10 @@
     },
     {
       "item": "part2.sampler",
-      "wcet_cycles": 51438,
+      "wcet_cycles": 52065,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -193,12 +193,12 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "900 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer, intake), 10584 cycles",
-        "branch coverage 58 % of the inputs (14 of 24 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer, intake), 10877 cycles",
+        "branch coverage 58 % of the inputs (14 of 24 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 900,
-        "max_observed": 41150,
+        "max_observed": 41652,
         "margin_percent": 25,
         "coverage_branch_percent": 58,
         "scenarios": [
@@ -211,10 +211,10 @@
     },
     {
       "item": "part0.control#cs:state",
-      "wcet_cycles": 13668,
+      "wcet_cycles": 13814,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -222,11 +222,11 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 18000,
-        "max_observed": 10934,
+        "max_observed": 11051,
         "margin_percent": 25,
         "coverage_branch_percent": 100,
         "scenarios": [
@@ -239,10 +239,10 @@
     },
     {
       "item": "part0.control#cs:in_cs",
-      "wcet_cycles": 13469,
+      "wcet_cycles": 13645,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -250,11 +250,11 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 100 % of the inputs (4 of 4 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 18000,
-        "max_observed": 10775,
+        "max_observed": 10916,
         "margin_percent": 25,
         "coverage_branch_percent": 100,
         "scenarios": [
@@ -267,10 +267,10 @@
     },
     {
       "item": "part0.sensor#cs:state",
-      "wcet_cycles": 411027,
+      "wcet_cycles": 411123,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -279,11 +279,11 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "8999 executions, below PAR-02's 10000",
-        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 8999,
-        "max_observed": 328821,
+        "max_observed": 328898,
         "margin_percent": 25,
         "coverage_branch_percent": 83,
         "scenarios": [
@@ -296,10 +296,10 @@
     },
     {
       "item": "part0.sensor#cs:in_cs",
-      "wcet_cycles": 9119,
+      "wcet_cycles": 9249,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -307,11 +307,11 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 17998,
-        "max_observed": 7295,
+        "max_observed": 7399,
         "margin_percent": 25,
         "coverage_branch_percent": 83,
         "scenarios": [
@@ -324,10 +324,10 @@
     },
     {
       "item": "part2.filter#cs:stats",
-      "wcet_cycles": 33824,
+      "wcet_cycles": 34438,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -335,13 +335,13 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage 69 % of the inputs (18 of 26 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 65 % of the inputs (17 of 26 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 12600,
-        "max_observed": 27059,
+        "max_observed": 27550,
         "margin_percent": 25,
-        "coverage_branch_percent": 69,
+        "coverage_branch_percent": 65,
         "scenarios": [
           "nrf52840_stress_short (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (0 transfer-ended observations, 0 still running after a stop)",
@@ -352,10 +352,10 @@
     },
     {
       "item": "part2.sampler#cs:stats",
-      "wcet_cycles": 828,
+      "wcet_cycles": 820,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:cc4cb4b7b31b7971fe5c74947fe017c8703cf9ffd91300edad0aca7463543547",
+      "binary_hash": "sha256:52283310731c891448c8c7991d9bb4338c8caaf34a9f156b7dc57265ce6d0fab",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -364,11 +364,11 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "900 executions, below PAR-02's 10000",
-        "branch coverage 58 % of the inputs (14 of 24 branch outcomes of the body and its crate's helpers) from the coverage build sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
+        "branch coverage 58 % of the inputs (14 of 24 branch outcomes of the body and its crate's helpers) from the coverage build sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f of this configuration (R34.4; docs/hil/coverage_nrf52840_stress_short.json)"
       ],
       "measured": {
         "runs": 900,
-        "max_observed": 662,
+        "max_observed": 656,
         "margin_percent": 25,
         "coverage_branch_percent": 58,
         "scenarios": [

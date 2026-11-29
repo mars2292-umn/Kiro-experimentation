@@ -4,38 +4,38 @@ Verdict: **pass**
 
 Operating duration 180 s on the target 1366:1060:001050217737 with the stimulus board 1366:1061:001050279833; analyzer fx2lafw at 100000 Hz; J_rel bound 12500 cycles.
 
-Target binary: sha256:d6e5b155b352e48cf06c2494a17354ab4467cf2a7a514e526c6309825c02579f
+Target binary: sha256:e0448ca73e6192b654774e43c1d071b0fff542c69f749ee995f731cfb91c5a90
 
 ## Steps
 
 | Step | Result | Detail |
 |---|---|---|
-| stimulus running | pass | flashed in 5.1 s and reset |
+| stimulus running | pass | flashed in 5.7 s and reset |
 | EasyDMA traffic (R17.4) | pass | SPIM0 of part2 chaining 64-byte transfers on both channels at 8 Mbps: a transfer ended before 1799 of 1800 sampler Jobs; transfers still running after the Kernel's stop at a restart: 0; ENABLE 7, SHORTS 0x20000, RXD.MAXCNT 64, TXD.MAXCNT 64, END 1, STOPPED 0 at the end |
 | loop iterations (R34.9, R35.4) | pass | 8 Application loops in the export, 7 observed: 0 reached the bound, 0 exceeded, 2 below the bound with the justification recorded, 0 below without one, 5 never completed in this configuration, 1 not observed |
-| target run | pass | RSK-OK after 203 s (operating duration 180 s) |
-| compare arms (HW-12, ASM-19) | pass | 242895 compares left to the hardware, the closest 2 ticks ahead of the counter captured after the write (2 below 4 ticks, 14 below 8, 20 below 16); 7635 pended by software, the instant reached |
-| release timing (R9.10) | pass | 40495 periodic Releases recorded over 5 Tasks; every nominal instant O + k*T: yes; lag max 37333 cycles (583.3 µs) against J_rel 12500 cycles |
+| target run | pass | RSK-OK after 205 s (operating duration 180 s) |
+| compare arms (HW-12, ASM-19) | pass | 239272 compares left to the hardware, the closest 3 ticks ahead of the counter captured after the write (1 below 4 ticks, 14 below 8, 44 below 16); 11207 pended by software, the instant reached |
+| release timing (R9.10) | pass | 40495 periodic Releases recorded over 5 Tasks; every nominal instant O + k*T: yes; lag max 136444 cycles (2131.9 µs) against J_rel 12500 cycles |
 | Kernel events | pass | 4 events mirrored (4 held, 1 of them the post-detach reboot's): operating_end of Task none: 1, safe_state of Task none: 1, debugger of Task none: 1; the trace never froze during the run |
 | counter wraps | pass | the 32-bit time base wraps every 268 s: 0 wraps in the run; the trace's last tick carries high word 0 (instants ordered across the wrap, R9.5) |
 | Kernel trace | pass | 512 entries; no interrupt re-entered without a dispatch |
 | dispatch deferrals (5.8a) | pass | 0 entry-window occurrence(s) handled (a dispatch vector deferred, or an unwind owed to the stub, 0x1xxxx); 0 actions recorded (0 held, 0 of them deferrals) |
-| masked span (entries back to back) | pass | the longest run of Kernel entries with no return to a Job between them: 94919 cycles (1483.1 µs) over 1024303 spans, closed by a dispatch entry (not L_kernel since 2026-11-21: each entry is taken at an exception return) |
-| hold (L_kernel) | pass | the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler and its unwind: 24379 cycles (380.9 µs) over 1112631 holds, closed by a timer entry; against the record's L_kernel 11000 cycles |
-| loopback over the run | pass | 9999 stimulus pulses answered (target counted 9999; 11263 rises and 10000 response edges in the capture); latency 530 to 9810 µs, median 2280 µs, 0 later than 15 ms; Δ_stamp observed 22936 cycles (358.4 µs) against the exported bound 8000 cycles EXCEEDED; 0 unanswered inside the run |
-| dispatch timeline | pass | Tasks executing 57.7 % of the run, the Kernel 58.0 % over 1103254 entries; runs per Task [18609, 6207, 20998, 11922, 10440, 7544, 1901] |
-| agent against the trace (task 19.1) | pass | Task 0: the Budget accounting's largest Job execution 108079 cycles (1.689 ms, cycle-counter read cost 27 cycles) against the trace pin's longest run 104960 cycles (1.640 ms at 100000 samples/s; 18609 runs for 18000 Jobs): the agent exceeds the trace beyond quantization, within a tenth |
+| masked span (entries back to back) | pass | the longest run of Kernel entries with no return to a Job between them: 94292 cycles (1473.3 µs) over 980492 spans, closed by a dispatch entry (not L_kernel since 2026-11-21: each entry is taken at an exception return) |
+| hold (L_kernel) | pass | the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler and its unwind: 25003 cycles (390.7 µs) over 1071725 holds, closed by a timer entry; against the record's L_kernel 11000 cycles |
+| loopback over the run | pass | 9999 stimulus pulses answered (target counted 9999; 11366 rises and 10000 response edges in the capture); latency 550 to 9650 µs, median 1150 µs, 0 later than 15 ms; Δ_stamp observed 24032 cycles (375.5 µs) against the exported bound 8000 cycles EXCEEDED; 0 unanswered inside the run |
+| dispatch timeline | pass | Tasks executing 58.8 % of the run, the Kernel 59.6 % over 1077311 entries; runs per Task [18642, 6184, 20995, 11930, 10015, 7452, 1912] |
+| agent against the trace (task 19.1) | pass | Task 0: the Budget accounting's largest Job execution 128826 cycles (2.013 ms, cycle-counter read cost 27 cycles) against the trace pin's longest run 127360 cycles (1.990 ms at 100000 samples/s; 18642 runs for 18000 Jobs): the agent exceeds the trace beyond quantization, within a tenth |
 
 ## Loop iterations (R34.9, R35.4)
 
 | Loop | File:line | Bound | Observed | Verdict |
 |---|---|---|---|---|
 | `loop:part0:spin_ms:spin` | apps/p1-demo/part0/src/lib.rs:38 | 100_000_000 | 0 | not run |
-| `loop:part0:sensor:hold` | apps/p1-demo/part0/src/lib.rs:405 | 10_000_000 | 70 | unreachable: the Critical_Section's 6 or 12 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
+| `loop:part0:sensor:hold` | apps/p1-demo/part0/src/lib.rs:405 | 10_000_000 | 67 | unreachable: the Critical_Section's 6 or 12 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
 | `loop:part0:sensor:late` | apps/p1-demo/part0/src/lib.rs:443 | 50_000_000 | 0 | not run |
 | `loop:part1:spin_ms:spin` | apps/p1-demo/part1/src/lib.rs:33 | 100_000_000 | 0 | not run |
 | `loop:part1:log:drain` | apps/p1-demo/part1/src/lib.rs:216 | 4 | - | not observed |
-| `loop:part1:log:busy` | apps/p1-demo/part1/src/lib.rs:424 | 10_000_000 | 44 | unreachable: 3 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
+| `loop:part1:log:busy` | apps/p1-demo/part1/src/lib.rs:424 | 10_000_000 | 43 | unreachable: 3 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
 | `loop:part2:spin_ms:spin` | apps/p1-demo/part2/src/lib.rs:38 | 100_000_000 | 0 | not run |
 | `loop:part2:filter:hold` | apps/p1-demo/part2/src/lib.rs:534 | 10_000_000 | 0 | not run |
 
@@ -43,122 +43,122 @@ Target binary: sha256:d6e5b155b352e48cf06c2494a17354ab4467cf2a7a514e526c6309825c
 
 | Task | Releases | Lag max (cycles / µs) | Lag mean (cycles) | Histogram (log2 buckets, first non-empty..last) |
 |---|---|---|---|---|
-| 0 | 17999 | 37333 / 583.3 | 18826 | 2^14:789 2^15:17210 |
-| 2 | 8999 | 33931 / 530.2 | 18357 | 2^14:908 2^15:8091 |
-| 3 | 4499 | 37333 / 583.3 | 18868 | 2^14:1 2^15:4498 |
-| 5 | 7199 | 37333 / 583.3 | 19110 | 2^14:432 2^15:6767 |
-| 6 | 1799 | 37333 / 583.3 | 19877 | 2^15:1799 |
+| 0 | 17999 | 34830 / 544.2 | 19403 | 2^15:17999 |
+| 2 | 8999 | 136444 / 2131.9 | 20602 | 2^15:8999 |
+| 3 | 4499 | 34830 / 544.2 | 19110 | 2^15:4499 |
+| 5 | 7199 | 43370 / 677.7 | 20217 | 2^15:7199 |
+| 6 | 1799 | 34830 / 544.2 | 20127 | 2^15:1799 |
 
 Releases recorded: 40495; nominal instants not `O + k*T`: 0.
 
 | Task | Jobs completed | Response max (ms) | Intake runs | Intake max (cycles) | Intake mean (cycles) |
 |---|---|---|---|---|---|
-| 0 | 18000 | 5.729 | 0 | 0 | 0 |
-| 1 | 5999 | 1.303 | 0 | 0 | 0 |
-| 2 | 8999 | 9.429 | 0 | 0 | 0 |
-| 3 | 4500 | 18.344 | 0 | 0 | 0 |
-| 4 | 9999 | 9.902 | 10000 | 11480 | 10678 |
-| 5 | 7200 | 14.668 | 0 | 0 | 0 |
-| 6 | 1800 | 22.917 | 0 | 0 | 0 |
+| 0 | 18000 | 8.322 | 0 | 0 | 0 |
+| 1 | 5999 | 1.674 | 0 | 0 | 0 |
+| 2 | 8999 | 11.495 | 0 | 0 | 0 |
+| 3 | 4500 | 22.872 | 0 | 0 | 0 |
+| 4 | 9999 | 9.736 | 9999 | 13269 | 12383 |
+| 5 | 7200 | 17.388 | 0 | 0 | 0 |
+| 6 | 1800 | 24.939 | 0 | 0 | 0 |
 
 Execution from the Budget accounting (task 19.1; cycle-counter read cost 27 cycles, R34.3):
 
 | Item | Runs | Execution max (cycles / ms) | Completions above the Budget; histogram (log2 buckets) |
 |---|---|---|---|
-| Task 0 entry | 18000 | 108079 / 1.689 (min 50087, mean 59506) | 0 above the Budget; 2^15:18000 |
-| Task 1 entry | 5999 | 36224 / 0.566 (min 15896, mean 18136) | 0 above the Budget; 2^14:1919 2^15:4080 |
-| Task 2 entry | 8999 | 453829 / 7.091 (min 402957, mean 419285) | 0 above the Budget; 2^15:8999 |
-| Task 3 entry | 4500 | 323148 / 5.049 (min 81879, mean 213398) | 0 above the Budget; 2^15:4500 |
-| Task 4 entry | 9999 | 69878 / 1.092 (min 16354, mean 21973) | 0 above the Budget; 2^14:1271 2^15:8728 |
-| Task 5 entry | 7200 | 80560 / 1.259 (min 33296, mean 36214) | 0 above the Budget; 2^15:7200 |
-| Task 6 entry | 1800 | 166294 / 2.598 (min 39299, mean 44751) | 0 above the Budget; 2^15:1800 |
-| Task 0 on Resource 0 | 18000 | 41158 / 0.643 | |
-| Task 0 on Resource 1 | 18000 | 41213 / 0.644 | |
-| Task 2 on Resource 0 | 8999 | 363605 / 5.681 | |
-| Task 2 on Resource 1 | 17998 | 41606 / 0.650 | |
-| Task 5 on Resource 2 | 7200 | 30402 / 0.475 | |
-| Task 6 on Resource 2 | 1800 | 22200 / 0.347 | |
+| Task 0 entry | 18000 | 128826 / 2.013 (min 52423, mean 62803) | 0 above the Budget; 2^15:18000 |
+| Task 1 entry | 5999 | 57754 / 0.902 (min 16838, mean 18714) | 0 above the Budget; 2^15:5999 |
+| Task 2 entry | 8999 | 468090 / 7.314 (min 406746, mean 422869) | 0 above the Budget; 2^15:8999 |
+| Task 3 entry | 4500 | 302150 / 4.721 (min 98794, mean 214670) | 0 above the Budget; 2^15:4500 |
+| Task 4 entry | 9999 | 71449 / 1.116 (min 17170, mean 23752) | 0 above the Budget; 2^15:9999 |
+| Task 5 entry | 7200 | 96926 / 1.514 (min 34895, mean 38339) | 0 above the Budget; 2^15:7200 |
+| Task 6 entry | 1800 | 112324 / 1.755 (min 41184, mean 47295) | 0 above the Budget; 2^15:1800 |
+| Task 0 on Resource 0 | 18000 | 44065 / 0.689 | |
+| Task 0 on Resource 1 | 18000 | 23728 / 0.371 | |
+| Task 2 on Resource 0 | 8999 | 368921 / 5.764 | |
+| Task 2 on Resource 1 | 17998 | 40939 / 0.640 | |
+| Task 5 on Resource 2 | 7200 | 42277 / 0.661 | |
+| Task 6 on Resource 2 | 1800 | 3201 / 0.050 | |
 
 Kernel entries by kind (task 19.3, Table 13-1; the Rust half's cycles, the stub's outside are the interrupted Job's):
 
 | Entry | Runs | Max (cycles / µs) | Mean (cycles) |
 |---|---|---|---|
-| dispatch | 56497 | 13285 / 207.58 | 12228 |
-| timer | 49538 | 17614 / 275.22 | 14139 |
-| intake | 10000 | 11967 / 186.98 | 11150 |
-| lock | 71997 | 1925 / 30.08 | 1924 |
-| unlock | 71997 | 9424 / 147.25 | 8299 |
-| job_end | 56497 | 10541 / 164.70 | 9424 |
-| now | 788298 | 1111 / 17.36 | 1111 |
-| raise | 6000 | 10748 / 167.94 | 10256 |
-| dma | 1808 | 3707 / 57.92 | 2715 |
-| epilogue | 56497 | 5194 / 81.16 | 3213 |
-| view | 76800 | 1796 / 28.06 | 1571 |
+| dispatch | 56497 | 15309 / 239.20 | 14250 |
+| timer | 49488 | 19888 / 310.75 | 16151 |
+| intake | 9999 | 13748 / 214.81 | 12854 |
+| lock | 71997 | 2154 / 33.66 | 2151 |
+| unlock | 71997 | 9869 / 154.20 | 8726 |
+| job_end | 56497 | 11073 / 173.02 | 9831 |
+| now | 747443 | 1217 / 19.02 | 1217 |
+| raise | 6000 | 11084 / 173.19 | 10702 |
+| dma | 1808 | 3949 / 61.70 | 2911 |
+| epilogue | 56497 | 5573 / 87.08 | 3427 |
+| view | 76301 | 1804 / 28.19 | 1572 |
 
-Entries that interrupted an executing Job: Task 0: 3704, Task 1: 605, Task 2: 30816, Task 3: 12997, Task 4: 2904, Task 5: 1109, Task 6: 549
+Entries that interrupted an executing Job: Task 0: 4189, Task 1: 419, Task 2: 30234, Task 3: 13128, Task 4: 3074, Task 5: 1199, Task 6: 593
 
-Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 3 (timer), 40385 cycles; Task 1: 1 (timer), 13707 cycles; Task 2: 5 (dispatch, timer, intake), 65054 cycles; Task 3: 8 (dispatch, timer, intake), 106414 cycles; Task 4: 3 (dispatch, timer), 43412 cycles; Task 5: 3 (dispatch, timer, intake), 37969 cycles; Task 6: 5 (dispatch, timer), 65837 cycles
+Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 3 (timer), 47724 cycles; Task 1: 2 (timer), 31536 cycles; Task 2: 6 (dispatch, timer, intake), 91213 cycles; Task 3: 6 (dispatch, timer), 90799 cycles; Task 4: 3 (dispatch, timer), 47729 cycles; Task 5: 3 (timer), 46988 cycles; Task 6: 1 (timer), 15424 cycles
 
 The last recorded Releases (Task, nominal instant, lag):
 
-- Task 0 at 179930.000 ms, 18578 cycles
-- Task 0 at 179940.000 ms, 16535 cycles
-- Task 2 at 179945.000 ms, 16447 cycles
-- Task 0 at 179950.000 ms, 18106 cycles
-- Task 5 at 179950.000 ms, 18106 cycles
-- Task 0 at 179960.000 ms, 17423 cycles
-- Task 3 at 179960.000 ms, 17423 cycles
-- Task 2 at 179965.000 ms, 17450 cycles
-- Task 0 at 179970.000 ms, 19678 cycles
-- Task 5 at 179975.000 ms, 16487 cycles
-- Task 0 at 179980.000 ms, 21814 cycles
-- Task 0 at 179990.000 ms, 16171 cycles
+- Task 0 at 179930.000 ms, 18490 cycles
+- Task 0 at 179940.000 ms, 17510 cycles
+- Task 2 at 179945.000 ms, 17562 cycles
+- Task 0 at 179950.000 ms, 19754 cycles
+- Task 5 at 179950.000 ms, 19754 cycles
+- Task 0 at 179960.000 ms, 18242 cycles
+- Task 3 at 179960.000 ms, 18242 cycles
+- Task 2 at 179965.000 ms, 19242 cycles
+- Task 0 at 179970.000 ms, 19290 cycles
+- Task 5 at 179975.000 ms, 17418 cycles
+- Task 0 at 179980.000 ms, 24674 cycles
+- Task 0 at 179990.000 ms, 17098 cycles
 
 ## The Kernel's masked spans (11.13)
 
-Every run of Kernel entries with no return to a Job between them (a pending Kernel-level interrupt is taken at each entry's return), 1024303 of them, the longest 94919 cycles (1483.1 µs), closed by a dispatch entry:
+Every run of Kernel entries with no return to a Job between them (a pending Kernel-level interrupt is taken at each entry's return), 980492 of them, the longest 94292 cycles (1473.3 µs), closed by a dispatch entry:
 
 | Span (cycles) | Spans |
 |---|---|
-| 2048 to 4095 (32.0 to 64.0 µs) | 846150 |
-| 4096 to 8191 (64.0 to 128.0 µs) | 1052 |
-| 8192 to 16383 (128.0 to 256.0 µs) | 81853 |
-| 16384 to 32767 (256.0 to 512.0 µs) | 43804 |
-| 32768 to 65535 (512.0 to 1024.0 µs) | 50833 |
-| 65536 to 131071 (1024.0 to 2048.0 µs) | 611 |
+| 2048 to 4095 (32.0 to 64.0 µs) | 799422 |
+| 4096 to 8191 (64.0 to 128.0 µs) | 4913 |
+| 8192 to 16383 (128.0 to 256.0 µs) | 81802 |
+| 16384 to 32767 (256.0 to 512.0 µs) | 42546 |
+| 32768 to 65535 (512.0 to 1024.0 µs) | 51405 |
+| 65536 to 131071 (1024.0 to 2048.0 µs) | 404 |
 
 | Closing entry | Spans | Longest (cycles / µs) |
 |---|---|---|
-| dispatch | 52512 | 94919 / 1483.1 |
-| timer | 31047 | 79615 / 1244.0 |
-| job_end | 912401 | 24830 / 388.0 |
-| epilogue | 28343 | 19293 / 301.5 |
+| dispatch | 52052 | 94292 / 1473.3 |
+| timer | 31202 | 83996 / 1312.4 |
+| job_end | 869290 | 20799 / 325.0 |
+| epilogue | 27948 | 20853 / 325.8 |
 
 The longest one's 6 entries, in order (cycles from its start; the gap is the time since the entry before ended: stubs, unwinding, exception entry):
 
 | # | Entry | Begins | Ends | Rust half (cycles / µs) | Gap before (cycles / µs) |
 |---|---|---|---|---|---|
-| 1 | job_end, an unwind follows, exception 41 pending | 0 | 13286 | 13286 / 207.6 | 0 / 0.0 |
-| 2 | epilogue, exception 24 pending | 14238 | 20531 | 6293 / 98.3 | 952 / 14.9 |
-| 3 | timer, exception 41 pending | 21574 | 40494 | 18920 / 295.6 | 1043 / 16.3 |
-| 4 | dispatch, started a Job, exception 22 pending | 41557 | 58763 | 17206 / 268.8 | 1063 / 16.6 |
-| 5 | intake, exception 40 pending | 59809 | 76494 | 16685 / 260.7 | 1046 / 16.3 |
-| 6 | dispatch, started a Job | 77557 | 94919 | 17362 / 271.3 | 1063 / 16.6 |
+| 1 | job_end, an unwind follows, exception 56 pending | 0 | 12975 | 12975 / 202.7 | 0 / 0.0 |
+| 2 | epilogue, exception 56 pending | 13953 | 17798 | 3845 / 60.1 | 978 / 15.3 |
+| 3 | dispatch, started a Job, exception 22 pending | 18851 | 36292 | 17441 / 272.5 | 1053 / 16.5 |
+| 4 | intake, exception 24 pending | 37412 | 54410 | 16998 / 265.6 | 1120 / 17.5 |
+| 5 | timer, exception 40 pending | 55547 | 74988 | 19441 / 303.8 | 1137 / 17.8 |
+| 6 | dispatch, started a Job | 76125 | 94292 | 18167 / 283.9 | 1137 / 17.8 |
 
-Rust halves 89752 cycles (1402.4 µs), between them 5167 cycles (80.7 µs).
+Rust halves 88867 cycles (1388.5 µs), between them 5425 cycles (84.8 µs).
 
 ## The Kernel's holds (L_kernel)
 
-Every stretch in which a pending Kernel-level interrupt could not be taken (one handler from its Rust half's beginning to its end, with the unwind it runs before it returns), 1112631 of them, the longest 24379 cycles (380.9 µs), closed by a timer entry:
+Every stretch in which a pending Kernel-level interrupt could not be taken (one handler from its Rust half's beginning to its end, with the unwind it runs before it returns), 1071725 of them, the longest 25003 cycles (390.7 µs), closed by a timer entry:
 
 The longest was one entry: timer, exception 36 pending.
 
 | Closing entry | Longest (cycles / µs) |
 |---|---|
-| dispatch | 17955 / 280.5 |
-| timer | 24379 / 380.9 |
-| job_end | 11999 / 187.5 |
-| epilogue | 21018 / 328.4 |
+| dispatch | 18870 / 294.8 |
+| timer | 25003 / 390.7 |
+| job_end | 12422 / 194.1 |
+| epilogue | 22028 / 344.2 |
 
 ## The Kernel's events
 
@@ -168,14 +168,14 @@ The longest was one entry: timer, exception 36 pending.
 
 | Task | Executing (samples) | Runs | Longest run (ms) |
 |---|---|---|---|
-| 0 | 1604843 | 18609 | 1.640 |
-| 1 | 147676 | 6207 | 0.530 |
-| 2 | 6159502 | 20998 | 6.540 |
-| 3 | 1660113 | 11922 | 4.240 |
-| 4 | 308557 | 10440 | 0.910 |
-| 5 | 381624 | 7544 | 1.130 |
-| 6 | 119129 | 1901 | 2.020 |
-| none | 7615059 | 36189 | 8.070 |
+| 0 | 1689023 | 18642 | 1.990 |
+| 1 | 149580 | 6184 | 0.870 |
+| 2 | 6221768 | 20995 | 6.620 |
+| 3 | 1678347 | 11930 | 3.950 |
+| 4 | 319681 | 10015 | 0.890 |
+| 5 | 399254 | 7452 | 1.460 |
+| 6 | 125502 | 1912 | 1.700 |
+| none | 7413182 | 36688 | 7.160 |
 
 ## Commands
 
@@ -200,10 +200,10 @@ filter_state_bits=1120403452
 sampler=1800
 dma_ok=1800
 loop:part0:spin_ms:spin=0
-loop:part0:sensor:hold=70
+loop:part0:sensor:hold=67
 loop:part0:sensor:late=0
 loop:part1:spin_ms:spin=0
-loop:part1:log:busy=44
+loop:part1:log:busy=43
 loop:part2:filter:hold=0
 loop:part2:spin_ms:spin=0
 dma_end=1799
@@ -237,7 +237,7 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 18.80s
+     Finished in 21.17s
 ```
 
 ## Branch coverage of the measurement inputs (R34.4)
@@ -262,21 +262,26 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 
 | Function | Branch outcomes | Covered | Uncovered (line:col outcome) |
 |---|---|---|---|
-| `Reset` | 22 | 15 | 107:35 true, 107:57 false, 111:26 false, 121:35 true, 121:57 false, 126:26 false, 141:8 false |
-| `__rustc::rust_begin_unwind` | 2 | 0 | 232:8 true, 232:8 false |
+| `Reset` | 20 | 14 | 126:35 true, 126:57 false, 130:26 false, 140:35 true, 140:57 false, 145:26 false |
+| `__rustc::rust_begin_unwind` | 2 | 0 | 251:8 true, 251:8 false |
+| `rsk_kernel::arch::cm4::boot_shell` | 4 | 1 | 437:8 true, 437:14 true, 437:14 false |
 | `rsk_kernel::arch::cm4::hard_fault` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::mem_manage` | 6 | 0 | 859:12 true, 859:12 false, 861:41 true, 861:41 false, 866:44 true, 866:44 false |
+| `rsk_kernel::arch::cm4::mem_manage` | 6 | 0 | 1176:12 true, 1176:12 false, 1178:41 true, 1178:41 false, 1183:44 true, 1183:44 false |
 | `rsk_kernel::arch::cm4::pins_enter` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::safe_state` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::span_close` | 10 | 10 |  |
-| `rsk_kernel::arch::cm4::usage_fault` | 2 | 0 | 896:24 true, 896:24 false |
+| `rsk_kernel::arch::cm4::fault_shell` | 2 | 0 | 1151:8 true, 1151:8 false |
+| `rsk_kernel::arch::cm4::reset_shell` | 2 | 1 | 468:8 false |
+| `rsk_kernel::arch::cm4::start_shell` | 2 | 0 | 651:8 true, 651:8 false |
+| `rsk_kernel::arch::cm4::usage_fault` | 2 | 0 | 1213:24 true, 1213:24 false |
 | `rsk_kernel::arch::cm4::usage_fault::{closure}` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::consumed_now` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry_record` | 6 | 3 | 418:8 true, 422:8 true, 426:8 true |
+| `rsk_kernel::arch::cm4::entry_record` | 6 | 3 | 565:8 true, 569:8 true, 573:8 true |
 | `rsk_kernel::arch::cm4::pins_running` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::pushed_kinds` | 8 | 5 | 393:18 true, 398:22 false, 400:12 false |
+| `rsk_kernel::arch::cm4::pushed_kinds` | 8 | 5 | 540:18 true, 545:22 false, 547:12 false |
+| `rsk_kernel::arch::cm4::releases_due` | 4 | 3 | 768:33 false |
 | `rsk_kernel::arch::cm4::trace_expect` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::mirror_events` | 8 | 6 | 366:22 true, 369:26 false |
+| `rsk_kernel::arch::cm4::mirror_events` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::arch_state` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::fault_push` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hold_enter` | 2 | 2 |  |
@@ -306,7 +311,7 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::KernelCell<K>::get` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dwt_cyccnt` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::kernel_enter` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::running` | 4 | 3 | 1336:28 false |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::running` | 4 | 3 | 1351:28 false |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::vectpending` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::fault_status` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_now` | 0 | 0 |  |
@@ -330,68 +335,69 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::actions` | 2 | 0 | 1077:8 true, 1077:8 false |
 | `rsk_kernel::arch::cm4::unsafe_module::windows` | 2 | 0 | 853:8 true, 853:8 false |
 | `rsk_kernel::arch::cm4::unsafe_module::frame_pc` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::svc_frame_check` | 2 | 0 | 675:8 true, 675:8 false |
-| `rsk_kernel::arch::cm4::svc` | 24 | 17 | 752:12 false, 765:12 true, 765:20 true, 765:20 false, 771:12 false, 782:8 true, 786:27 true |
-| `rsk_kernel::arch::cm4::svc::{closure}` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::svc::{closure}` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::boot` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::epilogue_shell` | 2 | 1 | 1100:8 true |
+| `rsk_kernel::arch::cm4::irq_entry_shell` | 14 | 13 | 742:20 false |
+| `rsk_kernel::arch::cm4::releases_record` | 8 | 7 | 784:33 false |
+| `rsk_kernel::arch::cm4::svc_check_shell` | 2 | 0 | 896:8 true, 896:8 false |
+| `rsk_kernel::arch::cm4::svc_frame_check` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::mirror_events_ram` | 8 | 6 | 516:18 true, 519:22 false |
+| `rsk_kernel::arch::cm4::svc` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::plan::plan_frame` | 6 | 3 | 384:8 true, 387:8 true, 396:8 true |
 | `rsk_kernel::arch::cm4::plan::top_active` | 4 | 4 |  |
 | `rsk_kernel::arch::cm4::plan::compare_target` | 2 | 2 |  |
 | `rsk_kernel::arch::cm4::plan::frame_in_stack` | 4 | 2 | 363:5 false, 363:22 false |
 | `rsk_kernel::arch::cm4::plan::ArchState::extend` | 2 | 1 | 291:12 true |
-| `rsk_kernel::arch::cm4::entry::apply_core` | 16 | 13 | 966:48 true, 1013:12 true, 1021:12 true |
-| `rsk_kernel::arch::cm4::entry::fault_core` | 4 | 0 | 4295:18 true, 4295:18 false, 4295:31 true, 4295:31 false |
-| `rsk_kernel::arch::cm4::entry::raise_core` | 6 | 3 | 1606:23 false, 1611:17 false, 1623:8 false |
-| `rsk_kernel::arch::cm4::entry::start_core` | 2 | 1 | 2649:8 false |
+| `rsk_kernel::arch::cm4::entry::apply_core` | 16 | 13 | 984:48 true, 1032:12 true, 1040:12 true |
+| `rsk_kernel::arch::cm4::entry::fault_core` | 4 | 0 | 4859:18 true, 4859:18 false, 4859:31 true, 4859:31 false |
+| `rsk_kernel::arch::cm4::entry::raise_core` | 6 | 3 | 1773:23 false, 1778:17 false, 1790:8 false |
+| `rsk_kernel::arch::cm4::entry::start_core` | 2 | 1 | 2928:8 false |
 | `rsk_kernel::arch::cm4::entry::timer_core` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::vectors_ok` | 6 | 4 | 1068:20 true, 1079:24 true |
-| `rsk_kernel::arch::cm4::entry::arm_compare` | 2 | 1 | 847:21 false |
-| `rsk_kernel::arch::cm4::entry::channel_pop` | 2 | 0 | 1965:8 true, 1965:8 false |
-| `rsk_kernel::arch::cm4::entry::intake_core` | 6 | 4 | 3616:43 false, 3616:72 true |
-| `rsk_kernel::arch::cm4::entry::boot_vectors` | 2 | 0 | 1149:11 true, 1149:11 false |
-| `rsk_kernel::arch::cm4::entry::channel_push` | 2 | 0 | 1938:8 true, 1938:8 false |
+| `rsk_kernel::arch::cm4::entry::vectors_ok` | 6 | 4 | 1102:20 true, 1113:24 true |
+| `rsk_kernel::arch::cm4::entry::arm_compare` | 2 | 1 | 851:21 false |
+| `rsk_kernel::arch::cm4::entry::channel_pop` | 2 | 0 | 2132:8 true, 2132:8 false |
+| `rsk_kernel::arch::cm4::entry::intake_core` | 6 | 4 | 3981:43 false, 3981:72 true |
+| `rsk_kernel::arch::cm4::entry::boot_vectors` | 2 | 0 | 1308:11 true, 1308:11 false |
+| `rsk_kernel::arch::cm4::entry::channel_push` | 2 | 0 | 2105:8 true, 2105:8 false |
 | `rsk_kernel::arch::cm4::entry::charge_point` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::partition_in` | 6 | 0 | 1707:11 true, 1707:11 false, 1712:12 true, 1712:12 false, 1712:37 true, 1712:37 false |
-| `rsk_kernel::arch::cm4::entry::psp_in_stack` | 2 | 1 | 2673:8 true |
+| `rsk_kernel::arch::cm4::entry::partition_in` | 6 | 0 | 1874:11 true, 1874:11 false, 1879:12 true, 1879:12 false, 1879:37 true, 1879:37 false |
+| `rsk_kernel::arch::cm4::entry::psp_in_stack` | 2 | 1 | 2955:8 true |
 | `rsk_kernel::arch::cm4::entry::unbound_core` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry::channel_index` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry::end_plan_core` | 2 | 2 |  |
-| `rsk_kernel::arch::cm4::entry::endpoint_args` | 32 | 0 | 2167:8 true, 2167:8 false, 2167:28 true, 2167:28 false, 2167:60 true, 2167:60 false, 2167:82 true, 2167:82 false, 2167:103 true, 2167:103 false, 2167:124 true, 2167:124 false, 2171:8 true, 2171:8 false, 2171:44 true, 2171:44 false, 2171:73 true, 2171:73 false, 2176:13 true, 2176:13 false, 2177:20 true, 2177:20 false, 2178:20 true, 2178:20 false, 2179:20 true, 2179:20 false, 2180:20 true, 2180:20 false, 2181:20 true, 2181:20 false, 2186:8 true, 2186:8 false |
-| `rsk_kernel::arch::cm4::entry::endpoint_slot` | 4 | 0 | 2292:8 true, 2292:8 false, 2292:41 true, 2292:41 false |
-| `rsk_kernel::arch::cm4::entry::epilogue_core` | 24 | 13 | 4123:8 true, 4123:22 true, 4140:8 false, 4149:22 true, 4174:8 true, 4186:12 true, 4186:12 false, 4212:37 true, 4223:16 true, 4234:20 true, 4234:20 false |
-| `rsk_kernel::arch::cm4::entry::rearm_compare` | 4 | 3 | 863:34 true |
-| `rsk_kernel::arch::cm4::entry::clear_channels` | 2 | 0 | 1744:11 true, 1744:11 false |
-| `rsk_kernel::arch::cm4::entry::dma_windows_ok` | 8 | 5 | 1389:12 true, 1392:12 false, 1392:29 true |
-| `rsk_kernel::arch::cm4::entry::dma_write_core` | 24 | 13 | 1541:8 false, 1541:17 false, 1541:36 false, 1565:16 false, 1566:20 true, 1566:36 true, 1566:55 true, 1566:76 true, 1572:20 false, 1572:29 false, 1577:8 false |
-| `rsk_kernel::arch::cm4::entry::irq_entry_core` | 22 | 10 | 3724:8 false, 3724:24 false, 3735:16 true, 3759:16 false, 3789:8 false, 3789:40 true, 3789:56 true, 3789:56 false, 3789:81 true, 3789:81 false, 3801:12 true, 3801:12 false |
-| `rsk_kernel::arch::cm4::entry::rejection_core` | 4 | 0 | 2132:10 true, 2132:10 false, 2132:39 true, 2132:39 false |
-| `rsk_kernel::arch::cm4::entry::svc_check_core` | 6 | 3 | 2729:8 true, 2729:31 true, 2729:66 false |
-| `rsk_kernel::arch::cm4::entry::violation_core` | 34 | 0 | 2071:8 true, 2071:8 false, 2074:12 true, 2074:12 false, 2074:32 true, 2074:32 false, 2074:64 true, 2074:64 false, 2074:86 true, 2074:86 false, 2079:12 true, 2079:12 false, 2079:41 true, 2079:41 false, 2092:8 true, 2092:8 false, 2092:27 true, 2092:27 false, 2092:47 true, 2092:47 false, 2092:79 true, 2092:79 false, 2092:101 true, 2092:101 false, 2092:122 true, 2092:122 false, 2097:8 true, 2097:8 false, 2097:37 true, 2097:37 false, 2097:66 true, 2097:66 false, 2097:82 true, 2097:82 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_args` | 32 | 0 | 2341:8 true, 2341:8 false, 2341:28 true, 2341:28 false, 2341:60 true, 2341:60 false, 2341:82 true, 2341:82 false, 2341:103 true, 2341:103 false, 2341:124 true, 2341:124 false, 2345:8 true, 2345:8 false, 2345:44 true, 2345:44 false, 2345:73 true, 2345:73 false, 2350:13 true, 2350:13 false, 2351:20 true, 2351:20 false, 2352:20 true, 2352:20 false, 2353:20 true, 2353:20 false, 2354:20 true, 2354:20 false, 2355:20 true, 2355:20 false, 2360:8 true, 2360:8 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_slot` | 4 | 0 | 2466:8 true, 2466:8 false, 2466:41 true, 2466:41 false |
+| `rsk_kernel::arch::cm4::entry::epilogue_core` | 24 | 13 | 4653:8 true, 4653:22 true, 4670:8 false, 4679:22 true, 4704:8 true, 4716:12 true, 4716:12 false, 4745:37 true, 4756:16 true, 4769:20 true, 4769:20 false |
+| `rsk_kernel::arch::cm4::entry::rearm_compare` | 4 | 3 | 867:34 true |
+| `rsk_kernel::arch::cm4::entry::clear_channels` | 2 | 0 | 1911:11 true, 1911:11 false |
+| `rsk_kernel::arch::cm4::entry::dma_windows_ok` | 8 | 5 | 1550:12 true, 1553:12 false, 1553:29 true |
+| `rsk_kernel::arch::cm4::entry::dma_write_core` | 24 | 13 | 1706:8 false, 1706:17 false, 1706:36 false, 1730:16 false, 1731:20 true, 1731:36 true, 1731:55 true, 1731:76 true, 1737:20 false, 1737:29 false, 1742:8 false |
+| `rsk_kernel::arch::cm4::entry::irq_entry_core` | 22 | 10 | 4126:8 false, 4126:24 false, 4139:16 true, 4179:16 false, 4220:8 false, 4220:40 true, 4220:56 true, 4220:56 false, 4220:81 true, 4220:81 false, 4232:12 true, 4232:12 false |
+| `rsk_kernel::arch::cm4::entry::rejection_core` | 4 | 0 | 2306:10 true, 2306:10 false, 2306:39 true, 2306:39 false |
+| `rsk_kernel::arch::cm4::entry::svc_check_core` | 6 | 3 | 3014:8 true, 3014:31 true, 3014:66 false |
+| `rsk_kernel::arch::cm4::entry::violation_core` | 34 | 0 | 2240:8 true, 2240:8 false, 2243:12 true, 2243:12 false, 2243:32 true, 2243:32 false, 2243:64 true, 2243:64 false, 2243:86 true, 2243:86 false, 2248:12 true, 2248:12 false, 2248:41 true, 2248:41 false, 2261:8 true, 2261:8 false, 2261:27 true, 2261:27 false, 2261:47 true, 2261:47 false, 2261:79 true, 2261:79 false, 2261:101 true, 2261:101 false, 2261:122 true, 2261:122 false, 2266:8 true, 2266:8 false, 2266:37 true, 2266:37 false, 2266:66 true, 2266:66 false, 2266:82 true, 2266:82 false |
 | `rsk_kernel::arch::cm4::entry::copy_in_checked` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::endpoint_reinit` | 12 | 0 | 1850:11 true, 1850:11 false, 1850:20 true, 1850:20 false, 1868:12 true, 1868:12 false, 1874:19 true, 1874:19 false, 1884:20 true, 1884:20 false, 1884:45 true, 1884:45 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_reinit` | 12 | 0 | 2017:11 true, 2017:11 false, 2017:20 true, 2017:20 false, 2035:12 true, 2035:12 false, 2041:19 true, 2041:19 false, 2051:20 true, 2051:20 false, 2051:45 true, 2051:45 false |
 | `rsk_kernel::arch::cm4::entry::watchdog_reload` | 4 | 0 | 149:8 true, 149:8 false, 154:8 true, 154:8 false |
 | `rsk_kernel::arch::cm4::entry::copy_out_checked` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::dma_request_core` | 6 | 3 | 1460:23 false, 1465:17 false, 1477:8 false |
-| `rsk_kernel::arch::cm4::entry::svc_service_core` | 26 | 13 | 3902:23 false, 3903:12 false, 3917:23 false, 3923:15 true, 3937:15 true, 3937:37 true, 3943:23 true, 3943:23 false, 3949:12 true, 3949:12 false, 3949:34 true, 3949:34 false, 3956:15 false |
-| `rsk_kernel::arch::cm4::entry::dispatch_job_core` | 12 | 7 | 3327:38 false, 3327:84 false, 3346:8 true, 3370:8 true, 3380:8 true |
-| `rsk_kernel::arch::cm4::entry::dma_stop_partition` | 10 | 0 | 1351:11 true, 1351:11 false, 1357:12 true, 1357:12 false, 1358:16 true, 1358:16 false, 1361:16 true, 1361:16 false, 1364:16 true, 1364:16 false |
-| `rsk_kernel::arch::cm4::entry::endpoint_recv_core` | 4 | 0 | 2579:8 true, 2579:8 false, 2599:16 true, 2599:16 false |
-| `rsk_kernel::arch::cm4::entry::endpoint_send_core` | 4 | 0 | 2444:8 true, 2444:8 false, 2516:8 true, 2516:8 false |
-| `rsk_kernel::arch::cm4::entry::endpoint_reinit_one` | 4 | 0 | 2011:11 true, 2011:11 false, 2028:11 true, 2028:11 false |
-| `rsk_kernel::arch::cm4::entry::dispatch_vector_core` | 30 | 11 | 3491:8 false, 3491:24 false, 3491:49 true, 3517:8 false, 3517:24 true, 3522:15 true, 3522:15 false, 3526:16 true, 3526:16 false, 3526:30 true, 3526:30 false, 3526:56 true, 3526:56 false, 3531:12 true, 3531:12 false, 3545:8 true, 3545:18 true, 3561:43 false, 3561:72 true |
-| `rsk_kernel::arch::cm4::entry::fault_frame_readable` | 4 | 0 | 2748:8 true, 2748:8 false, 2751:8 true, 2751:8 false |
+| `rsk_kernel::arch::cm4::entry::dma_request_core` | 6 | 3 | 1623:23 false, 1628:17 false, 1640:8 false |
+| `rsk_kernel::arch::cm4::entry::svc_service_core` | 26 | 13 | 4355:23 false, 4356:12 false, 4377:23 false, 4387:15 true, 4409:15 true, 4409:37 true, 4415:23 true, 4415:23 false, 4429:12 true, 4429:12 false, 4429:34 true, 4429:34 false, 4443:15 false |
+| `rsk_kernel::arch::cm4::entry::dispatch_job_core` | 12 | 7 | 3633:38 false, 3633:84 false, 3652:8 true, 3678:8 true, 3690:8 true |
+| `rsk_kernel::arch::cm4::entry::dma_stop_partition` | 10 | 0 | 1512:11 true, 1512:11 false, 1518:12 true, 1518:12 false, 1519:16 true, 1519:16 false, 1522:16 true, 1522:16 false, 1525:16 true, 1525:16 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_recv_core` | 4 | 0 | 2854:8 true, 2854:8 false, 2874:16 true, 2874:16 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_send_core` | 4 | 0 | 2690:8 true, 2690:8 false, 2766:8 true, 2766:8 false |
+| `rsk_kernel::arch::cm4::entry::endpoint_reinit_one` | 4 | 0 | 2178:11 true, 2178:11 false, 2195:11 true, 2195:11 false |
+| `rsk_kernel::arch::cm4::entry::dispatch_vector_core` | 30 | 11 | 3811:8 false, 3811:24 false, 3811:49 true, 3838:8 false, 3838:24 true, 3843:15 true, 3843:15 false, 3847:16 true, 3847:16 false, 3847:30 true, 3847:30 false, 3847:56 true, 3847:56 false, 3852:12 true, 3852:12 false, 3869:8 true, 3869:18 true, 3886:43 false, 3886:72 true |
+| `rsk_kernel::arch::cm4::entry::fault_frame_readable` | 4 | 0 | 3039:8 true, 3039:8 false, 3042:8 true, 3042:8 false |
 | `rsk_kernel::arch::cm4::entry::stack_violation_core` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::svc_of_ended_job_core` | 2 | 1 | 2692:8 true |
+| `rsk_kernel::arch::cm4::entry::svc_of_ended_job_core` | 2 | 1 | 2975:8 true |
 | `rsk_kernel::arch::cm4::entry::Cm4Hw::new` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::entry::dma_boot` | 6 | 0 | 1407:11 true, 1407:11 false, 1411:12 true, 1411:12 false, 1414:12 true, 1414:12 false |
-| `rsk_kernel::arch::cm4::entry::svc_core` | 12 | 9 | 4020:36 true, 4024:23 false, 4029:23 false |
-| `rsk_kernel::arch::cm4::entry::boot_core` | 22 | 10 | 1227:8 true, 1258:8 true, 1261:8 true, 1264:8 false, 1267:8 true, 1271:8 true, 1279:8 true, 1287:8 false, 1305:11 true, 1305:11 false, 1305:21 true, 1305:21 false |
+| `rsk_kernel::arch::cm4::entry::dma_boot` | 6 | 0 | 1568:11 true, 1568:11 false, 1572:12 true, 1572:12 false, 1575:12 true, 1575:12 false |
+| `rsk_kernel::arch::cm4::entry::svc_core` | 12 | 9 | 4528:36 true, 4535:23 false, 4543:23 false |
+| `rsk_kernel::arch::cm4::entry::boot_core` | 22 | 10 | 1388:8 true, 1419:8 true, 1422:8 true, 1425:8 false, 1428:8 true, 1432:8 true, 1440:8 true, 1448:8 false, 1466:11 true, 1466:11 false, 1466:21 true, 1466:21 false |
 | `rsk_kernel::arch::cm4::entry::role_slot` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::fault` | 2 | 0 | 836:8 true, 836:8 false |
-| `rsk_kernel::arch::cm4::panic` | 2 | 0 | 929:8 true, 929:8 false |
-| `rsk_kernel::arch::cm4::start` | 2 | 0 | 484:8 true, 484:8 false |
-| `rsk_kernel::arch::cm4::timer` | 4 | 0 | 635:16 true, 635:16 false, 640:8 true, 640:8 false |
+| `rsk_kernel::arch::cm4::fault` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::panic` | 2 | 0 | 1246:8 true, 1246:8 false |
+| `rsk_kernel::arch::cm4::reset` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::trace` | 4 | 4 |  |
 | `rsk_kernel::arch::cm4::ghostv::ghost_snap` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::ghostv::ghost_snap` | 0 | 0 |  |
@@ -403,11 +409,15 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::ghostv::ghost_seq_push_usize` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::ghostv::ghost_int` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::Mmio::new` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::drivers::Clock::new` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::timer0::now` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::epilogue` | 2 | 1 | 813:8 true |
-| `rsk_kernel::arch::cm4::fault_pc` | 2 | 0 | 688:8 true, 688:8 false |
-| `rsk_kernel::arch::cm4::bus_fault` | 2 | 0 | 877:23 true, 877:23 false |
-| `rsk_kernel::arch::cm4::irq_entry` | 26 | 23 | 508:37 false, 544:20 false, 557:37 false |
+| `rsk_kernel::arch::cm4::epilogue` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::fault_pc` | 2 | 0 | 911:8 true, 911:8 false |
+| `rsk_kernel::arch::cm4::bus_fault` | 2 | 0 | 1194:23 true, 1194:23 false |
+| `rsk_kernel::arch::cm4::irq_entry` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_shell` | 24 | 17 | 1003:12 false, 1016:12 true, 1016:20 true, 1016:20 false, 1022:12 false, 1033:8 true, 1037:30 true |
+| `rsk_kernel::arch::cm4::svc_shell::{closure}` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_shell::{closure}` | 0 | 0 |  |
 | `rsk_kernel::arch::bound::config_crc` | 20 | 20 |  |
 | `rsk_kernel::arch::bound::layout_crc` | 8 | 8 |  |
 | `rsk_kernel::arch::bound::basepri_for` | 2 | 2 |  |
@@ -416,57 +426,57 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::bound::Crc32::new` | 0 | 0 |  |
 | `rsk_kernel::arch::bound::Crc32::byte` | 4 | 4 |  |
 | `rsk_kernel::arch::bound::Crc32::finish` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_return` | 2 | 1 | 849:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_detail` | 2 | 1 | 991:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_return` | 2 | 1 | 954:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_detail` | 2 | 1 | 1126:12 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::safe_state` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::svc_unlock` | 2 | 1 | 874:12 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::svc_unlock` | 2 | 1 | 994:12 true |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::task_count` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::basepri_now` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::boot_failed` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::budget_used` | 2 | 1 | 775:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_instant` | 2 | 1 | 999:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::take_reinit` | 4 | 2 | 961:12 true, 965:12 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::budget_used` | 2 | 1 | 880:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_instant` | 2 | 1 | 1134:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::take_reinit` | 4 | 2 | 1096:12 true, 1100:12 true |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::timer_event` | 2 | 2 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::in_ro_window` | 2 | 1 | 1037:12 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::in_ro_window` | 2 | 1 | 1172:12 true |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::next_compare` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_of` | 2 | 0 | 783:12 true, 783:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::record_event` | 2 | 0 | 1057:12 true, 1057:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::release_info` | 2 | 1 | 762:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_of` | 2 | 0 | 888:12 true, 888:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::record_event` | 2 | 0 | 1192:12 true, 1192:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::release_info` | 2 | 1 | 867:12 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::top_priority` | 2 | 2 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::dma_permitted` | 2 | 1 | 1027:12 true |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_partition` | 2 | 1 | 1007:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::source_masked` | 2 | 1 | 952:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::take_stop_dma` | 4 | 2 | 972:12 true, 976:12 true |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_view` | 2 | 1 | 956:20 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::dma_permitted` | 2 | 1 | 1162:12 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_partition` | 2 | 1 | 1142:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::source_masked` | 2 | 1 | 1087:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::take_stop_dma` | 4 | 2 | 1107:12 true, 1111:12 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_view` | 2 | 1 | 1091:20 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::config_checksum` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::layout_checksum` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_count` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::message_permitted` | 2 | 0 | 1047:12 true, 1047:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::overrun_continues` | 4 | 0 | 787:12 true, 787:12 false, 789:13 true, 789:13 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_stopped` | 2 | 1 | 1023:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::message_permitted` | 2 | 0 | 1182:12 true, 1182:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::overrun_continues` | 4 | 0 | 892:12 true, 892:12 false, 894:13 true, 894:13 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::partition_stopped` | 2 | 1 | 1158:12 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::top` | 2 | 2 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::init` | 2 | 2 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::depth` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::fault` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::start` | 2 | 1 | 728:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::intake` | 10 | 5 | 917:12 false, 918:16 false, 919:16 false, 920:16 false, 922:31 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::start` | 2 | 1 | 833:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::intake` | 10 | 5 | 1048:12 false, 1049:16 false, 1050:16 false, 1051:16 false, 1053:31 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::settle` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::ceiling` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_due` | 2 | 1 | 771:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_due` | 2 | 1 | 876:12 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_len` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_seq` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::dispatch` | 4 | 2 | 838:12 false, 838:35 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::eligible` | 10 | 6 | 824:12 true, 829:9 false, 830:16 false, 831:16 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::fault_of` | 2 | 0 | 1063:12 true, 1063:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_info` | 2 | 1 | 746:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_kind` | 2 | 1 | 987:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_task` | 2 | 1 | 995:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::stack_at` | 2 | 1 | 816:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::svc_lock` | 4 | 2 | 855:12 true, 855:44 true |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::validate` | 10 | 5 | 702:9 false, 703:16 false, 704:16 false, 705:16 false, 706:16 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::dispatch` | 4 | 2 | 943:12 false, 943:35 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::eligible` | 10 | 6 | 929:12 true, 934:9 false, 935:16 false, 936:16 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::fault_of` | 2 | 0 | 1198:12 true, 1198:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_info` | 2 | 1 | 851:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_kind` | 2 | 1 | 1122:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_task` | 2 | 1 | 1130:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::stack_at` | 2 | 1 | 921:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::svc_lock` | 4 | 2 | 975:12 true, 975:44 true |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::validate` | 10 | 5 | 804:9 false, 805:16 false, 806:16 false, 807:16 false, 808:16 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::boot_info` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::budget_of` | 2 | 1 | 779:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::is_killed` | 2 | 1 | 820:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::budget_of` | 2 | 1 | 884:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::is_killed` | 2 | 1 | 925:12 false |
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::System>::task_entry` | 0 | 0 |  |
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::System>::kernel` | 0 | 0 |  |
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::SystemTables>::stack_bottom` | 0 | 0 |  |
@@ -479,6 +489,9 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::SystemTables>::binding` | 0 | 0 |  |
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::SystemTables>::endpoint` | 0 | 0 |  |
 | `_<rsk_system::Sys$u20$as$u20$rsk_kernel::arch::SystemTables>::stack_top` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::enter_safe_state` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::enter_boot_safe_state` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::ppi_boot` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::drivers::Mmio$u20$as$u20$rsk_kernel::arch::cm4::drivers::Regs>::read` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::drivers::Mmio$u20$as$u20$rsk_kernel::arch::cm4::drivers::Regs>::write` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::drivers::Clock$u20$as$u20$rsk_kernel::arch::cm4::drivers::Extend>::extend` | 0 | 0 |  |
@@ -562,45 +575,45 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_logic::logic::budget::Budget<_>::overrun` | 0 | 0 |  |
 | `rsk_logic::logic::budget::Budget<_>::remaining` | 2 | 1 | 138:12 true |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::ack_reinit` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::arm_budget` | 2 | 1 | 1937:21 true |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::job_return` | 10 | 6 | 2024:12 true, 2026:27 true, 2026:27 false, 2032:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::arm_budget` | 2 | 1 | 2049:21 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::job_return` | 10 | 6 | 2136:12 true, 2138:27 true, 2138:27 false, 2144:12 false |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::no_history` | 0 | 0 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::push_event` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::serve_slot` | 20 | 15 | 2823:19 false, 2826:23 true, 2828:23 true, 2832:23 false, 2842:20 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::svc_unlock` | 4 | 2 | 2204:12 false, 2216:12 true |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::timer_event` | 18 | 16 | 2604:12 true, 2643:60 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::serve_slot` | 20 | 15 | 2937:19 false, 2940:23 true, 2942:23 true, 2946:23 false, 2956:20 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::svc_unlock` | 4 | 2 | 2316:12 false, 2328:12 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::timer_event` | 18 | 16 | 2716:12 true, 2756:60 true |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::ack_stop_dma` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::budget_event` | 8 | 4 | 3146:12 true, 3146:37 true, 3149:12 true, 3152:12 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::budget_event` | 8 | 4 | 3260:12 true, 3260:37 true, 3263:12 true, 3266:12 true |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::record_event` | 0 | 0 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::deadline_miss` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::mit_violation` | 2 | 0 | 2534:12 true, 2534:12 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::apply_response` | 18 | 0 | 3270:12 true, 3270:12 false, 3270:44 true, 3270:44 false, 3276:12 true, 3276:12 false, 3279:16 true, 3279:16 false, 3281:20 true, 3281:20 false, 3283:24 true, 3283:24 false, 3305:28 true, 3305:28 false, 3334:12 true, 3334:12 false, 3338:12 true, 3338:12 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_mit_window` | 4 | 2 | 2126:12 false, 2126:25 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::intake_release` | 16 | 6 | 2378:12 true, 2378:31 true, 2378:48 true, 2398:12 false, 2423:16 true, 2423:16 false, 2423:37 true, 2423:37 false, 2433:29 true, 2433:29 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::mit_violation` | 2 | 0 | 2646:12 true, 2646:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::apply_response` | 18 | 0 | 3423:12 true, 3423:12 false, 3423:44 true, 3423:44 false, 3429:12 true, 3429:12 false, 3432:16 true, 3432:16 false, 3434:20 true, 3434:20 false, 3436:24 true, 3436:24 false, 3458:28 true, 3458:28 false, 3487:12 true, 3487:12 false, 3491:12 true, 3491:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_mit_window` | 4 | 2 | 2238:12 false, 2238:25 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::intake_release` | 16 | 6 | 2490:12 true, 2490:31 true, 2490:48 true, 2510:12 false, 2535:16 true, 2535:16 false, 2535:37 true, 2535:37 false, 2545:29 true, 2545:29 false |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::stop_partition` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::unmask_instant` | 2 | 1 | 2084:12 true |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_top_release` | 4 | 0 | 3390:12 true, 3390:12 false, 3393:12 true, 3393:12 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::deferred_release` | 6 | 0 | 3032:12 true, 3032:12 false, 3032:48 true, 3032:48 false, 3043:12 true, 3043:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::unmask_instant` | 2 | 1 | 2196:12 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_top_release` | 4 | 0 | 3543:12 true, 3543:12 false, 3546:12 true, 3546:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::deferred_release` | 6 | 0 | 3146:12 true, 3146:12 false, 3146:48 true, 3146:48 false, 3157:12 true, 3157:12 false |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::enter_safe_state` | 4 | 4 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::periodic_release` | 10 | 6 | 2905:12 true, 2916:12 false, 2917:16 false, 2918:20 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::periodic_release` | 10 | 6 | 3019:12 true, 3030:12 false, 3031:16 false, 3032:20 true |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::boot_check_failed` | 0 | 0 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::restart_partition` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_partition_jobs` | 4 | 0 | 3697:12 true, 3697:12 false, 3702:16 true, 3702:16 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::kill_partition_jobs` | 6 | 0 | 3555:15 true, 3555:15 false, 3574:16 true, 3574:16 false, 3574:64 true, 3574:64 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::top_holds_nothing_exec` | 4 | 0 | 2061:15 true, 2061:15 false, 2066:16 true, 2066:16 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::clear_partition_releases` | 12 | 0 | 3612:15 true, 3612:15 false, 3623:16 true, 3623:16 false, 3632:20 true, 3632:20 false, 3632:58 true, 3632:58 false, 3648:20 true, 3648:20 false, 3648:58 true, 3648:58 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::new` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::fault` | 4 | 1 | 3203:12 false, 3203:22 true, 3203:22 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::start` | 6 | 5 | 1808:24 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::intake` | 6 | 1 | 2276:12 true, 2276:23 true, 2276:23 false, 2276:50 true, 2276:50 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::settle` | 18 | 10 | 3971:41 true, 4007:20 false, 4007:36 false, 4007:56 true, 4008:24 true, 4008:24 false, 4008:69 true, 4008:69 false |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_top` | 2 | 0 | 3425:12 true, 3425:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_partition_jobs` | 4 | 0 | 3870:12 true, 3870:12 false, 3875:16 true, 3875:16 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::kill_partition_jobs` | 6 | 0 | 3712:15 true, 3712:15 false, 3732:16 true, 3732:16 false, 3732:64 true, 3732:64 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::top_holds_nothing_exec` | 4 | 0 | 2173:15 true, 2173:15 false, 2178:16 true, 2178:16 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::clear_partition_releases` | 12 | 0 | 3773:15 true, 3773:15 false, 3788:16 true, 3788:16 false, 3797:20 true, 3797:20 false, 3797:58 true, 3797:58 false, 3813:20 true, 3813:20 false, 3813:58 true, 3813:58 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::init` | 0 | 0 |  |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::fault` | 4 | 1 | 3350:12 false, 3350:22 true, 3350:22 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::start` | 6 | 5 | 1920:24 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::intake` | 6 | 1 | 2388:12 true, 2388:23 true, 2388:23 false, 2388:50 true, 2388:50 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::settle` | 18 | 10 | 4188:41 true, 4224:20 false, 4224:36 false, 4224:56 true, 4225:24 true, 4225:24 false, 4225:69 true, 4225:69 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::end_top` | 2 | 0 | 3578:12 true, 3578:12 false |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::kill_at` | 0 | 0 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::observe` | 2 | 2 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::dispatch` | 2 | 2 |  |
 | `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::fault_of` | 0 | 0 |  |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::svc_lock` | 4 | 2 | 2165:12 false, 2177:12 true |
-| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::boot_info` | 4 | 2 | 3851:12 false, 3854:12 false |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::svc_lock` | 4 | 2 | 2277:12 false, 2289:12 true |
+| `rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::boot_info` | 4 | 2 | 4024:12 false, 4027:12 false |
 | `rsk_logic::logic::kernel::fault_prs` | 10 | 5 | 142:8 true, 144:15 true, 144:38 true, 146:15 true, 146:39 true |
 | `rsk_logic::logic::endpoint::Fifo::pop` | 2 | 0 | 96:12 true, 96:12 false |
 | `rsk_logic::logic::endpoint::Fifo::push` | 2 | 0 | 70:12 true, 70:12 false |
@@ -613,8 +626,7 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_irq_entry_rust` | 0 | 0 |  |
 | `rsk_memmanage_rust` | 0 | 0 |  |
 | `rsk_nmi_entry` | 0 | 0 |  |
-| `rsk_svc_rust` | 2 | 1 | 167:12 true |
-| `rsk_timer_rust` | 0 | 0 |  |
+| `rsk_svc_rust` | 2 | 1 | 191:12 true |
 | `rsk_usagefault_rust` | 0 | 0 |  |
 | `rsk_entry::interrupts` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::KernelCell<K>::get` | 0 | 0 |  |
@@ -629,18 +641,18 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_system::report_and_exit` | 46 | 32 | 440:19 true, 442:57 true, 495:23 false, 495:38 false, 495:53 false, 495:64 false, 495:74 false, 495:84 false, 495:100 false, 495:110 false, 496:12 false, 496:22 false, 496:35 false, 496:45 false |
 | `rsk_system::print_kv` | 2 | 2 |  |
 | `rsk_system::write_num` | 6 | 6 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_detail` | 2 | 1 | 991:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_instant` | 2 | 1 | 999:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_detail` | 2 | 1 | 1126:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_instant` | 2 | 1 | 1134:12 false |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_len` | 0 | 0 |  |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_prs` | 2 | 1 | 1003:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_kind` | 2 | 1 | 987:12 false |
-| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_task` | 2 | 1 | 995:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_prs` | 2 | 1 | 1138:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_kind` | 2 | 1 | 1122:12 false |
+| `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::log_task` | 2 | 1 | 1130:12 false |
 | `rsk_logic::logic::log::Log<_>::get` | 2 | 1 | 153:22 true |
 | `rsk_kernel::arch::cm4::unsafe_module::ResourceCell<T>::with` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::ResourceCell<T>::with` | 0 | 0 |  |
 | `p1_demo_part2::traffic_step` | 10 | 5 | 186:12 false, 192:8 true, 196:12 true, 196:12 false, 219:20 false |
-| `p1_demo_part2::traffic_step::{closure}` | 0 | 0 |  |
 | `p1_demo_part2::traffic_step::{closure}` | 2 | 1 | 210:16 false |
+| `p1_demo_part2::traffic_step::{closure}` | 0 | 0 |  |
 | `p1_demo_part2::traffic_step::{closure}` | 0 | 0 |  |
 | `p1_demo_part2::traffic_step::{closure}` | 0 | 0 |  |
 | `p1_demo_part2::traffic_step::{closure}` | 0 | 0 |  |
@@ -682,8 +694,8 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `p1_demo_part0::sensor` | 0 | 0 |  |
 | `p1_demo_part0::sensor::{closure}` | 0 | 0 |  |
 | `p1_demo_part0::sensor::{closure}` | 0 | 0 |  |
-| `p1_demo_part0::sensor::{closure}` | 4 | 3 | 405:80 false |
 | `p1_demo_part0::sensor::{closure}` | 0 | 0 |  |
+| `p1_demo_part0::sensor::{closure}` | 4 | 3 | 405:80 false |
 | `p1_demo_part0::sensor::{closure}::{closure}` | 2 | 2 |  |
 | `p1_demo_part0::control` | 4 | 4 |  |
 | `p1_demo_part0::control::{closure}` | 0 | 0 |  |
@@ -703,15 +715,13 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::record_leave` | 14 | 11 | 1014:8 true, 1019:8 false, 1044:8 false |
 | `rsk_kernel::arch::cm4::unsafe_module::stats_release` | 10 | 6 | 431:8 true, 434:8 true, 434:23 true, 434:39 true |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dwt_enable` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::init` | 2 | 0 | 1316:19 true, 1316:19 false |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::init` | 2 | 0 | 1331:19 true, 1331:19 false |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::boot_checks` | 34 | 18 | 879:8 true, 882:8 true, 885:8 true, 894:8 true, 898:8 true, 898:40 true, 901:8 true, 904:8 true, 922:12 false, 926:19 false, 933:12 true, 933:24 true, 936:12 true, 941:12 true, 945:8 false, 945:29 true |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dma_program` | 6 | 3 | 1027:8 false, 1030:8 false, 1030:24 false |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_enable` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::primask_set` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::rasr_encode` | 8 | 8 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::rbar_encode` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dma_list_off` | 2 | 0 | 1105:8 true, 1105:8 false |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_disable` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_ack` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_arm` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::mmio_write_u8` | 0 | 0 |  |
@@ -719,20 +729,13 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_init` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::write_basepri` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::fpu_set_access` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::set_disdefwbuf` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_rearm` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::watchdog_start` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::ppi_disable_all` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase_cancel` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_set_pending` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::partition_reinit` | 12 | 0 | 247:19 true, 247:19 false, 249:20 true, 249:20 false, 249:34 true, 249:34 false, 252:20 true, 252:20 false, 256:27 true, 256:27 false, 256:39 true, 256:39 false |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_set_priority` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::clear_fault_status` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_clear_pending` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::set_nonbasethrdena` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::fpu_configure_eager` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::mpu_enable_background` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::unsafe_module::hw::set_prigroup_all_preempt` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::priority_bits_implemented` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::set_kernel_exception_priorities` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::addr::peripheral` | 4 | 2 | 81:9 false, 81:23 false |
@@ -741,6 +744,7 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::hw::barrier` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dma_stop` | 2 | 0 | 1088:8 true, 1088:8 false |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::mpu_load` | 2 | 2 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::ppi_boot` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase::ack` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase::arm` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase::init` | 0 | 0 |  |
@@ -748,23 +752,27 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::hw::timebase::cancel` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::dma_write` | 2 | 1 | 1098:8 false |
 | `rsk_kernel::arch::cm4::unsafe_module::stats_arm` | 14 | 13 | 410:21 true |
-| `rsk_kernel::arch::cm4::entry::Cm4Hw::copy_words` | 14 | 0 | 4661:12 true, 4661:12 false, 4661:28 true, 4661:28 false, 4661:44 true, 4661:44 false, 4664:12 true, 4664:12 false, 4664:36 true, 4664:36 false, 4671:15 true, 4671:15 false, 4671:26 true, 4671:26 false |
+| `rsk_kernel::arch::cm4::ppi::ppi_checksum` | 2 | 0 | 142:11 true, 142:11 false |
+| `rsk_kernel::arch::cm4::ppi::ppi_boot` | 6 | 0 | 166:8 true, 166:8 false, 169:8 true, 169:8 false, 172:8 true, 172:8 false |
+| `rsk_kernel::arch::cm4::ppi::ppi_write` | 4 | 0 | 105:11 true, 105:11 false, 123:24 true, 123:24 false |
+| `rsk_kernel::arch::cm4::apply::apply_on` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::entry::Cm4Hw::copy_words` | 14 | 0 | 5273:12 true, 5273:12 false, 5273:28 true, 5273:28 false, 5273:44 true, 5273:44 false, 5276:12 true, 5276:12 false, 5276:36 true, 5276:36 false, 5283:15 true, 5283:15 false, 5283:26 true, 5283:26 false |
 | `rsk_kernel::arch::cm4::entry::Cm4Hw::read_label` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry::Cm4Hw::ram_read` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry::Cm4Hw::ram_write` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::dwt_enable` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::drivers::nvic_enable` | 2 | 1 | 217:12 false |
-| `rsk_kernel::arch::cm4::drivers::nvic_disable` | 2 | 1 | 230:12 false |
-| `rsk_kernel::arch::cm4::drivers::set_disdefwbuf` | 2 | 0 | 308:29 true, 308:29 false |
-| `rsk_kernel::arch::cm4::drivers::nvic_set_pending` | 2 | 1 | 243:12 false |
-| `rsk_kernel::arch::cm4::drivers::nvic_set_priority` | 2 | 0 | 269:12 true, 269:12 false |
-| `rsk_kernel::arch::cm4::drivers::nvic_clear_pending` | 2 | 1 | 256:12 false |
-| `rsk_kernel::arch::cm4::drivers::set_nonbasethrdena` | 2 | 0 | 298:27 true, 298:27 false |
-| `rsk_kernel::arch::cm4::drivers::fpu_configure_eager` | 2 | 0 | 339:30 true, 339:30 false |
+| `rsk_kernel::arch::cm4::drivers::nvic_enable` | 2 | 1 | 251:12 false |
+| `rsk_kernel::arch::cm4::drivers::nvic_disable` | 2 | 1 | 264:12 false |
+| `rsk_kernel::arch::cm4::drivers::set_disdefwbuf` | 2 | 0 | 342:29 true, 342:29 false |
+| `rsk_kernel::arch::cm4::drivers::nvic_set_pending` | 2 | 1 | 277:12 false |
+| `rsk_kernel::arch::cm4::drivers::nvic_set_priority` | 2 | 0 | 303:12 true, 303:12 false |
+| `rsk_kernel::arch::cm4::drivers::nvic_clear_pending` | 2 | 1 | 290:12 false |
+| `rsk_kernel::arch::cm4::drivers::set_nonbasethrdena` | 2 | 0 | 332:27 true, 332:27 false |
+| `rsk_kernel::arch::cm4::drivers::fpu_configure_eager` | 2 | 0 | 373:30 true, 373:30 false |
 | `rsk_kernel::arch::cm4::drivers::mpu_enable_background` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::set_prigroup_all_preempt` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::set_kernel_exception_priorities` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::drivers::irq_of` | 4 | 2 | 186:8 true, 186:18 true |
+| `rsk_kernel::arch::cm4::drivers::irq_of` | 4 | 2 | 220:8 true, 220:18 true |
 | `rsk_kernel::arch::cm4::drivers::timer0::ack` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::drivers::timer0::arm` | 2 | 2 |  |
 | `rsk_kernel::arch::cm4::drivers::timer0::now` | 0 | 0 |  |
@@ -774,22 +782,50 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::bound::Crc32::u32` | 0 | 0 |  |
 | `rsk_kernel::arch::bound::Crc32::u64` | 0 | 0 |  |
 | `rsk_kernel::version::version_bytes` | 4 | 0 | 28:11 true, 28:11 false, 29:12 true, 29:12 false |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::copy_words` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::dma_program` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::primask_set` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::write_frame` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::dma_list_off` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::timebase_ack` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::timebase_arm` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::primask_clear` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::timebase_init` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::watchdog_feed` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::write_basepri` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::fpu_set_access` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::timebase_rearm` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::watchdog_start` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::ppi_disable_all` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::timebase_cancel` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::partition_reinit` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::clear_fault_status` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::trace` | 2 | 1 | 266:12 true |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::barrier` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::dma_stop` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::mpu_load` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::apply::Target$u20$as$u20$rsk_kernel::arch::cm4::apply::Leaves>::dma_write` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::drivers::Mmio$u20$as$u20$rsk_kernel::arch::cm4::drivers::Regs>::write_u8` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::entry::Cm4Hw$u20$as$u20$rsk_kernel::arch::cm4::entry::KernelArch>::boot_checks` | 0 | 0 |  |
-| `_<rsk_kernel::arch::cm4::entry::Cm4Hw$u20$as$u20$rsk_kernel::arch::cm4::entry::KernelArch>::apply` | 2 | 1 | 641:20 true |
+| `_<rsk_kernel::arch::cm4::entry::Cm4Hw$u20$as$u20$rsk_kernel::arch::cm4::entry::KernelArch>::apply` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::entry::Cm4Hw$u20$as$u20$rsk_kernel::arch::cm4::entry::KernelArch>::copy_in` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::entry::Cm4Hw$u20$as$u20$rsk_kernel::arch::cm4::entry::KernelArch>::copy_out` | 0 | 0 |  |
 | `rsk_kernel::arch::placeholder_view` | 0 | 0 |  |
 | `rsk_kernel::arch::placeholder_kernel` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::boot_shell` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::hard_fault` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::mem_manage` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::safe_state` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::span_close` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::fault_shell` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::reset_shell` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::start_shell` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::usage_fault` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::usage_fault::{closure}` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::consumed_now` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry_record` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::pushed_kinds` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::releases_due` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::mirror_events` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::all_bytes_zero` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::KernelCell<K>::get` | 0 | 0 |  |
@@ -799,20 +835,32 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::unsafe_module::ResourceCell<T>::peek` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::ResourceCell<T>::with` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::_unused` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_enable` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_disable` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::read_basepri` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::Words<_>::fits` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::Words<_>::zero` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::set_disdefwbuf` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::safe_state_wait` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_set_pending` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_set_priority` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::nvic_clear_pending` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::set_nonbasethrdena` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::mpu_enable_background` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<_>::len` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<_>::new` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<_>::base` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::unsafe_module::hw::set_prigroup_all_preempt` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::addr::kernel_byte_access_ok` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::addr::ram_word` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::unsafe_module::hw::addr::plausible` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::epilogue_shell` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::irq_entry_shell` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::releases_record` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_check_shell` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::svc_frame_check` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::mirror_events_ram` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::svc` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::svc::{closure}` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::svc::{closure}` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::boot` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::plan::ArchState::new` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::entry::apply_core` | 0 | 0 |  |
@@ -856,14 +904,17 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `rsk_kernel::arch::cm4::entry::boot_core` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::fault` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::panic` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::reset` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::start` | 0 | 0 |  |
-| `rsk_kernel::arch::cm4::timer` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::ghostv::ghost_snap` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::ghostv::no_job_in_progress` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::epilogue` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::fault_pc` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::bus_fault` | 0 | 0 |  |
 | `rsk_kernel::arch::cm4::irq_entry` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_shell` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_shell::{closure}` | 0 | 0 |  |
+| `rsk_kernel::arch::cm4::svc_shell::{closure}` | 0 | 0 |  |
 | `rsk_kernel::arch::bound::config_crc` | 0 | 0 |  |
 | `rsk_kernel::arch::bound::layout_crc` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::job_return` | 0 | 0 |  |
@@ -920,6 +971,9 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::boot_info` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::budget_of` | 0 | 0 |  |
 | `_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelOps>::is_killed` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::enter_safe_state` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::enter_boot_safe_state` | 0 | 0 |  |
+| `_<rsk_kernel::arch::cm4::SysEnv<S>$u20$as$u20$rsk_kernel::arch::cm4::ShellEnv>::ppi_boot` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::SysTables<S>$u20$as$u20$rsk_kernel::arch::cm4::entry::Tables>::boot_expect` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::SysTables<S>$u20$as$u20$rsk_kernel::arch::cm4::entry::Tables>::signal_count` | 0 | 0 |  |
 | `_<rsk_kernel::arch::cm4::SysTables<S>$u20$as$u20$rsk_kernel::arch::cm4::entry::Tables>::stack_bottom` | 0 | 0 |  |
@@ -944,7 +998,7 @@ branch coverage of the measurement inputs against the 50 % threshold (R34.4): pa
 
 ## Structural coverage of the Kernel on the Target (task 19.5, R53.3)
 
-the Kernel on the Target: lines 61.2 % (3701 of 6046), branch outcomes 51.1 % (909 of 1780), functions 66.6 % (331 of 497) of the Kernel sources
+the Kernel on the Target: lines 60.4 % (3858 of 6390), branch outcomes 50.8 % (910 of 1792), functions 65.7 % (354 of 539) of the Kernel sources
 
 | File | Lines | Branch outcomes | Functions |
 |---|---|---|---|
@@ -952,23 +1006,25 @@ the Kernel on the Target: lines 61.2 % (3701 of 6046), branch outcomes 51.1 % (9
 | apps/p1-demo/part1/src/lib.rs | 100.0 % (47 of 47) | 92.9 % (13 of 14) | 100.0 % (8 of 8) |
 | apps/p1-demo/part2/src/lib.rs | 80.7 % (67 of 83) | 50.0 % (8 of 16) | 84.2 % (16 of 19) |
 | apps/p1-demo/system/src/lib.rs | 98.2 % (108 of 110) | 74.1 % (40 of 54) | 100.0 % (3 of 3) |
-| crates/rsk-entry/src/lib.rs | 58.2 % (46 of 79) | 61.5 % (16 of 26) | 35.7 % (5 of 14) |
-| crates/rsk-kernel/src/arch/bound.rs | 86.5 % (321 of 371) | 61.6 % (90 of 146) | 89.1 % (57 of 64) |
-| crates/rsk-kernel/src/arch/cm4/drivers.rs | 53.7 % (65 of 121) | 41.7 % (10 of 24) | 56.5 % (13 of 23) |
-| crates/rsk-kernel/src/arch/cm4/entry.rs | 45.7 % (610 of 1335) | 33.4 % (131 of 392) | 47.5 % (29 of 61) |
+| crates/rsk-entry/src/lib.rs | 61.6 % (45 of 73) | 62.5 % (15 of 24) | 38.5 % (5 of 13) |
+| crates/rsk-kernel/src/arch/bound.rs | 86.8 % (329 of 379) | 61.6 % (90 of 146) | 89.1 % (57 of 64) |
+| crates/rsk-kernel/src/arch/cm4/apply.rs | 58.2 % (71 of 122) | 50.0 % (1 of 2) | 62.5 % (15 of 24) |
+| crates/rsk-kernel/src/arch/cm4/drivers.rs | 54.5 % (67 of 123) | 41.7 % (10 of 24) | 58.3 % (14 of 24) |
+| crates/rsk-kernel/src/arch/cm4/entry.rs | 45.3 % (661 of 1460) | 33.3 % (130 of 390) | 47.5 % (29 of 61) |
 | crates/rsk-kernel/src/arch/cm4/ghostv.rs | 62.5 % (15 of 24) | - (0 of 0) | 62.5 % (5 of 8) |
-| crates/rsk-kernel/src/arch/cm4/mod.rs | 62.9 % (286 of 455) | 61.6 % (69 of 112) | 70.0 % (35 of 50) |
+| crates/rsk-kernel/src/arch/cm4/mod.rs | 66.1 % (324 of 490) | 62.3 % (71 of 114) | 71.9 % (46 of 64) |
 | crates/rsk-kernel/src/arch/cm4/plan.rs | 64.7 % (55 of 85) | 66.7 % (12 of 18) | 83.3 % (5 of 6) |
-| crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs | 51.8 % (212 of 409) | 40.9 % (54 of 132) | 50.7 % (38 of 75) |
+| crates/rsk-kernel/src/arch/cm4/ppi.rs | 0.0 % (0 of 45) | 0.0 % (0 of 12) | 0.0 % (0 of 3) |
+| crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs | 48.5 % (200 of 412) | 40.9 % (54 of 132) | 44.7 % (34 of 76) |
 | crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs | 67.2 % (353 of 525) | 61.4 % (97 of 158) | 65.4 % (34 of 52) |
 | crates/rsk-kernel/src/arch/mod.rs | 0.0 % (0 of 47) | - (0 of 0) | 0.0 % (0 of 2) |
 | crates/rsk-kernel/src/version.rs | 0.0 % (0 of 12) | 0.0 % (0 of 4) | 0.0 % (0 of 1) |
 | crates/rsk-logic/src/logic/budget.rs | 86.4 % (19 of 22) | 50.0 % (1 of 2) | 83.3 % (5 of 6) |
 | crates/rsk-logic/src/logic/endpoint.rs | 0.0 % (0 of 41) | 0.0 % (0 of 8) | 0.0 % (0 of 4) |
-| crates/rsk-logic/src/logic/kernel.rs | 53.5 % (697 of 1302) | 43.9 % (93 of 212) | 58.5 % (24 of 41) |
+| crates/rsk-logic/src/logic/kernel.rs | 53.1 % (697 of 1312) | 43.9 % (93 of 212) | 58.5 % (24 of 41) |
 | crates/rsk-logic/src/logic/log.rs | 65.9 % (27 of 41) | 37.5 % (3 of 8) | 100.0 % (3 of 3) |
 | crates/rsk-logic/src/logic/mod.rs | 73.5 % (125 of 170) | 56.7 % (102 of 180) | 100.0 % (3 of 3) |
 | crates/rsk-logic/src/logic/mpu.rs | 82.7 % (253 of 306) | 56.8 % (109 of 192) | 92.3 % (12 of 13) |
 | crates/rsk-logic/src/logic/sched.rs | 86.5 % (225 of 260) | 71.7 % (33 of 46) | 84.6 % (11 of 13) |
 | crates/rsk-logic/src/logic/time.rs | 82.1 % (128 of 156) | 73.1 % (19 of 26) | 86.7 % (13 of 15) |
-| **total** | 61.2 % (3701 of 6046) | 51.1 % (909 of 1780) | 66.6 % (331 of 497) |
+| **total** | 60.4 % (3858 of 6390) | 50.8 % (910 of 1792) | 65.7 % (354 of 539) |

@@ -1,18 +1,18 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_stress_short",
-  "binary_hash": "sha256:389e481131179e0431b22ecb03d7136ba6baf693384922d923fe5276860709ef",
+  "binary_hash": "sha256:87d19026f1c84aacb25b214199500fccf18534e11c8a6cd1ed67ef077964149f",
   "threshold_percent": 50,
   "items": [
     {
       "item": "part0.control",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part07control17h259e8179ba901fd4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h1ecc66f803ded557E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hc0325138d6a353e4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf61c2e564c353a76E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part07control17h6a6641bd3994c3dcE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h49c2f880e2248a7aE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17he3f83cc97ce58309E",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf4456f3eb1d1b52dE",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 4,
       "covered": 4,
@@ -22,12 +22,12 @@
     {
       "item": "part0.control#cs:state",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part07control17h259e8179ba901fd4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h1ecc66f803ded557E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hc0325138d6a353e4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf61c2e564c353a76E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part07control17h6a6641bd3994c3dcE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h49c2f880e2248a7aE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17he3f83cc97ce58309E",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf4456f3eb1d1b52dE",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 4,
       "covered": 4,
@@ -37,12 +37,12 @@
     {
       "item": "part0.control#cs:in_cs",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part07control17h259e8179ba901fd4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h1ecc66f803ded557E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hc0325138d6a353e4E",
-        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf61c2e564c353a76E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part07control17h6a6641bd3994c3dcE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17h49c2f880e2248a7aE",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17he3f83cc97ce58309E",
+        "_ZN13p1_demo_part07control28_$u7b$$u7b$closure$u7d$$u7d$17hf4456f3eb1d1b52dE",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 4,
       "covered": 4,
@@ -52,10 +52,10 @@
     {
       "item": "part0.echo",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part04echo17h777978bd3173dd09E",
-        "_ZN13p1_demo_part04echo28_$u7b$$u7b$closure$u7d$$u7d$17hd33df0ee1e7505deE",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part04echo17h7098f1e03a7d2f5aE",
+        "_ZN13p1_demo_part04echo28_$u7b$$u7b$closure$u7d$$u7d$17h7c257363abc68117E",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 0,
       "covered": 0,
@@ -65,14 +65,14 @@
     {
       "item": "part0.sensor",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part06sensor17h35937a564604a0f2E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h12c2b0a369fec415E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h5cb514d1ecd979fbE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h68839248758563eaE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17hd363f2b862b0262fE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h328c6cb9eb5d9ff3E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part06sensor17h053b256e5dc33e49E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h483cbf59c233b02fE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h727234da7a8b419cE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h76d39659508b4b72E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h8e8bd8df9bc04210E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17had336c99cd9f5ee5E",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 6,
       "covered": 5,
@@ -84,14 +84,14 @@
     {
       "item": "part0.sensor#cs:state",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part06sensor17h35937a564604a0f2E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h12c2b0a369fec415E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h5cb514d1ecd979fbE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h68839248758563eaE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17hd363f2b862b0262fE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h328c6cb9eb5d9ff3E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part06sensor17h053b256e5dc33e49E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h483cbf59c233b02fE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h727234da7a8b419cE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h76d39659508b4b72E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h8e8bd8df9bc04210E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17had336c99cd9f5ee5E",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 6,
       "covered": 5,
@@ -103,14 +103,14 @@
     {
       "item": "part0.sensor#cs:in_cs",
       "functions": [
-        "_ZN13p1_demo_part010rsk_target2ms17h2eae461e0e14d346E",
-        "_ZN13p1_demo_part06sensor17h35937a564604a0f2E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h12c2b0a369fec415E",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h5cb514d1ecd979fbE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h68839248758563eaE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17hd363f2b862b0262fE",
-        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h328c6cb9eb5d9ff3E",
-        "_ZN13p1_demo_part012validate_rep17ha956bf21af3f2feaE"
+        "_ZN13p1_demo_part010rsk_target2ms17h0480cde5fc6f887cE",
+        "_ZN13p1_demo_part06sensor17h053b256e5dc33e49E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h483cbf59c233b02fE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h727234da7a8b419cE",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h76d39659508b4b72E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$17h8e8bd8df9bc04210E",
+        "_ZN13p1_demo_part06sensor28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17had336c99cd9f5ee5E",
+        "_ZN13p1_demo_part012validate_rep17hb837a54773c674c8E"
       ],
       "branches": 6,
       "covered": 5,
@@ -122,15 +122,15 @@
     {
       "item": "part1.log",
       "functions": [
-        "_ZN13p1_demo_part110rsk_target2ms17h9700cdd70c2f664cE",
-        "_ZN13p1_demo_part112pulse_source11acknowledge17hbc6cb820a82bed7cE",
-        "_ZN13p1_demo_part112pulse_source5start17h1442c6ceaf659416E",
-        "_ZN13p1_demo_part112pulse_source7respond17he43f510770c35408E",
-        "_ZN13p1_demo_part13log17hc5af6216e6bd6b30E",
-        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17h3424dfed9f43f4cbE",
-        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17h85041945c1f9ee6eE",
-        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17ha2000e172404ebf8E",
-        "_ZN13p1_demo_part16inject7spin_ms17hbee029da6f42610dE"
+        "_ZN13p1_demo_part110rsk_target2ms17hb8cc27544bd1be9dE",
+        "_ZN13p1_demo_part112pulse_source11acknowledge17h5926f5585f4109fbE",
+        "_ZN13p1_demo_part112pulse_source5start17hfed2420dee9fa9b0E",
+        "_ZN13p1_demo_part112pulse_source7respond17h89bfb986ba7e9a2bE",
+        "_ZN13p1_demo_part13log17h6d2bf2687f06f27bE",
+        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17h2f9cc4c131ed6d3cE",
+        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17h4301aef0192f604fE",
+        "_ZN13p1_demo_part13log28_$u7b$$u7b$closure$u7d$$u7d$17he59b5e70a3199eb2E",
+        "_ZN13p1_demo_part16inject7spin_ms17haca23b90cae4b64cE"
       ],
       "branches": 22,
       "covered": 20,
@@ -143,13 +143,13 @@
     {
       "item": "part1.pulse",
       "functions": [
-        "_ZN13p1_demo_part110rsk_target2ms17h9700cdd70c2f664cE",
-        "_ZN13p1_demo_part112pulse_source11acknowledge17hbc6cb820a82bed7cE",
-        "_ZN13p1_demo_part112pulse_source5start17h1442c6ceaf659416E",
-        "_ZN13p1_demo_part112pulse_source7respond17he43f510770c35408E",
-        "_ZN13p1_demo_part15pulse17he54f20b3c0664c8cE",
-        "_ZN13p1_demo_part15pulse28_$u7b$$u7b$closure$u7d$$u7d$17h732c4a425473a5f9E",
-        "_ZN13p1_demo_part16inject7spin_ms17hbee029da6f42610dE"
+        "_ZN13p1_demo_part110rsk_target2ms17hb8cc27544bd1be9dE",
+        "_ZN13p1_demo_part112pulse_source11acknowledge17h5926f5585f4109fbE",
+        "_ZN13p1_demo_part112pulse_source5start17hfed2420dee9fa9b0E",
+        "_ZN13p1_demo_part112pulse_source7respond17h89bfb986ba7e9a2bE",
+        "_ZN13p1_demo_part15pulse17h4197125781a70008E",
+        "_ZN13p1_demo_part15pulse28_$u7b$$u7b$closure$u7d$$u7d$17h7d414e5f3292a2f2E",
+        "_ZN13p1_demo_part16inject7spin_ms17haca23b90cae4b64cE"
       ],
       "branches": 10,
       "covered": 10,
@@ -159,29 +159,29 @@
     {
       "item": "part2.filter",
       "functions": [
-        "_ZN13p1_demo_part210rsk_target2ms17h9adce3c25a783c84E",
-        "_ZN13p1_demo_part212traffic_step17h250dd0052dcb7d60E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h10c438bd480b7228E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1f40ff43486285d3E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h74458b1cbf8db83fE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17ha2c8537760db8203E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hd1a471a061f6368eE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hf779a707c955a055E",
-        "_ZN13p1_demo_part25Stats6record17h9801a789b666d291E",
-        "_ZN13p1_demo_part26filter17h05d80677f45fb7e0E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h2ecb6960bd189e2dE",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h6892f341e5d6f9f5E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h7719257483be6d73E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17he6f63c42860e82d8E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h5f01f2c00b039454E",
-        "_ZN13p1_demo_part26inject7spin_ms17h15736e73f7dacc12E",
-        "_ZN13p1_demo_part27lowpass17he89f6ef902784591E",
-        "_ZN13p1_demo_part212validate_req17h65c10b5327b705daE",
-        "_ZN13p1_demo_part25Stats3new17hfebd2816dc08b17aE"
+        "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
+        "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
+        "_ZN13p1_demo_part26filter17h2f7b8acd418aca15E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h423459c677c0ad66E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h87c4c09e3f97f51eE",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h8c8e922768726b40E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17hc1562c0fe0fa28eaE",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h763465e35165fc22E",
+        "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
+        "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
+        "_ZN13p1_demo_part212validate_req17h6b1da55fd9ebbdb1E",
+        "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 26,
-      "covered": 18,
-      "percent": 69,
+      "covered": 17,
+      "percent": 65,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -190,35 +190,36 @@
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
         "p1_demo_part2::Stats::record: 423:12 false",
+        "p1_demo_part2::filter::{closure}: 534:67 false",
         "p1_demo_part2::inject::spin_ms: 38:84 false"
       ]
     },
     {
       "item": "part2.filter#cs:stats",
       "functions": [
-        "_ZN13p1_demo_part210rsk_target2ms17h9adce3c25a783c84E",
-        "_ZN13p1_demo_part212traffic_step17h250dd0052dcb7d60E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h10c438bd480b7228E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1f40ff43486285d3E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h74458b1cbf8db83fE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17ha2c8537760db8203E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hd1a471a061f6368eE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hf779a707c955a055E",
-        "_ZN13p1_demo_part25Stats6record17h9801a789b666d291E",
-        "_ZN13p1_demo_part26filter17h05d80677f45fb7e0E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h2ecb6960bd189e2dE",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h6892f341e5d6f9f5E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h7719257483be6d73E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17he6f63c42860e82d8E",
-        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h5f01f2c00b039454E",
-        "_ZN13p1_demo_part26inject7spin_ms17h15736e73f7dacc12E",
-        "_ZN13p1_demo_part27lowpass17he89f6ef902784591E",
-        "_ZN13p1_demo_part212validate_req17h65c10b5327b705daE",
-        "_ZN13p1_demo_part25Stats3new17hfebd2816dc08b17aE"
+        "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
+        "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
+        "_ZN13p1_demo_part26filter17h2f7b8acd418aca15E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h423459c677c0ad66E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h87c4c09e3f97f51eE",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h8c8e922768726b40E",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17hc1562c0fe0fa28eaE",
+        "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$28_$u7b$$u7b$closure$u7d$$u7d$17h763465e35165fc22E",
+        "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
+        "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
+        "_ZN13p1_demo_part212validate_req17h6b1da55fd9ebbdb1E",
+        "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 26,
-      "covered": 18,
-      "percent": 69,
+      "covered": 17,
+      "percent": 65,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -227,30 +228,31 @@
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
         "p1_demo_part2::Stats::record: 423:12 false",
+        "p1_demo_part2::filter::{closure}: 534:67 false",
         "p1_demo_part2::inject::spin_ms: 38:84 false"
       ]
     },
     {
       "item": "part2.sampler",
       "functions": [
-        "_ZN13p1_demo_part210rsk_target2ms17h9adce3c25a783c84E",
-        "_ZN13p1_demo_part212traffic_step17h250dd0052dcb7d60E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h10c438bd480b7228E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1f40ff43486285d3E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h74458b1cbf8db83fE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17ha2c8537760db8203E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hd1a471a061f6368eE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hf779a707c955a055E",
-        "_ZN13p1_demo_part25Stats6record17h9801a789b666d291E",
-        "_ZN13p1_demo_part26inject7spin_ms17h15736e73f7dacc12E",
-        "_ZN13p1_demo_part27lowpass17he89f6ef902784591E",
-        "_ZN13p1_demo_part27sampler17h00e2c3e0788a83e3E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h2d953930ea112ea5E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h6a71b3d97b0689e4E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17ha30926a1ec5cc633E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hbc3c9f355baa98e0E",
-        "_ZN13p1_demo_part212validate_req17h65c10b5327b705daE",
-        "_ZN13p1_demo_part25Stats3new17hfebd2816dc08b17aE"
+        "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
+        "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
+        "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
+        "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
+        "_ZN13p1_demo_part27sampler17h9abea5e04e47f147E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h71ed77141c3871e6E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h963db5f104b3e269E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hb3617d8fb82601ffE",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hc743144d7b314222E",
+        "_ZN13p1_demo_part212validate_req17h6b1da55fd9ebbdb1E",
+        "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 24,
       "covered": 14,
@@ -271,24 +273,24 @@
     {
       "item": "part2.sampler#cs:stats",
       "functions": [
-        "_ZN13p1_demo_part210rsk_target2ms17h9adce3c25a783c84E",
-        "_ZN13p1_demo_part212traffic_step17h250dd0052dcb7d60E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h10c438bd480b7228E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1f40ff43486285d3E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h74458b1cbf8db83fE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17ha2c8537760db8203E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hd1a471a061f6368eE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hf779a707c955a055E",
-        "_ZN13p1_demo_part25Stats6record17h9801a789b666d291E",
-        "_ZN13p1_demo_part26inject7spin_ms17h15736e73f7dacc12E",
-        "_ZN13p1_demo_part27lowpass17he89f6ef902784591E",
-        "_ZN13p1_demo_part27sampler17h00e2c3e0788a83e3E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h2d953930ea112ea5E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h6a71b3d97b0689e4E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17ha30926a1ec5cc633E",
-        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hbc3c9f355baa98e0E",
-        "_ZN13p1_demo_part212validate_req17h65c10b5327b705daE",
-        "_ZN13p1_demo_part25Stats3new17hfebd2816dc08b17aE"
+        "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
+        "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
+        "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
+        "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
+        "_ZN13p1_demo_part27sampler17h9abea5e04e47f147E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h71ed77141c3871e6E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17h963db5f104b3e269E",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hb3617d8fb82601ffE",
+        "_ZN13p1_demo_part27sampler28_$u7b$$u7b$closure$u7d$$u7d$17hc743144d7b314222E",
+        "_ZN13p1_demo_part212validate_req17h6b1da55fd9ebbdb1E",
+        "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 24,
       "covered": 14,
@@ -405,16 +407,18 @@
     {
       "name": "p1_demo_part2::filter::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
-      "branches": 6,
-      "covered": 6,
+      "branches": 0,
+      "covered": 0,
       "uncovered": []
     },
     {
       "name": "p1_demo_part2::filter::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
+      "branches": 6,
+      "covered": 5,
+      "uncovered": [
+        "534:67 false"
+      ]
     },
     {
       "name": "p1_demo_part2::filter::{closure}::{closure}",
@@ -456,19 +460,19 @@
     {
       "name": "p1_demo_part2::sampler::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
-    },
-    {
-      "name": "p1_demo_part2::sampler::{closure}",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
       "branches": 2,
       "covered": 0,
       "uncovered": [
         "699:34 true",
         "699:34 false"
       ]
+    },
+    {
+      "name": "p1_demo_part2::sampler::{closure}",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
     },
     {
       "name": "p1_demo_part2::sampler::{closure}",
@@ -544,11 +548,8 @@
       "name": "p1_demo_part1::log::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part1/src/lib.rs",
       "branches": 2,
-      "covered": 0,
-      "uncovered": [
-        "415:38 true",
-        "415:38 false"
-      ]
+      "covered": 2,
+      "uncovered": []
     },
     {
       "name": "p1_demo_part1::log::{closure}",
@@ -561,8 +562,11 @@
       "name": "p1_demo_part1::log::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part1/src/lib.rs",
       "branches": 2,
-      "covered": 2,
-      "uncovered": []
+      "covered": 0,
+      "uncovered": [
+        "415:38 true",
+        "415:38 false"
+      ]
     },
     {
       "name": "p1_demo_part1::pulse",
@@ -630,25 +634,25 @@
     {
       "name": "p1_demo_part0::sensor::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part0/src/lib.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "p1_demo_part0::sensor::{closure}",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part0/src/lib.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "p1_demo_part0::sensor::{closure}",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part0/src/lib.rs",
       "branches": 4,
       "covered": 3,
       "uncovered": [
         "405:80 false"
       ]
-    },
-    {
-      "name": "p1_demo_part0::sensor::{closure}",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part0/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
-    },
-    {
-      "name": "p1_demo_part0::sensor::{closure}",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part0/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
     },
     {
       "name": "p1_demo_part0::sensor::{closure}",
