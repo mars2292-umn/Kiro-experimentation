@@ -5079,3 +5079,22 @@ find = "    if g.tasks.len() != ft || g.resources.len() != fr {"
 replace = "    if g.resources.len() != fr {"
 expect = ["derives_v.rs"]
 package = "rsk-gen"
+
+# 2026-11-29: no reentry of the Kernel (Sched/NoReentry.lean).
+[[mutation]]
+id = "lean-kernel-section-admits-a-task-level"
+kills = "`no_reentry` (Sched/NoReentry.lean, A10; 2026-11-29): a Kernel section is an active exception of priority 0 or below, or a mask; with a Task level's priority (1) counted as one, an exception of configurable priority 0 is taken in it"
+file = "proofs/aeneas/lean/Sched/NoReentry.lean"
+find = "def Sec (act : Int) (a : Arm.St) : Prop := act ≤ 0 ∨ Msk a"
+replace = "def Sec (act : Int) (a : Arm.St) : Prop := act ≤ 1 ∨ Msk a"
+expect = ["Sched/NoReentry.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-faultmask-raises-only-to-zero"
+kills = "`window_only_nmi` (Sched/NoReentry.lean; 2026-11-29): FAULTMASK raises the execution priority to -1, so that nothing but an NMI is taken in the dispatch stub's return window; raised to 0 only, as PRIMASK does, a HardFault would be taken there and the masks' statements along the paths would still hold"
+file = "proofs/aeneas/lean/Sched/StubMask.lean"
+find = "  min (min act (if a.primask then 0 else act)) (if a.faultmask then -1 else act)"
+replace = "  min (min act (if a.primask then 0 else act)) (if a.faultmask then 0 else act)"
+expect = ["Sched/NoReentry.lean"]
+prover = "lean"
