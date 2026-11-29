@@ -267,6 +267,7 @@ pub open spec fn task_is(t: tm::Task, v: TaskF) -> bool {
     &&& v.fpu == t.fpu
     &&& same_texts(t.endpoint_roles@, v.endpoint_roles@)
     &&& same_texts(t.cs_sites@, v.cs_sites@)
+    &&& same_texts(t.resources@, v.resources@)
     &&& v.source_interrupt == (t.source is Some && t.source.unwrap() is Interrupt)
     &&& match t.source {
         Some(tm::Source::Endpoint { endpoint, role }) => v.source_endpoint is Some && v.source_endpoint.unwrap()@ == endpoint@,
@@ -336,6 +337,7 @@ fn task_of(t: &tm::Task) -> (v: TaskF)
         fpu: t.fpu,
         endpoint_roles: texts(&t.endpoint_roles),
         cs_sites: texts(&t.cs_sites),
+        resources: texts(&t.resources),
         source_interrupt: match &t.source {
             Some(tm::Source::Interrupt { .. }) => true,
             _ => false,

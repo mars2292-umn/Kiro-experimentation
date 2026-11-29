@@ -70,7 +70,9 @@ rsk::app! {
         peripherals = [CMSDK_DUALTIMER];
         // The step function's state, the driver's, the board's own words
         // and the event ring (design: Resource `timing`, Ceiling 7).
-        resource timing: crate::Timing = crate::Timing::new();
+        // The declared invariant (2026-11-29): Property P8 as a statement
+        // about the state, kept by every Critical_Section (`kept_p8`).
+        resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle);
         // QEMU only: the Release_Sources of the sense Tasks.
         signal sensed_a;
         signal sensed_v;

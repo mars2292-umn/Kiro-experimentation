@@ -25,6 +25,7 @@ pub mod flow_v;
 pub mod graph;
 pub mod scan;
 pub mod stack;
+pub mod targets_v;
 pub mod thumb;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -123,6 +123,46 @@ impl Edges {
         }
         out
     }
+
+    /// The high stretches of `channel` that `pulses` leaves out: one the
+    /// capture begins inside, and one it ends inside, each with the width
+    /// that is visible (a lower bound of the pulse's). A line that never
+    /// goes low is one stretch of the capture's length (2026-11-29: until
+    /// then a pace line stuck high gave no pulse and no violation).
+    pub fn cut_pulses(&self, channel: u8) -> Vec<Pulse> {
+        let us = 1e6 / self.rate_hz as f64;
+        let mask = 1u8 << channel;
+        let mut out = Vec::new();
+        // The value at sample 0 and the first sample at which it is low.
+        let high_at_start = self.changes.first().is_some_and(|(_, v)| v & mask != 0);
+        let first_low = self.changes.iter().find(|(_, v)| v & mask == 0).map(|(i, _)| *i);
+        if high_at_start {
+            match first_low {
+                Some(i) => out.push(Pulse { at_us: 0.0, width_us: i as f64 * us }),
+                None => {
+                    out.push(Pulse { at_us: 0.0, width_us: self.samples as f64 * us });
+                    return out;
+                }
+            }
+        }
+        // The last change that sets the line high with none after it that clears it.
+        let mut rise: Option<u64> = None;
+        for (i, v) in &self.changes {
+            if v & mask != 0 {
+                if rise.is_none() {
+                    rise = Some(*i);
+                }
+            } else {
+                rise = None;
+            }
+        }
+        if let Some(r) = rise {
+            if !(high_at_start && first_low.is_none()) {
+                out.push(Pulse { at_us: r as f64 * us, width_us: (self.samples - r) as f64 * us });
+            }
+        }
+        out
+    }
 }
 
 /// The four signals of a capture.
@@ -132,10 +172,18 @@ pub struct Decoded {
     /// Indexed by `Chamber::index`.
     pub paces: [Vec<Pulse>; 2],
     pub senses: [Vec<Pulse>; 2],
+    /// The stretches of each pace line that the capture's beginning or end
+    /// cuts (`Edges::cut_pulses`), by `Chamber::index`.
+    pub pace_cut: [Vec<Pulse>; 2],
 }
 
 pub fn decode(e: &Edges) -> Decoded {
-    Decoded { length_us: e.length_us(), paces: [e.pulses(PACE_A), e.pulses(PACE_V)], senses: [e.pulses(SENSE_A), e.pulses(SENSE_V)] }
+    Decoded {
+        length_us: e.length_us(),
+        paces: [e.pulses(PACE_A), e.pulses(PACE_V)],
+        senses: [e.pulses(SENSE_A), e.pulses(SENSE_V)],
+        pace_cut: [e.cut_pulses(PACE_A), e.cut_pulses(PACE_V)],
+    }
 }
 
 /// Something outside its tolerance.
@@ -216,15 +264,29 @@ pub fn judge(d: &Decoded, p: &Params, tight_width: bool) -> Result<Report, Strin
         r.senses = senses.len();
         let mut violation = |criterion, at_us, what: String| report.violations.push(Violation { criterion, chamber: c, at_us, what });
 
+        // A stretch of the pace line the capture cuts is no pulse of
+        // `paces` (its width is not known), and until 2026-11-29 was not
+        // looked at: a line stuck high gave no pulse and no violation. In
+        // a Chamber the Mode does not pace it is a Pace; in one it paces,
+        // what is visible of it is not to exceed the programmed width.
+        let cut_what = |pulse: &Pulse| if pulse.at_us == 0.0 { "from the capture's beginning" } else { "to the capture's end" };
         if !p.mode.paces(c) {
             // PM5.7: only the Chambers the Mode names are paced.
             for pulse in paces {
                 violation("PM5.7", pulse.at_us, format!("a Pace of {:.1} µs in a Chamber {:?} does not pace", pulse.width_us, p.mode));
             }
+            for pulse in &d.pace_cut[i] {
+                violation("PM5.7", pulse.at_us, format!("the pace line is high for {:.1} µs {} in a Chamber {:?} does not pace", pulse.width_us, cut_what(pulse), p.mode));
+            }
             continue;
         }
         // PM3.3: every pulse width.
         let width = p.width[i] as f64;
+        for pulse in &d.pace_cut[i] {
+            if pulse.width_us > width + width_tolerance {
+                violation("PM3.3", pulse.at_us, format!("the pace line is high for {:.2} µs {}, programmed {width} µs, tolerance {width_tolerance} µs", pulse.width_us, cut_what(pulse)));
+            }
+        }
         for pulse in paces {
             r.widths_us.push(pulse.width_us);
             if (pulse.width_us - width).abs() > width_tolerance {

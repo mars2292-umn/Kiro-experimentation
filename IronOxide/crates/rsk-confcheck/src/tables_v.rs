@@ -12,6 +12,9 @@
 //! | `build_tables` | it returns for every model (no index out of range, no overflow, no truncation: a value with no place in its field is refused); when it returns tables `t`, `tables_ok(m, t@)`: one entry per Task, Resource and Partition of the model, in the model's order, and field by field the model's values: a Task's Priority, kind, offset, period or MIT, deadline, Budget, MIT policy, floating-point flag and three slots; its Partition the index of the first Partition of the id it names; `access[t][r]` exactly when Resource `r` lists the id of Task `t` among its accessors; a Resource's Ceiling the greatest Priority among the Tasks its accessors name (0 when they name none) and its Partition by index; a Partition's level and three responses by their codes and its MIT threshold; the operating duration; the slot count the model's timed events and the Kernel's two (R9.4, `slots_taken`: a Budget and a deadline event per Task, a release event per Periodic_Task and per Sporadic_Task that does not discard; until 2026-11-29 `3 * tasks + 2`); and the tables are well formed (`image_v::wf`) when the model has at most 255 Resources and 255 Partitions (the image has no place for a greater count, and `image_v::image_is` answers `false` for such tables) |
 //! | `build_layout` | it returns for every model; when it returns a layout `l`, `layout_ok(m, l@)`: the three Kernel intervals and each Partition's code and RAM intervals are the model's regions (base, size, sub-regions), the stack size the model's; every window table has all its slots, slot `k` the model's window `k` (base, size, and for a Partition the read-only flag) or the unused slot `(0, 5)`, the count the model's; and the layout is well formed (`image_v::layout_wf`) when the model has at most 255 Partitions |
 //! | `slot_plan`, `wants_release` | it returns for every model; Task `i`'s slots follow those of the Tasks before it (`slots_at`: release when it has one, deadline, Budget) and the count is `slots_taken` and 2; none exactly when that count has no place in 64 bits |
+//! | `window_check`, `base_of` | none exactly when `window_placed`: the window names at least one peripheral and the table of the Target's peripherals gives each of them a register block at the window's base; otherwise the first name that is elsewhere or unknown (2026-11-29) |
+//! | `init_table_check` | none exactly when `init_table_ok`: the linker's zero table has one entry per region and no more than the Kernel walks, and each entry is a range of whole words inside its region (entry 0 the Kernel's RAM, entry `p + 1` Partition `p`'s RAM above its stack) and not the pair the walk stops at (2026-11-29) |
+//! | `first_difference` | none exactly when two tables of words are equal; otherwise the first index at which they differ (the vector table of the binary against the expected one, 2026-11-29) |
 //! | `partition_index`, `task_index` | the first entry of the id, or none when no entry has it |
 //! | `level_code`, `response_code` | the code of a name (`level_of`, `response_of`), none for any other text |
 //!
@@ -885,5 +888,230 @@ pub fn build_layout(m: &Model) -> (x: Result<LayoutImg, LayoutErr>)
     }
     Ok(l)
 }
+
+// --------------------------------------------- a window's place (R16.5) --
+//
+// Audit of 2026-11-29: a Partition's register window was checked for its
+// size, its alignment, the ownership of the peripherals it names and its
+// distance from the Kernel's intervals, and its base was the Task_Model's
+// with nothing to compare it with. A window that named an owned peripheral
+// and lay over another's registers was accepted.
+
+/// A peripheral of the Target and the base of its 4 KiB register block.
+pub struct PerAddr {
+    pub name: String,
+    pub base: u64,
+}
+
+/// The first entry of `name` in the table gives `base`.
+pub open spec fn placed_at(table: Seq<PerAddr>, name: Seq<char>, base: u64) -> bool {
+    exists|k: int| 0 <= k < table.len() && #[trigger] table[k].name@ == name && table[k].base == base && forall|j: int| 0 <= j < k ==> (#[trigger] table[j]).name@ != name
+}
+
+/// A window names at least one peripheral, and every peripheral it names
+/// has its register block at the window's base.
+pub open spec fn window_placed(table: Seq<PerAddr>, names: Seq<String>, base: u64) -> bool {
+    names.len() > 0 && forall|i: int| 0 <= i < names.len() ==> placed_at(table, (#[trigger] names[i])@, base)
+}
+
+/// The base the table gives a peripheral: its first entry's, none when it
+/// has no entry.
+pub fn base_of(table: &Vec<PerAddr>, name: &String) -> (r: Option<u64>)
+    ensures
+        match r {
+            Some(b) => placed_at(table@, name@, b) && forall|c: u64| placed_at(table@, name@, c) ==> c == b,
+            None => forall|c: u64| !placed_at(table@, name@, c),
+        },
+{
+    let mut k: usize = 0;
+    while k < table.len()
+        invariant
+            k <= table@.len(),
+            forall|j: int| 0 <= j < k ==> (#[trigger] table@[j]).name@ != name@,
+        decreases table@.len() - k,
+    {
+        if table[k].name == *name {
+            let b = table[k].base;
+            proof {
+                assert(placed_at(table@, name@, b));
+                assert forall|c: u64| placed_at(table@, name@, c) implies c == b by {
+                    let k2 = choose|k2: int| 0 <= k2 < table@.len() && #[trigger] table@[k2].name@ == name@ && table@[k2].base == c && forall|j: int| 0 <= j < k2 ==> (#[trigger] table@[j]).name@ != name@;
+                    if k2 < k {
+                        assert(table@[k2].name@ != name@);
+                    } else if (k as int) < k2 {
+                        assert(table@[k as int].name@ != name@);
+                    }
+                }
+            }
+            return Some(b);
+        }
+        k += 1;
+    }
+    proof {
+        assert forall|c: u64| !placed_at(table@, name@, c) by {
+            if placed_at(table@, name@, c) {
+                let k2 = choose|k2: int| 0 <= k2 < table@.len() && #[trigger] table@[k2].name@ == name@ && table@[k2].base == c && forall|j: int| 0 <= j < k2 ==> (#[trigger] table@[j]).name@ != name@;
+                assert(table@[k2].name@ != name@);
+            }
+        }
+    }
+    None
+}
+
+/// **A window lies on the registers of the peripherals it names** (R16.5,
+/// DD-07): `None` exactly when `window_placed`; otherwise the first name
+/// whose register block is not at `base` (or has no entry in the table),
+/// or the number of names when the window names none.
+pub fn window_check(table: &Vec<PerAddr>, names: &Vec<String>, base: u64) -> (r: Option<usize>)
+    ensures
+        r is None <==> window_placed(table@, names@, base),
+        r is Some ==> r.unwrap() <= names@.len(),
+        r is Some && r.unwrap() < names@.len() ==> !placed_at(table@, names@[r.unwrap() as int]@, base),
+{
+    if names.len() == 0 {
+        return Some(0);
+    }
+    let mut i: usize = 0;
+    while i < names.len()
+        invariant
+            i <= names@.len(),
+            names@.len() > 0,
+            forall|j: int| 0 <= j < i ==> placed_at(table@, (#[trigger] names@[j])@, base),
+        decreases names@.len() - i,
+    {
+        match base_of(table, &names[i]) {
+            Some(b) => {
+                if b != base {
+                    assert(!placed_at(table@, names@[i as int]@, base));
+                    return Some(i);
+                }
+            }
+            None => {
+                assert(!placed_at(table@, names@[i as int]@, base));
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+
+// ------------------------------------- the linker's zero table (R14.5) --
+//
+// Audit of 2026-11-29: on a Partition's restart the Kernel zeroes the
+// range of entry `p + 1` of the linker's zero table (`__rsk_bss_table`;
+// entry 0 is the Kernel's), walking at most `INIT_RANGES` entries and
+// stopping at an entry that is `(0, 0)`. Nothing compared the table with
+// the layout: with the entries in another order a restart would have
+// zeroed another Partition's statics, or the Kernel's.
+
+/// The entries the Kernel walks at most (`hw::INIT_RANGES`).
+pub const INIT_RANGES: usize = 16;
+
+/// One entry of the zero table: the range `[start, end)`.
+pub struct InitEntry {
+    pub start: u32,
+    pub end: u32,
+}
+
+/// Where an entry's range must lie: `[base, base + len)`.
+pub struct Span {
+    pub base: u64,
+    pub len: u64,
+}
+
+/// The entry is a range of whole words inside the span, and not the pair
+/// the Kernel's walk stops at.
+pub open spec fn entry_in(e: InitEntry, s: Span) -> bool {
+    &&& e.start <= e.end
+    &&& e.start % 4 == 0
+    &&& e.end % 4 == 0
+    &&& s.base <= e.start
+    &&& e.end as int <= s.base + s.len
+    &&& !(e.start == 0 && e.end == 0)
+}
+
+/// The table has one entry per span and no more than the Kernel walks,
+/// and each entry lies in its span: entry 0 in the Kernel's RAM, entry
+/// `p + 1` in Partition `p`'s RAM above its stack.
+pub open spec fn init_table_ok(entries: Seq<InitEntry>, spans: Seq<Span>) -> bool {
+    &&& entries.len() == spans.len()
+    &&& entries.len() <= INIT_RANGES
+    &&& forall|i: int| 0 <= i < entries.len() ==> entry_in(#[trigger] entries[i], spans[i])
+}
+
+/// **The zero table against the layout** (R14.5): `None` exactly when
+/// `init_table_ok`; otherwise the first entry outside its span, or the
+/// smaller of the two lengths when the counts differ or exceed the
+/// Kernel's walk.
+pub fn init_table_check(entries: &Vec<InitEntry>, spans: &Vec<Span>) -> (r: Option<usize>)
+    ensures
+        r is None <==> init_table_ok(entries@, spans@),
+        r is Some && r.unwrap() < entries@.len() && r.unwrap() < spans@.len() ==> !entry_in(entries@[r.unwrap() as int], spans@[r.unwrap() as int]),
+{
+    let n = if entries.len() < spans.len() { entries.len() } else { spans.len() };
+    let mut i: usize = 0;
+    while i < n
+        invariant
+            i <= n,
+            n <= entries@.len(),
+            n <= spans@.len(),
+            forall|j: int| 0 <= j < i ==> entry_in(#[trigger] entries@[j], spans@[j]),
+        decreases n - i,
+    {
+        let e = &entries[i];
+        let s = &spans[i];
+        let inside = e.start <= e.end && e.start % 4 == 0 && e.end % 4 == 0 && s.base <= e.start as u64 && e.end as u128 <= s.base as u128 + s.len as u128 && !(e.start == 0 && e.end == 0);
+        assert(inside == entry_in(entries@[i as int], spans@[i as int]));
+        if !inside {
+            return Some(i);
+        }
+        i += 1;
+    }
+    if entries.len() != spans.len() || entries.len() > INIT_RANGES {
+        return Some(n);
+    }
+    None
+}
+
+
+// ------------------------------------------ the vector table (R12, DD-01) --
+
+/// **The first place two tables of words differ**: `None` exactly when
+/// they are equal; otherwise the first index at which they differ, or the
+/// length of the shorter when one continues the other. The vector table of
+/// the binary is compared with the one the checker expects through this
+/// (`recompute::check_vectors`, 2026-11-29: until then nothing compared
+/// the order of the handlers with the exception numbers).
+pub fn first_difference(a: &Vec<u32>, b: &Vec<u32>) -> (r: Option<usize>)
+    ensures
+        r is None <==> a@ == b@,
+        r is Some ==> r.unwrap() <= a@.len() && r.unwrap() <= b@.len(),
+        r is Some && r.unwrap() < a@.len() && r.unwrap() < b@.len() ==> a@[r.unwrap() as int] != b@[r.unwrap() as int],
+        r is Some ==> forall|j: int| 0 <= j < r.unwrap() ==> a@[j] == b@[j],
+{
+    let n = if a.len() < b.len() { a.len() } else { b.len() };
+    let mut i: usize = 0;
+    while i < n
+        invariant
+            i <= n,
+            n <= a@.len(),
+            n <= b@.len(),
+            forall|j: int| 0 <= j < i ==> a@[j] == b@[j],
+        decreases n - i,
+    {
+        if a[i] != b[i] {
+            return Some(i);
+        }
+        i += 1;
+    }
+    if a.len() != b.len() {
+        return Some(n);
+    }
+    assert(a@ =~= b@);
+    None
+}
+
 
 } // verus!

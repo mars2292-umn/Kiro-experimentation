@@ -124,7 +124,7 @@ pub mod rsk_spec {
     use ::rsk::creusot_std::prelude::*;
     /// The invariant of Resource `therapy.timing` (R46.4).
     #[logic(open)]
-    pub fn timing_inv(_v: crate :: Timing) -> bool { pearlite! { true } }
+    pub fn timing_inv(t: crate :: Timing) -> bool { pearlite! { ! (t . state . pvarp_extended && t . state . pvarp_extended_last_cycle) } }
     /// The initial value of `therapy.timing` satisfies its invariant.
     pub fn timing_init_ok() {
         let init: crate :: Timing = crate :: Timing :: new ();

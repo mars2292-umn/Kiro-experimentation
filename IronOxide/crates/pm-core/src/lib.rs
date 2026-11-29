@@ -18,6 +18,9 @@
 //! Tasks 6.2 and 6.3 add [`validate`] and [`step`] for the single-chamber
 //! Modes of stage E1 (Off, AOO, VOO, AAI, VVI).
 #![no_std]
+// The contracts stacked on `step` nest one attribute expansion each; the
+// default limit of 128 was reached on 2026-11-29. The App_Prover's build only.
+#![cfg_attr(creusot, recursion_limit = "256")]
 #![forbid(unsafe_code)]
 
 // The App_Prover's library, when this source is compiled under it.

@@ -445,6 +445,56 @@ fn r28_1_a_critical_section_site_whose_resource_is_unknown_is_rejected_naming_it
     assert_rejects(&rejections_of(&m, &w, &t, &manifest(&m), &dev()), "R28.1", "part0.control#cs:state");
 }
 
+/// Audit of 2026-11-29: a Task's `endpoint_roles` and `cs_sites` and its
+/// Endpoint source are read by the resolution, and nothing compared them
+/// with the Endpoints' roles and the Task's Resources. A role text that
+/// named no role was charged one operation, and a Task left out of its own
+/// role, or with a Resource and no site, lost the term: an optimistic
+/// verdict. Each such disagreement is now a rejection (`front_v::ties`).
+#[test]
+fn r28_1_task_model_fields_that_disagree_with_one_another_are_rejected() {
+    let edited = |edit: &dyn Fn(&mut serde_json::Value)| -> Vec<String> {
+        let mut v = serde_json::to_value(model()).unwrap();
+        edit(&mut v);
+        let m: TaskModel = serde_json::from_value(v).unwrap();
+        let (w, t) = placeholders::make(&m, HASH, "off");
+        rejections_of(&m, &w, &t, &manifest(&m), &dev())
+    };
+    let task = |v: &serde_json::Value, id: &str| v["tasks"].as_array().unwrap().iter().position(|t| t["id"] == id).unwrap();
+    assert!(edited(&|_| {}).is_empty(), "the demo model as generated is consistent");
+    // A role text that names no role of the Endpoint.
+    let r = edited(&|v| {
+        let i = task(v, "part0.control");
+        v["tasks"][i]["endpoint_roles"][0] = "telemetry.nobody".into();
+    });
+    assert_rejects(&r, "R28.1", "`part0.control` lists the Endpoint role `telemetry.nobody`");
+    // A role text that names another Task's role.
+    let r = edited(&|v| {
+        let i = task(v, "part0.control");
+        v["tasks"][i]["endpoint_roles"][0] = "telemetry.sink".into();
+    });
+    assert_rejects(&r, "R28.1", "`part0.control` lists the Endpoint role `telemetry.sink`");
+    // A role its Task does not list: the Task's operations on the Endpoint
+    // would not be charged.
+    let r = edited(&|v| {
+        let i = task(v, "part1.log");
+        v["tasks"][i]["endpoint_roles"].as_array_mut().unwrap().retain(|x| x != "telemetry.sink");
+    });
+    assert_rejects(&r, "R28.1", "role `sink` of Endpoint `telemetry` is played by Task `part1.log`");
+    // A Resource without a site: its Critical_Section would block no one.
+    let r = edited(&|v| {
+        let i = task(v, "part0.sensor");
+        v["tasks"][i]["cs_sites"].as_array_mut().unwrap().remove(0);
+    });
+    assert_rejects(&r, "R28.1", "`part0.sensor` accesses Resource `part0.state` and has no Critical_Section site");
+    // An Endpoint source of which the Task plays no role.
+    let r = edited(&|v| {
+        let i = task(v, "part0.echo");
+        v["tasks"][i]["source"] = serde_json::json!({"endpoint": "telemetry", "role": "sink"});
+    });
+    assert_rejects(&r, "R28.1", "`part0.echo` is released by an Endpoint");
+}
+
 #[test]
 fn r19_2_the_kernel_level_work_of_a_lower_task_interferes_with_every_task() {
     let m = model();
@@ -822,6 +872,18 @@ fn r41_4_chain_bounds_follow_the_hops() {
     let mut v = serde_json::to_value(&m).unwrap();
     v["endpoints"][0]["roles"][0]["task"] = "part1.pulse".into();
     v["chains"][0]["hops"][0]["from"] = "part1.pulse".into();
+    // The role goes with it in the Tasks' own lists: a role whose Task does
+    // not list it is a disagreement inside the model (`front_v::ties`,
+    // 2026-11-29), and the Analyzer refuses it.
+    let moved = format!("{}.{}", m.endpoints[0].id, m.endpoints[0].roles[0].role);
+    for task in v["tasks"].as_array_mut().unwrap() {
+        let to_pulse = task["id"] == "part1.pulse";
+        let roles = task["endpoint_roles"].as_array_mut().unwrap();
+        roles.retain(|r| r.as_str() != Some(moved.as_str()));
+        if to_pulse {
+            roles.push(moved.clone().into());
+        }
+    }
     let m5: TaskModel = serde_json::from_value(v).unwrap();
     let a5 = analyze(&m5, &w, &t, &manifest(&m5), names(), &dev());
     let c5 = a5.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();

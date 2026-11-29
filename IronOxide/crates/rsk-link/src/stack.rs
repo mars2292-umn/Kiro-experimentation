@@ -180,6 +180,18 @@ fn kernel_entries<'a>(elf: &rsk_elf::Elf, functions: &'a [FunctionReport]) -> Re
     Ok(out)
 }
 
+/// The words of `.vector_table` from word 1 that are neither 0 nor a
+/// function's address with the Thumb bit, as (exception number, word)
+/// (`targets_v::unnamed_vectors`, verified). Such a handler is no Kernel
+/// entry point of `kernel_entries`, so the MSP bound would not count it.
+fn unnamed_vectors(elf: &rsk_elf::Elf, functions: &[FunctionReport]) -> Result<Vec<(usize, u32)>, String> {
+    let section = elf.section_by_name(".vector_table").ok_or("binary: no .vector_table section")?;
+    let data = elf.section_data(section).map_err(|e| format!("binary: .vector_table: {e}"))?;
+    let words: Vec<u32> = data.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect();
+    let starts: Vec<u32> = functions.iter().map(|f| f.address).collect();
+    Ok(crate::targets_v::unnamed_vectors(&words, &starts).into_iter().map(|n| (n, words[n])).collect())
+}
+
 /// The per-Task usages and per-region bounds, with the violations of
 /// R37.2 and R37.3 and explanatory notes.
 pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionReport]) -> Result<(Vec<TaskUsage>, Vec<RegionBound>, Vec<Violation>, Vec<String>), String> {
@@ -224,6 +236,13 @@ pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionRepo
             violations.push(Violation { rule: "R37.3", message: format!("Kernel entry point `{}` has no stack bound: {r}", f.name) });
         }
     }
+    // 2026-11-29: a vector that names no function is not among `entries`.
+    for (n, word) in unnamed_vectors(elf, functions)? {
+        violations.push(Violation {
+            rule: "R37.2",
+            message: format!("vector {n} of the vector table is {word:#010x}, which is neither 0 nor the address of a function with the Thumb bit: its handler is not counted in the Kernel MSP bound"),
+        });
+    }
     let mut levels: Vec<u64> = model.tasks.iter().map(|t| t.priority).collect();
     levels.sort_unstable();
     levels.dedup();
@@ -238,23 +257,21 @@ pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionRepo
     let worst_handler = entries.iter().filter(|f| reset.is_none_or(|r| r.address != f.address)).map(|f| f.usage as u64).max().unwrap_or(0);
     let inputs = MspInputs { worst: worst.1 as u64, reset: reset.map_or(0, |f| f.usage as u64), worst_handler, fatal, levels: levels.len() as u64, record, any_fp };
     let (msp_bound, bound_terms) = msp_bound(&inputs);
-    let mut occupied = 0u64;
-    // The no-init records of a HIL build (`.kernel.noinit`: the trace ring,
-    // the event mirror, the release-timing record) occupy Kernel RAM too;
-    // a 1,024-entry mirror beside the record of task 19.1 left the MSP
-    // under 1 KiB and the Kernel crashed within a second (2026-11-02).
-    for name in [".kernel.data", ".kernel.bss", ".kernel.noinit"] {
-        if let Some(s) = elf.section_by_name(name) {
-            if (s.addr as u64) >= model.kernel_ram_base && (s.addr as u64) < model.kernel_ram_base + model.kernel_ram_size {
-                occupied += s.size as u64;
-            }
-        }
-    }
+    // Kernel RAM in use: every allocated section with a byte in it
+    // (`targets_v::occupied_of`, verified). The no-init records of a HIL
+    // build (`.kernel.noinit`: the trace ring, the event mirror, the
+    // release-timing record) occupy Kernel RAM too; a 1,024-entry mirror
+    // beside the record of task 19.1 left the MSP under 1 KiB and the
+    // Kernel crashed within a second (2026-11-02). Until 2026-11-29 the
+    // data, bss and no-init sections were summed by name, which left out
+    // the coverage counters of a coverage build (`.kernel.cov`).
+    let sections: Vec<crate::targets_v::Sect> = elf.sections.iter().map(|x| crate::targets_v::Sect { addr: x.addr as u64, size: x.size as u64, alloc: x.is_alloc() }).collect();
+    let occupied = crate::targets_v::occupied_of(&sections, model.kernel_ram_base, model.kernel_ram_size).unwrap_or(u64::MAX);
     let available = model.kernel_ram_size.saturating_sub(occupied);
     let ok = msp_bound <= available;
     let mut terms = vec![format!("worst Kernel entry point `{}`: {}", worst.0, worst.1)];
     terms.extend(bound_terms);
-    terms.push(format!("Kernel RAM {} minus {occupied} of data, bss and no-init records", model.kernel_ram_size));
+    terms.push(format!("Kernel RAM {} minus {occupied} of the sections placed in it", model.kernel_ram_size));
     if !ok {
         violations.push(Violation { rule: "R37.2", message: format!("Kernel MSP: {available} bytes available, worst case {msp_bound} ({})", terms.join("; ")) });
     }

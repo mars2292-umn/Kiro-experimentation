@@ -330,6 +330,29 @@ pub fn prepare(
     let done = match front_v::run(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION, housekeeping) {
         front_v::Outcome::Findings(findings) => return Err(findings.iter().map(word_finding).collect()),
         front_v::Outcome::Refused(e) => return Err(vec![word_refusal(e)]),
+        // The model's own fields disagree (`front_v::ties`, proven; audit
+        // of 2026-11-29): the Generator writes them from one declaration,
+        // so this is a model edited by hand or by a defect.
+        front_v::Outcome::Untied(u) => {
+            let task = |i: usize| model.tasks[i].id.as_str();
+            return Err(vec![match u {
+                front_v::Untied::Role(i, r) => reject(
+                    "R28.1",
+                    format!("Task `{}` lists the Endpoint role `{}`, which is no role the model's Endpoints give that Task (R40.2)", task(i), model.tasks[i].endpoint_roles[r]),
+                ),
+                front_v::Untied::Unlisted(x, y) => reject(
+                    "R28.1",
+                    format!(
+                        "role `{}` of Endpoint `{}` is played by Task `{}`, which does not list it in `endpoint_roles` (R40.2)",
+                        model.endpoints[x].roles[y].role, model.endpoints[x].id, model.endpoints[x].roles[y].task
+                    ),
+                ),
+                front_v::Untied::NoSite(i, q) => {
+                    reject("R28.1", format!("Task `{}` accesses Resource `{}` and has no Critical_Section site for it (R29.2)", task(i), model.tasks[i].resources[q]))
+                }
+                front_v::Untied::Source(i) => reject("R28.1", format!("Task `{}` is released by an Endpoint of which the model gives it no role (R41.4)", task(i))),
+            }]);
+        }
         front_v::Outcome::Inadmissible(resolved, rule, at) => {
             let (site_names, _) = names_of(&resolved);
             let name = |i: usize| model.tasks.get(i).map_or("?", |t| t.id.as_str());

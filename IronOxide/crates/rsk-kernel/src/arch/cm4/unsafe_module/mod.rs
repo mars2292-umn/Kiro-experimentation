@@ -1263,11 +1263,12 @@ pub fn svc_number(stacked_pc: u32) -> u8 {
         // region (`svc_frame_check`, R16.5; since 2026-11-13, the audit's
         // contested finding D), which the hardware stacked under the Job's
         // MPU view, or from the Kernel's own stack.
-        let halfword = unsafe { core::ptr::read_volatile((stacked_pc - 2) as usize as *const u16) };
-        if halfword >> 8 != 0xDF {
-            return super::entry::SVC_STALE;
-        }
-        (halfword & 0xFF) as u8
+        //
+        // 2026-11-29: where the instruction lies and what number it
+        // carries are `svc_abi::svc_site` and `svc_abi::svc_of`, verified
+        // and run by a host test; only the read is here.
+        let halfword = unsafe { core::ptr::read_volatile(super::svc_abi::svc_site(stacked_pc) as usize as *const u16) };
+        super::svc_abi::svc_of(halfword)
     }
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     {

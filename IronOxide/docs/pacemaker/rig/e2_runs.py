@@ -65,6 +65,26 @@ def edges(data, bit, rate):
     return rises, falls
 
 
+def stuck(data, bit, rate):
+    """The high stretches of a line that have no rise or no fall in the
+    capture: (the instant it is reported at, its visible width, where),
+    in µs. From the first sample: reported at its end. To the last
+    sample: reported at the capture's end."""
+    line = (data >> bit) & 1
+    us = 1e6 / rate
+    out = []
+    if len(line) == 0:
+        return out
+    lows = np.flatnonzero(line == 0)
+    if line[0]:
+        end = int(lows[0]) if len(lows) else len(line)
+        out.append((end * us, end * us, "from the capture's beginning"))
+    if line[-1] and len(lows):
+        start = int(lows[-1]) + 1
+        out.append((len(line) * us, (len(line) - start) * us, "to the capture's end"))
+    return out
+
+
 def widths(rises, falls):
     out = []
     j = 0
@@ -113,6 +133,19 @@ def judge(data, rate, mode, sets, skip_us=3_000_000):
             out.setdefault("pulse_widths", {})[name] = {"count": len(ws), "min_us": min(ws), "max_us": max(ws)}
             if max(abs(x - w) for x in ws) > 200:
                 violation(skip_us, f"a {name} pulse is not {w} µs within 200 µs")
+
+    # A pace line the capture begins or ends inside a high stretch of
+    # (2026-11-29): `edges` finds rises and falls, so a line that is high
+    # from the first sample, to the last, or throughout gave no pulse, no
+    # width and no violation. What is visible of such a stretch is not to
+    # exceed the pulse width in a Chamber the Mode paces, and is a Pace in
+    # one it does not. A stretch from the first sample is reported at its
+    # end, so one that ends inside the skipped start is not judged, as no
+    # pulse there is.
+    for name, bit, w, paced in (("atrial", 0, p["A_WIDTH"], "A" in paces), ("ventricular", 1, p["V_WIDTH"], "V" in paces)):
+        for at, width, where in stuck(data, bit, rate):
+            if width > (w + 200 if paced else 0):
+                violation(at, f"the {name} pace line is high for {width:.0f} µs {where}" + (f", pulse width {w} µs" if paced else ", a Chamber the Mode does not pace"))
 
     if response == "T":
         # AAT, VVT: a Pace after each non-refractory Sense; else at the LRL.

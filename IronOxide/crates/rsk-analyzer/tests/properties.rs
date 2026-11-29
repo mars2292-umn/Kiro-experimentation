@@ -241,6 +241,11 @@ fn locality_on_the_demo() {
     // The chain through `part1.log` goes with it (the Analyzer rejects a
     // chain naming a Task the model lacks, R41.4).
     without.chains.retain(|c| c.hops.iter().all(|h| h.from != "part1.log" && h.to != "part1.log"));
+    // So do the Endpoint roles it plays: a role whose Task does not list it
+    // is a disagreement inside the model (`front_v::ties`, 2026-11-29).
+    for e in &mut without.endpoints {
+        e.roles.retain(|r| r.task != "part1.log");
+    }
     let reduced = response_times(&inputs::prepare(&without, &w, &t, &manifest, &dev()).unwrap().tasks);
     for x in &reduced {
         let r = by_id(&full, &x.id).r;

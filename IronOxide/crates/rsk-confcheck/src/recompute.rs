@@ -34,6 +34,130 @@ pub fn kernel_windows(target: &str) -> Vec<(&'static str, u64, u8)> {
     out
 }
 
+/// The peripherals of each Target and the base of each one's 4 KiB
+/// register block (nRF52840 Product Specification, the instantiation
+/// table; Application Note 386, the CMSDK memory map). The checker's own
+/// table: a Partition's window is compared with it (R16.5, DD-07;
+/// 2026-11-29: until then a window's base was the Task_Model's with
+/// nothing to compare it with).
+pub fn peripheral_bases(target: &str) -> &'static [(&'static str, u64)] {
+    match target {
+        "nrf52840" | "nrf52840_coverage" => &[
+            ("CLOCK", 0x4000_0000),
+            ("RADIO", 0x4000_1000),
+            ("UARTE0", 0x4000_2000),
+            ("SPIM0", 0x4000_3000),
+            ("SPIM1", 0x4000_4000),
+            ("GPIOTE", 0x4000_6000),
+            ("SAADC", 0x4000_7000),
+            ("TIMER0", 0x4000_8000),
+            ("TIMER1", 0x4000_9000),
+            ("TIMER2", 0x4000_A000),
+            ("RTC0", 0x4000_B000),
+            ("WDT", 0x4001_0000),
+            ("RTC1", 0x4001_1000),
+            ("TIMER3", 0x4001_A000),
+            ("PWM0", 0x4001_C000),
+            ("PPI", 0x4001_F000),
+            ("P0", 0x5000_0000),
+        ],
+        "qemu-mps2-an386" => &[
+            ("CMSDK_TIMER0", 0x4000_0000),
+            ("CMSDK_TIMER1", 0x4000_1000),
+            ("CMSDK_DUALTIMER", 0x4000_2000),
+            ("CMSDK_UART0", 0x4000_4000),
+            ("CMSDK_UART1", 0x4000_5000),
+            ("CMSDK_GPIO0", 0x4001_0000),
+        ],
+        _ => &[],
+    }
+}
+
+/// The interrupt lines of each Target (the vector table has 16 words and
+/// one per line). The checker's own table.
+pub fn irq_lines(target: &str) -> usize {
+    match target {
+        "nrf52840" | "nrf52840_coverage" => 48,
+        "qemu-mps2-an386" => 32,
+        _ => 0,
+    }
+}
+
+/// The handlers of exceptions 1 to 15 by their symbols (Armv7-M ARM
+/// B1.5.2; DD-01), `None` for a reserved word: the reset, the NMI, the
+/// HardFault, the three configurable faults, the supervisor call; the
+/// debug monitor, PendSV and SysTick, which the Kernel does not use, go
+/// to the default handler. The checker's own table.
+pub const EXCEPTION_HANDLERS: [Option<&str>; 15] = [
+    Some("Reset"),
+    Some("rsk_nmi_entry"),
+    Some("rsk_hardfault_entry"),
+    Some("rsk_memmanage_entry"),
+    Some("rsk_busfault_entry"),
+    Some("rsk_usagefault_entry"),
+    None,
+    None,
+    None,
+    None,
+    Some("rsk_svc_entry"),
+    Some("rsk_default_entry"),
+    None,
+    Some("rsk_default_entry"),
+    Some("rsk_default_entry"),
+];
+
+/// The handler of every interrupt line (DD-01: one stub, which reads the
+/// exception number and consults the bindings).
+pub const INTERRUPT_HANDLER: &str = "rsk_irq_entry";
+
+/// The vector table of the binary against the one the layout and the
+/// exception numbers call for (2026-11-29; R12.4, DD-01): it lies at the
+/// base of the Kernel's flash, word 0 is the top of the Kernel's RAM (the
+/// initial main stack pointer), words 1 to 15 are the handlers of
+/// `EXCEPTION_HANDLERS` in that order with the Thumb bit and 0 where a
+/// word is reserved, and one word per interrupt line of the Target is
+/// `INTERRUPT_HANDLER`. Until this date the order of the table was the
+/// entry crate's array and nothing compared it: a handler in another
+/// exception's place would have been taken for that exception.
+/// `symbol` gives the address of a handler by its name. The comparison is
+/// `tables_v::first_difference`, verified.
+pub fn check_vectors(m: &Model, address: u32, words: &[u32], symbol: &dyn Fn(&str) -> Option<u32>, out: &mut Outcome) {
+    out.mismatch(".vector_table address", format!("0x{:08x}", m.kernel_flash.base), format!("0x{address:08x}"));
+    let Some(top) = derive_v::size_of(m.kernel_ram.size_log2).and_then(|s| m.kernel_ram.base.checked_add(s)).and_then(|t| u32::try_from(t).ok()) else {
+        out.require(".vector_table[0]", false, "the top of the Kernel's RAM within 32 bits", "beyond");
+        return;
+    };
+    let mut expected = vec![top];
+    let mut names: Vec<String> = vec!["the initial main stack pointer".to_string()];
+    let mut handler = |name: Option<&str>, out: &mut Outcome| match name {
+        None => (0, "reserved".to_string()),
+        Some(n) => match symbol(n) {
+            Some(a) => (a | 1, format!("`{n}`")),
+            None => {
+                out.require(format!("handler `{n}`"), false, "a symbol of the binary", "absent");
+                (0, format!("`{n}` (absent)"))
+            }
+        },
+    };
+    for name in EXCEPTION_HANDLERS {
+        let (word, text) = handler(name, out);
+        expected.push(word);
+        names.push(text);
+    }
+    let (irq, text) = handler(Some(INTERRUPT_HANDLER), out);
+    for _ in 0..irq_lines(&m.target) {
+        expected.push(irq);
+        names.push(text.clone());
+    }
+    match crate::tables_v::first_difference(&expected, &words.to_vec()) {
+        None => out.checked += expected.len(),
+        Some(i) => match (expected.get(i), words.get(i)) {
+            (Some(e), Some(w)) => out.require(format!(".vector_table[{i}]"), false, format!("0x{e:08x}, {}", names[i]), format!("0x{w:08x}")),
+            _ => out.require(".vector_table length", false, format!("{} words (16 and one per interrupt line of `{}`)", expected.len(), m.target), format!("{} words", words.len())),
+        },
+    }
+}
+
 /// The programmable PPI channels of each Target (docs/pacemaker PM33.1).
 /// The checker's own table.
 pub fn ppi_channels(target: &str) -> usize {
@@ -265,6 +389,7 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
     // Kernel-owned peripherals (R15.6) and single ownership (PR-28).
     let owned_by_kernel = kernel_owned(&m.target);
     let dma = easy_dma(&m.target);
+    let bases: Vec<crate::tables_v::PerAddr> = peripheral_bases(&m.target).iter().map(|(n, b)| crate::tables_v::PerAddr { name: n.to_string(), base: *b }).collect();
     let mut seen: Vec<&str> = Vec::new();
     for p in &m.partitions {
         for per in &p.peripherals {
@@ -282,6 +407,23 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
         }
         let mut windowed: Vec<&str> = Vec::new();
         for w in &p.windows {
+            // The window lies on the registers of the peripherals it names
+            // (`tables_v::window_check`, verified; 2026-11-29).
+            match crate::tables_v::window_check(&bases, &w.peripherals, w.region.base) {
+                None => out.checked += 1,
+                Some(i) => match w.peripherals.get(i) {
+                    Some(x) => out.require(
+                        format!("{}.mpu.windows (0x{:08x}) base ({x})", p.id, w.region.base),
+                        false,
+                        match crate::tables_v::base_of(&bases, x) {
+                            Some(b) => format!("0x{b:08x}, the register block of {x}"),
+                            None => format!("a peripheral of the Target `{}`", m.target),
+                        },
+                        format!("0x{:08x}", w.region.base),
+                    ),
+                    None => out.require(format!("{}.mpu.windows (0x{:08x}) peripherals", p.id, w.region.base), false, "at least one peripheral", "none"),
+                },
+            }
             out.require(format!("{}.mpu.windows (0x{:08x})", p.id, w.region.base), aligned(&w.region) && w.region.size_log2 == 12, "a 4 KiB aligned window", format!("{:?}", w.region));
             let any_dma = w.peripherals.iter().any(|x| dma.contains(&x.as_str()));
             out.mismatch(format!("{}.mpu.windows (0x{:08x}).read_only", p.id, w.region.base), any_dma, w.read_only);
@@ -640,6 +782,47 @@ pub fn check_endpoints(m: &Model, img: &Image, table: &[image::EndpointCfg], sto
     out.mismatch("ENDPOINT_STORAGE_BYTES", offset, storage_bytes);
 }
 
+/// R14.5 (2026-11-29): the linker's zero table against the layout. A
+/// Partition's restart zeroes the range of entry `p + 1`
+/// (`hw::partition_reinit`), so entry 0 is to lie in the Kernel's RAM and
+/// entry `p + 1` in Partition `p`'s RAM above its stack, one entry per
+/// region and no more than the Kernel walks (`tables_v::init_table_check`,
+/// verified). `table` is `image::init_table`'s; `None` (no symbol) is a
+/// discrepancy: a Kernel that restarts Partitions walks the table.
+pub fn check_init_table(m: &Model, table: Option<&[(u32, u32)]>, out: &mut Outcome) {
+    let Some(table) = table else {
+        out.require("__rsk_bss_table", false, "present in the binary", "absent");
+        return;
+    };
+    let span_of = |base: u64, size_log2: u8, skip: u64| match derive_v::size_of(size_log2) {
+        Some(size) if skip <= size => crate::tables_v::Span { base: base.saturating_add(skip), len: size - skip },
+        _ => crate::tables_v::Span { base, len: 0 },
+    };
+    let mut spans = vec![span_of(m.kernel_ram.base, m.kernel_ram.size_log2, 0)];
+    spans.extend(m.partitions.iter().map(|p| span_of(p.ram.base, p.ram.size_log2, p.stack)));
+    let entries: Vec<crate::tables_v::InitEntry> = table.iter().map(|(start, end)| crate::tables_v::InitEntry { start: *start, end: *end }).collect();
+    match crate::tables_v::init_table_check(&entries, &spans) {
+        None => out.checked += entries.len(),
+        Some(i) => {
+            let whose = |i: usize| if i == 0 { "the Kernel's RAM".to_string() } else { format!("the RAM of Partition `{}` above its stack", m.partitions[i - 1].id) };
+            match (table.get(i), spans.get(i)) {
+                (Some((start, end)), Some(s)) => out.require(
+                    format!("__rsk_bss_table[{i}] (R14.5)"),
+                    false,
+                    format!("a range of whole words in 0x{:08x}..0x{:08x}, {}", s.base, s.base + s.len, whose(i)),
+                    format!("0x{start:08x}..0x{end:08x}"),
+                ),
+                _ => out.require(
+                    "__rsk_bss_table (R14.5)",
+                    false,
+                    format!("{} entries (the Kernel and {} Partitions), at most {}", spans.len(), m.partitions.len(), crate::tables_v::INIT_RANGES),
+                    format!("{} entries", table.len()),
+                ),
+            }
+        }
+    }
+}
+
 /// R16.1 for the Endpoint storage (2026-11-21): the Kernel's statements
 /// about whole messages (`send_message_ok`, `recv_message_ok`) hold under
 /// `storage_placed`, a fact of the linked configuration that no Kernel
@@ -724,7 +907,6 @@ mod tests {
     /// discrepancy: the window, the interrupt line and the layout.
     #[test]
     fn the_timer3_task_model_recomputes_without_discrepancy() {
-        const TIMER3: &str = include_str!("../fixtures/pm33_6_timer3_task_model.json");
         assert!(TIMER3.contains("\"TIMER3\""));
         let m = Model::parse(&serde_json::from_str(TIMER3).unwrap()).unwrap();
         let mut out = Outcome::default();
@@ -734,15 +916,150 @@ mod tests {
         expected_layout(&m).unwrap();
         expected_tables(&m).unwrap();
         // The window (0x4001_A000) placed on the Kernel's PPI window
-        // (0x4001_F000) is a discrepancy (R16.2). The checker has no table
-        // of the Partition-assignable peripherals' addresses, so a window
-        // moved to another free address is not a discrepancy of this check.
+        // (0x4001_F000) is a discrepancy (R16.2).
         let moved = TIMER3.replace("\"base\": 1073848320", "\"base\": 1073868800");
         assert!(moved != TIMER3);
         let m = Model::parse(&serde_json::from_str(&moved).unwrap()).unwrap();
         let mut out = Outcome::default();
         check_model(&m, &mut out);
         assert!(!out.discrepancies.is_empty());
+    }
+
+    const TIMER3: &str = include_str!("../fixtures/pm33_6_timer3_task_model.json");
+
+    /// Audit of 2026-11-29 (R16.5, DD-07): a window lies on the registers
+    /// of the peripherals it names. Until this date a window moved to a
+    /// free address, a neighbour's registers among them, was no
+    /// discrepancy: the checker had no table of the peripherals' addresses.
+    #[test]
+    fn a_window_that_is_not_on_its_peripherals_registers_is_reported() {
+        let altered = |from: &str, to: &str| {
+            let text = TIMER3.replace(from, to);
+            assert_ne!(text, TIMER3, "`{from}` is not in the fixture");
+            let mut out = Outcome::default();
+            check_model(&Model::parse(&serde_json::from_str(&text).unwrap()).unwrap(), &mut out);
+            out.discrepancies.iter().map(|d| format!("{}: expected {}, found {}", d.item, d.expected, d.found)).collect::<Vec<_>>()
+        };
+        // TIMER3's window (0x4001_A000) on TIMER4's block, which no table names.
+        let moved = altered("\"base\": 1073848320", "\"base\": 1073852416");
+        assert!(moved.iter().any(|d| d.contains("mpu.windows (0x4001b000) base (TIMER3): expected 0x4001a000, the register block of TIMER3, found 0x4001b000")), "{moved:?}");
+        // A peripheral the Target does not have.
+        let mut m = Model::parse(&serde_json::from_str(TIMER3).unwrap()).unwrap();
+        let (pi, wi) = m.partitions.iter().enumerate().find_map(|(pi, p)| p.windows.iter().position(|w| w.peripherals.iter().any(|x| x == "TIMER3")).map(|wi| (pi, wi))).unwrap();
+        m.partitions[pi].windows[wi].peripherals = vec!["TIMER9".to_string()];
+        let mut out = Outcome::default();
+        check_model(&m, &mut out);
+        assert!(out.discrepancies.iter().any(|d| d.item.ends_with("base (TIMER9)") && d.expected.contains("a peripheral of the Target")), "{:?}", out.discrepancies);
+        // A window that names no peripheral grants a block no one owns.
+        m.partitions[pi].windows[wi].peripherals = vec![];
+        let mut out = Outcome::default();
+        check_model(&m, &mut out);
+        assert!(out.discrepancies.iter().any(|d| d.item.ends_with("peripherals") && d.found == "none"), "{:?}", out.discrepancies);
+    }
+
+    /// The checker's table of register blocks and the Kernel's intervals
+    /// name one address for each Kernel-owned peripheral.
+    #[test]
+    fn the_address_table_agrees_with_the_kernel_intervals() {
+        for target in ["nrf52840", "nrf52840_coverage", "qemu-mps2-an386"] {
+            let bases = peripheral_bases(target);
+            assert!(!bases.is_empty());
+            for (name, base, _) in kernel_windows(target).into_iter().filter(|w| w.0 != "PPB") {
+                assert_eq!(bases.iter().find(|b| b.0 == name).map(|b| b.1), Some(base), "{target}: {name}");
+            }
+            let mut names: Vec<&str> = bases.iter().map(|b| b.0).collect();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), bases.len(), "{target}: a peripheral twice");
+        }
+    }
+
+    /// Audit of 2026-11-29 (R14.5): a Partition's restart zeroes the range
+    /// of entry `p + 1` of the linker's zero table. Until this date
+    /// nothing compared the table with the layout.
+    #[test]
+    fn r14_5_the_zero_table_is_compared_with_the_layout() {
+        let m = demo();
+        assert!(m.partitions.len() >= 2);
+        let k = m.kernel_ram.base as u32;
+        let above = |p: usize| (m.partitions[p].ram.base + m.partitions[p].stack) as u32;
+        let mut good = vec![(k + 0x100, k + 0x400)];
+        good.extend((0..m.partitions.len()).map(|p| (above(p), above(p) + 0x40)));
+        let run = |table: Option<&[(u32, u32)]>| {
+            let mut out = Outcome::default();
+            check_init_table(&m, table, &mut out);
+            out.discrepancies.iter().map(|d| format!("{}: {} / {}", d.item, d.expected, d.found)).collect::<Vec<_>>()
+        };
+        assert!(run(Some(&good)).is_empty(), "{:?}", run(Some(&good)));
+        // An empty range is a range.
+        let mut t = good.clone();
+        t[1].1 = t[1].0;
+        assert!(run(Some(&t)).is_empty());
+        // Two Partitions' entries exchanged: each restart would zero the other's statics.
+        let mut t = good.clone();
+        t.swap(1, 2);
+        assert!(run(Some(&t))[0].starts_with("__rsk_bss_table[1] (R14.5)"), "{:?}", run(Some(&t)));
+        // The Kernel's entry in a Partition's place.
+        let mut t = good.clone();
+        t[1] = good[0];
+        assert!(run(Some(&t))[0].contains(&format!("the RAM of Partition `{}` above its stack", m.partitions[0].id)));
+        // A range that reaches down into the Partition's stack; one not of whole words.
+        let mut t = good.clone();
+        t[1].0 -= 4;
+        assert_eq!(run(Some(&t)).len(), 1);
+        let mut t = good.clone();
+        t[2].1 += 2;
+        assert!(run(Some(&t))[0].starts_with("__rsk_bss_table[2]"));
+        // An entry short, an entry more, no table.
+        assert!(run(Some(&good[..good.len() - 1]))[0].contains(&format!("{} entries", good.len() - 1)));
+        let mut t = good.clone();
+        t.push((k, k));
+        assert!(run(Some(&t))[0].starts_with("__rsk_bss_table (R14.5)"));
+        assert!(run(None)[0].contains("absent"));
+    }
+
+    /// Audit of 2026-11-29: the vector table is compared with the
+    /// exception numbers. Until this date nothing read its order.
+    #[test]
+    fn the_vector_table_is_in_the_order_of_the_exception_numbers() {
+        let m = demo();
+        let symbol = |n: &str| -> Option<u32> {
+            ["Reset", "rsk_nmi_entry", "rsk_hardfault_entry", "rsk_memmanage_entry", "rsk_busfault_entry", "rsk_usagefault_entry", "rsk_svc_entry", "rsk_default_entry", "rsk_irq_entry"].iter().position(|x| *x == n).map(|i| 0x100 + 0x20 * i as u32)
+        };
+        let at = |n: &str| symbol(n).unwrap() | 1;
+        let top = (m.kernel_ram.base + (1u64 << m.kernel_ram.size_log2)) as u32;
+        let mut good = vec![top, at("Reset"), at("rsk_nmi_entry"), at("rsk_hardfault_entry"), at("rsk_memmanage_entry"), at("rsk_busfault_entry"), at("rsk_usagefault_entry"), 0, 0, 0, 0, at("rsk_svc_entry"), at("rsk_default_entry"), 0, at("rsk_default_entry"), at("rsk_default_entry")];
+        good.extend(std::iter::repeat(at("rsk_irq_entry")).take(irq_lines(&m.target)));
+        let base = m.kernel_flash.base as u32;
+        let run = |address: u32, words: &[u32], symbol: &dyn Fn(&str) -> Option<u32>| {
+            let mut out = Outcome::default();
+            check_vectors(&m, address, words, symbol, &mut out);
+            out.discrepancies.iter().map(|d| format!("{}: {} / {}", d.item, d.expected, d.found)).collect::<Vec<_>>()
+        };
+        assert!(run(base, &good, &symbol).is_empty(), "{:?}", run(base, &good, &symbol));
+        // The HardFault and the MemManage handlers exchanged.
+        let mut t = good.clone();
+        t.swap(3, 4);
+        assert!(run(base, &t, &symbol)[0].starts_with(".vector_table[3]: ") && run(base, &t, &symbol)[0].contains("`rsk_hardfault_entry`"), "{:?}", run(base, &t, &symbol));
+        // A handler without the Thumb bit; a handler in a reserved word; a
+        // line that does not go to the stub; a table one line short; the
+        // stack pointer elsewhere; the table elsewhere; a missing handler.
+        let mut t = good.clone();
+        t[11] &= !1;
+        assert!(run(base, &t, &symbol)[0].starts_with(".vector_table[11]"));
+        let mut t = good.clone();
+        t[7] = at("rsk_default_entry");
+        assert!(run(base, &t, &symbol)[0].contains("reserved"));
+        let mut t = good.clone();
+        t[16 + 5] = at("rsk_default_entry");
+        assert!(run(base, &t, &symbol)[0].starts_with(".vector_table[21]"));
+        assert!(run(base, &good[..good.len() - 1], &symbol)[0].starts_with(".vector_table length"));
+        let mut t = good.clone();
+        t[0] -= 8;
+        assert!(run(base, &t, &symbol)[0].contains("the initial main stack pointer"));
+        assert!(run(base + 0x100, &good, &symbol)[0].starts_with(".vector_table address"));
+        let without = |n: &str| if n == "rsk_nmi_entry" { None } else { symbol(n) };
+        assert!(run(base, &good, &without).iter().any(|d| d.starts_with("handler `rsk_nmi_entry`")));
     }
 
     const PPI: &str = include_str!("../fixtures/pm33_4_ppi_task_model.json");

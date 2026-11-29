@@ -344,6 +344,8 @@ pub struct TaskF {
     pub fpu: bool,
     pub endpoint_roles: Vec<String>,
     pub cs_sites: Vec<String>,
+    /// The ids of the Resources the Task accesses.
+    pub resources: Vec<String>,
     /// The Release_Source is an interrupt; the Endpoint it is, when it is
     /// one (R41.4).
     pub source_interrupt: bool,
@@ -2227,12 +2229,467 @@ pub struct Analysed {
     pub chains: Vec<ChainOut>,
 }
 
+// ------------------------------------------------ the model's own ties --
+//
+// Audit of 2026-11-29: the resolution below reads a Task's
+// `endpoint_roles` and `cs_sites` and nothing compared them with the
+// Endpoints' roles and the Task's Resources. A Task whose role text named
+// no role was charged one operation; a Task left out of its own role, or
+// with a Resource and no site for it, lost the blocking term. `ties` finds
+// the first such disagreement and `run` refuses the model on it.
+
+/// `er` (an `endpoint.role` text) names role `y` of Endpoint `x` by the
+/// lookup `ops_of` makes: the text up to the first `.`, the first Endpoint
+/// of that id, its first role of the rest.
+pub open spec fn names_role(f: Front, er: Seq<char>, x: int, y: int) -> bool {
+    exists|e: Seq<char>, r: Seq<char>| #[trigger] split_dot(er, e, r) && ep_first(f, e, x) && role_first(f.endpoints@[x], r, y)
+}
+
+pub proof fn lemma_split_unique(er: Seq<char>, e: Seq<char>, r: Seq<char>, e2: Seq<char>, r2: Seq<char>)
+    requires split_dot(er, e, r), split_dot(er, e2, r2),
+    ensures e == e2, r == r2,
+{
+    if exists|k: int| #[trigger] first_of(er, '.', k) && e == er.subrange(0, k) && r == er.subrange(k + 1, er.len() as int) {
+        let k = choose|k: int| #[trigger] first_of(er, '.', k) && e == er.subrange(0, k) && r == er.subrange(k + 1, er.len() as int);
+        if exists|k2: int| #[trigger] first_of(er, '.', k2) && e2 == er.subrange(0, k2) && r2 == er.subrange(k2 + 1, er.len() as int) {
+            let k2 = choose|k2: int| #[trigger] first_of(er, '.', k2) && e2 == er.subrange(0, k2) && r2 == er.subrange(k2 + 1, er.len() as int);
+            assert(k == k2);
+        }
+    } else {
+        if exists|k2: int| #[trigger] first_of(er, '.', k2) && e2 == er.subrange(0, k2) && r2 == er.subrange(k2 + 1, er.len() as int) {
+            let k2 = choose|k2: int| #[trigger] first_of(er, '.', k2) && e2 == er.subrange(0, k2) && r2 == er.subrange(k2 + 1, er.len() as int);
+            assert(er[k2] == '.');
+        } else {
+            assert(r =~= r2);
+        }
+    }
+}
+
+pub proof fn lemma_names_unique(f: Front, er: Seq<char>, x: int, y: int, x2: int, y2: int)
+    requires names_role(f, er, x, y), names_role(f, er, x2, y2),
+    ensures x == x2, y == y2,
+{
+    let (e, r) = choose|e: Seq<char>, r: Seq<char>| #[trigger] split_dot(er, e, r) && ep_first(f, e, x) && role_first(f.endpoints@[x], r, y);
+    let (e2, r2) = choose|e: Seq<char>, r: Seq<char>| #[trigger] split_dot(er, e, r) && ep_first(f, e, x2) && role_first(f.endpoints@[x2], r, y2);
+    lemma_split_unique(er, e, r, e2, r2);
+    if x < x2 {
+        assert(f.endpoints@[x].id@ != e);
+    } else if x2 < x {
+        assert(f.endpoints@[x2].id@ != e);
+    }
+    if y < y2 {
+        assert(f.endpoints@[x].roles@[y].role@ != r);
+    } else if y2 < y {
+        assert(f.endpoints@[x].roles@[y2].role@ != r);
+    }
+}
+
+/// The role an `endpoint.role` text names, by `ops_of`'s lookup.
+pub fn role_at(f: &Front, er: &String) -> (res: Option<(usize, usize)>)
+    ensures
+        match res {
+            Some((x, y)) => names_role(*f, er@, x as int, y as int),
+            None => forall|x: int, y: int| !names_role(*f, er@, x, y),
+        },
+{
+    let s = er.as_str();
+    let n = s.unicode_len();
+    let (to_e, from_r) = match find_char(s, '.') {
+        Some(k) => (k, k + 1),
+        None => (n, n),
+    };
+    let ghost e = er@.subrange(0, to_e as int);
+    let ghost r = er@.subrange(from_r as int, n as int);
+    proof {
+        if to_e == n {
+            assert(e =~= er@);
+        } else {
+            assert(first_of(er@, '.', to_e as int));
+        }
+        assert(split_dot(er@, e, r));
+    }
+    let mut x: usize = 0;
+    while x < f.endpoints.len()
+        invariant
+            x <= f.endpoints@.len(),
+            to_e <= n,
+            from_r <= n,
+            n == er@.len(),
+            s@ == er@,
+            e == er@.subrange(0, to_e as int),
+            r == er@.subrange(from_r as int, n as int),
+            split_dot(er@, e, r),
+            forall|q: int| 0 <= q < x ==> (#[trigger] f.endpoints@[q]).id@ != e,
+        decreases f.endpoints@.len() - x,
+    {
+        if seg_eq(s, 0, to_e, f.endpoints[x].id.as_str()) {
+            proof {
+                assert(ep_first(*f, e, x as int));
+            }
+            let mut y: usize = 0;
+            while y < f.endpoints[x as usize].roles.len()
+                invariant
+                    x < f.endpoints@.len(),
+                    y <= f.endpoints@[x as int].roles@.len(),
+                    from_r <= n,
+                    n == er@.len(),
+                    s@ == er@,
+                    r == er@.subrange(from_r as int, n as int),
+                    ep_first(*f, e, x as int),
+                    split_dot(er@, e, r),
+                    forall|q: int| 0 <= q < y ==> (#[trigger] f.endpoints@[x as int].roles@[q]).role@ != r,
+                decreases f.endpoints@[x as int].roles@.len() - y,
+            {
+                if seg_eq(s, from_r, n, f.endpoints[x].roles[y].role.as_str()) {
+                    proof {
+                        assert(role_first(f.endpoints@[x as int], r, y as int));
+                        assert(names_role(*f, er@, x as int, y as int));
+                    }
+                    return Some((x, y));
+                }
+                y += 1;
+            }
+            proof {
+                assert forall|x2: int, y2: int| !names_role(*f, er@, x2, y2) by {
+                    if names_role(*f, er@, x2, y2) {
+                        let (e2, r2) = choose|e2: Seq<char>, r2: Seq<char>| #[trigger] split_dot(er@, e2, r2) && ep_first(*f, e2, x2) && role_first(f.endpoints@[x2], r2, y2);
+                        lemma_split_unique(er@, e, r, e2, r2);
+                        if x2 < x {
+                            assert(f.endpoints@[x2].id@ != e);
+                        } else if (x as int) < x2 {
+                            assert(f.endpoints@[x as int].id@ != e);
+                        }
+                        assert(f.endpoints@[x as int].roles@[y2].role@ != r);
+                    }
+                }
+            }
+            return None;
+        }
+        x += 1;
+    }
+    proof {
+        assert forall|x2: int, y2: int| !names_role(*f, er@, x2, y2) by {
+            if names_role(*f, er@, x2, y2) {
+                let (e2, r2) = choose|e2: Seq<char>, r2: Seq<char>| #[trigger] split_dot(er@, e2, r2) && ep_first(*f, e2, x2) && role_first(f.endpoints@[x2], r2, y2);
+                lemma_split_unique(er@, e, r, e2, r2);
+                assert(f.endpoints@[x2].id@ != e);
+            }
+        }
+    }
+    None
+}
+
+/// Role text `r` of Task `i` names a role the model gives to that Task.
+pub open spec fn role_tied(f: Front, i: int, r: int) -> bool {
+    exists|x: int, y: int| #[trigger] names_role(f, f.tasks@[i].endpoint_roles@[r]@, x, y) && f.endpoints@[x].roles@[y].task@ == f.tasks@[i].id@
+}
+
+pub fn role_is_tied(f: &Front, i: usize, r: usize) -> (ok: bool)
+    requires i < f.tasks@.len(), r < f.tasks@[i as int].endpoint_roles@.len(),
+    ensures ok == role_tied(*f, i as int, r as int),
+{
+    match role_at(f, &f.tasks[i].endpoint_roles[r]) {
+        Some((x, y)) => {
+            proof {
+                assert(names_role(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x as int, y as int));
+                let (e, rl) = choose|e: Seq<char>, rl: Seq<char>| #[trigger] split_dot(f.tasks@[i as int].endpoint_roles@[r as int]@, e, rl) && ep_first(*f, e, x as int) && role_first(f.endpoints@[x as int], rl, y as int);
+                assert(x < f.endpoints@.len() && y < f.endpoints@[x as int].roles@.len());
+            }
+            let ok = f.endpoints[x].roles[y].task == f.tasks[i].id;
+            proof {
+                if !ok {
+                    assert forall|x2: int, y2: int| !(#[trigger] names_role(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x2, y2) && f.endpoints@[x2].roles@[y2].task@ == f.tasks@[i as int].id@) by {
+                        if names_role(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x2, y2) {
+                            lemma_names_unique(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x as int, y as int, x2, y2);
+                        }
+                    }
+                }
+            }
+            ok
+        }
+        None => false,
+    }
+}
+
+/// Role `y` of Endpoint `x` is among the role texts of the Task the model
+/// names for it.
+pub open spec fn listed(f: Front, x: int, y: int) -> bool {
+    exists|i: int, r: int| 0 <= i < f.tasks@.len() && 0 <= r < f.tasks@[i].endpoint_roles@.len() && f.tasks@[i].id@ == f.endpoints@[x].roles@[y].task@
+        && #[trigger] names_role(f, f.tasks@[i].endpoint_roles@[r]@, x, y)
+}
+
+pub fn is_listed(f: &Front, x: usize, y: usize) -> (ok: bool)
+    requires x < f.endpoints@.len(), y < f.endpoints@[x as int].roles@.len(),
+    ensures ok == listed(*f, x as int, y as int),
+{
+    let mut i: usize = 0;
+    while i < f.tasks.len()
+        invariant
+            i <= f.tasks@.len(),
+            x < f.endpoints@.len(),
+            y < f.endpoints@[x as int].roles@.len(),
+            forall|i2: int, r2: int| 0 <= i2 < i && 0 <= r2 < f.tasks@[i2].endpoint_roles@.len() && f.tasks@[i2].id@ == f.endpoints@[x as int].roles@[y as int].task@
+                ==> !#[trigger] names_role(*f, f.tasks@[i2].endpoint_roles@[r2]@, x as int, y as int),
+        decreases f.tasks@.len() - i,
+    {
+        if f.tasks[i].id == f.endpoints[x].roles[y].task {
+            let mut r: usize = 0;
+            while r < f.tasks[i].endpoint_roles.len()
+                invariant
+                    i < f.tasks@.len(),
+                    r <= f.tasks@[i as int].endpoint_roles@.len(),
+                    x < f.endpoints@.len(),
+                    y < f.endpoints@[x as int].roles@.len(),
+                    f.tasks@[i as int].id@ == f.endpoints@[x as int].roles@[y as int].task@,
+                    forall|r2: int| 0 <= r2 < r ==> !#[trigger] names_role(*f, f.tasks@[i as int].endpoint_roles@[r2]@, x as int, y as int),
+                decreases f.tasks@[i as int].endpoint_roles@.len() - r,
+            {
+                match role_at(f, &f.tasks[i].endpoint_roles[r]) {
+                    Some((x2, y2)) => {
+                        if x2 == x && y2 == y {
+                            return true;
+                        }
+                        proof {
+                            if names_role(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x as int, y as int) {
+                                lemma_names_unique(*f, f.tasks@[i as int].endpoint_roles@[r as int]@, x as int, y as int, x2 as int, y2 as int);
+                            }
+                        }
+                    }
+                    None => {}
+                }
+                r += 1;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Site `s` of Task `i` is the site of the Task's Resource `q`: the
+/// Resource the resolution finds for the site (`res_first`) has that id.
+pub open spec fn site_of(f: Front, i: int, q: int, s: int, ri: int) -> bool {
+    &&& 0 <= s < f.tasks@[i].cs_sites@.len()
+    &&& res_first(f, f.tasks@[i].partition@, f.tasks@[i].cs_sites@[s]@, ri)
+    &&& f.resources@[ri].id@ == f.tasks@[i].resources@[q]@
+}
+
+pub open spec fn has_site(f: Front, i: int, q: int) -> bool {
+    exists|s: int, ri: int| #[trigger] site_of(f, i, q, s, ri)
+}
+
+pub fn resource_has_site(f: &Front, i: usize, q: usize) -> (ok: bool)
+    requires i < f.tasks@.len(), q < f.tasks@[i as int].resources@.len(),
+    ensures ok == has_site(*f, i as int, q as int),
+{
+    let mut s: usize = 0;
+    while s < f.tasks[i].cs_sites.len()
+        invariant
+            i < f.tasks@.len(),
+            q < f.tasks@[i as int].resources@.len(),
+            s <= f.tasks@[i as int].cs_sites@.len(),
+            forall|s2: int, ri: int| 0 <= s2 < s ==> !#[trigger] site_of(*f, i as int, q as int, s2, ri),
+        decreases f.tasks@[i as int].cs_sites@.len() - s,
+    {
+        match resource_of(f, &f.tasks[i].partition, &f.tasks[i].cs_sites[s]) {
+            Some(ri) => {
+                if f.resources[ri].id == f.tasks[i].resources[q] {
+                    proof {
+                        assert(site_of(*f, i as int, q as int, s as int, ri as int));
+                    }
+                    return true;
+                }
+                proof {
+                    assert forall|r2: int| !site_of(*f, i as int, q as int, s as int, r2) by {
+                        if site_of(*f, i as int, q as int, s as int, r2) {
+                            if r2 < ri {
+                                assert(res_match(*f, f.tasks@[i as int].partition@, f.tasks@[i as int].cs_sites@[s as int]@, r2));
+                            } else if (ri as int) < r2 {
+                                assert(res_match(*f, f.tasks@[i as int].partition@, f.tasks@[i as int].cs_sites@[s as int]@, ri as int));
+                            }
+                        }
+                    }
+                }
+            }
+            None => {}
+        }
+        s += 1;
+    }
+    false
+}
+
+/// A Task released by an Endpoint plays a role of the first Endpoint of
+/// that id.
+pub open spec fn source_tied(f: Front, i: int) -> bool {
+    f.tasks@[i].source_endpoint is Some ==> exists|x: int, y: int|
+        ep_first(f, f.tasks@[i].source_endpoint.unwrap()@, x) && 0 <= y < f.endpoints@[x].roles@.len() && (#[trigger] f.endpoints@[x].roles@[y]).task@ == f.tasks@[i].id@
+}
+
+pub fn source_is_tied(f: &Front, i: usize) -> (ok: bool)
+    requires i < f.tasks@.len(),
+    ensures ok == source_tied(*f, i as int),
+{
+    match &f.tasks[i].source_endpoint {
+        None => true,
+        Some(e) => match endpoint_index(f, e) {
+            None => {
+                proof {
+                    assert forall|x: int, y: int| !(ep_first(*f, e@, x) && 0 <= y < f.endpoints@[x].roles@.len() && (#[trigger] f.endpoints@[x].roles@[y]).task@ == f.tasks@[i as int].id@) by {
+                        if ep_first(*f, e@, x) {
+                            assert(f.endpoints@[x].id@ != e@);
+                        }
+                    }
+                }
+                false
+            }
+            Some(x) => {
+                let mut y: usize = 0;
+                while y < f.endpoints[x].roles.len()
+                    invariant
+                        i < f.tasks@.len(),
+                        x < f.endpoints@.len(),
+                        y <= f.endpoints@[x as int].roles@.len(),
+                        ep_first(*f, e@, x as int),
+                        f.tasks@[i as int].source_endpoint == Some(*e),
+                        forall|y2: int| 0 <= y2 < y ==> (#[trigger] f.endpoints@[x as int].roles@[y2]).task@ != f.tasks@[i as int].id@,
+                    decreases f.endpoints@[x as int].roles@.len() - y,
+                {
+                    if f.endpoints[x].roles[y].task == f.tasks[i].id {
+                        return true;
+                    }
+                    y += 1;
+                }
+                proof {
+                    assert forall|x2: int, y2: int| !(ep_first(*f, e@, x2) && 0 <= y2 < f.endpoints@[x2].roles@.len() && (#[trigger] f.endpoints@[x2].roles@[y2]).task@ == f.tasks@[i as int].id@) by {
+                        if ep_first(*f, e@, x2) {
+                            if x2 < x {
+                                assert(f.endpoints@[x2].id@ != e@);
+                            } else if (x as int) < x2 {
+                                assert(f.endpoints@[x as int].id@ != e@);
+                            }
+                        }
+                    }
+                }
+                false
+            }
+        },
+    }
+}
+
+/// One way the Task_Model's Endpoint and Critical_Section fields disagree
+/// with one another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Untied {
+    /// Role text `.1` of Task `.0` names no role the model gives the Task.
+    Role(usize, usize),
+    /// Role `.1` of Endpoint `.0` is not among its Task's role texts.
+    Unlisted(usize, usize),
+    /// Resource `.1` of Task `.0` has no Critical_Section site of the Task.
+    NoSite(usize, usize),
+    /// Task `.0` is released by an Endpoint it plays no role of.
+    Source(usize),
+}
+
+/// The Task_Model's fields the resolution reads agree with one another
+/// (R28.1, R40.2): every role text of a Task names a role the model gives
+/// that Task; every role of an Endpoint is among its Task's role texts;
+/// every Resource a Task accesses has a Critical_Section site of the Task;
+/// a Task released by an Endpoint plays a role of it.
+pub open spec fn ties_ok(f: Front) -> bool {
+    &&& forall|i: int, r: int| 0 <= i < f.tasks@.len() && 0 <= r < f.tasks@[i].endpoint_roles@.len() ==> #[trigger] role_tied(f, i, r)
+    &&& forall|x: int, y: int| 0 <= x < f.endpoints@.len() && 0 <= y < f.endpoints@[x].roles@.len() ==> #[trigger] listed(f, x, y)
+    &&& forall|i: int, q: int| 0 <= i < f.tasks@.len() && 0 <= q < f.tasks@[i].resources@.len() ==> #[trigger] has_site(f, i, q)
+    &&& forall|i: int| 0 <= i < f.tasks@.len() ==> #[trigger] source_tied(f, i)
+}
+
+pub open spec fn untied_true(u: Untied, f: Front) -> bool {
+    match u {
+        Untied::Role(i, r) => i < f.tasks@.len() && r < f.tasks@[i as int].endpoint_roles@.len() && !role_tied(f, i as int, r as int),
+        Untied::Unlisted(x, y) => x < f.endpoints@.len() && y < f.endpoints@[x as int].roles@.len() && !listed(f, x as int, y as int),
+        Untied::NoSite(i, q) => i < f.tasks@.len() && q < f.tasks@[i as int].resources@.len() && !has_site(f, i as int, q as int),
+        Untied::Source(i) => i < f.tasks@.len() && !source_tied(f, i as int),
+    }
+}
+
+/// The first disagreement, none exactly when `ties_ok`.
+pub fn ties(f: &Front) -> (res: Option<Untied>)
+    ensures
+        res is None ==> ties_ok(*f),
+        res is Some ==> untied_true(res.unwrap(), *f) && !ties_ok(*f),
+{
+    let mut i: usize = 0;
+    while i < f.tasks.len()
+        invariant
+            i <= f.tasks@.len(),
+            forall|i2: int, r: int| 0 <= i2 < i && 0 <= r < f.tasks@[i2].endpoint_roles@.len() ==> #[trigger] role_tied(*f, i2, r),
+            forall|i2: int, q: int| 0 <= i2 < i && 0 <= q < f.tasks@[i2].resources@.len() ==> #[trigger] has_site(*f, i2, q),
+            forall|i2: int| 0 <= i2 < i ==> #[trigger] source_tied(*f, i2),
+        decreases f.tasks@.len() - i,
+    {
+        let mut r: usize = 0;
+        while r < f.tasks[i].endpoint_roles.len()
+            invariant
+                i < f.tasks@.len(),
+                r <= f.tasks@[i as int].endpoint_roles@.len(),
+                forall|r2: int| 0 <= r2 < r ==> #[trigger] role_tied(*f, i as int, r2),
+            decreases f.tasks@[i as int].endpoint_roles@.len() - r,
+        {
+            if !role_is_tied(f, i, r) {
+                return Some(Untied::Role(i, r));
+            }
+            r += 1;
+        }
+        let mut q: usize = 0;
+        while q < f.tasks[i].resources.len()
+            invariant
+                i < f.tasks@.len(),
+                q <= f.tasks@[i as int].resources@.len(),
+                forall|q2: int| 0 <= q2 < q ==> #[trigger] has_site(*f, i as int, q2),
+            decreases f.tasks@[i as int].resources@.len() - q,
+        {
+            if !resource_has_site(f, i, q) {
+                return Some(Untied::NoSite(i, q));
+            }
+            q += 1;
+        }
+        if !source_is_tied(f, i) {
+            return Some(Untied::Source(i));
+        }
+        i += 1;
+    }
+    let mut x: usize = 0;
+    while x < f.endpoints.len()
+        invariant
+            x <= f.endpoints@.len(),
+            forall|x2: int, y: int| 0 <= x2 < x && 0 <= y < f.endpoints@[x2].roles@.len() ==> #[trigger] listed(*f, x2, y),
+        decreases f.endpoints@.len() - x,
+    {
+        let mut y: usize = 0;
+        while y < f.endpoints[x].roles.len()
+            invariant
+                x < f.endpoints@.len(),
+                y <= f.endpoints@[x as int].roles@.len(),
+                forall|y2: int| 0 <= y2 < y ==> #[trigger] listed(*f, x as int, y2),
+            decreases f.endpoints@[x as int].roles@.len() - y,
+        {
+            if !is_listed(f, x, y) {
+                return Some(Untied::Unlisted(x, y));
+            }
+            y += 1;
+        }
+        x += 1;
+    }
+    None
+}
+
 /// How the front end ends: with the first gate's findings, with the first
+/// disagreement among the Task_Model's own fields, with the first
 /// reason the Task set cannot be resolved or is not admissible or has a
 /// term beyond 64 bits (R29.6) or a chain cannot be resolved, or with the
 /// analysis.
 pub enum Outcome {
     Findings(Vec<Finding>),
+    /// The Task_Model's fields disagree with one another (`ties`).
+    Untied(Untied),
     Refused(Refusal),
     /// `terms::check_inputs`' answer, with the Task set it is about.
     Inadmissible(Resolved, u8, usize),
@@ -2274,13 +2731,14 @@ pub open spec fn analysed_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: O
 pub open spec fn outcome_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, out: Outcome) -> bool {
     match out {
         Outcome::Findings(v) => v@.len() > 0 && !screen_ok(f, recs, t, b, o, required, implemented) && findings_true(v@, f, recs, t, b, o, required, implemented),
+        Outcome::Untied(u) => screen_ok(f, recs, t, b, o, required, implemented) && untied_true(u, f) && !ties_ok(f),
         Outcome::Refused(e) => exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && refusal_true(e, f, recs, b, o, p),
         Outcome::Inadmissible(res, rule, at) => (exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res))
             && !terms::inputs_admissible(res.tasks@, res.sites@, res.windows@),
         Outcome::Overflow => exists|p: Params, res: Resolved, i: int| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res)
             && 0 <= i < res.tasks@.len() && !#[trigger] terms::terms_fit(res.tasks@, res.sites@, p, res.any_fpu, i),
         Outcome::Chain(e) => screen_ok(f, recs, t, b, o, required, implemented) && chain_refusal_true(e, f),
-        Outcome::Done(a) => analysed_ok(f, recs, t, b, o, required, implemented, hk, a),
+        Outcome::Done(a) => ties_ok(f) && analysed_ok(f, recs, t, b, o, required, implemented, hk, a),
     }
 }
 
@@ -2301,6 +2759,12 @@ pub fn run(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, required
         Ok(r) => r,
         Err(e) => return Outcome::Refused(e),
     };
+    // After the resolution, so that a site that names no Resource is
+    // reported as that (R28.1) and not as its Resource lacking a site.
+    match ties(f) {
+        Some(u) => return Outcome::Untied(u),
+        None => {}
+    }
     match terms::check_inputs(&resolved.tasks, &resolved.sites, &resolved.windows) {
         Some((rule, at)) => return Outcome::Inadmissible(resolved, rule, at),
         None => {}

@@ -226,8 +226,35 @@ fn a_dual_chamber_mode_is_refused_not_passed() {
 
 /// The recorded capture: the Heart_Simulator playing `fixed` on board B,
 /// the PG silent (20 s at 1 MHz, 2026-11-22; `fixtures/heart_fixed.edges`).
+///
+/// In this recording the analyzer's two pace channels read high from the
+/// first sample to the last: the PG's pace pins were not driven. Until
+/// 2026-11-29 the judge made nothing of that (a line that never falls is
+/// no pulse), and this capture passed for Off as it stood. `recorded` is
+/// the capture with those two channels low, as an idle PG holds them;
+/// `recorded_as_captured` is the file.
 fn recorded() -> Edges {
+    let mut e = recorded_as_captured();
+    for (_, v) in &mut e.changes {
+        *v &= !((1 << PACE_A) | (1 << PACE_V));
+    }
+    e
+}
+
+fn recorded_as_captured() -> Edges {
     Edges::from_text(include_str!("../fixtures/heart_fixed.edges")).unwrap()
+}
+
+/// The recording as captured, with both pace lines high throughout, is
+/// refused for every Mode: a Pace in each Chamber the Mode does not pace,
+/// a pulse far beyond its width in each it paces.
+#[test]
+fn the_recorded_capture_with_its_pace_lines_high_is_refused() {
+    let e = recorded_as_captured();
+    let off = run(&e, &params(OFF, &[]));
+    assert_eq!(criteria(&off), ["PM5.7", "PM5.7"], "{:?}", off.violations);
+    let vvi = run(&e, &params(VVI, &[]));
+    assert!(criteria(&vvi).contains(&"PM5.7") && criteria(&vvi).contains(&"PM3.3"), "{:?}", vvi.violations);
 }
 
 #[test]
@@ -260,4 +287,38 @@ fn the_recorded_capture_is_judged_with_no_pg_pacing() {
     assert!(!run(&e, &params(VOO, &[])).pass());
     // The AV delays the capture shows are the scenario's conduction.
     assert!(r.av_delays_us.iter().all(|x| (x - 160_000.0).abs() < 2_000.0));
+}
+
+/// Audit of 2026-11-29: a pace line stuck high. The capture's pulses are
+/// its complete ones, so a line that is high from the capture's beginning,
+/// to its end, or throughout, gave no pulse; in AAI with a heart faster
+/// than the lower rate (every Pace inhibited) the judge passed it.
+#[test]
+fn a_pace_line_stuck_high_is_a_violation() {
+    let p = params(AAI, &[]);
+    // A heart at 100/min for two seconds: no Pace is due.
+    let senses: Vec<(u8, u64, u64)> = (0..4).map(|k| (SENSE_A, 100_000 + k * 600_000, 2_000)).collect();
+    let quiet = capture(2_400, &senses);
+    assert!(run(&quiet, &p).pass(), "{:?}", run(&quiet, &p).violations);
+    // The atrial pace line high throughout.
+    let mut stuck = senses.clone();
+    stuck.push((PACE_A, 0, 2_400_000));
+    let r = run(&capture(2_400, &stuck), &p);
+    assert!(criteria(&r).contains(&"PM3.3"), "{:?}", r.violations);
+    assert!(r.violations.iter().any(|v| v.what.contains("from the capture's beginning")));
+    // High from 1 s to the end; high for the first 5 ms.
+    let mut tail = senses.clone();
+    tail.push((PACE_A, 1_000_000, 1_400_000));
+    assert!(run(&capture(2_400, &tail), &p).violations.iter().any(|v| v.criterion == "PM3.3" && v.what.contains("to the capture's end")));
+    let mut head = senses.clone();
+    head.push((PACE_A, 0, 5_000));
+    assert!(criteria(&run(&capture(2_400, &head), &p)).contains(&"PM3.3"));
+    // The line of the Chamber the Mode does not pace, stuck high.
+    let mut other = senses.clone();
+    other.push((PACE_V, 0, 2_400_000));
+    assert!(run(&capture(2_400, &other), &p).violations.iter().any(|v| v.criterion == "PM5.7" && v.chamber == Chamber::V));
+    // A pulse the capture's end cuts within its width is none.
+    let mut cut = senses.clone();
+    cut.push((PACE_A, 2_399_900, 100));
+    assert!(run(&capture(2_400, &cut), &p).pass());
 }

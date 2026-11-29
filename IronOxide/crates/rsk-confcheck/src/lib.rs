@@ -179,6 +179,15 @@ pub fn check(model_text: &str, elf: Option<&[u8]>) -> Result<Outcome, String> {
             ));
             let layout = image::decode_layout(&limg.bytes)?;
             recompute::check_layout_binary(&model, &limg, &layout, &mut out);
+            // The vector table in the order of the exception numbers (2026-11-29).
+            let (vaddr, vwords) = image::vector_table(bytes)?;
+            let mut symbols: Vec<(&str, Option<u32>)> = Vec::new();
+            for name in recompute::EXCEPTION_HANDLERS.iter().flatten().chain([&recompute::INTERRUPT_HANDLER]) {
+                symbols.push((name, image::code_symbol(bytes, name)?));
+            }
+            recompute::check_vectors(&model, vaddr, &vwords, &|n| symbols.iter().find(|s| s.0 == n).and_then(|s| s.1), &mut out);
+            // R14.5 (2026-11-29): the zero table a Partition's restart walks.
+            recompute::check_init_table(&model, image::init_table(bytes)?.as_deref(), &mut out);
             // The Endpoint table (task 21.2): compared when the binary carries it.
             match image::extract_endpoints(bytes)? {
                 Some(eimg) => {

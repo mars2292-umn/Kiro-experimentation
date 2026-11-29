@@ -23,6 +23,12 @@ pub struct Function {
     pub uncertified: Option<String>,
     /// Direct call and tail-call targets (addresses).
     pub direct: Vec<u32>,
+    /// The direct targets that are not the start of a function
+    /// (`targets_v::strays_of`): a `bl` or a branch out of the body to an
+    /// address the symbol table gives no function at. A function with one
+    /// has no stack bound (2026-11-29; until then such a target was
+    /// dropped and added nothing to the usage).
+    pub stray: Vec<u32>,
     /// Indirect call sites (`blx Rm`).
     pub indirect_sites: u32,
     /// `bx Rm` sites: indirect tail calls, or exception returns in the stubs.
@@ -70,6 +76,17 @@ pub fn special_register(sysm: u8) -> &'static str {
         _ => "unknown special register",
     }
 }
+
+/// The Kernel's naked stubs that end in `bx Rm` with an EXC_RETURN value
+/// (the dispatch stub, UJ-020; the unwind, UJ-023): the only functions
+/// whose `bx Rm` is read as an exception return and not as an indirect
+/// branch, and only when they lie in `KERNEL_TEXT`. A third stub of the
+/// kind is to be reviewed and entered here; until then its `bx` is an
+/// indirect branch and it has the candidates of one.
+pub const EXCEPTION_RETURN_STUBS: [&str; 2] = ["rsk_irq_entry", "rsk_unwind"];
+
+/// The Kernel's code section.
+pub const KERNEL_TEXT: &str = ".kernel.text";
 
 /// The sections whose words may be indirect-call targets (PR-18): the
 /// generated tables and the shared read-only data. A function table is
@@ -152,6 +169,10 @@ pub struct CallGraph {
     /// (`embedded_table_section`), as `table_words`: candidates for the
     /// callers that can read the section (`table_readable`).
     pub embedded: Vec<(String, u32, usize)>,
+    /// The functions whose address some body of the binary materialises
+    /// (a literal or a `movw`/`movt` pair): with the table targets, the
+    /// candidates of every indirect call (2026-11-29).
+    pub taken: Vec<usize>,
     /// The section of each function (empty in fixtures).
     pub section_of: Vec<String>,
     /// Declared fetch probes (`declare_fetch_probe`): functions whose one
@@ -172,6 +193,7 @@ impl CallGraph {
         funcs.sort_by_key(|f| f.1);
         funcs.dedup_by_key(|f| f.1);
         let func_addrs: BTreeSet<u32> = funcs.iter().map(|f| f.1).collect();
+        let starts: Vec<u32> = funcs.iter().map(|f| f.1).collect();
         let literal = |a: u32| -> Option<u32> {
             elf.read_at(a, 4).ok().map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         };
@@ -196,6 +218,7 @@ impl CallGraph {
                 sp_unread: Vec::new(),
                 uncertified: None,
                 direct: Vec::new(),
+                stray: Vec::new(),
                 indirect_sites: 0,
                 indirect_branches: 0,
                 materialised: Vec::new(),
@@ -262,6 +285,7 @@ impl CallGraph {
             f.direct = crate::bound_v::direct_of(insns, *address, end);
             f.direct.sort_unstable();
             f.direct.dedup();
+            f.stray = crate::targets_v::strays_of(&f.direct, &starts);
             f.materialised.sort_unstable();
             f.materialised.dedup();
             indirect_total += f.indirect_sites;
@@ -289,13 +313,40 @@ impl CallGraph {
             }
         }
         let section_of: Vec<String> = functions.iter().map(|f| elf.section_at(f.address).map(|x| x.name.clone()).unwrap_or_default()).collect();
-        Ok(CallGraph { functions, by_address, indirect_sites: indirect_total, table_targets, table_words, embedded, section_of, fetch_probes: vec![] })
+        let taken = Self::taken_of(&functions, &section_of, &by_address);
+        Ok(CallGraph { functions, by_address, indirect_sites: indirect_total, table_targets, table_words, embedded, taken, section_of, fetch_probes: vec![] })
     }
 
     /// A graph over given functions with no indirect-call universe (fixtures).
-    pub fn from_functions(functions: Vec<Function>) -> CallGraph {
+    pub fn from_functions(mut functions: Vec<Function>) -> CallGraph {
         let by_address = functions.iter().enumerate().map(|(i, f)| (f.address, i)).collect();
-        CallGraph { functions, by_address, indirect_sites: 0, table_targets: vec![], table_words: vec![], embedded: vec![], section_of: vec![], fetch_probes: vec![] }
+        let starts: Vec<u32> = functions.iter().map(|f| f.address).collect();
+        for f in &mut functions {
+            f.stray = crate::targets_v::strays_of(&f.direct, &starts);
+        }
+        let taken = Self::taken_of(&functions, &[], &by_address);
+        CallGraph { functions, by_address, indirect_sites: 0, table_targets: vec![], table_words: vec![], embedded: vec![], taken, section_of: vec![], fetch_probes: vec![] }
+    }
+
+    /// The functions whose address a body outside the Kernel's code
+    /// section materialises, ascending, once each. The addresses the
+    /// Kernel's own bodies load are entry points it writes into exception
+    /// frames and vectors (a Job's wrapper, the Job-end trampoline, a
+    /// handler), not values handed to a caller: the Kernel makes no
+    /// indirect call (PR-18, refused by the scan) and no interface of it
+    /// gives a Partition a code address. Counted, every indirect call of
+    /// a Partition would have every Job wrapper as a callee.
+    fn taken_of(functions: &[Function], section_of: &[String], by_address: &BTreeMap<u32, usize>) -> Vec<usize> {
+        let mut taken: Vec<usize> = functions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| section_of.get(*i).is_none_or(|s| s != KERNEL_TEXT))
+            .flat_map(|(_, f)| f.materialised.iter())
+            .filter_map(|a| by_address.get(a).copied())
+            .collect();
+        taken.sort_unstable();
+        taken.dedup();
+        taken
     }
 
     /// Declares the function whose demangled name is `path` a fetch probe
@@ -347,32 +398,38 @@ impl CallGraph {
         crate::demangle::demangle(name).starts_with("core::fmt::") || name.contains("4core3fmt")
     }
 
-    /// Callee indices of function `i`: direct targets that are functions,
-    /// plus every materialised function address when the body has an
-    /// indirect call (`blx Rm`) or indirect branch (`bx Rm`) site (PR-18
-    /// resolution). Returns `None` when an indirect call has no candidate;
-    /// a `bx Rm` with no candidate is taken as an exception return (the
-    /// naked stubs end that way), which `exception_returns` lists.
+    /// Callee indices of function `i`: its direct targets that are
+    /// functions (one that is not leaves the function without a bound:
+    /// `Function::stray`), and, when the body has an indirect call
+    /// (`blx Rm`) or an indirect branch (`bx Rm`) that is not an exception
+    /// return, the candidates of an indirect call (PR-18):
+    /// `targets_v::candidates_of`, verified, of every function whose
+    /// address a body of the binary materialises, every function address
+    /// in the read-only table sections, and those of the tables inside
+    /// code sections the caller can read. `None` when there is no
+    /// candidate.
+    ///
+    /// Until 2026-11-29 a caller that materialised an address was given
+    /// its own addresses only and any other the tables only: a function
+    /// handed to it as an argument, its address loaded in another body,
+    /// was a callee of no one. A function pointer comes from a body's
+    /// constant or from read-only data (the Profile allows function
+    /// pointers in generated tables only; the initialised data is state
+    /// and is not scanned, see `TABLE_SECTIONS`), so the three lists are
+    /// every value an indirect call can take.
     pub fn callees(&self, i: usize) -> Option<Vec<usize>> {
         let f = &self.functions[i];
         let mut out: Vec<usize> = f.direct.iter().filter_map(|a| self.index_of(*a)).collect();
         if self.fetch_probes.contains(&i) {
             // The one indirect call is the refused fetch: no callee.
-        } else if f.indirect_sites > 0 || f.indirect_branches > 0 {
-            if !f.materialised.is_empty() {
-                out.extend(f.materialised.iter().filter_map(|a| self.index_of(*a)));
-            } else if f.indirect_sites > 0 || self.uses_table(i) {
-                // No address in the body: the call goes through a table (a
-                // vtable or function table) in the data, whose function
-                // addresses are the finite target set.
-                let own = self.section_of.get(i).map(String::as_str).unwrap_or("");
-                let embedded: Vec<usize> = self.embedded.iter().filter(|w| table_readable(own, &w.0)).map(|w| w.2).collect();
-                if self.table_targets.is_empty() && embedded.is_empty() {
-                    return None;
-                }
-                out.extend(self.table_targets.iter().copied());
-                out.extend(embedded);
+        } else if f.indirect_sites > 0 || (f.indirect_branches > 0 && !self.returns_from_exception(i)) {
+            let own = self.section_of.get(i).map(String::as_str).unwrap_or("");
+            let embedded: Vec<usize> = self.embedded.iter().filter(|w| table_readable(own, &w.0)).map(|w| w.2).collect();
+            let candidates = crate::targets_v::candidates_of(&self.taken, &self.table_targets, &embedded);
+            if candidates.is_empty() {
+                return None;
             }
+            out.extend(candidates);
         }
         out.sort_unstable();
         out.dedup();
@@ -381,25 +438,20 @@ impl CallGraph {
         Some(out)
     }
 
-    /// Whether `i`'s indirect branches are table calls rather than exception
-    /// returns: a function that materialises any data-table address, or
-    /// that is not a vector-table stub (the stubs return through `bx` with an
-    /// EXC_RETURN value and materialise nothing).
-    fn uses_table(&self, i: usize) -> bool {
+    /// Whether the `bx Rm` of function `i` is an exception return and not
+    /// an indirect branch: `i` is one of `EXCEPTION_RETURN_STUBS`, lies in
+    /// the Kernel's code section and has no indirect call. Until
+    /// 2026-11-29 any function whose symbol began with `rsk_` and that
+    /// materialised no address was taken so, wherever it lay.
+    fn returns_from_exception(&self, i: usize) -> bool {
         let f = &self.functions[i];
-        !f.name.starts_with("rsk_")
+        f.indirect_sites == 0 && EXCEPTION_RETURN_STUBS.contains(&f.name.as_str()) && self.section_of.get(i).is_some_and(|s| s == KERNEL_TEXT)
     }
 
-    /// Functions whose `bx Rm` has no resolvable target: exception returns
+    /// Functions whose `bx Rm` is taken as an exception return
     /// (reviewed: the dispatch stub and the unwind, UJ-020, UJ-023).
     pub fn exception_returns(&self) -> Vec<String> {
-        (0..self.functions.len())
-            .filter(|&i| {
-                let f = &self.functions[i];
-                f.indirect_branches > 0 && f.indirect_sites == 0 && f.materialised.is_empty() && !self.uses_table(i)
-            })
-            .map(|i| self.functions[i].name.clone())
-            .collect()
+        (0..self.functions.len()).filter(|&i| self.functions[i].indirect_branches > 0 && self.returns_from_exception(i)).map(|i| self.functions[i].name.clone()).collect()
     }
 
     pub fn edge_count(&self) -> usize {
@@ -500,11 +552,14 @@ impl CallGraph {
             // Fail closed: before a dynamic write, so that the form is named.
             why = Some(format!("an instruction of a class that can write SP, in a form the decoder reads no stack-pointer change from, at {at:#010x} ({} such instruction(s))", f.sp_unread.len()));
         }
+        if let Some(t) = f.stray.first() {
+            why = why.or(Some(format!("a call or a branch out of the body to {t:#010x}, which is not the start of a function ({} such target(s))", f.stray.len())));
+        }
         if let Some(w) = &f.uncertified {
             why = why.or(Some(format!("no certificate of the body's control flow and stack heights: {w}")));
         }
         match self.callees(i) {
-            None => why = why.or(Some(format!("unresolved indirect call ({} site(s), no function address materialised in the body)", f.indirect_sites))),
+            None => why = why.or(Some(format!("unresolved indirect call ({} call site(s), {} branch site(s); no function address in any body or table)", f.indirect_sites, f.indirect_branches))),
             Some(callees) => {
                 for c in callees {
                     if c == i {
@@ -542,12 +597,10 @@ mod tests {
 
     fn graph(funcs: Vec<(&str, u32, u32, Vec<u32>, u32, Vec<u32>, bool)>) -> CallGraph {
         let mut functions = Vec::new();
-        let mut by_address = BTreeMap::new();
-        for (i, (name, address, frame, direct, indirect, materialised, dynamic)) in funcs.into_iter().enumerate() {
-            by_address.insert(address, i);
-            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] });
+        for (name, address, frame, direct, indirect, materialised, dynamic) in funcs {
+            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] });
         }
-        CallGraph { functions, by_address, indirect_sites: 0, table_targets: vec![], table_words: vec![], embedded: vec![], section_of: vec![], fetch_probes: vec![] }
+        CallGraph::from_functions(functions)
     }
 
     /// Usage is the frame plus the deepest callee; a cycle is reported as
@@ -574,8 +627,69 @@ mod tests {
         assert!(by("main").unbounded.is_none());
         assert!(by("r1").unbounded.as_deref().unwrap().starts_with("recursive"));
         assert!(by("r2").unbounded.as_deref().unwrap().contains("r1"));
-        assert!(by("unres").unbounded.as_deref().unwrap().starts_with("unresolved indirect"));
+        // 2026-11-29: `leaf`'s address is materialised in `b`, so it is a
+        // candidate of every indirect call, `unres`'s too (until then
+        // `unres`, which materialises nothing, was unresolved here).
+        assert_eq!((by("unres").usage, by("unres").unbounded.clone()), (8 + 4, None));
         assert!(by("dyn").unbounded.as_deref().unwrap().contains("dynamic"));
+        // With no address taken anywhere and no table, it is unresolved.
+        let g = graph(vec![("leaf", 0x400, 4, vec![], 0, vec![], false), ("unres", 0x700, 8, vec![], 1, vec![], false)]);
+        assert!(g.analyse()[1].unbounded.as_deref().unwrap().starts_with("unresolved indirect"));
+    }
+
+    /// Audit of 2026-11-29: a function handed a function's address as an
+    /// argument calls it; the address is loaded in the caller's body, not
+    /// in the body of the indirect call. Until this date `apply` below,
+    /// which also loads an address of its own, was given that one only.
+    #[test]
+    fn a_function_pointer_passed_as_an_argument_is_a_callee() {
+        let g = graph(vec![
+            ("main", 0x100, 8, vec![0x200], 0, vec![0x300], false),
+            ("apply", 0x200, 8, vec![], 1, vec![0x400], false),
+            ("deep", 0x300, 512, vec![], 0, vec![], false),
+            ("small", 0x400, 4, vec![], 0, vec![], false),
+        ]);
+        let r = g.analyse();
+        assert_eq!(r[1].usage, 8 + 512, "{:?}", r[1]);
+        assert_eq!(r[0].usage, 8 + 8 + 512);
+        assert!(r[1].calls.contains(&"deep".to_string()) && r[1].calls.contains(&"small".to_string()));
+        // An address a body of the Kernel's code section loads is an entry
+        // point, not a candidate.
+        let mut functions = g.functions.clone();
+        functions[0].materialised = vec![0x300];
+        let taken = CallGraph::taken_of(&functions, &[KERNEL_TEXT.to_string(), ".text".to_string(), ".p0.text".to_string(), ".p0.text".to_string()], &g.by_address);
+        assert_eq!(taken, vec![3]);
+    }
+
+    /// Audit of 2026-11-29: a direct target that is not the start of a
+    /// function leaves the caller, and its callers, without a bound. Until
+    /// this date the target was dropped and the caller kept its own frame.
+    #[test]
+    fn a_direct_target_that_is_no_function_leaves_no_bound() {
+        let g = graph(vec![("main", 0x100, 16, vec![0x200], 0, vec![], false), ("a", 0x200, 8, vec![0x204, 0x900], 0, vec![], false)]);
+        assert_eq!(g.functions[1].stray, vec![0x204, 0x900]);
+        let r = g.analyse();
+        assert!(r[1].unbounded.as_deref().unwrap().contains("0x00000204, which is not the start of a function (2 such target(s))"), "{:?}", r[1].unbounded);
+        assert!(r[0].unbounded.as_deref().unwrap().starts_with("calls unbounded `a`"));
+    }
+
+    /// Audit of 2026-11-29: a `bx Rm` is an exception return only in the
+    /// two reviewed stubs, and only in the Kernel's code section. Until
+    /// this date any function named `rsk_..` that loaded no address was
+    /// taken so.
+    #[test]
+    fn a_bx_is_an_exception_return_only_in_the_reviewed_stubs_in_kernel_text() {
+        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] };
+        let mut g = CallGraph::from_functions(vec![f("rsk_irq_entry", 0x100), f("rsk_unwind", 0x200), f("rsk_other", 0x300), f("rsk_irq_entry_copy", 0x400)]);
+        g.section_of = vec![KERNEL_TEXT.to_string(), ".p0.text".to_string(), KERNEL_TEXT.to_string(), KERNEL_TEXT.to_string()];
+        assert_eq!(g.exception_returns(), vec!["rsk_irq_entry".to_string()]);
+        let r = g.analyse();
+        assert!(r[0].unbounded.is_none());
+        // The stub's name outside the Kernel's code, and other names in it:
+        // an indirect branch with no candidate.
+        for i in 1..4 {
+            assert!(r[i].unbounded.as_deref().unwrap().starts_with("unresolved indirect"), "{}: {:?}", r[i].name, r[i].unbounded);
+        }
     }
 
     /// 2026-11-27: a function whose body has no certificate of its control

@@ -5107,3 +5107,212 @@ find = "  min (min act (if a.primask then 0 else act)) (if a.faultmask then -1 e
 replace = "  min (min act (if a.primask then 0 else act)) (if a.faultmask then 0 else act)"
 expect = ["Sched/NoReentry.lean"]
 prover = "lean"
+
+# The audit of 2026-11-29, the items fixed after the five defects: the
+# Analyzer's ties among the Task_Model's own fields, the Link_Checker's
+# targets, vectors, Kernel RAM and indirect-call candidates, the
+# Config_Checker's window placement, zero table and vector table, the
+# Kernel's supervisor-call number and the entry invariant over a run, and
+# the PACEMAKER experiment's arming, Refractory-sense and `timing`
+# invariant contracts.
+
+[[mutation]]
+id = "front-ties-role-of-another-task"
+kills = "role_is_tied's contract, role_tied (rsk-analyzer front_v, 2026-11-29; R28.1, R40.2): a role text of a Task is tied only when the role it names is one the model gives that Task; another Task's role is not"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            let ok = f.endpoints[x].roles[y].task == f.tasks[i].id;\n"
+replace = "            let ok = true;\n"
+expect = ["front_v.rs", "postcondition not satisfied"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-ties-unlisted-role-accepted"
+kills = "ties' contract, ties_ok (rsk-analyzer front_v, 2026-11-29; R40.2): every role of an Endpoint is among its Task's role texts, or the Task's operations on the Endpoint are charged to no one; with the check dropped the function cannot answer that the model is consistent"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            if !is_listed(f, x, y) {\n                return Some(Untied::Unlisted(x, y));\n            }\n"
+replace = ""
+expect = ["front_v.rs", "invariant not satisfied"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-ties-resource-site-of-any-resource"
+kills = "resource_has_site's contract, has_site (rsk-analyzer front_v, 2026-11-29; R29.2): a Resource a Task accesses has a Critical_Section site only when a site of the Task resolves to that Resource, not to any"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if f.resources[ri].id == f.tasks[i].resources[q] {\n"
+replace = "                if ri == ri {\n"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-run-analyses-an-untied-model"
+kills = "run's contract, outcome_ok (rsk-analyzer front_v, 2026-11-29): an analysis is returned only of a model whose own fields agree (`ties_ok`); a disagreement found and not acted on is rejected"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        Some(u) => return Outcome::Untied(u),\n"
+replace = "        Some(_) => {}\n"
+expect = ["front_v.rs", "postcondition not satisfied"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "link-stray-target-dropped"
+kills = "strays_of's contract (rsk-link targets_v, 2026-11-29; R37.1, R37.3): every direct target that is not the start of a function is in the result; one left out would be a callee that adds nothing to the usage"
+file = "crates/rsk-link/src/targets_v.rs"
+find = "        if !is_start(starts, direct[i]) {\n"
+replace = "        if !is_start(starts, direct[i]) && i > 0 {\n"
+expect = ["targets_v.rs", "invariant not satisfied"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-vector-without-the-thumb-bit-named"
+kills = "unnamed_vectors' contract, vector_named (rsk-link targets_v, 2026-11-29; R37.2): a vector names a handler only as a function's address with the Thumb bit"
+file = "crates/rsk-link/src/targets_v.rs"
+find = "        let named = w == 0 || (w & 1 == 1 && is_start(starts, w & 0xFFFF_FFFE));\n"
+replace = "        let named = w == 0 || is_start(starts, w & 0xFFFF_FFFE);\n"
+expect = ["targets_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-kernel-ram-first-section-not-counted"
+kills = "occupied_of's contract, taken_sum (rsk-link targets_v, 2026-11-29; R37.2): the bytes of Kernel RAM in use are the sizes of every allocated section with a byte in it"
+file = "crates/rsk-link/src/targets_v.rs"
+find = "        if inside {\n            match sum.checked_add(s.size) {\n"
+replace = "        if inside && k > 0 {\n            match sum.checked_add(s.size) {\n"
+expect = ["targets_v.rs", "invariant not satisfied"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-candidates-without-the-tables"
+kills = "candidates_of's contract (rsk-link targets_v, 2026-11-29; PR-18): the candidates of an indirect call hold every function address of the read-only tables"
+file = "crates/rsk-link/src/targets_v.rs"
+find = "        v.push(tables[i]);\n"
+replace = ""
+expect = ["targets_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "confcheck-window-below-its-peripheral"
+kills = "window_check's contract, window_placed (rsk-confcheck tables_v, 2026-11-29; R16.5, DD-07): a window lies at the base of the register block of each peripheral it names, not below it"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = "                if b != base {\n"
+replace = "                if b < base {\n"
+expect = ["tables_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-window-naming-nothing"
+kills = "window_check's contract, window_placed (rsk-confcheck tables_v, 2026-11-29; R16.5): a window that names no peripheral grants a register block no one owns"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = "    if names.len() == 0 {\n        return Some(0);\n    }\n    let mut i: usize = 0;\n    while i < names.len()\n        invariant\n            i <= names@.len(),\n            names@.len() > 0,\n"
+replace = "    let mut i: usize = 0;\n    while i < names.len()\n        invariant\n            i <= names@.len(),\n"
+expect = ["tables_v.rs", "postcondition not satisfied"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-zero-table-entry-below-its-region"
+kills = "init_table_check's contract, entry_in (rsk-confcheck tables_v, 2026-11-29; R14.5): the range a Partition's restart zeroes begins inside the Partition's RAM above its stack"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = " && s.base <= e.start as u64 && "
+replace = " && s.base / 2 <= e.start as u64 && "
+expect = ["tables_v.rs", "assertion failed"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-zero-table-count-not-compared"
+kills = "init_table_check's contract, init_table_ok (rsk-confcheck tables_v, 2026-11-29; R14.5): the zero table has one entry per region, so that entry p + 1 is Partition p's"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = "    if entries.len() != spans.len() || entries.len() > INIT_RANGES {\n"
+replace = "    if entries.len() > INIT_RANGES {\n"
+expect = ["tables_v.rs", "postcondition not satisfied"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-vector-table-longer-than-expected"
+kills = "first_difference's contract (rsk-confcheck tables_v, 2026-11-29; DD-01): two tables are equal only when they have the same length; a vector table that continues past the expected one differs from it"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = "    if a.len() != b.len() {\n        return Some(n);\n    }\n    assert(a@ =~= b@);\n"
+replace = "    assert(a@ =~= b@);\n"
+expect = ["tables_v.rs", "assertion failed"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "kernel-svc-number-of-an-undefined-instruction"
+kills = "svc_of's contract, spec_svc_of and is_svc (rsk-kernel svc_abi, 2026-11-29): the number of a supervisor call is taken from an `svc` instruction (0xDFxx) alone; a halfword of the neighbouring class (`udf`, 0xDExx) is the stale mark"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    if halfword >> 8 != 0xDF {\n        return SVC_STALE;\n"
+replace = "    if halfword >> 8 != 0xDE {\n        return SVC_STALE;\n"
+expect = ["svc_abi.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "kernel-arch-run-unwind-not-chained"
+kills = "theorem_arch_run (rsk-kernel stub_model, 2026-11-29): the entry invariant is found by a call for the unwind it is called for only if that is the unwind the call before planned"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "            && cs[i].view0 == cs[i - 1].view1 && cs[i].hop0 == cs[i - 1].hop1\n    &&& forall|i: int| 0 <= i < cs.len() - 1 ==> !(#[trigger] cs[i]).safe\n"
+replace = "            && cs[i].view0 == cs[i - 1].view1\n    &&& forall|i: int| 0 <= i < cs.len() - 1 ==> !(#[trigger] cs[i]).safe\n"
+expect = ["stub_model.rs"]
+
+[[mutation]]
+id = "kernel-arch-run-view-not-kept-by-a-kernel-level-core"
+kills = "lemma_kentry_keeps (rsk-kernel stub_model, 2026-11-29): a Kernel-level core keeps the MPU view statement because it leaves the view as it found it; without that premise the statement does not follow from the records"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "    requires super::entry::kentry_rel(&c.k1, c.s0, c.s1, c.hop1), c.view1 == c.view0,\n"
+replace = "    requires super::entry::kentry_rel(&c.k1, c.s0, c.s1, c.hop1),\n"
+expect = ["stub_model.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "pm-step-paced-chamber-not-rearmed"
+kills = "the step's arming contract (pm-core step, 2026-11-29): at a Paced event the Chamber that paced is armed with the Pace the returned state has pending; a step that leaves its compare as it is is rejected"
+file = "crates/pm-core/src/step.rs"
+find = "            // The Chamber that paced is armed from the state: its compare\n            // is spent whatever the state had pending before.\n            set_pace(&mut out, chamber, arm_from(p, &st, chamber));\n"
+replace = "            // The Chamber that paced is armed from the state: its compare\n            // is spent whatever the state had pending before.\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-difference-keeps-a-pace-that-moved"
+kills = "difference's contract, diff_ok (pm-core step, 2026-11-29): a Pace the new state has pending at another instant than the state before is armed, not kept"
+file = "crates/pm-core/src/step.rs"
+find = "        if b.armed && b.at.0 == a.at.0 {\n"
+replace = "        if b.armed {\n"
+expect = ["proof failed", "vc_difference"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-sense-in-a-refractory-period-not-marked"
+kills = "`sense`'s contract in the direction added on 2026-11-29 (pm-core step; PM4.4, PM12): a Sense that falls in a refractory period is marked a Refractory sense; one that returns with no Marker is rejected"
+file = "crates/pm-core/src/step.rs"
+find = "        set_marker(&mut out, chamber, Marker::Sense { refractory: true }, at);\n        return (st, out);\n"
+replace = "        return (st, out);\n"
+expect = ["proof failed", "vc_sense"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-sense-outside-a-refractory-period-marked-refractory"
+kills = "`sense`'s contract in the direction added on 2026-11-29 (pm-core step): a Sense is marked refractory only when it falls in a refractory period (`in_refractory`); with the atrial rule of the ventricular-based cycle applied to both Chambers it is not"
+file = "crates/pm-core/src/step.rs"
+find = "    if matches!(c, Chamber::A) && ventricular_based(p) {\n        st.atrial_since_ventricular ||"
+replace = "    if ventricular_based(p) {\n        st.atrial_since_ventricular ||"
+expect = ["proof failed", "vc_refractory"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-event-breaks-the-timing-invariant"
+kills = "the declared invariant of the Resource `timing` (kept_p8, 2026-11-29; Property P8 through the lock): a function given the state that leaves the PVARP extended in two cycles running is rejected"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "    let (next, arming) = step(&params, state, e);\n    *state = next;\n"
+replace = "    let (next, arming) = step(&params, state, e);\n    *state = next;\n    state.pvarp_extended = true;\n    state.pvarp_extended_last_cycle = true;\n"
+expect = ["proof failed", "vc_event"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-timing-starts-outside-its-invariant"
+kills = "the App_Prover's check that a Resource's initial value has its declared invariant (`timing_init_ok`, 2026-11-29): without the contract of `Timing::new` the initial value is not known to have it"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!(result.state.pvarp_extended && result.state.pvarp_extended_last_cycle)))]\n    pub const fn new() -> Timing {"
+replace = "    pub const fn new() -> Timing {"
+expect = ["proof failed", "vc_timing_init_ok"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"

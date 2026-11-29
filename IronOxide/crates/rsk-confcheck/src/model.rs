@@ -283,7 +283,13 @@ impl Model {
                 fpu: bool_of(t, "fpu", &tat)?,
                 resources: strings_of(t, "resources", &tat)?,
                 nesting_depth: u64_of(t, "nesting_depth", &tat)?,
-                slot_release: u64_of(slots, "release", &tat)?,
+                // `null` is the Generator's text for "no release slot" (a
+                // Sporadic_Task that discards, R9.4); read as the Kernel's
+                // NO_SLOT, which is what `recompute` compares it with.
+                slot_release: match slots.get("release") {
+                    Some(Value::Null) => crate::image::NO_SLOT as u64,
+                    _ => u64_of(slots, "release", &tat)?,
+                },
                 slot_deadline: u64_of(slots, "deadline", &tat)?,
                 slot_budget: u64_of(slots, "budget", &tat)?,
             });

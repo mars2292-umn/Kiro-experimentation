@@ -215,6 +215,7 @@ pub struct Timing {
 
 impl Timing {
     /// The value at start: every field zero.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!(result.state.pvarp_extended && result.state.pvarp_extended_last_cycle)))]
     pub const fn new() -> Timing {
         Timing {
             started: false,
@@ -491,6 +492,8 @@ fn kind_of(marker: Option<(Marker, Micros)>, atrium: bool, fast_atrial: bool, pv
 
 /// One event: the step, then the arming it returns applied to the
 /// hardware, and its Markers put in the ring.
+// P8 through the Resource (2026-11-29, `kept_p8`).
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
 fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, hw: &mut H, e: Event) {
     let params = *state.params();
     let was = before(state, instant(&e));
@@ -499,6 +502,7 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
     let pvc = matches!(arming.markers.augmentation, Some((Marker::Pvc, _)));
     let mut augmentation = augmentation(was.phase, state, pvc);
     let mut k = 0;
+    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(state.pvarp_extended == next.pvarp_extended && state.pvarp_extended_last_cycle == next.pvarp_extended_last_cycle))]
     while k < 2 {
         let c = CHAMBERS[k];
         match arming.pace(c) {
@@ -565,6 +569,19 @@ pub fn off(st: State) -> bool {
     pearlite! { st.therapy == Therapy::PowerOnReset && !st.programmed && !st.chamber@[0].pending.armed && !st.chamber@[1].pending.armed }
 }
 
+/// The declared invariant of the Resource `timing` (2026-11-29; until
+/// then it had none, so that nothing a Job proved of the state it left was
+/// known of the state the next Job found): Property P8 as a statement
+/// about a state, the PVARP is not extended in two cycles running. The
+/// step keeps it (pm-core's contract), and so does every function here
+/// that is given the Resource or its state.
+#[cfg(creusot)]
+#[rsk::creusot_std::macros::logic(open)]
+pub fn kept_p8(t: Timing) -> bool {
+    use rsk::creusot_std::macros::pearlite;
+    pearlite! { !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) }
+}
+
 /// For the App_Prover: below the trip level the state is off. Every Job
 /// of the Partition keeps it (the contracts of `on_pace`, `on_sense` and
 /// `on_control`).
@@ -580,6 +597,7 @@ impl Timing {
     ///
     /// Contract: below the trip level the Job changes nothing.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).link.tripped@ != 0 ==> ^self == *self))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     fn on_pace(&mut self) {
         // Below the trip level nothing is accounted: the state is the
         // Power-On Reset State with nothing pending (`on_control`).
@@ -592,6 +610,9 @@ impl Timing {
         let ventricle_first = fired.fired[0] && fired.fired[1] && fired.at[1].is_before(fired.at[0]);
         let order = if ventricle_first { [Chamber::V, Chamber::A] } else { CHAMBERS };
         let mut k = 0;
+        #[cfg(creusot)]
+        let p8 = rsk::creusot_std::macros::snapshot!(!(state.pvarp_extended && state.pvarp_extended_last_cycle));
+        #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(*p8 ==> !(state.pvarp_extended && state.pvarp_extended_last_cycle)))]
         while k < 2 {
             let c = order[k];
             if fired.fired[c.index()] {
@@ -606,6 +627,7 @@ impl Timing {
     ///
     /// Contract: below the trip level the Job changes nothing.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).link.tripped@ != 0 ==> ^self == *self))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     fn on_sense(&mut self, c: Chamber) {
         let Timing { state, driver, board, ring, written, drained, marks, counts, started, hw_fault, .. } = self;
         if !*started || *hw_fault || self.link.tripped != 0 {
@@ -621,6 +643,7 @@ impl Timing {
     /// `control`'s first Job: the board, one service of each sense line
     /// (which arms its counter for the first edge), and the build's
     /// parameter set, programmed as a set from the DCM would be.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     fn init(&mut self) {
         let Timing { state, driver, board, hw_fault, started, .. } = self;
         let mut hw = Driver::resume(board::Board { words: board }, *driver);
@@ -668,6 +691,7 @@ impl Timing {
     /// was before.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).started && tripped_off(*self) ==> tripped_off(^self)))]
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).started && (*self).link.tripped@ == 0 && (^self).link.tripped@ != 0 ==> off((^self).state) && (^self).written@ == 0 && (^self).drained@ == 0))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     fn on_control(&mut self, inbox: &Inbox) -> [u32; pm_core::wire::STATUS_WORDS] {
         use pm_core::wire::{seq_of, verdict};
         if !self.started {
@@ -785,6 +809,8 @@ fn taken(link: &mut LinkSide, inbox: &Inbox) -> (Option<pm_core::Command>, bool)
 /// Contract: the trip level's mark is cleared, and stays so.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((^link).tripped@ == 0))]
 #[allow(clippy::too_many_arguments)]
+// P8 through the Resource (2026-11-29, `kept_p8`).
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
 fn served<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, link: &mut LinkSide, hw: &mut H, inbox: &Inbox, command: Option<pm_core::Command>, activity: u8, battery: Battery) -> (u8, bool) {
     use pm_core::wire::{code, code_of, verdict};
     let mut v = verdict::ACCEPTED;
@@ -820,6 +846,8 @@ fn served<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32
 /// marked; a later one changes nothing.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*link).tripped@ == 0 ==> off(^state) && (^written)@ == 0 && (^drained)@ == 0 && (^link).tripped@ == 1))]
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*link).tripped@ != 0 ==> ^state == *state && ^link == *link && ^written == *written && ^drained == *drained && ^ring == *ring && ^marks == *marks && ^counts == *counts))]
+// P8 through the Resource (2026-11-29, `kept_p8`).
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
 fn trip<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, link: &mut LinkSide, hw: &mut H) {
     if link.tripped == 0 {
         let mut k = 0;
@@ -847,6 +875,8 @@ fn trip<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, 
 /// stays there.
 // For `on_control`'s contract: the mark of the trip level is `trip`'s and `on_control`'s alone.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((^link).tripped == (*link).tripped))]
+// P8 through the Resource (2026-11-29, `kept_p8`).
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
 fn threshold<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, link: &mut LinkSide, hw: &mut H) {
     if link.test == 0 {
         return;
@@ -918,6 +948,7 @@ impl Timing {
 
     /// A record into the ring, as an event puts it (for the host tests of
     /// the ring; the Tasks put their records through `event`).
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     pub fn push(&mut self, r: Record) {
         record(&mut self.ring, &mut self.written, &mut self.drained, &mut self.counts, r);
     }
@@ -925,6 +956,7 @@ impl Timing {
     /// The Endpoint took the batch of `count` records from number `first`.
     /// The ring may have lost some of them since the batch was made (the
     /// number of its oldest record moved on): it never goes back.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     pub fn delivered(&mut self, first: u32, count: u32) {
         let end = first.wrapping_add(count);
         if end.wrapping_sub(self.drained) <= count {
@@ -934,6 +966,7 @@ impl Timing {
 
     /// No Endpoint takes the records (the QEMU declaration has no `diag`):
     /// they are done with when `control` has run.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
     pub fn discard(&mut self) {
         self.drained = self.written;
     }

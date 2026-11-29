@@ -740,3 +740,73 @@ fn dma_permitted_matches_recomputation() {
     }
     assert!(got == want);
 }
+
+/// Audit of 2026-11-29 (R14.4): the handlers of last resort
+/// (`arch::cm4::hard_fault`: the HardFault, the NMI and the unused system
+/// exceptions) call `Kernel::fault(.., true)` from unverified code on
+/// whatever state the Kernel is in: in the middle of an update, when the
+/// fault was taken inside a Kernel section, or as the reset left it, before
+/// Init. The contract of `fault` asks for the Kernel's invariant, which
+/// neither state need meet. This harness runs the executable code from
+/// every state of the scheduler, the timing records, the Budget accounts,
+/// the Partition flags and the event log whose log indices are in range
+/// (`Log::wf`: `head < NE`, `len <= NE`), and nothing else assumed: it
+/// does not panic, no arithmetic overflows, the loop ends, the safe state
+/// is entered and no Release is left. The log's two indices are written
+/// by `Log::push` alone, each in one store of a value in range, and are 0
+/// after reset, so a fault at any instant finds them so. The timer slots
+/// are as `Kernel::new` leaves them (the path does not read them).
+///
+/// Not covered: `arch::cm4::panic`, which after `fault` runs `apply_core`
+/// on the same state (see the queued Kernel changes).
+#[kani::proof]
+#[kani::unwind(9)]
+fn a_kernel_fault_is_total_from_any_state_with_a_well_formed_log() {
+    let cfg = config();
+    let mut k = super::kernel::Kernel::<NT, NR, NP, NL, NS, NE>::new(&cfg);
+    k.sched.release = kani::any();
+    k.sched.job = kani::any();
+    k.sched.stack = kani::any();
+    k.sched.depth = kani::any();
+    k.sched.start_ceiling = kani::any();
+    k.sched.ceiling = kani::any();
+    k.sched.lock_res = kani::any();
+    k.sched.lock_depth = kani::any();
+    k.sched.lock_len = kani::any();
+    k.timing.k = kani::any();
+    k.timing.nominal = kani::any();
+    k.timing.has_last = kani::any();
+    k.timing.last_due = kani::any();
+    k.timing.deferred_until = kani::any();
+    k.timing.masked = kani::any();
+    k.timing.mask_until = kani::any();
+    k.timing.due = kani::any();
+    k.timing.job_due = kani::any();
+    k.budget.used = kani::any();
+    k.budget.reported = kani::any();
+    k.stopped = kani::any();
+    k.mit_violations = kani::any();
+    k.reinit_partition = kani::any();
+    k.stop_dma = kani::any();
+    k.safe_state = kani::any();
+    k.started = kani::any();
+    k.now = kani::any();
+    k.log.head = kani::any();
+    k.log.len = kani::any();
+    k.log.overflow = kani::any();
+    k.log.seq = kani::any();
+    kani::assume(k.log.head < NE && k.log.len <= NE);
+    let kind: u8 = kani::any();
+    let was_safe = k.safe_state;
+    let (len, overflow) = (k.log.len, k.log.overflow);
+    k.fault(&cfg, kind, true);
+    assert!(k.safe_state);
+    assert!(k.log.head < NE && k.log.len <= NE);
+    for t in 0..NT {
+        assert!(k.sched.release[t] == REL_NONE);
+    }
+    // The fault's event is recorded, and the safe state's own on its first entry.
+    let pushed: usize = if was_safe { 1 } else { 2 };
+    assert!(k.log.len == if len + pushed <= NE { len + pushed } else { NE });
+    assert!(overflow == u32::MAX || k.log.overflow as usize == overflow as usize + (len + pushed - k.log.len) || k.log.overflow == u32::MAX);
+}

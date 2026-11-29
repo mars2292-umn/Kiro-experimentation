@@ -92,6 +92,7 @@ const fn trials(phase: u32) -> u32 {
     }
 }
 
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(crate::kept_p8(*t) ==> crate::kept_p8(^t)))]
 pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
     let Timing { driver, board, started, hw_fault, .. } = t;
     let mut hw = Driver::resume(board::Board { words: board }, *driver);

@@ -130,7 +130,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R9.1 | P-07 | Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
 | R9.2 | — | — | ✓4.5 | crates/rsk-logic/src/logic/history.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +1 | proof-kernel-verus |
 | R9.3 | P-07 | Ceiling-Protocol State Machine; Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
-| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +10 | proof-kernel-verus |
+| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +11 | proof-kernel-verus |
 | R9.5 | P-07 | Property 7 | ✓4.5 | crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/validate.rs; crates/rsk-hil/src/release_timing.rs; +5 | proof-kernel-verus |
 | R9.6 | — | Requirements Impact | ✓4.5 | crates/rsk-hil/src/release_timing.rs; crates/rsk-hil/src/response.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | proof-kernel-kani; test-workspace-tests |
 | R9.7 | P-08 | Priority and privilege model (DD-01, DD-02); Property 8; Reuse and Deviation Record | ✓4.5 | apps/p1-demo/decl/src/nrf52840_timing.rs; apps/p1-demo/decl/src/nrf52840_timing_short.rs; apps/p1-demo/part0/src/lib.rs; +7 | proof-kernel-kani; proof-kernel-verus |
@@ -172,7 +172,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R12.1 | P-14 | Design decisions; Generated_Config; Reuse and Deviation Record; +1 | ✓5.2 | crates/rsk-gen/src/target.rs; crates/rsk-hil/src/boot_checks.rs; crates/rsk-kernel/src/arch/bound.rs; +10 | hil-boot-checks; hil-spike-p1-demo; proof-kernel-kani; test-workspace-tests |
 | R12.2 | P-14 | Error Handling; Reuse and Deviation Record | ✓5.2 | apps/p1-demo/system/src/lib.rs; crates/rsk-hil/src/boot_checks.rs; crates/rsk-kernel/src/arch/bound.rs; +7 | hil-boot-checks; proof-kernel-kani |
 | R12.3 | P-14 | Generated_Config; Reuse and Deviation Record | ✓5.2 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +34 | hil-boot-checks; proof-kernel-verus |
-| R12.4 | — | — | ✓5.2 | crates/rsk-entry/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; crates/rsk-kernel/src/arch/cm4/mod.rs; +2 | — |
+| R12.4 | — | — | ✓5.2 | crates/rsk-confcheck/src/recompute.rs; crates/rsk-entry/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +3 | — |
 | R12.5 | — | — | ✓5.2 | crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs; xtask/src/verify.rs | hil-boot-checks |
 | R12.6 | P-14 | Profile_Conformance_Suite and HIL_Rig | ✓7.2 | crates/rsk-hil/src/boot_checks.rs; crates/rsk-hil/src/lib.rs; crates/rsk-kernel/Cargo.toml; +4 | hil-boot-checks; hil-boot-checks-step; hil-spike-p1-demo |
 
@@ -194,8 +194,8 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R14.1 | — | — | ✓12.3; ✓5.3 | crates/rsk-entry/src/lib.rs; crates/rsk-link/src/lib.rs; crates/rsk-link/src/scan.rs; +3 | analysis-stack-p1-demo; test-workspace-tests |
 | R14.2 | — | — | ✓5.3 | apps/p1-demo/part0/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; crates/rsk-kernel/src/arch/cm4/mod.rs; +1 | fi-PR-19 |
 | R14.3 | P-18 | Closed response sets (DD-10, R14.5); Design decisions; Reuse and Deviation Record | ✓5.3 | apps/p1-demo/part0/src/lib.rs; apps/p1-demo/part1/src/lib.rs; apps/p1-demo/part2/src/lib.rs; +14 | hil-mpu-matrix |
-| R14.4 | P-18 | Closed response sets (DD-10, R14.5); Reuse and Deviation Record | ✓5.3 | apps/heart-sim/system/src/lib.rs; apps/hil-stimulus/system/src/lib.rs; apps/p1-demo/system/src/lib.rs; +11 | — |
-| R14.5 | P-18 | Closed response sets (DD-10, R14.5); Design decisions; Kernel logic and Kernel_Arch (Component B); +3 | ✓4.13; ✓4.4 | apps/p1-demo/decl/src/nrf52840_isolation.rs; apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/decl/src/qemu_flood.rs; +27 | hil-response; hil-response-step; proof-kernel-verus; test-workspace-tests |
+| R14.4 | P-18 | Closed response sets (DD-10, R14.5); Reuse and Deviation Record | ✓5.3 | apps/heart-sim/system/src/lib.rs; apps/hil-stimulus/system/src/lib.rs; apps/p1-demo/system/src/lib.rs; +12 | — |
+| R14.5 | P-18 | Closed response sets (DD-10, R14.5); Design decisions; Kernel logic and Kernel_Arch (Component B); +3 | ✓4.13; ✓4.4 | apps/p1-demo/decl/src/nrf52840_isolation.rs; apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/decl/src/qemu_flood.rs; +30 | hil-response; hil-response-step; proof-kernel-verus; test-workspace-tests |
 | R14.6 | P-09 | Error Handling; Health_Monitor event log entry | ✓4.8 | crates/rsk-gen/src/decl.rs; crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/validate.rs; +5 | proof-kernel-verus |
 | R14.7 | P-09 | Health_Monitor event log entry | ✓4.8 | crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/mod.rs; crates/rsk-logic/src/logic/kernel.rs; +2 | proof-kernel-verus |
 | R14.8 | — | — | ✓19.3; ✓4.4 | xtask/src/main.rs; xtask/src/rig_records.rs | measure-kernel-timing-nrf52840_response (inconclusive) |
@@ -219,11 +219,11 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R16.1 | P-16 | — | ✓4.9 | crates/rsk-confcheck/src/image_v.rs; crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; +7 | hil-mpu-matrix; proof-kernel-verus; test-workspace-tests |
+| R16.1 | P-16 | — | ✓4.9 | crates/rsk-confcheck/src/image_v.rs; crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; +8 | hil-mpu-matrix; proof-kernel-verus; test-workspace-tests |
 | R16.2 | P-16 | Design decisions; Memory and MPU layout (DD-07, DD-11); Reuse and Deviation Record | ✓4.9 | apps/heart-sim/gen/partition_heart.rs; apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/partition_stim.rs; +95 | hil-mpu-matrix; proof-kernel-verus |
 | R16.3 | P-16 | Design decisions | ✓4.9 | crates/rsk-gen/src/emit.rs; crates/rsk-kernel/src/arch/cm4/unsafe_module/dt.rs; crates/rsk-link/src/lib.rs; +5 | hil-mpu-matrix; proof-kernel-verus; test-workspace-tests |
 | R16.4 | P-16 | — | ✓5.3 | apps/p1-demo/part0/src/lib.rs; crates/rsk-hil/src/isolation.rs; crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs; +3 | hil-mpu-matrix; hil-spike-p1-demo; hil-spike-step |
-| R16.5 | P-16; P-21 | Closed response sets (DD-10, R14.5); Memory and MPU layout (DD-07, DD-11); Property 12 | ✓4.9 | apps/heart-sim/gen/link.x; apps/heart-sim/gen/partition_heart.rs; apps/hil-stimulus/gen/link.x; +104 | hil-mpu-matrix; proof-kernel-verus |
+| R16.5 | P-16; P-21 | Closed response sets (DD-10, R14.5); Memory and MPU layout (DD-07, DD-11); Property 12 | ✓4.9 | apps/heart-sim/gen/link.x; apps/heart-sim/gen/partition_heart.rs; apps/hil-stimulus/gen/link.x; +105 | hil-mpu-matrix; proof-kernel-verus |
 | R16.6 | P-16 | Property 12 | ✓4.9 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +26 | proof-kernel-verus; test-workspace-tests |
 | R16.7 | — | Trust-Base Analysis | ✓13.1 | crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/image.rs; crates/rsk-confcheck/src/image_v.rs; +6 | check-config-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R16.8 | P-16 | Profile_Conformance_Suite and HIL_Rig; Property 12 | ✓7.4 | apps/heart-sim/gen/partition_heart.rs; apps/hil-stimulus/gen/partition_stim.rs; apps/p1-demo/decl/src/nrf52840_isolation.rs; +73 | hil-isolation-step; hil-mpu-matrix; test-workspace-tests |
@@ -465,9 +465,9 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R37.1 | — | — | ✓12.2 | crates/rsk-link/src/bound_v.rs; crates/rsk-link/src/cert.rs; crates/rsk-link/src/flow.rs; +5 | analysis-stack-p1-demo; analysis-stack-step; test-workspace-tests |
-| R37.2 | — | Error Handling | ✓12.2 | crates/rsk-gen/src/target.rs; crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +6 | analysis-stack-p1-demo; analysis-stack-step; hil-stack; hil-stack-step |
-| R37.3 | — | — | ✓12.1 | crates/rsk-link/src/cert.rs; crates/rsk-link/src/graph.rs; crates/rsk-link/src/lib.rs; +3 | analysis-stack-p1-demo; analysis-stack-step |
+| R37.1 | — | — | ✓12.2 | crates/rsk-link/src/bound_v.rs; crates/rsk-link/src/cert.rs; crates/rsk-link/src/flow.rs; +6 | analysis-stack-p1-demo; analysis-stack-step; test-workspace-tests |
+| R37.2 | — | Error Handling | ✓12.2 | crates/rsk-gen/src/target.rs; crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +7 | analysis-stack-p1-demo; analysis-stack-step; hil-stack; hil-stack-step |
+| R37.3 | — | — | ✓12.1 | crates/rsk-link/src/cert.rs; crates/rsk-link/src/graph.rs; crates/rsk-link/src/lib.rs; +4 | analysis-stack-p1-demo; analysis-stack-step |
 | R37.4 | — | — | ✓12.2 | crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; crates/rsk-link/src/lib.rs; +1 | analysis-stack-p1-demo; analysis-stack-step |
 
 ### Requirement 38: Endpoint and Protocol declaration (Phase P4)

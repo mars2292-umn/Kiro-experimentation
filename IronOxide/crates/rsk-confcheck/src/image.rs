@@ -111,6 +111,42 @@ pub fn endpoint_storage_symbol(elf_bytes: &[u8]) -> Result<Option<(u32, u32)>, S
     }
 }
 
+/// The entries of the linker's zero table (`__rsk_bss_table`, three words
+/// each: start, end, load address) up to the entry the Kernel's walk
+/// stops at (`start == 0 && end == 0`), as `(start, end)`; `None` when
+/// the binary has no such symbol. At most `tables_v::INIT_RANGES + 1`
+/// entries are read: one more than the Kernel walks, so that a table too
+/// long for the walk is seen as such.
+pub fn init_table(elf_bytes: &[u8]) -> Result<Option<Vec<(u32, u32)>>, String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    let Some(sym) = elf.symbol_named("__rsk_bss_table", false).map_err(|e| format!("binary: {e}"))? else { return Ok(None) };
+    let mut out = Vec::new();
+    for i in 0..=crate::tables_v::INIT_RANGES as u32 {
+        let b = elf.read_at(sym.address() + 12 * i, 8).map_err(|e| format!("binary: __rsk_bss_table entry {i}: {e}"))?;
+        let (start, end) = (u32::from_le_bytes([b[0], b[1], b[2], b[3]]), u32::from_le_bytes([b[4], b[5], b[6], b[7]]));
+        if start == 0 && end == 0 {
+            break;
+        }
+        out.push((start, end));
+    }
+    Ok(Some(out))
+}
+
+/// The address of `.vector_table` and its words; and the address of the
+/// function or label `name` (the Thumb bit cleared), `None` when the
+/// binary has no such symbol.
+pub fn vector_table(elf_bytes: &[u8]) -> Result<(u32, Vec<u32>), String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    let section = elf.section_by_name(".vector_table").ok_or("binary: no .vector_table section")?;
+    let data = elf.section_data(section).map_err(|e| format!("binary: .vector_table: {e}"))?;
+    Ok((section.addr, data.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()))
+}
+
+pub fn code_symbol(elf_bytes: &[u8], name: &str) -> Result<Option<u32>, String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    Ok(elf.symbol_named(name, false).map_err(|e| format!("binary: {e}"))?.map(|s| s.address()))
+}
+
 /// Decodes the Endpoint image: the count, the entries, the storage bytes
 /// (`image_v::decode_endpoint_image`, proven to accept exactly the
 /// encoding of what it returns).

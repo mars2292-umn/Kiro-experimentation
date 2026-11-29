@@ -357,3 +357,104 @@ pub open spec fn dma_write_accepted<K: KernelOps, T: Tables>(k0: &K, tables: &T,
 }
 
 } // verus!
+
+verus! {
+
+// ------------------------------------------------- the number of a call
+//
+// Audit of 2026-11-29: the number of a supervisor call is read from the
+// instruction before the frame's return address
+// (`unsafe_module::svc_number`). The reading was two expressions inside
+// the Target-only half of that function, run by no test and under no
+// proof (the host's double is another function). They are here, with
+// what they compute stated; the function keeps the one memory read.
+
+/// The address of the instruction a frame returns after: two bytes before
+/// its return address (a Thumb `svc` is one halfword), modulo 2^32.
+pub open spec fn spec_svc_site(stacked_pc: u32) -> u32 {
+    if stacked_pc >= 2 {
+        (stacked_pc - 2) as u32
+    } else {
+        (stacked_pc + 0xFFFF_FFFE) as u32
+    }
+}
+
+/// `spec_svc_site`. For a return address stacked by an exception taken
+/// from Thumb code (HW-06) it is at least 2 and nothing wraps; the result
+/// is defined for every word so that the function has no precondition
+/// its unverified caller would have to meet.
+#[inline(always)]
+pub fn svc_site(stacked_pc: u32) -> (a: u32)
+    ensures a == spec_svc_site(stacked_pc),
+{
+    stacked_pc.wrapping_sub(2)
+}
+
+/// The halfword is `svc #imm8` (Armv7-M A7.7.175, encoding T1:
+/// `1101 1111 imm8`).
+pub open spec fn is_svc(halfword: u16) -> bool {
+    halfword >> 8 == 0xDF
+}
+
+/// The number the Kernel takes from the halfword before the return
+/// address: the immediate of an `svc`, `SVC_STALE` for any other
+/// instruction.
+pub open spec fn spec_svc_of(halfword: u16) -> u8 {
+    if is_svc(halfword) {
+        (halfword & 0xFF) as u8
+    } else {
+        SVC_STALE
+    }
+}
+
+#[inline(always)]
+pub fn svc_of(halfword: u16) -> (n: u8)
+    ensures n == spec_svc_of(halfword),
+{
+    if halfword >> 8 != 0xDF {
+        return SVC_STALE;
+    }
+    (halfword & 0xFF) as u8
+}
+
+/// The encoding of `svc #n` is read back as `n`, for every `n`; and a
+/// halfword that is read as a number other than `SVC_STALE` is the
+/// encoding of the `svc` of that number.
+pub proof fn lemma_svc_of(n: u8, halfword: u16)
+    ensures
+        is_svc(0xDF00u16 | n as u16),
+        spec_svc_of(0xDF00u16 | n as u16) == n,
+        spec_svc_of(halfword) != SVC_STALE ==> halfword == 0xDF00u16 | spec_svc_of(halfword) as u16,
+{
+    assert((0xDF00u16 | n as u16) >> 8 == 0xDF) by (bit_vector);
+    assert(((0xDF00u16 | n as u16) & 0xFF) as u8 == n) by (bit_vector);
+    assert(halfword >> 8 == 0xDF ==> halfword == 0xDF00u16 | ((halfword & 0xFF) as u8) as u16) by (bit_vector);
+}
+
+} // verus!
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Audit of 2026-11-29: the decode of a supervisor call's number runs
+    /// on the host (until this date it was compiled for the Target only).
+    #[test]
+    fn the_number_of_a_supervisor_call_is_the_svc_instructions_immediate() {
+        for n in 0..=255u16 {
+            assert_eq!(svc_of(0xDF00 | n), n as u8);
+        }
+        // Every halfword that is not an `svc`: a `bx lr`, a `nop`, an
+        // undefined instruction of the same class (`udf`, 0xDExx), zero.
+        for other in [0x4770u16, 0xBF00, 0xDE00, 0xDEFF, 0xE000, 0x0000, 0xDF00 ^ 0x8000, 0x5F01] {
+            assert_eq!(svc_of(other), SVC_STALE, "{other:#06x}");
+        }
+        // The number of every service is not the stale mark.
+        for n in [SVC_JOB_END, SVC_LOCK, SVC_UNLOCK, SVC_NOW, SVC_DMA, SVC_RAISE, SVC_SEND, SVC_RECV, SVC_VIOLATION] {
+            assert_ne!(n, SVC_STALE);
+        }
+        assert_eq!(svc_site(0x0005_0102), 0x0005_0100);
+        assert_eq!(svc_site(2), 0);
+        assert_eq!(svc_site(1), 0xFFFF_FFFF);
+    }
+}

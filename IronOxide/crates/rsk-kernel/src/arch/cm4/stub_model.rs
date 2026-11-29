@@ -1303,3 +1303,165 @@ pub proof fn theorem_nested_fault<K: KernelOps>(s: M, n: int, g: int, hx: M, h: 
 }
 
 } // verus!
+
+verus! {
+
+// ------------------------------- the entry invariant over a run of calls --
+//
+// Audit of 2026-11-29. Every entry core requires the entry invariant
+// (`entry::arch_inv`: the level records and the chain of dispatches agree
+// with the Kernel's Job stack, and an unwind is owed exactly when the
+// chain is longer than the stack) and, where it reads it, that the MPU
+// view loaded is the executing Partition's (`entry::view_matches`). Each
+// core ensures both of its own call. The run theorems chained the Kernel's
+// state and BASEPRI from one entry to the next (`entry::theorem_a1_run`,
+// `entry::theorem_entries_run`) and not these two: that an entry finds
+// them was assumed at every entry afresh. They are chained here, in the
+// same form.
+
+/// One call of an entry core, or of the unwind's core: the Kernel's state,
+/// Kernel_Arch's state and the MPU view loaded, before and after; the
+/// unwind owed when it is called (0 for an entry core, the exception
+/// number `rsk_unwind` was handed for the unwind's) and the one its plan
+/// names; and whether it ended in the safe state.
+pub struct CoreCall<K> {
+    pub k0: K,
+    pub s0: ArchState,
+    pub view0: Option<int>,
+    pub hop0: int,
+    pub k1: K,
+    pub s1: ArchState,
+    pub view1: Option<int>,
+    pub hop1: int,
+    pub safe: bool,
+}
+
+/// `entry::view_matches` over the view itself: while a Job is in progress
+/// the view loaded is that of the Partition Kernel_Arch takes as executing.
+pub open spec fn view_ok(s: ArchState, view: Option<int>) -> bool {
+    s.chain@.len() > 0 ==> view == Some(s.current_partition as int)
+}
+
+/// The two statements at a call, and at its return.
+pub open spec fn found_ok<K: KernelOps>(c: CoreCall<K>) -> bool {
+    super::entry::arch_inv(&c.k0, c.s0, c.hop0) && view_ok(c.s0, c.view0)
+}
+
+pub open spec fn left_ok<K: KernelOps>(c: CoreCall<K>) -> bool {
+    super::entry::arch_inv(&c.k1, c.s1, c.hop1) && view_ok(c.s1, c.view1)
+}
+
+/// What a core does to the two statements: called with them, it returns
+/// with them, for the unwind its plan names, unless it ends in the safe
+/// state.
+pub open spec fn call_keeps<K: KernelOps>(c: CoreCall<K>) -> bool {
+    found_ok(c) ==> c.safe || left_ok(c)
+}
+
+/// A Kernel-level core (the supervisor call, the time base, an intake, a
+/// fault: `entry::kentry_rel`) that leaves the view as it found it keeps
+/// the two statements: the records it leaves are those it found.
+pub proof fn lemma_kentry_keeps<K: KernelOps>(c: CoreCall<K>)
+    requires super::entry::kentry_rel(&c.k1, c.s0, c.s1, c.hop1), c.view1 == c.view0,
+    ensures call_keeps(c),
+{
+}
+
+/// The dispatch stub's core (`entry::irq_rel`), which ensures the view of
+/// its own return (`irq_entry_core`: `!safe ==> view_matches`).
+pub proof fn lemma_irq_keeps<K: KernelOps>(c: CoreCall<K>, exc_return: u32, plan: DispatchPlan)
+    requires super::entry::irq_rel(&c.k1, c.s0, c.s1, exc_return, plan), c.hop1 == plan.hop as int, !c.safe ==> view_ok(c.s1, c.view1),
+    ensures call_keeps(c),
+{
+}
+
+/// The unwind's core (`entry::epi_rel`), likewise.
+pub proof fn lemma_epilogue_keeps<K: KernelOps>(c: CoreCall<K>, r: (u32, u32, u32, super::entry::ReturnPlan))
+    requires super::entry::epi_rel(&c.k1, c.s0, c.s1, r), c.hop1 == r.3 as int, !c.safe ==> view_ok(c.s1, c.view1),
+    ensures call_keeps(c),
+{
+}
+
+/// A run of core calls from the start of the system: the start leaves the
+/// two statements with no unwind owed (`reset_shell`'s `ensures`, for a
+/// boot that passed its checks); every call keeps them (`call_keeps`,
+/// which each core ensures: the three lemmas above); a call finds the
+/// Kernel's state, Kernel_Arch's state and the view as the call before it
+/// left them, and is called for the unwind that call planned; and no call
+/// follows one that ended in the safe state.
+///
+/// The last two lines but one are the trust base of the composition and
+/// are not proven here, as for `entry::a1_run`: the cores run one at a
+/// time; between two of them a Job, a shell or a stub executes, none of
+/// which writes the Kernel's memory (R16.1; Kernel_Arch's state is a
+/// static of the Kernel) or the MPU's registers (privileged, HW-05; no
+/// stub instruction addresses them); and the stubs call the unwind's core
+/// with the exception number a core's plan names, and an entry core only
+/// when none is owed (`theorem_irq_stub`, `theorem_svc_stub`,
+/// `theorem_fault_stub`, `theorem_unwind`: after a plan with `hop != 0`
+/// the stub branches to `rsk_unwind` with that number in R0, PRIMASK set).
+pub open spec fn arch_run<K: KernelOps>(cs: Seq<CoreCall<K>>) -> bool {
+    &&& cs.len() > 0
+    &&& !cs[0].safe ==> left_ok(cs[0])
+    &&& forall|i: int| 0 <= i < cs.len() ==> call_keeps(#[trigger] cs[i])
+    &&& forall|i: int| 0 < i < cs.len() ==> (#[trigger] cs[i]).k0 == cs[i - 1].k1 && cs[i].s0 == cs[i - 1].s1
+            && cs[i].view0 == cs[i - 1].view1 && cs[i].hop0 == cs[i - 1].hop1
+    &&& forall|i: int| 0 <= i < cs.len() - 1 ==> !(#[trigger] cs[i]).safe
+}
+
+/// **The entry invariant and the view across calls (2026-11-29).** In a
+/// run of core calls from the start of the system, every call after the
+/// first finds the entry invariant, for the unwind it is called for, and
+/// the MPU view of the executing Partition: the preconditions the cores
+/// state of Kernel_Arch's state and of the view hold at every call, and
+/// are not an assumption of each.
+pub proof fn theorem_arch_run<K: KernelOps>(cs: Seq<CoreCall<K>>)
+    requires arch_run(cs),
+    ensures
+        forall|i: int| 0 < i < cs.len() ==> found_ok(#[trigger] cs[i]),
+        forall|i: int| 0 <= i < cs.len() && !(#[trigger] cs[i]).safe ==> left_ok(cs[i]),
+{
+    assert forall|i: int| 0 <= i < cs.len() implies (0 < i ==> found_ok(#[trigger] cs[i])) && (!cs[i].safe ==> left_ok(cs[i])) by {
+        lemma_arch_run_upto(cs, i);
+    }
+}
+
+proof fn lemma_arch_run_upto<K: KernelOps>(cs: Seq<CoreCall<K>>, i: int)
+    requires arch_run(cs), 0 <= i < cs.len(),
+    ensures
+        0 < i ==> found_ok(cs[i]),
+        !cs[i].safe ==> left_ok(cs[i]),
+    decreases i,
+{
+    if i > 0 {
+        lemma_arch_run_upto(cs, i - 1);
+        assert(!cs[i - 1].safe);
+        assert(cs[i].k0 == cs[i - 1].k1 && cs[i].s0 == cs[i - 1].s1 && cs[i].view0 == cs[i - 1].view1 && cs[i].hop0 == cs[i - 1].hop1);
+        assert(found_ok(cs[i]));
+        assert(call_keeps(cs[i]));
+    }
+}
+
+/// With nothing owed, what the run gives an entry is what the cores read
+/// (`entry::lemma_executing_partition`): the Partition Kernel_Arch takes as
+/// executing, and the view loaded, are those of the Kernel's executing Job.
+pub proof fn lemma_run_executing_partition<K: KernelOps>(cs: Seq<CoreCall<K>>, i: int)
+    requires arch_run(cs), 0 < i < cs.len(), cs[i].k0.inv(), cs[i].hop0 == 0, cs[i].s0.pending_unwind == 0,
+    ensures
+        cs[i].k0.spec_depth() == 0 ==> cs[i].s0.current_partition == 0xFF,
+        cs[i].k0.spec_depth() > 0 ==> cs[i].s0.current_partition as int == cs[i].k0.spec_part()[crate::arch::bound::top_task(&cs[i].k0)]
+            && cs[i].view0 == Some(cs[i].k0.spec_part()[crate::arch::bound::top_task(&cs[i].k0)]),
+{
+    theorem_arch_run(cs);
+    let k = &cs[i].k0;
+    let state = cs[i].s0;
+    reveal(super::entry::chain_ok);
+    k.lemma_stack_rising();
+    if k.spec_depth() > 0 {
+        let m = state.chain@.len() as int;
+        assert(super::entry::link_ok(k, state, m - 1));
+        assert(state.chain@[m - 1] == k.spec_stack(m - 1));
+    }
+}
+
+} // verus!

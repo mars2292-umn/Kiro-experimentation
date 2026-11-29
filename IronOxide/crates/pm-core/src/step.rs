@@ -185,6 +185,66 @@ pub fn instant_of(e: Event) -> Micros {
 }
 
 
+/// What an instruction for Chamber `c` says of the state it is returned
+/// with (audit of 2026-11-29: until then the instructions the step returns
+/// had no contract, and the pins follow them, not the state): an arming is
+/// of the Pace the state has pending, at its instant; a withdrawal is of a
+/// Chamber with none pending.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn armed_as(st: State, c: creusot_std::prelude::Int, x: Pace) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        match x {
+            Pace::Keep => true,
+            Pace::Withdraw => !st.chamber@[c].pending.armed,
+            Pace::At { at, .. } => st.chamber@[c].pending.armed && st.chamber@[c].pending.at == at,
+        }
+    }
+}
+
+/// The instruction `x` for Chamber `c` takes compares that are as `b` has
+/// the Chamber pending to how `a` has it (the module's "What is armed"):
+/// it is `armed_as` `a`; a Chamber whose Pace has fired and is not yet
+/// reported is left alone; a Pace `a` has pending where `b` had none, or
+/// had it at another instant, is armed; and a Pace `b` had pending and `a`
+/// has not is withdrawn.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn diff_ok(b: State, a: State, c: creusot_std::prelude::Int, x: Pace) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        armed_as(a, c, x)
+        && (a.chamber@[c].unconfirmed ==> x == Pace::Keep)
+        && (!a.chamber@[c].unconfirmed && a.chamber@[c].pending.armed && !(b.chamber@[c].pending.armed && b.chamber@[c].pending.at == a.chamber@[c].pending.at) ==> x != Pace::Keep)
+        && (!a.chamber@[c].unconfirmed && !a.chamber@[c].pending.armed && b.chamber@[c].pending.armed ==> x == Pace::Withdraw)
+    }
+}
+
+/// `refractory`, for the contracts: the period the Chamber's last event
+/// started; or, for the atrium in the ventricular-based cycle, an AV delay
+/// in progress or the PVARP the last ventricular event started.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn in_refractory(p: Params, st: State, c: creusot_std::prelude::Int, at: Micros) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        if c == 0 && (p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) {
+            st.atrial_since_ventricular || (st.chamber@[1].seen && crate::time::before(at, st.chamber@[0].refractory_until))
+        } else {
+            st.chamber@[c].seen && crate::time::before(at, st.chamber@[c].refractory_until)
+        }
+    }
+}
+
+/// `blanked`, for the contracts.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn in_blanking(st: State, c: creusot_std::prelude::Int, at: Micros) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { c == 1 && st.chamber@[1].blanked && crate::time::before(at, st.chamber@[1].blanking_until) }
+}
+
 /// For the App_Prover: the longest escape interval a parameter set allows:
 /// the LRL interval, or the HRL interval where hysteresis makes it longer.
 #[cfg(creusot)]
@@ -619,6 +679,7 @@ fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel(*p, *st, ^st, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_a(*p, *st, ^st, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[1].seen == (*st).chamber@[1].seen && (^st).chamber@[1].last == (*st).chamber@[1].last) || ((^st).chamber@[1].seen && (^st).chamber@[1].last.0@ <= instant.0@)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((match c { Chamber::A => !(*st).chamber@[0].pending.armed, Chamber::V => !(*st).chamber@[1].pending.armed }) ==> ^st == *st))]
 #[inline(always)]
 fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
     let pending = st.chamber[c.index()].pending;
@@ -642,6 +703,7 @@ fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel(*p, *s, result, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_a(*p, *s, result, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(((result).chamber@[1].seen == (*s).chamber@[1].seen && (result).chamber@[1].last == (*s).chamber@[1].last) || ((result).chamber@[1].seen && (result).chamber@[1].last.0@ <= instant.0@)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(!s.chamber@[0].pending.armed && !s.chamber@[1].pending.armed ==> result == *s))]
 #[inline(always)]
 #[must_use]
 pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
@@ -656,6 +718,7 @@ pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
 /// had to force): the state's pending instant becomes the armed one, so
 /// that a Pace is accounted when it has fired and not before. A Chamber
 /// with no Pace pending is left as it is.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.pvarp_extended == s.pvarp_extended && result.pvarp_extended_last_cycle == s.pvarp_extended_last_cycle && result.therapy == s.therapy))]
 #[inline(always)]
 #[must_use]
 pub fn rearmed(s: &State, c: Chamber, at: Micros) -> State {
@@ -666,6 +729,8 @@ pub fn rearmed(s: &State, c: Chamber, at: Micros) -> State {
     st
 }
 
+#[cfg_attr(creusot, creusot_std::macros::ensures((^a).markers == (*a).markers))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match c { Chamber::A => (^a).atrial == pace && (^a).ventricular == (*a).ventricular, Chamber::V => (^a).ventricular == pace && (^a).atrial == (*a).atrial }))]
 #[inline(always)]
 fn set_pace(a: &mut Arming, c: Chamber, pace: Pace) {
     match c {
@@ -685,6 +750,7 @@ fn set_marker(a: &mut Arming, c: Chamber, marker: Marker, at: Micros) {
 }
 
 /// The instruction that arms `c` as the state has it pending.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match c { Chamber::A => armed_as(*st, 0, result) && (st.chamber@[0].pending.armed ==> result != Pace::Keep), Chamber::V => armed_as(*st, 1, result) && (st.chamber@[1].pending.armed ==> result != Pace::Keep) }))]
 #[inline(always)]
 fn arm_from(p: &Params, st: &State, c: Chamber) -> Pace {
     let pending = st.chamber[c.index()].pending;
@@ -698,6 +764,7 @@ fn arm_from(p: &Params, st: &State, c: Chamber) -> Pace {
 /// What to do with `c`'s compares so that they are as `after` has the
 /// Chamber pending, given that they were as `before` had it (the module's
 /// "What is armed").
+#[cfg_attr(creusot, creusot_std::macros::ensures(match c { Chamber::A => diff_ok(*before, *after, 0, result), Chamber::V => diff_ok(*before, *after, 1, result) }))]
 #[inline(always)]
 fn difference(p: &Params, before: &State, after: &State, c: Chamber) -> Pace {
     let (b, a) = (before.chamber[c.index()].pending, after.chamber[c.index()].pending);
@@ -718,6 +785,7 @@ fn difference(p: &Params, before: &State, after: &State, c: Chamber) -> Pace {
 
 /// The arming of both Chambers from the states before and after.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^out).markers == (*out).markers))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(diff_ok(*before, *after, 0, (^out).atrial) && diff_ok(*before, *after, 1, (^out).ventricular)))]
 #[inline(always)]
 fn arm_difference(p: &Params, before: &State, after: &State, out: &mut Arming) {
     out.atrial = difference(p, before, after, Chamber::A);
@@ -770,6 +838,7 @@ fn tick(p: &Params, st: &mut State, now: Micros) {
 /// Chamber: the period its last event started (PM12.1, PM12.2); or, for the
 /// atrium in the ventricular-based cycle, an AV delay in progress (PM11.6)
 /// or the PVARP the last ventricular event started (PM12.3).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == match c { Chamber::A => in_refractory(*p, *st, 0, at), Chamber::V => in_refractory(*p, *st, 1, at) }))]
 #[inline(always)]
 fn refractory(p: &Params, st: &State, c: Chamber, at: Micros) -> bool {
     let ch = &st.chamber[c.index()];
@@ -782,6 +851,7 @@ fn refractory(p: &Params, st: &State, c: Chamber, at: Micros) -> bool {
 
 /// Whether a ventricular Sense at `at` falls in the Ventricular Blanking
 /// interval an atrial Pace started (PM4.5).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == match c { Chamber::A => in_blanking(*st, 0, at), Chamber::V => in_blanking(*st, 1, at) }))]
 #[inline(always)]
 fn blanked(st: &State, c: Chamber, at: Micros) -> bool {
     let ch = &st.chamber[c.index()];
@@ -1059,6 +1129,18 @@ fn serviced(p: &Params, st: &mut State, chamber: Chamber, at: Micros, edges: u32
 // No Marker of a Sense is the noise Marker: that one is the step's, for a
 // service the noise rule found noisy.
 #[cfg_attr(creusot, creusot_std::macros::ensures(forall<t: Micros> result.1.markers.atrial != Some((Marker::Noise, t)) && result.1.markers.ventricular != Some((Marker::Noise, t))))]
+// Audit of 2026-11-29. The instructions: they take compares that are as
+// the accounted state has them to how the state returned has them. And
+// the Refractory sense in both directions: a Sense of a Chamber the Mode
+// senses, outside the blanking interval, is marked refractory exactly
+// when it falls in a refractory period (until this date only "what is
+// marked refractory changes nothing" was stated, which a step that marked
+// nothing so would have met).
+#[cfg_attr(creusot, creusot_std::macros::ensures(diff_ok(*before, result.0, 0, result.1.atrial) && diff_ok(*before, result.0, 1, result.1.ventricular)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match chamber {
+    Chamber::A => (p.mode.senses == Chambers::Both || p.mode.senses == Chambers::A) && !in_blanking(*before, 0, at) ==> (in_refractory(*p, *before, 0, at) == (result.1.markers.atrial == Some((Marker::Sense { refractory: true }, at)))) && (!in_refractory(*p, *before, 0, at) == (result.1.markers.atrial == Some((Marker::Sense { refractory: false }, at)))),
+    Chamber::V => (p.mode.senses == Chambers::Both || p.mode.senses == Chambers::V) && !in_blanking(*before, 1, at) ==> (in_refractory(*p, *before, 1, at) == (result.1.markers.ventricular == Some((Marker::Sense { refractory: true }, at)))) && (!in_refractory(*p, *before, 1, at) == (result.1.markers.ventricular == Some((Marker::Sense { refractory: false }, at)))),
+}))]
 #[inline(always)]
 fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Arming) {
     let mut out = Arming::NONE;
@@ -1153,6 +1235,20 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 // (asynchronous pacing); and it is reported only of a Chamber the Mode
 // senses.
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { chamber, at, .. } => result.1.markers.atrial == Some((Marker::Noise, at)) || result.1.markers.ventricular == Some((Marker::Noise, at)) ==> result.1.atrial == Pace::Keep && result.1.ventricular == Pace::Keep && (p.mode.senses == Chambers::Both || (p.mode.senses == Chambers::A && chamber == Chamber::A) || (p.mode.senses == Chambers::V && chamber == Chamber::V)), _ => true }))]
+// Audit of 2026-11-29: what the step returns for the compares. Every
+// instruction but "keep" is of the Pace the returned state has pending, at
+// its instant, or the withdrawal of a Chamber it has none pending in; at a
+// Paced event the Chamber that paced is armed with the Pace the state has
+// pending next (the pacing loop: each Pace arms its successor); a tick on
+// a state with nothing pending arms what it makes pending (the start of
+// pacing); and Pace-Now withdraws what was armed. Not stated: that "keep"
+// is returned at a Sense only where the compare already stands as the new
+// state has it, which is `diff_ok` against the accounted state (`sense`'s
+// contract) and has no statement over the state the step was given.
+#[cfg_attr(creusot, creusot_std::macros::ensures(armed_as(result.0, 0, result.1.atrial) && armed_as(result.0, 1, result.1.ventricular)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => result.0.chamber@[0].pending.armed ==> result.1.atrial != Pace::Keep, Event::Paced { chamber: Chamber::V, .. } => result.0.chamber@[1].pending.armed ==> result.1.ventricular != Pace::Keep, _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Tick { .. } => !s.chamber@[0].pending.armed && !s.chamber@[1].pending.armed ==> (result.0.chamber@[0].pending.armed && !result.0.chamber@[0].unconfirmed ==> result.1.atrial != Pace::Keep) && (result.0.chamber@[1].pending.armed && !result.0.chamber@[1].unconfirmed ==> result.1.ventricular != Pace::Keep), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::PaceNow) => s.therapy != Therapy::PaceNow ==> (s.chamber@[0].pending.armed && !s.chamber@[0].unconfirmed ==> result.1.atrial == Pace::Withdraw) && (s.chamber@[1].pending.armed && !s.chamber@[1].unconfirmed ==> result.1.ventricular == Pace::Withdraw), _ => true }))]
 #[inline(always)]
 #[must_use]
 pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {

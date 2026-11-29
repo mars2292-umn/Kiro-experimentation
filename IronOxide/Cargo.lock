@@ -1545,6 +1545,7 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "proc-macro2",
+ "rsk-confcheck",
  "rsk-digest",
  "rsk-elf",
  "rsk-gen",
