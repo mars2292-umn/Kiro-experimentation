@@ -9,8 +9,9 @@
 //!
 //! | Function | Proven |
 //! |---|---|
-//! | `build_tables` | it returns for every model (no index out of range, no overflow, no truncation: a value with no place in its field is refused); when it returns tables `t`, `tables_ok(m, t@)`: one entry per Task, Resource and Partition of the model, in the model's order, and field by field the model's values: a Task's Priority, kind, offset, period or MIT, deadline, Budget, MIT policy, floating-point flag and three slots; its Partition the index of the first Partition of the id it names; `access[t][r]` exactly when Resource `r` lists the id of Task `t` among its accessors; a Resource's Ceiling the greatest Priority among the Tasks its accessors name (0 when they name none) and its Partition by index; a Partition's level and three responses by their codes and its MIT threshold; the operating duration; the slot count `3 * tasks + 2`; and the tables are well formed (`image_v::wf`) when the model has at most 255 Resources and 255 Partitions (the image has no place for a greater count, and `image_v::image_is` answers `false` for such tables) |
+//! | `build_tables` | it returns for every model (no index out of range, no overflow, no truncation: a value with no place in its field is refused); when it returns tables `t`, `tables_ok(m, t@)`: one entry per Task, Resource and Partition of the model, in the model's order, and field by field the model's values: a Task's Priority, kind, offset, period or MIT, deadline, Budget, MIT policy, floating-point flag and three slots; its Partition the index of the first Partition of the id it names; `access[t][r]` exactly when Resource `r` lists the id of Task `t` among its accessors; a Resource's Ceiling the greatest Priority among the Tasks its accessors name (0 when they name none) and its Partition by index; a Partition's level and three responses by their codes and its MIT threshold; the operating duration; the slot count the model's timed events and the Kernel's two (R9.4, `slots_taken`: a Budget and a deadline event per Task, a release event per Periodic_Task and per Sporadic_Task that does not discard; until 2026-11-29 `3 * tasks + 2`); and the tables are well formed (`image_v::wf`) when the model has at most 255 Resources and 255 Partitions (the image has no place for a greater count, and `image_v::image_is` answers `false` for such tables) |
 //! | `build_layout` | it returns for every model; when it returns a layout `l`, `layout_ok(m, l@)`: the three Kernel intervals and each Partition's code and RAM intervals are the model's regions (base, size, sub-regions), the stack size the model's; every window table has all its slots, slot `k` the model's window `k` (base, size, and for a Partition the read-only flag) or the unused slot `(0, 5)`, the count the model's; and the layout is well formed (`image_v::layout_wf`) when the model has at most 255 Partitions |
+//! | `slot_plan`, `wants_release` | it returns for every model; Task `i`'s slots follow those of the Tasks before it (`slots_at`: release when it has one, deadline, Budget) and the count is `slots_taken` and 2; none exactly when that count has no place in 64 bits |
 //! | `partition_index`, `task_index` | the first entry of the id, or none when no entry has it |
 //! | `level_code`, `response_code` | the code of a name (`level_of`, `response_of`), none for any other text |
 //!
@@ -121,6 +122,122 @@ pub open spec fn response_of(name: Seq<char>) -> Option<u8> {
     }
 }
 
+/// R9.4: Task `i` has a release event: a Periodic_Task's release, or the
+/// deferral of a Sporadic_Task whose table entry does not discard (the
+/// entry discards exactly on the policy `discard`, `task_ok`).
+pub open spec fn has_release(m: Model, i: int) -> bool {
+    let t = m.tasks@[i];
+    !t.sporadic || !(t.mit_policy is Some && t.mit_policy.unwrap()@ == "discard"@)
+}
+
+/// R9.4: the timed events of the first `n` Tasks: a Budget and a deadline
+/// event each, and a release event for the Tasks that have one.
+pub open spec fn slots_taken(m: Model, n: int) -> int
+    decreases n,
+{
+    if n <= 0 { 0 } else { slots_taken(m, n - 1) + (if has_release(m, n - 1) { 3int } else { 2int }) }
+}
+
+/// The slots of one Task: the release slot when it has one, the deadline
+/// slot, the Budget slot.
+pub struct SlotsOf {
+    pub release: Option<u64>,
+    pub deadline: u64,
+    pub budget: u64,
+}
+
+/// The slots of Task `i` in order after those of the Tasks before it.
+pub open spec fn slots_at(m: Model, i: int, s: SlotsOf) -> bool {
+    let base = slots_taken(m, i);
+    if has_release(m, i) {
+        s.release == Some(base as u64) && s.deadline == base + 1 && s.budget == base + 2
+    } else {
+        s.release is None && s.deadline == base && s.budget == base + 1
+    }
+}
+
+/// Whether Task `i` has a release event.
+pub fn wants_release(m: &Model, i: usize) -> (b: bool)
+    requires i < m.tasks@.len(),
+    ensures b == has_release(*m, i as int),
+{
+    let task = &m.tasks[i];
+    let discard = match &task.mit_policy {
+        Some(s) => s.as_str() == "discard",
+        None => false,
+    };
+    !task.sporadic || !discard
+}
+
+/// R9.4: the slot of every timed event the model's Tasks declare, in the
+/// Tasks' order, and the capacity of the timer queue: those and the
+/// Kernel's two (the end of operation and housekeeping). Until 2026-11-29
+/// the checker expected three slots for every Task, which is the
+/// Generator's count (`rsk_gen::derive_v::slot_plan`) only when no
+/// Sporadic_Task discards; a binary with such a Task was refused.
+pub fn slot_plan(m: &Model) -> (r: Option<(Vec<SlotsOf>, u64)>)
+    ensures
+        r is Some ==> {
+            &&& r.unwrap().0@.len() == m.tasks@.len()
+            &&& forall|i: int| 0 <= i < m.tasks@.len() ==> slots_at(*m, i, #[trigger] r.unwrap().0@[i])
+            &&& r.unwrap().1 == slots_taken(*m, m.tasks@.len() as int) + 2
+        },
+        r is None ==> slots_taken(*m, m.tasks@.len() as int) + 2 > u64::MAX,
+{
+    let mut plan: Vec<SlotsOf> = Vec::new();
+    let mut next: u64 = 0;
+    let mut i: usize = 0;
+    while i < m.tasks.len()
+        invariant
+            i <= m.tasks@.len(),
+            plan@.len() == i,
+            next == slots_taken(*m, i as int),
+            next <= u64::MAX - 2,
+            forall|k: int| 0 <= k < i ==> slots_at(*m, k, #[trigger] plan@[k]),
+        decreases m.tasks@.len() - i,
+    {
+        let want = wants_release(m, i);
+        let need: u64 = if want { 3 } else { 2 };
+        if next > u64::MAX - 2 - need {
+            proof {
+                lemma_slots_taken_grows(*m, i as int + 1, m.tasks@.len() as int);
+            }
+            return None;
+        }
+        let s = if want {
+            SlotsOf { release: Some(next), deadline: next + 1, budget: next + 2 }
+        } else {
+            SlotsOf { release: None, deadline: next, budget: next + 1 }
+        };
+        plan.push(s);
+        next = next + need;
+        i += 1;
+    }
+    Some((plan, next + 2))
+}
+
+/// More Tasks take no fewer slots.
+pub proof fn lemma_slots_taken_grows(m: Model, a: int, b: int)
+    requires 0 <= a <= b,
+    ensures slots_taken(m, a) <= slots_taken(m, b),
+    decreases b - a,
+{
+    if a < b {
+        lemma_slots_taken_grows(m, a, b - 1);
+    }
+}
+
+/// Every Task takes at least two slots.
+pub proof fn lemma_slots_taken_least(m: Model, n: int)
+    requires 0 <= n,
+    ensures slots_taken(m, n) >= 2 * n,
+    decreases n,
+{
+    if n > 0 {
+        lemma_slots_taken_least(m, n - 1);
+    }
+}
+
 /// The table entry of Task `i` holds the model's values.
 pub open spec fn task_ok(m: Model, i: int, c: TaskCfg) -> bool {
     let t = m.tasks@[i];
@@ -185,7 +302,7 @@ pub open spec fn tables_ok(m: Model, t: TablesV) -> bool {
     &&& forall|r: int| 0 <= r < m.resources@.len() ==> resource_ok(m, r, #[trigger] t.resources[r])
     &&& forall|p: int| 0 <= p < m.partitions@.len() ==> partition_ok(m, p, #[trigger] t.partitions[p])
     &&& t.operating_duration == m.operating_duration_ticks
-    &&& t.slot_count == 3 * m.tasks@.len() + 2
+    &&& t.slot_count == slots_taken(m, m.tasks@.len() as int) + 2
 }
 
 // --------------------------------------------------------- the builder --
@@ -466,8 +583,9 @@ fn partition_cfg(m: &Model, p: usize) -> (x: Result<PartitionCfg, BuildErr>)
 
 /// The `CONFIG` tables the Task_Model calls for (R26.4): every field of
 /// every entry from the declared values, the Ceilings recomputed from the
-/// accessors' Priorities, the slot count from the Task count. `Err` names
-/// the first value that has no place in the Kernel's table.
+/// accessors' Priorities, the slot count from the Tasks' timed events
+/// (`slot_plan`). `Err` names the first value that has no place in the
+/// Kernel's table.
 pub fn build_tables(m: &Model) -> (x: Result<Tables, BuildErr>)
     ensures
         x is Ok ==> tables_ok(*m, x.unwrap()@),
@@ -535,14 +653,12 @@ pub fn build_tables(m: &Model) -> (x: Result<Tables, BuildErr>)
         partitions.push(c);
         p += 1;
     }
-    let n = m.tasks.len();
-    if n > 84 {
-        // `3 * n + 2` has no place in a byte; the value reported is exact
-        // for every count below a third of `u64::MAX`.
-        let v: u64 = if (n as u64) <= 0x5555_5555_5555_5554u64 { 3 * (n as u64) + 2 } else { u64::MAX };
-        return Err(BuildErr::Narrow(Field::SlotCount, v));
+    let count = match slot_plan(m) { Some(x) => x.1, None => { return Err(BuildErr::Narrow(Field::SlotCount, u64::MAX)); } };
+    let slot_count = match narrow_u8(count, Field::SlotCount) { Ok(v) => v, Err(e) => { return Err(e); } };
+    proof {
+        // A count in a byte: at most 126 Tasks, as the image's fields need.
+        lemma_slots_taken_least(*m, m.tasks@.len() as int);
     }
-    let slot_count: u8 = (3 * n + 2) as u8;
     let t = Tables {
         tasks,
         resources,

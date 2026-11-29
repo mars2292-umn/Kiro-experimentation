@@ -223,8 +223,8 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
         }
     }
     // Capacities (R23.4): the lock stack holds every Task's nested sections at
-    // once; the timer queue holds three slots per Task plus the end-of-operation
-    // and housekeeping slots (R9.4); the log capacity is declared.
+    // once; the timer queue holds a slot per declared timed event plus the
+    // end-of-operation and housekeeping slots (R9.4); the log capacity is declared.
     let depths: Vec<u64> = m.tasks.iter().map(|t| t.resources.len() as u64).collect();
     match derive_v::sum_checked(&depths) {
         // At least one slot: the Generator's floor (`derive`: the sum, or 1
@@ -235,23 +235,23 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
         Some(depth_sum) => out.mismatch("capacities.lock_stack", depth_sum.max(1), m.lock_stack),
         None => out.require("capacities.lock_stack", false, "a sum within 64 bits", "overflow"),
     }
-    match derive_v::timer_slots(m.tasks.len() as u64) {
-        Some(slots) => out.mismatch("capacities.timer_slots", slots, m.timer_slots),
-        None => out.require("capacities.timer_slots", false, "a count within 64 bits", "overflow"),
-    }
+    // Slots (R9.4, `tables_v::slot_plan`, verified): in the Tasks' order a
+    // release slot (a Periodic_Task, or a Sporadic_Task that does not
+    // discard), a deadline slot and a Budget slot; the capacity is those
+    // and the Kernel's two. Until 2026-11-29 three slots were expected for
+    // every Task, the Generator's count only when no Sporadic_Task
+    // discards.
     out.require("capacities.event_log", m.event_log > 0, "> 0", m.event_log);
-    // Slots: release 3t, deadline 3t+1, budget 3t+2 (periodic and deferring
-    // sporadic Tasks have a release slot; discarding ones have none).
-    for (i, t) in m.tasks.iter().enumerate() {
-        let i = i as u64;
-        let has_release = !t.sporadic || t.mit_policy.as_deref() == Some("defer");
-        let (Some(release), Some(deadline), Some(budget)) = (derive_v::slot_index(i, 0), derive_v::slot_index(i, 1), derive_v::slot_index(i, 2)) else {
-            out.require(format!("{}.slots", t.id), false, "indices within 64 bits", "overflow");
-            continue;
-        };
-        out.mismatch(format!("{}.slots.release", t.id), if has_release { release } else { image::NO_SLOT as u64 }, t.slot_release);
-        out.mismatch(format!("{}.slots.deadline", t.id), deadline, t.slot_deadline);
-        out.mismatch(format!("{}.slots.budget", t.id), budget, t.slot_budget);
+    match crate::tables_v::slot_plan(m) {
+        Some((plan, slots)) => {
+            out.mismatch("capacities.timer_slots", slots, m.timer_slots);
+            for (t, s) in m.tasks.iter().zip(plan.iter()) {
+                out.mismatch(format!("{}.slots.release", t.id), s.release.unwrap_or(image::NO_SLOT as u64), t.slot_release);
+                out.mismatch(format!("{}.slots.deadline", t.id), s.deadline, t.slot_deadline);
+                out.mismatch(format!("{}.slots.budget", t.id), s.budget, t.slot_budget);
+            }
+        }
+        None => out.require("capacities.timer_slots", false, "a count within 64 bits", "overflow"),
     }
     // Vectors: dispatch vectors ascend with the Task index (DD-03).
     for w in m.tasks.windows(2) {
@@ -491,7 +491,7 @@ pub fn check_binary(m: &Model, img: &Image, tables_len: usize, t: &Tables, out: 
     out.mismatch("CONFIG.NR", m.resources.len(), t.resources.len());
     out.mismatch("CONFIG.NP", m.partitions.len(), t.partitions.len());
     out.mismatch("CONFIG.operating_duration", m.operating_duration_ticks, t.operating_duration);
-    out.mismatch("CONFIG.slot_count", 3 * m.tasks.len() + 2, t.slot_count);
+    out.mismatch("CONFIG.slot_count", crate::tables_v::slot_plan(m).map_or(u64::MAX, |x| x.1), t.slot_count as u64);
     for (i, task) in m.tasks.iter().enumerate() {
         let Some(c) = t.tasks.get(i) else { continue };
         let item = |f: &str| format!("CONFIG.tasks[{i}].{f} ({})", task.id);
@@ -977,6 +977,42 @@ mod tests {
         }
     }
 
+    /// R9.4 (2026-11-29): a Sporadic_Task that discards has no release
+    /// slot, the Tasks after it follow without a gap, and the capacity
+    /// counts two for it: what the Generator derives
+    /// (`rsk_gen::derive_v::slot_plan`). Three were expected for every
+    /// Task before, and such a model was reported.
+    #[test]
+    fn r9_4_a_discarding_sporadic_task_has_no_release_slot() {
+        let mut m = demo();
+        let i = m.tasks.iter().position(|t| t.sporadic).expect("the demo has a Sporadic_Task");
+        let before = crate::tables_v::slot_plan(&m).unwrap();
+        assert_eq!(before.1 as usize, 3 * m.tasks.len() + 2);
+        m.tasks[i].mit_policy = Some("discard".to_string());
+        let (plan, count) = crate::tables_v::slot_plan(&m).unwrap();
+        assert_eq!(count as usize, 3 * m.tasks.len() + 1);
+        assert_eq!(plan[i].release, None);
+        assert_eq!((plan[i].deadline, plan[i].budget), (3 * i as u64, 3 * i as u64 + 1));
+        if let Some(next) = plan.get(i + 1) {
+            assert_eq!(next.release.unwrap_or(next.deadline), 3 * i as u64 + 2);
+        }
+        // The model as the Generator would write it is accepted on its
+        // slots; the old numbering is reported.
+        let mut out = Outcome::default();
+        check_model(&m, &mut out);
+        assert!(out.discrepancies.iter().any(|d| d.item == "capacities.timer_slots"), "{:?}", out.discrepancies);
+        m.timer_slots = count;
+        for (t, s) in m.tasks.iter_mut().zip(plan.iter()) {
+            t.slot_release = s.release.unwrap_or(image::NO_SLOT as u64);
+            t.slot_deadline = s.deadline;
+            t.slot_budget = s.budget;
+        }
+        let mut out = Outcome::default();
+        check_model(&m, &mut out);
+        assert!(!out.discrepancies.iter().any(|d| d.item.contains("slots") || d.item == "capacities.timer_slots"), "{:?}", out.discrepancies);
+        assert_eq!(expected_tables(&m).unwrap().slot_count as u64, count);
+    }
+
     /// The table builder as it was before `tables_v` (2026-11-26), kept as
     /// the reference the verified builder is compared with.
     fn reference_tables(m: &Model) -> Result<Tables, String> {
@@ -1023,7 +1059,10 @@ mod tests {
                 mit_threshold: narrow(part.mit_threshold, "mit_threshold")?,
             });
         }
-        let slot_count = narrow(3 * m.tasks.len() as u64 + 2, "slot_count")?;
+        // R9.4 (2026-11-29; `3 * tasks + 2` before): a Sporadic_Task that
+        // discards has no release event.
+        let events: u64 = m.tasks.iter().map(|t| if t.sporadic && t.mit_policy.as_deref() == Some("discard") { 2 } else { 3 }).sum();
+        let slot_count = narrow(events + 2, "slot_count")?;
         Ok(Tables { tasks, resources, access, partitions, operating_duration: m.operating_duration_ticks, slot_release, slot_deadline, slot_budget, slot_count })
     }
 

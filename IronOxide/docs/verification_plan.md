@@ -473,7 +473,7 @@ The Config_Checker (R26) recomputes the derived configuration values from the de
 | Priority encoding (DD-02) | `encode_level` | `(8 - p) * 32` for 1 to 8, 0 otherwise |
 | Priority map | `levels_of` | The Priorities in use, each once, strictly ascending |
 | Lock-stack capacity (R23.4) | `sum_checked` | The sum of the nesting depths; `None` exactly on overflow |
-| Timer slots (R9.4) | `timer_slots`, `slot_index` | `3n + 2`; `3i + k`; `None` exactly on overflow |
+| Three slots per Task (not the checker's rule since 2026-11-29: R9.4 is `tables_v::slot_plan`, a slot per declared timed event) | `timer_slots`, `slot_index` | `3n + 2`; `3i + k`; `None` exactly on overflow |
 | Regions (DD-07, R16) | `size_of`, `aligned`, `disjoint`, `stack_fits` | Two regions are reported disjoint exactly when no address lies in both; alignment and the stack's fit as defined; no overflow for any base and size |
 
 Defects the proof removed (each a crash or a wrong answer of the checker on a malformed Task_Model, none reachable from a Task_Model the Generator emits): a Priority above 8 underflowed the encoding before its range was reported; a `size_log2` of 64 or more overflowed the shift; a base near the top of the address space overflowed a region's end. One check was added: no Partition's RAM lies over another Partition's code (R16.7); only code against code and RAM against RAM were compared.

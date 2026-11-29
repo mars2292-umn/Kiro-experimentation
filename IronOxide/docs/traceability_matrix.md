@@ -130,7 +130,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R9.1 | P-07 | Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
 | R9.2 | — | — | ✓4.5 | crates/rsk-logic/src/logic/history.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +1 | proof-kernel-verus |
 | R9.3 | P-07 | Ceiling-Protocol State Machine; Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
-| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +9 | proof-kernel-verus |
+| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +10 | proof-kernel-verus |
 | R9.5 | P-07 | Property 7 | ✓4.5 | crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/validate.rs; crates/rsk-hil/src/release_timing.rs; +5 | proof-kernel-verus |
 | R9.6 | — | Requirements Impact | ✓4.5 | crates/rsk-hil/src/release_timing.rs; crates/rsk-hil/src/response.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | proof-kernel-kani; test-workspace-tests |
 | R9.7 | P-08 | Priority and privilege model (DD-01, DD-02); Property 8; Reuse and Deviation Record | ✓4.5 | apps/p1-demo/decl/src/nrf52840_timing.rs; apps/p1-demo/decl/src/nrf52840_timing_short.rs; apps/p1-demo/part0/src/lib.rs; +7 | proof-kernel-kani; proof-kernel-verus |
@@ -445,7 +445,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R35.1 | — | — | ✓11.1 | crates/rsk-lint/src/lib.rs; crates/rsk-lint/src/lints.rs; crates/rsk-lint/tests/ui.rs; +2 | check-profile-lint; test-workspace-tests |
+| R35.1 | — | — | ✓11.1 | apps/pacemaker/system/src/lib.rs; crates/rsk-lint/src/lib.rs; crates/rsk-lint/src/lints.rs; +3 | check-profile-lint; test-workspace-tests |
 | R35.2 | P-23 | Application prover: Creusot (R46, ORQ-10) | ✓17.1 | apps/p1-demo/part0/src/lib.rs; apps/p1-demo/part2/src/lib.rs; crates/rsk-lint/fixtures/ui/loop_variants.rs; +6 | check-profile-lint; proof-app-creusot; proof-app-step; test-workspace-tests |
 | R35.3 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.2 | apps/p1-demo/part0/src/lib.rs; crates/rsk-hil/src/loops.rs; crates/rsk-lint/src/lib.rs; +4 | check-profile-lint |
 | R35.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.2 | apps/p1-demo/decl/src/nrf52840_coverage.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/nrf52840_stress.rs; +15 | — |

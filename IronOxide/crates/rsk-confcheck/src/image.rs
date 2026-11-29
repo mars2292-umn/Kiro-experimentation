@@ -79,11 +79,15 @@ pub fn ppi_symbol(elf_bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
 /// Locates and reads `RSK_ENDPOINT_IMAGE` and `RSK_ENDPOINT_CHECKSUM`
 /// (task 21.2), absent from binaries built before Endpoints existed.
 pub fn extract_endpoints(elf_bytes: &[u8]) -> Result<Option<Image>, String> {
-    match extract_named(elf_bytes, "RSK_ENDPOINT_IMAGE", "RSK_ENDPOINT_CHECKSUM") {
-        Ok(i) => Ok(Some(i)),
-        Err(e) if e.contains("RSK_ENDPOINT_IMAGE") => Ok(None),
-        Err(e) => Err(e),
+    // Absent only when the binary has no such symbol. Until 2026-11-29
+    // every failure that named the symbol was taken for its absence, so an
+    // image whose bytes could not be read (a symbol outside every section,
+    // a size past the section's end) passed for a binary without one.
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    if elf.symbol_named("RSK_ENDPOINT_IMAGE", true).map_err(|e| format!("binary: {e}"))?.is_none() {
+        return Ok(None);
     }
+    extract_named(elf_bytes, "RSK_ENDPOINT_IMAGE", "RSK_ENDPOINT_CHECKSUM").map(Some)
 }
 
 /// The address and size of the Endpoint storage static of the generated
@@ -160,6 +164,76 @@ pub fn decode(bytes: &[u8]) -> Result<Tables, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 32-bit Arm ELF of one data section of 8 bytes at 0x2000_0000 and
+    /// two object symbols in it: `first` of `size` bytes, and
+    /// `RSK_ENDPOINT_CHECKSUM` of 4.
+    fn elf_with(first: &str, size: u32) -> Vec<u8> {
+        let data: Vec<u8> = vec![1, 2, 3, 4, 5, 6, 7, 8];
+        let shstrtab = b"\0.data\0.symtab\0.strtab\0.shstrtab\0".to_vec();
+        let mut strtab = vec![0u8];
+        strtab.extend_from_slice(first.as_bytes());
+        strtab.push(0);
+        let second = strtab.len() as u32;
+        strtab.extend_from_slice(b"RSK_ENDPOINT_CHECKSUM\0");
+        let data_off = 52u32 + 32;
+        let shstr_off = data_off + data.len() as u32;
+        let strtab_off = shstr_off + shstrtab.len() as u32;
+        let symtab_off = strtab_off + strtab.len() as u32;
+        let mut symtab = vec![0u8; 16];
+        for (name, value, size) in [(1u32, 0x2000_0000u32, size), (second, 0x2000_0004, 4)] {
+            symtab.extend_from_slice(&name.to_le_bytes());
+            symtab.extend_from_slice(&value.to_le_bytes());
+            symtab.extend_from_slice(&size.to_le_bytes());
+            symtab.extend_from_slice(&[0x11, 0]); // global object
+            symtab.extend_from_slice(&1u16.to_le_bytes());
+        }
+        let shoff = symtab_off + symtab.len() as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"\x7fELF\x01\x01\x01");
+        out.extend_from_slice(&[0; 9]);
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&40u16.to_le_bytes()); // EM_ARM
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&52u32.to_le_bytes());
+        out.extend_from_slice(&shoff.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        for v in [52u16, 32, 1, 40, 5, 4] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in [1u32, data_off, 0x2000_0000, 0x2000_0000, 8, 8, 6, 4] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.extend_from_slice(&data);
+        out.extend_from_slice(&shstrtab);
+        out.extend_from_slice(&strtab);
+        out.extend_from_slice(&symtab);
+        let mut sh = |name: u32, kind: u32, flags: u32, addr: u32, off: u32, size: u32, link: u32, info: u32, entsize: u32| {
+            for v in [name, kind, flags, addr, off, size, link, info, 4, entsize] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        };
+        sh(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        sh(1, 1, 3, 0x2000_0000, data_off, 8, 0, 0, 0);
+        sh(7, 2, 0, 0, symtab_off, symtab.len() as u32, 3, 1, 16);
+        sh(15, 3, 0, 0, strtab_off, strtab.len() as u32, 0, 0, 0);
+        sh(23, 3, 0, 0, shstr_off, shstrtab.len() as u32, 0, 0, 0);
+        out
+    }
+
+    /// The Endpoint image is absent only from a binary without the symbol
+    /// (2026-11-29): one whose bytes cannot be read is an unusable input,
+    /// not a binary built before Endpoints existed.
+    #[test]
+    fn an_endpoint_image_that_cannot_be_read_is_not_an_absent_one() {
+        let present = extract_endpoints(&elf_with("RSK_ENDPOINT_IMAGE", 4)).expect("readable").expect("present");
+        assert_eq!((present.address, present.bytes, present.stored_checksum), (0x2000_0000, vec![1, 2, 3, 4], 0x0807_0605));
+        assert!(extract_endpoints(&elf_with("RSK_OTHER_IMAGE", 4)).expect("readable").is_none());
+        // Sixty-four bytes of a section of eight.
+        let e = extract_endpoints(&elf_with("RSK_ENDPOINT_IMAGE", 64)).err().expect("refused");
+        assert!(e.contains("RSK_ENDPOINT_IMAGE"), "{e}");
+    }
 
     #[test]
     fn crc32_matches_the_ieee_check_value() {

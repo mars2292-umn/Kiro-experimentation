@@ -57,7 +57,11 @@ const INHIBITED: [(u8, u32); 7] = {
     [(SENSE, 300_000), (SENSE_REFRACTORY, 450_000), (PACE, 800_000), (PACE, 1_300_000), (SENSE_AT_1_7, 1_700_000), (PACE, 2_200_000), (PACE, 2_700_000)]
 };
 
+// The loop bounds (R35.1): a `u32` has at most ten decimal digits. The
+// Profile_Lint did not read this function until 2026-11-29 (it took every
+// feature as enabled, and so skipped `not(feature = ..)`).
 #[cfg(not(feature = "nrf52840"))]
+#[rsk::bounds('digits = 10, 'copy = 10)]
 fn print_number(label: &[u8], v: u32) {
     let mut line = [0u8; 48];
     let mut n = 0;
@@ -70,7 +74,7 @@ fn print_number(label: &[u8], v: u32) {
     let mut digits = [0u8; 10];
     let mut d = 0;
     let mut x = v;
-    loop {
+    'digits: loop {
         digits[d] = b'0' + (x % 10) as u8;
         d += 1;
         x /= 10;
@@ -78,7 +82,7 @@ fn print_number(label: &[u8], v: u32) {
             break;
         }
     }
-    while d > 0 {
+    'copy: while d > 0 {
         d -= 1;
         line[n] = digits[d];
         n += 1;

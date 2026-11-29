@@ -317,7 +317,17 @@ pub fn prepare(
     // the UPPAAL export and the chains (`front_v::rows`), and the chains
     // (task 21.5, R41.4: the Generator validated the declaration; a model
     // edited by hand is rejected here).
-    let done = match front_v::run(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION, HOUSEKEEPING_PERIOD_CYCLES) {
+    // The housekeeping period in this model's CPU cycles. A `tick_hz` of 0
+    // is refused by `run` (R29.8) before the period is read.
+    let housekeeping = if model.clock.tick_hz == 0 {
+        0
+    } else {
+        match terms::ticks_to_cycles_down(HOUSEKEEPING_PERIOD_TICKS, model.clock.tick_hz, cpu_hz) {
+            Some(v) => v,
+            None => return Err(vec![reject("R29.8", "the Kernel's housekeeping period does not fit 64 bits in CPU cycles")]),
+        }
+    };
+    let done = match front_v::run(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION, housekeeping) {
         front_v::Outcome::Findings(findings) => return Err(findings.iter().map(word_finding).collect()),
         front_v::Outcome::Refused(e) => return Err(vec![word_refusal(e)]),
         front_v::Outcome::Inadmissible(resolved, rule, at) => {
@@ -426,11 +436,14 @@ pub fn prepare(
     })
 }
 
-/// The period of the Kernel's housekeeping event in CPU cycles:
-/// `rsk_logic::logic::kernel::HOUSEKEEPING_PERIOD` ticks (16,000,000 / 8)
-/// of `CYCLES_PER_TICK` = 4 cycles. `tests/rules.rs` reads both constants
-/// from the Kernel's source and compares.
-pub const HOUSEKEEPING_PERIOD_CYCLES: u64 = 16_000_000 / 8 * 4;
+/// The period of the Kernel's housekeeping event in time-base ticks:
+/// `rsk_logic::logic::kernel::HOUSEKEEPING_PERIOD` (`tests/rules.rs` reads
+/// the Kernel's source and compares). `prepare` converts it to CPU cycles
+/// by the Task_Model's clock ratio, rounded down (a shorter period is the
+/// pessimistic one). Until 2026-11-29 the period was a constant in cycles
+/// at 4 cycles per tick, four times too long for a Target whose time base
+/// runs at the CPU clock (the QEMU board).
+pub const HOUSEKEEPING_PERIOD_TICKS: u64 = 16_000_000 / 8;
 
 /// The terms of Task `i`'s recurrence, each with its origin
 /// (`terms::terms_for`, proven): every j in hep(i), j ≠ i, by its Jobs

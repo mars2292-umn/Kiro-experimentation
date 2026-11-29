@@ -13,7 +13,7 @@
 //! | Ceilings | the Priorities of each Resource's accessors | Task_Model `ceiling`; binary `ResourceCfg.ceiling` |
 //! | Priority-to-hardware mapping | DD-02: `(8 - p) << 5`, Kernel level 0 | Task_Model `priority_map`, `kernel_levels` |
 //! | Nesting depths | the number of Resources per Task (PR-07) | Task_Model `nesting_depth` |
-//! | Capacities (R23.4, R9.4) | lock stack = Σ depths; timer slots = 3·NT + 2; log as declared | Task_Model `capacities`; binary `slot_count` and slot tables |
+//! | Capacities (R23.4, R9.4) | lock stack = Σ depths; timer slots = one per declared timed event (R9.4) + 2; log as declared | Task_Model `capacities`; binary `slot_count` and slot tables |
 //! | Budget and MIT tables | the declared ticks and cycles | binary `TaskCfg` fields, `operating_duration` |
 //! | Kernel-owned peripherals (R15.6) | this crate's Target table | Task_Model `peripherals` |
 //! | MPU permissions | power-of-two aligned regions, read-only EasyDMA windows (DD-08), stack within RAM, disjointness | Task_Model `mpu` |

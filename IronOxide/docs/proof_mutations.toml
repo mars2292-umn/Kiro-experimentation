@@ -4189,11 +4189,20 @@ package = "rsk-confcheck"
 
 [[mutation]]
 id = "confcheck-tables-slot-count-one-short"
-kills = "build_tables' contract, tables_ok (rsk-confcheck tables_v, 2026-11-26; R9.4, R26.4): the expected slot count is three per Task and two"
+kills = "slot_plan's contract, tables_ok (rsk-confcheck tables_v, 2026-11-26, rule corrected 2026-11-29; R9.4, R26.4): the expected slot count is the Tasks' timed events and the Kernel's two"
 file = "crates/rsk-confcheck/src/tables_v.rs"
-find = "    let slot_count: u8 = (3 * n + 2) as u8;\n"
-replace = "    let slot_count: u8 = (3 * n + 1) as u8;\n"
+find = "    Some((plan, next + 2))\n"
+replace = "    Some((plan, next + 1))\n"
 expect = ["tables_v.rs", "postcondition not satisfied"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-slots-discarding-task-takes-three"
+kills = "slot_plan's contract, slots_taken (rsk-confcheck tables_v, 2026-11-29; R9.4): a Sporadic_Task that discards has no release slot, so it takes two slots, as the Generator gives it"
+file = "crates/rsk-confcheck/src/tables_v.rs"
+find = "        let need: u64 = if want { 3 } else { 2 };\n"
+replace = "        let need: u64 = if want { 3 } else { 3 };\n"
+expect = ["tables_v.rs", "invariant not satisfied"]
 package = "rsk-confcheck"
 
 [[mutation]]

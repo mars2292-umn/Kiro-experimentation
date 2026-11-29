@@ -296,6 +296,98 @@ pub fn system_source(g: &Generated) -> String {
         let _ = writeln!(s, "#[no_mangle]");
         let _ = writeln!(s, "pub static RSK_PPI: [[u32; 3]; {}] = [{}];", rows.len(), rows.join(", "));
     }
+    // R26.4 (2026-11-29): `RSK_CONFIG_IMAGE` above is written from this
+    // Generator's values, and `CONFIG` (and `RSK_PPI`) from the same values
+    // by other code; the Config_Checker reads the image and the Kernel runs
+    // from the tables. The compiler compares them: the encoding of the
+    // tables as compiled, in `derive::config_bytes`' field order, with the
+    // image, so a crate in which the two differ does not build. Until then
+    // the only comparison was the Kernel's at boot (R12.3, by checksum).
+    let image_len = crate::derive::config_bytes(g).len();
+    let _ = writeln!(s, "/// `v`'s low `n` bytes at `at`, least significant first.");
+    let _ = writeln!(s, "const fn rsk_put(mut out: [u8; {image_len}], at: usize, v: u64, n: usize) -> [u8; {image_len}] {{");
+    let _ = writeln!(s, "    let mut i = 0;");
+    let _ = writeln!(s, "    while i < 8 {{");
+    let _ = writeln!(s, "        if i < n {{ out[at + i] = (v >> (8 * i)) as u8; }}");
+    let _ = writeln!(s, "        i += 1;");
+    let _ = writeln!(s, "    }}");
+    let _ = writeln!(s, "    out");
+    let _ = writeln!(s, "}}");
+    let _ = writeln!(s, "/// The canonical image of `CONFIG`{} as compiled.", if g.ppi.is_empty() { "" } else { " and `RSK_PPI`" });
+    let _ = writeln!(s, "const fn rsk_config_encoding() -> [u8; {image_len}] {{");
+    let _ = writeln!(s, "    let c = &CONFIG;");
+    let _ = writeln!(s, "    let mut out = [0u8; {image_len}];");
+    let _ = writeln!(s, "    let mut at = 0;");
+    let put = |s: &mut String, indent: &str, v: &str, n: usize| {
+        let _ = writeln!(s, "{indent}out = rsk_put(out, at, {v} as u64, {n}); at += {n};");
+    };
+    put(&mut s, "    ", "NT", 4);
+    put(&mut s, "    ", "NR", 4);
+    put(&mut s, "    ", "NP", 4);
+    let _ = writeln!(s, "    let mut t = 0;");
+    let _ = writeln!(s, "    while t < NT {{");
+    for (f, n) in [("priority", 1), ("partition", 1), ("kind", 1), ("offset", 8), ("period", 8), ("deadline", 8), ("budget", 4), ("mit_policy", 1), ("fpu", 1)] {
+        put(&mut s, "        ", &format!("c.tasks[t].{f}"), n);
+    }
+    let _ = writeln!(s, "        t += 1;");
+    let _ = writeln!(s, "    }}");
+    if !g.resources.is_empty() {
+        let _ = writeln!(s, "    let mut r = 0;");
+        let _ = writeln!(s, "    while r < NR {{");
+        put(&mut s, "        ", "c.resources[r].ceiling", 1);
+        put(&mut s, "        ", "c.resources[r].partition", 1);
+        let _ = writeln!(s, "        r += 1;");
+        let _ = writeln!(s, "    }}");
+        let _ = writeln!(s, "    let mut t = 0;");
+        let _ = writeln!(s, "    while t < NT {{");
+        let _ = writeln!(s, "        let mut r = 0;");
+        let _ = writeln!(s, "        while r < NR {{");
+        put(&mut s, "            ", "c.access[t][r]", 1);
+        let _ = writeln!(s, "            r += 1;");
+        let _ = writeln!(s, "        }}");
+        let _ = writeln!(s, "        t += 1;");
+        let _ = writeln!(s, "    }}");
+    }
+    let _ = writeln!(s, "    let mut p = 0;");
+    let _ = writeln!(s, "    while p < NP {{");
+    for (f, n) in [("level", 1), ("fault_response", 1), ("overrun_response", 1), ("deadline_response", 1), ("mit_threshold", 4)] {
+        put(&mut s, "        ", &format!("c.partitions[p].{f}"), n);
+    }
+    let _ = writeln!(s, "        p += 1;");
+    let _ = writeln!(s, "    }}");
+    put(&mut s, "    ", "c.operating_duration", 8);
+    for f in ["slot_release", "slot_deadline", "slot_budget"] {
+        let _ = writeln!(s, "    let mut t = 0;");
+        let _ = writeln!(s, "    while t < NT {{");
+        put(&mut s, "        ", &format!("c.{f}[t]"), 1);
+        let _ = writeln!(s, "        t += 1;");
+        let _ = writeln!(s, "    }}");
+    }
+    put(&mut s, "    ", "c.slot_count", 1);
+    if !g.ppi.is_empty() {
+        put(&mut s, "    ", "RSK_PPI.len()", 1);
+        let _ = writeln!(s, "    let mut k = 0;");
+        let _ = writeln!(s, "    while k < {} {{", g.ppi.len());
+        put(&mut s, "        ", "k", 1);
+        for i in 0..3 {
+            put(&mut s, "        ", &format!("RSK_PPI[k][{i}]"), 4);
+        }
+        let _ = writeln!(s, "        k += 1;");
+        let _ = writeln!(s, "    }}");
+    }
+    let _ = writeln!(s, "    assert!(at == {image_len}, \"R26.4: the encoding of CONFIG has another length than RSK_CONFIG_IMAGE\");");
+    let _ = writeln!(s, "    out");
+    let _ = writeln!(s, "}}");
+    let _ = writeln!(s, "const fn rsk_config_image_is_config() -> bool {{");
+    let _ = writeln!(s, "    let e = rsk_config_encoding();");
+    let _ = writeln!(s, "    let mut i = 0;");
+    let _ = writeln!(s, "    while i < {image_len} {{");
+    let _ = writeln!(s, "        if e[i] != RSK_CONFIG_IMAGE[i] {{ return false; }}");
+    let _ = writeln!(s, "        i += 1;");
+    let _ = writeln!(s, "    }}");
+    let _ = writeln!(s, "    true");
+    let _ = writeln!(s, "}}");
+    let _ = writeln!(s, "const _: () = assert!(rsk_config_image_is_config(), \"R26.4: RSK_CONFIG_IMAGE is not the encoding of CONFIG{}\");", if g.ppi.is_empty() { "" } else { " and RSK_PPI" });
     let _ = writeln!(s, "pub struct Sys;");
     // Two impl blocks since 2026-11-20: the tables (`SystemTables`) and
     // what holds the Kernel static and the Task entry functions (`System`).

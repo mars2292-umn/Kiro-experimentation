@@ -15,7 +15,7 @@
 //! | Priority encoding (DD-02) | `encode_level` | `(8 - p) * 32` for 1 to 8, 0 otherwise; no underflow for any level |
 //! | Priority map | `levels_of` | the Priorities in use, each once, strictly ascending |
 //! | Lock-stack capacity (R23.4) | `sum_checked` | the sum of the nesting depths, or `None` exactly when it exceeds `u64` |
-//! | Timer slots (R9.4) | `timer_slots`, `slot_index` | `3n + 2`; `3i + k`; `None` exactly on overflow |
+//! | Three slots per Task (not the checker's rule since 2026-11-29: R9.4 is `tables_v::slot_plan`) | `timer_slots`, `slot_index` | `3n + 2`; `3i + k`; `None` exactly on overflow |
 //! | Regions (DD-07, R16) | `size_of`, `aligned`, `disjoint`, `stack_fits` | the size is `2^size_log2`; two regions are reported disjoint exactly when no address lies in both; no overflow for any base and size |
 
 use vstd::prelude::*;
@@ -154,7 +154,7 @@ pub proof fn lemma_sum_grows(s: Seq<u64>, n: int)
     }
 }
 
-/// R9.4: three timer slots per Task, the end of operation, and one more.
+/// Three slots per Task and two: unused since 2026-11-29 (`tables_v::slot_plan`).
 pub fn timer_slots(tasks: u64) -> (r: Option<u64>)
     ensures
         r is Some ==> r.unwrap() as int == 3 * tasks as int + 2,

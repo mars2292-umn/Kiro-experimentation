@@ -482,7 +482,10 @@ fn r19_2_the_kernel_level_work_of_a_lower_task_interferes_with_every_task() {
     assert_eq!(sensor_terms.len(), if sensor_events == 0 { 1 } else { 2 });
     // The housekeeping event is the last term of every Task.
     let hk = control.last().unwrap();
-    assert_eq!((hk.kind, hk.task, hk.term.jitter, hk.term.period, hk.term.bound), (rsk_analyzer::terms::TERM_HOUSEKEEPING, p.tasks.len(), j_rel, inputs::HOUSEKEEPING_PERIOD_CYCLES, timer));
+    assert_eq!((hk.kind, hk.task, hk.term.jitter, hk.term.period, hk.term.bound), (rsk_analyzer::terms::TERM_HOUSEKEEPING, p.tasks.len(), j_rel, 2_000_000, timer));
+    // The period is the Kernel's 2,000,000 ticks at this model's clock
+    // ratio (the QEMU board: one cycle per tick), not at the nRF52840's 4.
+    assert_eq!((m.clock.cpu_hz, m.clock.tick_hz), (25_000_000, 25_000_000));
     // sensor (P5) is below echo: echo is in hep(sensor) and interferes by
     // its Jobs (E = Budget + O, the intake in O), not by a separate term.
     let sensor = inputs::terms_for(&p.tasks, by("part0.sensor"));
@@ -501,8 +504,12 @@ fn r19_2_the_kernel_level_work_of_a_lower_task_interferes_with_every_task() {
 fn the_housekeeping_period_is_the_kernels() {
     let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../rsk-logic/src/logic/kernel.rs")).unwrap();
     assert!(src.contains("pub const HOUSEKEEPING_PERIOD: u64 = 16_000_000 / 8;"));
-    assert!(src.contains("pub const CYCLES_PER_TICK: u64 = 4;"));
-    assert_eq!(inputs::HOUSEKEEPING_PERIOD_CYCLES, 16_000_000 / 8 * 4);
+    assert_eq!(inputs::HOUSEKEEPING_PERIOD_TICKS, 16_000_000 / 8);
+    // In cycles by the model's clock ratio: 4 per tick on the nRF52840.
+    let m = TaskModel { clock: rsk_model::task_model::Clock { cpu_hz: 64_000_000, tick_hz: 16_000_000 }, ..model() };
+    let (w, t) = placeholders::make(&m, HASH, "off");
+    let p = inputs::prepare(&m, &w, &t, &manifest(&m), &dev()).unwrap();
+    assert_eq!(p.tasks[0].hk_period, 8_000_000);
 }
 
 // ------------------------------------------------------------- R29.8

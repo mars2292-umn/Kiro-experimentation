@@ -112,6 +112,99 @@ pub static RSK_ENDPOINT_CHECKSUM: u32 = 0x0bd4cabb;
 #[used]
 #[no_mangle]
 pub static RSK_PPI: [[u32; 3]; 6] = [[0x40006100, 0x4001a048, 0x40009008], [0x40006104, 0x4001a04c, 0x4000a008], [0x4001a140, 0x40006038, 0x40006040], [0x4001a144, 0x4000603c, 0x40006044], [0x4001a150, 0x40006068, 0x40006070], [0x4001a154, 0x4000606c, 0x40006074]];
+/// `v`'s low `n` bytes at `at`, least significant first.
+const fn rsk_put(mut out: [u8; 348], at: usize, v: u64, n: usize) -> [u8; 348] {
+    let mut i = 0;
+    while i < 8 {
+        if i < n { out[at + i] = (v >> (8 * i)) as u8; }
+        i += 1;
+    }
+    out
+}
+/// The canonical image of `CONFIG` and `RSK_PPI` as compiled.
+const fn rsk_config_encoding() -> [u8; 348] {
+    let c = &CONFIG;
+    let mut out = [0u8; 348];
+    let mut at = 0;
+    out = rsk_put(out, at, NT as u64, 4); at += 4;
+    out = rsk_put(out, at, NR as u64, 4); at += 4;
+    out = rsk_put(out, at, NP as u64, 4); at += 4;
+    let mut t = 0;
+    while t < NT {
+        out = rsk_put(out, at, c.tasks[t].priority as u64, 1); at += 1;
+        out = rsk_put(out, at, c.tasks[t].partition as u64, 1); at += 1;
+        out = rsk_put(out, at, c.tasks[t].kind as u64, 1); at += 1;
+        out = rsk_put(out, at, c.tasks[t].offset as u64, 8); at += 8;
+        out = rsk_put(out, at, c.tasks[t].period as u64, 8); at += 8;
+        out = rsk_put(out, at, c.tasks[t].deadline as u64, 8); at += 8;
+        out = rsk_put(out, at, c.tasks[t].budget as u64, 4); at += 4;
+        out = rsk_put(out, at, c.tasks[t].mit_policy as u64, 1); at += 1;
+        out = rsk_put(out, at, c.tasks[t].fpu as u64, 1); at += 1;
+        t += 1;
+    }
+    let mut r = 0;
+    while r < NR {
+        out = rsk_put(out, at, c.resources[r].ceiling as u64, 1); at += 1;
+        out = rsk_put(out, at, c.resources[r].partition as u64, 1); at += 1;
+        r += 1;
+    }
+    let mut t = 0;
+    while t < NT {
+        let mut r = 0;
+        while r < NR {
+            out = rsk_put(out, at, c.access[t][r] as u64, 1); at += 1;
+            r += 1;
+        }
+        t += 1;
+    }
+    let mut p = 0;
+    while p < NP {
+        out = rsk_put(out, at, c.partitions[p].level as u64, 1); at += 1;
+        out = rsk_put(out, at, c.partitions[p].fault_response as u64, 1); at += 1;
+        out = rsk_put(out, at, c.partitions[p].overrun_response as u64, 1); at += 1;
+        out = rsk_put(out, at, c.partitions[p].deadline_response as u64, 1); at += 1;
+        out = rsk_put(out, at, c.partitions[p].mit_threshold as u64, 4); at += 4;
+        p += 1;
+    }
+    out = rsk_put(out, at, c.operating_duration as u64, 8); at += 8;
+    let mut t = 0;
+    while t < NT {
+        out = rsk_put(out, at, c.slot_release[t] as u64, 1); at += 1;
+        t += 1;
+    }
+    let mut t = 0;
+    while t < NT {
+        out = rsk_put(out, at, c.slot_deadline[t] as u64, 1); at += 1;
+        t += 1;
+    }
+    let mut t = 0;
+    while t < NT {
+        out = rsk_put(out, at, c.slot_budget[t] as u64, 1); at += 1;
+        t += 1;
+    }
+    out = rsk_put(out, at, c.slot_count as u64, 1); at += 1;
+    out = rsk_put(out, at, RSK_PPI.len() as u64, 1); at += 1;
+    let mut k = 0;
+    while k < 6 {
+        out = rsk_put(out, at, k as u64, 1); at += 1;
+        out = rsk_put(out, at, RSK_PPI[k][0] as u64, 4); at += 4;
+        out = rsk_put(out, at, RSK_PPI[k][1] as u64, 4); at += 4;
+        out = rsk_put(out, at, RSK_PPI[k][2] as u64, 4); at += 4;
+        k += 1;
+    }
+    assert!(at == 348, "R26.4: the encoding of CONFIG has another length than RSK_CONFIG_IMAGE");
+    out
+}
+const fn rsk_config_image_is_config() -> bool {
+    let e = rsk_config_encoding();
+    let mut i = 0;
+    while i < 348 {
+        if e[i] != RSK_CONFIG_IMAGE[i] { return false; }
+        i += 1;
+    }
+    true
+}
+const _: () = assert!(rsk_config_image_is_config(), "R26.4: RSK_CONFIG_IMAGE is not the encoding of CONFIG and RSK_PPI");
 pub struct Sys;
 impl ::rsk_kernel::arch::SystemTables for Sys {
     const IRQ_COUNT: u16 = 48;
