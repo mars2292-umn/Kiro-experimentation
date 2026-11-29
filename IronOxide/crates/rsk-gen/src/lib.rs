@@ -12,6 +12,8 @@
 #![forbid(unsafe_code)]
 
 pub mod accept_v;
+pub mod image_v;
+pub mod own_v;
 pub mod convert;
 pub mod decl;
 pub mod derive;
@@ -77,12 +79,25 @@ pub fn generate(decl: &Declaration) -> Result<Generated, Vec<Diagnostic>> {
     // what was derived (`accept_v::accept`, 2026-11-22): nothing is
     // generated for a declaration outside `accept_v::accepted`, whatever
     // the validation above let through.
-    let (tasks, levels, endpoints, ppi, ppi_limit) = accept_v::image(&g);
+    let (tasks, levels, endpoints, ppi, ppi_limit) = image_v::accept_image(&g);
     if !accept_v::accept(&tasks, &levels, &endpoints, &ppi, ppi_limit) {
         return Err(vec![Diagnostic::new(
             "R22.1",
             decl::ItemRef::Declaration,
             "the declaration passed validation but not the proven acceptance check (`accept_v::accepted`: Priorities, periods, deadlines, Budgets, Endpoint roles, R42.4 edges and fixed PPI channels); this is a defect of the Generator's validation",
+        )]);
+    }
+    // The same for the conditions that are not on numbers alone
+    // (`own_v::own_accept`, 2026-11-29: names, ownership of peripherals and
+    // interrupt lines, Resources, Release_Signals, responses and region
+    // sizes, NVIC levels, counts, Endpoint ranges and storage, gating,
+    // chains, Context fields, validation functions per label, times against
+    // the operating duration): nothing is generated outside `own_v::owned`.
+    if !own_v::own_accept(&own_v::image(&g)) {
+        return Err(vec![Diagnostic::new(
+            "R21.3",
+            decl::ItemRef::Declaration,
+            "the declaration passed validation but not the proven acceptance check (`own_v::owned`: names, ownership of peripherals and interrupt lines, Resources, Release_Signals, responses, region sizes, NVIC levels, counts, Endpoints, gating, chains and Context fields); this is a defect of the Generator's validation",
         )]);
     }
     Ok(g)

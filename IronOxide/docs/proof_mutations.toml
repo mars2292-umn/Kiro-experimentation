@@ -4778,3 +4778,186 @@ find = "TaskJudged { r: v.r, schedulable: v.schedulable && !v.overflow } };"
 replace = "TaskJudged { r: v.r, schedulable: v.schedulable } };"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
+
+# 2026-11-29: the Generator's acceptance conditions beyond the numeric ones
+# (crates/rsk-gen/src/own_v.rs) and the images both checks decide on
+# (image_v.rs).
+[[mutation]]
+id = "own-two-partitions-of-one-name"
+kills = "names_accept (PR-28; 2026-11-29): `true` only when no two Partitions have one name (`part_names_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if im.partitions[i].name == im.partitions[j].name {"
+replace = "            if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-partition-lists-a-kernel-peripheral"
+kills = "peripherals_accept (R21.5, PR-29, R15.6; 2026-11-29): every listed peripheral is a Target peripheral the Kernel does not own (`listing_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if !is_ownable(&im.target, &im.partitions[p].peripherals[a]) {"
+replace = "            if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-peripheral-of-two-partitions"
+kills = "peripherals_accept (PR-28; 2026-11-29): a peripheral is listed by one Partition only (`listing_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "                if str_in(&im.partitions[q].peripherals, &im.partitions[p].peripherals[a]) {"
+replace = "                if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-task-binds-a-kernel-interrupt"
+kills = "binding_accept (PR-29; 2026-11-29): a Task is released only by the interrupt of a peripheral that is not the Kernel's (`bindable`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "                        Some(l) => l == *irq && !im.target.peripherals[k].kernel_owned,"
+replace = "                        Some(l) => l == *irq,"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-task-binds-an-interrupt-its-partition-does-not-own"
+kills = "binding_accept (R21.6; 2026-11-29): the peripheral whose interrupt releases a Task is listed by the Task's own Partition (`binding_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            bind && str_in(&im.partitions[t.partition].peripherals, name)"
+replace = "            bind"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-one-line-releases-two-tasks"
+kills = "interrupts_accept (PR-12, R22.3; 2026-11-29): no two Tasks are released by one interrupt line (`lines_apart`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if di == dj || (li.is_some() && li == lj) || li == Some(dj) || lj == Some(di) {"
+replace = "            if di == dj || li == Some(dj) || lj == Some(di) {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-resource-accessed-from-another-partition"
+kills = "resources_accept (PR-30, R15.3; 2026-11-29): every accessor of a Resource is a Task of the Resource's Partition (`res_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if t >= im.tasks.len() || im.tasks[t].partition != x.partition || !usize_in(&im.tasks[t].resources, r) {"
+replace = "            if t >= im.tasks.len() || !usize_in(&im.tasks[t].resources, r) {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-signal-releases-no-task"
+kills = "has_one_binder (R22.5; 2026-11-29): a declared Release_Signal releases exactly one Task (`one_binder`), not none"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            true\n        }\n        None => false,\n    }\n}\n\n/// Signal `a` of Partition `p`"
+replace = "            true\n        }\n        None => true,\n    }\n}\n\n/// Signal `a` of Partition `p`"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-record-and-continue-below-the-highest-level"
+kills = "partitions_accept (R18.5, R18.6; 2026-11-29): RECORD_AND_CONTINUE only for a Partition at the highest Criticality_Level (`continue_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if x.overrun == 5 && x.level != least {"
+replace = "        if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-priorities-take-the-kernel-level"
+kills = "levels_accept (PR-33, PAR-06; 2026-11-29): the distinct Task Priorities and the Kernel's level fit the NVIC levels (`levels_ok`), not the Priorities alone"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "    count + 1 <= levels\n"
+replace = "    count <= levels\n"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-endpoint-storage-unbounded"
+kills = "endpoints_accept (PR-14; 2026-11-29): the Endpoints take at most 8 KiB of Kernel storage together (`endpoints_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if acc + s > 8192 {"
+replace = "        if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-gate-of-equal-rank"
+kills = "edge_accept (R41.3, A-P8; 2026-11-29): the rank rises strictly along a gating edge (`edge_rises`), which is what excludes a cycle (`lemma_no_gating_cycle`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "|| im.endpoints[x].gating_rank < im.endpoints[e].gating_rank;"
+replace = "|| im.endpoints[x].gating_rank <= im.endpoints[e].gating_rank;"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-chain-into-a-discarding-task"
+kills = "chain_accept (R41.4; 2026-11-29): a Sporadic_Task at the end of a hop does not discard arrivals (`hop_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if !by || im.tasks[b].discard {"
+replace = "            if !by {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-label-from-below-without-a-validation-function"
+kills = "role_validates_x (R42.4; 2026-11-29): a role declares a validation function for every label it receives with a payload from a role of another Partition of lower Criticality_Level (`role_validates`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if up && !validated_x(e, r, &e.received[r][k].label, nv) {"
+replace = "        if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-state-named-as-a-raised-signal"
+kills = "contexts_accept (R21.3; 2026-11-29): no state of a Task has the name of a Release_Signal it raises (`field_name`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if lists_resource_x(im, i, &t.states[a]) || str_in(&t.raises, &t.states[a]) {"
+replace = "            if lists_resource_x(im, i, &t.states[a]) {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-fault-response-is-the-overrun-response"
+kills = "partition_of (2026-11-29): the image holds each Partition's own fault response (`partition_is`), which `own_v::part_ok` judges"
+file = "crates/rsk-gen/src/image_v.rs"
+find = "        fault: response_of(&p.fault),"
+replace = "        fault: response_of(&p.overrun),"
+expect = ["image_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-no-peripheral-is-the-kernels"
+kills = "target_of (2026-11-29): the image holds the Target table's Kernel ownership of each peripheral (`target_is`), which PR-29 is decided on"
+file = "crates/rsk-gen/src/image_v.rs"
+find = "irq: p.irq, kernel_owned: p.kernel_owned });"
+replace = "irq: p.irq, kernel_owned: false });"
+expect = ["image_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-no-task-discards"
+kills = "task_of (2026-11-29): the image holds each Sporadic_Task's MIT policy (`task_is`), which R19.4 and R41.4 are decided on"
+file = "crates/rsk-gen/src/image_v.rs"
+find = "        MitPolicy::Discard => true,"
+replace = "        MitPolicy::Discard => false,"
+expect = ["image_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-accept-deadline-is-the-period"
+kills = "accept_image (2026-11-29): the image for `accept_v::accept` holds each Task's own deadline (`accept_image_is`), which R22.1 is decided on"
+file = "crates/rsk-gen/src/image_v.rs"
+find = "period: t.period_ticks, deadline: t.deadline_ticks,"
+replace = "period: t.period_ticks, deadline: t.period_ticks,"
+expect = ["image_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-budget-longer-than-the-deadline"
+kills = "times_accept (R22.1; 2026-11-29): a Task's Budget is not longer than its relative deadline at the clock ratio (`time_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if t.period > im.duration || t.offset > im.duration || need > have {"
+replace = "        if t.period > im.duration || t.offset > im.duration {"
+expect = ["own_v.rs"]
+package = "rsk-gen"

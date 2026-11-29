@@ -737,3 +737,203 @@ construct = "#[verifier::external_body]"
 item = "core_is_zero"
 why = "The comparison of a Resource's `core`, a `serde_json::Value`, with the JSON number 0 (R27.2; a global Resource's core is written as text). Specification: the result is the uninterpreted `core_zero` of the value (that the comparison is a function of the value, and nothing of what it answers)."
 evidence = "One line, `*v == serde_json::json!(0)`, the comparison `prepare` made before 2026-11-29; the test `r27_2_a_global_resource_and_an_endpoint_on_another_core_are_rejected_citing_ng_01` feeds a Resource on another core and checks the rejection."
+
+# 2026-11-29: crates/rsk-gen/src/image_v.rs, the images of the derived
+# configuration that the Generator's two proven acceptance checks decide on.
+# The types are the Generator's own, declared outside `verus!`.
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPlan: `crate::layout::Plan`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExPlan is opaque: `crate::layout::Plan` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExChange: `crate::convert::Change`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExChange is opaque: `crate::convert::Change` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExMemoryRegion: `crate::target::MemoryRegion`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExMemoryRegion is opaque: `crate::target::MemoryRegion` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExDmaRegs: `crate::target::DmaRegs`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExDmaRegs is opaque: `crate::target::DmaRegs` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExLocal: `rsk_protocol::Local`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExLocal is opaque: `rsk_protocol::Local` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExRoleState: `crate::roles::RoleState`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExRoleState is opaque: `crate::roles::RoleState` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExLevel: `Level`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExResponse: `Response`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExMitPolicy: `MitPolicy`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExStateDecl: `StateDecl`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExKind: `Kind`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExReleaseSource: `ReleaseSource`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPeripheral: `Peripheral`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTarget: `Target`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenPpiReg: `GenPpiReg`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenPpi: `GenPpi`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenChain: `GenChain`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenEndpoint: `GenEndpoint`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenTask: `GenTask`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenResource: `GenResource`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenPartition: `GenPartition`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/image_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExGenerated: `Generated`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
