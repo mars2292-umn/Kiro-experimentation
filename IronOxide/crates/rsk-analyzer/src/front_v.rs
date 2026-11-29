@@ -4,8 +4,8 @@
 //! into the Task set, the Critical_Section sites and the chains that the
 //! proven term derivation (`terms`) analyses.
 //!
-//! `inputs::prepare` copies the fields of its inputs into the structures
-//! of this module, calls these functions, and words a refusal. Until
+//! `inputs::prepare` has the structures of this module filled from its
+//! inputs (`copy_v`), calls `run` and `judge`, and words what they return. Until
 //! 2026-11-29 the checks and the resolution were ordinary Rust inside
 //! `prepare`.
 //!
@@ -16,13 +16,14 @@
 //! | `params` | each Kernel_Timing_Parameter the terms use is the bound of the first parameter of its symbol, 0 when the set has none |
 //! | `resolve` | it returns for every input; when it returns a Task set, `resolved_ok`: Task `i` has the model's Priority and Budget, the index of the last Partition of the id it names, that Partition's overrun rule, its kind and MIT policy; its entry record is the item's (`picked`) and not above its Budget; its period or MIT and its deadline are the ticks times the clock ratio rounded down; its sites are, in order, one per Critical_Section site with the Ceiling of the first Resource of the Task's Partition whose id ends in `.` and the site's text after its last `:`, and the WCET of the site's record, then a send and a receive site per Endpoint role; its Endpoint cost is the roles' declared operations (1 for a role the model does not declare) times the larger of Δ_send and Δ_recv; the flat site list holds each Task's sites at `first[i]`; every site names a Task of the set (`terms::sites_ok`); and a refusal is true of the input (`refusal_true`) |
 //! | `resolve_chains` | each chain has at least one hop; hop `h` runs from Task `tasks[h]` to Task `tasks[h + 1]`, each the first Task of the id the hop names, over the first Endpoint of the id it names, which has a role of each of the two Tasks; the deadline is the ticks times the clock ratio rounded down; a refusal is true of the input |
+//! | `run` | the steps in their order, each given what the one before returned: `outcome_ok`, and for a finished analysis `analysed_ok` (the inputs pass the gate, the Task set is resolved from them and admissible, the terms and verdicts are `terms::analyse_all`'s for it, the rows and the chains are its) |
+//! | `judge` | R29.5, R29.9, R41.4: the over-utilization answer is `terms::utilization_exceeds_one`'s on the rows; a Task's response is its verdict's (none when over-utilized); a chain's bound is Δ_stamp for a first Task released by an interrupt, then per Task its period (periodic) or MIT (released by the hop's Endpoint under `defer`) and its response, unbounded for a Task that discards or is not released by the hop's Endpoint, and it passes exactly when it is bounded, the sum fits, every Task of it is schedulable and the sum is within its deadline; the result is PASS exactly when not over-utilized, every Task schedulable and every chain passing |
 //! | `rows` | given the terms `terms::analyse_all` returned, each Task's row is `terms::spec_interferer`: the intake and timed-event costs the report, the UPPAAL export and the chains state are the ones the verified recurrences used |
 //!
-//! Not proven here: that the structures hold the inputs' values (the
-//! field-by-field copies in `inputs::prepare`, and before them the JSON
-//! readers of `rsk-model` over `serde_json`); the wording of a refusal and
-//! of the report; the lists of placeholders and of measured parameters the
-//! report names.
+//! Not proven here: what `inputs::prepare` reads from the Build_Manifest's
+//! JSON; the JSON readers of `rsk-model` over `serde_json`; the wording of
+//! a refusal and of the report. That the structures hold the parsed
+//! inputs' values is `copy_v`'s.
 
 use vstd::prelude::*;
 
@@ -343,6 +344,10 @@ pub struct TaskF {
     pub fpu: bool,
     pub endpoint_roles: Vec<String>,
     pub cs_sites: Vec<String>,
+    /// The Release_Source is an interrupt; the Endpoint it is, when it is
+    /// one (R41.4).
+    pub source_interrupt: bool,
+    pub source_endpoint: Option<String>,
 }
 
 pub struct HopF {
@@ -2100,3 +2105,681 @@ mod tests {
         assert_eq!(ops_of(&f, &"e".to_string()), 1);
     }
 }
+
+verus! {
+
+// ------------------------------------------- what the report names beside --
+
+/// The indices below `n` that `out` lists, in order: each one marked, none
+/// missing.
+pub open spec fn lists(out: Seq<usize>, marked: Seq<bool>) -> bool {
+    &&& forall|k: int| 0 <= k < out.len() ==> (#[trigger] out[k]) < marked.len() && marked[out[k] as int]
+    &&& forall|k: int, l: int| 0 <= k < l < out.len() ==> (#[trigger] out[k]) < (#[trigger] out[l])
+    &&& forall|i: int| 0 <= i < marked.len() && #[trigger] marked[i] ==> exists|k: int| 0 <= k < out.len() && #[trigger] out[k] == i
+}
+
+/// The records of method `placeholder`, by index (the report names their
+/// items).
+pub fn placeholder_recs(recs: &Vec<Rec>) -> (out: Vec<usize>)
+    ensures lists(out@, Seq::new(recs@.len(), |i: int| recs@[i].method@ == "placeholder"@)),
+{
+    let ghost marked = Seq::new(recs@.len(), |i: int| recs@[i].method@ == "placeholder"@);
+    let mut out: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < recs.len()
+        invariant
+            i <= recs@.len(),
+            marked == Seq::new(recs@.len(), |i: int| recs@[i].method@ == "placeholder"@),
+            forall|k: int| 0 <= k < out@.len() ==> (#[trigger] out@[k]) < i && marked[out@[k] as int],
+            forall|k: int, l: int| 0 <= k < l < out@.len() ==> (#[trigger] out@[k]) < (#[trigger] out@[l]),
+            forall|j: int| 0 <= j < i && #[trigger] marked[j] ==> exists|k: int| 0 <= k < out@.len() && #[trigger] out@[k] == j,
+        decreases recs@.len() - i,
+    {
+        if text_is(&recs[i].method, "placeholder") {
+            let ghost old = out@;
+            out.push(i);
+            proof {
+                assert forall|j: int| 0 <= j < i + 1 && #[trigger] marked[j] implies exists|k: int| 0 <= k < out@.len() && #[trigger] out@[k] == j by {
+                    if j < i {
+                        let k = choose|k: int| 0 <= k < old.len() && #[trigger] old[k] == j;
+                        assert(out@[k] == j);
+                    } else {
+                        assert(out@[old.len() as int] == j);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The parameters of the given method, by index (the report names the
+/// placeholders' symbols and the measured ones' provenance).
+pub fn pars_of_method(ps: &Vec<Par>, method: &str) -> (out: Vec<usize>)
+    ensures lists(out@, Seq::new(ps@.len(), |i: int| ps@[i].method@ == method@)),
+{
+    let ghost marked = Seq::new(ps@.len(), |i: int| ps@[i].method@ == method@);
+    let mut out: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < ps.len()
+        invariant
+            i <= ps@.len(),
+            marked == Seq::new(ps@.len(), |i: int| ps@[i].method@ == method@),
+            forall|k: int| 0 <= k < out@.len() ==> (#[trigger] out@[k]) < i && marked[out@[k] as int],
+            forall|k: int, l: int| 0 <= k < l < out@.len() ==> (#[trigger] out@[k]) < (#[trigger] out@[l]),
+            forall|j: int| 0 <= j < i && #[trigger] marked[j] ==> exists|k: int| 0 <= k < out@.len() && #[trigger] out@[k] == j,
+        decreases ps@.len() - i,
+    {
+        if text_is(&ps[i].method, method) {
+            let ghost old = out@;
+            out.push(i);
+            proof {
+                assert forall|j: int| 0 <= j < i + 1 && #[trigger] marked[j] implies exists|k: int| 0 <= k < out@.len() && #[trigger] out@[k] == j by {
+                    if j < i {
+                        let k = choose|k: int| 0 <= k < old.len() && #[trigger] old[k] == j;
+                        assert(out@[k] == j);
+                    } else {
+                        assert(out@[old.len() as int] == j);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The first record taken as a HIL build's (the report names that build).
+pub fn first_via_hil(recs: &Vec<Rec>, b: &Build, cpu_hz: u64, allow: bool) -> (r: Option<usize>)
+    ensures
+        match r {
+            Some(k) => k < recs@.len() && why_of(recs@[k as int], *b, cpu_hz, allow).via_hil
+                && forall|j: int| 0 <= j < k ==> !why_of(#[trigger] recs@[j], *b, cpu_hz, allow).via_hil,
+            None => forall|j: int| 0 <= j < recs@.len() ==> !why_of(#[trigger] recs@[j], *b, cpu_hz, allow).via_hil,
+        },
+{
+    let mut i: usize = 0;
+    while i < recs.len()
+        invariant i <= recs@.len(), forall|j: int| 0 <= j < i ==> !why_of(#[trigger] recs@[j], *b, cpu_hz, allow).via_hil,
+        decreases recs@.len() - i,
+    {
+        if rec_why(&recs[i], b, cpu_hz, allow).via_hil {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+// ------------------------------------------------------- the whole front --
+
+/// A finished analysis: the parameters, the resolved Task set, what
+/// `terms::analyse_all` returned for it, the report's rows and the chains.
+pub struct Analysed {
+    pub params: Params,
+    pub resolved: Resolved,
+    pub derived: Vec<Derived>,
+    pub verdicts: Vec<terms::Verdict>,
+    pub terms: Vec<Vec<terms::TermOf>>,
+    pub quiet: Vec<bool>,
+    pub rows: Vec<Interferer>,
+    pub chains: Vec<ChainOut>,
+}
+
+/// How the front end ends: with the first gate's findings, with the first
+/// reason the Task set cannot be resolved or is not admissible or has a
+/// term beyond 64 bits (R29.6) or a chain cannot be resolved, or with the
+/// analysis.
+pub enum Outcome {
+    Findings(Vec<Finding>),
+    Refused(Refusal),
+    /// `terms::check_inputs`' answer, with the Task set it is about.
+    Inadmissible(Resolved, u8, usize),
+    Overflow,
+    Chain(ChainRefusal),
+    Done(Analysed),
+}
+
+/// The inputs passed the first gate and `p` holds their parameters.
+pub open spec fn gate_passed(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, p: Params) -> bool {
+    screen_ok(f, recs, t, b, o, required, implemented) && params_ok(t.parameters@, hk, p)
+}
+
+/// The analysis is that of the inputs: they pass the first gate; the
+/// parameters are theirs; the Task set is resolved from them and
+/// admissible; the terms and verdicts are those of that Task set
+/// (`terms::derived_ok`, `terms::verdict_ok`); the rows are the
+/// interferers of those recurrences; the chains are resolved.
+pub open spec fn analysed_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, a: Analysed) -> bool {
+    let tasks = a.resolved.tasks@;
+    let sites = a.resolved.sites@;
+    let windows = a.resolved.windows@;
+    let fpu = a.resolved.any_fpu;
+    &&& gate_passed(f, recs, t, b, o, required, implemented, hk, a.params)
+    &&& resolved_ok(f, recs, b, o, a.params, a.resolved)
+    &&& terms::inputs_admissible(tasks, sites, windows)
+    &&& a.derived@.len() == tasks.len()
+    &&& a.verdicts@.len() == tasks.len()
+    &&& a.terms@.len() == tasks.len()
+    &&& a.quiet@.len() == tasks.len()
+    &&& forall|i: int| 0 <= i < tasks.len() ==> terms::derived_ok(tasks, sites, a.params, fpu, i, #[trigger] a.derived@[i])
+    &&& forall|i: int| 0 <= i < tasks.len() ==> terms::verdict_ok(tasks, sites, a.params, fpu, windows, a.quiet@, i, #[trigger] a.verdicts@[i], a.terms@[i]@)
+    &&& forall|i: int| 0 <= i < tasks.len() && #[trigger] a.quiet@[i] ==> a.verdicts@[i].schedulable
+    &&& a.rows@ == terms::spec_interferers(tasks, sites, a.params, fpu, windows, a.quiet@)
+    &&& a.chains@.len() == f.chains@.len()
+    &&& forall|c: int| 0 <= c < a.chains@.len() ==> chain_ok(f, c, #[trigger] a.chains@[c])
+}
+
+pub open spec fn outcome_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, out: Outcome) -> bool {
+    match out {
+        Outcome::Findings(v) => v@.len() > 0 && !screen_ok(f, recs, t, b, o, required, implemented) && findings_true(v@, f, recs, t, b, o, required, implemented),
+        Outcome::Refused(e) => exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && refusal_true(e, f, recs, b, o, p),
+        Outcome::Inadmissible(res, rule, at) => (exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res))
+            && !terms::inputs_admissible(res.tasks@, res.sites@, res.windows@),
+        Outcome::Overflow => exists|p: Params, res: Resolved, i: int| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res)
+            && 0 <= i < res.tasks@.len() && !#[trigger] terms::terms_fit(res.tasks@, res.sites@, p, res.any_fpu, i),
+        Outcome::Chain(e) => screen_ok(f, recs, t, b, o, required, implemented) && chain_refusal_true(e, f),
+        Outcome::Done(a) => analysed_ok(f, recs, t, b, o, required, implemented, hk, a),
+    }
+}
+
+/// The Analyzer's front end as one function (R28 to R29, R40.2, R41.4):
+/// the first gate, the parameters, the resolution of the Task set, the
+/// admissibility check, the analysis, the report's rows and the chains,
+/// in that order, each handed what the one before returned.
+pub fn run(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, required: &Vec<String>, implemented: &str, hk: u64) -> (out: Outcome)
+    ensures outcome_ok(*f, recs@, *t, *b, *o, required@, implemented@, hk, out),
+{
+    let findings = screen(f, recs, t, b, o, required, implemented);
+    if findings.len() != 0 {
+        return Outcome::Findings(findings);
+    }
+    let p = params(&t.parameters, hk);
+    assert(gate_passed(*f, recs@, *t, *b, *o, required@, implemented@, hk, p));
+    let resolved = match resolve(f, recs, b, o, p) {
+        Ok(r) => r,
+        Err(e) => return Outcome::Refused(e),
+    };
+    match terms::check_inputs(&resolved.tasks, &resolved.sites, &resolved.windows) {
+        Some((rule, at)) => return Outcome::Inadmissible(resolved, rule, at),
+        None => {}
+    }
+    let (derived, verdicts, own_terms, quiet) = match terms::analyse_all(&resolved.tasks, &resolved.sites, p, resolved.any_fpu, &resolved.windows) {
+        Some(x) => x,
+        None => return Outcome::Overflow,
+    };
+    let rows = match rows(&resolved.tasks, &resolved.sites, p, resolved.any_fpu, &resolved.windows, &derived, &quiet) {
+        Some(x) => x,
+        None => {
+            proof {
+                assert(derived_all(resolved.tasks@, resolved.sites@, p, resolved.any_fpu, resolved.windows@, derived@, quiet@));
+            }
+            return Outcome::Overflow;
+        }
+    };
+    let chains = match resolve_chains(f) {
+        Ok(c) => c,
+        Err(e) => return Outcome::Chain(e),
+    };
+    Outcome::Done(Analysed { params: p, resolved, derived, verdicts, terms: own_terms, quiet, rows, chains })
+}
+
+} // verus!
+
+verus! {
+
+// ------------------------------------------------------------ the result --
+
+/// The rows as loads: E_j over T_j (R29.9).
+pub open spec fn loads_of(rows: Seq<Interferer>) -> Seq<terms::Load> {
+    Seq::new(rows.len(), |i: int| terms::Load { e: rows[i].bound, period: rows[i].period })
+}
+
+/// R29.9: Σ E_j / T_j > 1 on the rows (`terms::utilization_exceeds_one`).
+/// `None` for rows that are not an analysis's: a period of 0, or 2^32
+/// rows or more.
+pub fn over_utilized(rows: &Vec<Interferer>) -> (r: Option<bool>)
+    ensures
+        r matches Some(x) ==> terms::loads_ok(loads_of(rows@))
+            && x == (terms::scaled_sum(loads_of(rows@), rows@.len() as int) > terms::SCALE as int)
+            && (terms::utilization_over_one(loads_of(rows@)) ==> x),
+        (rows@.len() < 0x1_0000_0000 && forall|i: int| 0 <= i < rows@.len() ==> (#[trigger] rows@[i]).period > 0) ==> r is Some,
+{
+    if rows.len() as u64 >= 0x1_0000_0000u64 {
+        return None;
+    }
+    let mut loads: Vec<terms::Load> = Vec::new();
+    let mut i: usize = 0;
+    while i < rows.len()
+        invariant
+            i <= rows@.len(),
+            loads@.len() == i,
+            forall|j: int| 0 <= j < i ==> (#[trigger] loads@[j]) == (terms::Load { e: rows@[j].bound, period: rows@[j].period }) && rows@[j].period > 0,
+        decreases rows@.len() - i,
+    {
+        if rows[i].period == 0 {
+            return None;
+        }
+        loads.push(terms::Load { e: rows[i].bound, period: rows[i].period });
+        i += 1;
+    }
+    assert(loads@ =~= loads_of(rows@));
+    Some(terms::utilization_exceeds_one(&loads))
+}
+
+/// A Task's response time and verdict as reported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaskJudged {
+    pub r: u64,
+    pub schedulable: bool,
+}
+
+/// R29.9: no response time when over-utilized; otherwise the verdict's,
+/// schedulable only without overflow (R29.6).
+pub open spec fn resp(v: terms::Verdict, over: bool) -> TaskJudged {
+    if over {
+        TaskJudged { r: 0, schedulable: false }
+    } else {
+        TaskJudged { r: v.r, schedulable: v.schedulable && !v.overflow }
+    }
+}
+
+/// What precedes a Task's response in a chain's bound (R41.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Nothing,
+    /// Δ_stamp, a period or an MIT, in cycles.
+    Term(u64),
+    /// The Task discards arrivals inside its MIT: no bound.
+    Discards,
+    /// The Task is not released by the hop's Endpoint: no bound.
+    NotReleased,
+}
+
+/// R41.4: before the first Task, Δ_stamp when an interrupt releases it;
+/// before a later Periodic_Task its period (it samples the Endpoint once
+/// per period); before a Sporadic_Task released by the hop's Endpoint
+/// under `defer` its MIT; any other Sporadic_Task leaves the chain
+/// unbounded.
+pub open spec fn gap(f: Front, a: Analysed, c: int, pos: int) -> Gap {
+    let ti = a.chains@[c].tasks@[pos] as int;
+    let t = f.tasks@[ti];
+    let row = a.resolved.tasks@[ti];
+    if pos == 0 {
+        if t.source_interrupt { Gap::Term(a.params.stamp) } else { Gap::Nothing }
+    } else if row.periodic {
+        Gap::Term(a.resolved.windows@[ti].period)
+    } else if t.source_endpoint is Some && t.source_endpoint.unwrap()@ == f.chains@[c].hops@[pos - 1].endpoint@ {
+        if row.defer { Gap::Term(a.resolved.windows@[ti].period) } else { Gap::Discards }
+    } else {
+        Gap::NotReleased
+    }
+}
+
+pub open spec fn gap_value(g: Gap) -> int {
+    match g {
+        Gap::Term(v) => v as int,
+        _ => 0,
+    }
+}
+
+pub open spec fn gap_unbounded(g: Gap) -> bool {
+    g is Discards || g is NotReleased
+}
+
+/// The sum of the first `n` Tasks' terms of chain `c`.
+pub open spec fn chain_sum(f: Front, a: Analysed, over: bool, c: int, n: int) -> int
+    decreases n,
+{
+    if n <= 0 {
+        0
+    } else {
+        chain_sum(f, a, over, c, n - 1) + gap_value(gap(f, a, c, n - 1)) + resp(a.verdicts@[a.chains@[c].tasks@[n - 1] as int], over).r as int
+    }
+}
+
+/// One term of a chain's bound, for the report: 0 Δ_stamp, 1 an MIT, 2 a
+/// period, 3 a response time; the Task; the cycles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChainTerm {
+    pub kind: u8,
+    pub task: usize,
+    pub value: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct ChainJudged {
+    pub terms: Vec<ChainTerm>,
+    /// The first position that leaves the chain unbounded, and why.
+    pub unbounded: Option<(Gap, usize)>,
+    /// The sum fits 64 bits (R29.6).
+    pub fits: bool,
+    pub bound: u64,
+    pub pass: bool,
+}
+
+pub open spec fn chain_unbounded(f: Front, a: Analysed, c: int) -> bool {
+    exists|pos: int| 0 <= pos < a.chains@[c].tasks@.len() && gap_unbounded(#[trigger] gap(f, a, c, pos))
+}
+
+pub open spec fn chain_every(a: Analysed, over: bool, c: int, n: int) -> bool {
+    forall|pos: int| 0 <= pos < n ==> resp(a.verdicts@[(#[trigger] a.chains@[c].tasks@[pos]) as int], over).schedulable
+}
+
+pub open spec fn chain_judged_ok(f: Front, a: Analysed, over: bool, c: int, j: ChainJudged) -> bool {
+    let n = a.chains@[c].tasks@.len() as int;
+    let ub = chain_unbounded(f, a, c);
+    let sum = chain_sum(f, a, over, c, n);
+    &&& (j.unbounded is Some) == ub
+    &&& (j.unbounded matches Some(u) ==> u.1 < n && gap(f, a, c, u.1 as int) == u.0 && gap_unbounded(u.0)
+            && forall|q: int| 0 <= q < u.1 ==> !gap_unbounded(#[trigger] gap(f, a, c, q)))
+    &&& j.fits == (sum <= terms::u64_max())
+    &&& if ub || sum > terms::u64_max() {
+        j.bound == u64::MAX && !j.pass
+    } else {
+        j.bound as int == sum && j.pass == (chain_every(a, over, c, n) && j.bound <= a.chains@[c].deadline)
+    }
+}
+
+/// What the report states as results.
+#[derive(Clone, Debug)]
+pub struct Judgement {
+    /// R29.9.
+    pub over: bool,
+    pub tasks: Vec<TaskJudged>,
+    pub chains: Vec<ChainJudged>,
+    /// R29.5.
+    pub pass: bool,
+}
+
+pub open spec fn all_schedulable(tasks: Seq<TaskJudged>) -> bool {
+    forall|i: int| 0 <= i < tasks.len() ==> (#[trigger] tasks[i]).schedulable
+}
+
+pub open spec fn all_chains_pass(chains: Seq<ChainJudged>) -> bool {
+    forall|c: int| 0 <= c < chains.len() ==> (#[trigger] chains[c]).pass
+}
+
+pub open spec fn judged_ok(f: Front, a: Analysed, j: Judgement) -> bool {
+    &&& j.over == (terms::scaled_sum(loads_of(a.rows@), a.rows@.len() as int) > terms::SCALE as int)
+    &&& j.tasks@.len() == a.verdicts@.len()
+    &&& forall|i: int| 0 <= i < j.tasks@.len() ==> (#[trigger] j.tasks@[i]) == resp(a.verdicts@[i], j.over)
+    &&& j.chains@.len() == a.chains@.len()
+    &&& forall|c: int| 0 <= c < j.chains@.len() ==> chain_judged_ok(f, a, j.over, c, #[trigger] j.chains@[c])
+    &&& j.pass == (!j.over && all_schedulable(j.tasks@) && all_chains_pass(j.chains@))
+}
+
+/// The lists are those of one analysis of the model, as far as `judge`
+/// reads them.
+pub open spec fn judgeable(f: Front, a: Analysed) -> bool {
+    let n = f.tasks@.len();
+    &&& a.resolved.tasks@.len() == n
+    &&& a.resolved.windows@.len() == n
+    &&& a.verdicts@.len() == n
+    &&& a.rows@.len() < 0x1_0000_0000
+    &&& forall|i: int| 0 <= i < a.rows@.len() ==> (#[trigger] a.rows@[i]).period > 0
+    &&& a.chains@.len() == f.chains@.len()
+    &&& forall|c: int| 0 <= c < a.chains@.len() ==> chain_ok(f, c, #[trigger] a.chains@[c])
+}
+
+/// A finished analysis of fewer than 2^32 Tasks can be judged.
+pub proof fn lemma_analysed_judgeable(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, a: Analysed)
+    requires analysed_ok(f, recs, t, b, o, required, implemented, hk, a), f.tasks@.len() < 0x1_0000_0000,
+    ensures judgeable(f, a),
+{
+}
+
+fn add_opt(acc: Option<u64>, v: u64) -> (r: Option<u64>)
+    ensures
+        match acc {
+            Some(x) => (r matches Some(y) ==> y == x + v) && (r is None ==> x + v > u64::MAX) && (x + v <= u64::MAX ==> r is Some),
+            None => r is None,
+        },
+{
+    match acc {
+        Some(x) => if v > u64::MAX - x { None } else { Some(x + v) },
+        None => None,
+    }
+}
+
+proof fn lemma_chain_sum_grows(f: Front, a: Analysed, over: bool, c: int, n: int)
+    ensures chain_sum(f, a, over, c, n) <= chain_sum(f, a, over, c, n + 1), chain_sum(f, a, over, c, n) >= 0,
+    decreases n,
+{
+    if n > 0 {
+        lemma_chain_sum_grows(f, a, over, c, n - 1);
+    }
+}
+
+/// R29.5, R29.9, R41.4: the results the report states. `None` only for
+/// lists that are not those of one analysis of the model.
+pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
+    ensures
+        r matches Some(j) ==> judged_ok(*f, *a, j),
+        judgeable(*f, *a) ==> r is Some,
+{
+    let n = f.tasks.len();
+    if a.resolved.tasks.len() != n || a.resolved.windows.len() != n || a.verdicts.len() != n || a.chains.len() != f.chains.len() {
+        return None;
+    }
+    let over = match over_utilized(&a.rows) {
+        Some(x) => x,
+        None => return None,
+    };
+    let mut tasks: Vec<TaskJudged> = Vec::new();
+    let mut all = true;
+    let mut i: usize = 0;
+    while i < n
+        invariant
+            i <= n,
+            n == a.verdicts@.len(),
+            tasks@.len() == i,
+            forall|k: int| 0 <= k < i ==> (#[trigger] tasks@[k]) == resp(a.verdicts@[k], over),
+            all == all_schedulable(tasks@),
+        decreases n - i,
+    {
+        let v = a.verdicts[i];
+        let tj = if over { TaskJudged { r: 0, schedulable: false } } else { TaskJudged { r: v.r, schedulable: v.schedulable && !v.overflow } };
+        let ghost old = tasks@;
+        tasks.push(tj);
+        if !tj.schedulable {
+            all = false;
+            proof {
+                assert(!tasks@[i as int].schedulable);
+            }
+        } else {
+            proof {
+                assert forall|k: int| 0 <= k < tasks@.len() && all_schedulable(old) implies (#[trigger] tasks@[k]).schedulable by {
+                    if k < i {
+                        assert(old[k].schedulable);
+                    }
+                }
+                if all_schedulable(tasks@) {
+                    assert forall|k: int| 0 <= k < old.len() implies (#[trigger] old[k]).schedulable by {
+                        assert(tasks@[k].schedulable);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut chains: Vec<ChainJudged> = Vec::new();
+    let mut chains_pass = true;
+    let mut c: usize = 0;
+    while c < a.chains.len()
+        invariant
+            c <= a.chains@.len(),
+            a.chains@.len() == f.chains@.len(),
+            n == f.tasks@.len(),
+            n == a.verdicts@.len(),
+            n == a.resolved.tasks@.len(),
+            n == a.resolved.windows@.len(),
+            tasks@.len() == n,
+            forall|k: int| 0 <= k < n ==> (#[trigger] tasks@[k]) == resp(a.verdicts@[k], over),
+            chains@.len() == c,
+            forall|q: int| 0 <= q < c ==> chain_judged_ok(*f, *a, over, q, #[trigger] chains@[q]),
+            chains_pass == all_chains_pass(chains@),
+        decreases a.chains@.len() - c,
+    {
+        let nt = a.chains[c].tasks.len();
+        let nh = f.chains[c].hops.len();
+        if nt == 0 || nt - 1 != nh {
+            proof {
+                if judgeable(*f, *a) {
+                    assert(chain_ok(*f, c as int, a.chains@[c as int]));
+                }
+            }
+            return None;
+        }
+        let mut terms_out: Vec<ChainTerm> = Vec::new();
+        let mut acc: Option<u64> = Some(0);
+        let mut ub: Option<(Gap, usize)> = None;
+        let mut every = true;
+        let mut pos: usize = 0;
+        while pos < nt
+            invariant
+                c < a.chains@.len(),
+                a.chains@.len() == f.chains@.len(),
+                nt == a.chains@[c as int].tasks@.len(),
+                nh == f.chains@[c as int].hops@.len(),
+                nt - 1 == nh,
+                pos <= nt,
+                n == f.tasks@.len(),
+                n == a.verdicts@.len(),
+                n == a.resolved.tasks@.len(),
+                n == a.resolved.windows@.len(),
+                tasks@.len() == n,
+                forall|k: int| 0 <= k < n ==> (#[trigger] tasks@[k]) == resp(a.verdicts@[k], over),
+                acc matches Some(v) ==> v as int == chain_sum(*f, *a, over, c as int, pos as int),
+                acc is None ==> chain_sum(*f, *a, over, c as int, pos as int) > terms::u64_max(),
+                (ub is Some) == (exists|q: int| 0 <= q < pos && gap_unbounded(#[trigger] gap(*f, *a, c as int, q))),
+                ub matches Some(u) ==> u.1 < pos && gap(*f, *a, c as int, u.1 as int) == u.0 && gap_unbounded(u.0)
+                    && forall|q: int| 0 <= q < u.1 ==> !gap_unbounded(#[trigger] gap(*f, *a, c as int, q)),
+                every == chain_every(*a, over, c as int, pos as int),
+            decreases nt - pos,
+        {
+            let ti = a.chains[c].tasks[pos];
+            if ti >= n {
+                proof {
+                    if judgeable(*f, *a) {
+                        assert(chain_ok(*f, c as int, a.chains@[c as int]));
+                        if pos == 0 {
+                            assert(hop_ok(*f, c as int, a.chains@[c as int].tasks@, 0));
+                        } else {
+                            assert(hop_ok(*f, c as int, a.chains@[c as int].tasks@, pos as int - 1));
+                        }
+                    }
+                }
+                return None;
+            }
+            let row = a.resolved.tasks[ti];
+            let period = a.resolved.windows[ti].period;
+            let g = if pos == 0 {
+                if f.tasks[ti].source_interrupt { Gap::Term(a.params.stamp) } else { Gap::Nothing }
+            } else if row.periodic {
+                Gap::Term(period)
+            } else {
+                let by_hop = match &f.tasks[ti].source_endpoint {
+                    Some(x) => *x == f.chains[c].hops[pos - 1].endpoint,
+                    None => false,
+                };
+                if by_hop {
+                    if row.defer { Gap::Term(period) } else { Gap::Discards }
+                } else {
+                    Gap::NotReleased
+                }
+            };
+            assert(g == gap(*f, *a, c as int, pos as int));
+            let tj = tasks[ti];
+            let ghost old_ub = ub;
+            proof {
+                lemma_chain_sum_grows(*f, *a, over, c as int, pos as int);
+            }
+            match g {
+                Gap::Term(v) => {
+                    terms_out.push(ChainTerm { kind: if pos == 0 { 0 } else if row.periodic { 2 } else { 1 }, task: ti, value: v });
+                    acc = add_opt(acc, v);
+                }
+                Gap::Nothing => {}
+                _ => {
+                    if ub.is_none() {
+                        ub = Some((g, pos));
+                    }
+                }
+            }
+            terms_out.push(ChainTerm { kind: 3, task: ti, value: tj.r });
+            acc = add_opt(acc, tj.r);
+            if !tj.schedulable {
+                every = false;
+            }
+            proof {
+                let q0 = pos as int;
+                assert(gap_unbounded(g) ==> ub is Some);
+                if ub is Some && old_ub is None {
+                    assert(gap_unbounded(gap(*f, *a, c as int, q0)));
+                }
+                if exists|q: int| 0 <= q < pos + 1 && gap_unbounded(#[trigger] gap(*f, *a, c as int, q)) {
+                    let q = choose|q: int| 0 <= q < pos + 1 && gap_unbounded(#[trigger] gap(*f, *a, c as int, q));
+                    if q < pos {
+                        assert(old_ub is Some);
+                    }
+                }
+                assert(chain_every(*a, over, c as int, pos as int + 1) == (chain_every(*a, over, c as int, pos as int) && tj.schedulable)) by {
+                    if chain_every(*a, over, c as int, pos as int) && tj.schedulable {
+                        assert forall|q: int| 0 <= q < pos + 1 implies resp(a.verdicts@[(#[trigger] a.chains@[c as int].tasks@[q]) as int], over).schedulable by {}
+                    }
+                    if chain_every(*a, over, c as int, pos as int + 1) {
+                        assert(resp(a.verdicts@[a.chains@[c as int].tasks@[q0] as int], over).schedulable);
+                        assert forall|q: int| 0 <= q < pos implies resp(a.verdicts@[(#[trigger] a.chains@[c as int].tasks@[q]) as int], over).schedulable by {}
+                    }
+                }
+            }
+            pos += 1;
+        }
+        let ghost sum = chain_sum(*f, *a, over, c as int, nt as int);
+        let judged = match (ub, acc) {
+            (Some(_), _) => ChainJudged { terms: terms_out, unbounded: ub, fits: acc.is_some(), bound: u64::MAX, pass: false },
+            (None, None) => ChainJudged { terms: terms_out, unbounded: None, fits: false, bound: u64::MAX, pass: false },
+            (None, Some(bound)) => ChainJudged { terms: terms_out, unbounded: None, fits: true, bound, pass: every && bound <= a.chains[c].deadline },
+        };
+        proof {
+            assert(chain_judged_ok(*f, *a, over, c as int, judged));
+        }
+        let ghost old = chains@;
+        let jp = judged.pass;
+        chains.push(judged);
+        if !jp {
+            chains_pass = false;
+            proof {
+                assert(!chains@[c as int].pass);
+            }
+        } else {
+            proof {
+                if all_chains_pass(old) {
+                    assert forall|q: int| 0 <= q < chains@.len() implies (#[trigger] chains@[q]).pass by {
+                        if q < c {
+                            assert(old[q].pass);
+                        }
+                    }
+                }
+                if all_chains_pass(chains@) {
+                    assert forall|q: int| 0 <= q < old.len() implies (#[trigger] old[q]).pass by {
+                        assert(chains@[q].pass);
+                    }
+                }
+            }
+        }
+        proof {
+            assert forall|q: int| 0 <= q < c + 1 implies chain_judged_ok(*f, *a, over, q, #[trigger] chains@[q]) by {
+                if q < c {
+                    assert(chains@[q] == old[q]);
+                }
+            }
+        }
+        c += 1;
+    }
+    Some(Judgement { over, tasks, chains, pass: !over && all && chains_pass })
+}
+
+} // verus!

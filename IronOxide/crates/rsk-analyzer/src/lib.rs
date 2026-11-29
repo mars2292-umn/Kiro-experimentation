@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(verus_keep_ghost), allow(unused_imports))]
 
+pub mod copy_v;
 pub mod front_v;
 pub mod inputs;
 pub mod profile_version;
@@ -156,28 +157,28 @@ pub fn analyze(
         }
     };
     let utilization_percent = inputs::utilization_percent(&prepared.tasks);
-    let over_utilized = inputs::utilization_exceeds_one(&prepared.tasks);
+    // R29.9, R29.5 and the chains' verdicts are `front_v::judge`'s (verified,
+    // 2026-11-29); this function words them.
+    let judged = &prepared.judgement;
+    let over_utilized = judged.over;
     let wcrts = if over_utilized { Vec::new() } else { prepared_response_times(&prepared) };
-    let mut all_ok = !over_utilized;
+    let all_ok = judged.pass;
     let mut rejections = Vec::new();
     if over_utilized {
         rejections.push(format!("[R29.9] Σ E_j/T_j exceeds 1 ({utilization_percent}%): FAIL without fixed-point iteration"));
     }
     let mut task_results = Vec::new();
     for (i, t) in prepared.tasks.iter().enumerate() {
-        let (r, schedulable, interference) = match wcrts.get(i) {
+        let (r, schedulable) = (judged.tasks[i].r, judged.tasks[i].schedulable);
+        let interference = match wcrts.get(i) {
             Some(w) => {
                 if w.overflow {
                     rejections.push(format!("[R29.6] arithmetic overflow while analysing `{}`: no result", t.id));
-                    all_ok = false;
                 }
-                (w.r, w.schedulable && !w.overflow, w.interference.clone())
+                w.interference.clone()
             }
-            None => (0, false, vec![]),
+            None => vec![],
         };
-        if !schedulable {
-            all_ok = false;
-        }
         task_results.push(TaskResult {
             id: t.id.clone(),
             partition: t.partition.clone(),
@@ -207,58 +208,39 @@ pub fn analyze(
     // chain unbounded. PASS only when every Task of the chain is
     // schedulable and the bound is within the deadline.
     let mut chain_results = Vec::new();
-    for c in &prepared.chains {
-        let mut named: Vec<(String, u64)> = Vec::new();
-        let mut unbounded: Option<String> = None;
-        let mut every_task_schedulable = true;
-        for (pos, &ti) in c.tasks.iter().enumerate() {
-            let t = &prepared.tasks[ti];
-            let (r, sched) = wcrts.get(ti).map(|w| (w.r, w.schedulable && !w.overflow)).unwrap_or((0, false));
-            if !sched {
-                every_task_schedulable = false;
-            }
-            if pos == 0 {
-                if t.source_interrupt {
-                    named.push((format!("Δ_stamp (the chain starts at the interrupt event that releases `{}`)", t.id), prepared.stamp_cycles));
-                }
-            } else {
-                let e = &c.endpoints[pos - 1];
-                if t.sporadic {
-                    match &t.source_endpoint {
-                        Some(x) if x == e => {
-                            if t.defer {
-                                named.push((format!("MIT of `{}` (`defer`: an arrival inside the MIT window is released at its end, R10.2)", t.id), t.period_cycles));
-                            } else if unbounded.is_none() {
-                                unbounded = Some(format!("`{}` discards arrivals inside its MIT (R10.8 keeps the message for a later Release the chain does not bound)", t.id));
-                            }
-                        }
-                        _ => {
-                            if unbounded.is_none() {
-                                unbounded = Some(format!("`{}` is not released by its role of Endpoint `{e}`, so when it reads the message is not bounded by the chain", t.id));
-                            }
-                        }
-                    }
-                } else {
-                    named.push((format!("T of `{}` (a Periodic_Task samples the Endpoint once per period)", t.id), t.period_cycles));
-                }
-            }
-            named.push((format!("R of `{}`{}", t.id, if sched { "" } else { " (NOT schedulable: a lower bound)" }), r));
-        }
-        let values: Vec<u64> = named.iter().map(|(_, v)| *v).collect();
-        let (bound, result) = match (unbounded, terms::checked_sum(&values)) {
-            (Some(why), _) => {
-                named.push((why, 0));
+    for (c, cj) in prepared.chains.iter().zip(&judged.chains) {
+        let mut named: Vec<(String, u64)> = cj
+            .terms
+            .iter()
+            .map(|term| {
+                let id = &prepared.tasks[term.task].id;
+                let text = match term.kind {
+                    0 => format!("Δ_stamp (the chain starts at the interrupt event that releases `{id}`)"),
+                    1 => format!("MIT of `{id}` (`defer`: an arrival inside the MIT window is released at its end, R10.2)"),
+                    2 => format!("T of `{id}` (a Periodic_Task samples the Endpoint once per period)"),
+                    _ => format!("R of `{id}`{}", if judged.tasks[term.task].schedulable { "" } else { " (NOT schedulable: a lower bound)" }),
+                };
+                (text, term.value)
+            })
+            .collect();
+        let (bound, result) = match cj.unbounded {
+            Some((why, pos)) => {
+                let id = &prepared.tasks[c.tasks[pos]].id;
+                named.push((
+                    match why {
+                        front_v::Gap::Discards => format!("`{id}` discards arrivals inside its MIT (R10.8 keeps the message for a later Release the chain does not bound)"),
+                        _ => format!("`{id}` is not released by its role of Endpoint `{}`, so when it reads the message is not bounded by the chain", c.endpoints[pos - 1]),
+                    },
+                    0,
+                ));
                 (u64::MAX, "UNBOUNDED")
             }
-            (None, None) => {
+            None if !cj.fits => {
                 named.push(("the sum of the terms exceeds u64 (R29.6)".to_string(), 0));
                 (u64::MAX, "UNBOUNDED")
             }
-            (None, Some(b)) => (b, if every_task_schedulable && b <= c.deadline_cycles { "PASS" } else { "FAIL" }),
+            None => (cj.bound, if cj.pass { "PASS" } else { "FAIL" }),
         };
-        if result != "PASS" {
-            all_ok = false;
-        }
         chain_results.push(ChainResult {
             id: c.id.clone(),
             tasks: c.tasks.iter().map(|&i| prepared.tasks[i].id.clone()).collect(),

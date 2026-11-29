@@ -349,7 +349,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R27.1 | — | — | ✓10.7 | crates/rsk-confcheck/src/lib.rs; crates/rsk-gen/src/decl.rs; crates/rsk-model/tests/exports.rs | test-workspace-tests |
-| R27.2 | — | — | ✓10.7 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +4 | test-workspace-tests |
+| R27.2 | — | — | ✓10.7 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +5 | test-workspace-tests |
 | R27.3 | — | — | ✓10.7 | profile/profile.toml; xtask/src/lib.rs; xtask/src/profile_gen.rs; +1 | check-static-checks |
 | R27.4 | — | Trust-Base Analysis | ✓10.7 | crates/rsk-logic/src/logic/mod.rs | — |
 | R27.5 | — | — | ✓10.7 | crates/rsk-analyzer/src/report.rs; crates/rsk-analyzer/tests/report.rs | test-workspace-tests |
@@ -375,11 +375,11 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R29.2 | P-05 | Property 16; Property 5; Reuse and Deviation Record | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +7 | analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); analysis-rta-p1-demo; proof-kernel-kani; proof-kernel-verus; +1 |
 | R29.3 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +6 | analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R29.4 | — | Kernel_Timing_Parameters added by this design (R13.6); Property 16 | ✓15.2 | apps/p1-demo/decl/src/lib.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/rta.rs; +6 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
-| R29.5 | — | Property 18 | ✓15.2; ✓19.4 | apps/p1-demo/decl/src/nrf52840_measure.rs; crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/terms.rs; +4 | analysis-rta-p1-demo; analysis-rta-step; test-workspace-tests |
+| R29.5 | — | Property 18 | ✓15.2; ✓19.4 | apps/p1-demo/decl/src/nrf52840_measure.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +6 | analysis-rta-p1-demo; analysis-rta-step; test-workspace-tests |
 | R29.6 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +4 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R29.7 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/rta.rs; crates/rsk-analyzer/src/terms.rs; +3 | analysis-rta-p1-demo; test-workspace-tests |
 | R29.8 | — | Property 14; Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +4 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
-| R29.9 | — | — | ✓15.2 | crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/terms.rs; +3 | analysis-rta-p1-demo; test-workspace-tests |
+| R29.9 | — | — | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +4 | analysis-rta-p1-demo; test-workspace-tests |
 
 ### Requirement 30: Analysis report (Phase P2)
 

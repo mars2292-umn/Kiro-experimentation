@@ -4686,3 +4686,95 @@ find = "    let base: u64 = if t.periodic { 0 } else if t.defer { 2 } else { 1 }
 replace = "    let base: u64 = if t.periodic { 0 } else if t.defer { 2 } else { 1 };\n    if quiet { base + 1 } else { base + 1 }\n}\n\n/// The terms are those"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
+
+# 2026-11-29, later: the copy of the parsed inputs (copy_v.rs), the front end
+# as one function (`front_v::run`) and the results (`front_v::judge`).
+[[mutation]]
+id = "copy-record-wcet-is-not-the-records"
+kills = "recs_of (2026-11-29): each copied record holds the WCET_Record's execution time (`rec_is`), which every check and choice of `front_v` reads"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "            wcet: r.wcet_cycles,"
+replace = "            wcet: 0,"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "copy-resource-ceiling-is-not-the-models"
+kills = "front_of (2026-11-29): each copied Resource holds the model's Ceiling (`front_is`), which a site's blocking rests on"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "ceiling: r.ceiling, core0: core_is_zero(&r.core) }"
+replace = "ceiling: 0, core0: core_is_zero(&r.core) }"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "copy-task-budget-is-not-the-models"
+kills = "front_of (2026-11-29): each copied Task holds the model's Budget (`task_is`), which is C_i and the bound of R28.4"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "        budget_cycles: t.budget_cycles,"
+replace = "        budget_cycles: 0,"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-run-skips-the-gate"
+kills = "run (2026-11-29): a finished analysis is of inputs that pass the first gate (`analysed_ok` includes `screen_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "    if findings.len() != 0 {\n        return Outcome::Findings(findings);"
+replace = "    if false {\n        return Outcome::Findings(findings);"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-run-analyses-without-the-fpu-terms"
+kills = "run (2026-11-29): the terms and verdicts are `terms::analyse_all`'s for the resolved Task set with its own FPU flag (`analysed_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "terms::analyse_all(&resolved.tasks, &resolved.sites, p, resolved.any_fpu, &resolved.windows)"
+replace = "terms::analyse_all(&resolved.tasks, &resolved.sites, p, false, &resolved.windows)"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-passes-with-a-failing-chain"
+kills = "judge (R29.5, R41.4; 2026-11-29): the result is PASS only when every chain passes (`judged_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "pass: !over && all && chains_pass })"
+replace = "pass: !over && all })"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-chain-passes-beyond-its-deadline"
+kills = "judge (R41.4; 2026-11-29): a chain passes only when its bound is within its deadline (`chain_judged_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "pass: every && bound <= a.chains[c].deadline },"
+replace = "pass: every },"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-omits-the-period-of-a-sampling-task"
+kills = "judge (R41.4; 2026-11-29): a later Periodic_Task of a chain adds its period to the bound (`gap`, `chain_sum`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            } else if row.periodic {\n                Gap::Term(period)"
+replace = "            } else if row.periodic {\n                Gap::Nothing"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-reports-responses-when-over-utilized"
+kills = "judge (R29.9; 2026-11-29): an over-utilized Task set has no Task schedulable (`resp`), so the result is FAIL without the recurrences' answers"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "        let tj = if over { TaskJudged"
+replace = "        let tj = if false { TaskJudged"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-judge-takes-an-overflowed-verdict"
+kills = "judge (R29.6; 2026-11-29): a verdict with an arithmetic overflow is not schedulable (`resp`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "TaskJudged { r: v.r, schedulable: v.schedulable && !v.overflow } };"
+replace = "TaskJudged { r: v.r, schedulable: v.schedulable } };"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"

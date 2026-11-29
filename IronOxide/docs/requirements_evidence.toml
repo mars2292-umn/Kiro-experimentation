@@ -706,6 +706,13 @@ closed = "2026-11-14 and 15: the Lean work found two terms the analysis lacked (
 gaps = "Checked 2026-11-22 after L_kernel was taken from the hold (one handler with its unwind) and no longer from the span of entries back to back: Property 18's proof does not use L_kernel at all (it is not a parameter of the run, and B_i enters only as a bound on blocking Critical_Sections); the wait of an event for its Kernel entry is the hypothesis that every entry begins within J_rel of its event, measured on its own record. That the run's Kernel blocking is one section, with the unwinding inside it, is a statement now (`reach_hold`, `in_section`). The entry-by-entry table in the Verification_Plan found five kinds of entry with no term (a stale, a deferred and a re-pended dispatch vector, a stale supervisor call, a Kernel-bound vector other than the time base): each returns at once, and they are covered only by the measurement margin. J_rel is not derived from the hold. Since 2026-11-22 what Property 18 asks of the Analyzer's resolved inputs (sites that name Tasks, one period and deadline per Task, positive Budgets and Priorities, deadlines within periods) is checked before every analysis by a proven function (`check_inputs`), and nothing else is analysed. Cited since 2026-11-21: the derivation of each term (`derive_all`), the rounding of R29.8 and the overflow report of R29.6 for the time conversions (`ticks_to_cycles_down`), and the utilization check of R29.9 (`utilization_exceeds_one`). Open: the reading's distance from real time in the run (periodic arrivals are joined to the Kernel's nominal instants since 2026-11-16, `property18_timed`; sporadic arrivals to the instants the Kernel records for their Releases since 2026-11-17, `property18_sporadic`, with no spacing assumed for either), the model's choices that are not derived (a Kernel section per served slot, each transition's model-side conditions; no transition is hand-written since 2026-11-17), static worst-case execution times, and that the measured Kernel timing parameters are maxima and not bounds."
 
 [[row.statement]]
+file = "crates/rsk-analyzer/src/front_v.rs"
+name = "judge"
+tool = "verus"
+says = "The result the report states is PASS exactly when the Task set is not over-utilized, every Task's verdict is schedulable without overflow, and every declared chain passes. An over-utilized Task set has no Task reported schedulable. A chain's bound is the sum of its Tasks' response times with, before the first, the stamp delay when an interrupt releases it, and before each later one its period if it is periodic or its MIT if the hop's Endpoint releases it under the deferring policy; a chain with any other sporadic Task has no bound; and a chain passes exactly when it has a bound that fits 64 bits, every Task of it is schedulable and the bound is within its deadline."
+reviewed = "92acbf51dfe10207"
+
+[[row.statement]]
 file = "crates/rsk-analyzer/src/rta.rs"
 name = "fixpoint"
 tool = "verus"
@@ -1508,11 +1515,11 @@ note = "16 of 16 altered values reported"
 [[row]]
 requirement = 28
 sentence = "The Analyzer refuses inputs it cannot trust: malformed files, missing or mismatched execution-time records, a measured time above a Task's Budget, a model for another binary, or anything its version does not support."
-implemented = "The checks, the choice of an item's record and the resolution of the model's names are in crates/rsk-analyzer/src/front_v.rs, verified, and run before any response-time computation; `prepare` in crates/rsk-analyzer/src/inputs.rs copies the inputs' fields into that module's structures and words each rejection, which names the item. The schema validation of R28.1 is in crates/rsk-model."
+implemented = "The checks, the choice of an item's record and the resolution of the model's names are in crates/rsk-analyzer/src/front_v.rs, verified, and run before any response-time computation; crates/rsk-analyzer/src/copy_v.rs, verified, copies the parsed inputs' fields into that module's structures; `prepare` in crates/rsk-analyzer/src/inputs.rs reads the Build_Manifest's JSON and words each rejection, which names the item. The schema validation of R28.1 is in crates/rsk-model."
 strength = "weaker"
-strength_note = "Close since 2026-11-29 for R28.2 to R28.8. The rules that refuse an input before anything is resolved have one statement: the Analyzer finds nothing exactly when every rule holds, and every finding it reports is true of the input. The record of an item, the Budget rule of R28.4 and the resolution of a Critical_Section site to its Resource have statements on the function that does them. Weaker in two places. R28.1's schema validation is tested, not proven: it is a JSON reader over a third-party parser. And the statements are about the structures the checks read, into which `prepare` copies the fields of the parsed inputs one for one; that copy is ordinary code. Each of R28.1 to R28.8 also has a test named after its criterion."
+strength_note = "Close since 2026-11-29 for R28.2 to R28.8. The rules that refuse an input before anything is resolved have one statement: the Analyzer finds nothing exactly when every rule holds, and every finding it reports is true of the input. The record of an item, the Budget rule of R28.4 and the resolution of a Critical_Section site to its Resource have statements on the function that does them. The structures the checks read hold the parsed inputs' fields one for one, which is proven of the copy; and the order of the steps, each given what the one before returned, is one proven function. Weaker in two places. R28.1's schema validation is tested, not proven: it is a JSON reader over a third-party parser. And three things are read from JSON values by ordinary code: the Build_Manifest's hashes, cache setting and checksum, and whether a Resource's core is the number 0. Each of R28.1 to R28.8 also has a test named after its criterion."
 closed = "2026-11-16: the job's note for an R28.4 rejection no longer asserts a cause it did not check. 2026-11-29: the rejection rules and the resolution of names have formal statements (`front_v`), where there were tests only."
-gaps = "R28.1's schema validation and the copy of the parsed inputs into the checked structures are not proven. R28.4 compares a measured maximum plus a margin with the Budget, so it is only as good as the measurement (see R29). The wording of a rejection is not proven, only which rule fired and for which item."
+gaps = "R28.1's schema validation and the reading of the Build_Manifest's JSON are not proven. R28.4 compares a measured maximum plus a margin with the Budget, so it is only as good as the measurement (see R29). The wording of a rejection is not proven, only which rule fired and for which item."
 
 [[row.statement]]
 file = "crates/rsk-analyzer/src/front_v.rs"
@@ -1534,6 +1541,20 @@ name = "resolve"
 tool = "verus"
 says = "When the function returns a Task set, each Task has the model's Priority and Budget, the index and the overrun rule of the Partition it names, its kind and MIT policy; its entry's record is the one chosen for it and is not above its Budget; its period or MIT and its deadline are converted from ticks rounded down; each of its Critical_Section sites carries the execution time of the site's record and the Ceiling of the Resource of the Task's own Partition that the site names; each of its Endpoint roles adds a send and a receive site at the Kernel level and the role's declared operations to its cost; and every site names a Task of the set. When it refuses, the reason it gives is true of the input."
 reviewed = "39a20675d6401883"
+
+[[row.statement]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+name = "front_of"
+tool = "verus"
+says = "The structure the checks read holds the Task_Model's values field for field: the Profile, the clock, the checksum, each Partition's id and overrun rule, each Task's id, core, Partition, Priority, kind, period, MIT, MIT policy, deadline, Budget, floating-point flag, Endpoint roles, Critical_Section sites and Release_Source, each Resource's id, Partition and Ceiling, each Endpoint's id, cores and roles, and each chain's hops and deadline. Whether a Resource's core is the number 0 is taken from the JSON library's comparison."
+reviewed = "6320f7c14584cbc6"
+
+[[row.statement]]
+file = "crates/rsk-analyzer/src/front_v.rs"
+name = "run"
+tool = "verus"
+says = "The front end ends in one of six ways, and each is true of the inputs: with the findings of the first gate, which the inputs then do not pass; with the reason the Task set cannot be resolved; with a resolved Task set that is not admissible; with a term beyond 64 bits; with the reason a chain cannot be resolved; or with an analysis, and then the inputs pass the gate, the Task set is the one resolved from them and is admissible, the terms and verdicts are the verified analysis's for that Task set, and the chains are resolved."
+reviewed = "15dc4b89f41b86fe"
 
 [[row.other]]
 kind = "tested-host"

@@ -8,7 +8,7 @@
 use rsk_model::task_model::{Source, Task, TaskModel};
 use rsk_model::{KernelTiming, WcetSet};
 
-use crate::{front_v, terms};
+use crate::{copy_v, front_v, terms};
 
 /// Why an input was rejected (exit status 2, R30.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +98,10 @@ pub struct AnalysedTask {
 #[derive(Clone, Debug)]
 pub struct Prepared {
     pub tasks: Vec<AnalysedTask>,
+    /// The results the report states: over-utilization (R29.9), each
+    /// Task's response and verdict, each chain's bound and verdict (R41.4)
+    /// and PASS or FAIL (R29.5), from `front_v::judge` (verified).
+    pub judgement: front_v::Judgement,
     /// Each Task's verdict and the terms of its recurrence, from
     /// `terms::analyse_all` (verified): what the report states.
     pub verdicts: Vec<terms::Verdict>,
@@ -125,67 +129,14 @@ pub struct AnalysedChain {
     pub deadline_cycles: u64,
 }
 
-/// The Task_Model's fields the verified front end reads (`front_v::Front`),
-/// copied one for one.
-fn front_of(model: &TaskModel) -> front_v::Front {
-    front_v::Front {
-        profile_version: model.profile.version.clone(),
-        profile_variant: model.profile.variant.clone(),
-        cpu_hz: model.clock.cpu_hz,
-        tick_hz: model.clock.tick_hz,
-        config_checksum: model.config_checksum.clone(),
-        partitions: model.partitions.iter().map(|p| front_v::PartF { id: p.id.clone(), overrun: p.overrun.clone() }).collect(),
-        tasks: model
-            .tasks
-            .iter()
-            .map(|t| front_v::TaskF {
-                id: t.id.clone(),
-                core: t.core,
-                partition: t.partition.clone(),
-                priority: t.priority,
-                kind: t.kind.clone(),
-                period_ticks: t.period_ticks,
-                mit_ticks: t.mit_ticks,
-                mit_policy: t.mit_policy.clone(),
-                deadline_ticks: t.deadline_ticks,
-                budget_cycles: t.budget_cycles,
-                fpu: t.fpu,
-                endpoint_roles: t.endpoint_roles.clone(),
-                cs_sites: t.cs_sites.clone(),
-            })
-            .collect(),
-        resources: model
-            .resources
-            .iter()
-            .map(|r| front_v::ResF { id: r.id.clone(), partition: r.partition.clone(), ceiling: r.ceiling, core0: r.core == serde_json::json!(0) })
-            .collect(),
-        endpoints: model
-            .endpoints
-            .iter()
-            .map(|e| front_v::EpF {
-                id: e.id.clone(),
-                cores: e.cores.clone(),
-                roles: e.roles.iter().map(|r| front_v::RoleF { role: r.role.clone(), task: r.task.clone(), ops: r.ops }).collect(),
-            })
-            .collect(),
-        chains: model
-            .chains
-            .iter()
-            .map(|c| front_v::ChainF {
-                hops: c.hops.iter().map(|h| front_v::HopF { from: h.from.clone(), to: h.to.clone(), endpoint: h.endpoint.clone() }).collect(),
-                deadline_ticks: c.deadline_ticks,
-            })
-            .collect(),
-    }
-}
-
 /// R28.2 to R28.8 and the term derivation. The Build_Manifest is a
 /// validated JSON value (its type belongs to the Build_System).
 ///
-/// Since 2026-11-29 what is refused, which record an item gets and how
-/// the model's names are resolved are `front_v`'s (verified): this
-/// function copies the inputs' fields into its structures, words what it
-/// returns, and assembles the result.
+/// Since 2026-11-29 what is refused, which record an item gets, how the
+/// model's names are resolved and the order of the steps are `front_v`'s
+/// (verified, `front_v::run`), on structures `copy_v` fills from the
+/// parsed inputs (verified): this function reads the Build_Manifest's
+/// JSON, words what `run` returns, and assembles the result.
 pub fn prepare(
     model: &TaskModel,
     wcet: &WcetSet,
@@ -193,24 +144,13 @@ pub fn prepare(
     manifest: &serde_json::Value,
     options: &Options,
 ) -> Result<Prepared, Vec<Rejection>> {
-    let mut placeholders = Vec::new();
     let cpu_hz = model.clock.cpu_hz;
 
-    // The inputs as the verified front end reads them.
-    let front = front_of(model);
-    let recs: Vec<front_v::Rec> = wcet
-        .records
-        .iter()
-        .map(|r| front_v::Rec {
-            item: r.item.clone(),
-            wcet: r.wcet_cycles,
-            method: r.method.clone(),
-            binary_hash: r.binary_hash.clone(),
-            clock_hz: r.clock_hz,
-            icache: r.icache.clone(),
-            observed: r.measured.as_ref().map(|m| m.max_observed),
-        })
-        .collect();
+    // The inputs as the verified front end reads them (`copy_v`, proven
+    // field for field).
+    let front = copy_v::front_of(model);
+    let recs = copy_v::recs_of(wcet);
+    let tim = copy_v::timing_of(timing);
     let binaries = manifest.get("binaries").and_then(|b| b.as_array()).cloned().unwrap_or_default();
     // A measured record of a HIL build the manifest lists (`hil_binaries`,
     // task 19.1) is accepted as a Kernel_Timing_Parameter set of one is.
@@ -221,16 +161,6 @@ pub fn prepare(
         hil_hashes: hil_binaries.iter().filter_map(|b| b.get("hash").and_then(|h| h.as_str()).map(str::to_string)).collect(),
         icache: icache.clone(),
         checksum: manifest.get("generated_config_checksum").and_then(|c| c.as_str()).map(str::to_string),
-    };
-    let tim = front_v::Timing {
-        binary_hash: timing.binary_hash.clone(),
-        clock_hz: timing.clock_hz,
-        icache: timing.icache.clone(),
-        parameters: timing
-            .parameters
-            .iter()
-            .map(|p| front_v::Par { symbol: p.symbol.clone(), cycles: p.cycles, method: p.method.clone(), observed: p.measured.as_ref().map(|m| m.max_observed) })
-            .collect(),
     };
     let opts = front_v::Opts { allow_placeholders: options.allow_placeholders, prefer: options.prefer_method.clone() };
     let required: Vec<String> = rsk_model::wcet::KERNEL_TIMING_SYMBOLS.iter().map(|s| s.to_string()).collect();
@@ -246,9 +176,8 @@ pub fn prepare(
     // Kernel_Timing_Parameters, whose binary is the analysed Flight_Build
     // or, for parameters the HIL_Rig measured (task 19.3), a HIL build the
     // Build_Manifest lists.
-    let rejections: Vec<Rejection> = front_v::screen(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION)
-        .iter()
-        .map(|finding| match *finding {
+    let word_finding = |finding: &front_v::Finding| match *finding {
+
             front_v::Finding::Version => reject(
                 "R28.6",
                 format!("the Task_Model records Profile {}; this Analyzer implements Profile {} (R3.5)", model.profile.version, crate::profile_version::PROFILE_VERSION),
@@ -297,48 +226,25 @@ pub fn prepare(
             front_v::Finding::TimingClock => reject("R28.3", format!("the Kernel_Timing_Parameters' clock {} Hz differs from the model's {cpu_hz} Hz", timing.clock_hz)),
             front_v::Finding::Missing => reject("R13.3", format!("Kernel_Timing_Parameters without a WCET_Record: {}", timing.missing().join(", "))),
             front_v::Finding::Placeholder(i) => reject("R13.2", format!("Kernel_Timing_Parameter `{}` is a placeholder (no measurement or analysis)", timing.parameters[i].symbol)),
-        })
-        .collect();
-    if !rejections.is_empty() {
-        return Err(rejections);
-    }
-
+    };
     // What the report names beside the verdicts: the HIL builds whose
     // records and parameters were taken, the measured parameters, and the
     // placeholders accepted.
     let mut measured_parameters = Vec::new();
-    for (r, v) in wcet.records.iter().zip(&recs) {
-        let w = front_v::rec_why(v, &build, cpu_hz, options.allow_placeholders);
-        if w.via_hil && measured_parameters.is_empty() {
-            measured_parameters.push(format!("measured WCET_Records of the HIL build `{}` ({}) of the Build_Manifest, not the analysed Flight_Build", hil_name(&r.binary_hash), r.binary_hash));
-        }
-        if r.method == "placeholder" {
-            placeholders.push(r.item.clone());
-        }
+    if let Some(k) = front_v::first_via_hil(&recs, &build, cpu_hz, options.allow_placeholders) {
+        let r = &wcet.records[k];
+        measured_parameters.push(format!("measured WCET_Records of the HIL build `{}` ({}) of the Build_Manifest, not the analysed Flight_Build", hil_name(&r.binary_hash), r.binary_hash));
     }
     if !build.hashes.contains(&timing.binary_hash) {
         measured_parameters.push(format!("the Kernel_Timing_Parameters' binary {} is the HIL build `{}` of the Build_Manifest, not the analysed Flight_Build", timing.binary_hash, hil_name(&timing.binary_hash)));
     }
-    for p in &timing.parameters {
-        if p.method == "measured" {
-            measured_parameters.push(p.provenance());
-        }
-    }
-    for p in &timing.parameters {
-        if p.method == "placeholder" {
-            placeholders.push(p.symbol.clone());
-        }
-    }
+    measured_parameters.extend(front_v::pars_of_method(&tim.parameters, "measured").iter().map(|&i| timing.parameters[i].provenance()));
+    let mut placeholders: Vec<String> = front_v::placeholder_recs(&recs).iter().map(|&i| wcet.records[i].item.clone()).collect();
+    placeholders.extend(front_v::pars_of_method(&tim.parameters, "placeholder").iter().map(|&i| timing.parameters[i].symbol.clone()));
 
-    // The Kernel_Timing_Parameters of Table 13-1 the terms use (R29.3),
-    // each the bound of its symbol's parameter (`front_v::params`, proven).
-    // Δ_entry (R13.6, measured by the cycle test of 11.11): the cycles a
-    // Kernel entry charges the Job it interrupts; charged once per Job
-    // instance, so that every interfering instance carries it.
-    let params = front_v::params(&tim.parameters, HOUSEKEEPING_PERIOD_CYCLES);
-
-    // The resolved inputs of the term derivation (`front_v::resolve`,
-    // proven: `resolved_ok`, or a refusal that is true of the inputs):
+    // The wording of a refusal of the resolution (`front_v::resolve`,
+    // proven: `resolved_ok`, or a refusal that is true of the inputs). It
+    // resolves
     // each Task (R29.1's C_i, its Priority and Partition, its Partition's
     // Overrun_Response, its kind), its entry's WCET_Record (R28.2, R28.7;
     // R28.4: at most the Budget), each Critical_Section site with its
@@ -346,9 +252,9 @@ pub fn prepare(
     // each Endpoint role of the Task two Critical_Sections at the Kernel
     // level, a send and a receive of Δ_send and Δ_recv, with the role's
     // declared operations per Job in the Task's O_i (task 21.5, R40.2).
-    let resolved = front_v::resolve(&front, &recs, &build, &opts, params).map_err(|e| {
+    let word_refusal = |e: front_v::Refusal| {
         let id = |i: usize| model.tasks[i].id.as_str();
-        vec![match e {
+        match e {
             front_v::Refusal::TickZero => reject("R29.8", "the Task_Model's tick_hz is 0: no clock ratio"),
             front_v::Refusal::Partition(i) => reject("R28.1", format!("Task `{}` names an unknown Partition", id(i))),
             front_v::Refusal::NoEntry(i) => reject("R28.2", format!("no WCET_Record for Task entry `{}`", id(i))),
@@ -363,27 +269,78 @@ pub fn prepare(
             front_v::Refusal::EndpointCost(i) => reject("R29.6", format!("the Endpoint operation cost of `{}` exceeds u64", id(i))),
             front_v::Refusal::Period(i) => reject("R29.6", format!("period overflow for `{}`", id(i))),
             front_v::Refusal::Deadline(i) => reject("R29.6", format!("deadline overflow for `{}`", id(i))),
-        }]
-    })?;
-    let any_fpu = resolved.any_fpu;
-    let (task_in, sites_in, windows) = (&resolved.tasks, &resolved.sites, &resolved.windows);
+        }
+    };
+    let word_chain = |e: front_v::ChainRefusal| {
+        let hop = |c: usize, h: usize| &model.chains[c].hops[h];
+        let id = |c: usize| model.chains[c].id.as_str();
+        match e {
+            front_v::ChainRefusal::TickZero => reject("R29.8", "the Task_Model's tick_hz is 0: no clock ratio"),
+            front_v::ChainRefusal::From(c, h) => reject("R41.4", format!("chain `{}` names `{}`, which is no Task of the model", id(c), hop(c, h).from)),
+            front_v::ChainRefusal::To(c, h) => reject("R41.4", format!("chain `{}` names `{}`, which is no Task of the model", id(c), hop(c, h).to)),
+            front_v::ChainRefusal::Endpoint(c, h) => reject("R41.4", format!("chain `{}` names Endpoint `{}`, which the model does not declare", id(c), hop(c, h).endpoint)),
+            front_v::ChainRefusal::NotConnected(c, h) => {
+                reject("R41.4", format!("chain `{}`: Endpoint `{}` does not connect `{}` to `{}`", id(c), hop(c, h).endpoint, hop(c, h).from, hop(c, h).to))
+            }
+            front_v::ChainRefusal::Broken(c, h) => reject("R41.4", format!("chain `{}`: hop {} starts at `{}`, not where the previous hop ends", id(c), h, hop(c, h).from)),
+            front_v::ChainRefusal::NoHop(c) => reject("R41.4", format!("chain `{}` has no hop", id(c))),
+            front_v::ChainRefusal::Deadline(c) => reject("R29.6", format!("deadline overflow for chain `{}`", id(c))),
+        }
+    };
     // The sites' names in the order of the flat list, and each Task's
     // level and records, for the report.
-    let mut site_names: Vec<String> = Vec::new();
-    let mut per_task = Vec::new();
-    for (t, x) in model.tasks.iter().zip(&resolved.per) {
-        let mut provenance = vec![wcet.records[x.entry].provenance()];
-        for (site, &k) in t.cs_sites.iter().zip(&x.site_rec) {
-            provenance.push(wcet.records[k].provenance());
-            site_names.push(site.clone());
-        }
-        for er in &t.endpoint_roles {
-            for what in ["send", "recv"] {
-                site_names.push(format!("{}:endpoint:{er}:{what} (Δ_{what}, R40.2)", t.id));
+    let names_of = |resolved: &front_v::Resolved| {
+        let mut site_names: Vec<String> = Vec::new();
+        let mut per_task = Vec::new();
+        for (t, x) in model.tasks.iter().zip(&resolved.per) {
+            let mut provenance = vec![wcet.records[x.entry].provenance()];
+            for (site, &k) in t.cs_sites.iter().zip(&x.site_rec) {
+                provenance.push(wcet.records[k].provenance());
+                site_names.push(site.clone());
             }
+            for er in &t.endpoint_roles {
+                for what in ["send", "recv"] {
+                    site_names.push(format!("{}:endpoint:{er}:{what} (Δ_{what}, R40.2)", t.id));
+                }
+            }
+            per_task.push((model.partitions[x.part].level.clone(), provenance, wcet.records[x.entry].wcet_cycles));
         }
-        per_task.push((model.partitions[x.part].level.clone(), provenance, wcet.records[x.entry].wcet_cycles));
-    }
+        (site_names, per_task)
+    };
+    // The front end (`front_v::run`, proven: `outcome_ok`): the first gate,
+    // the parameters each by its symbol (Δ_entry, R13.6, measured by the
+    // cycle test of 11.11, is the cycles a Kernel entry charges the Job it
+    // interrupts, once per Job instance), the resolution, the check of
+    // what the analysis's statements ask of its inputs
+    // (`terms::check_inputs`), the terms, recurrences and verdicts
+    // (`terms::analyse_all`), each Task as an interferer for the report,
+    // the UPPAAL export and the chains (`front_v::rows`), and the chains
+    // (task 21.5, R41.4: the Generator validated the declaration; a model
+    // edited by hand is rejected here).
+    let done = match front_v::run(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION, HOUSEKEEPING_PERIOD_CYCLES) {
+        front_v::Outcome::Findings(findings) => return Err(findings.iter().map(word_finding).collect()),
+        front_v::Outcome::Refused(e) => return Err(vec![word_refusal(e)]),
+        front_v::Outcome::Inadmissible(resolved, rule, at) => {
+            let (site_names, _) = names_of(&resolved);
+            let name = |i: usize| model.tasks.get(i).map_or("?", |t| t.id.as_str());
+            return Err(vec![match rule {
+                1 => reject("R28.1", format!("Critical_Section site `{}` names no Task of the model", site_names.get(at).map_or("?", |s| s.as_str()))),
+                2 => reject("R28.1", "the Tasks and their periods and deadlines do not correspond one to one"),
+                3 => reject("R28.1", format!("Task `{}` has no Budget or no Priority above the idle level (R22.1)", name(at))),
+                _ => reject("R28.1", format!("the relative deadline of Task `{}` is later than its period or MIT (R22.1)", name(at))),
+            }]);
+        }
+        front_v::Outcome::Overflow => return Err(vec![reject("R29.6", "a term of the response-time analysis exceeds u64 (overflow)")]),
+        front_v::Outcome::Chain(e) => return Err(vec![word_chain(e)]),
+        front_v::Outcome::Done(a) => a,
+    };
+    // The results the report states (`front_v::judge`, proven: R29.5,
+    // R29.9, R41.4). It answers for every analysis of fewer than 2^32 Tasks.
+    let judgement = front_v::judge(&front, &done).expect("an analysis of fewer than 2^32 Tasks");
+    let front_v::Analysed { params, resolved, derived, verdicts, terms: own_terms, rows, chains: resolved_chains, .. } = done;
+    let (site_names, per_task) = names_of(&resolved);
+    let any_fpu = resolved.any_fpu;
+    let (task_in, windows) = (&resolved.tasks, &resolved.windows);
     // The terms (R29.2 to R29.4; `terms::derive_all`, proven): O_i, E_i,
     // L_i, B_i with the site that attains it, and J_i = J_rel.
     // Since 2026-11-14 the derivation, the Tasks as each other's
@@ -391,24 +348,6 @@ pub fn prepare(
     // function (`terms::analyse_all`): nothing of the numbers passes
     // through this function's own arithmetic between the terms and the
     // verdicts.
-    // What the analysis's statements ask of these inputs is checked by a
-    // proven function before it runs (`terms::check_inputs`, 2026-11-22):
-    // the Analyzer analyses nothing else.
-    if let Some((rule, at)) = terms::check_inputs(task_in, sites_in, windows) {
-        let name = |i: usize| model.tasks.get(i).map_or("?", |t| t.id.as_str());
-        return Err(vec![match rule {
-            1 => reject("R28.1", format!("Critical_Section site `{}` names no Task of the model", site_names.get(at).map_or("?", |s| s.as_str()))),
-            2 => reject("R28.1", "the Tasks and their periods and deadlines do not correspond one to one"),
-            3 => reject("R28.1", format!("Task `{}` has no Budget or no Priority above the idle level (R22.1)", name(at))),
-            _ => reject("R28.1", format!("the relative deadline of Task `{}` is later than its period or MIT (R22.1)", name(at))),
-        }]);
-    }
-    let overflow = || vec![reject("R29.6", "a term of the response-time analysis exceeds u64 (overflow)")];
-    let (derived, verdicts, own_terms, quiet) = terms::analyse_all(task_in, sites_in, params, any_fpu, windows).ok_or_else(overflow)?;
-    // Each Task as an interferer of the others, for the report, the UPPAAL
-    // export and the chains (`front_v::rows`, proven: the rows are the
-    // interferers the verified recurrences used).
-    let rows = front_v::rows(task_in, sites_in, params, any_fpu, windows, &derived, &quiet).ok_or_else(overflow)?;
     let restart_work = params.restart.max(params.stop);
     let floor_source = if restart_work > params.l_kernel { "Partition stop/restart work (R14.10)" } else { "L_kernel" };
     let mut tasks = Vec::new();
@@ -452,22 +391,6 @@ pub fn prepare(
     // Task 21.5 (R41.4): the chains, each hop's Tasks and Endpoint resolved
     // against the model (the Generator validated the declaration; a model
     // edited by hand is rejected here). `front_v::resolve_chains`, proven.
-    let resolved_chains = front_v::resolve_chains(&front).map_err(|e| {
-        let hop = |c: usize, h: usize| &model.chains[c].hops[h];
-        let id = |c: usize| model.chains[c].id.as_str();
-        vec![match e {
-            front_v::ChainRefusal::TickZero => reject("R29.8", "the Task_Model's tick_hz is 0: no clock ratio"),
-            front_v::ChainRefusal::From(c, h) => reject("R41.4", format!("chain `{}` names `{}`, which is no Task of the model", id(c), hop(c, h).from)),
-            front_v::ChainRefusal::To(c, h) => reject("R41.4", format!("chain `{}` names `{}`, which is no Task of the model", id(c), hop(c, h).to)),
-            front_v::ChainRefusal::Endpoint(c, h) => reject("R41.4", format!("chain `{}` names Endpoint `{}`, which the model does not declare", id(c), hop(c, h).endpoint)),
-            front_v::ChainRefusal::NotConnected(c, h) => {
-                reject("R41.4", format!("chain `{}`: Endpoint `{}` does not connect `{}` to `{}`", id(c), hop(c, h).endpoint, hop(c, h).from, hop(c, h).to))
-            }
-            front_v::ChainRefusal::Broken(c, h) => reject("R41.4", format!("chain `{}`: hop {} starts at `{}`, not where the previous hop ends", id(c), h, hop(c, h).from)),
-            front_v::ChainRefusal::NoHop(c) => reject("R41.4", format!("chain `{}` has no hop", id(c))),
-            front_v::ChainRefusal::Deadline(c) => reject("R29.6", format!("deadline overflow for chain `{}`", id(c))),
-        }]
-    })?;
     let chains: Vec<AnalysedChain> = model
         .chains
         .iter()
@@ -492,6 +415,7 @@ pub fn prepare(
     }
     Ok(Prepared {
         tasks,
+        judgement,
         verdicts,
         terms: own_terms,
         chains,

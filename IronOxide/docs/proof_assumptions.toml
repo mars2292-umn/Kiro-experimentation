@@ -431,3 +431,309 @@ construct = "#[verifier::external_body]"
 item = "decode32_x"
 why = "As `decode16_x`, for `thumb::decode32_static` and the uninterpreted `dec32`."
 evidence = "As for `decode16_x` (`decode32_arm`)."
+
+# 2026-11-29: crates/rsk-analyzer/src/copy_v.rs, the copy of the parsed inputs
+# into the structures the Analyzer's verified front end reads. The types are
+# `rsk-model`'s (another crate, with serde derives), so each is declared to
+# Verus here.
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExMeasured: `rsk_model::wcet::Measured`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExWcetRecord: `rsk_model::wcet::WcetRecord`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExWcetSet: `rsk_model::wcet::WcetSet`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExKernelTimingParameter: `rsk_model::wcet::KernelTimingParameter`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExKernelTiming: `rsk_model::wcet::KernelTiming`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExValue: `serde_json::Value`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExValue is opaque: `serde_json::Value` is a third-party type. Its one use is `core_is_zero`."
+evidence = "Nothing is assumed about its values but what `core_is_zero`'s entry says."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPriorityMapping: `rsk_model::task_model::PriorityMapping`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExPriorityMapping is opaque: `rsk_model::task_model::PriorityMapping` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExCapacities: `rsk_model::task_model::Capacities`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExCapacities is opaque: `rsk_model::task_model::Capacities` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExLayout: `rsk_model::task_model::Layout`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExLayout is opaque: `rsk_model::task_model::Layout` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExRegionSizes: `rsk_model::task_model::RegionSizes`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExRegionSizes is opaque: `rsk_model::task_model::RegionSizes` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPartitionMpu: `rsk_model::task_model::PartitionMpu`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExPartitionMpu is opaque: `rsk_model::task_model::PartitionMpu` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExSignal: `rsk_model::task_model::Signal`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExSignal is opaque: `rsk_model::task_model::Signal` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExConversion: `rsk_model::task_model::Conversion`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExConversion is opaque: `rsk_model::task_model::Conversion` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPpiChannel: `rsk_model::task_model::PpiChannel`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExPpiChannel is opaque: `rsk_model::task_model::PpiChannel` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExSource: `rsk_model::task_model::Source`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExSlots: `rsk_model::task_model::Slots`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExSlots is opaque: `rsk_model::task_model::Slots` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExValidator: `rsk_model::task_model::Validator`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExValidator is opaque: `rsk_model::task_model::Validator` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExEndpointChannel: `rsk_model::task_model::EndpointChannel`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExEndpointChannel is opaque: `rsk_model::task_model::EndpointChannel` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExEndpointProjection: `rsk_model::task_model::EndpointProjection`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "ExEndpointProjection is opaque: `rsk_model::task_model::EndpointProjection` is a part of the Task_Model the Analyzer's front end does not read, and its fields are not looked at."
+evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExProfile: `rsk_model::task_model::Profile`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExClock: `rsk_model::task_model::Clock`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPartition: `rsk_model::task_model::Partition`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTask: `rsk_model::task_model::Task`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExResource: `rsk_model::task_model::Resource`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExEndpointRole: `rsk_model::task_model::EndpointRole`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExEndpoint: `rsk_model::task_model::Endpoint`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExHop: `rsk_model::task_model::Hop`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExChain: `rsk_model::task_model::Chain`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTaskModel: `rsk_model::task_model::TaskModel`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_body]"
+item = "core_is_zero"
+why = "The comparison of a Resource's `core`, a `serde_json::Value`, with the JSON number 0 (R27.2; a global Resource's core is written as text). Specification: the result is the uninterpreted `core_zero` of the value (that the comparison is a function of the value, and nothing of what it answers)."
+evidence = "One line, `*v == serde_json::json!(0)`, the comparison `prepare` made before 2026-11-29; the test `r27_2_a_global_resource_and_an_endpoint_on_another_core_are_rejected_citing_ng_01` feeds a Resource on another core and checks the rejection."
