@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:98c0bb1a534a46659ccb311ae4294f8ece0534956ead642204eacff01c771137",
+  "binary_hash": "sha256:081be55f607498f951babbbe63117e747dc55d215e8e7aa15eb1531503ba61a6",
   "target": "nrf52840_coverage/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "j_rel",
-      "cycles": 8282,
+      "cycles": 8312,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -16,7 +16,7 @@
       ],
       "measured": {
         "runs": 23997,
-        "max_observed": 6625,
+        "max_observed": 6649,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -26,7 +26,7 @@
     },
     {
       "symbol": "delta_irq",
-      "cycles": 3137,
+      "cycles": 3022,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -35,7 +35,7 @@
       ],
       "measured": {
         "runs": 1124,
-        "max_observed": 2509,
+        "max_observed": 2417,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -91,7 +91,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 294685,
+        "runs": 294684,
         "max_observed": 5212,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -102,7 +102,7 @@
     },
     {
       "symbol": "delta_dispatch",
-      "cycles": 3798,
+      "cycles": 3808,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -111,7 +111,7 @@
       ],
       "measured": {
         "runs": 25124,
-        "max_observed": 3038,
+        "max_observed": 3046,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -129,7 +129,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 21519,
+        "runs": 21520,
         "max_observed": 3617,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -148,7 +148,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 21519,
+        "runs": 21520,
         "max_observed": 3617,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -197,7 +197,7 @@
     },
     {
       "symbol": "delta_complete",
-      "cycles": 4263,
+      "cycles": 4138,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -206,7 +206,7 @@
       ],
       "measured": {
         "runs": 25124,
-        "max_observed": 3410,
+        "max_observed": 3310,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -262,7 +262,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 25130,
+        "runs": 25142,
         "max_observed": 403,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -281,7 +281,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 6147,
+        "runs": 6146,
         "max_observed": 2785,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -292,7 +292,7 @@
     },
     {
       "symbol": "delta_recv",
-      "cycles": 1453,
+      "cycles": 1452,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -300,8 +300,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 39147,
-        "max_observed": 1162,
+        "runs": 39146,
+        "max_observed": 1161,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

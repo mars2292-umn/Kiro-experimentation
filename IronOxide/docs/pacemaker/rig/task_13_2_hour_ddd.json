@@ -4,13 +4,13 @@
  "PM_SET": "0=1,1=60",
  "heart": "fixed",
  "binaries": {
-  "pacemaker": "sha256:99bc2cb3a129062dd700c2b45dc2e06c6dcc928ed02c302da3ec1e60fbcd354b",
+  "pacemaker": "sha256:67a6764e86e90b333e5daae8414168c554e5423c6a0133473b27673cbcc48e79",
   "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
  },
  "capture": {
   "rate_hz": 100000,
   "seconds": 3600.0,
-  "sha256": "sha256:522d0d984097a9df40d3da89c4d9304c39b8a64584445843ad89d7885ab86f11"
+  "sha256": "sha256:ebaeb067cfe02d682816cfd5ca8b07c46b8b54d2a8db82d070d6310bf1eb3236"
  },
  "judge": {
   "mode": "DDD",
@@ -41,7 +41,7 @@
    "sensed_av": {
     "count": 4496,
     "min": -10.0,
-    "max": 0.0
+    "max": 10.0
    }
   },
   "verdict": "PASS"

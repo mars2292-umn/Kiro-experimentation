@@ -50,7 +50,7 @@ import e1_runs as e1  # noqa: E402
 
 TOL = 8_000
 EDGE = 8_000       # around the end of a refractory or blanking period
-WINDOW = 6_000     # PM-PAR-15
+WINDOW = 7_000     # PM-PAR-15
 NOMINAL = {"LRL": 60, "URL": 120, "FIXED_AV": 150, "DYNAMIC_AV": 0, "MIN_DYNAMIC_AV": 50, "SENSED_AV_OFFSET": 0, "VRP": 320, "ARP": 250,
            "PVARP": 250, "PVARP_EXTENSION": 0, "V_BLANKING": 40, "A_WIDTH": 400, "V_WIDTH": 400}
 LETTERS = {"DDD": ("AV", "AV", "D"), "VDD": ("V", "AV", "D"), "DDI": ("AV", "AV", "I"), "DOO": ("AV", "", "O"), "AAT": ("A", "A", "T"), "VVT": ("V", "V", "T"),
@@ -284,9 +284,14 @@ def scenarios():
         # Atrial rates through the URL (120 ppm, 500 ms): 110, 130 and 150 a minute.
         {"name": "ddd_atrial_545", "mode": "DDD", "set": {"LRL": 60}, "heart": [600, 545, 0, 0, 0]},
         {"name": "ddd_atrial_460", "mode": "DDD", "set": {"LRL": 60}, "heart": [600, 460, 0, 0, 0]},
-        {"name": "ddd_atrial_400", "mode": "DDD", "set": {"LRL": 60}, "heart": [600, 400, 0, 0, 0]},
+        {"name": "ddd_atrial_400", "mode": "DDD", "set": {"LRL": 60}, "heart": [600, 400, 0, 0, 0], "at_an_edge": True},
         # (At 400 ms the beats fall on the PVARP's end, to the tolerance, and
-        # the judge leaves the run unjudged; 430 ms is beside it.)
+        # the judge leaves the run unjudged; 430 ms is beside it. Since
+        # 2026-11-28, on the user's word, a run of this scenario with no
+        # Pace judged and no violation is recorded UNJUDGED and does not fail
+        # the step: until then it passed or failed by whether one Pace fell
+        # outside the tolerance, 1 judged of 38 on 2026-11-28 morning and 0
+        # of 37 that evening. A violation still fails it.)
         {"name": "ddd_atrial_430", "mode": "DDD", "set": {"LRL": 60}, "heart": [600, 430, 0, 0, 0]},
         # Ventricular beats alone, an atrial beat 300 ms after each: every
         # other one is a PVC with an extended PVARP (350 ms) that hides it.
@@ -370,12 +375,14 @@ def main():
     ok = True
     for r in rs:
         out = run_scenario(r, flashed)
+        if r.get("at_an_edge") and not out["judge"]["violations"] and out["judge"]["judged_paces"] == 0:
+            out["judge"]["verdict"] = "UNJUDGED"
         kept["runs"] = [k for k in kept["runs"] if k["name"] != out["name"]] + [out]
         json.dump(kept, open(record, "w"), indent=1)
         j = out["judge"]
-        good = j["verdict"] == "PASS" and out["counts"] is not None
+        good = j["verdict"] in ("PASS", "UNJUDGED") and out["counts"] is not None
         ok = ok and good
-        print(f"{'ok  ' if good else 'FAIL'} {r['name']:24} paces {j['paces']} judged {j['judged_paces']} unjudged {j['unjudged_stretches']} errors {j['errors_us']} "
+        print(f"{'n/j ' if j['verdict'] == 'UNJUDGED' and good else 'ok  ' if good else 'FAIL'} {r['name']:24} paces {j['paces']} judged {j['judged_paces']} unjudged {j['unjudged_stretches']} errors {j['errors_us']} "
               f"{j.get('triggered_delay_us', '')} {j['counts']} pg {out['counts']} {j['violations'][:3]}", flush=True)
     sys.exit(0 if ok else 1)
 

@@ -4,13 +4,13 @@
  "PM_SET": "0=8,1=90",
  "heart": "fixed",
  "binaries": {
-  "pacemaker": "sha256:a096660be11835adca248df45c731811d487f1f68e6606036e3a0735f67d8382",
+  "pacemaker": "sha256:4846735b3c0a79f0971f4d93c0885a663676669083c859e81f4151b350be6885",
   "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
  },
  "capture": {
   "rate_hz": 100000,
   "seconds": 3600.0,
-  "sha256": "sha256:82b0296133104b7ea5f62a67d9e1ac86d39c4a2f83d6a8e224dda4d11792bf69"
+  "sha256": "sha256:966041ba4ab1b78e3a61170e5bde511ea8f33ef6c30458be3a7d4f653e39f761"
  },
  "judge": {
   "mode": "VVI",
@@ -70,7 +70,7 @@
    "file": "hour.bin",
    "length_us": 3600000000.0,
    "rate_hz": 100000,
-   "sha256": "sha256:82b0296133104b7ea5f62a67d9e1ac86d39c4a2f83d6a8e224dda4d11792bf69"
+   "sha256": "sha256:966041ba4ab1b78e3a61170e5bde511ea8f33ef6c30458be3a7d4f653e39f761"
   },
   "escape_interval_us": 666666.0,
   "mode": "VVI",
@@ -123,7 +123,7 @@
    "ventricular_beats": 4500
   },
   "tolerances_us": {
-   "inhibition_window": 4000.0,
+   "inhibition_window": 6000.0,
    "interval": 8000.0,
    "pulse_width": 200.0
   },

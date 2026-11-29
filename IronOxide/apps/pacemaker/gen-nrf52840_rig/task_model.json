@@ -12,7 +12,7 @@
     "cpu_hz": 64000000,
     "tick_hz": 16000000
   },
-  "config_checksum": "0x94980e89",
+  "config_checksum": "0x41f13c63",
   "layout_checksum": "0xfd0faaa3",
   "operating_duration_ticks": 720000000,
   "safe_state": "crate::safe_state",
@@ -321,7 +321,7 @@
         "irq": 26
       },
       "deadline_ticks": 48000,
-      "budget_cycles": 28800,
+      "budget_cycles": 32000,
       "fpu": false,
       "resources": [
         "therapy.timing"
@@ -358,8 +358,8 @@
         "interrupt": "TIMER2",
         "irq": 10
       },
-      "deadline_ticks": 72000,
-      "budget_cycles": 28800,
+      "deadline_ticks": 80000,
+      "budget_cycles": 32000,
       "fpu": false,
       "resources": [
         "therapy.timing"
@@ -396,8 +396,8 @@
         "interrupt": "TIMER1",
         "irq": 9
       },
-      "deadline_ticks": 96000,
-      "budget_cycles": 28800,
+      "deadline_ticks": 112000,
+      "budget_cycles": 32000,
       "fpu": false,
       "resources": [
         "therapy.timing"

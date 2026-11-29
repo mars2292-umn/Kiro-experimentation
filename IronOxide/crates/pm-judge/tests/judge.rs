@@ -199,10 +199,10 @@ fn a_fusion_inside_the_inhibition_window_is_counted_and_outside_it_fails() {
     let r = run(&capture(3_000, &pulses), &params(VVI, &[]));
     assert!(r.pass(), "{:?}", r.violations);
     assert_eq!(r.chambers[1].fusions, 1);
-    // 7 ms before (PM-PAR-15 is 6 ms since 2026-11-28; it was 4 ms and this
-    // case 5 ms, and before task 9.2 2 ms and 3 ms): the Pace should have
+    // 8 ms before (PM-PAR-15 is 7 ms since the evening of 2026-11-28; it was
+    // 6 ms and this case 7 ms, 4 ms and 5 ms, and before task 9.2 2 ms and 3 ms): the Pace should have
     // been cancelled.
-    let pulses = [(PACE_V, 300_000, 400), (SENSE_V, 1_293_000, 100), (PACE_V, 1_300_000, 400), (PACE_V, 2_300_000, 400)];
+    let pulses = [(PACE_V, 300_000, 400), (SENSE_V, 1_292_000, 100), (PACE_V, 1_300_000, 400), (PACE_V, 2_300_000, 400)];
     let r = run(&capture(3_000, &pulses), &params(VVI, &[]));
     assert_eq!(criteria(&r), ["PM5.5"], "{:?}", r.violations);
 }
