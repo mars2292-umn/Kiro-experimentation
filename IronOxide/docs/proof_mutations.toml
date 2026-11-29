@@ -4961,3 +4961,121 @@ find = "        if t.period > im.duration || t.offset > im.duration || need > ha
 replace = "        if t.period > im.duration || t.offset > im.duration {"
 expect = ["own_v.rs"]
 package = "rsk-gen"
+
+# 2026-11-29: what was derived is what was declared (crates/rsk-gen/src/derives_v.rs).
+[[mutation]]
+id = "derives-deadline-not-compared"
+kills = "task_check (R21.2; 2026-11-29): `true` only when the derived deadline is the declared one in ticks rounded down (`task_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "            if v != x.deadline_ticks {"
+replace = "            if false {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-budget-rounded-down"
+kills = "task_check (R21.2, R29.8; 2026-11-29): the derived Budget is the declared one in cycles rounded up (`cycles_of` with mode 1), not down"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "    match to_cycles_v(&td.budget, t.tick_hz, t.cpu_hz, 1) {"
+replace = "    match to_cycles_v(&td.budget, t.tick_hz, t.cpu_hz, 0) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-task-of-another-partition"
+kills = "task_check (2026-11-29): the Task at a global index is of the Partition that declares it (`task_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "x.name == td.name && x.partition == i && x.index == index"
+replace = "x.name == td.name && x.index == index"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-dispatch-line-not-compared"
+kills = "task_check (DD-01; 2026-11-29): a Task's dispatch line is the Target's line of its index (`task_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "    if index >= t.dispatch_irqs.len() || x.dispatch_irq != t.dispatch_irqs[index] {"
+replace = "    if index >= t.dispatch_irqs.len() {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-interrupt-line-not-the-peripherals"
+kills = "source_check (R21.5; 2026-11-29): the interrupt line that releases a Task is the line of the Target's peripheral of the declared name (`line_is`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "                            if l == *irq {"
+replace = "                            if true {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-ceiling-not-compared"
+kills = "resource_check (R23.1; 2026-11-29): a Resource's Ceiling is the greatest Priority among its accessors (`derive_v::is_ceiling` on `priorities_of`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "    crate::derive_v::ceiling(&prios) == x.ceiling\n"
+replace = "    true\n"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-accessor-left-out"
+kills = "resource_check (R23.1; 2026-11-29): every Task that lists a Resource is among its accessors (`resource_from`), so the Ceiling is over all of them"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if ix_in(&g.tasks[j].resources, x.index) && !ix_in(&x.accessors, j) {"
+replace = "        if false {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-validates-without-a-validation-function"
+kills = "role_check (R42.4; 2026-11-29): `validates[r][f]` only when role `r` declares a validation function (`role_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if x.validates[r][f] != (declares && pa != pb && la < lb) {"
+replace = "        if x.validates[r][f] != (pa != pb && la < lb) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-hop-not-the-first-connecting-endpoint"
+kills = "chain_check (R41.4; 2026-11-29): a hop's Endpoint is the first that has a role of both Tasks (`first_connecting`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "                if ep_has_x(&g.endpoints[q], a) && ep_has_x(&g.endpoints[q], b) {"
+replace = "                if false {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-ppi-owner-does-not-list-the-peripheral"
+kills = "reg_check (PM33.2; 2026-11-29): a register's owner is a Partition that lists its peripheral (`owner_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "            if o >= d.partitions.len() || !plists_x(d, o, &rd.peripheral) {"
+replace = "            if o >= d.partitions.len() {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-slot-count-not-compared"
+kills = "scalars_check (R9.4; 2026-11-29): the slot count is the plan's (`derive_v::plan_ok` with `g.slot_count`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "    if count as usize != g.slot_count {"
+replace = "    if false {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-period-rounded-up"
+kills = "release_check (R21.2, R29.8; 2026-11-29): a period is the declared one in ticks rounded down (`ticks_of` with mode 0), not up"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "            match to_ticks_v(period, t.tick_hz, t.cpu_hz, 0) {"
+replace = "            match to_ticks_v(period, t.tick_hz, t.cpu_hz, 1) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-more-tasks-than-declared"
+kills = "derived_ok (2026-11-29): the derived configuration has exactly the declared Tasks (`derives`: the number is `first_task` of the last Partition's end)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "    if g.tasks.len() != ft || g.resources.len() != fr {"
+replace = "    if g.resources.len() != fr {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"

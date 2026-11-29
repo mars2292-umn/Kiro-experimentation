@@ -937,3 +937,119 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExGenerated: `Generated`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+# 2026-11-29: crates/rsk-gen/src/derives_v.rs, the comparison of the derived
+# configuration with the declaration. The declaration's types are the
+# Generator's own (decl.rs), declared outside `verus!`.
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTimeUnit: `TimeUnit`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTime: `Time`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExSource: `Source`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExRelease: `Release`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExResourcePlacement: `ResourcePlacement`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExResourceDecl: `ResourceDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExSignalDecl: `SignalDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExTaskDecl: `TaskDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPartitionDecl: `PartitionDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExRoleDecl: `RoleDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExEndpointDecl: `EndpointDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExProtocolDecl: `ProtocolDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExChainDecl: `ChainDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPpiRef: `PpiRef`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPpiDecl: `PpiDecl`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/derives_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExDeclaration: `Declaration`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."

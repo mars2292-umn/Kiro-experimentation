@@ -202,6 +202,18 @@ fn response_of(r: &Response) -> (c: u8)
     }
 }
 
+pub fn level_of_x(l: &Level) -> (c: u8)
+    ensures c == level_code(*l), forall|m: Level| level_code(m) == c ==> m == *l,
+{
+    level_of(l)
+}
+
+pub fn response_of_x(r: &Response) -> (c: u8)
+    ensures c == response_code(*r), forall|m: Response| response_code(m) == c ==> m == *r,
+{
+    response_of(r)
+}
+
 // ------------------------------------------------- the image for `owned` --
 
 pub open spec fn target_is(t: Target, v: TargetO) -> bool {

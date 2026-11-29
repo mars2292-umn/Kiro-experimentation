@@ -40,6 +40,37 @@ fn derived(d: &rsk_gen::Declaration) -> (BTreeMap<String, u8>, BTreeMap<String, 
 proptest! {
     #![proptest_config(config())]
 
+    /// 2026-11-29: the proven comparison of what was derived with what was
+    /// declared (`derives_v::derived_ok`) accepts what `derive` produces and
+    /// refuses it with any one derived value altered.
+    #[test]
+    fn the_derivation_check_accepts_the_derived_and_refuses_each_alteration(d in declaration()) {
+        let g = generate(&d).unwrap_or_else(|e| panic!("rejected: {e:?}"));
+        prop_assert!(rsk_gen::derives_v::derived_ok(&d, &g));
+        let refused = |what: &str, f: &dyn Fn(&mut rsk_gen::derive::Generated)| {
+            let mut altered = g.clone();
+            f(&mut altered);
+            assert!(!rsk_gen::derives_v::derived_ok(&d, &altered), "{what}");
+        };
+        refused("a Priority", &|g| g.tasks[0].priority += 1);
+        refused("a Task's name", &|g| g.tasks[0].name.push('x'));
+        refused("a Task's Partition", &|g| g.tasks[0].partition += 1);
+        refused("a deadline", &|g| g.tasks[0].deadline_ticks += 1);
+        refused("a period or MIT", &|g| g.tasks[0].period_ticks += 1);
+        refused("a Budget", &|g| g.tasks[0].budget_cycles += 1);
+        refused("a dispatch line", &|g| g.tasks[0].dispatch_irq += 1);
+        refused("a timed-event slot", &|g| g.tasks[0].slot_deadline = g.tasks[0].slot_budget);
+        refused("the operating duration", &|g| g.operating_duration_ticks += 1);
+        refused("a Partition's stack size", &|g| g.partitions[0].stack_bytes += 8);
+        refused("a Partition's level", &|g| g.partitions[0].level = if g.partitions[0].level == rsk_gen::decl::Level::A { rsk_gen::decl::Level::B } else { rsk_gen::decl::Level::A });
+        refused("a Task too many", &|g| { let t = g.tasks[0].clone(); g.tasks.push(t) });
+        if !g.resources.is_empty() {
+            refused("a Ceiling", &|g| g.resources[0].ceiling += 1);
+            refused("an accessor", &|g| { g.resources[0].accessors.pop(); });
+            refused("a Resource's Partition", &|g| g.resources[0].partition += 1);
+        }
+    }
+
     /// R23.2, R23.6, Property 13: every permutation of the declaration
     /// order of Partitions, Tasks, Resources, and signals gives the same
     /// Ceilings, nesting depths, Resource sets, capacities, and layout.

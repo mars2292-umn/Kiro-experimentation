@@ -18,6 +18,7 @@ pub mod convert;
 pub mod decl;
 pub mod derive;
 pub mod derive_v;
+pub mod derives_v;
 pub mod emit;
 pub mod json;
 pub mod layout;
@@ -75,6 +76,17 @@ pub fn stale_skeletons(out_dir: &std::path::Path, files: &[String]) -> Vec<std::
 pub fn generate(decl: &Declaration) -> Result<Generated, Vec<Diagnostic>> {
     let target = validate::validate(decl)?;
     let g = derive::derive(decl, target)?;
+    // What was derived is what was declared (`derives_v::derived_ok`,
+    // 2026-11-29, proven: `true` only when `derives_v::derives`), so the
+    // two acceptance checks below, which judge the derived configuration,
+    // judge the declaration's.
+    if !derives_v::derived_ok(decl, &g) {
+        return Err(vec![Diagnostic::new(
+            "R24.1",
+            decl::ItemRef::Declaration,
+            "the derived configuration is not the declared one (`derives_v::derives`: Partitions, Tasks, Resources, Endpoints, chains, fixed PPI channels, times and slots); this is a defect of the Generator's derivation",
+        )]);
+    }
     // The acceptance conditions on numbers, decided by a proven function on
     // what was derived (`accept_v::accept`, 2026-11-22): nothing is
     // generated for a declaration outside `accept_v::accepted`, whatever

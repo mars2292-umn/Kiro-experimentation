@@ -130,7 +130,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R9.1 | P-07 | Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
 | R9.2 | — | — | ✓4.5 | crates/rsk-logic/src/logic/history.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +1 | proof-kernel-verus |
 | R9.3 | P-07 | Ceiling-Protocol State Machine; Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
-| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +8 | proof-kernel-verus |
+| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +9 | proof-kernel-verus |
 | R9.5 | P-07 | Property 7 | ✓4.5 | crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/validate.rs; crates/rsk-hil/src/release_timing.rs; +5 | proof-kernel-verus |
 | R9.6 | — | Requirements Impact | ✓4.5 | crates/rsk-hil/src/release_timing.rs; crates/rsk-hil/src/response.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | proof-kernel-kani; test-workspace-tests |
 | R9.7 | P-08 | Priority and privilege model (DD-01, DD-02); Property 8; Reuse and Deviation Record | ✓4.5 | apps/p1-demo/decl/src/nrf52840_timing.rs; apps/p1-demo/decl/src/nrf52840_timing_short.rs; apps/p1-demo/part0/src/lib.rs; +7 | proof-kernel-kani; proof-kernel-verus |
@@ -281,7 +281,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R21.1 | — | — | ✓10.2 | apps/heart-sim/gen/partition_heart.rs; apps/hil-stimulus/gen/partition_stim.rs; apps/p1-demo/gen-nrf52840/partition_part0.rs; +65 | test-workspace-tests |
-| R21.2 | — | Property 14 | ✓10.3 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +30 | test-workspace-tests |
+| R21.2 | — | Property 14 | ✓10.3 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +31 | test-workspace-tests |
 | R21.3 | — | — | ✓10.2 | crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/syntax.rs; +2 | test-workspace-tests |
 | R21.4 | — | — | ✓10.2 | crates/rsk-gen/src/decl.rs; crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/syntax.rs; +2 | test-workspace-tests |
 | R21.5 | — | — | ✓10.2 | crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/syntax.rs; +2 | test-workspace-tests |
@@ -303,7 +303,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R23.1 | — | Reuse and Deviation Record | ✓10.3 | crates/rsk-confcheck/src/derive_v.rs; crates/rsk-gen/src/derive.rs; crates/rsk-gen/src/derive_v.rs; +4 | test-workspace-tests |
+| R23.1 | — | Reuse and Deviation Record | ✓10.3 | crates/rsk-confcheck/src/derive_v.rs; crates/rsk-gen/src/derive.rs; crates/rsk-gen/src/derive_v.rs; +5 | test-workspace-tests |
 | R23.2 | — | Property 13 | ✓10.3 | crates/rsk-gen/src/derive.rs; crates/rsk-gen/tests/properties.rs | test-workspace-tests |
 | R23.3 | — | — | ✓10.3 | crates/rsk-logic/src/logic/sched.rs; profile/profile.toml | — |
 | R23.4 | — | — | ✓10.3 | crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; +6 | test-workspace-tests |
@@ -326,7 +326,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R25.1 | — | — | ✓10.1 | crates/rsk-gen/Cargo.toml; crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/main.rs; +5 | test-workspace-tests |
-| R25.2 | — | — | ✓10.6 | crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; crates/rsk-gen/src/derive.rs; +2 | check-config-p1-demo; check-config-step |
+| R25.2 | — | — | ✓10.6 | crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; crates/rsk-gen/src/derive.rs; +3 | check-config-p1-demo; check-config-step |
 | R25.3 | — | — | ✓10.6 | crates/rsk-gen/src/model.rs; crates/rsk-model/tests/exports.rs | test-workspace-tests |
 | R25.4 | — | Task_Model (excerpt) | ✓10.1 | crates/rsk-gen/src/json.rs; crates/rsk-gen/src/model.rs; crates/rsk-model/src/lib.rs; +1 | test-workspace-tests |
 | R25.5 | — | Module boundaries; Property 15 | ✓10.1; ✓13.1 | crates/rsk-model/src/lib.rs; crates/rsk-model/src/task_model.rs; crates/rsk-model/tests/exports.rs; +2 | test-workspace-tests |
@@ -378,7 +378,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R29.5 | — | Property 18 | ✓15.2; ✓19.4 | apps/p1-demo/decl/src/nrf52840_measure.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +6 | analysis-rta-p1-demo; analysis-rta-step; test-workspace-tests |
 | R29.6 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +4 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R29.7 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/rta.rs; crates/rsk-analyzer/src/terms.rs; +3 | analysis-rta-p1-demo; test-workspace-tests |
-| R29.8 | — | Property 14; Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +4 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
+| R29.8 | — | Property 14; Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +5 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R29.9 | — | — | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +4 | analysis-rta-p1-demo; test-workspace-tests |
 
 ### Requirement 30: Analysis report (Phase P2)
@@ -509,7 +509,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R41.1 | — | Endpoint_Library and Protocol_Checker (Component F); Property 20 | ✓21.1; ✓21.7 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +25 | test-workspace-tests |
 | R41.2 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.3 | apps/p1-demo/gen-nrf52840_measure/partition_part0.rs; apps/p1-demo/gen-nrf52840_measure/partition_part1.rs; apps/p1-demo/gen-nrf52840_measure/partition_part2.rs; +19 | — |
 | R41.3 | — | Endpoint_Library and Protocol_Checker (Component F); Property allocation (R43) | ✓21.6; ✓21.7 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +29 | proof-kernel-verus; test-workspace-tests |
-| R41.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.5 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/qemu_flood.rs; crates/rsk-analyzer/src/front_v.rs; +14 | test-workspace-tests |
+| R41.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.5 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/qemu_flood.rs; crates/rsk-analyzer/src/front_v.rs; +15 | test-workspace-tests |
 
 ### Requirement 42: Cross-partition messaging (Phase P4)
 
@@ -518,7 +518,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R42.1 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | crates/rsk-gen/src/accept_v.rs; crates/rsk-gen/src/emit.rs; crates/rsk-gen/src/validate.rs; +5 | test-workspace-tests |
 | R42.2 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.2 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/qemu_flood.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | — |
 | R42.3 | — | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/decl/src/qemu_flood.rs; +20 | — |
-| R42.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +61 | — |
+| R42.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +62 | — |
 
 ### Requirement 43: Property allocation (Phase P1)
 
