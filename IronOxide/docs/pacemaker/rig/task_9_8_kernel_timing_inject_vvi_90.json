@@ -1,6 +1,6 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:5ad354f31d55b713c72d0b918a0647532bacb16b83b7e188819bc7c9f19a7f04",
+  "binary_hash": "sha256:a323fdc4d41d7616c7e90acef0c3177183448e86127b93c0844a9a69e8db1733",
   "target": "nrf52840_coverage/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
@@ -26,7 +26,7 @@
     },
     {
       "symbol": "delta_restart",
-      "cycles": 9524,
+      "cycles": 9689,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -35,7 +35,7 @@
       ],
       "measured": {
         "runs": 150,
-        "max_observed": 7619,
+        "max_observed": 7751,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -45,7 +45,7 @@
     },
     {
       "symbol": "delta_enforce",
-      "cycles": 9524,
+      "cycles": 9689,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -54,7 +54,7 @@
       ],
       "measured": {
         "runs": 75,
-        "max_observed": 7619,
+        "max_observed": 7751,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

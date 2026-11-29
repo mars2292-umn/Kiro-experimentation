@@ -1,5 +1,5 @@
 {
-  "binary_hash": "sha256:4bd962630cbe2391ee1c00128c1006dde7d13bee9c76f280f9e8613f9062198f",
+  "binary_hash": "sha256:47375007681c970ea966eaf336e2d7e541ed71c04943ecf4ed4266b2b52c4b7b",
   "features": "nrf52840,debug-port,quiet,trace-ram,coverage,set-aai-90",
   "functions": [
     {
@@ -14,11 +14,9 @@
       "branch_outcomes": 4,
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/diag/src/lib.rs",
       "function": "pacemaker_diag::history",
-      "not_taken": [
-        "72:12 true"
-      ],
+      "not_taken": [],
       "symbol": "_ZN14pacemaker_diag7history17h36d6474a58446329E",
-      "taken": 3
+      "taken": 4
     },
     {
       "branch_outcomes": 0,
@@ -1335,14 +1333,14 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::augmentation",
       "not_taken": [
-        "442:8 true",
-        "443:12 true",
-        "443:12 false",
-        "445:19 true",
-        "445:19 false",
-        "450:15 true",
-        "450:22 true",
-        "450:22 false"
+        "457:8 true",
+        "458:12 true",
+        "458:12 false",
+        "460:19 true",
+        "460:19 false",
+        "465:15 true",
+        "465:22 true",
+        "465:22 false"
       ],
       "symbol": "_ZN17pacemaker_therapy12augmentation17h052fad184fa7378cE",
       "taken": 2
@@ -1409,10 +1407,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::trip",
       "not_taken": [
-        "810:8 true",
-        "810:8 false",
-        "812:15 true",
-        "812:15 false"
+        "824:8 true",
+        "824:8 false",
+        "826:15 true",
+        "826:15 false"
       ],
       "symbol": "_ZN17pacemaker_therapy4trip17hbe016a630a9893ffE",
       "taken": 0
@@ -1422,7 +1420,20 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Inbox::none",
       "not_taken": [],
-      "symbol": "_ZN17pacemaker_therapy5Inbox4none17h6372aa31cebc87c0E",
+      "symbol": "_ZN17pacemaker_therapy5Inbox4none17h0a4ba97b8da4bf67E",
+      "taken": 0
+    },
+    {
+      "branch_outcomes": 4,
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::Inbox::take",
+      "not_taken": [
+        "161:23 true",
+        "161:23 false",
+        "161:45 true",
+        "161:45 false"
+      ],
+      "symbol": "_ZN17pacemaker_therapy5Inbox4take17h0da08e6e8102fbf3E",
       "taken": 0
     },
     {
@@ -1438,9 +1449,9 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::event",
       "not_taken": [
-        "498:24 true",
-        "524:23 true",
-        "531:50 false"
+        "513:24 true",
+        "539:23 true",
+        "546:50 false"
       ],
       "symbol": "_ZN17pacemaker_therapy5event17h05a82126373eefcdE",
       "taken": 15
@@ -1450,10 +1461,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::heard",
       "not_taken": [
-        "703:8 true",
-        "715:8 true"
+        "718:8 true",
+        "730:8 true"
       ],
-      "symbol": "_ZN17pacemaker_therapy5heard17h8f8365309f2e569eE",
+      "symbol": "_ZN17pacemaker_therapy5heard17hbb21c1a70ca73d15E",
       "taken": 6
     },
     {
@@ -1461,27 +1472,27 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::taken",
       "not_taken": [
-        "731:8 true",
-        "734:12 true",
-        "734:12 false",
-        "737:19 true",
-        "737:19 false",
-        "740:19 true",
-        "740:19 false",
-        "742:19 true",
-        "742:19 false",
-        "744:19 true",
-        "744:19 false",
-        "746:19 true",
-        "746:19 false",
-        "748:19 true",
-        "748:19 false",
-        "750:19 true",
-        "750:19 false",
+        "746:8 true",
+        "748:12 true",
+        "748:12 false",
+        "751:19 true",
+        "751:19 false",
+        "754:19 true",
+        "754:19 false",
         "756:19 true",
-        "756:19 false"
+        "756:19 false",
+        "758:19 true",
+        "758:19 false",
+        "760:19 true",
+        "760:19 false",
+        "762:19 true",
+        "762:19 false",
+        "764:19 true",
+        "764:19 false",
+        "770:19 true",
+        "770:19 false"
       ],
-      "symbol": "_ZN17pacemaker_therapy5taken17h966131c948bde542E",
+      "symbol": "_ZN17pacemaker_therapy5taken17h8d9d2cfb4061c38bE",
       "taken": 1
     },
     {
@@ -1489,17 +1500,17 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_control",
       "not_taken": [
-        "667:43 false",
-        "670:12 false",
-        "672:16 true",
-        "674:20 true",
-        "674:20 false",
-        "674:41 true",
-        "674:41 false",
-        "682:28 true",
-        "688:12 true"
+        "682:43 false",
+        "685:12 false",
+        "687:16 true",
+        "689:20 true",
+        "689:20 false",
+        "689:41 true",
+        "689:41 false",
+        "697:28 true",
+        "703:12 true"
       ],
-      "symbol": "_ZN17pacemaker_therapy6Timing10on_control17h442e0eb0cc3d7f87E",
+      "symbol": "_ZN17pacemaker_therapy6Timing10on_control17h87871abcccaee611E",
       "taken": 9
     },
     {
@@ -1507,9 +1518,9 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::init",
       "not_taken": [
-        "612:12 true",
-        "617:26 false",
-        "618:20 false"
+        "627:12 true",
+        "632:26 false",
+        "633:20 false"
       ],
       "symbol": "_ZN17pacemaker_therapy6Timing4init17hf1724fe381a6f9caE",
       "taken": 3
@@ -1527,8 +1538,8 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::batch",
       "not_taken": [
-        "883:20 true",
-        "887:39 true"
+        "897:20 true",
+        "901:39 true"
       ],
       "symbol": "_ZN17pacemaker_therapy6Timing5batch17h7faa8170ef4293f9E",
       "taken": 6
@@ -1538,10 +1549,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_pace",
       "not_taken": [
-        "571:12 true",
-        "577:31 false",
-        "577:49 true",
-        "578:24 true"
+        "586:12 true",
+        "592:31 false",
+        "592:49 true",
+        "593:24 true"
       ],
       "symbol": "_ZN17pacemaker_therapy6Timing7on_pace17hc029149aa352c38fE",
       "taken": 8
@@ -1551,10 +1562,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::on_sense",
       "not_taken": [
-        "596:12 true",
-        "596:25 true",
-        "596:38 true",
-        "600:16 false"
+        "611:12 true",
+        "611:25 true",
+        "611:38 true",
+        "615:16 false"
       ],
       "symbol": "_ZN17pacemaker_therapy6Timing8on_sense17h608790ef0e429bb4E",
       "taken": 4
@@ -1564,7 +1575,7 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::Timing::delivered",
       "not_taken": [
-        "916:12 false"
+        "930:12 false"
       ],
       "symbol": "_ZN17pacemaker_therapy6Timing9delivered17h114c04f69fd9058eE",
       "taken": 1
@@ -1574,11 +1585,11 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::before",
       "not_taken": [
-        "404:21 true",
-        "404:32 true",
-        "404:32 false",
-        "404:53 true",
-        "404:53 false"
+        "419:21 true",
+        "419:32 true",
+        "419:32 false",
+        "419:53 true",
+        "419:53 false"
       ],
       "symbol": "_ZN17pacemaker_therapy6before17h1c4f7bab252a8010E",
       "taken": 3
@@ -1588,7 +1599,7 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::record",
       "not_taken": [
-        "346:8 true"
+        "361:8 true"
       ],
       "symbol": "_ZN17pacemaker_therapy6record17hd690932754de0231E",
       "taken": 1
@@ -1598,18 +1609,18 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::served",
       "not_taken": [
-        "779:12 true",
-        "781:12 true",
-        "781:12 false",
-        "781:58 true",
-        "781:58 false",
-        "787:8 true",
-        "787:60 true",
-        "787:60 false",
-        "787:81 true",
-        "787:81 false"
+        "793:12 true",
+        "795:12 true",
+        "795:12 false",
+        "795:58 true",
+        "795:58 false",
+        "801:8 true",
+        "801:60 true",
+        "801:60 false",
+        "801:81 true",
+        "801:81 false"
       ],
-      "symbol": "_ZN17pacemaker_therapy6served17h87dfc5b059908178E",
+      "symbol": "_ZN17pacemaker_therapy6served17h83a2044c56a04a82E",
       "taken": 2
     },
     {
@@ -1617,10 +1628,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::control",
       "not_taken": [
-        "978:20 true",
-        "1006:48 true",
-        "1008:16 false",
-        "1019:42 true"
+        "992:20 true",
+        "1019:48 true",
+        "1021:16 false",
+        "1032:42 true"
       ],
       "symbol": "_ZN17pacemaker_therapy7control17h0aebb083e5cbc426E",
       "taken": 14
@@ -1662,6 +1673,14 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::control::{closure}",
       "not_taken": [],
+      "symbol": "_ZN17pacemaker_therapy7control28_$u7b$$u7b$closure$u7d$$u7d$17h80ca73a51a723f0bE",
+      "taken": 0
+    },
+    {
+      "branch_outcomes": 0,
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
+      "function": "pacemaker_therapy::control::{closure}",
+      "not_taken": [],
       "symbol": "_ZN17pacemaker_therapy7control28_$u7b$$u7b$closure$u7d$$u7d$17ha4e95f8e771d6f0eE",
       "taken": 0
     },
@@ -1686,14 +1705,6 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::control::{closure}",
       "not_taken": [],
-      "symbol": "_ZN17pacemaker_therapy7control28_$u7b$$u7b$closure$u7d$$u7d$17hed937897ef06d4e6E",
-      "taken": 0
-    },
-    {
-      "branch_outcomes": 0,
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
-      "function": "pacemaker_therapy::control::{closure}",
-      "not_taken": [],
       "symbol": "_ZN17pacemaker_therapy7control28_$u7b$$u7b$closure$u7d$$u7d$17hf8a3d97f60a3d4f5E",
       "taken": 0
     },
@@ -1710,10 +1721,10 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::kind_of",
       "not_taken": [
-        "463:16 false",
-        "465:23 true",
-        "465:34 true",
-        "465:34 false"
+        "478:16 false",
+        "480:23 true",
+        "480:34 true",
+        "480:34 false"
       ],
       "symbol": "_ZN17pacemaker_therapy7kind_of17h83da4cfc1a0aac1dE",
       "taken": 4
@@ -1851,17 +1862,17 @@
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/pacemaker/therapy/src/lib.rs",
       "function": "pacemaker_therapy::threshold",
       "not_taken": [
-        "837:8 false",
-        "840:8 true",
-        "840:8 false",
-        "845:8 true",
-        "845:8 false",
-        "845:30 true",
-        "845:30 false",
-        "849:8 true",
-        "849:8 false",
-        "851:16 true",
-        "851:16 false"
+        "851:8 false",
+        "854:8 true",
+        "854:8 false",
+        "859:8 true",
+        "859:8 false",
+        "859:30 true",
+        "859:30 false",
+        "863:8 true",
+        "863:8 false",
+        "865:16 true",
+        "865:16 false"
       ],
       "symbol": "_ZN17pacemaker_therapy9threshold17h970c0580e91e7ff0E",
       "taken": 1
@@ -3068,7 +3079,7 @@
       "task": "therapy.pace"
     },
     {
-      "jobs": 369,
+      "jobs": 370,
       "task": "therapy.sense_v"
     },
     {
@@ -3076,15 +3087,15 @@
       "task": "therapy.sense_a"
     },
     {
-      "jobs": 14784,
+      "jobs": 14789,
       "task": "therapy.control"
     },
     {
-      "jobs": 5915,
+      "jobs": 5917,
       "task": "comms.link"
     },
     {
-      "jobs": 2958,
+      "jobs": 2959,
       "task": "diag.history"
     }
   ],

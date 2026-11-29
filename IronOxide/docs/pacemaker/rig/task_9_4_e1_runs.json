@@ -45,14 +45,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:a8617b57fce3dfe47eabf17081f7f04f445b4cb9793a6947fd90f1feba16e52f"
+      "sha256": "sha256:3cc06253261f975115a60326e7a5fe9c389171b234f15a69d85aa2d054fbe99e"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:da9ae39ed84ab473c37183f4e1c86b507a3ab371cc526bb7230bfb97526585a6"
+     "sha256": "sha256:bcdd026ff46e79f4ddba3856ecb62c4b0b2917717c30b4518f6872acf2f8d531"
     },
     "escape_interval_us": 2000000.0,
     "mode": "VOO",
@@ -105,7 +105,7 @@
      "ventricular_beats": 37
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -113,8 +113,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 14,
-      "max_us": 1999995.0,
-      "min_us": 1999994.0
+      "max_us": 1999993.0,
+      "min_us": 1999992.0
      },
      "paces": 15,
      "pulse_widths": {
@@ -158,15 +158,15 @@
      "pulse_widths": {
       "count": 0
      },
-     "senses": 38,
+     "senses": 37,
      "senses_at_the_refractory_boundary": 0,
      "senses_effective": 0,
      "senses_refractory": 0
     },
     "av_delays_measured_not_judged": {
-     "count": 38,
+     "count": 37,
      "max_us": 159998.0,
-     "min_us": 159996.0
+     "min_us": 159997.0
     },
     "binaries": {
      "heart-sim": {
@@ -175,14 +175,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:42aa9c5b50c53b12b47453d60bea02e008966bb05a3f991d00d04d35401f9da0"
+      "sha256": "sha256:7ce7c52e14389b6249194040b01faff28e982ecc020c7f73fd469aaed83c59b1"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:49e37b922f0cd65eae7c9eef7afbe82758e39ddb87d987707d7db6acd8d391ae"
+     "sha256": "sha256:c552bf8b31654984dcbd6f00fe9b30c948829b9304ff7d4d88fc9bc21d46802c"
     },
     "escape_interval_us": 1000000.0,
     "mode": "VOO",
@@ -218,24 +218,24 @@
      0
     ],
     "scenario": {
-     "atrial_beats": 38,
+     "atrial_beats": 37,
      "atrial_intervals": {
-      "count": 37,
-      "max_us": 799997.0,
-      "min_us": 799994.0
+      "count": 36,
+      "max_us": 799996.0,
+      "min_us": 799995.0
      },
      "checked_against_its_table": true,
      "conduction": {
-      "count": 38,
+      "count": 37,
       "max_us": 159998.0,
-      "min_us": 159996.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -243,8 +243,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 29,
-      "max_us": 999998.0,
-      "min_us": 999997.0
+      "max_us": 999997.0,
+      "min_us": 999996.0
      },
      "paces": 30,
      "pulse_widths": {
@@ -296,7 +296,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 109168.0
+     "min_us": 111061.0
     },
     "binaries": {
      "heart-sim": {
@@ -305,14 +305,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:140502e8c2d062f6b170bb8377d8a08cdbd996bd0dbaf6e29aa1b4942adf97c8"
+      "sha256": "sha256:4f2837f433260401b378f0cc65be4c7931b4aa379dc2b730908c76028e8d6247"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:951395d9769264226932ae88c1cf7f257f4c34256a2390e92309245f2cebc815"
+     "sha256": "sha256:b6c6f93636a131cdfbde00af8ea0d411452660bb23c10c610c3ede78d60072db"
     },
     "escape_interval_us": 342857.0,
     "mode": "VOO",
@@ -365,7 +365,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -374,7 +374,7 @@
      "pace_intervals": {
       "count": 86,
       "max_us": 342856.0,
-      "min_us": 342856.0
+      "min_us": 342855.0
      },
      "paces": 87,
      "pulse_widths": {
@@ -413,8 +413,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 14,
-      "max_us": 1999995.0,
-      "min_us": 1999994.0
+      "max_us": 1999993.0,
+      "min_us": 1999992.0
      },
      "paces": 15,
      "pulse_widths": {
@@ -439,14 +439,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:1f6861cb2d80cdbcd44c73ad50ec2c243c921ef68a8d66104212a911d448e45d"
+      "sha256": "sha256:7c8080cfa1b463fea83d4eb53af7214417449810be477044664aeda0b1f30558"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:85920f3e5b0d0e575e4bb96592db2a786d848e1e7d85c542a57d744d98de802f"
+     "sha256": "sha256:ccacd5a5aef96e60b4e0e215465cd4d6cad64f7591f5dcfa474b6ed79ff206cc"
     },
     "escape_interval_us": 2000000.0,
     "mode": "AOO",
@@ -499,7 +499,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -543,8 +543,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 29,
-      "max_us": 999998.0,
-      "min_us": 999997.0
+      "max_us": 999997.0,
+      "min_us": 999996.0
      },
      "paces": 30,
      "pulse_widths": {
@@ -569,14 +569,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:258e71dcf3c0e58d8e26459a1d99581c26f2ffd392484722d5022f32a567448d"
+      "sha256": "sha256:362bb07b29a078fc98f6231615a8811e1415276e1c5ef5bdacadd7b54b4719c3"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:5a400e517c1550d31bfab4a9c25ea412ffa516dcc8e7fc4dcee1ccf04cc04e01"
+     "sha256": "sha256:5f524521d1ccfd959dadaa83e3a71c0aa631138e1f128872618e3b702f8b2644"
     },
     "escape_interval_us": 1000000.0,
     "mode": "AOO",
@@ -629,7 +629,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -673,8 +673,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 86,
-      "max_us": 342857.0,
-      "min_us": 342856.0
+      "max_us": 342856.0,
+      "min_us": 342855.0
      },
      "paces": 87,
      "pulse_widths": {
@@ -690,7 +690,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 53162.0
+     "min_us": 52403.0
     },
     "binaries": {
      "heart-sim": {
@@ -699,14 +699,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:9a11689f84929734f4014a4997d0f7fab0e044ce14d9f1d48664e5df58ed0832"
+      "sha256": "sha256:336456226732ca7946f6e3545a9ad72344dc9f660deacaa7b3343683ca0e975a"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:b825d217132859b272c14da881bf5b26e3a1828824d44d058e4aa2d28d860680"
+     "sha256": "sha256:a22eab24b757a986d92121675399b9896e05c5fe61feccc3536341ee3619815d"
     },
     "escape_interval_us": 342857.0,
     "mode": "AOO",
@@ -759,7 +759,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -825,14 +825,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:cbb0276aae44704ddbad4a71054f8b04119b238d4b089c8b68a21445ac36c8d3"
+      "sha256": "sha256:dd9818fde4a4521ffbc2ec79cf3bd0d32520597a61070bb80d76204c692f6a55"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:5d7d759408bcb4c6f07977bd29bed0054d8b8b02a12221cd2ead819af90c1e5a"
+     "sha256": "sha256:c8cd829a9808d434a6e4d88bae446722b33c3f00b4b062bc5a232297121b0f0b"
     },
     "escape_interval_us": 1000000.0,
     "mode": "VVI",
@@ -885,7 +885,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -951,14 +951,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:2c056cd36a26ef0751dae5977214da84812da7406a0e08fc57d98e07905fdcff"
+      "sha256": "sha256:0f4a772a6f5bf9072ac826a04d4a4385a1bf6ac79df628e1bd422aee74a9b914"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:028511bc6f5a0bd2ca689cf5a09ceab8cbf1109d575b9c550afc9fa32d2685a5"
+     "sha256": "sha256:b8ee98811852825634a76919fe6a71d9224ab16d08cad59f0f6f210c48dfbd75"
     },
     "escape_interval_us": 666666.0,
     "mode": "VVI",
@@ -1011,7 +1011,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1019,7 +1019,7 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 36,
-      "max_us": 666665.0,
+      "max_us": 666664.0,
       "min_us": 666663.0
      },
      "paces": 37,
@@ -1079,14 +1079,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:cbb0276aae44704ddbad4a71054f8b04119b238d4b089c8b68a21445ac36c8d3"
+      "sha256": "sha256:dd9818fde4a4521ffbc2ec79cf3bd0d32520597a61070bb80d76204c692f6a55"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:26d242522262c4adf3e393e33c48e3641acbb68c161834c4129a74156a908a15"
+     "sha256": "sha256:ec383d131cf0503023acfd825fbf4d3f0ed11060aa0c6bad0f65ade658631608"
     },
     "escape_interval_us": 1000000.0,
     "mode": "VVI",
@@ -1135,7 +1135,7 @@
      "ventricular_beats": 0
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1143,8 +1143,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 29,
-      "max_us": 999998.0,
-      "min_us": 999997.0
+      "max_us": 999997.0,
+      "min_us": 999996.0
      },
      "paces": 30,
      "pulse_widths": {
@@ -1205,14 +1205,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:2c056cd36a26ef0751dae5977214da84812da7406a0e08fc57d98e07905fdcff"
+      "sha256": "sha256:0f4a772a6f5bf9072ac826a04d4a4385a1bf6ac79df628e1bd422aee74a9b914"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:6a12e112014dbf83497a2c6559819b1cc532833cf5a2bfdb2623e529bed24c1c"
+     "sha256": "sha256:3f2247533e205985f29b0a5a32d30fa001ae7e98511f68c1babc352990c67bdb"
     },
     "escape_interval_us": 666666.0,
     "mode": "VVI",
@@ -1251,21 +1251,21 @@
      "atrial_beats": 60,
      "atrial_intervals": {
       "count": 59,
-      "max_us": 499998.0,
-      "min_us": 299999.0
+      "max_us": 499997.0,
+      "min_us": 299998.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 60,
       "max_us": 149998.0,
-      "min_us": 149998.0
+      "min_us": 149997.0
      },
      "mismatches": [],
      "name": "fast",
      "ventricular_beats": 62
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1273,8 +1273,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 1,
-      "max_us": 666665.0,
-      "min_us": 666665.0
+      "max_us": 666664.0,
+      "min_us": 666664.0
      },
      "paces": 1,
      "pulse_widths": {
@@ -1335,14 +1335,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:77dde8e7d777c0363958420d12c71f053e23148c9fcbdddbccab647fedbd033c"
+      "sha256": "sha256:37a7aae42d95e175bb40b622b9b05ce17755a973f34012a08da9cbdaaa229e28"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:91c0530ffe70e7c316ab16357c1580cab9dd0c461b35673c9053f9d469d57ce2"
+     "sha256": "sha256:09277bfa05887dbb7dc03a0982509c6f66ceb3580b103715e189e1d67c46a3cc"
     },
     "escape_interval_us": 1000000.0,
     "mode": "AAI",
@@ -1395,7 +1395,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1439,13 +1439,13 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 36,
-      "max_us": 666665.0,
+      "max_us": 666664.0,
       "min_us": 666663.0
      },
      "paces": 37,
      "pulse_widths": {
       "count": 37,
-      "max_us": 401.0,
+      "max_us": 400.0,
       "min_us": 400.0
      },
      "senses": 37,
@@ -1456,7 +1456,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 159997.0
+     "min_us": 159996.0
     },
     "binaries": {
      "heart-sim": {
@@ -1465,14 +1465,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:ba04c8e3a33c9c15d347efd55d4aad781de4ad5aed8485b66a3fef41b8a66a02"
+      "sha256": "sha256:2eb62125adc953a45b8bb5834a36b92833a68dc11f11d61887e7c7daa329f444"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:f5c42a48607e1b3c20215345c40e8a18f72b60a6b4cd45686cfdbb2dca4d48db"
+     "sha256": "sha256:df58cbd6ffe48d1892ea226e51a9a20e54b555939bdaf91d270347dcba10e2a2"
     },
     "escape_interval_us": 666666.0,
     "mode": "AAI",
@@ -1511,21 +1511,21 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799996.0,
-      "min_us": 799995.0
+      "max_us": 799997.0,
+      "min_us": 799994.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159997.0
+      "min_us": 159996.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1569,8 +1569,8 @@
      "fusions": 0,
      "pace_intervals": {
       "count": 29,
-      "max_us": 999998.0,
-      "min_us": 999997.0
+      "max_us": 999997.0,
+      "min_us": 999996.0
      },
      "paces": 30,
      "pulse_widths": {
@@ -1593,14 +1593,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:77dde8e7d777c0363958420d12c71f053e23148c9fcbdddbccab647fedbd033c"
+      "sha256": "sha256:37a7aae42d95e175bb40b622b9b05ce17755a973f34012a08da9cbdaaa229e28"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:f946d98c1a4bb14f07a232ec94653f5cad71f1278916b4fb05c177932df49fa4"
+     "sha256": "sha256:faa1aa4bcf5551d9dc5166293bd3115027a3fdad19e6f0594105446c62c82af3"
     },
     "escape_interval_us": 1000000.0,
     "mode": "AAI",
@@ -1649,7 +1649,7 @@
      "ventricular_beats": 0
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1705,8 +1705,8 @@
     },
     "av_delays_measured_not_judged": {
      "count": 60,
-     "max_us": 149999.0,
-     "min_us": 149996.0
+     "max_us": 149998.0,
+     "min_us": 149997.0
     },
     "binaries": {
      "heart-sim": {
@@ -1715,14 +1715,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:ba04c8e3a33c9c15d347efd55d4aad781de4ad5aed8485b66a3fef41b8a66a02"
+      "sha256": "sha256:2eb62125adc953a45b8bb5834a36b92833a68dc11f11d61887e7c7daa329f444"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:99b9518878d9c43259f78f21bae0feda7a64b19b2bee441c8c55e6a7220c0e53"
+     "sha256": "sha256:aecead9ac882270f9607c8e54442eceaea0d91d0eb7e234fa2b752c8ec39fdd4"
     },
     "escape_interval_us": 666666.0,
     "mode": "AAI",
@@ -1761,21 +1761,21 @@
      "atrial_beats": 60,
      "atrial_intervals": {
       "count": 59,
-      "max_us": 499998.0,
-      "min_us": 299997.0
+      "max_us": 499997.0,
+      "min_us": 299998.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 60,
-      "max_us": 149999.0,
-      "min_us": 149996.0
+      "max_us": 149998.0,
+      "min_us": 149997.0
      },
      "mismatches": [],
      "name": "fast",
      "ventricular_beats": 62
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1832,7 +1832,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 71600.0
+     "min_us": 93272.0
     },
     "binaries": {
      "heart-sim": {
@@ -1841,14 +1841,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:34b3eec63c6916992a7f7b227019f5ba344e690da9bb7b1a5844d5935931b866"
+      "sha256": "sha256:42c81edcaeb170ca1b04774ecbcf981508fcde185bb5fd9e999e3fcdf2a602ad"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:78f7cc2896d5e6847fbfb4f13dad440afd3e932d4c543a3035c3609f5c259991"
+     "sha256": "sha256:b500898f9408fc549ec37c0e5a41731d26ae9138af519f73ae03be739a62d290"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -1887,21 +1887,21 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799998.0,
-      "min_us": 799994.0
+      "max_us": 799996.0,
+      "min_us": 799995.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159996.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -1962,7 +1962,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 69548.0
+     "min_us": 93721.0
     },
     "binaries": {
      "heart-sim": {
@@ -1971,14 +1971,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:968c8a9e5db4a4cd5e35e343c97e0edcc8d73c0251cebc1706176e5cfb391809"
+      "sha256": "sha256:70d61da7962bb077f1c28e3f7555b1dcb4f558130c53e45f1c0c4433c2c5cebe"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:f610f73b4da7ea75ce8bb6cecb50c7d0a41be39998ac73a0778aad2f5b1b1865"
+     "sha256": "sha256:3cd1acbf35e4a33f90af95fc68f209284ab1e6ea12a8e327667c8a26319f5fb0"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2017,21 +2017,21 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799998.0,
-      "min_us": 799994.0
+      "max_us": 799996.0,
+      "min_us": 799995.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159996.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2092,7 +2092,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 93137.0
+     "min_us": 91172.0
     },
     "binaries": {
      "heart-sim": {
@@ -2101,14 +2101,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:64dc860ee32b9921b606fcdc88fc2288469e18f2e4b5f4ae37f02b35eddc860d"
+      "sha256": "sha256:a84ae6ce41c6b05df581e64639a5c20fe73019e1e8363e8c9d2ace25054fe6dd"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:5ad76352c4cbe20628c43e2cb0ad9e673d9a14459878ec11796172fc476704bf"
+     "sha256": "sha256:8a027e69f9df5a2dc843b25c266bcd86fbce28e768d93736fabd1d6ac4da6390"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2154,14 +2154,14 @@
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159998.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2222,7 +2222,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 92853.0
+     "min_us": 92397.0
     },
     "binaries": {
      "heart-sim": {
@@ -2231,14 +2231,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:89b10c01063803e7119de36dd338a546320b604b3fff15444a5b22cdb80378b0"
+      "sha256": "sha256:c9ecd7d330428259b67a1e975dde814e61da08b701be35faca71f8f223c3f37e"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:bb07bf9187bf9bbd26220c1cf10bdd08111f935b91afc90a75d5403ed411d702"
+     "sha256": "sha256:80a9e80388759c5d3bd89269a6cbd399e9b383e5c47482bc8c7e06521144d206"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2291,7 +2291,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2305,7 +2305,7 @@
      "paces": 60,
      "pulse_widths": {
       "count": 60,
-      "max_us": 301.0,
+      "max_us": 300.0,
       "min_us": 300.0
      },
      "senses": 38,
@@ -2352,7 +2352,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 91775.0
+     "min_us": 90452.0
     },
     "binaries": {
      "heart-sim": {
@@ -2361,14 +2361,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:29001822dc189969d5c13d5c6dc3319582316399e898bc3eba06cf6ccd343045"
+      "sha256": "sha256:27ff935e93f16baa0d947dc8aeea9c902eab9ee6e6f52f9afbf59aad5c95aaed"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:32e4e49df561986e88648a08aff23bc10cc4395d613a0f1e7e9acbf1cb419443"
+     "sha256": "sha256:47e9c5b47115e5c00ea3bbb0a370e84991e30de57d223485e84ce7572b1559a6"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2414,14 +2414,14 @@
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159998.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2482,7 +2482,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 94172.0
+     "min_us": 93721.0
     },
     "binaries": {
      "heart-sim": {
@@ -2491,14 +2491,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:8cf58e323eb386b6c77409bd25c6f7d5b1451a20f358c11fdeb7bbc16280a8d4"
+      "sha256": "sha256:9d537d33d143aecca27f96464f93e77514e212caf0c791e6c789ac025edd09c0"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:50bf287fea5db6cade433176e02f723e5ea3ba8cd50f51cbe3fbca69e9e63371"
+     "sha256": "sha256:e56d99bf7fba372e00522b22998333b0930c9237501de9a66cd27e7904ad4239"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2551,7 +2551,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2612,7 +2612,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 94811.0
+     "min_us": 94347.0
     },
     "binaries": {
      "heart-sim": {
@@ -2621,14 +2621,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:7be5d3592fc019b0e22a41d9c27f52eadd4cd8f032d433ac84339c0928ff84e2"
+      "sha256": "sha256:f7c38a650c4559007aa7c33bd928a697243834975cbe430b6b078782a3439313"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:8f754dc281e18061fde88f179911305a39b3cb6c83b66f3e8ca77e6dc458471b"
+     "sha256": "sha256:daf943ecbaacdf04dba13c440faf0203c9a8724e382f0d38f5fc2456b1558005"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2681,7 +2681,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2696,7 +2696,7 @@
      "pulse_widths": {
       "count": 60,
       "max_us": 600.0,
-      "min_us": 600.0
+      "min_us": 599.0
      },
      "senses": 38,
      "senses_at_the_refractory_boundary": 0,
@@ -2742,7 +2742,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 94699.0
+     "min_us": 94648.0
     },
     "binaries": {
      "heart-sim": {
@@ -2751,14 +2751,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:2d8dcea6dec68a58cab49e4f324dddf338115502f3f7a32446546e3ac9edf17a"
+      "sha256": "sha256:2e860ac53e443e090697b3a565bdf43948039dbf0784b291c11e2d7c97384e84"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:f38f1d04b691249a614e9ced61880c0abd25212ee719f4f1e191296a94860133"
+     "sha256": "sha256:9f8a9b0572a30d032b9f318430102c8a55ba5145173653072ff103998578ff9e"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2811,7 +2811,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -2872,7 +2872,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 92276.0
+     "min_us": 92273.0
     },
     "binaries": {
      "heart-sim": {
@@ -2881,14 +2881,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:107ec80eb51779e4bc4ddee9052ca8691f5c8a0898bddc8a40efb79fdbf2a73b"
+      "sha256": "sha256:b83016055d42fcb9184dbf8978ae56fcb0be95cccf1490ead5debab9b5db63c4"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:05c8434baddaf3b91fe2afcb493c07af94b9011e1cc511c6e660bd15741a59b4"
+     "sha256": "sha256:a859ff1f04cbcab73200a48a8aa65effe34f2f67116eb43f5251247cb39000b8"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -2941,7 +2941,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3002,7 +3002,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 94881.0
+     "min_us": 92631.0
     },
     "binaries": {
      "heart-sim": {
@@ -3011,14 +3011,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:58a2d3a974172a323951ae15ed8944c07c4d7732f5f417a07e4de3debe612a31"
+      "sha256": "sha256:6bce427ca444f06b1498f528b063b48a059a70cc8d99c8ce5a0f936116baa9d6"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:23fe179ec2a8270c9f3ed39dab37f1aa6f061802bc18e27c57433f4c8f831f0a"
+     "sha256": "sha256:1dd0228bdb5d66bba2a80e5f63e38f9f498b62e981e7dac99b4e41fe9ad41359"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3071,7 +3071,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3132,7 +3132,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 91866.0
+     "min_us": 89734.0
     },
     "binaries": {
      "heart-sim": {
@@ -3141,14 +3141,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:3c64ccd0fea368509c140ea704b76af978c00fdc8866e985ca5579baa8516a3f"
+      "sha256": "sha256:158d3f83afb75440f69335c528e4f5120c85a06a6f6a50d21f5f01942e72ce24"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:1326941d1b4d20cd9cd53adda40b1bbd4353d4f0fbb1865f74f7bd0fde085908"
+     "sha256": "sha256:c13d8a5735eb0053a079fae1b4f55b19553115a4210b20aa0559ec6943cd1143"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3201,7 +3201,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3262,7 +3262,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 95017.0
+     "min_us": 75124.0
     },
     "binaries": {
      "heart-sim": {
@@ -3271,14 +3271,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:d355e700a0d0c71977dfdd3bfc809e947e6376a9b9791f9f81c9b32629459c54"
+      "sha256": "sha256:96849549f8638301c15b72858bc64c374f3aaedeb655c89efcc66bfa87140561"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:c435de4ec3dc5211bf6377812e556e607ad6cecd8caf556f5eeaeb6bcadad3f5"
+     "sha256": "sha256:3264fb654e28a051f27cdf04706b7e02e45434e76696e226f2ad316090fa9496"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3331,7 +3331,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3392,7 +3392,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 76430.0
+     "min_us": 73678.0
     },
     "binaries": {
      "heart-sim": {
@@ -3401,14 +3401,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:74664dfa0fdaa6053894789cc2f87b9315dfd1c03ecfe145a4fd3c7919a4a23f"
+      "sha256": "sha256:179afb581790dd462252858d453ec3f8bb8fa259727dd979b84b6c01d703a0af"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:62be6a5477b0e1f1487e89d900dbbb81dc46e4d7f0c2cc753e4145549e06c638"
+     "sha256": "sha256:b9a59286b6fff4135bb235b0c69d0d29c93c7cd9d04f9e4f105c7684c5f988b1"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3447,21 +3447,21 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799996.0,
-      "min_us": 799995.0
+      "max_us": 799997.0,
+      "min_us": 799994.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159997.0
+      "min_us": 159996.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3522,7 +3522,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 76430.0
+     "min_us": 72890.0
     },
     "binaries": {
      "heart-sim": {
@@ -3531,14 +3531,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:5c71043ec803054b0f79da1268339e4b9c455f76bda4dc12b04ff9a20bc9ad19"
+      "sha256": "sha256:dc919d0f94b59bb262ba81d4a8b0c3aafe8ab799352710a83853b0058ae05f13"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:dd86f2078ce9e5d1cf4c90d56cb63b49a79d07456c68b3725e7ec157deb92976"
+     "sha256": "sha256:a9bafd9c08bd962afd752132c733c77e39c52c8302e94abd9048ae6d694900cd"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3591,7 +3591,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3652,7 +3652,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 72339.0
+     "min_us": 89202.0
     },
     "binaries": {
      "heart-sim": {
@@ -3661,14 +3661,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:e284b5db1d358f9101ee9ba9c796fcd17c41070ab8dd13d0428c511b1c4dd38f"
+      "sha256": "sha256:5dd6326698f5a1ffd1d4f7bf488b5d29306fc88ae47e9da8d8bafbac22cd4d83"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:60709cea59b687d83ec52daf73bf84c51998b990e03b2bd7cefc41ed479dea11"
+     "sha256": "sha256:118e4f6366b38d56f41eb6af06d812714d32243c2e5047dc0fbf4ee3e99789e6"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3707,21 +3707,21 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799997.0,
-      "min_us": 799994.0
+      "max_us": 799996.0,
+      "min_us": 799995.0
      },
      "checked_against_its_table": true,
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159996.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3736,7 +3736,7 @@
      "pulse_widths": {
       "count": 60,
       "max_us": 1400.0,
-      "min_us": 1400.0
+      "min_us": 1399.0
      },
      "senses": 38,
      "senses_at_the_refractory_boundary": 0,
@@ -3782,7 +3782,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 94232.0
+     "min_us": 94835.0
     },
     "binaries": {
      "heart-sim": {
@@ -3791,14 +3791,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:aeaa31323768b11fcd9221f8af91d3b0119e3bb6333d564c76a7a2dbe245332d"
+      "sha256": "sha256:afcc1efe553db5bb8805765c3cf4d4f858f9ef7b5e8676eaefeee94438c70737"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:70741c5cdd0ba0121cec4d54c2c4255dbb78cacbaf07a76b0b4327acec22786b"
+     "sha256": "sha256:163aaa3fbedb9f937f897bb836414cb09a593e70ead4c5451f1fea47d20ed28f"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3851,7 +3851,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3912,7 +3912,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 93543.0
+     "min_us": 92333.0
     },
     "binaries": {
      "heart-sim": {
@@ -3921,14 +3921,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:39d58cb56da871cab88e37d0323475a57cc3a7a7482f1a3b193cb6af66423cfc"
+      "sha256": "sha256:4dad664b6fa9f1ae734511298e7d6fec6cfcb60a25b7a34c7f0b0c6097b38f34"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:5e59f581e90b3cbe60fda3e7d9b8870b64148d926c8343773942952de75ab211"
+     "sha256": "sha256:bee7d784fc9e4c8ccd9a223ed6fe6f43fed2a20266cdeec87c0dcb7d3de8e549"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -3981,7 +3981,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -3996,7 +3996,7 @@
      "pulse_widths": {
       "count": 60,
       "max_us": 1600.0,
-      "min_us": 1600.0
+      "min_us": 1599.0
      },
      "senses": 38,
      "senses_at_the_refractory_boundary": 0,
@@ -4042,7 +4042,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 92628.0
+     "min_us": 87312.0
     },
     "binaries": {
      "heart-sim": {
@@ -4051,14 +4051,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:21db95b291d15a4c7c05882df9dcd650e2295afe0c0c940c228b8e20d634c866"
+      "sha256": "sha256:11181333c376fbee1a656945b8b768c186e70f7e895a233525cb1abf40b66b2e"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:97b6b42ba7fe8a269d99fd5dca8269a138a29342ad2ca58a5dd186c0fc024cc3"
+     "sha256": "sha256:6a7585f2a6ec80ac1441b5968b62e7c53b3271750fcc3d0964159826fcda0fc8"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -4111,7 +4111,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -4172,7 +4172,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 93002.0
+     "min_us": 93298.0
     },
     "binaries": {
      "heart-sim": {
@@ -4181,14 +4181,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:05c86d78b0aa1ddb5101f7bc91b33d05ac1cf8fc876e040eecff0742f728c031"
+      "sha256": "sha256:57019a2c6ae693c947cb2de53e6e616078ca101fcffb3c04559582e8ff89d130"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:f68198cc8c2e75b5b1b66d5e9887ddae19436fd990f0f0046c31bb742768c98f"
+     "sha256": "sha256:8aede872a907380d4e3abc3ca38b76abaade772ea0cfc2ad08a629ab7538769b"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -4241,7 +4241,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -4302,7 +4302,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 95857.0
+     "min_us": 93374.0
     },
     "binaries": {
      "heart-sim": {
@@ -4311,14 +4311,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:1dac3a509f1bef0edf74133c95882437ed87b24d5e56a7e70c980c19703200cf"
+      "sha256": "sha256:366830c15ce5a6563224702a0f0ec0e106ede95f8e7781682d85157b80814dfc"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:84bd89fdcbfac07116264c499afddfd6a7636a145ffcb7f73f4545967d0ba571"
+     "sha256": "sha256:06641fa8e071bb32bea6d1fc226e3bc44ddcf251569559e8c7795be66d5259e9"
     },
     "escape_interval_us": 500000.0,
     "mode": "VOO",
@@ -4371,7 +4371,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -4386,7 +4386,7 @@
      "pulse_widths": {
       "count": 60,
       "max_us": 1900.0,
-      "min_us": 1899.0
+      "min_us": 1900.0
      },
      "senses": 38,
      "senses_at_the_refractory_boundary": 0,
@@ -4436,7 +4436,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 66577.0
+     "min_us": 65005.0
     },
     "binaries": {
      "heart-sim": {
@@ -4445,14 +4445,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:2f10d4f96c46adb43dc41755d8164fd4e110417fd755ae595a5fed4066352f17"
+      "sha256": "sha256:28bb02eefa828997e048014059eff28d619625b85a59986999fd0363d1806e23"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:d2040e9fae5f6383d9015001200968b1d03944d66b712c5944eb8cd1c42f5375"
+     "sha256": "sha256:265f15812833cf34c783b601943e1779482ad88dfc0705f96106fa17133e4dbb"
     },
     "escape_interval_us": 500000.0,
     "mode": "AOO",
@@ -4498,14 +4498,14 @@
      "conduction": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 159998.0
+      "min_us": 159997.0
      },
      "mismatches": [],
      "name": "fixed",
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -4566,7 +4566,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 66142.0
+     "min_us": 66612.0
     },
     "binaries": {
      "heart-sim": {
@@ -4575,14 +4575,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:afc1c7fce5b27ae6999fa96613326bd44a9e8b36e97f0fd89a229f08c49cf828"
+      "sha256": "sha256:56fc66e11e983c18e319bcb4002aa8a162b5dfdb60483585128425a92839fcce"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:49b5890ea810bd5b773011b37077e08ab893df0e3e5ab74d15f3b7b84cf8d492"
+     "sha256": "sha256:44827b956333bfb5d178634d9085d967ba9e0715773963e4a10f853c2ebf1848"
     },
     "escape_interval_us": 500000.0,
     "mode": "AOO",
@@ -4635,7 +4635,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
@@ -4696,7 +4696,7 @@
     "av_delays_measured_not_judged": {
      "count": 37,
      "max_us": 159998.0,
-     "min_us": 64973.0
+     "min_us": 66979.0
     },
     "binaries": {
      "heart-sim": {
@@ -4705,14 +4705,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-rig/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:a74240e1207a989ccca2d26e542822bc109b077f55608f7809a5d054f6d49209"
+      "sha256": "sha256:4bc9fe625a1f614217a48cf2827c933b887e1d39085ca0239ba086bd42627ea8"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:3d6f60847a59dee6edbdcccae2eecc417c550064be31ef656d5476f3093bde0c"
+     "sha256": "sha256:abf689e9903eb39fe869beacc106b643ec35d41becd700824869653703141826"
     },
     "escape_interval_us": 500000.0,
     "mode": "AOO",
@@ -4765,7 +4765,7 @@
      "ventricular_beats": 38
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },

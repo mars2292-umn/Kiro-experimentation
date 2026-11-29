@@ -6,7 +6,7 @@
  },
  "binaries": {
   "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d",
-  "pacemaker": "sha256:001c64e73304c2825459622c3624c3c2fa8421835cfe6f06c3be0d2ce060fccc"
+  "pacemaker": "sha256:50c62d1949c96ae009a2eea2657a849674cdeda854525574c377c32539fe6739"
  },
  "session": {
   "command": "session",
@@ -79,7 +79,7 @@
     "step": "the set read back"
    },
    {
-    "detail": "Status { of: 9, code: 4, state: 0, mode: 42, battery: 0, link_up: true, serial: 1, refused: 0 }",
+    "detail": "Status { of: 9, code: 4, state: 1, mode: 63, battery: 0, link_up: true, serial: 1, refused: 0 }",
     "ok": true,
     "step": "a command this stage does not serve"
    },
@@ -109,9 +109,9 @@
   "neither_idle_nor_status": 0,
   "not_answered_by_the_poll": 0,
   "of_other_than_32_bytes": 0,
-  "per_second": 19.999927555929073,
+  "per_second": 19.999916389182875,
   "reports_with_a_wrong_sum": 0,
-  "seconds": 120.000434666,
+  "seconds": 120.000501667,
   "status_frames": 1,
   "transfers_reported": 2400,
   "verdict": "PASS"

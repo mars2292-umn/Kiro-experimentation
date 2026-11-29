@@ -1,9 +1,9 @@
 {
   "binaries": [
     {
-      "config_checksum": "0x7ec0278c",
+      "config_checksum": "0xaba91566",
       "file": "pacemaker",
-      "hash": "sha256:8bd83ba88cb84e0c44f3302fea886f62cd5679a032b94bcaac43c6a869e5a4df",
+      "hash": "sha256:f79258c4e30894f568def4b8c85c58bed6c1fd0b635c7167805b6127466b5ae2",
       "loadable_bytes": 130764,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet)"
@@ -15,52 +15,52 @@
     "panic": "abort",
     "target": "thumbv7em-none-eabihf"
   },
-  "generated_config_checksum": "0x7ec0278c",
+  "generated_config_checksum": "0xaba91566",
   "hil_binaries": [
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:081be55f607498f951babbbe63117e747dc55d215e8e7aa15eb1531503ba61a6",
+      "hash": "sha256:1738843a26e4f3f7d64dfe4814cf8ba8b23709ef0c7d9258ad05f7b0a5354b1c",
       "loadable_bytes": 143496,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-vvi-90)"
     },
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:5ad354f31d55b713c72d0b918a0647532bacb16b83b7e188819bc7c9f19a7f04",
+      "hash": "sha256:a323fdc4d41d7616c7e90acef0c3177183448e86127b93c0844a9a69e8db1733",
       "loadable_bytes": 143632,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,inject,set-vvi-90)"
     },
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:2fd0060d6332773cd0a267299fa60f16550cf221f177e4d20bda7c5d8dcb0d78",
+      "hash": "sha256:25c1d82e41f5a11ed105ab6c913aa3dc6564f4e3ed5f46da9f1b6617224c38ec",
       "loadable_bytes": 143496,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-aai-90)"
     },
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:060b50b5c26e1035c75f29adcec00c5005d02719ddad1ac50a82e982f371b1f3",
+      "hash": "sha256:ddfbdde5053a145a3a7b080f9de1b47ca43a2dbdb9f48f98de1bf3ad8b6c5ad0",
       "loadable_bytes": 143496,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
     },
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:5bf1f7214f14a4e9ba9c2cd3362ff247fc78216e6f24f7daf87db4dcd5109854",
+      "hash": "sha256:f5402f1a200ffcb055c380ed4cb1c84858cfbc357311ae635817aa70f2360910",
       "loadable_bytes": 143500,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
     },
     {
-      "config_checksum": "0xd5e71187",
+      "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:04c7d0697be2f5abd245f182fb554d9836ad317be845af3c475927fe6cae9855",
+      "hash": "sha256:d3c75f34cf2cdb8ed24ca64584ea39ad25611a1996f2fa2a59b999aa49356eb5",
       "loadable_bytes": 143532,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
@@ -84,7 +84,7 @@
   "schema": "rsk-build-manifest/1",
   "source": {
     "dirty": true,
-    "revision": "b0d647701eec185735e67a71167aa8e74a2a8ccd",
+    "revision": "d27efb82ae43243825581ee030a241da00e07fac",
     "tracked": true
   },
   "toolchain": {

@@ -2,7 +2,7 @@
  "runs": {
   "restart": {
    "fault": {
-    "binary": "sha256:b9085afef0998b034c1eba3ff813859f5d6023948964648432c9c5e10b9b2979",
+    "binary": "sha256:e068c842e8907b648fa48e57fe532dd2c671655bb86266137450238b087d8250",
     "programmed_over_the_link": [
      {
       "detail": {
@@ -15,11 +15,11 @@
        "state": 0,
        "verdicts": 0
       },
-      "done": 1795902361.699097,
+      "done": 1795936662.223303,
       "ok": true,
       "op": "up",
-      "sent": 1795902360.272646,
-      "started": 1795902360.272646
+      "sent": 1795936660.802934,
+      "started": 1795936660.802934
      },
      {
       "detail": {
@@ -35,11 +35,11 @@
         "verdicts": 1
        }
       },
-      "done": 1795902361.899067,
+      "done": 1795936662.423313,
       "ok": true,
       "op": "battery:1",
-      "sent": 1795902361.699142,
-      "started": 1795902361.699141
+      "sent": 1795936662.223346,
+      "started": 1795936662.223346
      },
      {
       "detail": {
@@ -56,11 +56,11 @@
         "verdicts": 2
        }
       },
-      "done": 1795902362.699068,
+      "done": 1795936663.223305,
       "ok": true,
       "op": "set:0=7,1=73",
-      "sent": 1795902361.899092,
-      "started": 1795902361.899088
+      "sent": 1795936662.423338,
+      "started": 1795936662.423333
      },
      {
       "detail": {
@@ -76,11 +76,11 @@
        },
        "transfers": 12
       },
-      "done": 1795902363.449085,
+      "done": 1795936663.973339,
       "ok": true,
       "op": "wait:state=1",
-      "sent": 1795902362.69909,
-      "started": 1795902362.69909
+      "sent": 1795936663.223326,
+      "started": 1795936663.223326
      }
     ],
     "status_after_the_restart": {
@@ -93,25 +93,25 @@
      "state": 0,
      "verdicts": 1
     },
-    "pause_us": 1699072,
+    "pause_us": 1699069,
     "bound_us": 1772994,
     "paces_before": 9,
     "paces_after": 37,
     "intervals_before_us": {
      "count": 8,
-     "min": 821914,
-     "max": 821915
+     "min": 821913,
+     "max": 821914
     },
     "intervals_after_us": {
      "count": 36,
-     "min": 923073,
-     "max": 923074
+     "min": 923072,
+     "max": 923073
     },
     "longest_high_us": {
      "ventricular": 500,
      "atrial": 0
     },
-    "last_pace_before_s_into_the_capture": 22.313826,
+    "last_pace_before_s_into_the_capture": 22.309979,
     "kernel_events": [
      {
       "event": "memmanage",
@@ -123,128 +123,7 @@
     "verdict": "PASS"
    },
    "overrun": {
-    "binary": "sha256:80c3fe0c8341b26fcdaefc45078d9a6c070e1b065d6f46506e562e025c11fda8",
-    "programmed_over_the_link": [
-     {
-      "detail": {
-       "battery": 0,
-       "code": 0,
-       "link_up": true,
-       "mode": 42,
-       "of": 0,
-       "refused": 0,
-       "state": 0,
-       "verdicts": 0
-      },
-      "done": 1795902425.847392,
-      "ok": true,
-      "op": "up",
-      "sent": 1795902424.333091,
-      "started": 1795902424.333091
-     },
-     {
-      "detail": {
-       "accepted": true,
-       "verdict": {
-        "battery": 1,
-        "code": 6,
-        "link_up": true,
-        "mode": 42,
-        "of": 1,
-        "refused": 0,
-        "state": 0,
-        "verdicts": 1
-       }
-      },
-      "done": 1795902426.047391,
-      "ok": true,
-      "op": "battery:1",
-      "sent": 1795902425.847417,
-      "started": 1795902425.847416
-     },
-     {
-      "detail": {
-       "accepted": true,
-       "predicted_valid": true,
-       "verdict": {
-        "battery": 1,
-        "code": 6,
-        "link_up": true,
-        "mode": 42,
-        "of": 6,
-        "refused": 0,
-        "state": 0,
-        "verdicts": 2
-       }
-      },
-      "done": 1795902426.847414,
-      "ok": true,
-      "op": "set:0=7,1=73",
-      "sent": 1795902426.047417,
-      "started": 1795902426.047412
-     },
-     {
-      "detail": {
-       "status": {
-        "battery": 1,
-        "code": 0,
-        "link_up": true,
-        "mode": 2,
-        "of": 0,
-        "refused": 0,
-        "state": 1,
-        "verdicts": 2
-       },
-       "transfers": 12
-      },
-      "done": 1795902427.598401,
-      "ok": true,
-      "op": "wait:state=1",
-      "sent": 1795902426.847435,
-      "started": 1795902426.847435
-     }
-    ],
-    "status_after_the_restart": {
-     "battery": 1,
-     "code": 4,
-     "link_up": true,
-     "mode": 42,
-     "of": 2,
-     "refused": 0,
-     "state": 0,
-     "verdicts": 1
-    },
-    "pause_us": 1699186,
-    "bound_us": 1772994,
-    "paces_before": 9,
-    "paces_after": 37,
-    "intervals_before_us": {
-     "count": 8,
-     "min": 821914,
-     "max": 821915
-    },
-    "intervals_after_us": {
-     "count": 36,
-     "min": 923073,
-     "max": 923074
-    },
-    "longest_high_us": {
-     "ventricular": 500,
-     "atrial": 0
-    },
-    "last_pace_before_s_into_the_capture": 22.332793,
-    "kernel_events": [
-     {
-      "event": "overrun",
-      "partition": "therapy",
-      "task": 3,
-      "instant_s": 10.00510525
-     }
-    ],
-    "verdict": "PASS"
-   },
-   "deadline": {
-    "binary": "sha256:d1db861d4e918f544357c69a553b9070d49c3d9104193f9607ff02e676969b45",
+    "binary": "sha256:11c35fadb4b8fe15026933884072aba93fd568003540d457603ee7068628586a",
     "programmed_over_the_link": [
      {
       "detail": {
@@ -257,11 +136,11 @@
        "state": 0,
        "verdicts": 0
       },
-      "done": 1795902491.474958,
+      "done": 1795936727.645728,
       "ok": true,
       "op": "up",
-      "sent": 1795902488.500923,
-      "started": 1795902488.500923
+      "sent": 1795936724.788542,
+      "started": 1795936724.788542
      },
      {
       "detail": {
@@ -277,11 +156,11 @@
         "verdicts": 1
        }
       },
-      "done": 1795902491.674909,
+      "done": 1795936727.845769,
       "ok": true,
       "op": "battery:1",
-      "sent": 1795902491.475078,
-      "started": 1795902491.475075
+      "sent": 1795936727.645758,
+      "started": 1795936727.645757
      },
      {
       "detail": {
@@ -298,11 +177,11 @@
         "verdicts": 2
        }
       },
-      "done": 1795902492.474922,
+      "done": 1795936728.645804,
       "ok": true,
       "op": "set:0=7,1=73",
-      "sent": 1795902491.674993,
-      "started": 1795902491.674978
+      "sent": 1795936727.845893,
+      "started": 1795936727.845876
      },
      {
       "detail": {
@@ -318,33 +197,154 @@
        },
        "transfers": 12
       },
-      "done": 1795902493.225938,
+      "done": 1795936729.395805,
       "ok": true,
       "op": "wait:state=1",
-      "sent": 1795902492.474998,
-      "started": 1795902492.474998
+      "sent": 1795936728.645895,
+      "started": 1795936728.645895
      }
     ],
-    "status_after_the_restart": null,
-    "pause_us": 942728,
+    "status_after_the_restart": {
+     "battery": 1,
+     "code": 4,
+     "link_up": true,
+     "mode": 42,
+     "of": 2,
+     "refused": 0,
+     "state": 0,
+     "verdicts": 1
+    },
+    "pause_us": 1699184,
     "bound_us": 1772994,
-    "paces_before": 28,
-    "paces_after": 20,
+    "paces_before": 9,
+    "paces_after": 36,
     "intervals_before_us": {
-     "count": 27,
-     "min": 821914,
-     "max": 821915
+     "count": 8,
+     "min": 821913,
+     "max": 821914
     },
     "intervals_after_us": {
-     "count": 19,
-     "min": 923073,
-     "max": 923074
+     "count": 35,
+     "min": 923072,
+     "max": 923073
     },
     "longest_high_us": {
      "ventricular": 500,
      "atrial": 0
     },
-    "last_pace_before_s_into_the_capture": 39.434425,
+    "last_pace_before_s_into_the_capture": 23.717448,
+    "kernel_events": [
+     {
+      "event": "overrun",
+      "partition": "therapy",
+      "task": 3,
+      "instant_s": 10.00510525
+     }
+    ],
+    "verdict": "PASS"
+   },
+   "deadline": {
+    "binary": "sha256:eef673a83308c03983ff96a99322fc8086104d09fbcbefaac9d7662570322a69",
+    "programmed_over_the_link": [
+     {
+      "detail": {
+       "battery": 0,
+       "code": 0,
+       "link_up": true,
+       "mode": 42,
+       "of": 0,
+       "refused": 0,
+       "state": 0,
+       "verdicts": 0
+      },
+      "done": 1795936791.615182,
+      "ok": true,
+      "op": "up",
+      "sent": 1795936788.836224,
+      "started": 1795936788.836224
+     },
+     {
+      "detail": {
+       "accepted": true,
+       "verdict": {
+        "battery": 1,
+        "code": 6,
+        "link_up": true,
+        "mode": 42,
+        "of": 1,
+        "refused": 0,
+        "state": 0,
+        "verdicts": 1
+       }
+      },
+      "done": 1795936791.815117,
+      "ok": true,
+      "op": "battery:1",
+      "sent": 1795936791.615307,
+      "started": 1795936791.615304
+     },
+     {
+      "detail": {
+       "accepted": true,
+       "predicted_valid": true,
+       "verdict": {
+        "battery": 1,
+        "code": 6,
+        "link_up": true,
+        "mode": 42,
+        "of": 6,
+        "refused": 0,
+        "state": 0,
+        "verdicts": 2
+       }
+      },
+      "done": 1795936792.615223,
+      "ok": true,
+      "op": "set:0=7,1=73",
+      "sent": 1795936791.815225,
+      "started": 1795936791.815211
+     },
+     {
+      "detail": {
+       "status": {
+        "battery": 1,
+        "code": 0,
+        "link_up": true,
+        "mode": 2,
+        "of": 0,
+        "refused": 0,
+        "state": 1,
+        "verdicts": 2
+       },
+       "transfers": 12
+      },
+      "done": 1795936793.36522,
+      "ok": true,
+      "op": "wait:state=1",
+      "sent": 1795936792.615347,
+      "started": 1795936792.615347
+     }
+    ],
+    "status_after_the_restart": null,
+    "pause_us": 942726,
+    "bound_us": 1772994,
+    "paces_before": 28,
+    "paces_after": 20,
+    "intervals_before_us": {
+     "count": 27,
+     "min": 821913,
+     "max": 821914
+    },
+    "intervals_after_us": {
+     "count": 19,
+     "min": 923072,
+     "max": 923073
+    },
+    "longest_high_us": {
+     "ventricular": 500,
+     "atrial": 0
+    },
+    "last_pace_before_s_into_the_capture": 39.238898,
     "kernel_events": [
      {
       "event": "deadline_miss",
@@ -360,7 +360,7 @@
   },
   "lower": {
    "fault": {
-    "binary": "sha256:7fa60a41544258983ec4c06486344c7b5bf06a72aac33ea1b9ea98a1d33da39e",
+    "binary": "sha256:e0a5bc300bd19d372b23279a345fb43054375cfe77c8dcf46f366c17feae310b",
     "declaration": "nrf52840_rig",
     "misbehaviour": "fault",
     "capture": "30 s, begun some seconds before the onset at 10 s of the run",
@@ -391,14 +391,14 @@
       },
       "pacemaker": {
        "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-       "sha256": "sha256:7fa60a41544258983ec4c06486344c7b5bf06a72aac33ea1b9ea98a1d33da39e"
+       "sha256": "sha256:e0a5bc300bd19d372b23279a345fb43054375cfe77c8dcf46f366c17feae310b"
       }
      },
      "capture": {
       "file": "capture.bin",
       "length_us": 30000000.0,
       "rate_hz": 1000000,
-      "sha256": "sha256:20900d8d02241ccf0a3bf4af704fa0d58a9d881627ec72ee8995eecca97d14cc"
+      "sha256": "sha256:aed64f0b49e13248ce2a020296da345cf79398af0bfcd2ac5670ee5d2ff372bd"
      },
      "escape_interval_us": 666666.0,
      "mode": "VVI",
@@ -437,8 +437,8 @@
       "atrial_beats": 37,
       "atrial_intervals": {
        "count": 36,
-       "max_us": 799996.0,
-       "min_us": 799995.0
+       "max_us": 799995.0,
+       "min_us": 799994.0
       },
       "checked_against_its_table": true,
       "conduction": {
@@ -451,7 +451,7 @@
       "ventricular_beats": 37
      },
      "tolerances_us": {
-      "inhibition_window": 6000.0,
+      "inhibition_window": 7000.0,
       "interval": 8000.0,
       "pulse_width": 200.0
      },
@@ -459,8 +459,8 @@
       "fusions": 0,
       "pace_intervals": {
        "count": 35,
-       "max_us": 666665.0,
-       "min_us": 666664.0
+       "max_us": 666664.0,
+       "min_us": 666663.0
       },
       "paces": 36,
       "pulse_widths": {
@@ -479,7 +479,7 @@
     "therapy_counts_at_the_end": {
      "started": 1,
      "hw_fault": 0,
-     "records": 111,
+     "records": 112,
      "too_late": 0,
      "moved": 0,
      "forced": 0,
@@ -498,7 +498,7 @@
     "verdict": "PASS"
    },
    "overrun": {
-    "binary": "sha256:e85061312422364181579dd2fdd171e9d5f2997bb9a1e147f24092c46528cea9",
+    "binary": "sha256:55fecd3306c861c9b9fa33c1690551ee32ac15aa07fe90dba086cc7b6f356a55",
     "declaration": "nrf52840_rig",
     "misbehaviour": "overrun",
     "capture": "30 s, begun some seconds before the onset at 10 s of the run",
@@ -520,7 +520,7 @@
      "av_delays_measured_not_judged": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 26666.0
+      "min_us": 26665.0
      },
      "binaries": {
       "heart-sim": {
@@ -529,14 +529,14 @@
       },
       "pacemaker": {
        "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-       "sha256": "sha256:e85061312422364181579dd2fdd171e9d5f2997bb9a1e147f24092c46528cea9"
+       "sha256": "sha256:55fecd3306c861c9b9fa33c1690551ee32ac15aa07fe90dba086cc7b6f356a55"
       }
      },
      "capture": {
       "file": "capture.bin",
       "length_us": 30000000.0,
       "rate_hz": 1000000,
-      "sha256": "sha256:db494ea10309c8c3a597efa765dbc5aba54fd2ecc9b5f0a9f78678fdd2f020e1"
+      "sha256": "sha256:22c20902a4e0f741e834cc5427409787a62c7177be2d73e97b93d258761bcaf6"
      },
      "escape_interval_us": 666666.0,
      "mode": "VVI",
@@ -575,8 +575,8 @@
       "atrial_beats": 37,
       "atrial_intervals": {
        "count": 36,
-       "max_us": 799996.0,
-       "min_us": 799995.0
+       "max_us": 799995.0,
+       "min_us": 799994.0
       },
       "checked_against_its_table": true,
       "conduction": {
@@ -589,7 +589,7 @@
       "ventricular_beats": 37
      },
      "tolerances_us": {
-      "inhibition_window": 6000.0,
+      "inhibition_window": 7000.0,
       "interval": 8000.0,
       "pulse_width": 200.0
      },
@@ -597,8 +597,8 @@
       "fusions": 0,
       "pace_intervals": {
        "count": 35,
-       "max_us": 666665.0,
-       "min_us": 666663.0
+       "max_us": 666664.0,
+       "min_us": 666662.0
       },
       "paces": 36,
       "pulse_widths": {
@@ -630,13 +630,13 @@
       "event": "overrun",
       "partition": "comms",
       "task": 4,
-      "instant_s": 10.0026845625
+      "instant_s": 10.0025644375
      }
     ],
     "verdict": "PASS"
    },
    "invalid set": {
-    "binary": "sha256:cb40b28e6dc2590774da8edcb1e44161827c2ab346c9f0551d4d5ebb45e397fd",
+    "binary": "sha256:e6f06de04ee422dcb5cf43214d8e07b441508d70df16b950b0cf5f946420d245",
     "declaration": "nrf52840_rig",
     "misbehaviour": "invalid",
     "capture": "30 s, begun some seconds before the onset at 10 s of the run",
@@ -667,14 +667,14 @@
       },
       "pacemaker": {
        "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-       "sha256": "sha256:cb40b28e6dc2590774da8edcb1e44161827c2ab346c9f0551d4d5ebb45e397fd"
+       "sha256": "sha256:e6f06de04ee422dcb5cf43214d8e07b441508d70df16b950b0cf5f946420d245"
       }
      },
      "capture": {
       "file": "capture.bin",
       "length_us": 30000000.0,
       "rate_hz": 1000000,
-      "sha256": "sha256:d172383b5e94aec9876e95ee0aa5c7da1a2078f8148f1639596e2b4bca2ec032"
+      "sha256": "sha256:dc056b1be192ab4898a3208bd1929bbd6a2f22bd31fcd826e004998874d53e07"
      },
      "escape_interval_us": 666666.0,
      "mode": "VVI",
@@ -713,8 +713,8 @@
       "atrial_beats": 37,
       "atrial_intervals": {
        "count": 36,
-       "max_us": 799996.0,
-       "min_us": 799995.0
+       "max_us": 799995.0,
+       "min_us": 799994.0
       },
       "checked_against_its_table": true,
       "conduction": {
@@ -727,7 +727,7 @@
       "ventricular_beats": 37
      },
      "tolerances_us": {
-      "inhibition_window": 6000.0,
+      "inhibition_window": 7000.0,
       "interval": 8000.0,
       "pulse_width": 200.0
      },
@@ -735,8 +735,8 @@
       "fusions": 0,
       "pace_intervals": {
        "count": 35,
-       "max_us": 666665.0,
-       "min_us": 666664.0
+       "max_us": 666664.0,
+       "min_us": 666663.0
       },
       "paces": 36,
       "pulse_widths": {
@@ -774,7 +774,7 @@
     "verdict": "PASS"
    },
    "flood": {
-    "binary": "sha256:70b7b26b2fdfa22c9478e1917e23f4aa1750a588aa83fa620d7624561d89d768",
+    "binary": "sha256:439c7abd94c7678d5b98d4355b48b133cf52d179fc106aabb3b531f2e040ce1a",
     "declaration": "nrf52840_rig",
     "misbehaviour": "mflood",
     "capture": "30 s, begun some seconds before the onset at 10 s of the run",
@@ -805,14 +805,14 @@
       },
       "pacemaker": {
        "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-       "sha256": "sha256:70b7b26b2fdfa22c9478e1917e23f4aa1750a588aa83fa620d7624561d89d768"
+       "sha256": "sha256:439c7abd94c7678d5b98d4355b48b133cf52d179fc106aabb3b531f2e040ce1a"
       }
      },
      "capture": {
       "file": "capture.bin",
       "length_us": 30000000.0,
       "rate_hz": 1000000,
-      "sha256": "sha256:ce2666c93379af85f4813f0204d2a78db1e9546aa9197d267337cfbc444851d5"
+      "sha256": "sha256:f77d261c16a666c93237540df029bc22c56ffbb98375852b6ca59173142e0afc"
      },
      "escape_interval_us": 666666.0,
      "mode": "VVI",
@@ -851,8 +851,8 @@
       "atrial_beats": 37,
       "atrial_intervals": {
        "count": 36,
-       "max_us": 799996.0,
-       "min_us": 799995.0
+       "max_us": 799995.0,
+       "min_us": 799994.0
       },
       "checked_against_its_table": true,
       "conduction": {
@@ -865,7 +865,7 @@
       "ventricular_beats": 37
      },
      "tolerances_us": {
-      "inhibition_window": 6000.0,
+      "inhibition_window": 7000.0,
       "interval": 8000.0,
       "pulse_width": 200.0
      },
@@ -873,8 +873,8 @@
       "fusions": 0,
       "pace_intervals": {
        "count": 35,
-       "max_us": 666665.0,
-       "min_us": 666664.0
+       "max_us": 666664.0,
+       "min_us": 666663.0
       },
       "paces": 36,
       "pulse_widths": {
@@ -912,7 +912,7 @@
     "verdict": "PASS"
    },
    "stopped": {
-    "binary": "sha256:a6ccc55f08fa6a8e09ae02ca1b834508fcc6d86a8ae2f7a493f93554b81520f3",
+    "binary": "sha256:29661635da53a6d39a808dc96e2844619b11fd71f12fa9afe255f95ffefc6e85",
     "declaration": "nrf52840_rig_stop",
     "misbehaviour": "fault",
     "capture": "30 s, begun some seconds before the onset at 10 s of the run",
@@ -934,7 +934,7 @@
      "av_delays_measured_not_judged": {
       "count": 37,
       "max_us": 159998.0,
-      "min_us": 26666.0
+      "min_us": 26665.0
      },
      "binaries": {
       "heart-sim": {
@@ -943,14 +943,14 @@
       },
       "pacemaker": {
        "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-       "sha256": "sha256:a6ccc55f08fa6a8e09ae02ca1b834508fcc6d86a8ae2f7a493f93554b81520f3"
+       "sha256": "sha256:29661635da53a6d39a808dc96e2844619b11fd71f12fa9afe255f95ffefc6e85"
       }
      },
      "capture": {
       "file": "capture.bin",
       "length_us": 30000000.0,
       "rate_hz": 1000000,
-      "sha256": "sha256:de4f5d6b85f7ae5278bcf1af652389817b98cfd5a02874aeb450b4011ee3ba42"
+      "sha256": "sha256:e5a6d00e22859609d569a8bb4fa0e12000f5e41227f594a1dae45a89b348b0e9"
      },
      "escape_interval_us": 666666.0,
      "mode": "VVI",
@@ -989,21 +989,21 @@
       "atrial_beats": 37,
       "atrial_intervals": {
        "count": 36,
-       "max_us": 799996.0,
-       "min_us": 799995.0
+       "max_us": 799995.0,
+       "min_us": 799994.0
       },
       "checked_against_its_table": true,
       "conduction": {
        "count": 37,
        "max_us": 159998.0,
-       "min_us": 159998.0
+       "min_us": 159997.0
       },
       "mismatches": [],
       "name": "fixed",
       "ventricular_beats": 37
      },
      "tolerances_us": {
-      "inhibition_window": 6000.0,
+      "inhibition_window": 7000.0,
       "interval": 8000.0,
       "pulse_width": 200.0
      },
@@ -1011,8 +1011,8 @@
       "fusions": 0,
       "pace_intervals": {
        "count": 35,
-       "max_us": 666665.0,
-       "min_us": 666663.0
+       "max_us": 666664.0,
+       "min_us": 666662.0
       },
       "paces": 36,
       "pulse_widths": {
@@ -1031,7 +1031,7 @@
     "therapy_counts_at_the_end": {
      "started": 1,
      "hw_fault": 0,
-     "records": 111,
+     "records": 112,
      "too_late": 0,
      "moved": 0,
      "forced": 0,
@@ -1053,10 +1053,10 @@
    "task": "17.2"
   },
   "safe_state": {
-   "binary": "sha256:61e7aa2274b55abcf2239686a219a425984d18ff8d487eb0e84e0d3b8b364972",
+   "binary": "sha256:348d5e019ebd00cbc1dc01f65e75b82b5e8f38f407c84adfbfd7f4168e0af923",
    "paces": 90,
-   "from_the_first_pace_to_the_last_s": 44.499879,
-   "seconds_without_a_pulse_to_the_end_of_the_capture": 10.602321,
+   "from_the_first_pace_to_the_last_s": 44.499819,
+   "seconds_without_a_pulse_to_the_end_of_the_capture": 10.497667,
    "widths_us": {
     "count": 90,
     "min": 1899,
@@ -1064,8 +1064,8 @@
    },
    "intervals_us": {
     "count": 89,
-    "min": 499998,
-    "max": 499999
+    "min": 499997,
+    "max": 499998
    },
    "atrial_pulses": 0,
    "pin_levels_at_the_end_of_the_capture": {

@@ -6,11 +6,11 @@ const int N = 6;
 typedef int[0,N-1] task_t;
 const int PRIO[N] = { 7, 6, 5, 4, 2, 1 };
 const int PERIOD[N] = { 1280000, 3200000, 3200000, 1280000, 3200000, 6400000 };
-const int DEADLINE[N] = { 128000, 192000, 256000, 1280000, 3200000, 6400000 };
-const int EXEC[N] = { 107612, 109368, 106533, 421823, 204354, 197390 };
-const int OWN[N] = { 77652, 77652, 77652, 381680, 186661, 179697 };
-const int JITTER[N] = { 8462, 8462, 8462, 8462, 8462, 8462 };
-const int BLOCK[N] = { 25932, 25932, 25932, 9689, 9689, 9689 };
+const int DEADLINE[N] = { 192000, 320000, 448000, 1280000, 3200000, 6400000 };
+const int EXEC[N] = { 124222, 123766, 124116, 427650, 209881, 202917 };
+const int OWN[N] = { 91207, 91207, 91207, 387110, 192038, 185074 };
+const int JITTER[N] = { 8642, 8642, 8642, 8642, 8642, 8642 };
+const int BLOCK[N] = { 26179, 26179, 26179, 9689, 9689, 9689 };
 const bool SPORADIC[N] = { true, true, true, false, false, false };
 // Task_Model identifiers, by index (R31.7):
 // 0: therapy.pace

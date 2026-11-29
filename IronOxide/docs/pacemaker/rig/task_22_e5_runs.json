@@ -4,7 +4,7 @@
    "PM_SET": "0=1,1=60",
    "heart": "env 0,0,0,0,0,1,25000,33000,1,3,33000,41000,1",
    "binaries": {
-    "pacemaker": "sha256:715265a168f42aeba476845db90247819a8ff2ed832313f16d7871a8352e5e3a",
+    "pacemaker": "sha256:0b2048c7adf9e2e8a8b1e5ab6ddb247083f12b3dd9e40a572c677821745ebed7",
     "heart-sim": "sha256:a5b626068e709f9558d01a40415063bdf64884887be416dab02f026aaa2da3b5"
    },
    "kernel_events": [
@@ -24,8 +24,8 @@
    "counts": {
     "started": 1,
     "hw_fault": 0,
-    "records": 563,
-    "too_late": 1,
+    "records": 567,
+    "too_late": 0,
     "moved": 0,
     "forced": 0,
     "dropped": 0,
@@ -33,20 +33,20 @@
     "untimed": 0
    },
    "store": {
-    "batches": 219,
-    "records": 563,
+    "batches": 218,
+    "records": 567,
     "lost": 0,
     "dropped": 0,
-    "next_seq": 563,
+    "next_seq": 567,
     "peer_changes": 0,
-    "markers_written": 563,
+    "markers_written": 567,
     "histogram": {
      "paced_atrial": [
       0,
       0,
-      1,
       0,
-      42,
+      0,
+      44,
       0,
       0,
       0,
@@ -67,7 +67,7 @@
       0,
       0,
       0,
-      1,
+      0,
       0,
       0,
       0,
@@ -84,13 +84,13 @@
       0,
       0,
       0,
-      41,
-      0,
-      1,
+      43,
       0,
       0,
       0,
-      1,
+      0,
+      0,
+      0,
       0,
       0,
       0,
@@ -104,7 +104,7 @@
       0,
       0,
       0,
-      1,
+      0,
       0,
       0,
       0,
@@ -127,8 +127,8 @@
       "counts": {
        "started": 1,
        "hw_fault": 0,
-       "records": 563,
-       "too_late": 1,
+       "records": 567,
+       "too_late": 0,
        "moved": 0,
        "forced": 0,
        "dropped": 0,
@@ -149,9 +149,9 @@
      "check": "every record the Therapy_Partition wrote reached `diag`: none lost by the ring, no batch missing",
      "ok": true,
      "detail": {
-      "written_by_therapy": 563,
-      "taken_by_diag": 563,
-      "batches": 219,
+      "written_by_therapy": 567,
+      "taken_by_diag": 567,
+      "batches": 218,
       "dropped_by_the_ring": 0,
       "dropped_as_told_to_diag": 0,
       "lost_batches_records": 0,
@@ -162,8 +162,8 @@
      "check": "the run is the high event rate meant: noise Markers of both Chambers among the last records, and more than twice the records of a quiet run (2 a second)",
      "ok": true,
      "detail": {
-      "records_a_second_over_the_run": 12.511111111111111,
-      "noise_markers_among_the_last_64": 12
+      "records_a_second_over_the_run": 12.6,
+      "noise_markers_among_the_last_64": 22
      }
     },
     {
@@ -192,16 +192,16 @@
    "PM_SET": "0=1,1=60",
    "heart": "fixed",
    "binaries": {
-    "pacemaker": "sha256:5a757259f02a3446b947b88767542e0ab89fd42feb555f9030cf17f4aafe9ad2",
+    "pacemaker": "sha256:6bdd1462604d1a77352bb75b5c462f8cea2240672e3c57fb23670f60904654bb",
     "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
    },
    "kernel_events": [],
    "store": {
-    "batches": 168,
-    "records": 168,
+    "batches": 167,
+    "records": 167,
     "lost": 0,
     "dropped": 0,
-    "next_seq": 168,
+    "next_seq": 167,
     "seq_known": 1,
     "peer_changes": 0,
     "pvcs": 0,
@@ -285,12 +285,12 @@
       0
      ]
     },
-    "markers_written": 168,
+    "markers_written": 167,
     "trend_duration": 0,
     "trend_what": 0,
     "trend_written": 45,
     "trend_stamp_ms": 44900,
-    "pace_interval": 799998,
+    "pace_interval": 799999,
     "sensor_interval": 0,
     "jobs": 0,
     "stream": 0,
@@ -318,231 +318,31 @@
     ],
     "markers": [
      {
-      "at_us": 27705980,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9999
-     },
-     {
-      "at_us": 28345979,
+      "at_us": 27986249,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 28495979,
+      "at_us": 28136249,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 28505978,
+      "at_us": 28146246,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 9999
+      "since_us": 9997
      },
      {
-      "at_us": 29145977,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 29295977,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 29305975,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 29945975,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 30095975,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 30105973,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 30745973,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 30895973,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 30905971,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 31545971,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 31695971,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 31705969,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 32345969,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 32495969,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 32505967,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 33145967,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 33295967,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 33305965,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 33945965,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 34095965,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 34105963,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 34745963,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 34895963,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 34905961,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 35545960,
+      "at_us": 28786246,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -550,7 +350,7 @@
       "since_us": 799997
      },
      {
-      "at_us": 35695960,
+      "at_us": 28936246,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -558,7 +358,55 @@
       "since_us": 799997
      },
      {
-      "at_us": 35705959,
+      "at_us": 28946244,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 29586244,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 29736244,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 29746242,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 30386242,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 30536242,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 30546241,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -566,7 +414,7 @@
       "since_us": 9999
      },
      {
-      "at_us": 36345958,
+      "at_us": 31186240,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -574,7 +422,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 36495958,
+      "at_us": 31336240,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -582,7 +430,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 36505957,
+      "at_us": 31346239,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -590,23 +438,47 @@
       "since_us": 9999
      },
      {
-      "at_us": 37145956,
+      "at_us": 31986240,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 800000
      },
      {
-      "at_us": 37295956,
+      "at_us": 32136240,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 800000
      },
      {
-      "at_us": 37305955,
+      "at_us": 32146237,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9997
+     },
+     {
+      "at_us": 32786236,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799996
+     },
+     {
+      "at_us": 32936236,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799996
+     },
+     {
+      "at_us": 32946235,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -614,7 +486,31 @@
       "since_us": 9999
      },
      {
-      "at_us": 37945954,
+      "at_us": 33586235,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 33736235,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 33746233,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 34386233,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -622,7 +518,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 38095954,
+      "at_us": 34536233,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -630,7 +526,151 @@
       "since_us": 799998
      },
      {
-      "at_us": 38105953,
+      "at_us": 34546231,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 35186231,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 35336231,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 35346229,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 35986230,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 36136230,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 36146227,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9997
+     },
+     {
+      "at_us": 36786227,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799997
+     },
+     {
+      "at_us": 36936227,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799997
+     },
+     {
+      "at_us": 36946225,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 37586225,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 37736225,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 37746223,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 38386223,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 38536223,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 38546221,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 39186221,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 39336221,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799998
+     },
+     {
+      "at_us": 39346220,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -638,23 +678,47 @@
       "since_us": 9999
      },
      {
-      "at_us": 38745952,
+      "at_us": 39986220,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 38895952,
+      "at_us": 40136220,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 38905951,
+      "at_us": 40146218,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9998
+     },
+     {
+      "at_us": 40786217,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799997
+     },
+     {
+      "at_us": 40936217,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799997
+     },
+     {
+      "at_us": 40946216,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -662,7 +726,7 @@
       "since_us": 9999
      },
      {
-      "at_us": 39545950,
+      "at_us": 41586215,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -670,7 +734,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 39695950,
+      "at_us": 41736215,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -678,7 +742,31 @@
       "since_us": 799998
      },
      {
-      "at_us": 39705948,
+      "at_us": 41746214,
+      "kind": "sense_refractory",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 9999
+     },
+     {
+      "at_us": 42386214,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 42536214,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 799999
+     },
+     {
+      "at_us": 42546212,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -686,7 +774,7 @@
       "since_us": 9998
      },
      {
-      "at_us": 40345948,
+      "at_us": 43186212,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -694,7 +782,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 40495948,
+      "at_us": 43336212,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -702,7 +790,7 @@
       "since_us": 799998
      },
      {
-      "at_us": 40505946,
+      "at_us": 43346210,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
@@ -710,124 +798,36 @@
       "since_us": 9998
      },
      {
-      "at_us": 41145946,
+      "at_us": 43986211,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 41295946,
+      "at_us": 44136211,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
+      "since_us": 799999
      },
      {
-      "at_us": 41305944,
+      "at_us": 44146208,
       "kind": "sense_refractory",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 9998
+      "since_us": 9997
      },
      {
-      "at_us": 41945944,
+      "at_us": 44786208,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 42095944,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 42105942,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 42745942,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 42895942,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 42905940,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 43545940,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 43695940,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 43705938,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
-     },
-     {
-      "at_us": 44345938,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 44495938,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 799998
-     },
-     {
-      "at_us": 44505936,
-      "kind": "sense_refractory",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 9998
+      "since_us": 799997
      }
     ]
    },
@@ -845,7 +845,27 @@
      0
     ],
     [
-     799997,
+     799998,
+     0
+    ],
+    [
+     800000,
+     0
+    ],
+    [
+     799999,
+     0
+    ],
+    [
+     799998,
+     0
+    ],
+    [
+     799998,
+     0
+    ],
+    [
+     799999,
      0
     ],
     [
@@ -861,7 +881,7 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
@@ -873,27 +893,11 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
-     799998,
-     0
-    ],
-    [
-     799998,
-     0
-    ],
-    [
-     799998,
-     0
-    ],
-    [
-     799998,
-     0
-    ],
-    [
-     799998,
+     799999,
      0
     ],
     [
@@ -909,7 +913,7 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
@@ -925,15 +929,7 @@
      0
     ],
     [
-     799998,
-     0
-    ],
-    [
-     799998,
-     0
-    ],
-    [
-     799997,
+     800000,
      0
     ],
     [
@@ -949,7 +945,7 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
@@ -965,19 +961,11 @@
      0
     ],
     [
-     799998,
+     800000,
      0
     ],
     [
-     799998,
-     0
-    ],
-    [
-     799997,
-     0
-    ],
-    [
-     799998,
+     799999,
      0
     ],
     [
@@ -989,7 +977,7 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
@@ -1005,11 +993,23 @@
      0
     ],
     [
-     799998,
+     799999,
      0
     ],
     [
      799998,
+     0
+    ],
+    [
+     799999,
+     0
+    ],
+    [
+     799998,
+     0
+    ],
+    [
+     799999,
      0
     ]
    ],
@@ -1025,7 +1025,7 @@
      "detail": {
       "ventricular_pace_records": 21,
       "matched": 21,
-      "rate_difference_ppm": -2.62987693644412
+      "rate_difference_ppm": -4.288971284238663
      }
     },
     {
@@ -1035,23 +1035,23 @@
       "records": 64,
       "after_the_captures_end": 0,
       "error_us": {
-       "ventricular_sense": {
-        "count": 22,
-        "min": -1.012665256857872,
-        "max": 0.7535664141178131
-       },
        "atrial_sense": {
-        "count": 21,
-        "min": -0.7061689049005508,
-        "max": 0.813309907913208
+        "count": 22,
+        "min": -1.6087078377604485,
+        "max": 1.960115134716034
        },
        "ventricular_pace": {
         "count": 21,
-        "min": -0.5194799453020096,
-        "max": 0.5194803178310394
+        "min": -1.9653621464967728,
+        "max": 1.6034608259797096
+       },
+       "ventricular_sense": {
+        "count": 21,
+        "min": -0.6107965186238289,
+        "max": 0.9216681644320488
        }
       },
-      "furthest_us": 1.012665256857872,
+      "furthest_us": 1.9653621464967728,
       "without_an_edge": []
      }
     },
@@ -1059,11 +1059,11 @@
      "check": "each record's time since the Chamber's last non-refractory event is the capture's within PM-PAR-04",
      "ok": true,
      "detail": {
-      "compared": 61,
+      "compared": 62,
       "error_us": {
-       "count": 61,
-       "min": -1,
-       "max": 3
+       "count": 62,
+       "min": -2,
+       "max": 7
       }
      }
     },
@@ -1071,9 +1071,9 @@
      "check": "the Marker buffer holds what the scenario gives: tracked atrial Senses, ventricular Paces, and the conducted beat as a Refractory sense",
      "ok": true,
      "detail": {
-      "sense_refractory_v": 22,
-      "sense_a": 21,
-      "pace_v": 21
+      "sense_a": 22,
+      "pace_v": 21,
+      "sense_refractory_v": 21
      }
     },
     {
@@ -1129,15 +1129,15 @@
       ],
       "sensed_ventricular_total": 0,
       "paced_atrial_total": 0,
-      "atrial_paces_on_the_capture": 0
+      "atrial_paces_on_the_capture": 1
      }
     },
     {
      "check": "no record was lost and the counts of PVCs and ATR episodes are zero",
      "ok": true,
      "detail": {
-      "records": 168,
-      "batches": 168,
+      "records": 167,
+      "batches": 167,
       "dropped": 0,
       "lost": 0,
       "pvcs": 0,
@@ -1151,8 +1151,8 @@
       "samples": 45,
       "pacing_interval_us": {
        "count": 42,
-       "min": 799997,
-       "max": 799998
+       "min": 799998,
+       "max": 800000
       },
       "stamp_ms": 44900
      }
@@ -1176,11 +1176,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904029.481924,
+     "done": 1795950105.05636,
      "ok": true,
      "op": "up",
-     "sent": 1795904029.229982,
-     "started": 1795904029.229982
+     "sent": 1795950104.804392,
+     "started": 1795950104.804392
     },
     {
      "detail": {
@@ -1197,11 +1197,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795904030.281876,
+     "done": 1795950105.856341,
      "ok": true,
      "op": "set:0=1,1=60,20=1,21=10,22=1",
-     "sent": 1795904029.482131,
-     "started": 1795904029.48211
+     "sent": 1795950105.056412,
+     "started": 1795950105.056406
     },
     {
      "detail": {
@@ -1215,21 +1215,21 @@
        "state": 1,
        "verdicts": 1
       },
-      "transfers": 12
+      "transfers": 14
      },
-     "done": 1795904031.03296,
+     "done": 1795950106.706348,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795904030.281988,
-     "started": 1795904030.281988
+     "sent": 1795950105.856361,
+     "started": 1795950105.856361
     },
     {
      "detail": null,
-     "done": 1795904033.081808,
+     "done": 1795950108.756333,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904031.033133,
-     "started": 1795904031.033133
+     "sent": 1795950106.706368,
+     "started": 1795950106.706368
     },
     {
      "detail": {
@@ -1242,19 +1242,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904033.23284,
+     "done": 1795950108.906347,
      "ok": true,
      "op": "status",
-     "sent": 1795904033.081864,
-     "started": 1795904033.081864
+     "sent": 1795950108.756346,
+     "started": 1795950108.756346
     },
     {
      "detail": null,
-     "done": 1795904035.281823,
+     "done": 1795950110.956334,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904033.232932,
-     "started": 1795904033.232932
+     "sent": 1795950108.906367,
+     "started": 1795950108.906367
     },
     {
      "detail": {
@@ -1267,19 +1267,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904035.432962,
+     "done": 1795950111.106351,
      "ok": true,
      "op": "status",
-     "sent": 1795904035.281882,
-     "started": 1795904035.281882
+     "sent": 1795950110.956347,
+     "started": 1795950110.956347
     },
     {
      "detail": null,
-     "done": 1795904037.481825,
+     "done": 1795950113.156357,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904035.433064,
-     "started": 1795904035.433064
+     "sent": 1795950111.10637,
+     "started": 1795950111.10637
     },
     {
      "detail": {
@@ -1292,19 +1292,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904037.632867,
+     "done": 1795950113.306358,
      "ok": true,
      "op": "status",
-     "sent": 1795904037.481872,
-     "started": 1795904037.481872
+     "sent": 1795950113.15637,
+     "started": 1795950113.15637
     },
     {
      "detail": null,
-     "done": 1795904039.681876,
+     "done": 1795950115.356355,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904037.632971,
-     "started": 1795904037.632971
+     "sent": 1795950113.306375,
+     "started": 1795950113.306375
     },
     {
      "detail": {
@@ -1317,19 +1317,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904039.83286,
+     "done": 1795950115.506368,
      "ok": true,
      "op": "status",
-     "sent": 1795904039.681934,
-     "started": 1795904039.681934
+     "sent": 1795950115.356366,
+     "started": 1795950115.356366
     },
     {
      "detail": null,
-     "done": 1795904041.881968,
+     "done": 1795950117.506501,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904039.832949,
-     "started": 1795904039.832949
+     "sent": 1795950115.506385,
+     "started": 1795950115.506385
     },
     {
      "detail": {
@@ -1342,19 +1342,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904042.032917,
+     "done": 1795950117.656377,
      "ok": true,
      "op": "status",
-     "sent": 1795904041.882039,
-     "started": 1795904041.882039
+     "sent": 1795950117.506539,
+     "started": 1795950117.506539
     },
     {
      "detail": null,
-     "done": 1795904044.081886,
+     "done": 1795950119.706357,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904042.033016,
-     "started": 1795904042.033016
+     "sent": 1795950117.656396,
+     "started": 1795950117.656396
     },
     {
      "detail": {
@@ -1367,19 +1367,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904044.232905,
+     "done": 1795950119.856379,
      "ok": true,
      "op": "status",
-     "sent": 1795904044.081942,
-     "started": 1795904044.081942
+     "sent": 1795950119.706369,
+     "started": 1795950119.706369
     },
     {
      "detail": null,
-     "done": 1795904046.281871,
+     "done": 1795950121.906446,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904044.232995,
-     "started": 1795904044.232995
+     "sent": 1795950119.856399,
+     "started": 1795950119.856399
     },
     {
      "detail": {
@@ -1392,19 +1392,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904046.432935,
+     "done": 1795950122.056397,
      "ok": true,
      "op": "status",
-     "sent": 1795904046.281925,
-     "started": 1795904046.281925
+     "sent": 1795950121.906457,
+     "started": 1795950121.906457
     },
     {
      "detail": null,
-     "done": 1795904048.481911,
+     "done": 1795950124.106379,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904046.433037,
-     "started": 1795904046.433037
+     "sent": 1795950122.056417,
+     "started": 1795950122.056417
     },
     {
      "detail": {
@@ -1417,19 +1417,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904048.632995,
+     "done": 1795950124.256391,
      "ok": true,
      "op": "status",
-     "sent": 1795904048.48197,
-     "started": 1795904048.48197
+     "sent": 1795950124.106393,
+     "started": 1795950124.106393
     },
     {
      "detail": null,
-     "done": 1795904050.681911,
+     "done": 1795950126.306392,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904048.633086,
-     "started": 1795904048.633086
+     "sent": 1795950124.25641,
+     "started": 1795950124.25641
     },
     {
      "detail": {
@@ -1442,19 +1442,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904050.832998,
+     "done": 1795950126.456392,
      "ok": true,
      "op": "status",
-     "sent": 1795904050.681963,
-     "started": 1795904050.681963
+     "sent": 1795950126.306406,
+     "started": 1795950126.306406
     },
     {
      "detail": null,
-     "done": 1795904052.882011,
+     "done": 1795950128.506388,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904050.833091,
-     "started": 1795904050.833091
+     "sent": 1795950126.456411,
+     "started": 1795950126.456411
     },
     {
      "detail": {
@@ -1467,19 +1467,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904053.033023,
+     "done": 1795950128.65641,
      "ok": true,
      "op": "status",
-     "sent": 1795904052.882068,
-     "started": 1795904052.882068
+     "sent": 1795950128.506402,
+     "started": 1795950128.506402
     },
     {
      "detail": null,
-     "done": 1795904055.081943,
+     "done": 1795950130.706398,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904053.033116,
-     "started": 1795904053.033116
+     "sent": 1795950128.656429,
+     "started": 1795950128.656429
     },
     {
      "detail": {
@@ -1492,19 +1492,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904055.232974,
+     "done": 1795950130.856396,
      "ok": true,
      "op": "status",
-     "sent": 1795904055.081997,
-     "started": 1795904055.081997
+     "sent": 1795950130.70641,
+     "started": 1795950130.70641
     },
     {
      "detail": null,
-     "done": 1795904057.281997,
+     "done": 1795950132.906398,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904055.233062,
-     "started": 1795904055.233062
+     "sent": 1795950130.856416,
+     "started": 1795950130.856416
     },
     {
      "detail": {
@@ -1517,19 +1517,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904057.433026,
+     "done": 1795950133.056403,
      "ok": true,
      "op": "status",
-     "sent": 1795904057.282052,
-     "started": 1795904057.282052
+     "sent": 1795950132.906412,
+     "started": 1795950132.906412
     },
     {
      "detail": null,
-     "done": 1795904059.482005,
+     "done": 1795950135.106485,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904057.433119,
-     "started": 1795904057.433119
+     "sent": 1795950133.056421,
+     "started": 1795950133.056421
     },
     {
      "detail": {
@@ -1542,19 +1542,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904059.633073,
+     "done": 1795950135.256433,
      "ok": true,
      "op": "status",
-     "sent": 1795904059.482069,
-     "started": 1795904059.482069
+     "sent": 1795950135.106512,
+     "started": 1795950135.106512
     },
     {
      "detail": null,
-     "done": 1795904061.681989,
+     "done": 1795950137.306444,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904059.633167,
-     "started": 1795904059.633167
+     "sent": 1795950135.256453,
+     "started": 1795950135.256453
     },
     {
      "detail": {
@@ -1567,19 +1567,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904061.833052,
+     "done": 1795950137.456413,
      "ok": true,
      "op": "status",
-     "sent": 1795904061.682047,
-     "started": 1795904061.682047
+     "sent": 1795950137.306455,
+     "started": 1795950137.306455
     },
     {
      "detail": null,
-     "done": 1795904063.882027,
+     "done": 1795950139.506418,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904061.833145,
-     "started": 1795904061.833145
+     "sent": 1795950137.45643,
+     "started": 1795950137.45643
     },
     {
      "detail": {
@@ -1592,19 +1592,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904064.033075,
+     "done": 1795950139.656421,
      "ok": true,
      "op": "status",
-     "sent": 1795904063.882086,
-     "started": 1795904063.882086
+     "sent": 1795950139.50643,
+     "started": 1795950139.50643
     },
     {
      "detail": null,
-     "done": 1795904066.082022,
+     "done": 1795950141.706435,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904064.033177,
-     "started": 1795904064.033177
+     "sent": 1795950139.656443,
+     "started": 1795950139.656443
     },
     {
      "detail": {
@@ -1617,19 +1617,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904066.233148,
+     "done": 1795950141.856441,
      "ok": true,
      "op": "status",
-     "sent": 1795904066.082081,
-     "started": 1795904066.082081
+     "sent": 1795950141.706447,
+     "started": 1795950141.706447
     },
     {
      "detail": null,
-     "done": 1795904068.282054,
+     "done": 1795950143.90644,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904066.233242,
-     "started": 1795904066.233242
+     "sent": 1795950141.856457,
+     "started": 1795950141.856457
     },
     {
      "detail": {
@@ -1642,19 +1642,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904068.43311,
+     "done": 1795950144.056446,
      "ok": true,
      "op": "status",
-     "sent": 1795904068.282097,
-     "started": 1795904068.282097
+     "sent": 1795950143.906453,
+     "started": 1795950143.906453
     },
     {
      "detail": null,
-     "done": 1795904070.482064,
+     "done": 1795950146.106538,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904068.433203,
-     "started": 1795904068.433203
+     "sent": 1795950144.056464,
+     "started": 1795950144.056464
     },
     {
      "detail": {
@@ -1667,19 +1667,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904070.633177,
+     "done": 1795950146.256459,
      "ok": true,
      "op": "status",
-     "sent": 1795904070.482125,
-     "started": 1795904070.482125
+     "sent": 1795950146.106572,
+     "started": 1795950146.106572
     },
     {
      "detail": null,
-     "done": 1795904072.682071,
+     "done": 1795950148.306453,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904070.633274,
-     "started": 1795904070.633274
+     "sent": 1795950146.256479,
+     "started": 1795950146.256479
     },
     {
      "detail": {
@@ -1692,19 +1692,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904072.833061,
+     "done": 1795950148.456458,
      "ok": true,
      "op": "status",
-     "sent": 1795904072.682131,
-     "started": 1795904072.682131
+     "sent": 1795950148.306468,
+     "started": 1795950148.306468
     },
     {
      "detail": null,
-     "done": 1795904074.882179,
+     "done": 1795950150.506456,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904072.833125,
-     "started": 1795904072.833125
+     "sent": 1795950148.456474,
+     "started": 1795950148.456474
     },
     {
      "detail": {
@@ -1717,19 +1717,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904075.033153,
+     "done": 1795950150.656458,
      "ok": true,
      "op": "status",
-     "sent": 1795904074.882233,
-     "started": 1795904074.882233
+     "sent": 1795950150.506471,
+     "started": 1795950150.506471
     },
     {
      "detail": null,
-     "done": 1795904077.082123,
+     "done": 1795950152.656482,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904075.033249,
-     "started": 1795904075.033249
+     "sent": 1795950150.656474,
+     "started": 1795950150.656474
     },
     {
      "detail": {
@@ -1742,19 +1742,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904077.233031,
+     "done": 1795950152.806471,
      "ok": true,
      "op": "status",
-     "sent": 1795904077.082159,
-     "started": 1795904077.082159
+     "sent": 1795950152.656496,
+     "started": 1795950152.656496
     },
     {
      "detail": null,
-     "done": 1795904079.28204,
+     "done": 1795950154.856468,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904077.233051,
-     "started": 1795904077.233051
+     "sent": 1795950152.80649,
+     "started": 1795950152.80649
     },
     {
      "detail": {
@@ -1767,19 +1767,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904079.433041,
+     "done": 1795950155.006563,
      "ok": true,
      "op": "status",
-     "sent": 1795904079.282054,
-     "started": 1795904079.282054
+     "sent": 1795950154.856481,
+     "started": 1795950154.856481
     },
     {
      "detail": null,
-     "done": 1795904081.482047,
+     "done": 1795950157.056481,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904079.433062,
-     "started": 1795904079.433062
+     "sent": 1795950155.006579,
+     "started": 1795950155.006579
     },
     {
      "detail": {
@@ -1792,19 +1792,19 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904081.633057,
+     "done": 1795950157.206505,
      "ok": true,
      "op": "status",
-     "sent": 1795904081.482061,
-     "started": 1795904081.482061
+     "sent": 1795950157.056495,
+     "started": 1795950157.056495
     },
     {
      "detail": null,
-     "done": 1795904083.682058,
+     "done": 1795950159.256478,
      "ok": true,
      "op": "hold:2",
-     "sent": 1795904081.633078,
-     "started": 1795904081.633078
+     "sent": 1795950157.206525,
+     "started": 1795950157.206525
     },
     {
      "detail": {
@@ -1817,21 +1817,21 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904083.833063,
+     "done": 1795950159.406477,
      "ok": true,
      "op": "status",
-     "sent": 1795904083.682069,
-     "started": 1795904083.682069
+     "sent": 1795950159.256491,
+     "started": 1795950159.256491
     }
    ],
    "store": {
-    "batches": 132,
+    "batches": 133,
     "records": 133,
     "lost": 0,
     "dropped": 0,
     "next_seq": 133,
-    "seq_known": 1,
-    "peer_changes": 1,
+    "seq_known": 0,
+    "peer_changes": 2,
     "pvcs": 0,
     "atr_episodes": 1,
     "resets": 0,
@@ -1918,9 +1918,9 @@
     "trend_what": 0,
     "trend_written": 58,
     "trend_stamp_ms": 57900,
-    "pace_interval": 899998,
+    "pace_interval": 899999,
     "sensor_interval": 0,
-    "jobs": 9,
+    "jobs": 8,
     "stream": 0,
     "stream_next": 0,
     "stream_skipped": 0,
@@ -1946,7 +1946,7 @@
     ],
     "markers": [
      {
-      "at_us": 25583329,
+      "at_us": 25615288,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1954,7 +1954,7 @@
       "since_us": 636626
      },
      {
-      "at_us": 26222835,
+      "at_us": 26254794,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1962,7 +1962,7 @@
       "since_us": 639506
      },
      {
-      "at_us": 26865260,
+      "at_us": 26897219,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1970,7 +1970,7 @@
       "since_us": 642425
      },
      {
-      "at_us": 27510645,
+      "at_us": 27542604,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1978,7 +1978,7 @@
       "since_us": 645385
      },
      {
-      "at_us": 28159031,
+      "at_us": 28190990,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1986,7 +1986,7 @@
       "since_us": 648386
      },
      {
-      "at_us": 28810460,
+      "at_us": 28842419,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -1994,7 +1994,7 @@
       "since_us": 651429
      },
      {
-      "at_us": 29464975,
+      "at_us": 29496934,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2002,7 +2002,7 @@
       "since_us": 654515
      },
      {
-      "at_us": 30122620,
+      "at_us": 30154579,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2010,7 +2010,7 @@
       "since_us": 657645
      },
      {
-      "at_us": 30783441,
+      "at_us": 30815400,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2018,7 +2018,7 @@
       "since_us": 660821
      },
      {
-      "at_us": 31447484,
+      "at_us": 31479443,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2026,7 +2026,7 @@
       "since_us": 664043
      },
      {
-      "at_us": 32114796,
+      "at_us": 32146755,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2034,7 +2034,7 @@
       "since_us": 667312
      },
      {
-      "at_us": 32785427,
+      "at_us": 32817386,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2042,7 +2042,7 @@
       "since_us": 670631
      },
      {
-      "at_us": 33459426,
+      "at_us": 33491385,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2050,7 +2050,7 @@
       "since_us": 673999
      },
      {
-      "at_us": 34136844,
+      "at_us": 34168803,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2058,7 +2058,7 @@
       "since_us": 677418
      },
      {
-      "at_us": 34817734,
+      "at_us": 34849693,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2066,7 +2066,7 @@
       "since_us": 680890
      },
      {
-      "at_us": 35502149,
+      "at_us": 35534108,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2074,7 +2074,7 @@
       "since_us": 684415
      },
      {
-      "at_us": 36190145,
+      "at_us": 36222104,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2082,7 +2082,7 @@
       "since_us": 687996
      },
      {
-      "at_us": 36881779,
+      "at_us": 36913738,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2090,7 +2090,7 @@
       "since_us": 691634
      },
      {
-      "at_us": 37577109,
+      "at_us": 37609068,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2098,7 +2098,7 @@
       "since_us": 695330
      },
      {
-      "at_us": 38276194,
+      "at_us": 38308153,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2106,71 +2106,55 @@
       "since_us": 699085
      },
      {
-      "at_us": 38966146,
+      "at_us": 38998110,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 22799942
+      "since_us": 22799947
      },
      {
-      "at_us": 39116146,
+      "at_us": 39148110,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 839952
+      "since_us": 839957
      },
      {
-      "at_us": 39866144,
+      "at_us": 39898109,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899998
+      "since_us": 899999
      },
      {
-      "at_us": 40016144,
+      "at_us": 40048109,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899998
+      "since_us": 899999
      },
      {
-      "at_us": 40766141,
+      "at_us": 40798105,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899997
+      "since_us": 899996
      },
      {
-      "at_us": 40916141,
+      "at_us": 40948105,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899997
+      "since_us": 899996
      },
      {
-      "at_us": 41666139,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 41816139,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 42566137,
+      "at_us": 41698103,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2178,7 +2162,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 42716137,
+      "at_us": 41848103,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2186,23 +2170,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 43466134,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 43616134,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 44366132,
+      "at_us": 42598101,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2210,7 +2178,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 44516132,
+      "at_us": 42748101,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2218,7 +2186,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 45266130,
+      "at_us": 43498099,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2226,7 +2194,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 45416130,
+      "at_us": 43648099,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2234,7 +2202,23 @@
       "since_us": 899998
      },
      {
-      "at_us": 46166127,
+      "at_us": 44398098,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
+     },
+     {
+      "at_us": 44548098,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
+     },
+     {
+      "at_us": 45298095,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2242,7 +2226,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 46316127,
+      "at_us": 45448095,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2250,7 +2234,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 47066125,
+      "at_us": 46198093,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2258,7 +2242,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 47216125,
+      "at_us": 46348093,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2266,23 +2250,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 47966123,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 48116123,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 48866120,
+      "at_us": 47098090,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2290,7 +2258,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 49016120,
+      "at_us": 47248090,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2298,7 +2266,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 49766118,
+      "at_us": 47998088,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2306,7 +2274,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 49916118,
+      "at_us": 48148088,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2314,71 +2282,23 @@
       "since_us": 899998
      },
      {
-      "at_us": 50666116,
+      "at_us": 48898087,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899998
+      "since_us": 899999
      },
      {
-      "at_us": 50816116,
+      "at_us": 49048087,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
-      "since_us": 899998
+      "since_us": 899999
      },
      {
-      "at_us": 51566113,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 51716113,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 52466111,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 52616111,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 53366109,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 53516109,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899998
-     },
-     {
-      "at_us": 54266106,
+      "at_us": 49798084,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2386,7 +2306,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 54416106,
+      "at_us": 49948084,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2394,7 +2314,7 @@
       "since_us": 899997
      },
      {
-      "at_us": 55166104,
+      "at_us": 50698082,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2402,7 +2322,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 55316104,
+      "at_us": 50848082,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2410,7 +2330,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 56066102,
+      "at_us": 51598080,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2418,7 +2338,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 56216102,
+      "at_us": 51748080,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
@@ -2426,23 +2346,7 @@
       "since_us": 899998
      },
      {
-      "at_us": 56966099,
-      "kind": "sense",
-      "chamber": 0,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 57116099,
-      "kind": "pace",
-      "chamber": 1,
-      "modifiers": 0,
-      "augmentation": null,
-      "since_us": 899997
-     },
-     {
-      "at_us": 57866097,
+      "at_us": 52498078,
       "kind": "sense",
       "chamber": 0,
       "modifiers": 0,
@@ -2450,12 +2354,108 @@
       "since_us": 899998
      },
      {
-      "at_us": 58016097,
+      "at_us": 52648078,
       "kind": "pace",
       "chamber": 1,
       "modifiers": 0,
       "augmentation": null,
       "since_us": 899998
+     },
+     {
+      "at_us": 53398077,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
+     },
+     {
+      "at_us": 53548077,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
+     },
+     {
+      "at_us": 54298073,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899996
+     },
+     {
+      "at_us": 54448073,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899996
+     },
+     {
+      "at_us": 55198071,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 55348071,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 56098069,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 56248069,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 56998067,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 57148067,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899998
+     },
+     {
+      "at_us": 57898066,
+      "kind": "sense",
+      "chamber": 0,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
+     },
+     {
+      "at_us": 58048066,
+      "kind": "pace",
+      "chamber": 1,
+      "modifiers": 0,
+      "augmentation": null,
+      "since_us": 899999
      }
     ]
    },
@@ -2471,7 +2471,7 @@
      "detail": {
       "ventricular_pace_records": 42,
       "matched": 42,
-      "rate_difference_ppm": -2.630949574644603
+      "rate_difference_ppm": -4.317468607961672
      }
     },
     {
@@ -2483,16 +2483,16 @@
       "error_us": {
        "ventricular_pace": {
         "count": 42,
-        "min": -0.5151688531041145,
-        "max": 0.4623260125517845
+        "min": -0.5089283064007759,
+        "max": 0.47791339457035065
        },
        "atrial_sense": {
         "count": 22,
-        "min": -0.7143448889255524,
-        "max": 0.7570472732186317
+        "min": -0.7125507071614265,
+        "max": 0.45884181559085846
        }
       },
-      "furthest_us": 0.7570472732186317,
+      "furthest_us": 0.7125507071614265,
       "without_an_edge": []
      }
     },
@@ -2503,8 +2503,8 @@
       "compared": 62,
       "error_us": {
        "count": 62,
-       "min": 1,
-       "max": 3
+       "min": 2,
+       "max": 4
       }
      }
     },
@@ -2582,10 +2582,10 @@
      "ok": true,
      "detail": {
       "records": 133,
-      "batches": 132,
+      "batches": 133,
       "dropped": 0,
       "lost": 0,
-      "peer_changes": 1
+      "peer_changes": 2
      }
     }
    ],
@@ -2607,11 +2607,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904105.576193,
+     "done": 1795950181.85578,
      "ok": true,
      "op": "up",
-     "sent": 1795904105.323276,
-     "started": 1795904105.323276
+     "sent": 1795950181.603639,
+     "started": 1795950181.603639
     },
     {
      "detail": {
@@ -2628,11 +2628,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795904106.376219,
+     "done": 1795950182.655716,
      "ok": true,
      "op": "set:0=1,1=60",
-     "sent": 1795904105.576231,
-     "started": 1795904105.576219
+     "sent": 1795950181.855923,
+     "started": 1795950181.855906
     },
     {
      "detail": {
@@ -2646,21 +2646,21 @@
        "state": 1,
        "verdicts": 1
       },
-      "transfers": 4
+      "transfers": 3
      },
-     "done": 1795904106.726229,
+     "done": 1795950182.955691,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795904106.376255,
-     "started": 1795904106.376255
+     "sent": 1795950182.655828,
+     "started": 1795950182.655828
     },
     {
      "detail": null,
-     "done": 1795904120.726272,
+     "done": 1795950197.005684,
      "ok": true,
      "op": "hold:14",
-     "sent": 1795904106.726253,
-     "started": 1795904106.726253
+     "sent": 1795950182.955788,
+     "started": 1795950182.955788
     },
     {
      "detail": {
@@ -2675,11 +2675,11 @@
        0
       ]
      },
-     "done": 1795904121.026275,
+     "done": 1795950197.305673,
      "ok": true,
      "op": "read:16,0",
-     "sent": 1795904120.726288,
-     "started": 1795904120.726287
+     "sent": 1795950197.005738,
+     "started": 1795950197.005734
     },
     {
      "detail": {
@@ -2694,11 +2694,11 @@
        0
       ]
      },
-     "done": 1795904121.326275,
+     "done": 1795950197.605737,
      "ok": true,
      "op": "read:16,1",
-     "sent": 1795904121.026299,
-     "started": 1795904121.026298
+     "sent": 1795950197.305782,
+     "started": 1795950197.305778
     },
     {
      "detail": {
@@ -2713,11 +2713,11 @@
        0
       ]
      },
-     "done": 1795904121.626292,
+     "done": 1795950197.905713,
      "ok": true,
      "op": "read:16,2",
-     "sent": 1795904121.326295,
-     "started": 1795904121.326294
+     "sent": 1795950197.605832,
+     "started": 1795950197.605827
     },
     {
      "detail": {
@@ -2732,11 +2732,11 @@
        0
       ]
      },
-     "done": 1795904121.9263,
+     "done": 1795950198.205678,
      "ok": true,
      "op": "read:16,3",
-     "sent": 1795904121.626313,
-     "started": 1795904121.626312
+     "sent": 1795950197.905804,
+     "started": 1795950197.905799
     },
     {
      "detail": {
@@ -2751,11 +2751,11 @@
        0
       ]
      },
-     "done": 1795904122.226295,
+     "done": 1795950198.505693,
      "ok": true,
      "op": "read:17,0",
-     "sent": 1795904121.926326,
-     "started": 1795904121.926325
+     "sent": 1795950198.205777,
+     "started": 1795950198.205772
     },
     {
      "detail": {
@@ -2770,11 +2770,11 @@
        0
       ]
      },
-     "done": 1795904122.526293,
+     "done": 1795950198.805741,
      "ok": true,
      "op": "read:17,1",
-     "sent": 1795904122.226317,
-     "started": 1795904122.226316
+     "sent": 1795950198.50579,
+     "started": 1795950198.505786
     },
     {
      "detail": {
@@ -2789,11 +2789,11 @@
        0
       ]
      },
-     "done": 1795904122.826277,
+     "done": 1795950199.105679,
      "ok": true,
      "op": "read:17,2",
-     "sent": 1795904122.526317,
-     "started": 1795904122.526316
+     "sent": 1795950198.805877,
+     "started": 1795950198.805873
     },
     {
      "detail": {
@@ -2808,11 +2808,11 @@
        0
       ]
      },
-     "done": 1795904123.126302,
+     "done": 1795950199.405739,
      "ok": true,
      "op": "read:17,3",
-     "sent": 1795904122.826295,
-     "started": 1795904122.826294
+     "sent": 1795950199.105771,
+     "started": 1795950199.105767
     },
     {
      "detail": {
@@ -2827,11 +2827,11 @@
        0
       ]
      },
-     "done": 1795904123.4263,
+     "done": 1795950199.705694,
      "ok": true,
      "op": "read:18,0",
-     "sent": 1795904123.126325,
-     "started": 1795904123.126324
+     "sent": 1795950199.405831,
+     "started": 1795950199.405827
     },
     {
      "detail": {
@@ -2846,11 +2846,11 @@
        0
       ]
      },
-     "done": 1795904123.726297,
+     "done": 1795950200.005717,
      "ok": true,
      "op": "read:18,1",
-     "sent": 1795904123.426324,
-     "started": 1795904123.426323
+     "sent": 1795950199.705785,
+     "started": 1795950199.70578
     },
     {
      "detail": {
@@ -2865,11 +2865,11 @@
        0
       ]
      },
-     "done": 1795904124.026287,
+     "done": 1795950200.305737,
      "ok": true,
      "op": "read:18,2",
-     "sent": 1795904123.726318,
-     "started": 1795904123.726317
+     "sent": 1795950200.005814,
+     "started": 1795950200.005809
     },
     {
      "detail": {
@@ -2884,11 +2884,11 @@
        0
       ]
      },
-     "done": 1795904124.326364,
+     "done": 1795950200.6057,
      "ok": true,
      "op": "read:18,3",
-     "sent": 1795904124.026309,
-     "started": 1795904124.026308
+     "sent": 1795950200.305831,
+     "started": 1795950200.305827
     },
     {
      "detail": {
@@ -2903,11 +2903,11 @@
        0
       ]
      },
-     "done": 1795904124.626301,
+     "done": 1795950200.905706,
      "ok": true,
      "op": "read:19,0",
-     "sent": 1795904124.326447,
-     "started": 1795904124.326446
+     "sent": 1795950200.605792,
+     "started": 1795950200.605788
     },
     {
      "detail": {
@@ -2915,18 +2915,18 @@
       "part": 1,
       "transfers": 3,
       "words": [
-       5,
+       4,
        0,
        0,
        0,
        0
       ]
      },
-     "done": 1795904124.926305,
+     "done": 1795950201.205693,
      "ok": true,
      "op": "read:19,1",
-     "sent": 1795904124.626322,
-     "started": 1795904124.626321
+     "sent": 1795950200.905801,
+     "started": 1795950200.905798
     },
     {
      "detail": {
@@ -2941,11 +2941,11 @@
        0
       ]
      },
-     "done": 1795904125.226308,
+     "done": 1795950201.505678,
      "ok": true,
      "op": "read:19,2",
-     "sent": 1795904124.926327,
-     "started": 1795904124.926326
+     "sent": 1795950201.205785,
+     "started": 1795950201.205781
     },
     {
      "detail": {
@@ -2960,11 +2960,11 @@
        0
       ]
      },
-     "done": 1795904125.526309,
+     "done": 1795950201.805774,
      "ok": true,
      "op": "read:19,3",
-     "sent": 1795904125.226328,
-     "started": 1795904125.226328
+     "sent": 1795950201.505777,
+     "started": 1795950201.505773
     },
     {
      "detail": {
@@ -2974,16 +2974,16 @@
       "words": [
        0,
        0,
-       76,
+       75,
        0,
        0
       ]
      },
-     "done": 1795904125.82722,
+     "done": 1795950202.105735,
      "ok": true,
      "op": "read:32,0",
-     "sent": 1795904125.52633,
-     "started": 1795904125.526329
+     "sent": 1795950201.805918,
+     "started": 1795950201.805913
     },
     {
      "detail": {
@@ -2992,17 +2992,17 @@
       "transfers": 3,
       "words": [
        0,
-       54,
+       77,
        1,
-       78,
+       77,
        0
       ]
      },
-     "done": 1795904126.126307,
+     "done": 1795950202.405689,
      "ok": true,
      "op": "read:32,1",
-     "sent": 1795904125.827252,
-     "started": 1795904125.827251
+     "sent": 1795950202.10583,
+     "started": 1795950202.105826
     },
     {
      "detail": {
@@ -3017,11 +3017,11 @@
        128
       ]
      },
-     "done": 1795904126.426313,
+     "done": 1795950202.705682,
      "ok": true,
      "op": "read:48,0",
-     "sent": 1795904126.126332,
-     "started": 1795904126.12633
+     "sent": 1795950202.405788,
+     "started": 1795950202.405783
     },
     {
      "detail": {
@@ -3036,11 +3036,11 @@
        0
       ]
      },
-     "done": 1795904126.72631,
+     "done": 1795950203.005738,
      "ok": true,
      "op": "read:48,1",
-     "sent": 1795904126.426335,
-     "started": 1795904126.426334
+     "sent": 1795950202.705733,
+     "started": 1795950202.70573
     },
     {
      "detail": {
@@ -3055,11 +3055,11 @@
        0
       ]
      },
-     "done": 1795904127.026313,
+     "done": 1795950203.305696,
      "ok": true,
      "op": "read:48,2",
-     "sent": 1795904126.726331,
-     "started": 1795904126.72633
+     "sent": 1795950203.00583,
+     "started": 1795950203.005825
     },
     {
      "detail": {
@@ -3074,11 +3074,11 @@
        0
       ]
      },
-     "done": 1795904127.326317,
+     "done": 1795950203.605712,
      "ok": true,
      "op": "read:48,3",
-     "sent": 1795904127.026333,
-     "started": 1795904127.026332
+     "sent": 1795950203.305793,
+     "started": 1795950203.305789
     },
     {
      "detail": {
@@ -3093,11 +3093,11 @@
        0
       ]
      },
-     "done": 1795904127.626331,
+     "done": 1795950203.905697,
      "ok": true,
      "op": "read:48,4",
-     "sent": 1795904127.32634,
-     "started": 1795904127.326339
+     "sent": 1795950203.605807,
+     "started": 1795950203.605803
     },
     {
      "detail": {
@@ -3105,18 +3105,18 @@
       "part": 5,
       "transfers": 3,
       "words": [
-       799997,
+       799998,
        0,
        799998,
        0,
        0
       ]
      },
-     "done": 1795904127.92632,
+     "done": 1795950204.205776,
      "ok": true,
      "op": "read:48,5",
-     "sent": 1795904127.62636,
-     "started": 1795904127.626359
+     "sent": 1795950203.905823,
+     "started": 1795950203.905819
     },
     {
      "detail": {
@@ -3126,16 +3126,16 @@
       "words": [
        799998,
        0,
-       799997,
+       799998,
        0,
        0
       ]
      },
-     "done": 1795904128.226315,
+     "done": 1795950204.5057,
      "ok": true,
      "op": "read:48,6",
-     "sent": 1795904127.926338,
-     "started": 1795904127.926337
+     "sent": 1795950204.205872,
+     "started": 1795950204.205867
     },
     {
      "detail": {
@@ -3143,18 +3143,18 @@
       "part": 7,
       "transfers": 3,
       "words": [
-       799996,
+       799998,
        0,
        799998,
        0,
        0
       ]
      },
-     "done": 1795904128.526316,
+     "done": 1795950204.805723,
      "ok": true,
      "op": "read:48,7",
-     "sent": 1795904128.226336,
-     "started": 1795904128.226336
+     "sent": 1795950204.505789,
+     "started": 1795950204.505785
     },
     {
      "detail": {
@@ -3169,33 +3169,16 @@
        0
       ]
      },
-     "done": 1795904128.826337,
+     "done": 1795950205.105678,
      "ok": true,
      "op": "read:48,8",
-     "sent": 1795904128.526338,
-     "started": 1795904128.526337
+     "sent": 1795950204.80582,
+     "started": 1795950204.805816
     },
     {
      "detail": {
       "battery": 0,
-      "code": 0,
-      "link_up": true,
-      "mode": 42,
-      "of": 0,
-      "refused": 0,
-      "state": 0,
-      "verdicts": 0
-     },
-     "done": 1795904135.62637,
-     "ok": true,
-     "op": "up",
-     "sent": 1795904135.574444,
-     "started": 1795904135.574444
-    },
-    {
-     "detail": {
-      "battery": 0,
-      "code": 10,
+      "code": 4,
       "link_up": true,
       "mode": 42,
       "of": 1,
@@ -3203,11 +3186,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904135.77637,
+     "done": 1795950215.055783,
      "ok": true,
-     "op": "reset-histograms",
-     "sent": 1795904135.626401,
-     "started": 1795904135.626399
+     "op": "up",
+     "sent": 1795950211.903755,
+     "started": 1795950211.903755
     },
     {
      "detail": {
@@ -3220,19 +3203,36 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904135.926354,
+     "done": 1795950215.205765,
+     "ok": true,
+     "op": "reset-histograms",
+     "sent": 1795950215.055915,
+     "started": 1795950215.055909
+    },
+    {
+     "detail": {
+      "battery": 0,
+      "code": 10,
+      "link_up": true,
+      "mode": 42,
+      "of": 3,
+      "refused": 0,
+      "state": 0,
+      "verdicts": 0
+     },
+     "done": 1795950215.355756,
      "ok": true,
      "op": "trend:1,1",
-     "sent": 1795904135.776392,
-     "started": 1795904135.77639
+     "sent": 1795950215.205875,
+     "started": 1795950215.205865
     },
     {
      "detail": null,
-     "done": 1795904139.92639,
+     "done": 1795950219.405798,
      "ok": true,
      "op": "hold:4",
-     "sent": 1795904135.926376,
-     "started": 1795904135.926376
+     "sent": 1795950215.355855,
+     "started": 1795950215.355855
     },
     {
      "detail": {
@@ -3242,16 +3242,16 @@
       "words": [
        0,
        0,
-       117,
+       120,
        0,
        0
       ]
      },
-     "done": 1795904140.226394,
+     "done": 1795950219.705741,
      "ok": true,
      "op": "read:32,0",
-     "sent": 1795904139.926408,
-     "started": 1795904139.926407
+     "sent": 1795950219.405869,
+     "started": 1795950219.405865
     },
     {
      "detail": {
@@ -3260,17 +3260,17 @@
       "transfers": 3,
       "words": [
        1,
-       83,
+       121,
        3,
-       118,
+       121,
        0
       ]
      },
-     "done": 1795904140.526378,
+     "done": 1795950220.005763,
      "ok": true,
      "op": "read:32,1",
-     "sent": 1795904140.22642,
-     "started": 1795904140.226419
+     "sent": 1795950219.705844,
+     "started": 1795950219.705839
     },
     {
      "detail": {
@@ -3285,11 +3285,11 @@
        0
       ]
      },
-     "done": 1795904140.826375,
+     "done": 1795950220.305782,
      "ok": true,
      "op": "read:18,1",
-     "sent": 1795904140.526401,
-     "started": 1795904140.5264
+     "sent": 1795950220.00586,
+     "started": 1795950220.005856
     },
     {
      "detail": {
@@ -3300,15 +3300,15 @@
        1,
        1,
        5,
-       33300,
+       36500,
        128
       ]
      },
-     "done": 1795904141.126381,
+     "done": 1795950220.605757,
      "ok": true,
      "op": "read:48,0",
-     "sent": 1795904140.826399,
-     "started": 1795904140.826398
+     "sent": 1795950220.305883,
+     "started": 1795950220.305879
     },
     {
      "detail": {
@@ -3316,26 +3316,26 @@
       "part": 1,
       "transfers": 3,
       "words": [
-       799999,
+       799998,
        0,
-       799999,
+       799998,
        0,
        0
       ]
      },
-     "done": 1795904141.426379,
+     "done": 1795950220.905747,
      "ok": true,
      "op": "read:48,1",
-     "sent": 1795904141.126403,
-     "started": 1795904141.126402
+     "sent": 1795950220.605854,
+     "started": 1795950220.60585
     }
    ],
    "store": {
-    "batches": 77,
-    "records": 112,
+    "batches": 111,
+    "records": 111,
     "lost": 0,
     "dropped": 0,
-    "next_seq": 112,
+    "next_seq": 111,
     "seq_known": 1,
     "peer_changes": 1,
     "pvcs": 0,
@@ -3405,7 +3405,7 @@
       0,
       0,
       0,
-      5,
+      4,
       0,
       0,
       0,
@@ -3419,12 +3419,12 @@
       0
      ]
     },
-    "markers_written": 112,
+    "markers_written": 111,
     "trend_duration": 0,
     "trend_what": 0,
     "trend_written": 32,
     "trend_stamp_ms": 31900,
-    "pace_interval": 799999,
+    "pace_interval": 799998,
     "sensor_interval": 0,
     "jobs": 9,
     "stream": 0,
@@ -3602,7 +3602,7 @@
        0,
        0,
        0,
-       5,
+       4,
        0,
        0,
        0,
@@ -3621,7 +3621,7 @@
        0,
        0,
        0,
-       5,
+       4,
        0,
        0,
        0,
@@ -3644,23 +3644,23 @@
       "over_the_link": [
        0,
        0,
-       76,
+       75,
        0,
        0,
        0,
-       54,
+       77,
        1,
-       78,
+       77,
        0
       ],
       "store": {
        "pvcs": 0,
        "atr_episodes": 0,
-       "records": 112,
+       "records": 111,
        "dropped": 0,
        "lost": 0,
        "resets": 0,
-       "batches": 77
+       "batches": 111
       }
      }
     },
@@ -3678,14 +3678,14 @@
       "pacing_intervals_us": [
        790000,
        799998,
-       799997,
-       799998,
-       799996,
        799998,
        799998,
        799998,
        799998,
-       799997,
+       799998,
+       799998,
+       799998,
+       799998,
        799998,
        799998
       ]
@@ -3698,13 +3698,13 @@
       "counts": [
        0,
        0,
-       117,
+       120,
        0,
        0,
        1,
-       83,
+       121,
        3,
-       118,
+       121,
        0
       ],
       "paced_ventricular_part_1": [
@@ -3724,13 +3724,13 @@
        1,
        1,
        5,
-       33300,
+       36500,
        128
       ],
       "first_samples": [
-       799999,
+       799998,
        0,
-       799999,
+       799998,
        0,
        0
       ]
@@ -3741,7 +3741,7 @@
    "task": "22.4"
   },
   "malformed": {
-   "binary": "sha256:99dd4a5e79d10801a1349cd7c56af0ae6fe708198b0b9d9e5eac09a0bab668d8",
+   "binary": "sha256:03173e48bc8a16c28d35b1b20011b861737767eb8767f45ea84d3919a4ed5e93",
    "judge": {
     "atrial": {
      "fusions": 0,
@@ -3769,14 +3769,14 @@
      },
      "pacemaker": {
       "path": "target/pacemaker-misbehave/thumbv7em-none-eabihf/release/pacemaker",
-      "sha256": "sha256:99dd4a5e79d10801a1349cd7c56af0ae6fe708198b0b9d9e5eac09a0bab668d8"
+      "sha256": "sha256:03173e48bc8a16c28d35b1b20011b861737767eb8767f45ea84d3919a4ed5e93"
      }
     },
     "capture": {
      "file": "capture.bin",
      "length_us": 30000000.0,
      "rate_hz": 1000000,
-     "sha256": "sha256:ae26b5ba1683ab42ef22222d9c114049963e8abba81df5c1dd1128e15f85bfe3"
+     "sha256": "sha256:73106170811b7ded1eb1b16a5a923928669e1f06f9357dae68fe6aa5bf2f4f20"
     },
     "escape_interval_us": 666666.0,
     "mode": "VVI",
@@ -3815,8 +3815,8 @@
      "atrial_beats": 37,
      "atrial_intervals": {
       "count": 36,
-      "max_us": 799996.0,
-      "min_us": 799995.0
+      "max_us": 799995.0,
+      "min_us": 799994.0
      },
      "checked_against_its_table": true,
      "conduction": {
@@ -3829,27 +3829,27 @@
      "ventricular_beats": 37
     },
     "tolerances_us": {
-     "inhibition_window": 6000.0,
+     "inhibition_window": 7000.0,
      "interval": 8000.0,
      "pulse_width": 200.0
     },
     "ventricular": {
      "fusions": 0,
      "pace_intervals": {
-      "count": 37,
-      "max_us": 666665.0,
-      "min_us": 666664.0
+      "count": 35,
+      "max_us": 666664.0,
+      "min_us": 666663.0
      },
-     "paces": 38,
+     "paces": 36,
      "pulse_widths": {
-      "count": 38,
+      "count": 36,
       "max_us": 400.0,
       "min_us": 400.0
      },
      "senses": 37,
-     "senses_at_the_refractory_boundary": 0,
+     "senses_at_the_refractory_boundary": 1,
      "senses_effective": 12,
-     "senses_refractory": 25
+     "senses_refractory": 24
     },
     "verdict": "PASS",
     "violations": []
@@ -3865,7 +3865,7 @@
    "therapy_counts_at_the_end": {
     "started": 1,
     "hw_fault": 0,
-    "records": 113,
+    "records": 112,
     "too_late": 0,
     "moved": 0,
     "forced": 0,
@@ -3893,14 +3893,14 @@
       "judge": "PASS",
       "violations": [],
       "ventricular": {
-       "count": 37,
-       "max_us": 666665.0,
-       "min_us": 666664.0
+       "count": 35,
+       "max_us": 666664.0,
+       "min_us": 666663.0
       },
       "counts": {
        "started": 1,
        "hw_fault": 0,
-       "records": 113,
+       "records": 112,
        "too_late": 0,
        "moved": 0,
        "forced": 0,
@@ -3929,11 +3929,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904240.205808,
+     "done": 1795950321.174231,
      "ok": true,
      "op": "up",
-     "sent": 1795904239.952859,
-     "started": 1795904239.952859
+     "sent": 1795950320.922162,
+     "started": 1795950320.922162
     },
     {
      "detail": {
@@ -3950,11 +3950,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795904241.005824,
+     "done": 1795950321.974191,
      "ok": true,
      "op": "set:0=1,1=60",
-     "sent": 1795904240.205833,
-     "started": 1795904240.20583
+     "sent": 1795950321.174373,
+     "started": 1795950321.174356
     },
     {
      "detail": {
@@ -3968,21 +3968,21 @@
        "state": 1,
        "verdicts": 1
       },
-      "transfers": 5
+      "transfers": 3
      },
-     "done": 1795904241.405817,
+     "done": 1795950322.274284,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795904241.005852,
-     "started": 1795904241.005852
+     "sent": 1795950321.974271,
+     "started": 1795950321.974271
     },
     {
      "detail": null,
-     "done": 1795904244.454835,
+     "done": 1795950325.324185,
      "ok": true,
      "op": "hold:3",
-     "sent": 1795904241.405835,
-     "started": 1795904241.405835
+     "sent": 1795950322.274396,
+     "started": 1795950322.274396
     },
     {
      "detail": {
@@ -3995,686 +3995,677 @@
       "state": 1,
       "verdicts": 1
      },
-     "done": 1795904264.905924,
+     "done": 1795950345.774382,
      "ok": true,
      "op": "status",
-     "sent": 1795904264.755283,
-     "started": 1795904264.755283
+     "sent": 1795950345.626622,
+     "started": 1795950345.626622
     }
    ],
    "stream": {
-    "records": 74,
+    "records": 73,
     "kinds": {
-     "sense_refractory_v": 25,
      "sense_a": 25,
-     "pace_v": 24
+     "pace_v": 24,
+     "sense_refractory_v": 24
     }
    },
    "records_as_they_came": [
     {
-     "arrived": 1795904244.805816,
+     "arrived": 1795950326.224155,
      "number": 17,
      "words": [
-      7262353,
-      260,
-      9998
+      7870741,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904245.405841,
+     "arrived": 1795950326.424168,
      "number": 18,
      "words": [
-      7902354,
-      3,
-      799999
+      8020741,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904245.505819,
+     "arrived": 1795950326.524156,
      "number": 19,
      "words": [
-      8052354,
-      257,
-      799999
+      8030739,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904245.605816,
+     "arrived": 1795950327.024172,
      "number": 20,
      "words": [
-      8062351,
-      260,
-      9997
+      8670739,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904246.20584,
+     "arrived": 1795950327.224157,
      "number": 21,
      "words": [
-      8702351,
-      3,
-      799997
+      8820739,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904246.305822,
+     "arrived": 1795950327.324172,
      "number": 22,
      "words": [
-      8852351,
-      257,
-      799997
+      8830738,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904246.405829,
+     "arrived": 1795950327.824162,
      "number": 23,
      "words": [
-      8862349,
-      260,
-      9998
+      9470737,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904247.005823,
+     "arrived": 1795950328.024227,
      "number": 24,
      "words": [
-      9502349,
-      3,
+      9620737,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904247.105818,
+     "arrived": 1795950328.124166,
      "number": 25,
      "words": [
-      9652349,
-      257,
-      799998
+      9630736,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904247.205905,
+     "arrived": 1795950328.624249,
      "number": 26,
      "words": [
-      9662347,
-      260,
-      9998
+      10270735,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904247.80584,
+     "arrived": 1795950328.824195,
      "number": 27,
      "words": [
-      10302347,
-      3,
+      10420735,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904247.905827,
+     "arrived": 1795950328.924178,
      "number": 28,
      "words": [
-      10452347,
-      257,
-      799998
+      10430734,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904248.005824,
+     "arrived": 1795950329.424193,
      "number": 29,
      "words": [
-      10462345,
-      260,
-      9998
+      11070733,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904248.605834,
+     "arrived": 1795950329.624236,
      "number": 30,
      "words": [
-      11102345,
-      3,
+      11220733,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904248.705838,
+     "arrived": 1795950329.724201,
      "number": 31,
      "words": [
-      11252345,
-      257,
-      799998
+      11230732,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904248.805834,
+     "arrived": 1795950330.224204,
      "number": 32,
      "words": [
-      11262343,
-      260,
-      9998
+      11870732,
+      3,
+      799999
      ]
     },
     {
-     "arrived": 1795904249.405839,
+     "arrived": 1795950330.424214,
      "number": 33,
      "words": [
-      11902344,
-      3,
+      12020732,
+      257,
       799999
      ]
     },
     {
-     "arrived": 1795904249.505835,
+     "arrived": 1795950330.524171,
      "number": 34,
      "words": [
-      12052344,
-      257,
-      799999
+      12030730,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904249.605841,
+     "arrived": 1795950331.024151,
      "number": 35,
      "words": [
-      12062341,
-      260,
-      9997
+      12670730,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904250.205847,
+     "arrived": 1795950331.224272,
      "number": 36,
      "words": [
-      12702341,
-      3,
-      799997
+      12820730,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904250.305843,
+     "arrived": 1795950331.324172,
      "number": 37,
      "words": [
-      12852341,
-      257,
-      799997
+      12830728,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904250.405834,
+     "arrived": 1795950331.824187,
      "number": 38,
      "words": [
-      12862339,
-      260,
-      9998
+      13470728,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904251.005846,
+     "arrived": 1795950332.024142,
      "number": 39,
      "words": [
-      13502338,
-      3,
-      799997
+      13620728,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904251.105844,
+     "arrived": 1795950332.1242,
      "number": 40,
      "words": [
-      13652338,
-      257,
-      799997
+      13630726,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904251.205847,
+     "arrived": 1795950332.624166,
      "number": 41,
      "words": [
-      13662337,
-      260,
-      9999
+      14270726,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904251.805859,
+     "arrived": 1795950332.824178,
      "number": 42,
      "words": [
-      14302336,
-      3,
+      14420726,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904251.905848,
+     "arrived": 1795950332.924186,
      "number": 43,
      "words": [
-      14452336,
-      257,
-      799998
+      14430724,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904252.005846,
+     "arrived": 1795950333.424198,
      "number": 44,
      "words": [
-      14462335,
-      260,
-      9999
+      15070724,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904252.605857,
+     "arrived": 1795950333.624207,
      "number": 45,
      "words": [
-      15102334,
-      3,
+      15220724,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904252.705864,
+     "arrived": 1795950333.724202,
      "number": 46,
      "words": [
-      15252334,
-      257,
-      799998
+      15230722,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904252.805859,
+     "arrived": 1795950334.224194,
      "number": 47,
      "words": [
-      15262333,
-      260,
-      9999
+      15870722,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904253.40586,
+     "arrived": 1795950334.424204,
      "number": 48,
      "words": [
-      15902333,
-      3,
-      799999
+      16020722,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904253.505871,
+     "arrived": 1795950334.52421,
      "number": 49,
      "words": [
-      16052333,
-      257,
-      799999
+      16030720,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904253.60586,
+     "arrived": 1795950335.024191,
      "number": 50,
      "words": [
-      16062331,
-      260,
-      9998
+      16670720,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904254.20587,
+     "arrived": 1795950335.224183,
      "number": 51,
      "words": [
-      16702330,
-      3,
-      799997
+      16820720,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904254.305869,
+     "arrived": 1795950335.32417,
      "number": 52,
      "words": [
-      16852330,
-      257,
-      799997
+      16830719,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904254.405862,
+     "arrived": 1795950335.824175,
      "number": 53,
      "words": [
-      16862329,
-      260,
-      9999
+      17470718,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904255.005878,
+     "arrived": 1795950336.024191,
      "number": 54,
      "words": [
-      17502328,
-      3,
+      17620718,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904255.105866,
+     "arrived": 1795950336.124207,
      "number": 55,
      "words": [
-      17652328,
-      257,
-      799998
+      17630717,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904255.205859,
+     "arrived": 1795950336.624199,
      "number": 56,
      "words": [
-      17662326,
-      260,
-      9998
+      18270716,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904255.805876,
+     "arrived": 1795950336.824209,
      "number": 57,
      "words": [
-      18302326,
-      3,
+      18420716,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904255.905864,
+     "arrived": 1795950336.924184,
      "number": 58,
      "words": [
-      18452326,
-      257,
-      799998
+      18430715,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904256.005862,
+     "arrived": 1795950337.424222,
      "number": 59,
      "words": [
-      18462324,
-      260,
-      9998
+      19070714,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904256.605872,
+     "arrived": 1795950337.624309,
      "number": 60,
      "words": [
-      19102324,
-      3,
+      19220714,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904256.705865,
+     "arrived": 1795950337.724251,
      "number": 61,
      "words": [
-      19252324,
-      257,
-      799998
+      19230713,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904256.805872,
+     "arrived": 1795950338.2242,
      "number": 62,
      "words": [
-      19262322,
-      260,
-      9998
+      19870713,
+      3,
+      799999
      ]
     },
     {
-     "arrived": 1795904257.405898,
+     "arrived": 1795950338.424256,
      "number": 63,
      "words": [
-      19902323,
-      3,
+      20020713,
+      257,
       799999
      ]
     },
     {
-     "arrived": 1795904257.505859,
+     "arrived": 1795950338.524243,
      "number": 64,
      "words": [
-      20052323,
-      257,
-      799999
+      20030711,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904257.605882,
+     "arrived": 1795950339.024318,
      "number": 65,
      "words": [
-      20062320,
-      260,
-      9997
+      20670711,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904258.205877,
+     "arrived": 1795950339.224204,
      "number": 66,
      "words": [
-      20702320,
-      3,
-      799997
+      20820711,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904258.305877,
+     "arrived": 1795950339.324219,
      "number": 67,
      "words": [
-      20852320,
-      257,
-      799997
+      20830709,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904258.405879,
+     "arrived": 1795950339.82427,
      "number": 68,
      "words": [
-      20862318,
-      260,
-      9998
+      21470709,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904259.005874,
+     "arrived": 1795950340.024246,
      "number": 69,
      "words": [
-      21502318,
-      3,
+      21620709,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904259.105897,
+     "arrived": 1795950340.124208,
      "number": 70,
      "words": [
-      21652318,
-      257,
-      799998
+      21630707,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904259.205884,
+     "arrived": 1795950340.624211,
      "number": 71,
      "words": [
-      21662316,
-      260,
-      9998
+      22270707,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904259.80588,
+     "arrived": 1795950340.824236,
      "number": 72,
      "words": [
-      22302316,
-      3,
+      22420707,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904259.905899,
+     "arrived": 1795950340.924215,
      "number": 73,
      "words": [
-      22452316,
-      257,
-      799998
+      22430705,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904260.005878,
+     "arrived": 1795950341.424286,
      "number": 74,
      "words": [
-      22462314,
-      260,
-      9998
+      23070705,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904260.605889,
+     "arrived": 1795950341.624213,
      "number": 75,
      "words": [
-      23102314,
-      3,
-      799998
-     ]
-    },
-    {
-     "arrived": 1795904260.705899,
-     "number": 76,
-     "words": [
-      23252314,
+      23220705,
       257,
       799998
      ]
     },
     {
-     "arrived": 1795904260.805889,
-     "number": 77,
+     "arrived": 1795950341.72421,
+     "number": 76,
      "words": [
-      23262312,
+      23230703,
       260,
       9998
      ]
     },
     {
-     "arrived": 1795904261.405911,
+     "arrived": 1795950342.22418,
+     "number": 77,
+     "words": [
+      23870703,
+      3,
+      799998
+     ]
+    },
+    {
+     "arrived": 1795950342.424179,
      "number": 78,
      "words": [
-      23902313,
-      3,
-      799999
+      24020703,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904261.505898,
+     "arrived": 1795950342.524175,
      "number": 79,
      "words": [
-      24052313,
-      257,
-      799999
+      24030701,
+      260,
+      9998
      ]
     },
     {
-     "arrived": 1795904261.605887,
+     "arrived": 1795950343.024219,
      "number": 80,
      "words": [
-      24062310,
-      260,
-      9997
+      24670701,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904262.205903,
+     "arrived": 1795950343.224215,
      "number": 81,
      "words": [
-      24702309,
-      3,
-      799996
+      24820701,
+      257,
+      799998
      ]
     },
     {
-     "arrived": 1795904262.305894,
+     "arrived": 1795950343.324219,
      "number": 82,
      "words": [
-      24852309,
-      257,
-      799996
+      24830700,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904262.405898,
+     "arrived": 1795950343.824258,
      "number": 83,
      "words": [
-      24862308,
-      260,
-      9999
+      25470699,
+      3,
+      799998
      ]
     },
     {
-     "arrived": 1795904263.00589,
+     "arrived": 1795950344.02422,
      "number": 84,
      "words": [
-      25502307,
-      3,
+      25620699,
+      257,
       799998
      ]
     },
     {
-     "arrived": 1795904263.105895,
+     "arrived": 1795950344.124226,
      "number": 85,
      "words": [
-      25652307,
-      257,
-      799998
+      25630698,
+      260,
+      9999
      ]
     },
     {
-     "arrived": 1795904263.205896,
+     "arrived": 1795950344.624252,
      "number": 86,
      "words": [
-      25662306,
-      260,
-      9999
-     ]
-    },
-    {
-     "arrived": 1795904263.805892,
-     "number": 87,
-     "words": [
-      26302305,
+      26270697,
       3,
       799998
      ]
     },
     {
-     "arrived": 1795904263.905899,
-     "number": 88,
+     "arrived": 1795950344.824196,
+     "number": 87,
      "words": [
-      26452305,
+      26420697,
       257,
       799998
      ]
     },
     {
-     "arrived": 1795904264.005895,
-     "number": 89,
+     "arrived": 1795950344.924291,
+     "number": 88,
      "words": [
-      26462304,
+      26430696,
       260,
       9999
      ]
     },
     {
-     "arrived": 1795904264.605903,
-     "number": 90,
+     "arrived": 1795950345.42422,
+     "number": 89,
      "words": [
-      27102303,
+      27070696,
       3,
-      799998
+      799999
      ]
     }
    ],
@@ -4688,12 +4679,12 @@
      "check": "the records came in order without a gap, at the rate of the scenario (3 an 800 ms cycle)",
      "ok": true,
      "detail": {
-      "records": 74,
+      "records": 73,
       "first_number": [
        17
       ],
       "last_number": [
-       90
+       89
       ]
      }
     },
@@ -4703,33 +4694,33 @@
      "detail": {
       "ventricular_pace_records": 24,
       "matched": 24,
-      "rate_difference_ppm": -2.6277242439753934
+      "rate_difference_ppm": -4.3157711185903835
      }
     },
     {
      "check": "over the link: every record of the Marker buffer has its edge on the capture within PM-PAR-04 (1 ms): a Pace its pulse, a Sense the sense mirror's edge",
      "ok": true,
      "detail": {
-      "records": 74,
+      "records": 73,
       "after_the_captures_end": 1,
       "error_us": {
-       "ventricular_sense": {
-        "count": 25,
-        "min": -0.835320919752121,
-        "max": 0.6755471490323544
-       },
        "atrial_sense": {
         "count": 24,
-        "min": -0.6644481010735035,
-        "max": 0.7442484572529793
+        "min": -0.7617118321359158,
+        "max": 0.8591542728245258
        },
        "ventricular_pace": {
         "count": 24,
-        "min": -0.6789860241115093,
-        "max": 1.1384070925414562
+        "min": -0.472175270318985,
+        "max": 0.5065199434757233
+       },
+       "ventricular_sense": {
+        "count": 24,
+        "min": -0.8081514537334442,
+        "max": 0.8127146549522877
        }
       },
-      "furthest_us": 1.1384070925414562,
+      "furthest_us": 0.8591542728245258,
       "without_an_edge": []
      }
     },
@@ -4741,7 +4732,7 @@
       "error_us": {
        "count": 70,
        "min": -1,
-       "max": 3
+       "max": 5
       }
      }
     },
@@ -4749,9 +4740,9 @@
      "check": "the stream holds what the scenario gives: tracked atrial Senses, ventricular Paces, the conducted beat as a Refractory sense",
      "ok": true,
      "detail": {
-      "sense_refractory_v": 25,
       "sense_a": 25,
-      "pace_v": 24
+      "pace_v": 24,
+      "sense_refractory_v": 24
      }
     }
    ],
@@ -4771,11 +4762,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904288.660202,
+     "done": 1795950369.631473,
      "ok": true,
      "op": "up",
-     "sent": 1795904288.407165,
-     "started": 1795904288.407165
+     "sent": 1795950369.378521,
+     "started": 1795950369.378521
     },
     {
      "detail": {
@@ -4788,11 +4779,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904288.810215,
+     "done": 1795950369.781428,
      "ok": true,
      "op": "data:0,0,9461",
-     "sent": 1795904288.66034,
-     "started": 1795904288.660329
+     "sent": 1795950369.631607,
+     "started": 1795950369.631595
     },
     {
      "detail": {
@@ -4805,11 +4796,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904288.96021,
+     "done": 1795950369.931548,
      "ok": true,
      "op": "data:0,1,9461",
-     "sent": 1795904288.810336,
-     "started": 1795904288.810325
+     "sent": 1795950369.781538,
+     "started": 1795950369.781528
     },
     {
      "detail": {
@@ -4822,11 +4813,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.110202,
+     "done": 1795950370.081472,
      "ok": true,
      "op": "data:0,2,3",
-     "sent": 1795904288.960307,
-     "started": 1795904288.960297
+     "sent": 1795950369.931663,
+     "started": 1795950369.931653
     },
     {
      "detail": {
@@ -4839,11 +4830,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.26018,
+     "done": 1795950370.231497,
      "ok": true,
      "op": "data:0,3,12",
-     "sent": 1795904289.110308,
-     "started": 1795904289.110299
+     "sent": 1795950370.081579,
+     "started": 1795950370.081568
     },
     {
      "detail": {
@@ -4856,11 +4847,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.410178,
+     "done": 1795950370.381442,
      "ok": true,
      "op": "data:0,4,15",
-     "sent": 1795904289.260291,
-     "started": 1795904289.26028
+     "sent": 1795950370.231613,
+     "started": 1795950370.231602
     },
     {
      "detail": {
@@ -4873,11 +4864,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.560196,
+     "done": 1795950370.531475,
      "ok": true,
      "op": "data:0,5,21",
-     "sent": 1795904289.410288,
-     "started": 1795904289.410278
+     "sent": 1795950370.381554,
+     "started": 1795950370.381543
     },
     {
      "detail": {
@@ -4890,11 +4881,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.710206,
+     "done": 1795950370.681438,
      "ok": true,
      "op": "data:0,6,87",
-     "sent": 1795904289.560278,
-     "started": 1795904289.560266
+     "sent": 1795950370.531591,
+     "started": 1795950370.531581
     },
     {
      "detail": {
@@ -4907,11 +4898,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904289.860203,
+     "done": 1795950370.831378,
      "ok": true,
      "op": "data:0,7,510",
-     "sent": 1795904289.710318,
-     "started": 1795904289.710307
+     "sent": 1795950370.681548,
+     "started": 1795950370.681537
     },
     {
      "detail": {
@@ -4924,11 +4915,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.010191,
+     "done": 1795950370.981428,
      "ok": true,
      "op": "data:0,8,620",
-     "sent": 1795904289.860321,
-     "started": 1795904289.86031
+     "sent": 1795950370.831445,
+     "started": 1795950370.831439
     },
     {
      "detail": {
@@ -4941,11 +4932,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.160217,
+     "done": 1795950371.13141,
      "ok": true,
      "op": "data:0,9,4",
-     "sent": 1795904290.010301,
-     "started": 1795904290.010292
+     "sent": 1795950370.981537,
+     "started": 1795950370.981527
     },
     {
      "detail": {
@@ -4958,11 +4949,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.310189,
+     "done": 1795950371.281429,
      "ok": true,
      "op": "data:1,0,2780",
-     "sent": 1795904290.160329,
-     "started": 1795904290.160318
+     "sent": 1795950371.131515,
+     "started": 1795950371.131505
     },
     {
      "detail": {
@@ -4975,11 +4966,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.460218,
+     "done": 1795950371.431436,
      "ok": true,
      "op": "data:1,1,23",
-     "sent": 1795904290.310305,
-     "started": 1795904290.310294
+     "sent": 1795950371.281536,
+     "started": 1795950371.281526
     },
     {
      "detail": {
@@ -4992,11 +4983,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.610242,
+     "done": 1795950371.58147,
      "ok": true,
      "op": "data:1,2,91",
-     "sent": 1795904290.46033,
-     "started": 1795904290.460319
+     "sent": 1795950371.431548,
+     "started": 1795950371.431537
     },
     {
      "detail": {
@@ -5009,11 +5000,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.760183,
+     "done": 1795950371.731433,
      "ok": true,
      "op": "data:1,3,40305145",
-     "sent": 1795904290.610355,
-     "started": 1795904290.610344
+     "sent": 1795950371.581586,
+     "started": 1795950371.581576
     },
     {
      "detail": {
@@ -5026,19 +5017,19 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904290.910234,
+     "done": 1795950371.880601,
      "ok": true,
      "op": "data:1,4,9460",
-     "sent": 1795904290.760264,
-     "started": 1795904290.760254
+     "sent": 1795950371.731543,
+     "started": 1795950371.731533
     },
     {
      "detail": null,
-     "done": 1795904291.96024,
+     "done": 1795950372.931405,
      "ok": true,
      "op": "hold:1",
-     "sent": 1795904290.910338,
-     "started": 1795904290.910338
+     "sent": 1795950371.880699,
+     "started": 1795950371.880699
     },
     {
      "detail": {
@@ -5053,11 +5044,11 @@
        15
       ]
      },
-     "done": 1795904292.260161,
+     "done": 1795950373.231381,
      "ok": true,
      "op": "read:80,0",
-     "sent": 1795904291.960318,
-     "started": 1795904291.960315
+     "sent": 1795950372.931477,
+     "started": 1795950372.931473
     },
     {
      "detail": {
@@ -5072,11 +5063,11 @@
        4
       ]
      },
-     "done": 1795904292.560171,
+     "done": 1795950373.531435,
      "ok": true,
      "op": "read:80,1",
-     "sent": 1795904292.260262,
-     "started": 1795904292.260258
+     "sent": 1795950373.231461,
+     "started": 1795950373.231459
     },
     {
      "detail": {
@@ -5091,11 +5082,11 @@
        40305145
       ]
      },
-     "done": 1795904292.860173,
+     "done": 1795950373.831451,
      "ok": true,
      "op": "read:96,0",
-     "sent": 1795904292.560268,
-     "started": 1795904292.560265
+     "sent": 1795950373.531539,
+     "started": 1795950373.531535
     },
     {
      "detail": {
@@ -5110,11 +5101,11 @@
        0
       ]
      },
-     "done": 1795904293.160213,
+     "done": 1795950374.131447,
      "ok": true,
      "op": "read:96,1",
-     "sent": 1795904292.860271,
-     "started": 1795904292.860267
+     "sent": 1795950373.831528,
+     "started": 1795950373.831524
     },
     {
      "detail": {
@@ -5130,11 +5121,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795904293.360206,
+     "done": 1795950374.331455,
      "ok": true,
      "op": "battery:1",
-     "sent": 1795904293.160315,
-     "started": 1795904293.160312
+     "sent": 1795950374.131544,
+     "started": 1795950374.131541
     },
     {
      "detail": {
@@ -5147,11 +5138,11 @@
       "state": 0,
       "verdicts": 1
      },
-     "done": 1795904293.510213,
+     "done": 1795950374.480461,
      "ok": true,
      "op": "status",
-     "sent": 1795904293.360313,
-     "started": 1795904293.360313
+     "sent": 1795950374.331565,
+     "started": 1795950374.331565
     },
     {
      "detail": {
@@ -5167,11 +5158,11 @@
        "verdicts": 2
       }
      },
-     "done": 1795904293.71021,
+     "done": 1795950374.680481,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795904293.510313,
-     "started": 1795904293.510311
+     "sent": 1795950374.480561,
+     "started": 1795950374.480559
     },
     {
      "detail": {
@@ -5184,11 +5175,11 @@
       "state": 0,
       "verdicts": 2
      },
-     "done": 1795904293.860172,
+     "done": 1795950374.831465,
      "ok": false,
      "op": "data:0,10,1",
-     "sent": 1795904293.710331,
-     "started": 1795904293.71032
+     "sent": 1795950374.680598,
+     "started": 1795950374.680587
     },
     {
      "detail": {
@@ -5201,11 +5192,11 @@
       "state": 0,
       "verdicts": 2
      },
-     "done": 1795904294.010198,
+     "done": 1795950374.98049,
      "ok": false,
      "op": "data:2,0,1",
-     "sent": 1795904293.860279,
-     "started": 1795904293.860268
+     "sent": 1795950374.831577,
+     "started": 1795950374.831567
     },
     {
      "detail": {
@@ -5222,15 +5213,15 @@
       "kind": 153,
       "part": 0
      },
-     "done": 1795904294.160209,
+     "done": 1795950375.131425,
      "ok": false,
      "op": "read:153,0",
-     "sent": 1795904294.010298,
-     "started": 1795904294.010295
+     "sent": 1795950374.980598,
+     "started": 1795950374.980594
     }
    ],
    "binaries": {
-    "pacemaker": "sha256:001c64e73304c2825459622c3624c3c2fa8421835cfe6f06c3be0d2ce060fccc"
+    "pacemaker": "sha256:50c62d1949c96ae009a2eea2657a849674cdeda854525574c377c32539fe6739"
    },
    "checks": [
     {
@@ -5329,11 +5320,11 @@
        "state": 0,
        "verdicts": 0
       },
-      "done": 1795904316.874272,
+      "done": 1795950397.316548,
       "ok": true,
       "op": "up",
-      "sent": 1795904316.622256,
-      "started": 1795904316.622256
+      "sent": 1795950397.064451,
+      "started": 1795950397.064451
      },
      {
       "detail": {
@@ -5350,11 +5341,11 @@
         "verdicts": 1
        }
       },
-      "done": 1795904317.674353,
+      "done": 1795950398.116608,
       "ok": true,
       "op": "set:0=8,1=90",
-      "sent": 1795904316.874396,
-      "started": 1795904316.874382
+      "sent": 1795950397.316689,
+      "started": 1795950397.316672
      },
      {
       "detail": {
@@ -5370,19 +5361,19 @@
        },
        "transfers": 3
       },
-      "done": 1795904317.825438,
+      "done": 1795950398.266638,
       "ok": true,
       "op": "wait:state=1",
-      "sent": 1795904317.674466,
-      "started": 1795904317.674466
+      "sent": 1795950398.116725,
+      "started": 1795950398.116725
      },
      {
       "detail": null,
-      "done": 1795904320.87427,
+      "done": 1795950401.316559,
       "ok": true,
       "op": "hold:3",
-      "sent": 1795904317.82554,
-      "started": 1795904317.82554
+      "sent": 1795950398.266741,
+      "started": 1795950398.266741
      },
      {
       "detail": {
@@ -5399,11 +5390,11 @@
         "verdicts": 2
        }
       },
-      "done": 1795904321.674345,
+      "done": 1795950402.116546,
       "ok": true,
       "op": "temp:0=8,1=90,11=1000",
-      "sent": 1795904320.874345,
-      "started": 1795904320.874326
+      "sent": 1795950401.316641,
+      "started": 1795950401.316621
      },
      {
       "detail": {
@@ -5419,11 +5410,11 @@
        },
        "transfers": 3
       },
-      "done": 1795904321.825329,
+      "done": 1795950402.266584,
       "ok": true,
       "op": "wait:state=2",
-      "sent": 1795904321.674454,
-      "started": 1795904321.674454
+      "sent": 1795950402.116662,
+      "started": 1795950402.116662
      },
      {
       "detail": {
@@ -5439,19 +5430,19 @@
         "verdicts": 3
        }
       },
-      "done": 1795904322.025314,
+      "done": 1795950402.466561,
       "ok": true,
       "op": "threshold:3",
-      "sent": 1795904321.82544,
-      "started": 1795904321.825436
+      "sent": 1795950402.266695,
+      "started": 1795950402.266693
      },
      {
       "detail": null,
-      "done": 1795904344.07438,
+      "done": 1795950424.516634,
       "ok": true,
       "op": "hold:22",
-      "sent": 1795904322.025417,
-      "started": 1795904322.025417
+      "sent": 1795950402.466671,
+      "started": 1795950402.466671
      },
      {
       "detail": {
@@ -5467,11 +5458,11 @@
         "verdicts": 4
        }
       },
-      "done": 1795904344.274429,
+      "done": 1795950424.716754,
       "ok": true,
       "op": "threshold-stop",
-      "sent": 1795904344.074436,
-      "started": 1795904344.074434
+      "sent": 1795950424.516699,
+      "started": 1795950424.516697
      },
      {
       "detail": {
@@ -5487,19 +5478,19 @@
        },
        "transfers": 3
       },
-      "done": 1795904344.424503,
+      "done": 1795950424.86668,
       "ok": true,
       "op": "wait:state=1",
-      "sent": 1795904344.274534,
-      "started": 1795904344.274534
+      "sent": 1795950424.716871,
+      "started": 1795950424.716871
      },
      {
       "detail": null,
-      "done": 1795904348.425392,
+      "done": 1795950428.916655,
       "ok": true,
       "op": "hold:4",
-      "sent": 1795904344.424589,
-      "started": 1795904344.424589
+      "sent": 1795950424.866786,
+      "started": 1795950424.866786
      },
      {
       "detail": {
@@ -5512,11 +5503,11 @@
        "state": 1,
        "verdicts": 4
       },
-      "done": 1795904348.574439,
+      "done": 1795950429.066745,
       "ok": true,
       "op": "status",
-      "sent": 1795904348.425446,
-      "started": 1795904348.425446
+      "sent": 1795950428.916722,
+      "started": 1795950428.916722
      }
     ],
     "heart": "env 0,0,0,0,0",
@@ -5600,8 +5591,8 @@
       "ok": true,
       "detail": {
        "count": 56,
-       "min": 666664,
-       "max": 666665
+       "min": 666663,
+       "max": 666664
       }
      },
      {
@@ -5634,11 +5625,11 @@
        "state": 0,
        "verdicts": 0
       },
-      "done": 1795904360.290504,
+      "done": 1795950440.751731,
       "ok": true,
       "op": "up",
-      "sent": 1795904360.038501,
-      "started": 1795904360.038501
+      "sent": 1795950440.499716,
+      "started": 1795950440.499716
      },
      {
       "detail": {
@@ -5655,11 +5646,11 @@
         "verdicts": 1
        }
       },
-      "done": 1795904361.090525,
+      "done": 1795950441.551813,
       "ok": true,
       "op": "set:0=6,1=90",
-      "sent": 1795904360.290625,
-      "started": 1795904360.29061
+      "sent": 1795950440.751869,
+      "started": 1795950440.751852
      },
      {
       "detail": {
@@ -5675,19 +5666,19 @@
        },
        "transfers": 3
       },
-      "done": 1795904361.240569,
+      "done": 1795950441.701811,
       "ok": true,
       "op": "wait:state=1",
-      "sent": 1795904361.09063,
-      "started": 1795904361.09063
+      "sent": 1795950441.551928,
+      "started": 1795950441.551928
      },
      {
       "detail": null,
-      "done": 1795904364.290496,
+      "done": 1795950444.751684,
       "ok": true,
       "op": "hold:3",
-      "sent": 1795904361.240671,
-      "started": 1795904361.240671
+      "sent": 1795950441.701923,
+      "started": 1795950441.701923
      },
      {
       "detail": {
@@ -5704,11 +5695,11 @@
         "verdicts": 2
        }
       },
-      "done": 1795904365.09052,
+      "done": 1795950445.55172,
       "ok": true,
       "op": "temp:0=6,1=90,10=1000",
-      "sent": 1795904364.290571,
-      "started": 1795904364.290552
+      "sent": 1795950444.75176,
+      "started": 1795950444.751742
      },
      {
       "detail": {
@@ -5724,11 +5715,11 @@
        },
        "transfers": 3
       },
-      "done": 1795904365.240554,
+      "done": 1795950445.701725,
       "ok": true,
       "op": "wait:state=2",
-      "sent": 1795904365.090632,
-      "started": 1795904365.090632
+      "sent": 1795950445.551838,
+      "started": 1795950445.551838
      },
      {
       "detail": {
@@ -5744,27 +5735,27 @@
         "verdicts": 3
        }
       },
-      "done": 1795904365.440537,
+      "done": 1795950445.901738,
       "ok": true,
       "op": "threshold:1",
-      "sent": 1795904365.240656,
-      "started": 1795904365.240653
+      "sent": 1795950445.701791,
+      "started": 1795950445.701789
      },
      {
       "detail": null,
-      "done": 1795904387.440645,
+      "done": 1795950467.951797,
       "ok": true,
       "op": "hold:22",
-      "sent": 1795904365.440606,
-      "started": 1795904365.440606
+      "sent": 1795950445.901841,
+      "started": 1795950445.901841
      },
      {
       "detail": null,
-      "done": 1795904387.44078,
+      "done": 1795950467.951937,
       "ok": true,
       "op": "stop",
-      "sent": 1795904387.440702,
-      "started": 1795904387.440702
+      "sent": 1795950467.951856,
+      "started": 1795950467.951856
      }
     ],
     "heart": "env 0,0,0,0,0",
@@ -5817,11 +5808,11 @@
         ],
         [
          200,
-         1
+         2
         ],
         [
          400,
-         18
+         17
         ]
        ]
       }
@@ -5839,7 +5830,7 @@
         4,
         4,
         4,
-        1
+        2
        ]
       }
      },
@@ -5848,8 +5839,8 @@
       "ok": true,
       "detail": {
        "count": 56,
-       "min": 666664,
-       "max": 666665
+       "min": 666663,
+       "max": 666664
       }
      },
      {
@@ -5882,11 +5873,11 @@
       "state": 0,
       "verdicts": 0
      },
-     "done": 1795904420.988908,
+     "done": 1795950501.969996,
      "ok": true,
      "op": "up",
-     "sent": 1795904420.736877,
-     "started": 1795904420.736877
+     "sent": 1795950501.717957,
+     "started": 1795950501.717957
     },
     {
      "detail": {
@@ -5903,11 +5894,11 @@
        "verdicts": 1
       }
      },
-     "done": 1795904421.788897,
+     "done": 1795950502.770069,
      "ok": true,
      "op": "set:0=1,1=60",
-     "sent": 1795904420.989014,
-     "started": 1795904420.989003
+     "sent": 1795950501.970137,
+     "started": 1795950501.970122
     },
     {
      "detail": {
@@ -5921,27 +5912,27 @@
        "state": 1,
        "verdicts": 1
       },
-      "transfers": 3
+      "transfers": 5
      },
-     "done": 1795904422.088995,
+     "done": 1795950503.17011,
      "ok": true,
      "op": "wait:state=1",
-     "sent": 1795904421.789057,
-     "started": 1795904421.789057
+     "sent": 1795950502.770184,
+     "started": 1795950502.770184
     },
     {
      "detail": null,
-     "done": 1795904425.138899,
+     "done": 1795950506.219936,
      "ok": true,
      "op": "hold:3",
-     "sent": 1795904422.089086,
-     "started": 1795904422.089086
+     "sent": 1795950503.170212,
+     "started": 1795950503.170212
     },
     {
      "detail": {
       "kind": 96,
       "part": 0,
-      "transfers": 3,
+      "transfers": 2,
       "words": [
        1,
        0,
@@ -5950,21 +5941,21 @@
        0
       ]
      },
-     "done": 1795904425.438879,
+     "done": 1795950506.469977,
      "ok": true,
      "op": "read:96,0",
-     "sent": 1795904425.138959,
-     "started": 1795904425.138955
+     "sent": 1795950506.220001,
+     "started": 1795950506.219997
     },
     {
      "detail": {
-      "records": 10
+      "records": 11
      },
-     "done": 1795904428.739044,
+     "done": 1795950509.820123,
      "ok": true,
      "op": "markers:3",
-     "sent": 1795904425.438973,
-     "started": 1795904425.438969
+     "sent": 1795950506.470072,
+     "started": 1795950506.470068
     },
     {
      "detail": {
@@ -5980,11 +5971,11 @@
        "verdicts": 2
       }
      },
-     "done": 1795904428.938939,
+     "done": 1795950510.020076,
      "ok": true,
      "op": "battery:2",
-     "sent": 1795904428.739295,
-     "started": 1795904428.739292
+     "sent": 1795950509.820398,
+     "started": 1795950509.820394
     },
     {
      "detail": {
@@ -6000,11 +5991,11 @@
       },
       "transfers": 3
      },
-     "done": 1795904429.088905,
+     "done": 1795950510.170062,
      "ok": true,
      "op": "wait:battery=2",
-     "sent": 1795904428.939047,
-     "started": 1795904428.939047
+     "sent": 1795950510.02018,
+     "started": 1795950510.02018
     },
     {
      "detail": {
@@ -6012,7 +6003,7 @@
        "battery": 2,
        "code": 8,
        "link_up": true,
-       "mode": 63,
+       "mode": 42,
        "of": 12,
        "refused": 0,
        "state": 1,
@@ -6021,11 +6012,11 @@
       "kind": 96,
       "part": 0
      },
-     "done": 1795904429.238937,
+     "done": 1795950510.320014,
      "ok": false,
      "op": "read:96,0",
-     "sent": 1795904429.089012,
-     "started": 1795904429.089008
+     "sent": 1795950510.170158,
+     "started": 1795950510.170155
     },
     {
      "detail": {
@@ -6042,27 +6033,27 @@
       "kind": 64,
       "part": 0
      },
-     "done": 1795904429.38892,
+     "done": 1795950510.47,
      "ok": false,
      "op": "read:64,0",
-     "sent": 1795904429.239051,
-     "started": 1795904429.239047
+     "sent": 1795950510.32013,
+     "started": 1795950510.320125
     },
     {
      "detail": {
       "records": 0
      },
-     "done": 1795904432.688864,
+     "done": 1795950513.770012,
      "ok": false,
      "op": "markers:3",
-     "sent": 1795904429.389016,
-     "started": 1795904429.389013
+     "sent": 1795950510.470116,
+     "started": 1795950510.470113
     },
     {
      "detail": {
       "kind": 16,
       "part": 0,
-      "transfers": 2,
+      "transfers": 3,
       "words": [
        0,
        0,
@@ -6071,11 +6062,11 @@
        0
       ]
      },
-     "done": 1795904432.938898,
+     "done": 1795950514.070004,
      "ok": true,
      "op": "read:16,0",
-     "sent": 1795904432.688891,
-     "started": 1795904432.688889
+     "sent": 1795950513.770089,
+     "started": 1795950513.770084
     },
     {
      "detail": {
@@ -6090,11 +6081,11 @@
        0
       ]
      },
-     "done": 1795904433.23898,
+     "done": 1795950514.370007,
      "ok": true,
      "op": "read:32,0",
-     "sent": 1795904432.938991,
-     "started": 1795904432.938987
+     "sent": 1795950514.070096,
+     "started": 1795950514.070092
     },
     {
      "detail": {
@@ -6109,11 +6100,11 @@
        0
       ]
      },
-     "done": 1795904433.538922,
+     "done": 1795950514.670008,
      "ok": true,
      "op": "read:80,0",
-     "sent": 1795904433.239075,
-     "started": 1795904433.239071
+     "sent": 1795950514.370108,
+     "started": 1795950514.370104
     },
     {
      "detail": {
@@ -6129,11 +6120,11 @@
        "verdicts": 3
       }
      },
-     "done": 1795904433.738992,
+     "done": 1795950514.870016,
      "ok": true,
      "op": "battery:3",
-     "sent": 1795904433.539008,
-     "started": 1795904433.539007
+     "sent": 1795950514.670108,
+     "started": 1795950514.670105
     },
     {
      "detail": {
@@ -6149,11 +6140,11 @@
       },
       "transfers": 3
      },
-     "done": 1795904433.888954,
+     "done": 1795950515.020029,
      "ok": true,
      "op": "wait:battery=3",
-     "sent": 1795904433.739099,
-     "started": 1795904433.739099
+     "sent": 1795950514.870122,
+     "started": 1795950514.870122
     },
     {
      "detail": {
@@ -6170,21 +6161,21 @@
       "kind": 96,
       "part": 1
      },
-     "done": 1795904434.038982,
+     "done": 1795950515.170027,
      "ok": false,
      "op": "read:96,1",
-     "sent": 1795904433.889092,
-     "started": 1795904433.889089
+     "sent": 1795950515.020146,
+     "started": 1795950515.020142
     },
     {
      "detail": {
       "records": 0
      },
-     "done": 1795904437.339029,
+     "done": 1795950518.470002,
      "ok": false,
      "op": "markers:3",
-     "sent": 1795904434.039098,
-     "started": 1795904434.039094
+     "sent": 1795950515.170151,
+     "started": 1795950515.170147
     },
     {
      "detail": {
@@ -6200,11 +6191,11 @@
        "verdicts": 4
       }
      },
-     "done": 1795904437.539007,
+     "done": 1795950518.670031,
      "ok": true,
      "op": "battery:0",
-     "sent": 1795904437.339108,
-     "started": 1795904437.339104
+     "sent": 1795950518.470111,
+     "started": 1795950518.470107
     },
     {
      "detail": {
@@ -6220,11 +6211,11 @@
       },
       "transfers": 3
      },
-     "done": 1795904437.689053,
+     "done": 1795950518.82008,
      "ok": true,
      "op": "wait:battery=0",
-     "sent": 1795904437.539101,
-     "started": 1795904437.539101
+     "sent": 1795950518.670134,
+     "started": 1795950518.670134
     },
     {
      "detail": {
@@ -6239,21 +6230,21 @@
        0
       ]
      },
-     "done": 1795904437.93895,
+     "done": 1795950519.070027,
      "ok": true,
      "op": "read:96,0",
-     "sent": 1795904437.68917,
-     "started": 1795904437.689166
+     "sent": 1795950518.820189,
+     "started": 1795950518.820185
     },
     {
      "detail": {
-      "records": 9
+      "records": 10
      },
-     "done": 1795904441.239058,
+     "done": 1795950522.42024,
      "ok": true,
      "op": "markers:3",
-     "sent": 1795904437.939037,
-     "started": 1795904437.939034
+     "sent": 1795950519.070121,
+     "started": 1795950519.070118
     },
     {
      "detail": {
@@ -6266,11 +6257,11 @@
       "state": 1,
       "verdicts": 4
      },
-     "done": 1795904441.388985,
+     "done": 1795950522.570072,
      "ok": true,
      "op": "status",
-     "sent": 1795904441.239276,
-     "started": 1795904441.239276
+     "sent": 1795950522.420568,
+     "started": 1795950522.420568
     }
    ],
    "checks": [
@@ -6287,7 +6278,7 @@
      "ok": true,
      "detail": {
       "read": true,
-      "markers": 10
+      "markers": 11
      }
     },
     {
@@ -6299,7 +6290,7 @@
         "battery": 2,
         "code": 8,
         "link_up": true,
-        "mode": 63,
+        "mode": 42,
         "of": 12,
         "refused": 0,
         "state": 1,
@@ -6360,7 +6351,7 @@
      "ok": true,
      "detail": {
       "read": true,
-      "markers": 9
+      "markers": 10
      }
     },
     {
