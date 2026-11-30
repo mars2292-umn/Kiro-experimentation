@@ -309,7 +309,76 @@ pub trait ShellEnv {
     fn ppi_boot(&self, config_checksum: u32) -> bool;
 }
 
+/// The Kernel as a handler of last resort may use it (R14.4; 2026-11-29):
+/// one operation, the record of a Kernel fault, and nothing else. The
+/// handlers of last resort (`hard_fault`: the HardFault, the NMI and the
+/// unused system exceptions; `panic` for a panic in Kernel code) run on
+/// whatever state the Kernel is in, of which no invariant is known: in the
+/// middle of an update, when the fault was taken inside a Kernel section,
+/// or as the reset left it, before Init. Trusted of an implementation:
+/// that the operation is `KernelOps::fault(kind, true)` (`SysLast`), which
+/// returns from every such state whose log indices are in range (the Kani
+/// harness `a_kernel_fault_is_total_from_any_state_with_a_well_formed_log`,
+/// `Sched/FaultTotal.lean` `fault_kernel_any`); its contract asks for the
+/// invariant and so it cannot be called here under the proof.
+pub trait LastResort {
+    fn kernel_fault(&mut self, kind: u8);
+    /// The panic supervisor call of a Job (`stubs::svc_panic`, issued in
+    /// unprivileged Thread mode): the Kernel ends the Job and does not
+    /// return here. Trusted of an implementation: that it does not return.
+    fn job_panic(&self)
+        ensures false;
+}
+
+/// **The handlers of last resort after their diagnostics (R14.4;
+/// 2026-11-29).** The Kernel fault is recorded and the system safe state
+/// entered: the function does not return. It has the Kernel's state
+/// through `LastResort` alone, so it reads nothing of it and runs no other
+/// Kernel function on it: until this date `panic` ran `entry::apply_core`
+/// (the selection, BASEPRI, the compare, a dispatch vector's pending bit)
+/// on that state, which that function's contract does not allow and which
+/// the safe state has no use for.
+#[inline(always)]
+pub fn last_resort_shell<L: LastResort, E: ShellEnv>(k: &mut L, kind: u8, env: &E)
+    ensures false,
+{
+    k.kernel_fault(kind);
+    env.enter_safe_state();
+}
+
+/// **The panic handler's body (PR-19, R14.2; 2026-11-29).** A panic in a
+/// Job is reported through the panic supervisor call, which does not
+/// return; one in Kernel code is a Kernel fault: `last_resort_shell`, as
+/// for a HardFault. Nothing else is done with the Kernel.
+#[inline(always)]
+pub fn panic_shell<L: LastResort, E: ShellEnv>(k: &mut L, in_kernel: bool, env: &E)
+    ensures false,
+{
+    if !in_kernel {
+        k.job_panic();
+    }
+    last_resort_shell(k, EV_PANIC, env);
+}
+
 } // verus!
+
+/// The Kernel of the generated system crate as the `LastResort` of the
+/// handlers of last resort: `KernelOps::fault(kind, true)`.
+struct SysLast<S: System>(PhantomData<S>);
+
+impl<S: System> LastResort for SysLast<S> {
+    #[inline(always)]
+    fn kernel_fault(&mut self, kind: u8) {
+        S::kernel().get().fault(kind, true)
+    }
+    #[inline(always)]
+    fn job_panic(&self) {
+        // Unprivileged: report through the SVC; the Kernel ends the Job and
+        // never returns here (two-step return), so the loop is unreachable.
+        unsafe_module::stubs::svc_panic();
+        loop {}
+    }
+}
 
 /// The `System` of the generated system crate as the shells' `ShellEnv`.
 struct SysEnv<S: System>(PhantomData<S>);
@@ -427,6 +496,10 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
         ok ==> tables_wf(tables, final(k).task_count_spec()),
         ok ==> forall|v: int| 16 <= v < 16 + spec_irq_count_of(tables) ==> #[trigger] boot_vector_ok(final(k), tables, final(hw).hw(), v),
         !ok ==> final(k).spec_safe() || *final(k) == *old(k),
+        // 2026-11-29: the boot neither sets nor clears PRIMASK at any point
+        // (`primask_cleared` is set by `Action::PrimaskClear` only and
+        // never reset), whether it passes or fails.
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
     let mut ok = entry::boot_core(k, hw, tables, state);
     // docs/pacemaker PM33.3, PM33.4: the declared PPI channels, written once
@@ -453,6 +526,19 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
 /// failed one, does not verify. The function returns only with the system
 /// started and outside the safe state, in the state every entry core
 /// requires.
+///
+/// **The reset path runs masked (A10; 2026-11-29).** PRIMASK is set by the
+/// function's first action, before the boot touches the Kernel's state or
+/// enables an interrupt line, and the boot does not clear it
+/// (`boot_masked` at the call of the start, whether the boot passed or
+/// not): no exception of configurable priority is taken between the reset
+/// and instant 0, and a boot that failed enters the system safe state
+/// with PRIMASK set. The start sets PRIMASK again and clears it by its
+/// last action (`start_core`; `Sched/NoReentry.lean` `reset_bracket`
+/// states the whole path on the extracted functions). Until this date the
+/// boot ran with PRIMASK as the reset left it, clear, and enabled the
+/// lines: that none was taken before the start's own set rested on no
+/// line being pending after a reset.
 #[inline(always)]
 pub fn reset_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, env: &E)
     ensures
@@ -465,10 +551,21 @@ pub fn reset_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut 
         basepri_matches(final(k), final(hw)),
         !final(hw).hw().primask,
 {
-    if !boot_shell(k, hw, tables, state, env) {
+    hw.apply(Action::PrimaskSet);
+    let ok = boot_shell(k, hw, tables, state, env);
+    if !ok {
         env.enter_boot_safe_state();
     }
+    proof {
+        assert(boot_masked(old(hw).hw(), hw.hw()));
+    }
     start_shell(k, hw, tables, state, env);
+}
+
+/// The hardware `h` on the reset path, which began at `h0`: PRIMASK is set
+/// and no action has cleared it since the path began.
+pub open spec fn boot_masked(h0: HwModel, h: HwModel) -> bool {
+    h.primask && h.primask_cleared == h0.primask_cleared
 }
 
 } // verus!
@@ -1230,9 +1327,16 @@ pub fn hard_fault<S: System>() -> ! {
     trace(b"hardfault", hw::mmio_read(unsafe_module::hw::addr::CFSR));
     trace(b"hfsr", hw::mmio_read(hw::addr::HFSR));
     trace(b"mmfar", hw::mmio_read(0xE000_ED34));
-    let k = S::kernel().get();
-    k.fault(EV_HARDFAULT, true);
-    safe_state::<S>()
+    last_resort::<S>(EV_HARDFAULT)
+}
+
+/// A handler of last resort after its diagnostics: `last_resort_shell` on
+/// the system's Kernel and safe state.
+#[inline(always)]
+fn last_resort<S: System>(kind: u8) -> ! {
+    last_resort_shell(&mut SysLast::<S>(PhantomData), kind, &SysEnv::<S>(PhantomData));
+    // Not reached: the shell ends in `System::safe_state`, of type `!`.
+    loop {}
 }
 
 /// The panic handler body (PR-19, R14.2): a panic in a Job is a fault of
@@ -1243,17 +1347,11 @@ pub fn hard_fault<S: System>() -> ! {
 /// Profile_Conformance_Suite (2026-10-23): a Job's panic that reached this
 /// function faulted with MemManage before the SVC.
 pub fn panic<S: System>(in_kernel: bool) -> ! {
-    if !in_kernel {
-        // Unprivileged: report through the SVC; the Kernel ends the Job and
-        // never returns here (two-step return), so the loop is unreachable.
-        unsafe_module::stubs::svc_panic();
-        loop {}
-    }
-    let k = S::kernel().get();
-    let mut hw = Cm4Hw::new();
-    k.fault(EV_PANIC, true);
-    let _ = entry::apply_core(k, &mut hw, &SysTables::<S>(PhantomData), unsafe_module::arch_state());
-    safe_state::<S>()
+    // 2026-11-29: the Kernel fault and the safe state, as `hard_fault`
+    // (`panic_shell`); `entry::apply_core` is no longer run here.
+    panic_shell(&mut SysLast::<S>(PhantomData), in_kernel, &SysEnv::<S>(PhantomData));
+    // Not reached: the shell ends in the panic SVC or in `System::safe_state`.
+    loop {}
 }
 
 #[cfg(test)]

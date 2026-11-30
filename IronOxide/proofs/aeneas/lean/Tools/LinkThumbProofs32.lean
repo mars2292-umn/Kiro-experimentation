@@ -289,12 +289,33 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       rw [h_b6] at c_strpre
       bool_nat at c_strpre
       omega
+    step as ⟨ z4a, h_z4a, _ ⟩
+    have v_z4a : z4a.val = b.val % 4 := by
+      rw [h_z4a, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+    by_cases c_z4a : (z4a != 0#u32) = true
+    · rw [if_pos c_z4a]
+      have p_z4a : ¬ (hw2.val % 4 = 0) := by
+        have e : z4a ≠ 0#u32 := by simpa using c_z4a
+        have e2 : z4a.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+        omega
+      have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+        unfold LinkThumb.D32
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_pos p_strpre, if_neg p_z4a]
+      (try simp only [WP.spec_ok])
+      intro x hx
+      rw [hD] at hx
+      cases hx
+      rfl
+    rw [if_neg c_z4a]
+    have p_z4a : hw2.val % 4 = 0 := by
+      have e2 : z4a.val = 0 := by simpa using c_z4a
+      omega
     step as ⟨ y9, h_y9, _ ⟩
     have v_y9 : y9.val = b.val % 256 := by
       rw [h_y9, and_val]; exact and_FF _ (by omega)
     have hD : D32 hw1.val hw2.val pc.val = some (.spDown (hw2.val % 256)) := by
       unfold LinkThumb.D32
-      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_pos p_strpre]
+      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_pos p_strpre, if_pos p_z4a]
     (try simp only [WP.spec_ok])
     intro x hx
     rw [hD] at hx
@@ -356,12 +377,33 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       rw [h_b8] at c_pop1
       unread_nat at c_pop1
       omega
+    step as ⟨ z4b, h_z4b, _ ⟩
+    have v_z4b : z4b.val = b.val % 4 := by
+      rw [h_z4b, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+    by_cases c_z4b : (z4b != 0#u32) = true
+    · rw [if_pos c_z4b]
+      have p_z4b : ¬ (hw2.val % 4 = 0) := by
+        have e : z4b ≠ 0#u32 := by simpa using c_z4b
+        have e2 : z4b.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+        omega
+      have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+        unfold LinkThumb.D32
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_pos p_pop1, if_neg p_z4b]
+      (try simp only [WP.spec_ok])
+      intro x hx
+      rw [hD] at hx
+      cases hx
+      rfl
+    rw [if_neg c_z4b]
+    have p_z4b : hw2.val % 4 = 0 := by
+      have e2 : z4b.val = 0 := by simpa using c_z4b
+      omega
     step as ⟨ y9, h_y9, _ ⟩
     have v_y9 : y9.val = b.val % 256 := by
       rw [h_y9, and_val]; exact and_FF _ (by omega)
     have hD : D32 hw1.val hw2.val pc.val = some (.spUp (hw2.val % 256)) := by
       unfold LinkThumb.D32
-      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_pos p_pop1]
+      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_pos p_pop1, if_pos p_z4b]
     (try simp only [WP.spec_ok])
     intro x hx
     rw [hD] at hx
@@ -433,9 +475,30 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       have p_w : hw1.val / 2048 = 30 ∧ hw1.val % 1024 = 685 := by
         have e : mw12.val = 62125 := congrArg UScalar.val c_w
         omega
+      step as ⟨ z4sw, h_z4sw, _ ⟩
+      have v_z4sw : z4sw.val = imm12.val % 4 := by
+        rw [h_z4sw, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+      by_cases c_z4sw : (z4sw != 0#u32) = true
+      · rw [if_pos c_z4sw]
+        have p_z4sw : ¬ (LinkThumb.imm12 hw1.val hw2.val % 4 = 0) := by
+          have e : z4sw ≠ 0#u32 := by simpa using c_z4sw
+          have e2 : z4sw.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+          omega
+        have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+          unfold LinkThumb.D32
+          rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_pos p_w, if_neg p_z4sw]
+        (try simp only [WP.spec_ok])
+        intro x hx
+        rw [hD] at hx
+        cases hx
+        rfl
+      rw [if_neg c_z4sw]
+      have p_z4sw : LinkThumb.imm12 hw1.val hw2.val % 4 = 0 := by
+        have e2 : z4sw.val = 0 := by simpa using c_z4sw
+        omega
       have hD : D32 hw1.val hw2.val pc.val = some (.spDown (LinkThumb.imm12 hw1.val hw2.val)) := by
         unfold LinkThumb.D32
-        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_pos p_w]
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_pos p_w, if_pos p_z4sw]
       (try simp only [WP.spec_ok])
       intro x hx
       rw [hD] at hx
@@ -446,15 +509,37 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       have e : mw12.val ≠ 62125 := fun e => c_w ((UScalar.eq_equiv _ _).2 e)
       omega
     step with (thumb_expand_imm_spec imm12 b_imm) as ⟨ imm121, h_imm121 ⟩
+    have e_x : imm121.val = LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) := by
+      rw [h_imm121, e_imm]
+    step as ⟨ z4sx, h_z4sx, _ ⟩
+    have v_z4sx : z4sx.val = imm121.val % 4 := by
+      rw [h_z4sx, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+    by_cases c_z4sx : (z4sx != 0#u32) = true
+    · rw [if_pos c_z4sx]
+      have p_z4sx : ¬ (LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) % 4 = 0) := by
+        have e : z4sx ≠ 0#u32 := by simpa using c_z4sx
+        have e2 : z4sx.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+        omega
+      have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+        unfold LinkThumb.D32
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_neg n_w, if_neg p_z4sx]
+      (try simp only [WP.spec_ok])
+      intro x hx
+      rw [hD] at hx
+      cases hx
+      rfl
+    rw [if_neg c_z4sx]
+    have p_z4sx : LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) % 4 = 0 := by
+      have e2 : z4sx.val = 0 := by simpa using c_z4sx
+      omega
     have hD : D32 hw1.val hw2.val pc.val = some (.spDown (LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val))) := by
       unfold LinkThumb.D32
-      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_neg n_w]
+      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_pos p_subc, if_neg n_w, if_pos p_z4sx]
     (try simp only [WP.spec_ok])
     intro x hx
     rw [hD] at hx
     cases hx
     show AEff.spDown _ = AEff.spDown _; congr 1
-    rw [h_imm121, e_imm]
   rw [if_neg c_subc]
   have n_subc : ¬ (hw2.val / 32768 % 2 = 0 ∧ ((hw1.val / 2048 = 30 ∧ hw1.val / 32 % 32 = 13 ∧ hw1.val % 16 = 13) ∨ (hw1.val / 2048 = 30 ∧ hw1.val % 1024 = 685)) ∧ hw2.val / 256 % 16 = 13) := by
     rw [h_e12c, h_e12d, h_e12a] at c_subc
@@ -515,9 +600,30 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       have p_w : hw1.val / 2048 = 30 ∧ hw1.val % 1024 = 525 := by
         have e : mw13.val = 61965 := congrArg UScalar.val c_w
         omega
+      step as ⟨ z4aw, h_z4aw, _ ⟩
+      have v_z4aw : z4aw.val = imm12.val % 4 := by
+        rw [h_z4aw, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+      by_cases c_z4aw : (z4aw != 0#u32) = true
+      · rw [if_pos c_z4aw]
+        have p_z4aw : ¬ (LinkThumb.imm12 hw1.val hw2.val % 4 = 0) := by
+          have e : z4aw ≠ 0#u32 := by simpa using c_z4aw
+          have e2 : z4aw.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+          omega
+        have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+          unfold LinkThumb.D32
+          rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_pos p_w, if_neg p_z4aw]
+        (try simp only [WP.spec_ok])
+        intro x hx
+        rw [hD] at hx
+        cases hx
+        rfl
+      rw [if_neg c_z4aw]
+      have p_z4aw : LinkThumb.imm12 hw1.val hw2.val % 4 = 0 := by
+        have e2 : z4aw.val = 0 := by simpa using c_z4aw
+        omega
       have hD : D32 hw1.val hw2.val pc.val = some (.spUp (LinkThumb.imm12 hw1.val hw2.val)) := by
         unfold LinkThumb.D32
-        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_pos p_w]
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_pos p_w, if_pos p_z4aw]
       (try simp only [WP.spec_ok])
       intro x hx
       rw [hD] at hx
@@ -528,15 +634,37 @@ theorem decode32_spec (hw1 hw2 : U16) (pc : U32) (hpc : pc.val < 1073741824) :
       have e : mw13.val ≠ 61965 := fun e => c_w ((UScalar.eq_equiv _ _).2 e)
       omega
     step with (thumb_expand_imm_spec imm12 b_imm) as ⟨ imm121, h_imm121 ⟩
+    have e_x : imm121.val = LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) := by
+      rw [h_imm121, e_imm]
+    step as ⟨ z4ax, h_z4ax, _ ⟩
+    have v_z4ax : z4ax.val = imm121.val % 4 := by
+      rw [h_z4ax, and_val]; exact Nat.and_two_pow_sub_one_eq_mod _ 2
+    by_cases c_z4ax : (z4ax != 0#u32) = true
+    · rw [if_pos c_z4ax]
+      have p_z4ax : ¬ (LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) % 4 = 0) := by
+        have e : z4ax ≠ 0#u32 := by simpa using c_z4ax
+        have e2 : z4ax.val ≠ 0 := fun e3 => e ((UScalar.eq_equiv _ _).2 e3)
+        omega
+      have hD : D32 hw1.val hw2.val pc.val = some .spUnread := by
+        unfold LinkThumb.D32
+        rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_neg n_w, if_neg p_z4ax]
+      (try simp only [WP.spec_ok])
+      intro x hx
+      rw [hD] at hx
+      cases hx
+      rfl
+    rw [if_neg c_z4ax]
+    have p_z4ax : LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val) % 4 = 0 := by
+      have e2 : z4ax.val = 0 := by simpa using c_z4ax
+      omega
     have hD : D32 hw1.val hw2.val pc.val = some (.spUp (LinkThumb.expand12 (LinkThumb.imm12 hw1.val hw2.val))) := by
       unfold LinkThumb.D32
-      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_neg n_w]
+      rw [if_neg n_dsb, if_neg n_ldrsp, if_neg n_msr, if_neg n_mrs, if_neg n_pushw, if_neg n_popw, if_neg n_vpush, if_neg n_vpop, if_neg n_strpre, if_neg n_strd, if_neg n_ldrpc, if_neg n_pop1, if_neg n_subc, if_pos p_addc, if_neg n_w, if_pos p_z4ax]
     (try simp only [WP.spec_ok])
     intro x hx
     rw [hD] at hx
     cases hx
     show AEff.spUp _ = AEff.spUp _; congr 1
-    rw [h_imm121, e_imm]
   rw [if_neg c_addc]
   have n_addc : ¬ (hw2.val / 32768 % 2 = 0 ∧ ((hw1.val / 2048 = 30 ∧ hw1.val / 32 % 32 = 8 ∧ hw1.val % 16 = 13) ∨ (hw1.val / 2048 = 30 ∧ hw1.val % 1024 = 525)) ∧ hw2.val / 256 % 16 = 13) := by
     rw [h_e13c, h_e13d, h_e13a] at c_addc

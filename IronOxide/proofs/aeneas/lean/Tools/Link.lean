@@ -898,7 +898,7 @@ def thumb.both (p : Bool) (q : Bool) : Result Bool := do
   else ok false
 
 /-- [rsk_link::thumb::sp_unread]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 474:0-530:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 494:0-550:1
     Visibility: public -/
 def thumb.sp_unread (a : Std.U32) (b : Std.U32) : Result Bool := do
   let top ← a >>> 11#i32
@@ -1028,7 +1028,7 @@ def thumb.thumb_expand_imm (imm12 : Std.U32) : Result Std.U32 := do
     unrotated <<< i4
 
 /-- [rsk_link::thumb::decode32_static]:
-    Source: 'crates/rsk-link/src/thumb.rs', lines 273:0-462:1
+    Source: 'crates/rsk-link/src/thumb.rs', lines 273:0-482:1
     Visibility: public -/
 def thumb.decode32_static
   (hw1 : Std.U16) (hw2 : Std.U16) (pc : Std.U32) : Result thumb.Decoded := do
@@ -1105,8 +1105,12 @@ def thumb.decode32_static
                   let b6 ← thumb.both (a = 63565#u32) (i10 = 5#u32)
                   if b6
                   then
-                    let i11 ← lift (b &&& 255#u32)
-                    ok (thumb.Decoded.Is (thumb.Effect.SpDown i11))
+                    let i11 ← lift (b &&& 3#u32)
+                    if i11 != 0#u32
+                    then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
+                    else
+                      let i12 ← lift (b &&& 255#u32)
+                      ok (thumb.Decoded.Is (thumb.Effect.SpDown i12))
                   else
                     if a = 59757#u32
                     then
@@ -1122,8 +1126,12 @@ def thumb.decode32_static
                         let b8 ← thumb.both (a = 63581#u32) (i11 = 11#u32)
                         if b8
                         then
-                          let i12 ← lift (b &&& 255#u32)
-                          ok (thumb.Decoded.Is (thumb.Effect.SpUp i12))
+                          let i12 ← lift (b &&& 3#u32)
+                          if i12 != 0#u32
+                          then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
+                          else
+                            let i13 ← lift (b &&& 255#u32)
+                            ok (thumb.Decoded.Is (thumb.Effect.SpUp i13))
                         else
                           let i12 ← b >>> 15#i32
                           let i13 ← lift (i12 &&& 1#u32)
@@ -1144,13 +1152,14 @@ def thumb.decode32_static
                             let i20 ← imm3 <<< 8#i32
                             let i21 ← lift (i19 ||| i20)
                             let imm12 ← lift (i21 ||| imm8)
-                            if i14 = 62125#u32
-                            then
-                              ok (thumb.Decoded.Is (thumb.Effect.SpDown imm12))
-                            else
-                              let imm121 ← thumb.thumb_expand_imm imm12
-                              ok (thumb.Decoded.Is (thumb.Effect.SpDown
-                                imm121))
+                            let n ←
+                              if i14 = 62125#u32
+                              then ok imm12
+                              else thumb.thumb_expand_imm imm12
+                            let i22 ← lift (n &&& 3#u32)
+                            if i22 != 0#u32
+                            then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
+                            else ok (thumb.Decoded.Is (thumb.Effect.SpDown n))
                           else
                             let i17 ← lift (a &&& 64511#u32)
                             let i18 ← lift (a &&& 64495#u32)
@@ -1169,13 +1178,14 @@ def thumb.decode32_static
                               let i23 ← imm3 <<< 8#i32
                               let i24 ← lift (i22 ||| i23)
                               let imm12 ← lift (i24 ||| imm8)
-                              if i17 = 61965#u32
-                              then
-                                ok (thumb.Decoded.Is (thumb.Effect.SpUp imm12))
-                              else
-                                let imm121 ← thumb.thumb_expand_imm imm12
-                                ok (thumb.Decoded.Is (thumb.Effect.SpUp
-                                  imm121))
+                              let n ←
+                                if i17 = 61965#u32
+                                then ok imm12
+                                else thumb.thumb_expand_imm imm12
+                              let i25 ← lift (n &&& 3#u32)
+                              if i25 != 0#u32
+                              then ok (thumb.Decoded.Is thumb.Effect.SpUnread)
+                              else ok (thumb.Decoded.Is (thumb.Effect.SpUp n))
                             else
                               let b15 ←
                                 thumb.either (a = 60333#u32) (a = 60349#u32)

@@ -14,6 +14,7 @@
 pub mod accept_v;
 pub mod image_v;
 pub mod own_v;
+pub mod plan_v;
 pub mod convert;
 pub mod decl;
 pub mod derive;
@@ -85,6 +86,19 @@ pub fn generate(decl: &Declaration) -> Result<Generated, Vec<Diagnostic>> {
             "R24.1",
             decl::ItemRef::Declaration,
             "the derived configuration is not the declared one (`derives_v::derives`: Partitions, Tasks, Resources, Endpoints, chains, fixed PPI channels, times and slots); this is a defect of the Generator's derivation",
+        )]);
+    }
+    // The memory plan, which `derives` leaves out, judged by a proven
+    // function of its own (`plan_v::plan_check`, 2026-11-29: `true` exactly
+    // when `plan_v::plan_ok`): every region inside the Target's memory,
+    // aligned to its power-of-two size, disjoint from every other
+    // Partition's and the Kernel's, and of the declared size, stack and
+    // peripherals. Nothing is generated from another plan.
+    if !plan_v::plan_check(decl, g.target, &g.plan) {
+        return Err(vec![Diagnostic::new(
+            "R24.5",
+            decl::ItemRef::Declaration,
+            "the memory plan is not one for the declaration on the Target (`plan_v::plan_ok`: each region inside the Target's memory, aligned, power-of-two sized, disjoint from every other Partition's and the Kernel's, and of the declared size, stack and peripherals); this is a defect of the Generator's layout",
         )]);
     }
     // The acceptance conditions on numbers, decided by a proven function on

@@ -1,5 +1,6 @@
 import Sched.StubModel
 import Sched.StubCode
+import Sched.ArmSp
 
 /-! # The machine's instructions against the stub model's (2026-11-26)
 
@@ -356,7 +357,7 @@ theorem sim_sub_sp (h : R kc kr a m) (hit : a.it = 0#8) {n : Nat} (hn : n ≤ a.
     ∃ a', execI (.subsp (BitVec.ofNat 32 n)) 2#32 a = some a' ∧ a'.pc = a.pc + 2#32 ∧
       a'.it = 0#8 ∧ a'.sp.toNat = a.sp.toNat - n ∧ R kc kr a' (i_sub_sp m n) := by
   rw [execI_al hit (by simp) (by simp)]
-  simp only [eff, Option.map_some]
+  simp only [eff, Option.map_some, spWr_sub _ _ (ofNat_mod4 n h4)]
   have e := toNat_sub_lit a.sp n hn
   refine ⟨_, rfl, rfl, rfl, e, ?_⟩
   rkeep h
@@ -369,7 +370,7 @@ theorem sim_add_sp (h : R kc kr a m) (hit : a.it = 0#8) {n : Nat} (hn : a.sp.toN
     ∃ a', execI (.addsp (BitVec.ofNat 32 n)) 2#32 a = some a' ∧ a'.pc = a.pc + 2#32 ∧
       a'.it = 0#8 ∧ a'.sp.toNat = a.sp.toNat + n ∧ R kc kr a' (i_add_sp m n) := by
   rw [execI_al hit (by simp) (by simp)]
-  simp only [eff, Option.map_some]
+  simp only [eff, Option.map_some, spWr_add _ _ (ofNat_mod4 n h4)]
   have e := toNat_add_lit a.sp n hn
   refine ⟨_, rfl, rfl, rfl, e, ?_⟩
   rkeep h

@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+  "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
   "target": "nrf52840/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "j_rel",
-      "cycles": 11427,
+      "cycles": 12607,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -16,7 +16,7 @@
       ],
       "measured": {
         "runs": 823495,
-        "max_observed": 9141,
+        "max_observed": 10085,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -37,7 +37,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 242892,
+        "runs": 242912,
         "max_observed": 2231,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -55,11 +55,11 @@
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (7202 cycles over 2 entries, closed by a epilogue entry; the longest single Rust half 5152; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 23868 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
+        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (7202 cycles over 2 entries, closed by a epilogue entry; the longest single Rust half 5152; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 24706 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 93689377,
+        "runs": 92639160,
         "max_observed": 7202,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -81,7 +81,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1188390,
+        "runs": 1188409,
         "max_observed": 3108,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -103,7 +103,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1176895,
+        "runs": 1159232,
         "max_observed": 5152,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -125,7 +125,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1176895,
+        "runs": 1159232,
         "max_observed": 5152,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
@@ -139,7 +139,7 @@
     },
     {
       "symbol": "delta_lock_in",
-      "cycles": 578,
+      "cycles": 575,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -148,7 +148,7 @@
       ],
       "measured": {
         "runs": 1573797,
-        "max_observed": 462,
+        "max_observed": 460,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -161,7 +161,7 @@
     },
     {
       "symbol": "delta_lock_out",
-      "cycles": 2148,
+      "cycles": 2145,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -170,7 +170,7 @@
       ],
       "measured": {
         "runs": 1555497,
-        "max_observed": 1718,
+        "max_observed": 1716,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -183,7 +183,7 @@
     },
     {
       "symbol": "delta_complete",
-      "cycles": 4057,
+      "cycles": 4074,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -191,8 +191,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1128914,
-        "max_observed": 3245,
+        "runs": 1128934,
+        "max_observed": 3259,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -205,7 +205,7 @@
     },
     {
       "symbol": "delta_svc",
-      "cycles": 292,
+      "cycles": 287,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -213,8 +213,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 86517994,
-        "max_observed": 233,
+        "runs": 85485381,
+        "max_observed": 229,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -227,7 +227,7 @@
     },
     {
       "symbol": "delta_dma_write",
-      "cycles": 912,
+      "cycles": 910,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -236,7 +236,7 @@
       ],
       "measured": {
         "runs": 182999,
-        "max_observed": 729,
+        "max_observed": 728,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -301,7 +301,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1470039,
+        "runs": 1471006,
         "max_observed": 327,
         "margin_percent": 25,
         "coverage_branch_percent": 0,

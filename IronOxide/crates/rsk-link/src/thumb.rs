@@ -319,7 +319,16 @@ pub fn decode32_static(hw1: u16, hw2: u16, pc: u32) -> Decoded {
         return Decoded::Is(Effect::SpUp(4 * (b & 0xFF)));
     }
     // str Rt, [sp, #-imm8]! (T4, P=1 U=0 W=1): F84D xxxx with bits 10..8 = 1 0 1
+    // A change of SP that is not a multiple of 4 is refused (2026-11-30):
+    // bits 1 and 0 of SP read as zero and ignore writes (Armv7-M ARM
+    // B1.4.1), so the processor lowers SP by up to 3 bytes more than such
+    // an immediate (or raises it by up to 3 fewer), and the immediate is
+    // not the change. The compiler emits none; here and in the three forms
+    // below the function gets no bound, as for any write of SP not read.
     if both(a == 0xF84D, (b >> 8) & 7 == 0b101) {
+        if b & 3 != 0 {
+            return Decoded::Is(Effect::SpUnread);
+        }
         return Decoded::Is(Effect::SpDown(b & 0xFF));
     }
     // strd Rt, Rt2, [sp, #-imm8*4]! : E96D (P=1 U=0 W=1)
@@ -334,6 +343,9 @@ pub fn decode32_static(hw1: u16, hw2: u16, pc: u32) -> Decoded {
     // one register (Rt = pc is the return above, Rt = sp the load to SP
     // further above).
     if both(a == 0xF85D, (b >> 8) & 0xF == 0xB) {
+        if b & 3 != 0 {
+            return Decoded::Is(Effect::SpUnread);
+        }
         return Decoded::Is(Effect::SpUp(b & 0xFF));
     }
     // The data-processing forms with an immediate (first halfword 11110...)
@@ -356,7 +368,11 @@ pub fn decode32_static(hw1: u16, hw2: u16, pc: u32) -> Decoded {
         let imm3 = (b >> 12) & 7;
         let imm8 = b & 0xFF;
         let imm12 = (i << 11) | (imm3 << 8) | imm8;
-        return Decoded::Is(Effect::SpDown(if sub_w { imm12 } else { thumb_expand_imm(imm12) }));
+        let n = if sub_w { imm12 } else { thumb_expand_imm(imm12) };
+        if n & 3 != 0 {
+            return Decoded::Is(Effect::SpUnread);
+        }
+        return Decoded::Is(Effect::SpDown(n));
     }
     // add sp, sp, #const. T3: 11110 i 0 1000 S 1101 (F10D, F11D, F50D,
     // F51D); T4 (addw): 11110 i 1 0000 0 1101 (F20D, F60D).
@@ -366,7 +382,11 @@ pub fn decode32_static(hw1: u16, hw2: u16, pc: u32) -> Decoded {
         let imm3 = (b >> 12) & 7;
         let imm8 = b & 0xFF;
         let imm12 = (i << 11) | (imm3 << 8) | imm8;
-        return Decoded::Is(Effect::SpUp(if add_w { imm12 } else { thumb_expand_imm(imm12) }));
+        let n = if add_w { imm12 } else { thumb_expand_imm(imm12) };
+        if n & 3 != 0 {
+            return Decoded::Is(Effect::SpUnread);
+        }
+        return Decoded::Is(Effect::SpUp(n));
     }
     // sub/add sp, sp, Rm (register forms with Rd = sp): EBAD/EBBD, EB0D/EB1D with Rd field 1101
     if both(either(either(either(a == 0xEBAD, a == 0xEBBD), a == 0xEB0D), a == 0xEB1D), (b >> 8) & 0xF == 0xD) {
@@ -652,11 +672,53 @@ mod tests {
             let a = 0xF1AD | ((imm12 >> 11) << 10);
             let b = (((imm12 >> 8) & 7) << 12) | 0x0D00 | (imm12 & 0xFF);
             let bytes = [a as u8, (a >> 8) as u8, b as u8, (b >> 8) as u8];
-            assert_eq!(one(&bytes), Effect::SpDown(thumb_expand_imm(imm12)), "{imm12:#x}");
+            // (since 2026-11-30: as the change when it is a multiple of 4,
+            // and refused otherwise)
+            let read = |n: u32| if n % 4 == 0 { Effect::SpDown(n) } else { Effect::SpUnread };
+            assert_eq!(one(&bytes), read(thumb_expand_imm(imm12)), "{imm12:#x}");
             let a = 0xF2AD | ((imm12 >> 11) << 10);
             let bytes = [a as u8, (a >> 8) as u8, b as u8, (b >> 8) as u8];
-            assert_eq!(one(&bytes), Effect::SpDown(imm12), "{imm12:#x}");
+            assert_eq!(one(&bytes), read(imm12), "{imm12:#x}");
         }
+    }
+
+    /// 2026-11-30: a constant change of SP that is not a multiple of 4 is
+    /// refused in every form that has one. Bits 1 and 0 of SP ignore
+    /// writes, so the processor's change is not the immediate (the
+    /// comparison of the Lean semantics with QEMU found the semantics, and
+    /// this decoder with it, reading `sub.w sp, sp, #1` as one byte).
+    #[test]
+    fn a_stack_change_that_is_not_a_multiple_of_four_is_refused() {
+        let w = |a: u32, b: u32| one(&[a as u8, (a >> 8) as u8, b as u8, (b >> 8) as u8]);
+        for imm12 in 0u32..0x1000 {
+            let i = (imm12 >> 11) << 10;
+            let b = (((imm12 >> 8) & 7) << 12) | 0x0D00 | (imm12 & 0xFF);
+            let m = thumb_expand_imm(imm12);
+            let down = |n: u32| if n % 4 == 0 { Effect::SpDown(n) } else { Effect::SpUnread };
+            let up = |n: u32| if n % 4 == 0 { Effect::SpUp(n) } else { Effect::SpUnread };
+            assert_eq!(w(0xF1AD | i, b), down(m), "sub.w {imm12:#x}");
+            assert_eq!(w(0xF1BD | i, b), down(m), "subs.w {imm12:#x}");
+            assert_eq!(w(0xF2AD | i, b), down(imm12), "subw {imm12:#x}");
+            assert_eq!(w(0xF10D | i, b), up(m), "add.w {imm12:#x}");
+            assert_eq!(w(0xF11D | i, b), up(m), "adds.w {imm12:#x}");
+            assert_eq!(w(0xF20D | i, b), up(imm12), "addw {imm12:#x}");
+        }
+        for rt in (0u32..13).chain([14]) {
+            for imm8 in 0u32..256 {
+                let down = if imm8 % 4 == 0 { Effect::SpDown(imm8) } else { Effect::SpUnread };
+                let up = if imm8 % 4 == 0 { Effect::SpUp(imm8) } else { Effect::SpUnread };
+                assert_eq!(w(0xF84D, (rt << 12) | 0x0D00 | imm8), down, "str r{rt}, [sp, #-{imm8}]!");
+                assert_eq!(w(0xF85D, (rt << 12) | 0x0B00 | imm8), up, "ldr r{rt}, [sp], #{imm8}");
+            }
+        }
+        // the examples of the comparison
+        assert_eq!(w(0xF2AD, 0x4D05), Effect::SpUnread); // subw sp, sp, #0x405
+        assert_eq!(w(0xF84D, 0xBD02), Effect::SpUnread); // str r11, [sp, #-2]!
+        assert_eq!(w(0xF85D, 0x5B01), Effect::SpUnread); // ldr r5, [sp], #1
+        // and a function with one has no bound
+        let code = [0x80, 0xB5, 0xAD, 0xF2, 0x05, 0x4D]; // push {r7, lr}; subw sp, sp, #0x405
+        let insns = decode_function(&code, 0x1000, &none);
+        assert_eq!(crate::bound_v::unread_of(&insns), vec![0x1002]);
     }
 
     /// The prologue of `Reset` in the rig build of 2026-11-26 (commit

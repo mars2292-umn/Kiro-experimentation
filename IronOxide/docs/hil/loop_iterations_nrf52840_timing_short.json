@@ -1,7 +1,7 @@
 {
   "schema": "rsk-loop-iterations/1",
   "configuration": "nrf52840_timing_short",
-  "binary_hash": "sha256:f9cf8853e553452fef15bcc2c37f972e0534b16119a08624e47577b14600678a",
+  "binary_hash": "sha256:67738d148d8aabc2f22813ac538587b327c2c20ed5b5fa15c7abc7efc82df185",
   "loops": [
     {
       "key": "loop:part0:spin_ms:spin",
@@ -35,7 +35,7 @@
       "label": "late",
       "bound": "50_000_000",
       "bound_value": 50000000,
-      "observed": 2218,
+      "observed": 2234,
       "verdict": "unreachable",
       "justification": "the injected late Job's 38 ms by the time base; the 50,000,000-iteration guard is the PR-16 backstop"
     },

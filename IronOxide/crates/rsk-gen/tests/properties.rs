@@ -71,6 +71,34 @@ proptest! {
         }
     }
 
+    /// 2026-11-29: the proven judgement of the memory plan
+    /// (`plan_v::plan_check`) accepts the plan `layout::plan` makes and
+    /// refuses it with a region moved, resized or exchanged.
+    #[test]
+    fn the_plan_check_accepts_the_layout_and_refuses_each_alteration(d in declaration()) {
+        let g = generate(&d).unwrap_or_else(|e| panic!("rejected: {e:?}"));
+        prop_assert!(rsk_gen::plan_v::plan_check(&d, g.target, &g.plan));
+        let refused = |what: &str, f: &dyn Fn(&mut layout::Plan)| {
+            let mut altered = g.plan.clone();
+            f(&mut altered);
+            assert!(!rsk_gen::plan_v::plan_check(&d, g.target, &altered), "{what}");
+        };
+        refused("a code region outside the flash", &|p| p.partitions[0].code.base = g.target.ram.base + g.target.ram.size / 2);
+        refused("a RAM region outside the RAM", &|p| p.partitions[0].ram.base = g.target.flash.base + g.target.flash.size / 2);
+        refused("a code region off its alignment", &|p| p.partitions[0].code.base += 16);
+        refused("a RAM region off its alignment", &|p| p.partitions[0].ram.base += 16);
+        refused("a code region of another size", &|p| p.partitions[0].code.size_log2 += 1);
+        refused("a RAM region of another size", &|p| p.partitions[0].ram.size_log2 -= 1);
+        refused("a RAM region over the Kernel's", &|p| p.partitions[0].ram.base = p.kernel_ram.base);
+        refused("a code region over the shared code", &|p| p.partitions[0].code.base = p.shared_code.base);
+        refused("another stack", &|p| p.partitions[0].stack += 8);
+        refused("other subregions", &|p| p.partitions[0].ram.srd ^= 0x80);
+        if g.plan.partitions.len() > 1 {
+            refused("two Partitions' RAM at one place", &|p| p.partitions[1].ram.base = p.partitions[0].ram.base);
+            refused("two Partitions' code at one place", &|p| p.partitions[1].code.base = p.partitions[0].code.base);
+        }
+    }
+
     /// R23.2, R23.6, Property 13: every permutation of the declaration
     /// order of Partitions, Tasks, Resources, and signals gives the same
     /// Ceilings, nesting depths, Resource sets, capacities, and layout.

@@ -105,6 +105,8 @@ def excReturn (x : ExcIn) (a : St) : W :=
 def excEntry (x : ExcIn) (a : St) : St :=
   { a with
     r := fun i => if i ≤ 3 ∨ i = 12 then x.unk.r i else a.r i,
+    -- `PushStack` (B1.5.6): S0 to S15 are UNKNOWN once they are stacked (2026-11-30)
+    s := fun i => if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i,
     sp := if onPsp x a then a.sp else framePtr x a,
     psp := if onPsp x a then framePtr x a else a.psp,
     lr := excReturn x a,
@@ -130,7 +132,8 @@ def excReturnHandler (stkalign : Bool) (a : St) : Option St :=
         else if i = 12 then w 4 else a.r i,
       lr := w 5,
       pc := BitVec.ofNat 32 ((w 6).toNat / 2 * 2),
-      sp := a.sp + BitVec.ofNat 32 (32 + (if stkalign ∧ xpsr / 512 % 2 = 1 then 4 else 0)),
+      -- `PopStack` (B1.5.8): bit 2 is ORed in, not 4 added (2026-11-30)
+      sp := (a.sp + 32#32) ||| (if stkalign ∧ xpsr / 512 % 2 = 1 then 4#32 else 0#32),
       n := decide (xpsr / 2147483648 % 2 = 1), z := decide (xpsr / 1073741824 % 2 = 1),
       c := decide (xpsr / 536870912 % 2 = 1), v := decide (xpsr / 268435456 % 2 = 1),
       it := BitVec.ofNat 8 ((xpsr / 1024 % 64) * 4 + xpsr / 33554432 % 4),

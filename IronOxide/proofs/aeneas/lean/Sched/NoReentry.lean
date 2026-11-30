@@ -3,6 +3,7 @@ import Sched.StubExc
 import Sched.ArchHwSvcCheck
 import Sched.ArchHwBoot
 import Sched.Nvic
+import Sched.ResetShell
 open Aeneas Aeneas.Std Result
 
 /-! # No reentry of the Kernel (2026-11-29)
@@ -57,13 +58,34 @@ calling convention's and the trusted leaves' (the survey's row "Assembly
 stubs, what is still assumed", item 2); (2) that the handlers of a
 HardFault and of an NMI do not return (`hard_fault` has the type `!`);
 `hard_fault` does read the Kernel's state, after which nothing of the
-interrupted section runs again; (3) the boot, in Thread mode before
-instant 0: `boot_core` runs with PRIMASK as the reset left it
-(`boot_core_hq`) and enables the lines, so that it is not interrupted
-rests on no enabled line being pending before the start sets PRIMASK,
-which is a fact about the peripherals after a reset and is not stated
-here. The start itself holds PRIMASK from its first action to its last
-(`start_core_bracket`). -/
+interrupted section runs again.
+
+**The reset path (2026-11-29, a change of the Kernel).** Until this date
+the boot was a third thing taken as given: `boot_core` ran in Thread mode
+with PRIMASK as the reset left it and enabled the lines, so that it was
+not interrupted rested on no enabled line being pending before the start
+set PRIMASK. `reset_shell` now sets PRIMASK by its first action, and the
+shells of the reset path are extracted (`Sched/ResetShell.lean`):
+- `boot_shell_hq`: the boot (`boot_core`, the PPI check, the record of a
+  failed one) neither sets nor clears PRIMASK;
+- `start_core_bracket`: the start holds PRIMASK from its first action to
+  its last;
+- `reset_bracket` joins them: **when `reset_shell` returns, its first
+  action set PRIMASK; PRIMASK was set when the boot returned, when the
+  start's own set had been made and before the start's last step, with no
+  clear on record between the reset path's first action and that step;
+  and that step is the clear, made only when the start did not end in the
+  safe state.** A boot that failed is left so too
+  (`reset_failed_boot_masked`): the system safe state is entered with
+  PRIMASK set.
+So from the reset to the start's clear the Kernel is touched in a section
+(`Sec`, by the mask), and an exception taken there has a priority below 0
+(`no_reentry`). Still the calling convention's and the leaves': that the
+machine's PRIMASK is the model's at each of these actions (item (1)); and
+what runs before `reset_shell` (the entry crate's copy of the initialised
+data, and in HIL builds the differential tests' early phase and the boot
+mutation) runs with PRIMASK as the reset left it and does not touch the
+Kernel's state but for the HIL boot mutation's corruption of a table. -/
 
 namespace Stub
 open Arm
@@ -423,5 +445,108 @@ theorem start_core_bracket [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T}
     · rw [et, hq.1]; exact p1
     · rw [et, hq.2.1]
     · rw [if_neg hsafe]; exact ecl
+
+end P18
+
+/-! ## The reset path: PRIMASK from the first action to the start's clear -/
+
+namespace P18
+open rsk_kernel rsk_kernel.rsk_logic
+
+variable {K A T E : Type} {ki : arch.bound.KernelOps K} {ai : arch.cm4.entry.KernelArch A}
+  {ti : arch.cm4.entry.Tables T} {ei : arch.cm4.ShellEnv E} {hv : A → HV}
+
+hq_reg boot_core_hq
+
+/-- **The boot does not touch PRIMASK**: `boot_shell` (`boot_core`, the
+PPI channels' check, the record of a boot that failed it) neither sets
+nor clears it, and does not feed the watchdog, whether it passes or not. -/
+theorem boot_shell_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T}
+    {s s' : arch.cm4.plan.ArchState} {env : E} {b : Bool}
+    (h : arch.cm4.boot_shell ki ai ti ei k hw tables s env = ok (b, k', hw', s')) :
+    HQ hv hw' hw := by
+  unfold arch.cm4.boot_shell arch.cm4.mirror_events at h
+  peel h
+  hq_core h
+
+/-- `start_shell` that returned is `start_core` that returned, with the
+same states. -/
+theorem start_shell_core {k k' : K} {hw hw' : A} {tables : T}
+    {s s' : arch.cm4.plan.ArchState} {env : E}
+    (h : arch.cm4.start_shell ki ai ti ei k hw tables s env = ok (k', hw', s')) :
+    ∃ safe, arch.cm4.entry.start_core ki ai ti k hw tables s = ok (safe, k', hw', s') := by
+  unfold arch.cm4.start_shell arch.cm4.mirror_events at h
+  peel h
+  all_goals exact ⟨_, by assumption⟩
+
+/-- A boot on the reset path is left with PRIMASK set and no clear since
+the path's first action, whether it passed or failed: after a failed one
+the system safe state is entered so (`enter_boot_safe_state`). -/
+theorem reset_failed_boot_masked [HSpec ai hv] {k kb : K} {hw h0 hb : A} {tables : T}
+    {s sb : arch.cm4.plan.ArchState} {env : E} {okb : Bool}
+    (e0 : ai.apply hw arch.cm4.entry.Action.PrimaskSet = ok h0)
+    (eb : arch.cm4.boot_shell ki ai ti ei k h0 tables s env = ok (okb, kb, hb, sb)) :
+    (hv hb).primask = true ∧ (hv hb).pcl = (hv hw).pcl := by
+  have hq := boot_shell_hq (hv := hv) eb
+  constructor
+  · rw [hq.1, HSpec.apply (hv := hv) e0]; rfl
+  · rw [hq.2.1, HSpec.apply (hv := hv) e0]; rfl
+
+/-- The reset path from its three calls: PRIMASK set, the boot, the start. -/
+theorem reset_calls_bracket [HSpec ai hv] {k kb k' : K} {hw h0 hb hw' : A} {tables : T}
+    {s sb s' : arch.cm4.plan.ArchState} {env : E} {okb : Bool}
+    (e0 : ai.apply hw arch.cm4.entry.Action.PrimaskSet = ok h0)
+    (eb : arch.cm4.boot_shell ki ai ti ei k h0 tables s env = ok (okb, kb, hb, sb))
+    (es : arch.cm4.start_shell ki ai ti ei kb hb tables sb env = ok (k', hw', s')) :
+    ∃ (safe : Bool) (h1 h3 : A),
+      (hv h0).primask = true ∧
+      (hv hb).primask = true ∧ (hv hb).pcl = (hv hw).pcl ∧
+      arch.cm4.entry.start_core ki ai ti kb hb tables sb = ok (safe, k', hw', s') ∧
+      ai.apply hb arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
+      (hv h3).primask = true ∧ (hv h3).pcl = (hv hw).pcl ∧
+      (if safe = true then hw' = h3 else ai.apply h3 arch.cm4.entry.Action.PrimaskClear = ok hw') := by
+  have p0 : (hv h0).primask = true := by rw [HSpec.apply (hv := hv) e0]; rfl
+  obtain ⟨pb, cb⟩ := reset_failed_boot_masked (hv := hv) e0 eb
+  obtain ⟨safe, hst⟩ := start_shell_core es
+  obtain ⟨h1, h3, e1, p1, p3, c3, hend⟩ := start_core_bracket (hv := hv) hst
+  have c1 : (hv h1).pcl = (hv hb).pcl := by rw [HSpec.apply (hv := hv) e1]; rfl
+  exact ⟨safe, h1, h3, p0, pb, cb, hst, e1, p1, p3, (c3.trans c1).trans cb, hend⟩
+
+/-- **The reset path holds PRIMASK from its first action to the start's
+clear.** When `reset_shell` (the extracted function) returns: its first
+action set PRIMASK (`h0`); the boot it then ran returned with PRIMASK set
+(`hb`); the start it ran on that state set PRIMASK again (`h1`) and, before
+its last step (`h3`), PRIMASK was set; no clear is on record between the
+state `reset_shell` was called on and `h3` (`pcl` is set by a clear and
+never reset: started as `false` it is `false` at `h3`); and the start's
+last step is the clear, made only when the start did not end in the safe
+state. So the boot's writes to the Kernel and its enabling of the lines,
+and the start's, are made in a section. -/
+theorem reset_bracket [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T}
+    {s s' : arch.cm4.plan.ArchState} {env : E}
+    (h : arch.cm4.reset_shell ki ai ti ei k hw tables s env = ok (k', hw', s')) :
+    ∃ (h0 hb : A) (kb : K) (sb : arch.cm4.plan.ArchState) (okb safe : Bool), ∃ h1 h3 : A,
+      ai.apply hw arch.cm4.entry.Action.PrimaskSet = ok h0 ∧ (hv h0).primask = true ∧
+      arch.cm4.boot_shell ki ai ti ei k h0 tables s env = ok (okb, kb, hb, sb) ∧
+      (hv hb).primask = true ∧ (hv hb).pcl = (hv hw).pcl ∧
+      arch.cm4.entry.start_core ki ai ti kb hb tables sb = ok (safe, k', hw', s') ∧
+      ai.apply hb arch.cm4.entry.Action.PrimaskSet = ok h1 ∧ (hv h1).primask = true ∧
+      (hv h3).primask = true ∧ (hv h3).pcl = (hv hw).pcl ∧
+      (if safe = true then hw' = h3 else ai.apply h3 arch.cm4.entry.Action.PrimaskClear = ok hw') := by
+  unfold arch.cm4.reset_shell at h
+  peel h
+  · rename_i h0 e0 okb kb hb sb eb _ _
+    obtain ⟨safe, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
+    exact ⟨h0, hb, kb, sb, okb, safe, h1, h3, e0, r.1, eb, r.2⟩
+  · rename_i h0 e0 okb kb hb sb eb _ _ _
+    obtain ⟨safe, h1, h3, r⟩ := reset_calls_bracket (hv := hv) e0 eb h
+    exact ⟨h0, hb, kb, sb, okb, safe, h1, h3, e0, r.1, eb, r.2⟩
+
+/-- The states of `reset_bracket` are Kernel sections, by the mask: on the
+machine whose PRIMASK is the model's (`a.primask = (hv x).primask`), with
+any exception state `act`. -/
+theorem reset_state_sec {x : A} {a : Arm.St} (act : Int)
+    (hm : a.primask = (hv x).primask) (hp : (hv x).primask = true) : Stub.Sec act a :=
+  Or.inr (by unfold Stub.Msk; exact Or.inl (hm.trans hp))
 
 end P18

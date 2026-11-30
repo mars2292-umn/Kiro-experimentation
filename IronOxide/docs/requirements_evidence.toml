@@ -178,8 +178,8 @@ sentence = "Every fault, panic and violation goes to the Health_Monitor, which a
 implemented = "`Kernel::fault` picks the response from the executing Job's Partition and `Kernel::apply_response` carries it out: ending the Job on top, or ending every Job and Release of the Partition and marking it for re-initialization or as stopped (crates/rsk-logic/src/logic/kernel.rs). The fault handlers that decide whether a fault was the Kernel's or a Job's are the assembly stubs and their Rust halves in crates/rsk-kernel/src/arch/cm4/."
 strength = "weaker"
 strength_note = "The statements say what each response does to the Kernel's state and that other Partitions' Tasks, stack entries, held Resources and flags are unchanged, which is R14.4, the state part of R14.5 and R14.9. They say less than the requirement in four places. Whether a fault is the Kernel's is an input (`kernel`), so R14.3's attribution of each hardware fault class is outside them. R14.9's exception for Endpoints is not in `others_unchanged`, which is about the Kernel's logic; it is a postcondition of the entry code's `endpoint_reinit`, cited since 2026-11-21: for every Endpoint with a role of the stopped or restarted Partition the channels are emptied, the delivery latches cleared and the roles of other Partitions marked to be told, and no channel of any other Endpoint changes. That this function runs for each such Partition is the body of `apply_core`, read, not stated in its contract. No statement bounds the time a response takes (R14.8, R14.10): those are measured. The statements describe the model's state, not the registers; re-initializing memory and stopping DMA are flags here that the entry code acts on. One thing is stricter than a reader might expect: 'end the Job' on a Job that holds a Resource is carried out as a restart of the Partition."
-closed = "2026-11-02: the response suite on the board found four defects (a restart that did not re-initialize, a stale supervisor call served after its Job ended, an Overrun reported more than once, a deadline event served after other events); each was fixed and is covered by the suite."
-gaps = "Fault attribution (R14.3) is by inspection of the stubs, since 2026-11-13 backed by a machine model of the stubs' instruction sequence, and by the rig's injected faults. Response times are measured figures with a margin, not static bounds. R14.1 (abort, one panic handler) is the Link_Checker's check. R14.6 to R14.7: the log's own behaviour is proven and cited since 2026-11-21 (`Log::push`); that every fault and violation reaches it with the right fields is stated where a contract names the logged event (the full-buffer report, R40.5) and otherwise shown by the rig's response suite. A Partition's stop or restart as it reaches the Endpoints is proven of the re-initialization function (A-P6's Kernel half, a contract since 2026-11-13, cited here since 2026-11-21); that the peer's next operation reports it is proven since 2026-11-21 (see R42: the Kernel's send and receive, and the generated role operations), with the rig's response suite. Since 2026-11-22 the fault path states its order and its fields: `Kernel::fault` records the fault's event first, on the state as found, against the executing Job's Task and that Task's Partition, or against no Task and the Kernel when the fault is the Kernel's or no Job executes, and then applies the response to that state (`fault_recorded`); `fault_core` is that fault, the Kernel's exactly when the stub reports the Kernel's context, the fault is a HardFault or no Job executes (`fault_entry`). What the stub reports is in the stub model (`theorem_memmanage_stub`, `theorem_fault_stub`); that the processor sets the bits the stub reads is the hardware's. The other violations (deadline miss, overrun, MIT) are not restated this way."
+closed = "2026-11-02: the response suite on the board found four defects (a restart that did not re-initialize, a stale supervisor call served after its Job ended, an Overrun reported more than once, a deadline event served after other events); each was fixed and is covered by the suite. 2026-11-29 (a change of the Kernel's code): a panic in Kernel code ran the function that applies the Kernel's state to the hardware, on a state no invariant is known of; it now records the Kernel fault and enters the safe state, as the HardFault handler does, through one verified shell (two mutants killed). Not yet run on the board with this change: the response suite."
+gaps = "Fault attribution (R14.3) is by inspection of the stubs, since 2026-11-13 backed by a machine model of the stubs' instruction sequence, and by the rig's injected faults. Response times are measured figures with a margin, not static bounds. R14.1 (abort, one panic handler) is the Link_Checker's check. R14.6 to R14.7: the log's own behaviour is proven and cited since 2026-11-21 (`Log::push`); that every fault and violation reaches it with the right fields is stated where a contract names the logged event (the full-buffer report, R40.5) and otherwise shown by the rig's response suite. A Partition's stop or restart as it reaches the Endpoints is proven of the re-initialization function (A-P6's Kernel half, a contract since 2026-11-13, cited here since 2026-11-21); that the peer's next operation reports it is proven since 2026-11-21 (see R42: the Kernel's send and receive, and the generated role operations), with the rig's response suite. Since 2026-11-29 the re-initialization is also proven in Lean on the code as extracted (`Sched/EndpointReinit.lean`, cited here), with what no contract states: that in `apply_core` the Endpoint state is re-initialized for a Partition exactly when the Kernel's stop mark of that Partition was set (for the linked Kernel's `take_stop_dma`), and that a later re-initialization in the same entry does not undo it. Since 2026-11-22 the fault path states its order and its fields: `Kernel::fault` records the fault's event first, on the state as found, against the executing Job's Task and that Task's Partition, or against no Task and the Kernel when the fault is the Kernel's or no Job executes, and then applies the response to that state (`fault_recorded`); `fault_core` is that fault, the Kernel's exactly when the stub reports the Kernel's context, the fault is a HardFault or no Job executes (`fault_entry`). What the stub reports is in the stub model (`theorem_memmanage_stub`, `theorem_fault_stub`); that the processor sets the bits the stub reads is the hardware's. The other violations (deadline miss, overrun, MIT) are not restated this way."
 
 [[row.statement]]
 file = "crates/rsk-logic/src/logic/kernel.rs"
@@ -226,6 +226,14 @@ tool = "verus"
 says = "Among its postconditions since 2026-11-22: there is a state that is the fault's outcome on the state the entry found, the fault being the Kernel's exactly when the stub's flag is set, the kind is a HardFault or no Job executes, and the state returned keeps that state's Jobs in progress, levels and safe-state flag; and the entry does not feed the watchdog."
 reviewed = "44965d31a4a2a49d"
 
+[[row.statement]]
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+name = "last_resort_shell"
+tool = "verus"
+body = true
+says = "A handler of last resort (the HardFault, the NMI, the unused system exceptions, a panic in Kernel code), after its diagnostics: it records a Kernel fault through an interface that offers that one operation on the Kernel, enters the system safe state, and does not return. Since 2026-11-29 the panic handler does this and no longer runs the function that applies the Kernel's state to the hardware. Trusted: that the interface's operation is the Kernel's fault function with the Kernel flag set, and that the safe state does not return."
+reviewed = "cb449ab0a4aa8f3c"
+
 [[row.other]]
 kind = "tested-rig"
 ref = "hil-response"
@@ -249,6 +257,28 @@ name = "endpoint_reinit"
 tool = "verus"
 says = "For every Endpoint of the table, `reinit_done` holds between the state before and after; the level records and the charge point are untouched."
 reviewed = "aa946795c89db714"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "ReinitSpec"
+tool = "lean"
+body = true
+says = "What the re-initialization for a Partition leaves, on the extracted state: every field but the channels, the delivery latches and the peer-state flags as it was; for every Endpoint of the table, `ReinitDone` (its channels empty, its latches clear and the roles of other Partitions flagged when the Partition holds a role of it; its channels and latches as they were otherwise); the channels past the table's Endpoints as they were; no flag cleared; and a flag changed only for a role of another Partition on an Endpoint the Partition holds a role of."
+reviewed = "7bbdb1da164b5514"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "endpoint_reinit_spec"
+tool = "lean"
+says = "On the code as extracted from the compiled crate: whenever `endpoint_reinit` returns, `ReinitSpec` holds between the state it was given and the state it returns."
+reviewed = "640955d1fdd43383"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "apply_turn_linked"
+tool = "lean"
+says = "On the extracted code, for an interface whose `take_stop_dma` is the linked Kernel's: in one Partition's turn of `apply_core`'s loop, for a Partition of the configuration, the Endpoint state after the turn is `endpoint_reinit`'s result for that Partition when the Kernel's stop mark of the Partition was set, and the state before the turn when it was clear."
+reviewed = "94c66ad516a4e424"
 
 
 [[row.statement]]
@@ -652,6 +682,13 @@ says = "Property 18 over the run cut into entries: if the Analyzer's verified fu
 reviewed = "245eac98591513a7"
 
 [[row.statement]]
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+name = "property18_pending"
+tool = "lean"
+says = "Property 18 at every state of an execution of a machine made of the linked Kernel's entry cores and a model of the interrupt controller's pending and enable bits: Thread mode and peripherals that clear no bit of a dispatch vector, interrupts the controller selects from Thread mode, supervisor calls executed when no pending exception can be taken, unwinds and fault entries. If the Analyzer's function reports a Task schedulable with response time R, a state of the run with that execution's Kernel state has every outstanding Job of the Task before its arrival plus R. Nothing is assumed about which vector was taken or pending beyond the machine's steps, and the run is asked to follow a lock, an unlock and a supervisor call's end of a Job only where the scheduler selects no Task. The machine has no entry taken while a handler is active (Verification_Plan 5.8a); the theorem says nothing of executions with one."
+reviewed = "6e060316bcc5dc0e"
+
+[[row.statement]]
 file = "proofs/aeneas/lean/Sched/Entries.lean"
 name = "budget_first"
 tool = "lean"
@@ -856,7 +893,7 @@ implemented = "Each Task has its own interrupt vector whose hardware priority is
 strength = "weaker"
 strength_note = "R7.1 to R7.3 are proven as a statement about a model of the interrupt controller: given the Kernel's state, vectors mapped as generated, no stale pending vector and the selected Task's vector pending, the controller takes that vector and no other. The definition of 'eligible' matches R7.1 word for word (pending Release, no Job in progress, Priority above the ceiling and above the Job on top). Weaker: the tie-break is 'lowest Task index', which is one fixed order and meets R7.3 only because the design records it as the chosen order; R7.4 (what may preempt), the register state of R7.5 and the timing of R7.8 are not in these statements (registers are restored by assembly, timing is measured); and 'no stale pending vector' is a premise the entry code is trusted to establish. Since 2026-11-21 every entry of the Kernel states what it does to the priority mask: each ends with BASEPRI equal to the value the Kernel's state after the entry calls for, either because it rewrote it after its transition or because it changed neither the mask nor the state; until then five of the entries (the services of the supervisor call other than lock and unlock, the interrupt intake, an unbound vector, a vector that does not dispatch, the stack check) said so only for the safe state. Later on 2026-11-21 the per-entry statements were composed: in a run of entries from the start of the system, in which nothing between two entries changes the Kernel's state or the mask, the mask is right at the return of every entry and so throughout whatever executes until the next. Every entry the hardware-facing shells call states the step the composition uses, and the model of the assembly stubs, which a static check holds to the assembly line by line, is proven to leave the mask as each call of the Kernel left it. What stays assumed is what happens outside the Kernel's code: an unprivileged Job cannot write the mask or the Kernel's memory, the processor keeps the mask across exception entry and return, and the entries run one at a time."
 closed = "2026-11-06: a dispatch vector taken inside another handler's return window raised a UsageFault on the board; a fence and a deferral close the two windows (Verification_Plan 5.8a). 2026-11-13: the assembly stubs' instruction sequences are proven against a machine model."
-gaps = "That the processor's interrupt controller behaves as the model (HW-01 to HW-05, HW-14) is by citation and differential tests. The stale-vector premise (A4) is a property of the entry code, inspected. That BASEPRI is the state's value after every entry is proven over the model of the processor, entry by entry; that the entries compose (the mask holds between entries because a Job cannot write it, HW-03) is argued, not a theorem, and the write itself (`Cm4Hw::apply` to `MSR BASEPRI`) is trusted. Δ_dispatch, Δ_wake and Δ_complete are measured. Since 2026-11-22 the supervisor call's place in the run's premise is a statement: its handler touches neither PRIMASK nor the Kernel level's boot settings (`mask_untouched`), and the Hardware_Model takes no configurable exception while a Kernel-level handler is active (`lemma_kernel_level_not_preempted`, cited under R40)."
+gaps = "That the processor's interrupt controller behaves as the model (HW-01 to HW-05, HW-14) is by citation and differential tests. The stale-vector premise (A4) is a property of the entry code, inspected. That BASEPRI is the state's value after every entry is proven over the model of the processor, entry by entry; that the entries compose (the mask holds between entries because a Job cannot write it, HW-03) is argued, not a theorem, and the write itself (`Cm4Hw::apply` to `MSR BASEPRI`) is trusted. Δ_dispatch, Δ_wake and Δ_complete are measured. Since 2026-11-22 the supervisor call's place in the run's premise is a statement: its handler touches neither PRIMASK nor the Kernel level's boot settings (`mask_untouched`), and the Hardware_Model takes no configurable exception while a Kernel-level handler is active (`lemma_kernel_level_not_preempted`, cited under R40). Since 2026-11-29 the pended vector is a theorem in Lean for executions whose entries are all taken from Thread mode (Sched/PendCores.lean on the extracted cores, Sched/NvicPending.lean over a model of the pending bits): the selected Task's vector is pending at every state, the mask holds between entries, and the Task dispatched is the selected one. Found by that work and open: when a Kernel-level interrupt is taken at a dispatch stub's entry instruction (Verification_Plan 5.8a) and releases a Task of a higher Priority, or of the same Priority and a lower Task number, the stub dispatches its own Task, still eligible, on a state on which the rule selects the other; the controller made its choice before that release. The other Task's Job then preempts it before it runs (higher Priority) or runs after it (same Priority), but R7.2 and R7.3 read on the state the dispatch is made on do not hold for that dispatch, and the proven run has no such step."
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
@@ -864,6 +901,20 @@ name = "irq_entry_core"
 tool = "verus"
 says = "Whatever interrupt vector is taken, if the Kernel does not enter the safe state and the priority mask held the value the Kernel's state called for at the entry, it holds the value the state calls for at the end; a vector that dispatches a Job ends so unconditionally."
 reviewed = "96eeba5a4b77831d"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+name = "mstep_inv"
+tool = "lean"
+says = "Every step of the machine (Thread mode with the peripherals, an interrupt the controller selects from Thread mode, a supervisor call, an unwind, a fault entry, each core the extracted code) keeps this: the priority mask holds the value the Kernel's state calls for, every dispatch vector is enabled, the Kernel is started and not in the safe state, and the vector of the Task the scheduler selects is pending. Asked of the hardware: an exception entry clears no dispatch vector's pending bit but its own, and Thread mode clears none."
+reviewed = "25f3cdf4c1e04128"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+name = "taken_of_inv"
+tool = "lean"
+says = "Where that invariant holds, the exception the controller selects among the pending enabled ones against Thread mode's execution priority was selected against the priority the Kernel's state calls for, with the selected Task's vector pending: the premise under which the Task whose vector is taken, if eligible, is the one the scheduler selects."
+reviewed = "708d82f7c56ad61f"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
@@ -1145,7 +1196,7 @@ sentence = "Before the first Task is released the Kernel checks that the process
 implemented = "`boot_core` runs the hardware checks, the table validation (`Config::validate`, `Layout::validate`) and the checksums before it enables any interrupt (crates/rsk-kernel/src/arch/cm4/entry.rs; the validators in crates/rsk-logic/src/logic/mod.rs and mpu.rs). Since 2026-11-22, for an Application that declares fixed PPI channels, the boot shell then calls `ppi_boot` (crates/rsk-kernel/src/arch/cm4/ppi.rs), which recomputes the configuration checksum over the tables and the channel table and writes the channels only if it is the recorded one; a difference fails the boot with the checksum bit."
 strength = "weaker"
 strength_note = "The table validation is proven exactly: the function returns true if and only if the configuration is well-formed, which is the property every other Kernel proof assumes. Boot's contract says that if it succeeds the Kernel's invariant holds, the hardware model is in its booted state and every vector has its priority and enable; and, since 2026-11-16, that if it fails nothing that could cause a Release is live (no interrupt enabled or pended, no compare armed, the time base not started), which is R12.2 and R12.4 in the terms of the Kernel's model. The hardware checks of R12.1 are stated one by one by a Kani harness, cited since 2026-11-21: for any register contents and any expected values, each failure bit is set exactly when its check fails (bounded only in that the registers are a host double). And since that day the contract says a boot that fails leaves the Kernel in its safe state, or has not touched the Kernel's state at all (the tables themselves were refused before initialization). Weaker: in that second case 'enters the safe state' is the entry crate's, which reads the safe state from the tables; and that the failed checks' identifiers are in the log is `boot_check_failed`'s body."
-closed = "2026-11-04: every check of R12.1, both checksums and the watchdog-reset case shown on the board to fail into the safe state, one bit each. 2026-11-16: a failed boot leaving nothing live became a postcondition (one mutant killed); the same validation now also runs in the compiler on the generated tables (see R24). 2026-11-21: 'a failed boot leaves the Kernel in its safe state' became a postcondition (one mutant killed: a failed check that does not record it)."
+closed = "2026-11-04: every check of R12.1, both checksums and the watchdog-reset case shown on the board to fail into the safe state, one bit each. 2026-11-16: a failed boot leaving nothing live became a postcondition (one mutant killed); the same validation now also runs in the compiler on the generated tables (see R24). 2026-11-21: 'a failed boot leaves the Kernel in its safe state' became a postcondition (one mutant killed: a failed check that does not record it). 2026-11-29 (a change of the Kernel's code): the reset path sets PRIMASK before the boot and holds it until the start's clear, so no interrupt and no fault handler of configurable priority runs between the reset and instant 0, and a boot that failed enters the safe state with PRIMASK set; a postcondition of the boot and an assertion at the start's call in Verus, and one statement over the extracted reset path in Lean (`reset_bracket`); eight mutants killed. Not yet run on the board: the boot-check suite with this change."
 gaps = "The hardware reads behind the checks are trusted register accesses. The safe state after a boot whose tables are refused is the entry crate's; after a failed check it is the Kernel's, by contract. The checksum is CRC-32, an error-detecting code, not a proof of integrity; since 2026-11-22 the Kernel's step on a byte is proven to be that function (`Crc32::byte`), the one the Config_Checker's checksum is proven against. The order of the fields the Kernel feeds it is not stated as a function of the tables. Since 2026-11-22 the checksum of a configuration with PPI channels is checked in two steps, the tables by the boot core and the channel table by `ppi_boot` from the boot shell, which is not verified code: that the shell calls it after a successful boot core and fails the boot on its refusal is read from four lines of the shell and shown by a host test and on the board, not proven."
 
 [[row.statement]]
@@ -1166,8 +1217,8 @@ reviewed = "c5f501ec02a7b23f"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, and every interrupt vector has its priority and its enable as the tables say. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call."
-reviewed = "71e0acf3cd5b537d"
+says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, and every interrupt vector has its priority and its enable as the tables say. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call. In both cases (since 2026-11-29) the interrupt mask PRIMASK is as it was when boot was called and no action of the boot has cleared it."
+reviewed = "5e4c39ef172b728e"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/bound.rs"
@@ -1187,6 +1238,14 @@ name = "boot_checks_report_each_failed_check"
 tool = "kani"
 says = "For arbitrary contents of the identification, MPU, cycle-counter, priority-grouping, floating-point, clock, cache and PPI registers and arbitrary expected values, the function's result has each failure bit set exactly when the corresponding check fails: implementer, part number, MPU region count, cycle counter, priority bits, core revision, priority grouping, clock source, instruction cache, a PPI channel left enabled, a needed FPU absent. The clock is assumed already switched to the crystal, so the bounded start-up wait is not taken."
 reviewed = "817ff9b3798d2904"
+
+[[row.statement]]
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+name = "reset_shell"
+tool = "verus"
+body = true
+says = "The reset path's Kernel part: PRIMASK is set first; then the boot; after a boot that failed the safe state is entered and instant 0 is not reached; at the call of the start it is asserted that PRIMASK is set and that no action has cleared it since the path began; then the start. The function returns only with the system started, outside the safe state, the Kernel's and the entry code's invariants holding, and PRIMASK clear."
+reviewed = "7aa0531fb293f0e7"
 
 
 # ---------------------------------------------------------------- R19
@@ -1684,7 +1743,7 @@ implemented = "Payload types must derive `rsk::Plain` (no references or pointers
 strength = "weaker"
 strength_note = "No single formal statement covers this requirement. R42.1 is the type system's (a payload with a reference or a bool does not compile). R42.2 follows from isolation (R16: neither Partition can write the Kernel's storage or the other's memory) plus the copy, which since 2026-11-21 is proven for every length to write nothing outside its destination range and to carry every word (see R39). R42.4's validation functions are proven free of run-time errors, which is totality, not that they reject every bad message. R42.3 (the peer-state error): the flag is set for every role of another Partition by a proven function when a Partition is stopped or restarted (see R14). Since 2026-11-21 the report is proven on both sides. In the Kernel, a send or receive by a role whose flag is set never goes ahead: it reports the flag, clears it and changes nothing else, or is refused as misuse (the statements cited here). In the role API, each generated send and receive returns the peer-state error, which holds the role in its initial state by its type, exactly when the Kernel's answer was that report (Application prover, with one mutant killed). Between the two is the supervisor-call wrapper that turns the Kernel's code 3 into the error, which is trusted code."
 closed = ""
-gaps = "The peer-state report is proven in the Kernel and in the generated role API since 2026-11-21; since 2026-11-22 the reading of the Kernel's result code between them is two small functions that name the Kernel's own constants, checked for every 32-bit code by two Kani harnesses (run alone, with one mutant each; the verification job's Kani step covers the Kernel crates only, not this library): the peer-state error is returned for the Kernel's peer-state report and for no other code. The supervisor call itself, and the delivery of a received message only when the validation function accepts it, remain trusted wrapper code. The Application prover ran on all 23 HIL members as well as the QEMU ones in the verification job of 2026-11-21 (commit 908de885), which included the peer-state contracts. What a validation function accepts is the Application's choice. Since 2026-11-22 the Generator emits nothing unless a proven function accepts what it derived (`accept_v::accept`): the Kernel is configured to take a rejected-message report from a role only about a role of another Partition of lower Criticality_Level, and in the plain form every such edge has a validation function. For a Protocol the per-label requirement is still the validation code's, with tests, and R42.1's bound on the payload type is the compiler's on the emitted assertion."
+gaps = "The peer-state report is proven in the Kernel and in the generated role API since 2026-11-21; since 2026-11-22 the reading of the Kernel's result code between them is two small functions that name the Kernel's own constants, checked for every 32-bit code by two Kani harnesses (run alone, with one mutant each; the verification job's Kani step covers the Kernel crates only, not this library): the peer-state error is returned for the Kernel's peer-state report and for no other code. The supervisor call itself, and the delivery of a received message only when the validation function accepts it, remain trusted wrapper code. Since 2026-11-29 the Kernel's three peer-state clauses are also proven in Lean on the code as extracted, with the converse of the first (an accepted argument of a role whose flag is set is answered with the report), the report after a re-initialization, and the re-initialization of one Endpoint after a report (`Sched/EndpointReinit.lean`, cited here); the message copy is not in the translation and stays with Verus and Kani. The Application prover ran on all 23 HIL members as well as the QEMU ones in the verification job of 2026-11-21 (commit 908de885), which included the peer-state contracts. What a validation function accepts is the Application's choice. Since 2026-11-22 the Generator emits nothing unless a proven function accepts what it derived (`accept_v::accept`): the Kernel is configured to take a rejected-message report from a role only about a role of another Partition of lower Criticality_Level, and in the plain form every such edge has a validation function. For a Protocol the per-label requirement is still the validation code's, with tests, and R42.1's bound on the payload type is the compiler's on the emitted assertion."
 
 [[row.statement]]
 file = "crates/rsk/src/lib.rs"
@@ -1742,6 +1801,42 @@ name = "endpoint_recv_core"
 tool = "verus"
 says = "The same three clauses for a receive: the report only when the role's flag was set, with that flag cleared and nothing else changed; no message delivered to a role whose flag is set; the flags unchanged unless reported."
 reviewed = "63871ed9b09a12a4"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "PeerReport"
+tool = "lean"
+body = true
+says = "The peer-state clauses of an Endpoint operation, on the extracted state: the answer is the peer-state report exactly when the argument was accepted and the flag of the argument's role was set; a report leaves that flag clear, every other flag, every channel, every latch and every other field as it was, and the Kernel and the hardware as they were; an answer that is neither the report nor a refusal found the flag clear; and an answer other than the report leaves every flag as it was."
+reviewed = "f47f16c4bcc976e1"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "send_peer_report"
+tool = "lean"
+says = "On the code as extracted from the compiled crate: whenever `endpoint_send_core` returns, `PeerReport` holds of its answer, the state before and the state after."
+reviewed = "2361975a73ed6f7a"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "recv_peer_report"
+tool = "lean"
+says = "The same for `endpoint_recv_core`: whenever it returns, `PeerReport` holds of its answer, the state before and the state after."
+reviewed = "769387a9822e00b9"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "send_after_reinit"
+tool = "lean"
+says = "On the extracted code: after `endpoint_reinit` for a Partition, a send whose accepted argument names an Endpoint the Partition holds a role of and a role of another Partition is answered with the peer-state report, with the role's flag clear afterwards and no channel, latch, Kernel or hardware state changed."
+reviewed = "e408f7d28bf26fc5"
+
+[[row.statement]]
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+name = "endpoint_reinit_one_spec"
+tool = "lean"
+says = "On the extracted code: whenever the re-initialization of one Endpoint (after a rejected message or a Protocol violation) returns, `ReinitOne` holds: the Endpoint's sixteen channels are empty and their latches clear, its four roles' flags are set, and every other channel, latch, flag and field is as it was."
+reviewed = "f0653443e36d7a0a"
 
 
 [[row.statement]]
@@ -1874,7 +1969,7 @@ implemented = "The declaration grammar and its validation are in crates/rsk-gen 
 strength = "weaker"
 strength_note = "Close since 2026-11-29 for what is shared or left out. The diagnostics are still the validation pass's, which is tested; but the Generator now emits nothing unless a proven function accepts what was derived, and that function answers yes exactly when its conditions hold: no two Partitions of one name and no two Tasks or Resources of one name in a Partition; every listed peripheral a Target peripheral that is not the Kernel's, listed once and by one Partition; a Task released only by the interrupt of a peripheral its own Partition lists, one line releasing one Task; every Resource accessed only by Tasks of its own Partition and by at least one; each response one that R14.5 allows for its event, the region sizes positive, the stack within the RAM and a multiple of 8. So a declaration outside these conditions gets no configuration whatever the validation pass does. The conditions are on the configuration as derived, and a second proven function compares that configuration with the declaration field by field before anything is emitted, so they are conditions on the declaration. Weaker in that a rejection's wording and place are the tested pass's, and in what the comparison leaves out (the memory plan, what the Protocol_Checker returned, the checksum). Read in crates/rsk-gen/src/validate.rs on 2026-11-21: one pass over the declaration, each rule a diagnostic with its identifier and the item it concerns. R15.7: a region size of zero or a stack larger than the RAM region or not a multiple of 8 is refused per field, and each of the three responses is tested against its closed set by a predicate of the response type. R15.2 (PR-28): duplicate Partitions, Tasks, Resources, signals, Endpoints and peripherals, and a peripheral listed by two Partitions, are refused; a Task or Resource belongs to one Partition by the grammar, which nests it. R15.3 (PR-30): a Task naming a Resource of another Partition is refused. R15.6 (PR-29): a peripheral the Target table marks Kernel-owned is refused by name. R15.3, R15.5, R15.6 and R15.7 have unit tests in crates/rsk-gen/src/lib.rs named after them, and the restrictions have conformance cases. What the rules do not show is that they are all the rules: an omitted size is caught as the value zero, and an omitted level or threshold only by the parser."
 closed = "2026-11-29: the rules on ownership, names, responses and region sizes have a formal statement (`own_v::owned`) decided by a proven function before anything is emitted, where there were tested diagnostics only."
-gaps = "The emission is not proven, nor the parts of the derivation the comparison leaves out (the memory plan, the Protocol_Checker's results, the priority map, the checksum); the Generator's output is re-checked by the Config_Checker (see R26), by the Kernel's validators at compile time (see R24) and at boot (see R12). Which peripherals are Kernel-owned is the Target table's statement, by review. R15.4 (the export) and R15.5 (a single Partition) are tests."
+gaps = "The emission is not proven, nor the parts of the derivation the comparison leaves out (the Protocol_Checker's results, the priority map, the checksum; the memory plan is judged by a proven function of its own since 2026-11-29, see R24); the Generator's output is re-checked by the Config_Checker (see R26), by the Kernel's validators at compile time (see R24) and at boot (see R12). Which peripherals are Kernel-owned is the Target table's statement, by review. R15.4 (the export) and R15.5 (a single Partition) are tests."
 
 
 [[row.statement]]
@@ -1909,7 +2004,7 @@ requirement = 20
 sentence = "The design records how hardware-accelerated scheduling and privilege separation are reconciled, and the scheduling and locking properties are proven under the mechanism chosen."
 implemented = "Jobs run unprivileged in Thread mode; the Kernel runs in handlers. The decision and its comparison with the alternatives are in the design document (DD-01)."
 strength = "weaker"
-strength_note = "R20.3 asks that the scheduling and locking properties be proven under the chosen mechanism, and they are (see R7 and R8), over a model of the interrupt controller. R20.4 (reject a layout the MPU cannot realise) is the Generator's with a boot-time validation that is proven. The rest is documentation. One task under this requirement is open."
+strength_note = "R20.3 asks that the scheduling and locking properties be proven under the chosen mechanism, and they are (see R7 and R8), over a model of the interrupt controller. R20.4 (reject a layout the MPU cannot realise) is the Generator's with a boot-time validation that is proven; since 2026-11-29 the Generator also emits nothing unless a proven function accepts the memory plan it made (`plan_v::plan_check`, see R24), so a plan with a region outside the Target's memory, misaligned, of another size than a power of two, or overlapping another is refused before the board sees it. That every layout the MPU cannot realise is reported at the Partition (the diagnostic) is the layout code's, which is tested. The rest is documentation. One task under this requirement is open."
 closed = ""
 gaps = "The mechanism's realisation in the stubs and the processor is by inspection and test (see R7)."
 
@@ -2013,8 +2108,8 @@ sentence = "The Kernel's configuration tables are generated from the declaration
 implemented = "crates/rsk-gen/src/emit.rs writes the tables. Since 2026-11-16 the emitted table is read back and compared with the derived values before it is handed out (crates/rsk-gen/src/readback.rs), and the generated code asserts, at compile time, that the tables pass the Kernel's own validation. A drift check compares the committed generated files with a fresh generation; the Kernel verifies the checksums at boot. Since 2026-11-22 the channel table of an Application with fixed PPI channels is emitted as `RSK_PPI`, its bytes follow the tables in the configuration image under the configuration checksum, and the read-back of the emitted text covers it (`readback::check_ppi`)."
 strength = "weaker"
 strength_note = "Four mechanical checks now stand around the unproven printer. The printed table is read back by a separate reader and compared with the derivation. The generated crate will not compile unless `Config::validate` and `Layout::validate`, the Kernel's own validators, accept the tables: `Config::validate` is proven to be true exactly for a well-formed configuration, which is the premise of every Kernel proof, so a build that succeeds has tables the proofs apply to. The Config_Checker compares the tables in the linked binary with the model. And the Kernel repeats the validation and checks the checksums at boot. This is validation of each build's output, not a proof about the Generator for all declarations; for the property the requirement is after (what runs and what was analysed cannot differ) it is the stronger of the two kinds, because it checks the actual output."
-closed = "2026-11-16: well-formedness of the generated tables was established only at boot, on the board; it is now a condition of compiling. The read-back was added the same day. 2026-11-17: the read-back extended to the layout table, so a printed layout that is well-formed but not the derived one fails the generation. 2026-11-21: the read-back extended to the EasyDMA channels, the Endpoints and each Partition's memory map and channel constants; all fourteen declarations read back, and tests refuse an altered owner, register, role binding, validation edge, region, window flag, stack and channel index."
-gaps = "The read-back covers the numbers of the configuration table and, since 2026-11-17, the layout table (every interval, subregion mask, stack size, window and read-only flag); since 2026-11-21 it also covers the EasyDMA channel table (the owning Partition and every register address of each channel), the Endpoint table (capacity, payload, roles with their Tasks and Partitions, release flags, storage, validation edges) and the memory map each Partition's source carries, from which the HIL suite builds its access matrix; since 2026-11-22 it also covers the Release_Signal table and the per-Task dispatch and intake vector arrays (`readback::check_vectors`), so every table of numbers in the system source is read back and compared with the derivation. What remains is that the Generator is tested and not proven: the summary (R24.3) and the byte-identical output (R24.4, with `cargo xtask gen --check`) are tests, and that the tables are constant data nothing modifies (R24.6) holds by construction of the emitted source. The checksum is CRC-32."
+closed = "2026-11-16: well-formedness of the generated tables was established only at boot, on the board; it is now a condition of compiling. The read-back was added the same day. 2026-11-17: the read-back extended to the layout table, so a printed layout that is well-formed but not the derived one fails the generation. 2026-11-21: the read-back extended to the EasyDMA channels, the Endpoints and each Partition's memory map and channel constants; all fourteen declarations read back, and tests refuse an altered owner, register, role binding, validation edge, region, window flag, stack and channel index. 2026-11-29: the memory plan, which was checked as an emitted table only (by the read-back, by the Kernel's validator at compile time and at boot, and by the Config_Checker), is judged against the declaration and the Target's memories by a proven function before anything is emitted (`plan_v::plan_check`)."
+gaps = "The read-back covers the numbers of the configuration table and, since 2026-11-17, the layout table (every interval, subregion mask, stack size, window and read-only flag); since 2026-11-21 it also covers the EasyDMA channel table (the owning Partition and every register address of each channel), the Endpoint table (capacity, payload, roles with their Tasks and Partitions, release flags, storage, validation edges) and the memory map each Partition's source carries, from which the HIL suite builds its access matrix; since 2026-11-22 it also covers the Release_Signal table and the per-Task dispatch and intake vector arrays (`readback::check_vectors`), so every table of numbers in the system source is read back and compared with the derivation. Of the memory plan (R24.5) it is proven that every plan the Generator emits from is inside the Target's memories, aligned, power-of-two sized, non-overlapping and as declared; not proven is that the layout code finds a plan whenever one exists, the order of placement, and that the emitted text is that plan (the read-back). What remains is that the Generator is tested and not proven: the summary (R24.3) and the byte-identical output (R24.4, with `cargo xtask gen --check`) are tests, and that the tables are constant data nothing modifies (R24.6) holds by construction of the emitted source. The checksum is CRC-32."
 
 [[row.statement]]
 file = "crates/rsk-logic/src/logic/mod.rs"
@@ -2022,6 +2117,13 @@ name = "validate"
 tool = "verus"
 says = "The function returns true exactly when the configuration is well-formed. Since 2026-11-16 it is a constant function, evaluated by the compiler on the generated tables: the assertion the Generator emits after the table fails the build when it returns false."
 reviewed = "c5f501ec02a7b23f"
+
+[[row.statement]]
+file = "crates/rsk-gen/src/plan_v.rs"
+name = "plan_check"
+tool = "verus"
+says = "The function answers yes exactly when the memory plan is one for the declaration on the Target. The Kernel's flash, the shared code and the Kernel's RAM start where the Target's table puts them, with its byte counts, and lie inside the Target's flash and RAM; the Kernel peripheral intervals are the private peripheral bus and then the Target's Kernel-owned peripherals. The plan has the declared Partitions in order, by name. Each Partition's code region lies inside the Target's flash and its RAM region inside the Target's RAM; each has a power-of-two size, the smallest of at least 32 bytes (code) or 256 bytes (RAM) that holds the declared bytes, a base that is a multiple of the size, and, from 256 bytes, exactly the eighths above the declared bytes disabled. The stack is the declared one, positive and within the usable RAM. There is one 4 KiB window per declared peripheral, at the base the Target's table gives that peripheral, read-only exactly when the peripheral is EasyDMA-capable, and no window of a peripheral that is not declared. Every region and window of a Partition is disjoint from every other of the same Partition, from every region and window of every other Partition, and from every interval of the Kernel; no window holds the byte below a RAM region. The Generator emits nothing when it answers no."
+reviewed = "b3b7faf091d6361b"
 
 [[row.other]]
 kind = "checked"
@@ -2457,8 +2559,8 @@ reviewed = "35e65081982f82d7"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables and every vector with its priority and enable; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched."
-reviewed = "71e0acf3cd5b537d"
+says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables and every vector with its priority and enable; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched; in both cases PRIMASK is as it was at the call and no action of the boot has cleared it (since 2026-11-29)."
+reviewed = "5e4c39ef172b728e"
 
 [[row.other]]
 kind = "checked"

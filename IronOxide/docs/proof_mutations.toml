@@ -3107,6 +3107,96 @@ package = "pm-core-proof"
 prover = "creusot"
 
 [[mutation]]
+id = "pm-step-p1-pace-at-the-event-of-a-change"
+kills = "Property P1 across a change of State (2026-11-29: after the event that puts a change in force, the ventricular Pace pending is no earlier than the event plus the new set's URL interval): with the Pace put at the event itself the contract of switched fails"
+file = "crates/pm-core/src/step.rs"
+find = "        Chamber::V => ventricular_event(&np, st, at, paced, false),\n"
+replace = "        Chamber::V => {\n            ventricular_event(&np, st, at, paced, false);\n            if np.mode.paces(Chamber::V) {\n                st.chamber[Chamber::V.index()].pending = Pending::at(at);\n            }\n        }\n"
+expect = ["proof failed", "vc_switched"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-p2-change-arms-a-microsecond-late"
+kills = "Property P2 across a change of State (2026-11-29: after the event that puts a change in force, every Pace the new Mode has is pending no later than the event plus the new set's longest escape interval): with what the event did not arm armed from a microsecond later the contract of switched fails"
+file = "crates/pm-core/src/step.rs"
+find = "    tick(&np, st, at);\n    np\n"
+replace = "    tick(&np, st, at.plus(1));\n    np\n"
+expect = ["proof failed", "vc_switched"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-p2-atrial-pace-not-pending-after-a-ventricular-event"
+kills = "Property P2 for the atrium of a Mode that paces both Chambers (2026-11-29: after a ventricular event the atrial Pace is pending, no later than the event plus the longest escape interval): with the atrial Pace not made pending the contract of ventricular_event fails"
+file = "crates/pm-core/src/step.rs"
+find = "            st.chamber[Chamber::A.index()].pending = Pending::at(v.plus(escape));\n"
+replace = "            let _ = escape;\n"
+expect = ["proof failed", "vc_ventricular_event"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-p2-tick-starts-without-the-atrial-pace"
+kills = "Property P2 for the atrium of a Mode that paces both Chambers (2026-11-29: while a ventricular Pace is pending an atrial one is, or the cycle has had its atrial event): a tick that starts the cycle with the ventricular Pace alone breaks tick's contract"
+file = "crates/pm-core/src/step.rs"
+find = "            st.atrial_since_ventricular = false;\n            if paces_a {\n"
+replace = "            st.atrial_since_ventricular = false;\n            if paces_a && st.cycle_known {\n"
+expect = ["proof failed", "vc_tick"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-p2-av-delay-a-microsecond-long"
+kills = "Property P2's bound at an atrial event that starts an AV delay with no ventricular Pace pending (2026-11-29: the Pace is no later than the event plus the Fixed AV Delay, or at the last ventricular event plus the URL interval), which the bound at a change of State rests on: a microsecond later breaks atrial_event's contract"
+file = "crates/pm-core/src/step.rs"
+find = "            let mut end = a.plus(delay);\n"
+replace = "            let mut end = a.plus(delay).plus(1);\n"
+expect = ["proof failed", "vc_atrial_event"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-command-program-withdraws-the-pending-pace"
+kills = "Properties P1 and P2 across a command (2026-11-29: no command but Pace-Now touches a Chamber's timing): a Program command that withdraws the ventricular Pace breaks the step's contract"
+file = "crates/pm-core/src/step.rs"
+find = "                    st.staged = set;\n                    st.staged_valid = true;\n"
+replace = "                    st.staged = set;\n                    st.staged_valid = true;\n                    st.chamber[Chamber::V.index()].pending = Pending::NONE;\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-command-temporary-set-in-force-at-once"
+kills = "Properties P1 and P2 across a command (2026-11-29: the start of temporary pacing leaves the set in force as it was; the set is in force from the next timing event, with the State): a start that puts its set in force at once breaks the step's contract"
+file = "crates/pm-core/src/step.rs"
+find = "                        st.temporary = set;\n                        st.temporary_wanted = true;\n"
+replace = "                        st.temporary = set;\n                        st.temporary_wanted = true;\n                        st.in_force = set;\n                        st.in_force_valid = true;\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-p2-change-at-a-tick-arms-nothing"
+kills = "Property P2 across a change of State at a tick (2026-11-29: in a Mode that paces nothing the change is in force from the tick, and every Pace the new Mode has is pending no later than the tick plus its longest escape interval): with nothing armed for the new Mode the step's contract fails"
+file = "crates/pm-core/src/step.rs"
+find = "                tick(&np, &mut st, now);\n"
+replace = ""
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-in-force-changes-the-url"
+kills = "Property P1 across a step of the threshold test (2026-11-29: the set in force has the URL of the State's own set, so a step whose set has the URL of the set before keeps Property P1): a Magnet State that puts its rate in the URL breaks in_force's contract"
+file = "crates/pm-core/src/step.rs"
+find = "        p.mode = asynchronous(p.mode);\n"
+replace = "        p.mode = asynchronous(p.mode);\n        p.url = p.lrl;\n"
+expect = ["proof failed", "vc_in_force"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
 id = "pm-validate-p5-url-row-widened"
 kills = "Property P5 on `validate` (a parameter set is returned exactly for the admitted sequences, task 12.3): with the Upper Rate Limit's row widened to 180 ppm the program admits a sequence the specification does not"
 file = "crates/pm-core/src/validate.rs"
@@ -3874,10 +3964,130 @@ prover = "lean"
 id = "reset-starts-after-a-failed-boot"
 kills = "reset_shell (R12.2, R12.4, A11): instant 0 is reached only after a boot that passed; start_core requires the invariant, the vector tables' agreement and the entry cores' invariant, which only boot_shell's `ok` establishes"
 file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
-find = "    if !boot_shell(k, hw, tables, state, env) {\n        env.enter_boot_safe_state();\n    }\n"
-replace = "    let _ = boot_shell(k, hw, tables, state, env);\n"
+find = "    if !ok {\n        env.enter_boot_safe_state();\n    }\n    proof {\n        assert(boot_masked(old(hw).hw(), hw.hw()));\n"
+replace = "    proof {\n        assert(boot_masked(old(hw).hw(), hw.hw()));\n"
 expect = ["mod.rs", "precondition not satisfied"]
 package = "rsk-kernel"
+
+# 2026-11-29: the Kernel changes of one batch (PRIMASK from the reset to the
+# start's clear; the handlers of last resort; the supervisor call's site).
+
+[[mutation]]
+id = "reset-primask-not-set"
+kills = "reset_shell's boot_masked at the start's call (A10; 2026-11-29): the reset path's first action sets PRIMASK, before the boot touches the Kernel or enables a line"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    hw.apply(Action::PrimaskSet);\n    let ok = boot_shell(k, hw, tables, state, env);\n"
+replace = "    let ok = boot_shell(k, hw, tables, state, env);\n"
+expect = ["mod.rs", "boot_masked"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "reset-primask-cleared-after-the-boot"
+kills = "reset_shell's boot_masked at the start's call (A10; 2026-11-29): PRIMASK is held from the reset path's first action to the start; a clear between the boot and the start is refused"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    let ok = boot_shell(k, hw, tables, state, env);\n    if !ok {\n"
+replace = "    let ok = boot_shell(k, hw, tables, state, env);\n    hw.apply(Action::PrimaskClear);\n    if !ok {\n"
+expect = ["mod.rs", "boot_masked"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "boot-shell-clears-primask"
+kills = "boot_shell's contract (A10; 2026-11-29): the boot neither sets nor clears PRIMASK, on the path of a refused PPI checksum too"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "        hw.apply(Action::Trace(entry::TR_BOOTFAIL, entry::BOOT_FAIL_CHECKSUM));\n        k.boot_failed(entry::BOOT_FAIL_CHECKSUM);\n"
+replace = "        hw.apply(Action::PrimaskClear);\n        k.boot_failed(entry::BOOT_FAIL_CHECKSUM);\n"
+expect = ["mod.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "boot-core-clears-primask"
+kills = "boot_core's contract (A10; 2026-11-29): PRIMASK is as it was at the call and no action of the boot has cleared it; a clear after the lines are enabled is refused"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    hw.apply(Action::Trace(TR_BOOTED, 1));\n"
+replace = "    hw.apply(Action::PrimaskClear);\n    hw.apply(Action::Trace(TR_BOOTED, 1));\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "boot-vectors-clear-primask"
+kills = "boot_vectors' contract and loop invariant (A10; 2026-11-29): programming and enabling the lines does not clear PRIMASK"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        let ghost hb = hw.hw();\n        hw.apply(Action::Disable(n));\n"
+replace = "        let ghost hb = hw.hw();\n        hw.apply(Action::PrimaskClear);\n        hw.apply(Action::Disable(n));\n"
+expect = ["entry.rs", "invariant not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "dma-boot-clears-primask"
+kills = "dma_boot's contract and loop invariant (A10; 2026-11-29): clearing the list-mode registers at boot does not clear PRIMASK"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            hw.apply(Action::DmaListOff(d.lists[0]));\n"
+replace = "            hw.apply(Action::PrimaskClear);\n"
+expect = ["entry.rs", "invariant not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "last-resort-returns"
+kills = "last_resort_shell's contract (R14.4; 2026-11-29): a handler of last resort does not return; without the safe state it would"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    k.kernel_fault(kind);\n    env.enter_safe_state();\n}\n"
+replace = "    k.kernel_fault(kind);\n}\n"
+expect = ["mod.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "panic-runs-apply-core"
+kills = "panic_shell and the LastResort interface (R14.4; 2026-11-29): the panic handler's change undone. Until this date `panic` ran entry::apply_core on a Kernel state no invariant is known of; the shell has that state through LastResort alone (one operation, the record of a Kernel fault), so the call is refused by the type checker before any proof: the Kernel is not a KernelOps here"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    last_resort_shell(k, EV_PANIC, env);\n"
+replace = "    k.kernel_fault(EV_PANIC);\n    let _ = entry::apply_core(k, &mut Cm4Hw::new(), env, unsafe_module::arch_state());\n    env.enter_safe_state();\n"
+expect = ["mod.rs", "KernelOps"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "svc-read-without-the-check"
+kills = "svc_number_of and SiteRead::halfword's precondition (UJ-008; 2026-11-29): the halfword before a frame's return address is read only after the address is checked; the check removed, the read's precondition is not met"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    match svc_read_site(stacked_pc) {\n        Some(site) => svc_of(r.halfword(site)),\n        None => SVC_STALE,\n    }\n"
+replace = "    svc_of(r.halfword(svc_site(stacked_pc)))\n"
+expect = ["svc_abi.rs", "precondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "svc-site-one-halfword-past-the-flash"
+kills = "svc_read_site's contract, spec_svc_site_ok (2026-11-29): both bytes of the halfword read lie below the end of the Target's flash; the bound taken as the address alone, the halfword at the flash's end would be read"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    if a & 1 != 0 || a > SVC_SITE_END - 2 {\n"
+replace = "    if a & 1 != 0 || a > SVC_SITE_END {\n"
+expect = ["svc_abi.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "svc-site-odd-address-read"
+kills = "svc_read_site's contract, spec_svc_site_ok (2026-11-29): the address read is even, a Thumb instruction's"
+file = "crates/rsk-kernel/src/arch/cm4/svc_abi.rs"
+find = "    if a & 1 != 0 || a > SVC_SITE_END - 2 {\n"
+replace = "    if a > SVC_SITE_END - 2 {\n"
+expect = ["svc_abi.rs", "postcondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "lean-reset-primask-not-set"
+kills = "`reset_bracket` (Sched/NoReentry.lean; 2026-11-29): the extracted reset path's first action sets PRIMASK; with another action in its place the boot is not shown masked"
+file = "proofs/aeneas/lean/Sched/ResetShell.lean"
+find = "  let hw1 ← entryKernelArchInst.apply hw arch.cm4.entry.Action.PrimaskSet\n"
+replace = "  let hw1 ← entryKernelArchInst.apply hw arch.cm4.entry.Action.TimebaseAck\n"
+expect = ["Sched/NoReentry.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-shell-clears-primask"
+kills = "`boot_shell_hq` (Sched/NoReentry.lean; 2026-11-29): the boot shell neither sets nor clears PRIMASK; with a clear on the path of a refused PPI checksum it does"
+file = "proofs/aeneas/lean/Sched/ResetShell.lean"
+find = "            entryKernelArchInst.apply hw1 (arch.cm4.entry.Action.Trace\n              arch.cm4.entry.TR_BOOTFAIL arch.cm4.entry.BOOT_FAIL_CHECKSUM)\n"
+replace = "            entryKernelArchInst.apply hw1 arch.cm4.entry.Action.PrimaskClear\n"
+expect = ["Sched/NoReentry.lean"]
+prover = "lean"
 
 [[mutation]]
 id = "svc-shell-returns-from-the-safe-state"
@@ -5109,6 +5319,269 @@ replace = "    if g.resources.len() != fr {"
 expect = ["derives_v.rs"]
 package = "rsk-gen"
 
+# 2026-11-29: the memory plan is one for the declaration on the Target (crates/rsk-gen/src/plan_v.rs).
+
+[[mutation]]
+id = "plan-region-may-end-past-the-memory"
+kills = "inside_x's contract, inside (rsk-gen plan_v, 2026-11-29; R20.4): a region lies inside the Target's memory with its end; one that only begins there is refused"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    m.base <= a.base && a.base as u64 + span_x(a.k) <= m.base as u64 + m.size as u64\n"
+replace = "    m.base <= a.base\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-code-region-anywhere"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R20.4): a Partition's code region lies inside the Target's flash"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !(region_x(pd.code, 5, &pr.code) && rules_x(reg_iv_x(&pr.code), 5) && inside_x(reg_iv_x(&pr.code), &t.flash)) {\n"
+replace = "    if !(region_x(pd.code, 5, &pr.code) && rules_x(reg_iv_x(&pr.code), 5)) {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-ram-region-in-the-flash"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R20.4): a Partition's RAM region lies inside the Target's RAM, not its flash"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "inside_x(reg_iv_x(&pr.ram), &t.ram)) {\n"
+replace = "inside_x(reg_iv_x(&pr.ram), &t.flash)) {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-region-not-aligned"
+kills = "rules_x's contract, rules (rsk-gen plan_v, 2026-11-29; R24.5, DD-07): a region's base is a multiple of its size"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    a.base as u64 % s == 0 && a.base as u64 + s <= 0x1_0000_0000\n"
+replace = "    a.base as u64 + s <= 0x1_0000_0000\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-window-rules-skipped"
+kills = "window_x's contract, window_from (rsk-gen plan_v, 2026-11-29; DD-07): a peripheral window is aligned to its 4 KiB and ends within the address space"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "            rules_x(win_iv_x(w), 5)\n        },\n"
+replace = "            true\n        },\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-region-larger-than-needed"
+kills = "region_x's contract, region_from (rsk-gen plan_v, 2026-11-29; R24.5): the region's size is the smallest power of two that holds the declared bytes"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if k > min && span_x(k - 1) >= bytes {\n"
+replace = "    if false {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-region-smaller-than-declared"
+kills = "region_x's contract, region_from (rsk-gen plan_v, 2026-11-29; R24.5): the region's power-of-two size holds the declared bytes"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if size < bytes {\n"
+replace = "    if false {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-region-below-the-mpu-minimum"
+kills = "region_x's contract, region_from (rsk-gen plan_v, 2026-11-29; R24.5, DD-07): a region's exponent is at least the minimum (32 bytes of code, 256 of RAM)"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    let k = r.size_log2;\n    if k < min || k > 31 {\n        return false;\n    }\n    let size = span_x(k);\n"
+replace = "    let k = r.size_log2;\n    if k > 31 {\n        return false;\n    }\n    let size = span_x(k);\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-ram-region-without-subregions"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R24.5): a Partition's RAM region is at least 256 bytes, the smallest size with subregions"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !(region_x(pd.ram, 8, &pr.ram) && "
+replace = "    if !(region_x(pd.ram, 5, &pr.ram) && "
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-power-of-two-is-a-multiple-of-three"
+kills = "span_x's contract, span (rsk-gen plan_v, 2026-11-29; R24.5): the size of exponent k is two to the k (`derive_v::two_to`)"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "        s = s * 2;\n        i += 1;\n"
+replace = "        s = if i == 4 { s * 3 } else { s * 2 };\n        i += 1;\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-subregion-byte-one-short"
+kills = "srd_x's contract, srd_of (rsk-gen plan_v, 2026-11-29; R24.5): with five subregions used the disabled ones are the three above them"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "        0b1110_0000\n"
+replace = "        0b1100_0000\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-usable-bytes-not-the-fewest"
+kills = "region_x's contract, region_from (rsk-gen plan_v, 2026-11-29; R24.5): the usable bytes are the fewest whole subregions that hold the declared bytes"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if u > sub && u - sub >= bytes {\n"
+replace = "    if false {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-overlap-test-one-sided"
+kills = "apart_x's contract, apart (rsk-gen plan_v, 2026-11-29; R16.2, PR-28): two regions are disjoint when one ends at or before the other begins"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    a.base as u64 + span_x(a.k) <= b.base as u64 || b.base as u64 + span_x(b.k) <= a.base as u64\n"
+replace = "    a.base as u64 + span_x(a.k) <= b.base as u64 || b.base as u64 <= a.base as u64 + span_x(b.k)\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-partition-over-the-kernel"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R16.2): every interval of a Partition is disjoint from the Kernel's regions and peripheral intervals"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    within_x(&ivs) && across_x(&ivs, kiv) && later_x(pl, i, &ivs)\n"
+replace = "    within_x(&ivs) && later_x(pl, i, &ivs)\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-partitions-over-each-other"
+kills = "part_x's contract, part_ok, later_apart (rsk-gen plan_v, 2026-11-29; PR-28): every interval of a Partition is disjoint from every interval of every other Partition"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    within_x(&ivs) && across_x(&ivs, kiv) && later_x(pl, i, &ivs)\n"
+replace = "    within_x(&ivs) && across_x(&ivs, kiv)\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-partition-over-itself"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29): a Partition's code, RAM and windows are pairwise disjoint"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    within_x(&ivs) && across_x(&ivs, kiv) && later_x(pl, i, &ivs)\n"
+replace = "    across_x(&ivs, kiv) && later_x(pl, i, &ivs)\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-later-partitions-from-the-second-next"
+kills = "later_x's contract, later_apart (rsk-gen plan_v, 2026-11-29; PR-28): a Partition is compared with every later one, the next included"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    let mut j: usize = i + 1;\n    while j < n\n        invariant\n            i < j,\n"
+replace = "    let mut j: usize = i + 2;\n    while j < n\n        invariant\n            i < j,\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-stack-not-the-declared"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R16.5): the plan's stack is the declared one"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if pr.stack as u64 != pd.stack || pr.stack == 0 || pr.stack > pr.ram.usable {\n"
+replace = "    if pr.stack == 0 || pr.stack > pr.ram.usable {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-stack-beyond-the-usable-ram"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R16.5): the stack lies within the usable bytes of the RAM region"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if pr.stack as u64 != pd.stack || pr.stack == 0 || pr.stack > pr.ram.usable {\n"
+replace = "    if pr.stack as u64 != pd.stack || pr.stack == 0 {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-window-at-any-base"
+kills = "window_x's contract, window_from (rsk-gen plan_v, 2026-11-29; R15.1, DD-07): a window lies at the base the Target's table gives the peripheral it names"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "            if w.base != per.window_base || per.window_size != 4096 || w.read_only != per.easy_dma {\n"
+replace = "            if per.window_size != 4096 || w.read_only != per.easy_dma {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-easydma-window-writable"
+kills = "window_x's contract, window_from (rsk-gen plan_v, 2026-11-29; DD-08): a window is read-only exactly when its peripheral is EasyDMA-capable"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "            if w.base != per.window_base || per.window_size != 4096 || w.read_only != per.easy_dma {\n"
+replace = "            if w.base != per.window_base || per.window_size != 4096 {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-window-of-an-undeclared-peripheral"
+kills = "window_x's contract, window_from (rsk-gen plan_v, 2026-11-29; R15.1): a window names a peripheral the Partition declares"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !listed_x(names, name) {\n        return false;\n    }\n"
+replace = "    if false {\n        return false;\n    }\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-declared-peripheral-without-a-window"
+kills = "part_x's contract, part_ok, all_windowed (rsk-gen plan_v, 2026-11-29; R15.1): every peripheral a Partition declares has its window"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !(windows_x(&pd.peripherals, t, &pr.windows) && all_windowed_x(&pd.peripherals, &pr.windows) && below_stack_x(pr)) {\n"
+replace = "    if !(windows_x(&pd.peripherals, t, &pr.windows) && below_stack_x(pr)) {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-window-below-the-stack"
+kills = "part_x's contract, part_ok, below_stack_free (rsk-gen plan_v, 2026-11-29; R16.5): no window holds the byte below a Partition's RAM region"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !(windows_x(&pd.peripherals, t, &pr.windows) && all_windowed_x(&pd.peripherals, &pr.windows) && below_stack_x(pr)) {\n"
+replace = "    if !(windows_x(&pd.peripherals, t, &pr.windows) && all_windowed_x(&pd.peripherals, &pr.windows)) {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-partition-name-not-compared"
+kills = "part_x's contract, part_ok (rsk-gen plan_v, 2026-11-29; R24.5): Partition i of the plan is Partition i of the declaration, by name"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if !(pr.name == pd.name) {\n"
+replace = "    if false {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-kernel-window-missing"
+kills = "kwins_x's contract, kwins_ok (rsk-gen plan_v, 2026-11-29; R16.2): every Kernel-owned peripheral of the Target has its Kernel peripheral interval, and there is no other"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if c != kw.len() {\n"
+replace = "    if c > kw.len() {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-kernel-region-not-at-the-tables-base"
+kills = "fixed_x's contract, fixed_from (rsk-gen plan_v, 2026-11-29; R24.5): the Kernel's regions start where the Target's table puts them"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    if r.base as u64 != base || r.usable != bytes || r.srd != 0 {\n"
+replace = "    if r.usable != bytes || r.srd != 0 {\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-kernel-regions-may-overlap"
+kills = "kernel_x's contract, kernel_ok (rsk-gen plan_v, 2026-11-29; R16.2): the Kernel's flash, the shared code, the Kernel's RAM and the Kernel peripheral intervals are pairwise disjoint"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "        && kwins_x(t, &pl.kernel_windows)\n        && within_x(kiv)\n"
+replace = "        && kwins_x(t, &pl.kernel_windows)\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "plan-check-stops-before-the-last-partition"
+kills = "plan_check's contract, plan_ok (rsk-gen plan_v, 2026-11-29; R24.5): every Partition of the plan is judged"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "    let mut i: usize = 0;\n    while i < n\n        invariant\n            i <= n,\n            n == pl.partitions@.len(),\n"
+replace = "    let mut i: usize = 1;\n    while i < n\n        invariant\n            i <= n,\n            n == pl.partitions@.len(),\n"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
 # 2026-11-29: no reentry of the Kernel (Sched/NoReentry.lean).
 [[mutation]]
 id = "lean-kernel-section-admits-a-task-level"
@@ -5394,4 +5867,237 @@ file = "proofs/aeneas/lean/Sched/ArchRun.lean"
 find = "      {hop : Nat} {safe : Bool} (hhop : hop ≠ 0)\n      (hn : (UScalar.cast .U16 (n &&& 511#u32)).val = hop)\n"
 replace = "      {hop : Nat} {safe : Bool}\n      (hn : (UScalar.cast .U16 (n &&& 511#u32)).val = hop)\n"
 expect = ["Sched/ArchRun.lean"]
+prover = "lean"
+
+# 2026-11-29: the Endpoints' re-initialization and the peer-state report on
+# the extracted Kernel (Sched/EndpointReinit.lean). The first seven change
+# the translation, the last two a statement.
+[[mutation]]
+id = "lean-code-reinit-does-not-tell-the-peers"
+kills = "`told_loop_spec`, `endpoint_reinit_spec` (Sched/EndpointReinit.lean; R42.3, A-P6): a Partition's stop or restart sets the peer-state flag of every role of another Partition on its Endpoints; with `false` written there no role is told"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "          let a ← Array.update state.peer_changed i2 true\n"
+replace = "          let a ← Array.update state.peer_changed i2 false\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-reinit-leaves-the-channels"
+kills = "`clear_loop_spec`, `clear_channels_spec` (Sched/EndpointReinit.lean; R14.10): the re-initialization empties every channel of the Endpoint; with the channel's index state kept a message of the stopped Partition would still be received"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "def arch.cm4.entry.clear_channels_loop.body\n  (i : Std.Usize) (base : Std.Usize) (state : arch.cm4.plan.ArchState)\n  (c : Std.Usize) :\n  Result (ControlFlow (arch.cm4.plan.ArchState × Std.Usize)\n    arch.cm4.plan.ArchState)\n  := do\n  if c < i\n  then\n    let i1 ← base + c\n    let (f, index_mut_back) ← Array.index_mut_usize state.fifos i1\n    let f1 ← rsk_logic.logic.endpoint.Fifo.clear f\n"
+replace = "def arch.cm4.entry.clear_channels_loop.body\n  (i : Std.Usize) (base : Std.Usize) (state : arch.cm4.plan.ArchState)\n  (c : Std.Usize) :\n  Result (ControlFlow (arch.cm4.plan.ArchState × Std.Usize)\n    arch.cm4.plan.ArchState)\n  := do\n  if c < i\n  then\n    let i1 ← base + c\n    let (f, index_mut_back) ← Array.index_mut_usize state.fifos i1\n    let f1 ← ok f\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-partition-in-never-finds"
+kills = "`partition_in_spec` (Sched/EndpointReinit.lean): `partition_in` answers whether the Partition holds a role of the Endpoint; answering `false` for a Partition that does, `endpoint_reinit` would pass over its Endpoints"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "        if i2 = p\n        then ok true\n        else ok found\n"
+replace = "        if i2 = p\n        then ok found\n        else ok found\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-apply-core-drops-the-reinit"
+kills = "`apply_loop1_body_state` (Sched/EndpointReinit.lean; R14.10): in `apply_core` the Endpoint state after the turn of a Partition whose stop mark was taken is `endpoint_reinit`'s; with the state before it kept the re-initialization is computed and dropped"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "        let state2 ←\n          arch.cm4.entry.endpoint_reinit TablesInst tables state i2\n        ok (hw2, state2)\n"
+replace = "        let state2 ←\n          arch.cm4.entry.endpoint_reinit TablesInst tables state i2\n        ok (hw2, state)\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-reinit-one-does-not-set-the-flags"
+kills = "`reinit_one_loop1_spec`, `endpoint_reinit_one_spec` (Sched/EndpointReinit.lean; A-P7, R42.3): the re-initialization of one Endpoint after a report sets the flag of each of its roles; with `false` written no role starts the Protocol over"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "    let a ← Array.update state.peer_changed i true\n"
+replace = "    let a ← Array.update state.peer_changed i false\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-send-report-keeps-the-flag"
+kills = "`send_peer_report` (Sched/EndpointReinit.lean; R42.3): a send that reports the peer-state change clears the role's flag, so that the report is given once; with the flag left set every later send of the role is answered with the report and none goes ahead"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "      let a1 ← Array.update state.peer_changed rs false\n      ok (arch.cm4.entry.ENDPOINT_PEER, k, hw,\n"
+replace = "      let a1 ← Array.update state.peer_changed rs true\n      ok (arch.cm4.entry.ENDPOINT_PEER, k, hw,\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-recv-clears-the-flag-without-the-report"
+kills = "`recv_peer_report` (Sched/EndpointReinit.lean; R42.3): a receive of an accepted argument whose role's flag is set answers `ENDPOINT_PEER`; answering `ENDPOINT_EMPTY` there the flag is cleared and the role never told"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "      ok ((arch.cm4.entry.ENDPOINT_PEER, g), k, hw,\n"
+replace = "      ok ((arch.cm4.entry.ENDPOINT_EMPTY, g), k, hw,\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-peers-told-includes-own-roles"
+kills = "`round_in`, `endpoint_reinit_spec` (Sched/EndpointReinit.lean; R42.3): the roles told are those of the other Partitions; the statement that the stopped Partition's own roles are told as well is false of the code and is refused"
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+find = "  ∀ q, q < 4 → q < cfg.roles.val → partAt cfg q ≠ p → peerAt st (e * 4 + q) = true\n"
+replace = "  ∀ q, q < 4 → q < cfg.roles.val → peerAt st (e * 4 + q) = true\n"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-report-slot-of-the-peer-field"
+kills = "`send_peer_report`, `recv_peer_report` (Sched/EndpointReinit.lean; R42.3): the flag an operation reads and clears is that of the role field of the argument (`spec_role_slot`); read as the peer field it is another role's flag"
+file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"
+find = "def roleSlot (arg : U32) : Nat := arg.val % 256 * 4 + arg.val / 256 % 16"
+replace = "def roleSlot (arg : U32) : Nat := arg.val % 256 * 4 + arg.val / 4096 % 16"
+expect = ["Sched/EndpointReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pend-entry-clears-another-vector"
+kills = "`mstep_inv` (Sched/NvicPending.lean; 2026-11-29, A4): an exception entry clears the pending bit of the exception taken and no other dispatch vector's (HW-05); if it could clear another's, the vector of the Task `Sched::select` returns need not be pending after an interrupt entry that changes nothing"
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+find = "  ∀ m, D m → (m ≠ n → (pv hw).pend m = true → (pv hw1).pend m = true) ∧\n"
+replace = "  ∀ m, D m → (m ≠ n → (pv hw).pend m = true → (pv hw).pend m = true) ∧\n"
+expect = ["Sched/NvicPending.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pend-thread-mode-clears-a-pending-vector"
+kills = "`mstep_inv` (Sched/NvicPending.lean; 2026-11-29, A4): between two Kernel entries no pending bit and no enable bit of a dispatch vector is cleared; without that the invariant does not survive Thread mode"
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+find = "  (hv hw1).basepri = (hv hw).basepri ∧ PK D pv hw1 hw\n"
+replace = "  (hv hw1).basepri = (hv hw).basepri ∧ PK D pv hw hw\n"
+expect = ["Sched/NvicPending.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pend-svc-with-a-takeable-vector-pending"
+kills = "`none_of_quiet` as `mstep_inv` and `mstep_follows` use it (Sched/NvicPending.lean; 2026-11-29): a supervisor call executes only when no pending enabled exception has a group priority above the execution priority of Thread mode; with the condition asked against priority 0 (never met by any exception) `Sched::select` need not return none on the state the call finds"
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+find = "  | svc (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false)\n      (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) (thrExec hv σ.hw))\n"
+replace = "  | svc (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false)\n      (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) 0)\n"
+expect = ["Sched/NvicPending.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pend-irq-not-the-selected-exception"
+kills = "`taken_of_inv` as `mstep_inv`, `mstep_follows` and `execp_execn` use it (Sched/NvicPending.lean; 2026-11-29): the exception an interrupt entry serves is the one the controller selects among the pending enabled ones; were it any pending enabled exception, `Taken` would not follow and the Task dispatched need not be `Sched::select`'s"
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+find = "      (hsel : Nv.nvicSelects (PE pv σ.hw) group (thrExec hv σ.hw) n)\n      (hw1 : A)"
+replace = "      (hsel : PE pv σ.hw n)\n      (hw1 : A)"
+expect = ["Sched/NvicPending.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-apply-core-does-not-pend-the-selection"
+kills = "`apply_core_pends` (Sched/PendCores.lean; 2026-11-29, A4): `apply_core` pends the dispatch vector of the Task `settle` answers; with another action on that vector in its place the selection's vector is not pending after the last steps of an entry"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "      KernelArchInst.apply hw2 (arch.cm4.entry.Action.Pend i1)\n"
+replace = "      KernelArchInst.apply hw2 (arch.cm4.entry.Action.Enable i1)\n"
+expect = ["Sched/PendCores.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-owed-unwind-does-not-pend-again"
+kills = "`dispatch_vector_core_pends` (Sched/PendCores.lean; 2026-11-29, 5.8a): a dispatch vector's entry that consumes an owed unwind and leaves the Kernel's state pends its own vector again; without the pend the vector of a Task still selected is no longer pending"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "        let hw1 ← KernelArchInst.apply hw (arch.cm4.entry.Action.Pend n)\n"
+replace = "        let hw1 ← KernelArchInst.apply hw (arch.cm4.entry.Action.Enable n)\n"
+expect = ["Sched/PendCores.lean"]
+prover = "lean"
+
+# The corrections of 2026-11-30 to the Armv7-M semantics (the user's word,
+# after the comparison with QEMU of 2026-11-29, proofs/aeneas/diff): SP
+# written through `spWr`, the exception return's OR, the entry's UNKNOWN
+# S0 to S15, and the Link_Checker's refusal that follows from the first.
+
+[[mutation]]
+id = "lean-arm-sub-sp-writes-bits-1-0"
+kills = "`eff_subsp_rounds` (Sched/ArmSp.lean), `eff_subsp_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); with `sub sp, sp, #imm` writing the difference as it is, an immediate that is not a multiple of 4 leaves SP not a multiple of 4"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "  | .subsp imm => some { s with sp := spWr s.sp (s.sp - imm), pc := next }\n"
+replace = "  | .subsp imm => some { s with sp := s.sp - imm, pc := next }\n"
+expect = ["Sched/ArmSp.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-add-sp-writes-bits-1-0"
+kills = "`eff_addsp_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `add sp, sp, #imm`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "  | .addsp imm => some { s with sp := spWr s.sp (s.sp + imm), pc := next }\n"
+replace = "  | .addsp imm => some { s with sp := s.sp + imm, pc := next }\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-subs-sp-writes-bits-1-0"
+kills = "`eff_subspS_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `subs sp, sp, #imm`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "    some { s with sp := spWr s.sp (s.sp - imm), n := f.1, z := f.2.1, c := f.2.2.1, v := f.2.2.2, pc := next }\n"
+replace = "    some { s with sp := s.sp - imm, n := f.1, z := f.2.1, c := f.2.2.1, v := f.2.2.2, pc := next }\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-adds-sp-writes-bits-1-0"
+kills = "`eff_addspS_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `adds sp, sp, #imm`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "      sp := spWr s.sp r, n := r.msb, z := decide (r = 0#32),\n"
+replace = "      sp := r, n := r.msb, z := decide (r = 0#32),\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-str-pre-writes-bits-1-0"
+kills = "`eff_strpre_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `str rt, [sp, #-imm]!`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "    some { s with mem := wrw s.mem a (getR s rt), sp := spWr s.sp a, pc := next }\n"
+replace = "    some { s with mem := wrw s.mem a (getR s rt), sp := a, pc := next }\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-ldr-post-writes-bits-1-0"
+kills = "`eff_ldrpost_sp` (Tools/LinkThumbSpec.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `ldr rt, [sp], #imm`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "    some { setR s rt (rdw s.mem s.sp) with sp := spWr s.sp (s.sp + imm), pc := next }\n"
+replace = "    some { setR s rt (rdw s.mem s.sp) with sp := s.sp + imm, pc := next }\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-ldr-pc-writes-bits-1-0"
+kills = "`eff_ldrpc_sp` and `retSp` (Tools/LinkThumbSpec.lean, Tools/LinkThumbDefs.lean): bits 1 and 0 of SP ignore writes (Armv7-M ARM B1.4.1), so an instruction that computes SP from an immediate writes it through `spWr`; the rule was missing until 2026-11-30 (found by the comparison with QEMU, proofs/aeneas/diff); `ldr pc, [sp], #imm`"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "    else some { s with sp := spWr s.sp (s.sp + imm), pc := rdw s.mem s.sp }\n"
+replace = "    else some { s with sp := s.sp + imm, pc := rdw s.mem s.sp }\n"
+expect = ["Tools/LinkThumbSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-return-adds-the-alignment-word"
+kills = "`excReturn_sp_or`, `excReturn_sim` (Sched/StubExc.lean; 2026-11-30): an exception return ORs bit 2 into SP for an aligned frame (`PopStack`, Armv7-M ARM B1.5.8); with 4 added, as the model had it until the comparison with QEMU, SP after the return from a frame at 4 modulo 8 with bit 9 set is 4 too high"
+file = "proofs/aeneas/lean/Sched/ArmExc.lean"
+find = "      sp := (a.sp + 32#32) ||| (if stkalign ∧ xpsr / 512 % 2 = 1 then 4#32 else 0#32),\n"
+replace = "      sp := (a.sp + 32#32) + (if stkalign ∧ xpsr / 512 % 2 = 1 then 4#32 else 0#32),\n"
+expect = ["Sched/StubExc.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-entry-keeps-the-stacked-fp-registers"
+kills = "`excEntry_fp_unknown` (Sched/StubExc.lean; 2026-11-30): an exception entry that stacks the floating-point context leaves S0 to S15 UNKNOWN (`PushStack`, Armv7-M ARM B1.5.6); with the registers kept, as the model had them until the comparison with QEMU, the model claims values the processor does not keep"
+file = "proofs/aeneas/lean/Sched/ArmExc.lean"
+find = "    s := fun i => if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i,\n"
+replace = "    s := a.s,\n"
+expect = ["Sched/StubExc.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-link-spec-reads-a-change-of-sp-not-a-multiple-of-4"
+kills = "`d32_agrees` (Tools/LinkThumbSpec.lean), `decode32_spec` (Tools/LinkThumbProofs32.lean; 2026-11-30): the Link_Checker refuses `str rt, [sp, #-imm]!` with an immediate that is not a multiple of 4, because the immediate is not the processor's change of SP; with the specification reading it as the change, the reading disagrees with the semantics and with the decoder as compiled"
+file = "proofs/aeneas/lean/Tools/LinkThumbDefs.lean"
+find = "    (if b % 4 = 0 then some (.spDown (b % 256)) else some .spUnread)\n"
+replace = "    some (.spDown (b % 256))\n"
+expect = ["Tools/LinkThumbSpec.lean"]
 prover = "lean"

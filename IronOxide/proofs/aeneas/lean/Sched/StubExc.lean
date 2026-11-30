@@ -166,7 +166,11 @@ theorem excEntry_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (x : ExcIn)
   case primask => exact h.primask
   case faultmask => exact h.faultmask
   case z => rfl
-  case fp => exact h.fp
+  case fp =>
+    intro i hi
+    show m.fp i = (((if fpcaSet a ∧ 16 + i < 16 then x.unk.s (16 + i) else a.s (16 + i)).toNat : Nat) : Int)
+    rw [if_neg (by omega)]
+    exact h.fp i hi
   case spal =>
     show (if onPsp x a then a.sp else framePtr x a).toNat % 4 = 0
     rw [hop]; simp only [Bool.false_eq_true, if_false]; omega
@@ -272,12 +276,21 @@ theorem excReturn_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (stkalign 
   unfold excReturnHandler
   rw [if_neg hc]
   dsimp only
-  -- the alignment word
+  -- the alignment word: bit 2 ORed into SP + 32 (`PopStack`; since
+  -- 2026-11-30, when the model stopped adding 4)
   generalize hadj : (if stkalign = true ∧
-      (rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 7))).toNat / 512 % 2 = 1 then 4 else 0 : Nat) = adj
-  have hadj' : adj = 0 ∨ adj = 4 := by rw [← hadj]; split <;> simp
-  have esp : (a.sp + BitVec.ofNat 32 (32 + adj)).toNat = a.sp.toNat + 32 + adj := by
-    rw [toNat_add_lit a.sp (32 + adj) (by omega)]; omega
+      (rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 7))).toNat / 512 % 2 = 1 then 4#32 else 0#32) = adjw
+  have hadj' : adjw = 0#32 ∨ adjw = 4#32 := by rw [← hadj]; split <;> simp
+  have e32 : (a.sp + 32#32).toNat = a.sp.toNat + 32 := toNat_add_lit a.sp 32 (by omega)
+  obtain ⟨adj, hadj2, esp⟩ : ∃ adj : Nat, (adj = 0 ∨ adj = 4) ∧
+      ((a.sp + 32#32) ||| adjw).toNat = a.sp.toNat + 32 + adj := by
+    rcases hadj' with e | e
+    · refine ⟨0, Or.inl rfl, ?_⟩
+      rw [e, BitVec.or_zero, e32]
+    · rw [e, Arm.or4_toNat _ (by rw [e32]; omega), e32]
+      rcases (by omega : a.sp.toNat % 8 = 0 ∨ a.sp.toNat % 8 = 4) with c | c
+      · exact ⟨4, Or.inr rfl, by omega⟩
+      · exact ⟨0, Or.inl rfl, by omega⟩
   refine ⟨_, (32 + adj : Nat), rfl, by omega, ?_⟩
   refine ⟨?g_r, ?g_sp, ?g_lr, ?g_psp, ?g_control, ?g_ipsr, ?g_primask, ?g_faultmask, ?g_z, ?g_fp,
     ?g_mem, ?g_spal, ?g_hf, ?g_lsp, ?g_asp, ?g_cb⟩
@@ -307,9 +320,8 @@ theorem excReturn_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (stkalign 
   case g_sp =>
     show m.sp + ((32 + adj : Nat) : Int) = _
     rw [hsp]
-    have : (a.sp + BitVec.ofNat 32 (32 + adj)).toNat = a.sp.toNat + 32 + adj := esp
-    show _ = (((a.sp + BitVec.ofNat 32 (32 + adj)).toNat : Nat) : Int)
-    rw [this]; omega
+    show _ = ((((a.sp + 32#32) ||| adjw).toNat : Nat) : Int)
+    rw [esp]; omega
   case g_lr =>
     show m.mem (m.sp + 20) = (((rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 5))).toNat : Nat) : Int)
     rw [rd 5 (by omega), ← mw 5 (by omega)]
@@ -342,7 +354,7 @@ theorem excReturn_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (stkalign 
   case g_fp => exact h.fp
   case g_mem => exact h.mem
   case g_spal =>
-    show (a.sp + BitVec.ofNat 32 (32 + adj)).toNat % 4 = 0
+    show ((a.sp + 32#32) ||| adjw).toNat % 4 = 0
     rw [esp]; omega
   case g_hf => exact h.hf
   case g_lsp => exact h.lsp
@@ -352,5 +364,51 @@ theorem excReturn_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (stkalign 
       (BitVec.ofNat 32 (a.control.toNat % 4)).toNat / 2 % 2 = 0
     rw [ofNat_toNat_lt _ (by omega)]
     omega
+
+/-! ## The two rules corrected on 2026-11-30
+
+Stated here so that each has a statement of its own: the comparison of
+the exception model with QEMU (`proofs/aeneas/diff`) found the return
+adding 4 to SP where the manual ORs bit 2, and the entry keeping S0 to S15
+where the manual makes them UNKNOWN. -/
+
+/-- **The return ORs bit 2 into SP** (`PopStack`, B1.5.8): with
+CCR.STKALIGN and bit 9 of the stacked xPSR set, SP after the return is the
+address 4 modulo 8 at or above the frame's end: 36 above a frame at a
+multiple of 8, as an entry leaves it, and 32 above one at 4 modulo 8. -/
+theorem excReturn_sp_or {a a' : Arm.St} (h : excReturnHandler true a = some a')
+    (h9 : (rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 7))).toNat / 512 % 2 = 1)
+    (hroom : a.sp.toNat + 36 < 4294967296) :
+    a'.sp.toNat = (a.sp.toNat + 32) / 8 * 8 + 4 := by
+  unfold excReturnHandler at h
+  split at h
+  · exact absurd h (by simp)
+  · rename_i hc
+    have hal : a.sp.toNat % 4 = 0 := by
+      by_contra c; exact hc (Or.inr c)
+    have e32 : (a.sp + 32#32).toNat = a.sp.toNat + 32 := toNat_add_lit a.sp 32 (by omega)
+    rw [← Option.some.inj h]
+    show ((a.sp + 32#32) ||| (if true = true ∧
+      (rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 7))).toNat / 512 % 2 = 1 then 4#32 else 0#32)).toNat = _
+    rw [if_pos ⟨rfl, h9⟩, Arm.or4_toNat _ (by rw [e32]; omega), e32]
+
+/-- **An entry that stacks the floating-point context leaves S0 to S15
+UNKNOWN** (`PushStack`, B1.5.6): they are the entry's unknown values, not
+the values before. -/
+theorem excEntry_fp_unknown (x : ExcIn) (a : Arm.St) (hf : fpcaSet a = true) (i : Nat)
+    (hi : i < 16) : (excEntry x a).s i = x.unk.s i := by
+  show (if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i) = _
+  rw [if_pos ⟨hf, hi⟩]
+
+/-- S16 to S31 are kept by every entry, and S0 to S15 by one that stacks
+no floating-point context. -/
+theorem excEntry_fp_kept (x : ExcIn) (a : Arm.St) (i : Nat)
+    (hi : fpcaSet a = false ∨ 16 ≤ i) : (excEntry x a).s i = a.s i := by
+  show (if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i) = _
+  rw [if_neg]
+  rintro ⟨h1, h2⟩
+  rcases hi with c | c
+  · rw [c] at h1; exact absurd h1 (by simp)
+  · omega
 
 end Stub

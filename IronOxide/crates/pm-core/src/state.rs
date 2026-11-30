@@ -209,6 +209,46 @@ pub struct State {
     pub reserved: [u8; 2],
 }
 
+/// For the App_Prover: the parameter set of the State itself (what
+/// [`State::own`] returns).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn own_of(st: State) -> Params {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        match (match st.therapy { Therapy::Magnet => st.before_magnet, t => t }) {
+            Therapy::PaceNow => Params::PACE_NOW,
+            Therapy::Temporary => st.temporary,
+            Therapy::Permanent => if st.programmed { st.permanent } else { Params::POWER_ON_RESET },
+            _ => Params::POWER_ON_RESET,
+        }
+    }
+}
+
+/// For the App_Prover: the parameter set in force in a state (what
+/// [`State::params`] returns, and what the Therapy_Partition gives the
+/// step with the state): the one the State machine put in force when it
+/// last decided the State, and until it has, the State's own.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn params_of(st: State) -> Params {
+    use creusot_std::macros::pearlite;
+    pearlite! { if st.in_force_valid { st.in_force } else { own_of(st) } }
+}
+
+/// For the App_Prover: two states have the same State and the same sets,
+/// so the same set in force ([`params_of`]).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn same_set(a: State, b: State) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        a.therapy == b.therapy && a.before_magnet == b.before_magnet && a.programmed == b.programmed
+            && a.permanent == b.permanent && a.temporary == b.temporary
+            && a.in_force_valid == b.in_force_valid && a.in_force == b.in_force
+    }
+}
+
 /// The timing state of a Chamber with no event yet: all zero.
 pub const ZERO_CHAMBER: ChamberState = ChamberState {
     seen: false,
@@ -263,6 +303,7 @@ impl State {
     /// own rate and asynchronously, which the step function applies.
     #[inline(always)]
     #[must_use]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(*result == params_of(*self)))]
     pub const fn params(&self) -> &Params {
         if self.in_force_valid {
             return &self.in_force;
@@ -275,6 +316,7 @@ impl State {
     /// interrupted.
     #[inline(always)]
     #[must_use]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(*result == own_of(*self)))]
     pub const fn own(&self) -> &Params {
         let therapy = match self.therapy {
             Therapy::Magnet => self.before_magnet,

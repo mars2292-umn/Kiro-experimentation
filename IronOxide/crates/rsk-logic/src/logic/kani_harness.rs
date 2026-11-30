@@ -741,6 +741,22 @@ fn dma_permitted_matches_recomputation() {
     assert!(got == want);
 }
 
+/// An array of flags, each any value. Written an element at a time: with
+/// `-Z valid-value-checks` or `-Z uninit-checks` Kani 0.68.0's compiler
+/// crashes on `kani::any()` of an array of `bool` (an internal compiler
+/// error in `check_values.rs` and in `check_uninit/ty_layout.rs`; found by
+/// the verification job of 2026-11-30, which ran no harness of this crate
+/// for it).
+fn any_flags<const N: usize>() -> [bool; N] {
+    let mut a = [false; N];
+    let mut i = 0;
+    while i < N {
+        a[i] = kani::any();
+        i += 1;
+    }
+    a
+}
+
 /// Audit of 2026-11-29 (R14.4): the handlers of last resort
 /// (`arch::cm4::hard_fault`: the HardFault, the NMI and the unused system
 /// exceptions) call `Kernel::fault(.., true)` from unverified code on
@@ -757,8 +773,8 @@ fn dma_permitted_matches_recomputation() {
 /// after reset, so a fault at any instant finds them so. The timer slots
 /// are as `Kernel::new` leaves them (the path does not read them).
 ///
-/// Not covered: `arch::cm4::panic`, which after `fault` runs `apply_core`
-/// on the same state (see the queued Kernel changes).
+/// Since 2026-11-29 `arch::cm4::panic` is covered as `hard_fault` is: both
+/// run this call and nothing else on the state (`last_resort_shell`).
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_kernel_fault_is_total_from_any_state_with_a_well_formed_log() {
@@ -775,19 +791,19 @@ fn a_kernel_fault_is_total_from_any_state_with_a_well_formed_log() {
     k.sched.lock_len = kani::any();
     k.timing.k = kani::any();
     k.timing.nominal = kani::any();
-    k.timing.has_last = kani::any();
+    k.timing.has_last = any_flags();
     k.timing.last_due = kani::any();
     k.timing.deferred_until = kani::any();
-    k.timing.masked = kani::any();
+    k.timing.masked = any_flags();
     k.timing.mask_until = kani::any();
     k.timing.due = kani::any();
     k.timing.job_due = kani::any();
     k.budget.used = kani::any();
-    k.budget.reported = kani::any();
-    k.stopped = kani::any();
+    k.budget.reported = any_flags();
+    k.stopped = any_flags();
     k.mit_violations = kani::any();
-    k.reinit_partition = kani::any();
-    k.stop_dma = kani::any();
+    k.reinit_partition = any_flags();
+    k.stop_dma = any_flags();
     k.safe_state = kani::any();
     k.started = kani::any();
     k.now = kani::any();

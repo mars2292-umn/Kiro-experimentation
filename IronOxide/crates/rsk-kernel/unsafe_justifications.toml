@@ -67,7 +67,7 @@ link = "uj_007_frame_layout"
 id = "UJ-008"
 summary = "svc_number: reads the SVC instruction at the stacked PC minus 2"
 kind = "review"
-why_no_machine_check = "The precondition (PC is the return address stacked by an SVC taken from Thumb code, HW-06) is a hardware fact that no harness can produce; the SVC service tests of the QEMU spike and the HIL dispatch tests exercise every service number. Since 2026-11-13 the stacked PC is read only from a frame that arch::cm4::svc_frame_check found inside the executing Job's stack region, or from the Kernel's own stack (the audit's contested finding D)."
+why_no_machine_check = "The precondition (PC is the return address stacked by an SVC taken from Thumb code, HW-06) is a hardware fact that no harness can produce; the SVC service tests of the QEMU spike and the HIL dispatch tests exercise every service number. Since 2026-11-13 the stacked PC is read only from a frame that arch::cm4::svc_frame_check found inside the executing Job's stack region, or from the Kernel's own stack (the audit's contested finding D). Since 2026-11-29 the read (FlashRead::halfword, called by svc_number through the verified svc_abi::svc_number_of) is made only at an even address with both bytes inside the Target's flash, which is the precondition of the trait method and is proven of its one caller; the memory safety of the read no longer rests on the hardware fact, which is still what makes the halfword read the instruction executed."
 reviewed_by = "rsk kernel review (task 5.1)"
 reviewed_on = "2026-10-08"
 

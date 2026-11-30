@@ -1300,7 +1300,7 @@ fn boot_vectors<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, table
         final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0,
         final(hw).hw().mpu_enabled == old(hw).hw().mpu_enabled, final(hw).hw().timebase_running == old(hw).hw().timebase_running,
         final(hw).hw().dwt_enabled == old(hw).hw().dwt_enabled, final(hw).hw().watchdog_running == old(hw).hw().watchdog_running,
-        final(hw).hw().view == old(hw).hw().view,
+        final(hw).hw().view == old(hw).hw().view, final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
     let ghost h1 = hw.hw();
     let end: u16 = 16 + irqs;
@@ -1314,7 +1314,7 @@ fn boot_vectors<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, table
             hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0,
             hw.hw().mpu_enabled == h1.mpu_enabled, hw.hw().timebase_running == h1.timebase_running,
             hw.hw().dwt_enabled == h1.dwt_enabled, hw.hw().watchdog_running == h1.watchdog_running,
-            hw.hw().view == h1.view,
+            hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared,
         decreases end - n,
     {
         let ghost hb = hw.hw();
@@ -1382,7 +1382,7 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
         // it, `boot_check_failed`), or, when the tables themselves were
         // refused, has not touched the Kernel's state at all: the shell
         // then enters the safe state the tables name without it.
-        !ok ==> final(k).spec_safe() || *final(k) == *old(k),
+        !ok ==> final(k).spec_safe() || *final(k) == *old(k), final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
     hw.apply(Action::Trace(TR_BOOT, 0));
     if !k.validate() {
@@ -1561,12 +1561,12 @@ fn dma_windows_ok<K: KernelOps, T: Tables>(k: &K, tables: &T) -> (ok: bool)
 /// Clears every EasyDMA list-mode register at boot (DD-08: list mode
 /// forbidden). The PPI channels are cleared by `boot_core` before its checks.
 fn dma_boot<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, tables: &T)
-    requires k.inv(),
+    requires k.inv(), ensures final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
     let n = tables.dma_count();
     let mut i: usize = 0;
     while i < n
-        decreases n - i,
+        invariant hw.hw().primask == old(hw).hw().primask && hw.hw().primask_cleared == old(hw).hw().primask_cleared, decreases n - i,
     {
         let d = tables.dma(i);
         if d.lists[0] != 0 {

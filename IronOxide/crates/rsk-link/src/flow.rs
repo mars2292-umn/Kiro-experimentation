@@ -347,6 +347,13 @@ mod tests {
                     refused += 1;
                     println!("  REFUSED {name}: {:?}", b.why);
                 }
+                // (2026-11-30) the instructions answered `SpUnread`, with
+                // their halfwords: a function with one has no bound
+                for a in crate::bound_v::unread_of(&b.insns) {
+                    let o = (a - *address) as usize;
+                    let hw = |k: usize| code.get(o + k).zip(code.get(o + k + 1)).map(|(l, h)| u16::from_le_bytes([*l, *h])).unwrap_or(0);
+                    println!("  UNREAD {name} at {a:#x}: {:04X} {:04X}", hw(0), hw(2));
+                }
                 if f_old != f_new {
                     changed += 1;
                     println!("  FRAME {name}: {f_old} -> {f_new}");

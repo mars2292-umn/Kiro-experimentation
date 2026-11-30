@@ -126,7 +126,11 @@ instance (a b : Nat) : Decidable (Unread a b) := by unfold Unread; infer_instanc
 `none` where this file does not say (a 32-bit conditional branch). The
 answer `spUnread` (2026-11-27) is for an instruction of a class that can
 write SP (`Unread`) that no earlier case read a stack-pointer change
-from, and for `mrs` to SP: the Link_Checker refuses the function. -/
+from, and for `mrs` to SP: the Link_Checker refuses the function. Since
+2026-11-30 it is also the answer for a constant change of SP that is not a
+multiple of 4 (`sub`/`add sp, sp, #imm`, `str rt, [sp, #-imm]!`,
+`ldr rt, [sp], #imm`): bits 1 and 0 of SP ignore writes, so the immediate
+is not the change (`Arm.spWr`). -/
 def D32 (a b pc : Nat) : Option AEff :=
   if a = 0xF3BF ∧ b / 16 = 0x8F4 then some .plain
   else if (a / 16 = 0xF8D ∨ a / 16 = 0xF85) ∧ b / 4096 = 13 then some .spDynamic
@@ -138,20 +142,28 @@ def D32 (a b pc : Nat) : Option AEff :=
     (if b / 32768 % 2 = 1 then some .ret else some (.spUp (4 * ones 16 b)))
   else if a = 0xED2D ∨ a = 0xED6D then some (.spDown (4 * (b % 256)))
   else if a = 0xECBD ∨ a = 0xECFD then some (.spUp (4 * (b % 256)))
-  else if a = 0xF84D ∧ b / 256 % 8 = 5 then some (.spDown (b % 256))
+  else if a = 0xF84D ∧ b / 256 % 8 = 5 then
+    (if b % 4 = 0 then some (.spDown (b % 256)) else some .spUnread)
   else if a = 0xE96D then some (.spDown (4 * (b % 256)))
   else if a = 0xF85D ∧ b / 4096 = 15 then some .ret
-  else if a = 0xF85D ∧ b / 256 % 16 = 11 then some (.spUp (b % 256))
+  else if a = 0xF85D ∧ b / 256 % 16 = 11 then
+    (if b % 4 = 0 then some (.spUp (b % 256)) else some .spUnread)
   else if b / 32768 % 2 = 0 ∧
       ((a / 2048 = 30 ∧ a / 32 % 32 = 13 ∧ a % 16 = 13) ∨ (a / 2048 = 30 ∧ a % 1024 = 685)) ∧
       b / 256 % 16 = 13 then
-    (if a / 2048 = 30 ∧ a % 1024 = 685 then some (.spDown (imm12 a b))
-     else some (.spDown (expand12 (imm12 a b))))
+    (if a / 2048 = 30 ∧ a % 1024 = 685 then
+       (if imm12 a b % 4 = 0 then some (.spDown (imm12 a b)) else some .spUnread)
+     else
+       (if expand12 (imm12 a b) % 4 = 0 then some (.spDown (expand12 (imm12 a b)))
+        else some .spUnread))
   else if b / 32768 % 2 = 0 ∧
       ((a / 2048 = 30 ∧ a / 32 % 32 = 8 ∧ a % 16 = 13) ∨ (a / 2048 = 30 ∧ a % 1024 = 525)) ∧
       b / 256 % 16 = 13 then
-    (if a / 2048 = 30 ∧ a % 1024 = 525 then some (.spUp (imm12 a b))
-     else some (.spUp (expand12 (imm12 a b))))
+    (if a / 2048 = 30 ∧ a % 1024 = 525 then
+       (if imm12 a b % 4 = 0 then some (.spUp (imm12 a b)) else some .spUnread)
+     else
+       (if expand12 (imm12 a b) % 4 = 0 then some (.spUp (expand12 (imm12 a b)))
+        else some .spUnread))
   else if (a = 0xEBAD ∨ a = 0xEBBD ∨ a = 0xEB0D ∨ a = 0xEB1D) ∧ b / 256 % 16 = 13 then
     some .spDynamic
   else if b / 32768 % 2 = 0 ∧ ((a / 2048 = 30 ∧ a / 32 % 32 = 2 ∧ a % 16 = 15) ∨ (a / 2048 = 30 ∧ a / 16 % 64 = 36)) ∧
@@ -172,13 +184,15 @@ def D32 (a b pc : Nat) : Option AEff :=
 
 /-- What an instruction read as a return does to SP (2026-11-27): a `pop`
 with the PC raises it by the words popped, the PC's included;
-`ldr pc, [sp], #imm` by the immediate; any other instruction read as a
+`ldr pc, [sp], #imm` by the immediate, written to SP as `Arm.spWr` writes
+it (bits 1 and 0 ignore the write; stated so since 2026-11-30, when the
+semantics was corrected); any other instruction read as a
 return (`bx lr`) leaves it, which is what the statement said of every
 return before the two forms were in the semantics. -/
 def retSp (i : Instr) (s t : St) : Prop :=
   match i with
   | .poppc regs => t.sp = s.sp + BitVec.ofNat 32 (4 * ((maskRegs regs).length + 1))
-  | .ldrpc imm => t.sp = s.sp + imm
+  | .ldrpc imm => t.sp = spWr s.sp (s.sp + imm)
   | _ => t.sp = s.sp
 
 /-- The stack-pointer change the Link_Checker reads is the one the

@@ -1,15 +1,15 @@
 {
   "schema": "rsk-kernel-coverage/1",
   "configuration": "nrf52840_coverage",
-  "binary_hash": "sha256:e0448ca73e6192b654774e43c1d071b0fff542c69f749ee995f731cfb91c5a90",
+  "binary_hash": "sha256:89fb154ba61a43bd3ba406feefaafaf71e4236e24257f035e9b9703945a087e7",
   "totals": {
     "file": "total",
-    "lines_covered": 3858,
-    "lines": 6390,
-    "branches_covered": 910,
-    "branches": 1792,
-    "functions_covered": 354,
-    "functions": 539
+    "lines_covered": 3895,
+    "lines": 6428,
+    "branches_covered": 914,
+    "branches": 1796,
+    "functions_covered": 362,
+    "functions": 549
   },
   "files": [
     {
@@ -104,12 +104,12 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/mod.rs",
-      "lines_covered": 324,
-      "lines": 490,
+      "lines_covered": 337,
+      "lines": 505,
       "branches_covered": 71,
       "branches": 114,
-      "functions_covered": 46,
-      "functions": 64
+      "functions_covered": 49,
+      "functions": 69
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/plan.rs",
@@ -130,6 +130,15 @@
       "functions": 3
     },
     {
+      "file": "crates/rsk-kernel/src/arch/cm4/svc_abi.rs",
+      "lines_covered": 21,
+      "lines": 24,
+      "branches_covered": 3,
+      "branches": 6,
+      "functions_covered": 4,
+      "functions": 4
+    },
+    {
       "file": "crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs",
       "lines_covered": 200,
       "lines": 412,
@@ -141,11 +150,11 @@
     {
       "file": "crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
       "lines_covered": 353,
-      "lines": 525,
-      "branches_covered": 97,
-      "branches": 158,
-      "functions_covered": 34,
-      "functions": 52
+      "lines": 524,
+      "branches_covered": 96,
+      "branches": 156,
+      "functions_covered": 35,
+      "functions": 53
     },
     {
       "file": "crates/rsk-kernel/src/arch/mod.rs",
@@ -221,9 +230,9 @@
     },
     {
       "file": "crates/rsk-logic/src/logic/sched.rs",
-      "lines_covered": 225,
+      "lines_covered": 228,
       "lines": 260,
-      "branches_covered": 33,
+      "branches_covered": 35,
       "branches": 46,
       "functions_covered": 11,
       "functions": 13

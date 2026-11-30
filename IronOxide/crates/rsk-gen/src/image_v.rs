@@ -22,7 +22,6 @@ use crate::target::{Peripheral, Target};
 verus! {
 
 #[verifier::external_type_specification]
-#[verifier::external_body]
 #[allow(dead_code)]
 pub struct ExPlan(crate::layout::Plan);
 
@@ -32,7 +31,6 @@ pub struct ExPlan(crate::layout::Plan);
 pub struct ExChange(crate::convert::Change);
 
 #[verifier::external_type_specification]
-#[verifier::external_body]
 #[allow(dead_code)]
 pub struct ExMemoryRegion(crate::target::MemoryRegion);
 

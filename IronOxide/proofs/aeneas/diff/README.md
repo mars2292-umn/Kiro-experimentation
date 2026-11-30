@@ -1,0 +1,123 @@
+# Armv7-M semantics: the differential test of `Sched/Arm.lean` and `Sched/ArmExc.lean`
+
+Run by hand. It is not part of `cargo xtask verify`, of the repository
+checks or of CI: it needs two emulators that are installed from the
+network (Unicorn in a Python virtual environment, and `qemu-system-arm`).
+
+It runs every instruction form of the Lean machine model one step from
+random states, in the model and in an emulator, and compares the
+resulting registers, flags, ITSTATE, masks, CONTROL, SP_main, SP_process,
+S0 to S31 and memory; and it takes exceptions and returns from them in
+QEMU and compares with `excEntry` and `excReturnHandler`. It edits no
+Lean file: a disagreement is reported, and the model is changed only on
+the user's word.
+
+## Files
+
+- `ArmDiff.lean`: the Lean driver. It imports `Sched.Arm` and
+  `Sched.ArmExc` as built, is in no library of `lean/lakefile.lean`, and is
+  run with `lake env lean --run` (which builds nothing). It reads test
+  lines, calls `Arm.step`, `Arm.excEntry` or `Arm.excReturnHandler`, and
+  prints the state. `enum16`, `enum32`, `pairs32` print what the model's
+  decoders accept. It also holds the self-test's mutants: seven wrong
+  copies of single rules (`effM`, `execIM`), used only when a test line
+  names one.
+- `armdiff.py`: the comparison with Unicorn 2.1.4 (`UC_CPU_ARM_CORTEX_M4`).
+- `armqemu.py`: the comparison with `qemu-system-arm` 9.2.4 (machine
+  `mps2-an386`, a Cortex-M4 with the NVIC) over its gdb stub: a sample of
+  every form in a real handler, and the exception entries and returns.
+
+## Requirements
+
+- The Lean libraries built (`lake build` in `proofs/aeneas/lean`; the
+  driver only reads the `.olean` files).
+- `$HOME/.local/opt/unicorn-venv/bin/python` with `unicorn` 2.1.4.
+- `~/.local/bin/qemu-system-arm` (xPack QEMU 9.2.4).
+- `elan`'s `lake` in `~/.elan/bin`.
+
+## Commands (the run of 2026-11-29, seed 20261129)
+
+```sh
+cd proofs/aeneas/diff
+PY=$HOME/.local/opt/unicorn-venv/bin/python
+OUT=<a directory for the logs>
+
+$PY armdiff.py enum     --out $OUT                    # the decoders' accepted encodings
+$PY armdiff.py run      --out $OUT --seed 20261129    # Unicorn, every encoding (about 11 minutes, 5 jobs)
+$PY armqemu.py instr    --out $OUT --seed 20261129 --per-form 400   # QEMU, a sample of every form
+$PY armqemu.py exc      --out $OUT --seed 20261129 --count 4000     # QEMU, exception entry and return
+$PY armdiff.py selftest --out $OUT --seed 20261129 --scale 0.1      # the mutants
+```
+
+Everything is a function of the seed: each state is drawn from a
+generator seeded with the seed, the encoding and the state's index.
+Outputs in `$OUT`: `enum_summary.txt`, `summary.txt` and
+`run_disagreements.jsonl` (Unicorn), `qemu_instr_summary.txt` and
+`qemu_instr_disagreements.jsonl`, `qemu_exc_summary.txt` and
+`qemu_exc_disagreements.jsonl`, `selftest.txt`. A disagreement line holds
+the encoding, the whole initial state, both results and the bytes of
+memory each side changed.
+
+## Method
+
+- **Encodings.** Every 16-bit halfword `decode16` accepts; every second
+  halfword `decode32` accepts under each first halfword of its families
+  (the list `FAMILY_H1`); `bl` and `b.w` by a fixed sample of 15,000 each
+  from the families' first halfwords and 15,000 each from random pairs
+  over all first halfwords. Two million random pairs are decoded to check
+  that nothing outside the families is accepted but `bl` and `b.w`.
+- **States.** R0 to R12, LR, S0 to S31 random with edge values (0,
+  0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, values next to the instruction's
+  immediate, EXC_RETURN values); SP_main in RAM at any multiple of 4, at a
+  page boundary, and (for forms that touch no memory) anywhere, the ends
+  of the address space included; the four flags; ITSTATE zero or any
+  state inside a block; PRIMASK, FAULTMASK, BASEPRI; CONTROL.nPRIV and
+  FPCA; the exception number. Handler mode throughout: the model has no
+  Thread mode.
+- **Classes.** N is a state the model's premises admit. T is an
+  instruction the manual makes UNPREDICTABLE inside an IT block. U
+  (Unicorn only) starts from an SP that is not a multiple of 4, which
+  hardware cannot hold. P (Unicorn only) has CONTROL.SPSEL set in Handler
+  mode, which an exception entry never leaves. H has a HardFault or the
+  NMI active (`hfnmi`): in Unicorn only the model's flag, in QEMU the NMI
+  really taken. F has FPCCR.LSPACT set or ASPEN clear: in Unicorn only
+  the model's flags, in QEMU ASPEN really cleared.
+- **Memory.** Data memory starts as a hash of the address on both sides.
+  Compared: every byte either side changed in a window round SP (1,100
+  bytes each way in QEMU and in one Unicorn state of eight, 200 below and
+  72 above otherwise, plus 12 bytes round every byte Unicorn changed);
+  Unicorn's whole RAM is compared with its initial content at the end of
+  each chunk, QEMU's at the end of the run.
+- **What the emulators cannot referee.** Unicorn has no NVIC, takes no
+  exception, does not clear bits 1 and 0 of a value written to SP or to
+  SP_process (since 2026-11-30 the model does, and a difference of exactly
+  those bits from an SP that is a multiple of 4 is counted as a note of
+  the emulator), stores CONTROL.SPSEL in Handler mode, clears ITSTATE after
+  `isb` inside an IT block, and sets bit 3 of CONTROL on an FP
+  instruction (masked in the comparison); QEMU 9.2.4 does none of these.
+  QEMU sets FAULTMASK on `cpsid f` with the NMI active, aligns an
+  exception frame by CCR.STKALIGN alone (not also for an extended frame)
+  and undoes the alignment on return by bit 9 of the stacked xPSR alone.
+- **The self-test.** Seven mutants in `ArmDiff.lean`, each run on the
+  forms it touches together with the unchanged model on the same states:
+  the mutant must differ from Unicorn in class N and the model must not.
+  They are not in `docs/proof_mutations.toml`: that register holds
+  mutants a prover kills, and these are killed by a test that is run by
+  hand.
+
+## Result of 2026-11-29, and of 2026-11-30 after the fixes
+
+See the dated paragraphs in `docs/proof_coverage.md` and the logs under
+`~/.claude/projects/-Users-mars2292-repos-Kiro-experimentation/runs-2026-11-26/arm-diff-2026-11-29/`
+(the first run) and its `after-fix/` (the same seed after the corrections).
+
+The first run found three disagreements of the model: SP written with
+bits 1 and 0 set by the forms that compute it from an immediate that is
+not a multiple of 4; the exception return adding 4 to SP where the manual
+ORs bit 2; the exception entry keeping S0 to S15 where the manual makes
+them UNKNOWN. All three were corrected on the user's word of 2026-11-30
+(`Arm.spWr`, `excReturnHandler`, `excEntry`). In the rerun every QEMU
+state inside the model's premises agrees, and what differs is the
+emulators' own: Unicorn's three behaviours and its SP bits (counted as
+the note `uc-sp-bits-1-0-kept` since the model clears them), QEMU's
+`cpsid f` in the NMI and its two alignment rules.

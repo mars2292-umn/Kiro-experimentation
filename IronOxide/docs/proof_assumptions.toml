@@ -746,15 +746,8 @@ evidence = "One line, `*v == serde_json::json!(0)`, the comparison `prepare` mad
 file = "crates/rsk-gen/src/image_v.rs"
 construct = "#[verifier::external_type_specification]"
 item = ""
-why = "ExPlan: `crate::layout::Plan`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
-evidence = "No function of the module reads a value of the type; nothing is assumed about it."
-
-[[assumption]]
-file = "crates/rsk-gen/src/image_v.rs"
-construct = "#[verifier::external_body]"
-item = ""
-why = "ExPlan is opaque: `crate::layout::Plan` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
-evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+why = "ExPlan: `crate::layout::Plan`, the memory plan, a type with public fields declared outside `verus!`; `plan_v::plan_check` reads it (2026-11-29; opaque until then). No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `plan_v::plan_ok` is about its fields."
 
 [[assumption]]
 file = "crates/rsk-gen/src/image_v.rs"
@@ -774,15 +767,8 @@ evidence = "No function of the module reads a value of the type; nothing is assu
 file = "crates/rsk-gen/src/image_v.rs"
 construct = "#[verifier::external_type_specification]"
 item = ""
-why = "ExMemoryRegion: `crate::target::MemoryRegion`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
-evidence = "No function of the module reads a value of the type; nothing is assumed about it."
-
-[[assumption]]
-file = "crates/rsk-gen/src/image_v.rs"
-construct = "#[verifier::external_body]"
-item = ""
-why = "ExMemoryRegion is opaque: `crate::target::MemoryRegion` is a part of the derived configuration the acceptance checks do not read, and its fields are not looked at."
-evidence = "No function of the module reads a value of the type; nothing is assumed about it."
+why = "ExMemoryRegion: `crate::target::MemoryRegion`, a memory of the Target table, a type with public fields declared outside `verus!`; `plan_v::plan_check` reads its base and size (2026-11-29; opaque until then). No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `plan_v::inside` is about its fields."
 
 [[assumption]]
 file = "crates/rsk-gen/src/image_v.rs"
@@ -937,6 +923,31 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExGenerated: `Generated`, a type of the derived configuration or of the Target table with public fields or variants, declared outside `verus!`; `own_image` and `accept_image` read it. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the images' statements (`own_image_is`, `accept_image_is`) are about its fields."
+
+# 2026-11-29: crates/rsk-gen/src/plan_v.rs, the judgement of the memory plan.
+# The plan's types are the Generator's own (layout.rs), declared outside
+# `verus!`.
+
+[[assumption]]
+file = "crates/rsk-gen/src/plan_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExRegion: `layout::Region`, a type of the memory plan with public fields, declared outside `verus!`; `plan_check` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `plan_ok` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/plan_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExWindow: `layout::Window`, a type of the memory plan with public fields, declared outside `verus!`; `plan_check` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `plan_ok` is about its fields."
+
+[[assumption]]
+file = "crates/rsk-gen/src/plan_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExPartitionRegions: `layout::PartitionRegions`, a type of the memory plan with public fields, declared outside `verus!`; `plan_check` reads it. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); `plan_ok` is about its fields."
 
 # 2026-11-29: crates/rsk-gen/src/derives_v.rs, the comparison of the derived
 # configuration with the declaration. The declaration's types are the

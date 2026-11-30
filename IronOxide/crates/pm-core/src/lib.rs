@@ -19,8 +19,8 @@
 //! Modes of stage E1 (Off, AOO, VOO, AAI, VVI).
 #![no_std]
 // The contracts stacked on `step` nest one attribute expansion each; the
-// default limit of 128 was reached on 2026-11-29. The App_Prover's build only.
-#![cfg_attr(creusot, recursion_limit = "256")]
+// default limit of 128 was reached on 2026-11-29, and 256 later the same day. The App_Prover's build only.
+#![cfg_attr(creusot, recursion_limit = "512")]
 #![forbid(unsafe_code)]
 
 // The App_Prover's library, when this source is compiled under it.

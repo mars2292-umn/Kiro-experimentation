@@ -205,6 +205,8 @@ the stub's definition (`c1`, `c2` for a `bl`, `u1`, `u2` for a `b.w` out of
 the stub), restate the decode theorems, and run `cargo xtask stubs <binary>`,
 which compares the binary's halfwords with the file.
 
+`lean/Sched/ArmSp.lean` (2026-11-30) has what `Arm.spWr` does (bits 1 and 0
+of SP ignore writes), the rule the comparison of `proofs/aeneas/diff` added.
 `lean/Sched/ArmExc.lean` and `lean/Sched/StubExc.lean` have the exception
 entry and return on the same machine and the stub model's statements of
 them; `lean/Sched/StubMask.lean` the execution priority and the masks, and
@@ -257,6 +259,11 @@ proof over the entry cores: what `endpoint_send_core` and
 `endpoint_recv_core` do to the Kernel (at most one interface call:
 `fault`, `record_event` or `intake`), and that an Endpoint operation is
 the run's `svc_h` transition, followed by `faulted` for an API misuse.
+`lean/Sched/EndpointReinit.lean` (2026-11-29) is the Endpoint state's
+side: the re-initialization on a Partition's stop or restart and after a
+report, and the peer-state report of the two cores, each beside the Verus
+`ensures` it mirrors (the table in its header). The message copy is not in
+the translation.
 
 The name of the `.llbc` file gives the Lean file's name (`Kernel.lean`).
 The `--include` options make Charon translate the bodies of the
@@ -383,6 +390,31 @@ cd crates/rsk-kernel
     --dest-file /tmp/apply.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/apply-out /tmp/apply.llbc
 # Sched/ApplyOn.lean: the header of that file, then `Leaves` and `apply_on` of /tmp/apply-out/Apply.lean
+```
+
+`lean/Sched/ResetShell.lean` (2026-11-29) holds the five definitions Aeneas
+gives for the reset path's shells that `Sched/Kernel.lean` does not have:
+the trait `ShellEnv`, `mirror_events` (empty without the HIL build's
+feature), `boot_shell`, `start_shell` and `reset_shell`
+(`crates/rsk-kernel/src/arch/cm4/mod.rs`). The run's other 83 definitions
+are those of `Sched/Kernel.lean`, the same text but for the line numbers of
+the `Source:` comments (compared by a script when the file was made); the
+file imports `Sched.Kernel` and keeps only the five.
+`lean/Sched/NoReentry.lean` proves over them that the reset path holds
+PRIMASK from its first action to the start's clear (`reset_bracket`).
+
+```sh
+cd crates/rsk-kernel
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::arch::cm4::reset_shell' \
+    --include 'rsk_logic::logic::kernel' --include 'rsk_logic::logic::sched' \
+    --include 'rsk_logic::logic::time' --include 'rsk_logic::logic::budget' \
+    --include 'rsk_logic::logic::log' --include 'rsk_logic::logic::mpu' \
+    --include 'rsk_logic::logic::_' --include 'rsk_logic::hw_model::MIN_COMPARE_DISTANCE' \
+    --include 'vstd::seq::Seq' --include 'verus_builtin::Ghost' --include 'verus_builtin::_::assume_new' --include 'verus_builtin::Tracked' \
+    --dest-file /tmp/reset.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/reset-out /tmp/reset.llbc
+# Sched/ResetShell.lean: the header of that file, then /tmp/reset-out/Reset.lean from `ShellEnv` to the end
 ```
 
 `lean/Hw/TimeBase.lean` (2026-11-26) is the Aeneas translation of

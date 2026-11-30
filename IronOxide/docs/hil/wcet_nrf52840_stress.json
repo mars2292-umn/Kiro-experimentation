@@ -3,10 +3,10 @@
   "records": [
     {
       "item": "part0.control",
-      "wcet_cycles": 26750,
+      "wcet_cycles": 30720,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -14,11 +14,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (timer, intake), 8026 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (timer, intake), 10439 cycles"
       ],
       "measured": {
         "runs": 366000,
-        "max_observed": 21400,
+        "max_observed": 24576,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -31,10 +31,10 @@
     },
     {
       "item": "part0.echo",
-      "wcet_cycles": 17722,
+      "wcet_cycles": 13172,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -42,11 +42,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (timer, intake), 7874 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (timer, intake), 5129 cycles"
       ],
       "measured": {
         "runs": 121999,
-        "max_observed": 14177,
+        "max_observed": 10537,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -59,10 +59,10 @@
     },
     {
       "item": "part0.sensor",
-      "wcet_cycles": 438620,
+      "wcet_cycles": 441334,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -70,11 +70,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 6 (dispatch, timer, intake), 16921 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 6 (dispatch, timer, intake), 16995 cycles"
       ],
       "measured": {
         "runs": 182999,
-        "max_observed": 350896,
+        "max_observed": 353067,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -87,10 +87,10 @@
     },
     {
       "item": "part1.log",
-      "wcet_cycles": 259598,
+      "wcet_cycles": 263388,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -98,11 +98,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8268 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer, intake), 10765 cycles"
       ],
       "measured": {
         "runs": 68625,
-        "max_observed": 207678,
+        "max_observed": 210710,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -115,10 +115,10 @@
     },
     {
       "item": "part1.pulse",
-      "wcet_cycles": 21482,
+      "wcet_cycles": 18057,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -126,11 +126,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer), 11494 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer), 9185 cycles"
       ],
       "measured": {
-        "runs": 242891,
-        "max_observed": 17185,
+        "runs": 242911,
+        "max_observed": 14445,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -143,10 +143,10 @@
     },
     {
       "item": "part2.filter",
-      "wcet_cycles": 51778,
+      "wcet_cycles": 51438,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -154,11 +154,11 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer, intake), 11009 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 4 (dispatch, timer, intake), 11309 cycles"
       ],
       "measured": {
         "runs": 128100,
-        "max_observed": 41422,
+        "max_observed": 41150,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -171,10 +171,10 @@
     },
     {
       "item": "part2.sampler",
-      "wcet_cycles": 56540,
+      "wcet_cycles": 56700,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -186,7 +186,7 @@
       ],
       "measured": {
         "runs": 18300,
-        "max_observed": 45232,
+        "max_observed": 45360,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -199,10 +199,10 @@
     },
     {
       "item": "part0.control#cs:state",
-      "wcet_cycles": 13814,
+      "wcet_cycles": 13885,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -213,7 +213,7 @@
       ],
       "measured": {
         "runs": 366000,
-        "max_observed": 11051,
+        "max_observed": 11108,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -226,10 +226,10 @@
     },
     {
       "item": "part0.control#cs:in_cs",
-      "wcet_cycles": 13685,
+      "wcet_cycles": 13887,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -240,7 +240,7 @@
       ],
       "measured": {
         "runs": 366000,
-        "max_observed": 10948,
+        "max_observed": 11109,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -253,10 +253,10 @@
     },
     {
       "item": "part0.sensor#cs:state",
-      "wcet_cycles": 411174,
+      "wcet_cycles": 411660,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -267,7 +267,7 @@
       ],
       "measured": {
         "runs": 182999,
-        "max_observed": 328939,
+        "max_observed": 329328,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -280,10 +280,10 @@
     },
     {
       "item": "part0.sensor#cs:in_cs",
-      "wcet_cycles": 9282,
+      "wcet_cycles": 13778,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -294,7 +294,7 @@
       ],
       "measured": {
         "runs": 365998,
-        "max_observed": 7425,
+        "max_observed": 11022,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -307,10 +307,10 @@
     },
     {
       "item": "part2.filter#cs:stats",
-      "wcet_cycles": 34438,
+      "wcet_cycles": 37983,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -321,7 +321,7 @@
       ],
       "measured": {
         "runs": 256200,
-        "max_observed": 27550,
+        "max_observed": 30386,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -334,10 +334,10 @@
     },
     {
       "item": "part2.sampler#cs:stats",
-      "wcet_cycles": 11958,
+      "wcet_cycles": 11909,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:dfebaadab1cb7294a5955ede8e7eff7af9c919ddfdd158e8f9f562960b5931ec",
+      "binary_hash": "sha256:8a1c0ced37f1d58167b9de644e07253ad9d900a762aa9a3d9ea51125fbfd79ac",
       "target": "nrf52840/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -348,7 +348,7 @@
       ],
       "measured": {
         "runs": 18300,
-        "max_observed": 9566,
+        "max_observed": 9527,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

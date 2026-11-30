@@ -100,7 +100,7 @@ use crate::mode::Mode;
 use crate::params::{interval_of_ppm, Params};
 #[cfg(creusot)]
 #[allow(unused_imports)]
-use crate::state::allowed;
+use crate::state::{allowed, own_of, params_of, same_set};
 use crate::rate::{fallback_interval, sensor_next, smoothed, interval_of, ATR_COUNT, NOISE_INTERVAL_US};
 use crate::state::{AtrPhase, Pending, State, Therapy};
 use crate::time::Micros;
@@ -141,6 +141,66 @@ pub fn p2_rel_a(p: Params, old: State, new: State, t: Micros) -> bool {
             ==> new.chamber@[0].pending.armed
                 && (new.chamber@[0].pending.at.0@ <= old.chamber@[0].pending.at.0@ || new.chamber@[0].pending.at.0@ <= crate::time::sum_i(t, longest(p)))
     }
+}
+
+/// Property P2 for the atrium of a Mode that paces both Chambers, as a
+/// statement about a state (2026-11-29): while a ventricular Pace is
+/// pending, an atrial Pace is pending too or the cycle has had its atrial
+/// event. (An atrial event withdraws the atrial Pace, and the ventricular
+/// event that ends the cycle makes the next one pending.)
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn p2_atrium(p: Params, st: State) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { p.mode.paces == Chambers::Both && st.chamber@[1].pending.armed ==> st.chamber@[0].pending.armed || st.atrial_since_ventricular }
+}
+
+/// Property P2's "no later" for the atrium of a Mode that paces both
+/// Chambers, of a state before and after something that happened at `t`:
+/// where an atrial Pace was pending or the cycle had had its atrial event,
+/// an atrial Pace is pending after, no later than it was or no later than
+/// `t` plus the longest escape interval, or none is and the cycle has had
+/// its atrial event.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn p2_rel_ab(p: Params, old: State, new: State, t: Micros) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        p.mode.paces == Chambers::Both && (old.chamber@[0].pending.armed || old.atrial_since_ventricular)
+            ==> if new.chamber@[0].pending.armed {
+                (old.chamber@[0].pending.armed && new.chamber@[0].pending.at.0@ <= old.chamber@[0].pending.at.0@) || new.chamber@[0].pending.at.0@ <= crate::time::sum_i(t, longest(p))
+            } else {
+                new.atrial_since_ventricular
+            }
+    }
+}
+
+/// Property P2 of a state in which the set `p` came into force at `t`
+/// (a change of State): every Pace the Mode has is pending, no later than
+/// `t` plus the longest escape interval `p` allows: the ventricular Pace
+/// of a Mode that paces the ventricle, the atrial Pace of a Mode that
+/// paces the atrium alone, and in a Mode that paces both the atrial Pace
+/// unless the event was the cycle's atrial event.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn p2_fresh(p: Params, st: State, t: Micros) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        ((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> st.chamber@[1].pending.armed && st.chamber@[1].pending.at.0@ <= crate::time::sum_i(t, longest(p)))
+            && (p.mode.paces == Chambers::A ==> st.chamber@[0].pending.armed && st.chamber@[0].pending.at.0@ <= crate::time::sum_i(t, longest(p)))
+            && (p.mode.paces == Chambers::Both ==> if st.chamber@[0].pending.armed { st.chamber@[0].pending.at.0@ <= crate::time::sum_i(t, longest(p)) } else { st.atrial_since_ventricular })
+    }
+}
+
+/// What Property P2's bound supposes of a set that comes into force at an
+/// atrial event: the Fixed AV Delay is not longer than the longest escape
+/// interval (Table 19-1: at most 300 ms against an LRL interval of at
+/// least 343 ms).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn av_fits(p: Params) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { p.fixed_av@ <= longest(p) }
 }
 
 /// For the App_Prover: no escape interval the set allows is shorter than
@@ -385,6 +445,7 @@ pub fn escape_modifiers(p: &Params, st: &State, from: Micros) -> u8 {
 /// measured, that cycle's length times the Fixed AV Delay over the LRL
 /// interval, no shorter than the Minimum Dynamic AV Delay and no longer
 /// than the Fixed AV Delay.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result@ <= p.fixed_av@))]
 #[inline(always)]
 const fn paced_av(p: &Params, st: &State) -> u32 {
     // Table 19-3: the delay is dynamic in the Modes that track only.
@@ -405,6 +466,7 @@ const fn paced_av(p: &Params, st: &State) -> u32 {
 
 /// The AV delay after a tracked atrial Sense: the paced one less the Sensed
 /// AV Delay Offset (PM11.5).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result@ <= p.fixed_av@))]
 #[inline(always)]
 const fn sensed_av(p: &Params, st: &State) -> u32 {
     // Table 19-3: the offset is DDD's (and DDDR's).
@@ -415,6 +477,7 @@ const fn sensed_av(p: &Params, st: &State) -> u32 {
 /// The escape interval of the atrium in the ventricular-based cycle: from a
 /// ventricular event to the atrial Pace, so that the paced AV delay ends
 /// one escape interval after the ventricular event.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result@ <= longest(*p)))]
 #[inline(always)]
 fn atrial_escape(p: &Params, st: &State, at: Micros) -> u32 {
     escape(p, st, at).saturating_sub(paced_av(p, st))
@@ -464,6 +527,10 @@ const fn is_pvc(p: &Params, st: &State) -> bool {
 // PM13.1 and finding B42: a ventricular event begins a noisy cycle of the
 // ventricle and, in the ventricular-based cycle, of the atrium too.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[1].noisy && ((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> (^st).chamber@[0].noisy)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.paces == Chambers::Both ==> (^st).chamber@[0].pending.armed && v.0@ <= (^st).chamber@[0].pending.at.0@ && (^st).chamber@[0].pending.at.0@ <= crate::time::sum_i(v, longest(*p))))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, v)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bool) {
     let ch = &mut st.chamber[Chamber::V.index()];
@@ -522,6 +589,7 @@ fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bo
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber == (*st).chamber))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).change_waiting == (*st).change_waiting && (^st).hysteresis_active == (*st).hysteresis_active && (^st).cycle_known == (*st).cycle_known && (^st).last_cycle == (*st).last_cycle))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(plain(*p) ==> ^st == *st))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
     if !p.atr {
@@ -558,6 +626,7 @@ fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
 /// which ends ATR Duration at once. Returns whether this event is the onset.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).therapy == (*st).therapy && (^st).chamber == (*st).chamber && (^st).change_waiting == (*st).change_waiting))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).pvarp_extended == (*st).pvarp_extended && (^st).pvarp_extended_last_cycle == (*st).pvarp_extended_last_cycle))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st) && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular))]
 #[inline(always)]
 fn atr_atrial(st: &mut State, a: Micros) -> bool {
     let own = *st.own();
@@ -611,6 +680,12 @@ fn atr_atrial(st: &mut State, a: Micros) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(forall<t: Micros> p2_rel(*p, *st, ^st, t)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_a(*p, *st, ^st, a)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[1].seen == (*st).chamber@[1].seen && (^st).chamber@[1].last == (*st).chamber@[1].last))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> (^st).atrial_since_ventricular && !(^st).chamber@[0].pending.armed))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) && !starts_av ==> (^st).chamber@[1].pending == (*st).chamber@[1].pending))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) && starts_av && !(*st).chamber@[1].pending.armed ==> (^st).chamber@[1].pending.armed && ((^st).chamber@[1].pending.at.0@ <= crate::time::sum(a, p.fixed_av) || ((*st).chamber@[1].seen && (^st).chamber@[1].pending.at.0@ == crate::time::sum((*st).chamber@[1].last, p.url)))))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(forall<t: Micros> p2_rel_ab(*p, *st, ^st, t)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: bool) {
     let based = ventricular_based(p);
@@ -669,6 +744,9 @@ fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: b
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel(*p, *st, ^st, at)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_a(*p, *st, ^st, at)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[1].seen == (*st).chamber@[1].seen && (^st).chamber@[1].last == (*st).chamber@[1].last) || ((^st).chamber@[1].seen && (^st).chamber@[1].last == at)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *st) ==> p2_atrium(*p, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, at)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
     match c {
@@ -691,6 +769,9 @@ fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[1].seen == (*st).chamber@[1].seen && (^st).chamber@[1].last == (*st).chamber@[1].last) || ((^st).chamber@[1].seen && (^st).chamber@[1].last.0@ <= instant.0@)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((match c { Chamber::A => !(*st).chamber@[0].pending.armed, Chamber::V => !(*st).chamber@[1].pending.armed }) ==> ^st == *st))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((match c { Chamber::A => not_due(*st, 0, instant), Chamber::V => not_due(*st, 1, instant) }) ==> ^st == *st))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *st) ==> p2_atrium(*p, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, instant)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
     let pending = st.chamber[c.index()].pending;
@@ -716,6 +797,9 @@ fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(((result).chamber@[1].seen == (*s).chamber@[1].seen && (result).chamber@[1].last == (*s).chamber@[1].last) || ((result).chamber@[1].seen && (result).chamber@[1].last.0@ <= instant.0@)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(!s.chamber@[0].pending.armed && !s.chamber@[1].pending.armed ==> result == *s))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(not_due(*s, 0, instant) && not_due(*s, 1, instant) ==> result == *s))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *s) ==> p2_atrium(*p, result)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *s, result, instant)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*s, result)))]
 #[inline(always)]
 #[must_use]
 pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
@@ -817,6 +901,12 @@ fn arm_difference(p: &Params, before: &State, after: &State, out: &mut Arming) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(url_floor(*p) && ((*st).chamber@[1].seen ==> now.0@ >= (*st).chamber@[1].last.0@) && p1_inv(*p, *st) ==> p1_inv(*p, ^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(forall<t: Micros> p2_rel(*p, *st, ^st, t)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(forall<t: Micros> p2_rel_a(*p, *st, ^st, t)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> if (*st).chamber@[1].pending.armed { (^st).chamber@[1].pending == (*st).chamber@[1].pending && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular && (p.mode.paces == Chambers::Both ==> (^st).chamber@[0].pending == (*st).chamber@[0].pending) } else { (^st).chamber@[1].pending.at.0@ <= crate::time::sum_i(now, longest(*p)) && (p.mode.paces == Chambers::Both ==> (^st).chamber@[0].pending.armed && (^st).chamber@[0].pending.at.0@ <= crate::time::sum_i(now, longest(*p))) }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.paces == Chambers::A ==> if (*st).chamber@[0].pending.armed { (^st).chamber@[0].pending == (*st).chamber@[0].pending } else { (^st).chamber@[0].pending.at.0@ <= crate::time::sum_i(now, longest(*p)) }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(!(p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> !(^st).chamber@[1].pending.armed))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(!(*st).chamber@[1].pending.armed || p2_atrium(*p, *st) ==> p2_atrium(*p, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, now)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
 fn tick(p: &Params, st: &mut State, now: Micros) {
     let paces_a = p.mode.paces(Chamber::A);
@@ -902,6 +992,10 @@ const fn asynchronous(m: Mode) -> Mode {
 /// (`State::own`), with the Mode a depleted battery leaves of it, and in
 /// the Magnet State paced asynchronously at the rate that shows the
 /// battery level: 100 ppm at BOL, 90 at ERN, 85 below (PM8.2).
+// The URL is the State's own set's: neither the battery level nor the
+// magnet changes it (2026-11-29, for Property P1 across a step of the
+// threshold test).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.url == own_of(*st).url))]
 #[inline(always)]
 fn in_force(st: &State) -> Params {
     let mut p = *st.own();
@@ -953,6 +1047,7 @@ fn in_force(st: &State) -> Params {
 #[cfg_attr(creusot, creusot_std::macros::ensures(allowed((*st).therapy, (^st).therapy)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).pvarp_extended == (*st).pvarp_extended && (^st).pvarp_extended_last_cycle == (*st).pvarp_extended_last_cycle && (^st).chamber == (*st).chamber))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(!(^st).change_waiting))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).in_force_valid))]
 #[inline(always)]
 fn resolve(st: &mut State) {
     // The State under a Magnet State is the one it interrupted.
@@ -1035,6 +1130,10 @@ fn waiting(st: &State) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(!((*st).pvarp_extended && (*st).pvarp_extended_last_cycle) ==> !((^st).pvarp_extended && (^st).pvarp_extended_last_cycle)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((result.mode.paces == Chambers::V || result.mode.paces == Chambers::Both) ==> (^st).chamber@[1].pending.armed))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((result.mode.paces == Chambers::A) ==> (^st).chamber@[0].pending.armed))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).in_force_valid && result == (^st).in_force && !(^st).change_waiting))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(url_floor(result) && (chamber == Chamber::V || ((*st).chamber@[1].seen ==> at.0@ >= (*st).chamber@[1].last.0@)) ==> p1_inv(result, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(result, ^st)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(chamber == Chamber::V || (av_fits(result) && url_floor(result) && ((*st).chamber@[1].seen ==> at.0@ >= (*st).chamber@[1].last.0@)) ==> p2_fresh(result, ^st, at)))]
 #[inline(always)]
 fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params {
     // PM14.6 to PM14.8: a ventricular event at which ATR Duration is out
@@ -1101,6 +1200,7 @@ fn is_timing(p: &Params, c: Chamber) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(result && edges@ <= 1 ==> match chamber { Chamber::A => (*st).chamber@[0].serviced, Chamber::V => (*st).chamber@[1].serviced }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(result ==> (p.mode.senses == Chambers::Both || (p.mode.senses == Chambers::A && chamber == Chamber::A) || (p.mode.senses == Chambers::V && chamber == Chamber::V))))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[0].noisy ==> (*st).chamber@[0].noisy) && ((^st).chamber@[1].noisy ==> (*st).chamber@[1].noisy)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st) && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular))]
 #[inline(always)]
 fn serviced(p: &Params, st: &mut State, chamber: Chamber, at: Micros, edges: u32) -> bool {
     // A Chamber the Mode does not sense, and a blanked edge, leave no
@@ -1153,6 +1253,9 @@ fn serviced(p: &Params, st: &mut State, chamber: Chamber, at: Micros, edges: u32
     Chamber::A => (p.mode.senses == Chambers::Both || p.mode.senses == Chambers::A) && !in_blanking(*before, 0, at) ==> (in_refractory(*p, *before, 0, at) == (result.1.markers.atrial == Some((Marker::Sense { refractory: true }, at)))) && (!in_refractory(*p, *before, 0, at) == (result.1.markers.atrial == Some((Marker::Sense { refractory: false }, at)))),
     Chamber::V => (p.mode.senses == Chambers::Both || p.mode.senses == Chambers::V) && !in_blanking(*before, 1, at) ==> (in_refractory(*p, *before, 1, at) == (result.1.markers.ventricular == Some((Marker::Sense { refractory: true }, at)))) && (!in_refractory(*p, *before, 1, at) == (result.1.markers.ventricular == Some((Marker::Sense { refractory: false }, at)))),
 }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*before, result.0)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.response != Response::Triggered ==> p2_rel_ab(*p, *before, result.0, at)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.response != Response::Triggered && p2_atrium(*p, *before) ==> p2_atrium(*p, result.0)))]
 #[inline(always)]
 fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Arming) {
     let mut out = Arming::NONE;
@@ -1271,6 +1374,53 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 // until its Paced event (the second line), which arms it (above).
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { at, .. } => not_due(*s, 0, at) && not_due(*s, 1, at) ==> diff_ok(*s, result.0, 0, result.1.atrial) && diff_ok(*s, result.0, 1, result.1.ventricular), Event::Tick { now, .. } => not_due(*s, 0, now) && not_due(*s, 1, now) ==> diff_ok(*s, result.0, 0, result.1.atrial) && diff_ok(*s, result.0, 1, result.1.ventricular), _ => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { .. } | Event::Tick { .. } => (result.0.chamber@[0].unconfirmed ==> result.1.atrial == Pace::Keep) && (result.0.chamber@[1].unconfirmed ==> result.1.ventricular == Pace::Keep), _ => true }))]
+// Properties P1 and P2 across changes of State, across commands, and for
+// the atrium of the Modes that pace both Chambers (2026-11-29). Until this
+// date the statements above were of events with no change waiting, and of
+// the atrium only in a Mode that paces it alone.
+//
+// An event of the heart with a change waiting either leaves it waiting or
+// puts it in force (`switched`), and the state returned says which. Where
+// it is left waiting (and where none was), the set in force is as it was
+// and everything above holds of `p`, with Property P2 for the atrium of a
+// Mode that paces both Chambers (`p2_atrium`, `p2_rel_ab`).
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { at, .. } => result.0.change_waiting || !s.change_waiting ==> same_set(*s, result.0) && ((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) && s.chamber@[1].pending.armed ==> result.0.chamber@[1].pending.armed) && (p.mode.paces == Chambers::A && s.chamber@[0].pending.armed ==> result.0.chamber@[0].pending.armed) && (p1_params(*p) && p1_inv(*p, *s) ==> p1_inv(*p, result.0)) && (p.mode.response != Response::Triggered ==> p2_rel(*p, *s, result.0, at) && p2_rel_a(*p, *s, result.0, at) && p2_rel_ab(*p, *s, result.0, at) && (p2_atrium(*p, *s) ==> p2_atrium(*p, result.0))), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { at, .. } => result.0.change_waiting || !s.change_waiting ==> same_set(*s, result.0) && ((p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) && s.chamber@[1].pending.armed ==> result.0.chamber@[1].pending.armed) && (p.mode.paces == Chambers::A && s.chamber@[0].pending.armed ==> result.0.chamber@[0].pending.armed) && (p1_params(*p) && p1_inv(*p, *s) ==> p1_inv(*p, result.0)) && (p.mode.response != Response::Triggered ==> p2_rel(*p, *s, result.0, at) && p2_rel_a(*p, *s, result.0, at) && p2_rel_ab(*p, *s, result.0, at) && (p2_atrium(*p, *s) ==> p2_atrium(*p, result.0))), _ => true }))]
+// Where the change is put in force, the set in force is the returned
+// state's `in_force`, and of that set: Property P1 holds outright (it
+// supposes only `url_floor` of the new set, and at an atrial event that
+// the event is not before the last ventricular event), every Pace the new
+// Mode has is pending no later than the event plus the new set's longest
+// escape interval (`p2_fresh`; at an atrial event it supposes `av_fits`
+// too), and `p2_atrium` holds.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber, at } => s.change_waiting && !result.0.change_waiting ==> result.0.in_force_valid && p2_atrium(result.0.in_force, result.0) && (url_floor(result.0.in_force) && (chamber == Chamber::V || (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p1_inv(result.0.in_force, result.0)) && (chamber == Chamber::V || (av_fits(result.0.in_force) && url_floor(result.0.in_force) && (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p2_fresh(result.0.in_force, result.0, at)), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { chamber, at, .. } => s.change_waiting && !result.0.change_waiting ==> result.0.in_force_valid && p2_atrium(result.0.in_force, result.0) && (url_floor(result.0.in_force) && (chamber == Chamber::V || (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p1_inv(result.0.in_force, result.0)) && (chamber == Chamber::V || (av_fits(result.0.in_force) && url_floor(result.0.in_force) && (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p2_fresh(result.0.in_force, result.0, at)), _ => true }))]
+// A tick: whether a change is waiting makes no difference to it in a Mode
+// that paces, and a tick that finds nothing pending (the first, and the
+// one after Pace-Now) makes every Pace the Mode has pending no later than
+// the tick plus the longest escape interval (`p2_fresh`). In a Mode that
+// paces nothing a change is in force from the
+// tick; given the set in force (`params_of`, what the Therapy_Partition
+// passes), the properties hold of the set in force after it.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Tick { now, .. } => (p1_params(*p) && (s.chamber@[1].seen ==> now.0@ >= s.chamber@[1].last.0@) && p1_inv(*p, *s) ==> p1_inv(*p, result.0)) && p2_rel(*p, *s, result.0, now) && p2_rel_a(*p, *s, result.0, now) && p2_rel_ab(*p, *s, result.0, now), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Tick { now, .. } => (p.mode.paces != Chambers::None ==> same_set(*s, result.0) && (p2_atrium(*p, *s) ==> p2_atrium(*p, result.0))) && (p.mode.paces != Chambers::None && !s.chamber@[0].pending.armed && !s.chamber@[1].pending.armed ==> p2_fresh(*p, result.0, now)), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Tick { now, .. } => p.mode.paces == Chambers::None && *p == params_of(*s) ==> p2_fresh(params_of(result.0), result.0, now) && p2_atrium(params_of(result.0), result.0) && (url_floor(params_of(result.0)) && (s.chamber@[1].seen ==> now.0@ >= s.chamber@[1].last.0@) ==> p1_inv(params_of(result.0), result.0)), _ => true }))]
+// Commands. None but Pace-Now touches a Chamber's timing, so Property P1
+// is kept of every set, and with the set as it was so is Property P2.
+// Program, the start and the end of temporary pacing and the magnet
+// response leave the set in force as it was (theirs is the change at the
+// next timing event, above). Pace-Now withdraws what is pending (PM6.5):
+// Property P2 does not hold from it to the next tick, which makes the
+// Pace-Now Mode's Pace pending within that Mode's escape interval. A step
+// of the threshold test puts its set in force at once and leaves what is
+// pending: the set in force after it is the one before or has the
+// command's URL, and Property P1 is kept of it if the command's URL
+// interval is not longer than that of the set in force; otherwise it is
+// not (the Pace pending was placed by the set before).
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(_) => forall<q: Params> p1_inv(q, *s) ==> p1_inv(q, result.0), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::PaceNow) => if s.therapy == Therapy::PaceNow { result.0.chamber == s.chamber && same_set(*s, result.0) } else { !result.0.chamber@[0].pending.armed && !result.0.chamber@[1].pending.armed }, Event::Command(_) => result.0.chamber == s.chamber && result.0.atrial_since_ventricular == s.atrial_since_ventricular && result.0.therapy == s.therapy, _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::PaceNow) | Event::Command(Command::StepTemporary(_)) => true, Event::Command(_) => params_of(result.0) == params_of(*s), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => (params_of(result.0) == params_of(*s) || params_of(result.0).url == set.url) && (set.url@ <= p.url@ && *p == params_of(*s) && p1_inv(*p, *s) ==> p1_inv(params_of(result.0), result.0)), _ => true }))]
 #[inline(always)]
 #[must_use]
 pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {

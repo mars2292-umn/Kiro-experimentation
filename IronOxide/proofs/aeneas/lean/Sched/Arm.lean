@@ -40,6 +40,10 @@ not use (the decoders answer `none`), modified immediates other than a
 plain byte, exceptions taken between instructions, timing, and the bus.
 The semantics is a transcription of the manual by hand; it has not been
 compared with a reference model of the architecture.
+Since 2026-11-29 it is compared with two emulators (Unicorn and QEMU's
+Cortex-M4) by a test run by hand, `proofs/aeneas/diff`; the three
+disagreements that test found were corrected on 2026-11-30 (SP written
+through `spWr`, and two rules of `Sched/ArmExc.lean`).
 
 The decoders, though, were compared with LLVM's disassembler (2026-11-26):
 every 16-bit halfword `decode16` accepts and a sweep of the 32-bit
@@ -119,6 +123,15 @@ def setR (s : St) (n : Nat) (v : W) : St :=
   if n = 13 then { s with sp := v &&& ~~~3#32 }
   else if n = 14 then { s with lr := v }
   else { s with r := Function.update s.r n v }
+
+/-- SP written by an instruction that computes it from an immediate: bits 1
+and 0 of SP ignore the write (B1.4.1, RAZ/WI), so the value's two low bits
+are dropped and SP's own are kept. From an SP that is a multiple of 4,
+which is every SP the processor holds, this is `v` with bits 1 and 0
+cleared, as `setR` writes it (2026-11-30: until then these rules wrote `v`
+as it was, which QEMU's Cortex-M4 contradicted for an immediate that is
+not a multiple of 4). -/
+def spWr (old v : W) : W := BitVec.ofNat 32 (v.toNat / 4 * 4 + old.toNat % 4)
 
 /-! ## The instructions the stubs use -/
 
@@ -496,8 +509,8 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
     let t := setR s rd imm
     if s.it.toNat % 16 = 0 then some { t with n := imm.msb, z := decide (imm = 0#32), pc := next }
     else some { t with pc := next }
-  | .subsp imm => some { s with sp := s.sp - imm, pc := next }
-  | .addsp imm => some { s with sp := s.sp + imm, pc := next }
+  | .subsp imm => some { s with sp := spWr s.sp (s.sp - imm), pc := next }
+  | .addsp imm => some { s with sp := spWr s.sp (s.sp + imm), pc := next }
   | .addrsp rd imm => some { setR s rd (s.sp + imm) with pc := next }
   | .strsp rt imm => some { s with mem := wrw s.mem (s.sp + imm) (getR s rt), pc := next }
   | .ldrsp rt imm => some { setR s rt (rdw s.mem (s.sp + imm)) with pc := next }
@@ -519,22 +532,22 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
   | .subspS imm =>
     -- A7.7.176 with S: the flags of `AddWithCarry(SP, NOT(imm), '1')`
     let f := subFlags s.sp imm
-    some { s with sp := s.sp - imm, n := f.1, z := f.2.1, c := f.2.2.1, v := f.2.2.2, pc := next }
+    some { s with sp := spWr s.sp (s.sp - imm), n := f.1, z := f.2.1, c := f.2.2.1, v := f.2.2.2, pc := next }
   | .addspS imm =>
     -- A7.7.5 with S: the flags of `AddWithCarry(SP, imm, '0')`
     let r := s.sp + imm
     some { s with
-      sp := r, n := r.msb, z := decide (r = 0#32),
+      sp := spWr s.sp r, n := r.msb, z := decide (r = 0#32),
       c := decide (4294967296 ≤ s.sp.toNat + imm.toNat),
       v := decide (s.sp.msb = imm.msb ∧ r.msb ≠ s.sp.msb), pc := next }
   | .strpre rt imm =>
     -- A7.7.161, index and writeback: the word is stored at SP - imm, which
     -- becomes SP
     let a := s.sp - imm
-    some { s with mem := wrw s.mem a (getR s rt), sp := a, pc := next }
+    some { s with mem := wrw s.mem a (getR s rt), sp := spWr s.sp a, pc := next }
   | .ldrpost rt imm =>
     -- A7.7.43, post-indexed: the word at SP is loaded, and SP + imm becomes SP
-    some { setR s rt (rdw s.mem s.sp) with sp := s.sp + imm, pc := next }
+    some { setR s rt (rdw s.mem s.sp) with sp := spWr s.sp (s.sp + imm), pc := next }
   | .strdpre rt rt2 imm =>
     -- A7.7.166, index and writeback (MemA: the address a multiple of 4)
     let a := s.sp - imm
@@ -556,7 +569,7 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
   | .ldrpc imm =>
     -- A7.7.43, post-indexed, Rt the PC
     if s.sp.toNat % 4 ≠ 0 then none
-    else some { s with sp := s.sp + imm, pc := rdw s.mem s.sp }
+    else some { s with sp := spWr s.sp (s.sp + imm), pc := rdw s.mem s.sp }
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own
 condition; any other instruction is executed when the current condition

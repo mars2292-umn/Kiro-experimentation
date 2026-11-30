@@ -1247,6 +1247,25 @@ pub fn frame_pc(frame: u32) -> u32 {
     }
 }
 
+/// The Target's flash as `svc_abi::svc_number_of` reads it.
+#[cfg(all(target_arch = "arm", target_os = "none"))]
+struct FlashRead;
+
+#[cfg(all(target_arch = "arm", target_os = "none"))]
+impl super::svc_abi::SiteRead for FlashRead {
+    #[inline(always)]
+    fn halfword(&self, a: u32) -> u16 {
+        // Until 2026-11-29 the address was the frame's return address
+        // less 2 unchecked, and the read rested on that address being an
+        // executed instruction's.
+        // SAFETY (UJ-008): `a` is even and `[a, a + 2)` lies in the
+        // Target's flash (the trait method's precondition, which its one
+        // caller `svc_abi::svc_number_of` is verified to meet): readable
+        // memory, aligned for a halfword.
+        unsafe { core::ptr::read_volatile(a as usize as *const u16) }
+    }
+}
+
 /// The SVC number of the instruction before the stacked return address
 /// (Thumb `SVC #imm8`: the low byte of the halfword at PC - 2), or
 /// `SVC_STALE` when that halfword is not an SVC instruction: the entry is
@@ -1255,20 +1274,23 @@ pub fn frame_pc(frame: u32) -> u32 {
 pub fn svc_number(stacked_pc: u32) -> u8 {
     #[cfg(all(target_arch = "arm", target_os = "none"))]
     {
-        // SAFETY (UJ-008): `stacked_pc` is the return address stacked by an
-        // exception taken from Thumb code (HW-06), so `stacked_pc - 2` is
-        // the address of the last instruction executed, in executable
-        // memory (the SVC instruction when the frame is the SVC's own). The
-        // value was read from a frame inside the executing Job's stack
-        // region (`svc_frame_check`, R16.5; since 2026-11-13, the audit's
+        // `stacked_pc` is the return address stacked by an exception taken
+        // from Thumb code (HW-06), so `stacked_pc - 2` is the address of
+        // the last instruction executed, in executable memory (the SVC
+        // instruction when the frame is the SVC's own). The value was read
+        // from a frame inside the executing Job's stack region
+        // (`svc_frame_check`, R16.5; since 2026-11-13, the audit's
         // contested finding D), which the hardware stacked under the Job's
         // MPU view, or from the Kernel's own stack.
         //
-        // 2026-11-29: where the instruction lies and what number it
-        // carries are `svc_abi::svc_site` and `svc_abi::svc_of`, verified
-        // and run by a host test; only the read is here.
-        let halfword = unsafe { core::ptr::read_volatile(super::svc_abi::svc_site(stacked_pc) as usize as *const u16) };
-        super::svc_abi::svc_of(halfword)
+        // 2026-11-29: where the instruction lies, the check of that
+        // address and what number the halfword carries are
+        // `svc_abi::svc_number_of`, verified and run by a host test; only
+        // the read is here (`FlashRead`), and it is made only at an even
+        // address with both its bytes in the Target's flash. For any
+        // other return address the entry is a stale one and nothing is
+        // read.
+        super::svc_abi::svc_number_of(&FlashRead, stacked_pc)
     }
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     {

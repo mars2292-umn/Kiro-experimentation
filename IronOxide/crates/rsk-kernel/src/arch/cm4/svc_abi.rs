@@ -382,12 +382,81 @@ pub open spec fn spec_svc_site(stacked_pc: u32) -> u32 {
 /// `spec_svc_site`. For a return address stacked by an exception taken
 /// from Thumb code (HW-06) it is at least 2 and nothing wraps; the result
 /// is defined for every word so that the function has no precondition
-/// its unverified caller would have to meet.
+/// its unverified caller would have to meet. Private since 2026-11-29:
+/// the address reaches the read through `svc_read_site`, checked.
 #[inline(always)]
-pub fn svc_site(stacked_pc: u32) -> (a: u32)
+fn svc_site(stacked_pc: u32) -> (a: u32)
     ensures a == spec_svc_site(stacked_pc),
 {
     stacked_pc.wrapping_sub(2)
+}
+
+/// One past the last address an instruction of a Flight_Build can lie at:
+/// the end of the Target's flash, which begins at address 0 (the
+/// nRF52840: 1 MiB; the QEMU machine: 4 MiB). The Generator's Target
+/// table (`rsk-gen` `target.rs`) has the same two numbers, and a test of
+/// the Build_System compares them (`xtask/tests/svc_site_bound.rs`).
+#[cfg(not(feature = "board-qemu-mps2"))]
+pub const SVC_SITE_END: u32 = 0x0010_0000;
+#[cfg(feature = "board-qemu-mps2")]
+pub const SVC_SITE_END: u32 = 0x0040_0000;
+
+/// The halfword at `a` can be an instruction of the image: `a` is even (a
+/// Thumb instruction's address) and the two bytes `[a, a + 2)` lie below
+/// `SVC_SITE_END`.
+pub open spec fn spec_svc_site_ok(a: u32) -> bool {
+    a % 2 == 0 && a + 2 <= SVC_SITE_END
+}
+
+/// **The address the number of a supervisor call is read from, checked
+/// before the read (2026-11-29).** `Some(a)`: `a` is `spec_svc_site` of
+/// the frame's return address, even, with both its bytes in the Target's
+/// flash; the return address is then at least 2 and nothing wrapped.
+/// `None` for every other return address: the Kernel reads nothing and
+/// takes the entry for a stale one (`SVC_STALE`), since no `svc` can have
+/// been executed there. Until this date the halfword was read wherever
+/// the frame's return address pointed; that it points into executable
+/// memory is the argument of UJ-008 about the frame, which the read no
+/// longer rests on for its address.
+#[inline(always)]
+fn svc_read_site(stacked_pc: u32) -> (r: Option<u32>)
+    ensures
+        r.is_some() == spec_svc_site_ok(spec_svc_site(stacked_pc)),
+        r.is_some() ==> r.unwrap() == spec_svc_site(stacked_pc) && r.unwrap() % 2 == 0 && r.unwrap() + 2 <= SVC_SITE_END,
+        r.is_some() ==> 2 <= stacked_pc <= SVC_SITE_END && stacked_pc % 2 == 0 && r.unwrap() == stacked_pc - 2,
+{
+    let a = svc_site(stacked_pc);
+    proof {
+        assert((a & 1 == 0) == (a % 2 == 0)) by (bit_vector);
+    }
+    if a & 1 != 0 || a > SVC_SITE_END - 2 {
+        return None;
+    }
+    Some(a)
+}
+
+/// The read of one halfword of the Target's flash: the one step of a
+/// call's number that is not verified code (`unsafe_module::FlashRead`,
+/// UJ-008). Its precondition is the check: verified code hands it no
+/// address that `svc_read_site` did not return.
+pub trait SiteRead {
+    fn halfword(&self, a: u32) -> u16
+        requires spec_svc_site_ok(a);
+}
+
+/// **The number of a supervisor call, from the frame's return address
+/// (2026-11-29).** The address of the instruction before it is checked
+/// (`svc_read_site`); only then is the halfword there read, and its number
+/// taken (`svc_of`). For a return address whose site is odd or not in the
+/// Target's flash nothing is read and the entry is a stale one.
+#[inline(always)]
+pub fn svc_number_of<R: SiteRead>(r: &R, stacked_pc: u32) -> (n: u8)
+    ensures !spec_svc_site_ok(spec_svc_site(stacked_pc)) ==> n == SVC_STALE,
+{
+    match svc_read_site(stacked_pc) {
+        Some(site) => svc_of(r.halfword(site)),
+        None => SVC_STALE,
+    }
 }
 
 /// The halfword is `svc #imm8` (Armv7-M A7.7.175, encoding T1:
@@ -456,5 +525,33 @@ mod tests {
         assert_eq!(svc_site(0x0005_0102), 0x0005_0100);
         assert_eq!(svc_site(2), 0);
         assert_eq!(svc_site(1), 0xFFFF_FFFF);
+        // 2026-11-29: the address is checked before the read.
+        assert_eq!(svc_read_site(0x0005_0102), Some(0x0005_0100));
+        assert_eq!(svc_read_site(2), Some(0), "the first halfword of the flash");
+        assert_eq!(svc_read_site(SVC_SITE_END), Some(SVC_SITE_END - 2), "the last halfword of the flash");
+        // A return address below 2 (the subtraction wraps), an odd one,
+        // one past the flash by a halfword, RAM, a peripheral, the top.
+        let outside = [0u32, 1, 3, 0x0005_0103, SVC_SITE_END + 1, SVC_SITE_END + 2, 0x2000_0002, 0x4000_0002, 0xE000_ED02, 0xFFFF_FFFE, 0xFFFF_FFFF];
+        for pc in outside {
+            assert_eq!(svc_read_site(pc), None, "{pc:#010x}");
+        }
+        // The whole reading, over a flash that holds `svc #n` at every
+        // even address (n the address's second byte) and refuses a read
+        // anywhere else: the number is the instruction's, and nothing is
+        // read for a return address outside.
+        struct Flash;
+        impl SiteRead for Flash {
+            fn halfword(&self, a: u32) -> u16 {
+                assert!(a % 2 == 0 && a + 2 <= SVC_SITE_END, "read at {a:#010x}");
+                0xDF00 | ((a >> 8) & 0xFF) as u16
+            }
+        }
+        assert_eq!(svc_number_of(&Flash, 0x0005_0102), 0x01);
+        assert_eq!(svc_number_of(&Flash, 2), 0);
+        assert_eq!(svc_number_of(&Flash, SVC_SITE_END), 0xFF);
+        assert_eq!(svc_number_of(&Flash, 0x0000_0702), 0x07);
+        for pc in outside {
+            assert_eq!(svc_number_of(&Flash, pc), SVC_STALE, "{pc:#010x}");
+        }
     }
 }

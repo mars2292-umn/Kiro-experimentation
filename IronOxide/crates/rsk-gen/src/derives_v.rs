@@ -18,8 +18,8 @@
 //! Not covered: what the Protocol_Checker returned for a Protocol (the
 //! bound, the channels, the projections and labels, the role states) and
 //! the gating rank (`own_v::gating_ok` judges the rank as derived); the
-//! memory plan (`layout.rs`, read back from the emitted text and
-//! recomputed by the Config_Checker); the entry paths, the lock-stack
+//! memory plan (`layout.rs`; judged by `plan_v::plan_check`, a proven
+//! function of its own, since later on 2026-11-29); the entry paths, the lock-stack
 //! capacity, the priority map and the checksum; the list of rounded
 //! conversions for the summary.
 

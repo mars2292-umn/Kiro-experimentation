@@ -10,6 +10,12 @@
 //! the system crate embeds; the Kernel validates them again at boot with
 //! the verified `Layout::validate` (R12.3), and `logic::mpu::view` (proven,
 //! Property 12) derives the MPU registers from them.
+//!
+//! Since 2026-11-29 the plan returned here is judged before anything is
+//! emitted by `plan_v::plan_check` (proven: `true` exactly when
+//! `plan_v::plan_ok`): every region inside the Target's memory, aligned,
+//! power-of-two sized, disjoint from the others, and as declared. This
+//! file is not itself proven.
 
 use crate::decl::{Declaration, Diagnostic, ItemRef};
 use crate::target::Target;

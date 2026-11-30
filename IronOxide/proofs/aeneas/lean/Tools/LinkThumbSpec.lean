@@ -1,4 +1,5 @@
 import Sched.Arm
+import Sched.ArmSp
 import Tools.LinkBits
 import Tools.LinkThumbDefs
 
@@ -197,34 +198,62 @@ theorem eff_pop_sp (regs : Nat) (len : W) (s t : St) (h : eff (.pop regs) len s 
   · rw [← Option.some.inj h]
 
 theorem eff_subsp_sp (imm : W) (len : W) (s t : St) (h : eff (.subsp imm) len s = some t) :
-    t.sp = s.sp - imm := by
+    t.sp = spWr s.sp (s.sp - imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
+
+/-- With an immediate that is a multiple of 4 the change is the immediate. -/
+theorem eff_subsp_sp4 (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.subsp imm) len s = some t) : t.sp = s.sp - imm := by
+  rw [eff_subsp_sp imm len s t h, spWr_sub _ _ h4]
 
 theorem eff_addsp_sp (imm : W) (len : W) (s t : St) (h : eff (.addsp imm) len s = some t) :
-    t.sp = s.sp + imm := by
+    t.sp = spWr s.sp (s.sp + imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
+
+/-- With an immediate that is a multiple of 4 the change is the immediate. -/
+theorem eff_addsp_sp4 (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.addsp imm) len s = some t) : t.sp = s.sp + imm := by
+  rw [eff_addsp_sp imm len s t h, spWr_add _ _ h4]
 
 theorem eff_subspS_sp (imm : W) (len : W) (s t : St) (h : eff (.subspS imm) len s = some t) :
-    t.sp = s.sp - imm := by
+    t.sp = spWr s.sp (s.sp - imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
+
+/-- With an immediate that is a multiple of 4 the change is the immediate. -/
+theorem eff_subspS_sp4 (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.subspS imm) len s = some t) : t.sp = s.sp - imm := by
+  rw [eff_subspS_sp imm len s t h, spWr_sub _ _ h4]
 
 theorem eff_addspS_sp (imm : W) (len : W) (s t : St) (h : eff (.addspS imm) len s = some t) :
-    t.sp = s.sp + imm := by
+    t.sp = spWr s.sp (s.sp + imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
+
+/-- With an immediate that is a multiple of 4 the change is the immediate. -/
+theorem eff_addspS_sp4 (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.addspS imm) len s = some t) : t.sp = s.sp + imm := by
+  rw [eff_addspS_sp imm len s t h, spWr_add _ _ h4]
 
 theorem eff_strpre_sp (rt : Nat) (imm : W) (len : W) (s t : St)
-    (h : eff (.strpre rt imm) len s = some t) : t.sp = s.sp - imm := by
+    (h : eff (.strpre rt imm) len s = some t) : t.sp = spWr s.sp (s.sp - imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
 
+theorem eff_strpre_sp4 (rt : Nat) (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.strpre rt imm) len s = some t) : t.sp = s.sp - imm := by
+  rw [eff_strpre_sp rt imm len s t h, spWr_sub _ _ h4]
+
 theorem eff_ldrpost_sp (rt : Nat) (imm : W) (len : W) (s t : St)
-    (h : eff (.ldrpost rt imm) len s = some t) : t.sp = s.sp + imm := by
+    (h : eff (.ldrpost rt imm) len s = some t) : t.sp = spWr s.sp (s.sp + imm) := by
   unfold eff at h; (try dsimp only at h)
   rw [← Option.some.inj h]
+
+theorem eff_ldrpost_sp4 (rt : Nat) (imm : W) (h4 : imm.toNat % 4 = 0) (len : W) (s t : St)
+    (h : eff (.ldrpost rt imm) len s = some t) : t.sp = s.sp + imm := by
+  rw [eff_ldrpost_sp rt imm len s t h, spWr_add _ _ h4]
 
 theorem eff_strdpre_sp (rt rt2 : Nat) (imm : W) (len : W) (s t : St)
     (h : eff (.strdpre rt rt2 imm) len s = some t) : t.sp = s.sp - imm := by
@@ -241,7 +270,7 @@ theorem eff_poppc_sp (regs : Nat) (len : W) (s t : St) (h : eff (.poppc regs) le
   · rw [← Option.some.inj h]
 
 theorem eff_ldrpc_sp (imm : W) (len : W) (s t : St) (h : eff (.ldrpc imm) len s = some t) :
-    t.sp = s.sp + imm := by
+    t.sp = spWr s.sp (s.sp + imm) := by
   unfold eff at h; (try dsimp only at h)
   split at h
   · exact absurd h (by simp)
@@ -406,7 +435,7 @@ theorem d16_agrees (h pc : Nat) (hh : h < 65536) (hpc : pc < 1073741824) (i : In
       unfold D16
       eval_ifs
     rw [hD]
-    exact ⟨fun len s t ht => eff_subsp_sp _ len s t ht, trivial⟩
+    exact ⟨fun len s t ht => eff_subsp_sp4 _ (ofNat_mod4 _ (by omega)) len s t ht, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- add sp
     (try dsimp only at hd)
@@ -416,7 +445,7 @@ theorem d16_agrees (h pc : Nat) (hh : h < 65536) (hpc : pc < 1073741824) (i : In
       unfold D16
       eval_ifs
     rw [hD]
-    exact ⟨fun len s t ht => eff_addsp_sp _ len s t ht, trivial⟩
+    exact ⟨fun len s t ht => eff_addsp_sp4 _ (ofNat_mod4 _ (by omega)) len s t ht, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- addr sp
     (try dsimp only at hd)
@@ -793,84 +822,123 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
   · -- sub sp, sp, #const (T2)
     obtain ⟨w, hw, e⟩ := map_some hd
     subst e
-    have hD : D32 a b pc = some (.spDown (expand12 (imm12 a b))) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    have q := eff_subsp_sp _ len s t ht
-    show t.sp = s.sp - BitVec.ofNat 32 (expand12 (imm12 a b))
-    rw [q, expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)]
+    have ew := expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)
+    by_cases h4 : expand12 (imm12 a b) % 4 = 0
+    · have hD : D32 a b pc = some (.spDown (expand12 (imm12 a b))) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      have q := eff_subsp_sp4 _ (by rw [← ew]; exact ofNat_mod4 _ h4) len s t ht
+      show t.sp = s.sp - BitVec.ofNat 32 (expand12 (imm12 a b))
+      rw [q, ew]
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- subw sp, sp, #imm12 (T3)
     (try dsimp only at hd)
     have e := Option.some.inj hd
     subst e
-    have hD : D32 a b pc = some (.spDown (imm12 a b)) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    exact eff_subsp_sp _ len s t ht
+    by_cases h4 : imm12 a b % 4 = 0
+    · have hD : D32 a b pc = some (.spDown (imm12 a b)) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      exact eff_subsp_sp4 _ (ofNat_mod4 _ h4) len s t ht
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- add sp, sp, #const (T3)
     obtain ⟨w, hw, e⟩ := map_some hd
     subst e
-    have hD : D32 a b pc = some (.spUp (expand12 (imm12 a b))) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    have q := eff_addsp_sp _ len s t ht
-    show t.sp = s.sp + BitVec.ofNat 32 (expand12 (imm12 a b))
-    rw [q, expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)]
+    have ew := expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)
+    by_cases h4 : expand12 (imm12 a b) % 4 = 0
+    · have hD : D32 a b pc = some (.spUp (expand12 (imm12 a b))) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      have q := eff_addsp_sp4 _ (by rw [← ew]; exact ofNat_mod4 _ h4) len s t ht
+      show t.sp = s.sp + BitVec.ofNat 32 (expand12 (imm12 a b))
+      rw [q, ew]
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- addw sp, sp, #imm12 (T4)
     (try dsimp only at hd)
     have e := Option.some.inj hd
     subst e
-    have hD : D32 a b pc = some (.spUp (imm12 a b)) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    exact eff_addsp_sp _ len s t ht
+    by_cases h4 : imm12 a b % 4 = 0
+    · have hD : D32 a b pc = some (.spUp (imm12 a b)) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      exact eff_addsp_sp4 _ (ofNat_mod4 _ h4) len s t ht
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- subs sp, sp, #const (T2 with S; 2026-11-27)
     obtain ⟨w, hw, e⟩ := map_some hd
     subst e
-    have hD : D32 a b pc = some (.spDown (expand12 (imm12 a b))) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    have q := eff_subspS_sp _ len s t ht
-    show t.sp = s.sp - BitVec.ofNat 32 (expand12 (imm12 a b))
-    rw [q, expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)]
+    have ew := expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)
+    by_cases h4 : expand12 (imm12 a b) % 4 = 0
+    · have hD : D32 a b pc = some (.spDown (expand12 (imm12 a b))) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      have q := eff_subspS_sp4 _ (by rw [← ew]; exact ofNat_mod4 _ h4) len s t ht
+      show t.sp = s.sp - BitVec.ofNat 32 (expand12 (imm12 a b))
+      rw [q, ew]
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- adds sp, sp, #const (T3 with S)
     obtain ⟨w, hw, e⟩ := map_some hd
     subst e
-    have hD : D32 a b pc = some (.spUp (expand12 (imm12 a b))) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    have q := eff_addspS_sp _ len s t ht
-    show t.sp = s.sp + BitVec.ofNat 32 (expand12 (imm12 a b))
-    rw [q, expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)]
+    have ew := expand12_agrees (imm12 a b) w (by rw [imm12_eq]; exact hw)
+    by_cases h4 : expand12 (imm12 a b) % 4 = 0
+    · have hD : D32 a b pc = some (.spUp (expand12 (imm12 a b))) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      have q := eff_addspS_sp4 _ (by rw [← ew]; exact ofNat_mod4 _ h4) len s t ht
+      show t.sp = s.sp + BitVec.ofNat 32 (expand12 (imm12 a b))
+      rw [q, ew]
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- str rt, [sp, #-imm8]!
     rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
     · exact absurd hd (by simp)
     have e := Option.some.inj hd
     subst e
-    have hD : D32 a b pc = some (.spDown (b % 256)) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    exact eff_strpre_sp _ _ len s t ht
+    by_cases h4 : b % 4 = 0
+    · have hD : D32 a b pc = some (.spDown (b % 256)) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      exact eff_strpre_sp4 _ _ (ofNat_mod4 _ (by omega)) len s t ht
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- ldr rt, [sp], #imm8
     rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
@@ -887,12 +955,17 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
       exact eff_ldrpc_sp _ len s t ht
     have e := Option.some.inj hd
     subst e
-    have hD : D32 a b pc = some (.spUp (b % 256)) := by
-      unfold D32
-      eval_ifs
-    refine ⟨_, hD, ?_, trivial⟩
-    intro len s t ht
-    exact eff_ldrpost_sp _ _ len s t ht
+    by_cases h4 : b % 4 = 0
+    · have hD : D32 a b pc = some (.spUp (b % 256)) := by
+        unfold D32
+        eval_ifs
+      refine ⟨_, hD, ?_, trivial⟩
+      intro len s t ht
+      exact eff_ldrpost_sp4 _ _ (ofNat_mod4 _ (by omega)) len s t ht
+    · have hD : D32 a b pc = some .spUnread := by
+        unfold D32
+        eval_ifs
+      exact ⟨_, hD, fun _ _ _ _ => True.intro, trivial⟩
   rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
   · -- strd rt, rt2, [sp, #-imm8*4]!
     rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
