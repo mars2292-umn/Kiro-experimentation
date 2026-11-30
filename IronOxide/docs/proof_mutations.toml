@@ -5316,3 +5316,62 @@ replace = "    pub const fn new() -> Timing {"
 expect = ["proof failed", "vc_timing_init_ok"]
 package = "pacemaker-therapy-proof"
 prover = "creusot"
+
+# The audit of 2026-11-29, the remainder taken up later the same day.
+
+[[mutation]]
+id = "gen-released-role-begins-with-a-send"
+kills = "releases_accept's contract, releases_ok (rsk-gen own_v, 2026-11-29; R41.3): a Task released by an arrival on a Protocol-governed Endpoint plays no role of it that begins with a send; a role with no entry is not known to begin with a receive"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if e.role_tasks[y] == i && !(y < e.first_send.len() && !e.first_send[y]) {\n"
+replace = "        if e.role_tasks[y] == i && y < e.first_send.len() && e.first_send[y] {\n"
+expect = ["own_v.rs", "invariant not satisfied"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "pm-step-keeps-at-a-sense-that-moved-the-pace"
+kills = "the step's contract over the state it is given (pm-core step, 2026-11-29): at a Sense with no Pace due, \"keep\" is returned for a Chamber only where the Pace pending is the one that was; a ventricular instruction always kept is rejected"
+file = "crates/pm-core/src/step.rs"
+find = "            let (st, mut sensed) = sense(p, &before, chamber, at);\n"
+replace = "            let (st, mut sensed) = sense(p, &before, chamber, at);\n            sensed.ventricular = Pace::Keep;\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-frame-decoded-without-its-crc"
+kills = "decode's contract, crc_ok (pm-core frame, 2026-11-29): a frame returned had the CRC of its first 30 bytes; a decoder that compares the high byte only is rejected"
+file = "crates/pm-core/src/frame.rs"
+find = "    if b[30] != (crc >> 8) as u8 || b[31] != (crc & 0xFF) as u8 {\n"
+replace = "    if b[30] != (crc >> 8) as u8 {\n"
+expect = ["proof failed", "vc_decode"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-frame-crc-of-29-bytes"
+kills = "crc16's contract, crc_l (pm-core frame, 2026-11-29): the CRC is that of the first 30 bytes; one of 29 is another value"
+file = "crates/pm-core/src/frame.rs"
+find = "    #[cfg_attr(creusot, creusot_std::macros::invariant(crc == crc_l(bytes@, i@)))]\n    while i < 30 {\n"
+replace = "    #[cfg_attr(creusot, creusot_std::macros::invariant(crc == crc_l(bytes@, i@)))]\n    while i < 29 {\n"
+expect = ["proof failed", "vc_crc16"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "lean-fault-total-log-head-anywhere"
+kills = "`push_wf`, `fault_kernel_any` (Sched/FaultTotal.lean; 2026-11-29): a Kernel fault returns from any state whose log is well formed; with the head's bound dropped from `LogWf` the push indexes outside the log"
+file = "proofs/aeneas/lean/Sched/FaultTotal.lean"
+find = "  0 < NE.val ∧ NE.val < 0x40000000 ∧ l.head.val < NE.val ∧ l.len.val ≤ NE.val"
+replace = "  0 < NE.val ∧ NE.val < 0x40000000 ∧ l.head.val ≤ NE.val ∧ l.len.val ≤ NE.val"
+expect = ["Sched/FaultTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arch-run-unwind-for-no-plan"
+kills = "`CoreCall.keeps`, `arun_ai` (Sched/ArchRun.lean; 2026-11-29): the unwind's core keeps the entry invariant when it is called for the exception number a plan named; called with none owed it is not known to"
+file = "proofs/aeneas/lean/Sched/ArchRun.lean"
+find = "      {hop : Nat} {safe : Bool} (hhop : hop ≠ 0)\n      (hn : (UScalar.cast .U16 (n &&& 511#u32)).val = hop)\n"
+replace = "      {hop : Nat} {safe : Bool}\n      (hn : (UScalar.cast .U16 (n &&& 511#u32)).val = hop)\n"
+expect = ["Sched/ArchRun.lean"]
+prover = "lean"

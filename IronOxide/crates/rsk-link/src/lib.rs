@@ -185,6 +185,21 @@ pub fn check_probed(elf_bytes: &[u8], model_text: &str, fetch_probes: &[String])
         let words: Vec<String> = g.table_words.iter().map(|(s, a, i)| format!("{s} 0x{a:08x} -> {}", demangle::demangle(&g.functions[*i].name))).collect();
         out.notes.push(format!("PR-18: {} function address(es) in the table sections ({}), the target set of an indirect call that materialises none: {}", words.len(), graph::TABLE_SECTIONS.join(", "), words.join("; ")));
     }
+    // PR-18 (2026-11-29): a function pointer is a constant of some body
+    // or a word of read-only data (`CallGraph::callees`). The third place
+    // one could come from is initialised data. The Kernel's is state and
+    // the Kernel makes no indirect call; a Partition has none (its statics
+    // have no load image: they start zeroed), which is checked here: a
+    // section with contents placed in RAM (Armv7-M's SRAM region,
+    // 0x2000_0000 to 0x4000_0000) other than the Kernel's is a violation.
+    // The flag alone does not tell: the linker marks the generated tables
+    // writable, and they lie in flash.
+    for sec in elf.sections.iter().filter(|x| initialised_partition_data(x)) {
+        out.violations.push(Violation {
+            rule: "PR-18",
+            message: format!("section `{}` (0x{:08x}, {} bytes) lies in RAM and has contents: initialised data outside the Kernel's could hold a function address no indirect call is resolved to", sec.name, sec.addr, sec.size),
+        });
+    }
     // Fail closed (2026-11-27): an instruction of a class that can write SP,
     // in a form the decoder reads no stack-pointer change from, is a
     // violation wherever it stands, reached or not, with no exemption.
@@ -243,4 +258,27 @@ pub fn check_probed(elf_bytes: &[u8], model_text: &str, fetch_probes: &[String])
     out.violations.append(&mut vs);
     out.notes.append(&mut notes);
     Ok(out)
+}
+
+/// A section with contents placed in RAM that is not the Kernel's
+/// initialised data (see the PR-18 check of `check_probed`).
+pub fn initialised_partition_data(x: &rsk_elf::Section) -> bool {
+    x.is_alloc() && !x.is_nobits() && x.size > 0 && (0x2000_0000..0x4000_0000).contains(&x.addr) && x.name != ".kernel.data"
+}
+
+#[cfg(test)]
+mod data_tests {
+    /// 2026-11-29: only a section with contents, in RAM, other than the
+    /// Kernel's initialised data, is initialised data of a Partition.
+    #[test]
+    fn initialised_data_outside_the_kernels_is_recognised() {
+        let sec = |name: &str, kind: u32, flags: u32, addr: u32, size: u32| rsk_elf::Section { index: 1, name: name.to_string(), kind, flags, addr, offset: 0, size, link: 0, info: 0, addralign: 4, entsize: 0 };
+        let (progbits, nobits, alloc_write) = (1, 8, 3);
+        assert!(super::initialised_partition_data(&sec(".p0.data", progbits, alloc_write, 0x2000_9000, 16)));
+        assert!(!super::initialised_partition_data(&sec(".kernel.data", progbits, alloc_write, 0x2000_0000, 16)));
+        assert!(!super::initialised_partition_data(&sec(".p0.bss", nobits, alloc_write, 0x2000_9000, 16)));
+        assert!(!super::initialised_partition_data(&sec(".rsk.tables", progbits, alloc_write, 0x0000_d878, 144)));
+        assert!(!super::initialised_partition_data(&sec(".p0.data", progbits, alloc_write, 0x2000_9000, 0)));
+        assert!(!super::initialised_partition_data(&sec(".debug_info", progbits, 0, 0x2000_9000, 16)));
+    }
 }

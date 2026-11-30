@@ -149,7 +149,79 @@ impl Frame {
     }
 }
 
+/// One bit of the CRC's shift register (polynomial 0x1021, MSB first).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == bit_l(crc)))]
+#[inline(always)]
+const fn bit(crc: u16) -> u16 {
+    if crc & 0x8000 != 0 {
+        (crc << 1) ^ 0x1021
+    } else {
+        crc << 1
+    }
+}
+
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn bit_l(crc: u16) -> u16 {
+    use creusot_std::macros::pearlite;
+    pearlite! { if crc & 0x8000u16 != 0u16 { (crc << 1u32) ^ 0x1021u16 } else { crc << 1u32 } }
+}
+
+/// The CRC as a specification (2026-11-29; audit: `decode`'s contract did
+/// not say that a frame returned had the right CRC, since the CRC had no
+/// statement at all): the register after `n` more bits, after one more
+/// byte, and after the first `i` bytes from 0xFFFF.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn bits_l(crc: u16, n: creusot_std::prelude::Int) -> u16 {
+    use creusot_std::macros::pearlite;
+    // Written out for the eight bits of a byte and not by recursion: the
+    // provers do not unfold a recursive definition at `n + 1` by themselves.
+    pearlite! {
+        if n <= 0 { crc }
+        else if n == 1 { bit_l(crc) }
+        else if n == 2 { bit_l(bit_l(crc)) }
+        else if n == 3 { bit_l(bit_l(bit_l(crc))) }
+        else if n == 4 { bit_l(bit_l(bit_l(bit_l(crc)))) }
+        else if n == 5 { bit_l(bit_l(bit_l(bit_l(bit_l(crc))))) }
+        else if n == 6 { bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(crc)))))) }
+        else if n == 7 { bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(crc))))))) }
+        else { bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(bit_l(crc)))))))) }
+    }
+}
+
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn mix_l(crc: u16, byte: u8) -> u16 {
+    use creusot_std::macros::pearlite;
+    pearlite! { crc ^ ((byte as u16) << 8u32) }
+}
+
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+#[creusot_std::macros::variant(i)]
+pub fn crc_l(b: creusot_std::prelude::Seq<u8>, i: creusot_std::prelude::Int) -> u16 {
+    use creusot_std::macros::pearlite;
+    pearlite! { if i <= 0 { 0xFFFFu16 } else { bits_l(mix_l(crc_l(b, i - 1), b[i - 1]), 8) } }
+}
+
+/// The two CRC bytes of `b` are those of its first 30 bytes, high first.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn crc_ok(b: creusot_std::prelude::Seq<u8>) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { b[30] == ((crc_l(b, 30) >> 8u32) as u8) && b[31] == ((crc_l(b, 30) & 0xFFu16) as u8) }
+}
+
+/// A byte into the register.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == mix_l(crc, byte)))]
+#[inline(always)]
+const fn mix(crc: u16, byte: u8) -> u16 {
+    crc ^ ((byte as u16) << 8)
+}
+
 /// CRC-16/CCITT-FALSE over the first 30 bytes of a frame.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == crc_l(bytes@, 30)))]
 #[inline(always)]
 #[must_use]
 pub fn crc16(bytes: &[u8; FRAME]) -> u16 {
@@ -157,15 +229,21 @@ pub fn crc16(bytes: &[u8; FRAME]) -> u16 {
     let mut i = 0;
     #[cfg_attr(creusot, creusot_std::macros::variant(30 - i@))]
     #[cfg_attr(creusot, creusot_std::macros::invariant(i@ <= 30))]
+    #[cfg_attr(creusot, creusot_std::macros::invariant(crc == crc_l(bytes@, i@)))]
     while i < 30 {
-        crc ^= (bytes[i] as u16) << 8;
-        let mut bit = 0;
-        #[cfg_attr(creusot, creusot_std::macros::variant(8 - bit@))]
-        #[cfg_attr(creusot, creusot_std::macros::invariant(bit@ <= 8))]
-        while bit < 8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
-            bit += 1;
+        crc = mix(crc, bytes[i]);
+        #[cfg(creusot)]
+        let start = creusot_std::macros::snapshot!(crc);
+        let mut n = 0;
+        #[cfg_attr(creusot, creusot_std::macros::variant(8 - n@))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(0 <= n@ && n@ <= 8))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(crc == bits_l(*start, n@)))]
+        while n < 8 {
+            crc = bit(crc);
+            n += 1;
         }
+        #[cfg(creusot)]
+        creusot_std::macros::proof_assert!(crc_l(bytes@, i@ + 1) == bits_l(mix_l(crc_l(bytes@, i@), bytes@[i@]), 8));
         i += 1;
     }
     crc
@@ -220,6 +298,8 @@ pub fn encode(f: &Frame) -> [u8; FRAME] {
 /// length, `tests/frame.rs`).
 #[cfg_attr(creusot, creusot_std::macros::ensures(match result { Some(f) => well_formed(f) && f.seq == b@[0] && f.kind == b@[1] && f.part == b@[2] && f.len == b@[3] && b@[28]@ == 0 && b@[29]@ == 0, None => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match result { Some(f) => forall<i: Int> 0 <= i && i < 24 ==> (i < f.len@ ==> f.payload@[i] == b@[4 + i]) && (i >= f.len@ ==> f.payload@[i]@ == 0 && b@[4 + i]@ == 0), None => true }))]
+// 2026-11-29: a frame returned had the CRC of its first 30 bytes.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result { Some(_) => crc_ok(b@), None => true }))]
 #[inline(always)]
 #[must_use]
 pub fn decode(b: &[u8; FRAME]) -> Option<Frame> {

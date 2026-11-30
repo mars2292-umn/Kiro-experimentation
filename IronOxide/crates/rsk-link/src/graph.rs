@@ -88,6 +88,26 @@ pub const EXCEPTION_RETURN_STUBS: [&str; 2] = ["rsk_irq_entry", "rsk_unwind"];
 /// The Kernel's code section.
 pub const KERNEL_TEXT: &str = ".kernel.text";
 
+/// The address an `adr` forms (Armv7-M A7.7.7: T1 `10100 Rd imm8`, T3
+/// `adr.w` by addition, T2 by subtraction), `None` for any other
+/// instruction. `hw2` is read only for the 32-bit forms. The decoder reads
+/// no constant from an `adr` (it is no literal load and no `movw`/`movt`
+/// pair), so until 2026-11-29 a function address formed by one, with the
+/// Thumb bit set by a later instruction, was no candidate of an indirect
+/// call.
+pub fn adr_target(hw1: u16, hw2: u16, pc: u32) -> Option<u32> {
+    let base = pc.wrapping_add(4) & !3;
+    if hw1 & 0xF800 == 0xA000 {
+        return Some(base.wrapping_add(((hw1 & 0xFF) as u32) << 2));
+    }
+    let wide = hw1 & 0xFBFF;
+    if (wide == 0xF20F || wide == 0xF2AF) && hw2 & 0x8000 == 0 {
+        let imm = (((hw1 >> 10) & 1) as u32) << 11 | (((hw2 >> 12) & 7) as u32) << 8 | (hw2 & 0xFF) as u32;
+        return Some(if wide == 0xF20F { base.wrapping_add(imm) } else { base.wrapping_sub(imm) });
+    }
+    None
+}
+
 /// The sections whose words may be indirect-call targets (PR-18): the
 /// generated tables and the shared read-only data. A function table is
 /// read-only (the Profile allows function pointers in generated tables
@@ -276,6 +296,19 @@ impl CallGraph {
                     Effect::Mrs(sysm) => f.privileged.push((insn.address, format!("mrs {}", special_register(*sysm)))),
                     Effect::Cps => f.privileged.push((insn.address, "cpsie/cpsid".to_string())),
                     _ => {}
+                }
+            }
+            // A function's address formed by an `adr` (2026-11-29), with or
+            // without the Thumb bit, is an address the body materialises.
+            for insn in insns {
+                let off = insn.address.wrapping_sub(*address) as usize;
+                let half = |o: usize| code.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+                if let Some(hw1) = half(off) {
+                    if let Some(t) = adr_target(hw1, half(off + 2).unwrap_or(0), insn.address) {
+                        if func_addrs.contains(&(t & !1)) {
+                            f.materialised.push(t & !1);
+                        }
+                    }
                 }
             }
             f.frame = crate::bound_v::frame_of(insns);
@@ -659,6 +692,29 @@ mod tests {
         functions[0].materialised = vec![0x300];
         let taken = CallGraph::taken_of(&functions, &[KERNEL_TEXT.to_string(), ".text".to_string(), ".p0.text".to_string(), ".p0.text".to_string()], &g.by_address);
         assert_eq!(taken, vec![3]);
+    }
+
+    /// Audit of 2026-11-29: the address an `adr` forms, in its three
+    /// encodings, and none for a neighbouring instruction. The halfwords
+    /// are as LLVM's disassembler names them (2026-11-29: `a002` is
+    /// `adr r0, #8`, `f60f 0100` `adr.w r1, #2048`, `f2af 020c`
+    /// `adr.w r2, #-12`, `a802` `add r0, sp, #8`, `f201 0004`
+    /// `addw r0, r1, #4`); the address is the manual's, the aligned PC and
+    /// the immediate (the assembler encodes `adr r0, .+12` at 0x100 with
+    /// the immediate 8).
+    #[test]
+    fn an_adr_forms_the_address_the_manual_gives() {
+        assert_eq!(adr_target(0xA002, 0, 0x100), Some(0x104 + 8));
+        // PC is aligned down: the same instruction at 0x102.
+        assert_eq!(adr_target(0xA002, 0, 0x102), Some(0x104 + 8));
+        // T3: imm12 = i:imm3:imm8 = 1:000:0x00 = 0x800.
+        assert_eq!(adr_target(0xF60F, 0x0100, 0x100), Some(0x104 + 0x800));
+        // T2: subtraction of 0x0C.
+        assert_eq!(adr_target(0xF2AF, 0x020C, 0x200), Some(0x204 - 0x0C));
+        // `add r0, sp, #8` (T1 10101), `addw r0, r1, #4` (Rn not PC), a branch.
+        assert_eq!(adr_target(0xA802, 0, 0x100), None);
+        assert_eq!(adr_target(0xF201, 0x0004, 0x100), None);
+        assert_eq!(adr_target(0xF000, 0xF800, 0x100), None);
     }
 
     /// Audit of 2026-11-29: a direct target that is not the start of a

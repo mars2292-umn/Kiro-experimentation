@@ -53,3 +53,28 @@ fn r9_4_the_checker_accepts_the_generators_tables_for_a_discarding_task() {
     // The one release slot fewer is in the tables both tools agreed on.
     assert_eq!(u32::from(slots_discarding) + 1, u32::from(slots_deferring));
 }
+
+/// The two tools' own tables of each Target name the same peripherals at
+/// the same register blocks, the same Kernel-owned ones and the same number
+/// of interrupt lines (2026-11-29). Neither is checked against the
+/// hardware here: both are transcriptions of the same data sheets, and
+/// that a register block is where they say is the Hardware_Model's
+/// assumption, exercised on the rig by the isolation suite.
+#[test]
+fn the_generators_and_the_checkers_target_tables_agree() {
+    for target in [&rsk_gen::target::NRF52840, &rsk_gen::target::NRF52840_COVERAGE, &rsk_gen::target::QEMU_MPS2_AN386] {
+        let name = target.model_name;
+        let mut ours: Vec<(String, u64)> = target.peripherals.iter().map(|p| (p.name.to_string(), u64::from(p.window_base))).collect();
+        let mut theirs: Vec<(String, u64)> = recompute::peripheral_bases(name).iter().map(|(n, b)| (n.to_string(), *b)).collect();
+        ours.sort();
+        theirs.sort();
+        assert_eq!(ours, theirs, "{name}: the peripherals and their register blocks");
+        assert!(target.peripherals.iter().all(|p| p.window_size == 0x1000), "{name}: a register block is 4 KiB");
+        let mut owned: Vec<&str> = target.peripherals.iter().filter(|p| p.kernel_owned).map(|p| p.name).collect();
+        let mut theirs_owned: Vec<&str> = recompute::kernel_owned(name).to_vec();
+        owned.sort_unstable();
+        theirs_owned.sort_unstable();
+        assert_eq!(owned, theirs_owned, "{name}: the Kernel-owned peripherals");
+        assert_eq!(usize::from(target.irq_count), recompute::irq_lines(name), "{name}: the interrupt lines");
+    }
+}

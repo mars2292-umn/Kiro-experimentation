@@ -92,6 +92,9 @@ const fn trials(phase: u32) -> u32 {
     }
 }
 
+// Stated for the declared invariant of `timing`; not checked: the sweep
+// build is no proof member (tried 2026-11-29: `offset` and `add` of this
+// file have arithmetic the App_Prover does not prove, apart from this).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(crate::kept_p8(*t) ==> crate::kept_p8(^t)))]
 pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
     let Timing { driver, board, started, hw_fault, .. } = t;

@@ -469,6 +469,7 @@ fn endpoint_of(e: &GenEndpoint) -> (v: EpO)
         gating_rank: e.gating_rank,
         validators,
         received: Vec::new(),
+        first_send: Vec::new(),
     }
 }
 

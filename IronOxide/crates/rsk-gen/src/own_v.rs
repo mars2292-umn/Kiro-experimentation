@@ -125,6 +125,9 @@ pub struct EpO {
     /// Per role of a Protocol-governed Endpoint, the labels it receives
     /// with a payload, each with the role it comes from.
     pub received: Vec<Vec<RecvO>>,
+    /// Per role of a Protocol-governed Endpoint, whether its first action
+    /// is a send (2026-11-29, for `releases_ok`).
+    pub first_send: Vec<bool>,
 }
 
 /// A label a role receives with a payload, and the role that sends it.
@@ -1999,6 +2002,101 @@ fn times_accept(im: &ImageO) -> (r: bool)
     true
 }
 
+// ---------------------------------------- released by an arrival (R41.3) --
+//
+// Audit of 2026-11-29: a Task released by an arrival on a Protocol-governed
+// Endpoint awaits that arrival before every operation, so the role it
+// plays must begin with a receive; a role that begins with a send would
+// never be released, and its peer would wait for it. The rule was in the
+// validation pass alone (`validate.rs`), whose verdict no proof rests on.
+
+/// Task `i`, when an Endpoint's arrival releases it and the first Endpoint
+/// of that name is governed by a Protocol, plays no role of it that begins
+/// with a send (a role with no entry in `first_send` is not known to begin
+/// with a receive, and is refused).
+pub open spec fn release_ok(im: ImageO, i: int) -> bool {
+    match im.tasks@[i].source {
+        SrcO::Endpoint(name) => forall|x: int| #[trigger] ep_named(im, name@, x) && im.endpoints@[x].protocol ==> receive_first(im.endpoints@[x], i),
+        _ => true,
+    }
+}
+
+pub open spec fn releases_ok(im: ImageO) -> bool {
+    forall|i: int| 0 <= i < im.tasks@.len() ==> #[trigger] release_ok(im, i)
+}
+
+/// Every role of the Endpoint that Task `i` plays is known to begin with
+/// a receive.
+pub open spec fn receive_first(e: EpO, i: int) -> bool {
+    forall|y: int| 0 <= y < e.role_tasks@.len() && #[trigger] e.role_tasks@[y] == i ==> y < e.first_send@.len() && !e.first_send@[y]
+}
+
+fn roles_receive_first(e: &EpO, i: usize) -> (ok: bool)
+    ensures ok == receive_first(*e, i as int),
+{
+    let mut y: usize = 0;
+    while y < e.role_tasks.len()
+        invariant
+            y <= e.role_tasks@.len(),
+            forall|q: int| 0 <= q < y && #[trigger] e.role_tasks@[q] == i ==> q < e.first_send@.len() && !e.first_send@[q],
+        decreases e.role_tasks@.len() - y,
+    {
+        if e.role_tasks[y] == i && !(y < e.first_send.len() && !e.first_send[y]) {
+            assert(e.role_tasks@[y as int] == i);
+            return false;
+        }
+        y += 1;
+    }
+    true
+}
+
+fn releases_accept(im: &ImageO) -> (ok: bool)
+    ensures ok == releases_ok(*im),
+{
+    let mut i: usize = 0;
+    while i < im.tasks.len()
+        invariant i <= im.tasks@.len(), forall|q: int| 0 <= q < i ==> #[trigger] release_ok(*im, q),
+        decreases im.tasks@.len() - i,
+    {
+        match &im.tasks[i].source {
+            SrcO::Endpoint(name) => match ep_lookup(im, name) {
+                Some(x) => {
+                    if im.endpoints[x].protocol && !roles_receive_first(&im.endpoints[x], i) {
+                        proof {
+                            assert(ep_named(*im, name@, x as int));
+                            assert(!release_ok(*im, i as int));
+                        }
+                        return false;
+                    }
+                    proof {
+                        assert forall|x2: int| #[trigger] ep_named(*im, name@, x2) && im.endpoints@[x2].protocol implies receive_first(im.endpoints@[x2], i as int) by {
+                            if x2 < x {
+                                assert(im.endpoints@[x2].name@ != name@);
+                            } else if (x as int) < x2 {
+                                assert(im.endpoints@[x as int].name@ != name@);
+                            }
+                        }
+                        assert(release_ok(*im, i as int));
+                    }
+                }
+                None => {
+                    proof {
+                        assert forall|x2: int| #[trigger] ep_named(*im, name@, x2) && im.endpoints@[x2].protocol implies receive_first(im.endpoints@[x2], i as int) by {
+                            assert(im.endpoints@[x2].name@ != name@);
+                        }
+                        assert(release_ok(*im, i as int));
+                    }
+                }
+            },
+            _ => {
+                assert(release_ok(*im, i as int));
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
 // ------------------------------------------------------------ the whole --
 
 /// **The acceptance conditions beyond `accept_v::accepted`.**
@@ -2017,6 +2115,7 @@ pub open spec fn owned(im: ImageO) -> bool {
     &&& contexts_ok(im)
     &&& validators_ok(im)
     &&& times_ok(im)
+    &&& releases_ok(im)
 }
 
 /// Decides `owned`: it returns for every image and answers `true` exactly
@@ -2025,7 +2124,7 @@ pub fn own_accept(im: &ImageO) -> (r: bool)
     ensures r == owned(*im),
 {
     names_accept(im) && peripherals_accept(im) && interrupts_accept(im) && resources_accept(im) && signals_accept(im) && partitions_accept(im)
-        && levels_accept(im) && counts_accept(im) && endpoints_accept(im) && gating_accept(im) && chains_accept(im) && contexts_accept(im) && validators_accept(im) && times_accept(im)
+        && levels_accept(im) && counts_accept(im) && endpoints_accept(im) && gating_accept(im) && chains_accept(im) && contexts_accept(im) && validators_accept(im) && times_accept(im) && releases_accept(im)
 }
 
 } // verus!
@@ -2038,8 +2137,16 @@ pub fn image(g: &crate::derive::Generated) -> ImageO {
     let mut im = crate::image_v::own_image(g);
     for (v, e) in im.endpoints.iter_mut().zip(&g.endpoints) {
         v.received = e.roles.iter().map(|(role, _)| received_of(e, role)).collect();
+        v.first_send = e.roles.iter().map(|(role, _)| first_send_of(e, role)).collect();
     }
     im
+}
+
+/// Whether role `role` of a Protocol-governed Endpoint begins with a send,
+/// from the role's states as rendered from the Protocol_Checker's verified
+/// tables; `false` for a plain Endpoint and for a role with no state.
+fn first_send_of(e: &crate::derive::GenEndpoint, role: &str) -> bool {
+    e.verified_states.iter().find(|(name, _)| name == role).is_some_and(|(_, states)| matches!(states.first().map(|st| &st.kind), Some(crate::roles::Kind::Send { .. })))
 }
 
 /// The labels role `role` of a Protocol-governed Endpoint receives with a
@@ -2115,6 +2222,7 @@ mod tests {
                 gating_rank: 0,
                 validators: vec![vec![Some(s("m"))], vec![]],
                 received: vec![vec![RecvO { label: s("m"), from: s("b") }], vec![]],
+                first_send: vec![true, false],
             }],
             chains: vec![ChainO { name: s("c"), tasks: vec![0, 2], endpoints: vec![0] }],
             ppi_names: vec![s("ch0")],
@@ -2136,6 +2244,7 @@ mod tests {
             gating_rank: 0,
             validators: vec![vec![], vec![]],
             received: vec![vec![], vec![]],
+            first_send: vec![false, false],
         });
     }
 
@@ -2147,6 +2256,19 @@ mod tests {
             f(&mut im);
             assert!(!own_accept(&im), "{what}");
         };
+        // R41.3 (2026-11-29): a Task released by an arrival on a
+        // Protocol-governed Endpoint plays a role that begins with a receive.
+        refused("a released Task whose role begins with a send", &|im| im.endpoints[0].first_send = vec![true, true]);
+        refused("a released Task whose role's first action is not known", &|im| im.endpoints[0].first_send = vec![true]);
+        {
+            // The plain form has no roles' order to ask about.
+            let mut im = base();
+            im.endpoints[0].first_send = vec![true, true];
+            im.endpoints[0].protocol = false;
+            im.endpoints[0].validators = vec![vec![], vec![]];
+            im.endpoints[0].received = vec![vec![], vec![]];
+            let _ = own_accept(&im);
+        }
         // PR-28: names.
         refused("two Partitions of one name", &|im| im.partitions[1].name = s("p"));
         refused("two Tasks of one name in a Partition", &|im| im.tasks[1].name = s("t0"));
