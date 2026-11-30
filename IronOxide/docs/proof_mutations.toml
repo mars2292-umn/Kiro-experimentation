@@ -6151,3 +6151,75 @@ replace = "                        counts.moved = counts.moved.saturating_add(1)
 expect = ["proof failed", "vc_event"]
 package = "pacemaker-therapy-proof"
 prover = "creusot"
+
+[[mutation]]
+id = "lean-late-dispatch-unbounded"
+kills = "level_ldisp_low (the stub's dispatch takes at most Δ_dispatch of the level's blocking allowance), hence stage4L and property18L"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
+replace = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : True)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-wait-any-step"
+kills = "lreach_wf and full_step (while a dispatch stub waits only what a Kernel-level interrupt's entry does happens; a kill by the statement's type, not by an arithmetic step)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  | ev (st st' : St NT NR NL) (t : Nat) (h : EvStep cfg P st st') :"
+replace = "  | ev (st st' : St NT NR NL) (t : Nat) (h : Step cfg P st st') :"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-take-not-highest"
+kills = "lreach_inv (a stub is taken for the eligible Task of highest Priority, so every level above it is quiet at that instant)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "      (hmax : ∀ u, Elig cfg st.s u → prio cfg u ≤ prio cfg t) :\n      LStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
+replace = "      (hmax : True) :\n      LStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-take-in-a-section"
+kills = "lreach_src (no Kernel section is in progress when a stub is taken, so the time while it waits is on event sources' accounts)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  | take (st : St NT NR NL) (t : Nat) (hk : st.ks = 0) (he : Elig cfg st.s t)"
+replace = "  | take (st : St NT NR NL) (t : Nat) (hk : True) (he : Elig cfg st.s t)"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-stub-task-not-eligible"
+kills = "lreach_wf (the stub's core dispatches its Task only where the eligibility test accepts it)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
+replace = "      (hk : st.ks = 0) (he : True) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-allowance-below-a-dispatch"
+kills = "coreL (the Task's blocking term is at least one dispatch: the hypothesis property18L adds to property18)"
+file = "proofs/aeneas/lean/Sched/LateLink.lean"
+find = "    (hKd : p.dispatch.val ≤ maxCandidate tasks sites ti p sites.length)\n"
+replace = "    (hKd : True)\n"
+expect = ["Sched/LateLink.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-kernel-wait-any-step"
+kills = "klsim (a transition while a stub waits leaves the stub's Task eligible, which excludes a dispatch and every transition of a Job)"
+file = "proofs/aeneas/lean/Sched/LateK.lean"
+find = "      (he : Elig cfg x.k.sched t) (he' : Elig cfg x'.k.sched t) :\n      KLStep cfg P ⟨x, some t⟩ ⟨x', some t⟩"
+replace = "      (he : Elig cfg x.k.sched t) (he' : True) :\n      KLStep cfg P ⟨x, some t⟩ ⟨x', some t⟩"
+expect = ["Sched/LateK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-kernel-take-not-selected"
+kills = "klsim (the stub is taken for the Task Sched::select returns)"
+file = "proofs/aeneas/lean/Sched/LateK.lean"
+find = "      (hsel : logic.sched.Sched.select x.k.sched cfg = ok (some t)) :\n      KLStep cfg P ⟨x, none⟩ ⟨x, some t.val⟩"
+replace = "      (hsel : True) :\n      KLStep cfg P ⟨x, none⟩ ⟨x, some t.val⟩"
+expect = ["Sched/LateK.lean"]
+prover = "lean"

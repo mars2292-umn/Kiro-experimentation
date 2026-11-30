@@ -431,6 +431,7 @@ theorem Blkf.keep {bl bl' : Nat → Prop} {v v' : Nat → Nat} {κ κ' β : Nat}
 
 /-- The window invariant of Task `i`'s level is kept by every transition. -/
 theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dead : Nat → Bool}
+    {Rch : St NT NR NL → Prop}
     (hNT : NT.val ≤ 256) (hprio : ∀ k, k < NT.val → 0 < prio cfg k)
     (hi : i < NT.val) (hR : 0 < R)
     (hT : ∀ x, x < NT.val + P.NQ → 0 < perOf cfg P x)
@@ -438,9 +439,9 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     (hFix : B + P.Kt + ∑ x ∈ Finset.range (NT.val + P.NQ),
       costOf cfg P i dead x * ceilDiv (R + jitOf cfg P x) (perOf cfg P x) ≤ R)
     (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧
-      ∀ st : St NT NR NL, Reach cfg P st → ∀ a, st.jl t = some a →
+      ∀ st : St NT NR NL, Rch st → ∀ a, st.jl t = some a →
         (0 < st.pend t + st.run t ∨ st.jwait t = true) → st.now < a + P.D t)
-    {st st' : St NT NR NL} (hreach : Reach cfg P st) (w : Wf cfg P st) (hnd : ND dead st)
+    {st st' : St NT NR NL} (hreach : Rch st) (w : Wf cfg P st) (hnd : ND dead st)
     (hs : Step cfg P st st') (h : LInv cfg P R i dead st) : LInv cfg P R i dead st' := by
   have hil : i ∈ lvl cfg i := mem_lvl.mpr ⟨hi, Nat.le_refl _⟩
   by_cases hq' : Quiet cfg i st'
@@ -1631,10 +1632,11 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
 /-- No Kernel section runs on the account of an event source `dead` marks:
 such a source's entry is that of a deadline event the Job never misses. -/
 theorem ND.step {cfg : logic.Config NT NR NP} {P : Params} {dead : Nat → Bool}
+    {Rch : St NT NR NL → Prop}
     (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧
-      ∀ st : St NT NR NL, Reach cfg P st → ∀ a, st.jl t = some a →
+      ∀ st : St NT NR NL, Rch st → ∀ a, st.jl t = some a →
         (0 < st.pend t + st.run t ∨ st.jwait t = true) → st.now < a + P.D t)
-    {st st' : St NT NR NL} (hreach : Reach cfg P st) (w : Wf cfg P st) (hnd : ND dead st)
+    {st st' : St NT NR NL} (hreach : Rch st) (w : Wf cfg P st) (hnd : ND dead st)
     (hs : Step cfg P st st') : ND dead st' := by
   cases hs with
   | jarrive t ht hsp => exact hnd
