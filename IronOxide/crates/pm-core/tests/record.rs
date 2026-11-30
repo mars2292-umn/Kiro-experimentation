@@ -131,4 +131,15 @@ fn a_temporary_set_is_stepped_only_in_the_temporary_state() {
     // The next ventricular Pace is armed with the new width.
     let (_, a) = step(t.params(), &t, Event::Paced { chamber: pm_core::Chamber::V, at: Micros(2_000_000) });
     assert!(matches!(a.ventricular, pm_core::Pace::At { width: 300, .. }), "{:?}", a.ventricular);
+    // 2026-11-30: of the command's set the step takes the amplitudes and
+    // the pulse widths alone. A set with another Mode and other rates
+    // (the counterexample to Property P1 of 2026-11-29: a longer URL
+    // interval with a Pace pending) changes neither.
+    let other = Params { mode: pm_core::Mode::VVI, lrl: pm_core::interval_of_ppm(50), url: pm_core::interval_of_ppm(50), width: [400, 200], ..p };
+    let (u, a) = step(s.params(), &s, Event::Command(Command::StepTemporary(other)));
+    assert_eq!((u.params().width, u.temporary.width), ([400, 200], [400, 200]));
+    assert_eq!(Params { width: s.params().width, ..*u.params() }, *s.params(), "the set in force differs in the width alone");
+    assert_eq!(Params { width: s.temporary.width, ..u.temporary }, s.temporary);
+    assert_eq!(u.chamber[1].pending, s.chamber[1].pending);
+    assert_eq!((a.atrial, a.ventricular), (pm_core::Pace::Keep, pm_core::Pace::Keep));
 }

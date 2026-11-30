@@ -100,7 +100,7 @@ use crate::mode::Mode;
 use crate::params::{interval_of_ppm, Params};
 #[cfg(creusot)]
 #[allow(unused_imports)]
-use crate::state::{allowed, own_of, params_of, same_set};
+use crate::state::{allowed, own_of, params_of, same_set, same_timing};
 use crate::rate::{fallback_interval, sensor_next, smoothed, interval_of, ATR_COUNT, NOISE_INTERVAL_US};
 use crate::state::{AtrPhase, Pending, State, Therapy};
 use crate::time::Micros;
@@ -815,6 +815,9 @@ pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
 /// that a Pace is accounted when it has fired and not before. A Chamber
 /// with no Pace pending is left as it is.
 #[cfg_attr(creusot, creusot_std::macros::ensures(result.pvarp_extended == s.pvarp_extended && result.pvarp_extended_last_cycle == s.pvarp_extended_last_cycle && result.therapy == s.therapy))]
+// 2026-11-30, for Property P2 at the end of a Job of `control`: the sets
+// are as they were, and a Pace is pending in a Chamber exactly where one was.
+#[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*s, result) && result.chamber@[0].pending.armed == s.chamber@[0].pending.armed && result.chamber@[1].pending.armed == s.chamber@[1].pending.armed))]
 #[inline(always)]
 #[must_use]
 pub fn rearmed(s: &State, c: Chamber, at: Micros) -> State {
@@ -1420,7 +1423,14 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(_) => forall<q: Params> p1_inv(q, *s) ==> p1_inv(q, result.0), _ => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::PaceNow) => if s.therapy == Therapy::PaceNow { result.0.chamber == s.chamber && same_set(*s, result.0) } else { !result.0.chamber@[0].pending.armed && !result.0.chamber@[1].pending.armed }, Event::Command(_) => result.0.chamber == s.chamber && result.0.atrial_since_ventricular == s.atrial_since_ventricular && result.0.therapy == s.therapy, _ => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::PaceNow) | Event::Command(Command::StepTemporary(_)) => true, Event::Command(_) => params_of(result.0) == params_of(*s), _ => true }))]
-#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => (params_of(result.0) == params_of(*s) || params_of(result.0).url == set.url) && (set.url@ <= p.url@ && *p == params_of(*s) && p1_inv(*p, *s) ==> p1_inv(params_of(result.0), result.0)), _ => true }))]
+// A step of the threshold test (2026-11-30): the set in force after it
+// is the set before in everything but the amplitudes and the pulse widths
+// (`same_timing`), which are the set before's or the command's; so
+// Properties P1 and P2 are kept across it of the set in force, whatever
+// set the command carries.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => same_timing(params_of(*s), params_of(result.0)) && ((params_of(result.0).amplitude == params_of(*s).amplitude && params_of(result.0).width == params_of(*s).width) || (params_of(result.0).amplitude == set.amplitude && params_of(result.0).width == set.width)), _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => s.therapy == Therapy::Temporary && s.temporary_wanted ==> params_of(result.0).amplitude == set.amplitude && params_of(result.0).width == set.width && result.0.temporary.amplitude == set.amplitude && result.0.temporary.width == set.width, _ => true }))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(_)) => (p1_inv(params_of(*s), *s) ==> p1_inv(params_of(result.0), result.0)) && (p2_atrium(params_of(*s), *s) ==> p2_atrium(params_of(result.0), result.0)) && (forall<t: Micros> p2_fresh(params_of(*s), *s, t) ==> p2_fresh(params_of(result.0), result.0, t)), _ => true }))]
 #[inline(always)]
 #[must_use]
 pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
@@ -1565,12 +1575,21 @@ pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
                 }
                 Command::StepTemporary(set) => {
                     // PM17.4: only in the Temporary State, which it does
-                    // not change: the set in force is the new one from
-                    // here, as its pulses are from the next arming.
+                    // not change. Of the command's set the step takes the
+                    // values a threshold test steps and no other: the
+                    // amplitudes and the pulse widths, in force from here
+                    // as its pulses are from the next arming. Nothing of
+                    // the timing is the command's to change (2026-11-30:
+                    // until then the whole set was put in force, and a
+                    // set with other rates left a Pace pending that the
+                    // new rates did not allow).
                     if matches!(st.therapy, Therapy::Temporary) && st.temporary_wanted {
-                        st.temporary = set;
-                        st.in_force = in_force(&st);
-                        st.in_force_valid = true;
+                        st.temporary.amplitude = set.amplitude;
+                        st.temporary.width = set.width;
+                        if st.in_force_valid {
+                            st.in_force.amplitude = set.amplitude;
+                            st.in_force.width = set.width;
+                        }
                     }
                 }
                 Command::EndTemporary => st.temporary_wanted = false,

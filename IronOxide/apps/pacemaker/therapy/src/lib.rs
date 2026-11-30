@@ -494,6 +494,9 @@ fn kind_of(marker: Option<(Marker, Micros)>, atrium: bool, fast_atrial: bool, pv
 /// hardware, and its Markers put in the ring.
 // P8 through the Resource (2026-11-29, `kept_p8`).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
+// Property P2's "a Pace is pending" (2026-11-30): a tick leaves it so; a
+// command other than Pace-Now keeps it.
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(match e { Event::Tick { .. } => pending_p2(^state), Event::Command(pm_core::Command::PaceNow) => true, Event::Command(_) => pending_p2(*state) ==> pending_p2(^state), _ => true }))]
 fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, hw: &mut H, e: Event) {
     let params = *state.params();
     let was = before(state, instant(&e));
@@ -503,6 +506,7 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
     let mut augmentation = augmentation(was.phase, state, pvc);
     let mut k = 0;
     #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(state.pvarp_extended == next.pvarp_extended && state.pvarp_extended_last_cycle == next.pvarp_extended_last_cycle))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(pm_core::same_set(next, *state) && state.chamber@[0].pending.armed == next.chamber@[0].pending.armed && state.chamber@[1].pending.armed == next.chamber@[1].pending.armed))]
     while k < 2 {
         let c = CHAMBERS[k];
         match arming.pace(c) {
@@ -580,6 +584,23 @@ pub fn off(st: State) -> bool {
 pub fn kept_p8(t: Timing) -> bool {
     use rsk::creusot_std::macros::pearlite;
     pearlite! { !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) }
+}
+
+/// Property P2's "a Pace is pending", as a statement about a state
+/// (2026-11-30): of the set in force in it, a ventricular Pace is pending
+/// in a Mode that paces the ventricle, an atrial one in a Mode that paces
+/// the atrium alone. The step's command Pace-Now leaves a state without it
+/// (PM6.5: what was pending is withdrawn); the tick that follows the
+/// command in the same Job of `control` makes it so again, which is
+/// `served`'s contract: no Job of `control` that serves ends without it.
+#[cfg(creusot)]
+#[rsk::creusot_std::macros::logic(open)]
+pub fn pending_p2(st: State) -> bool {
+    use rsk::creusot_std::macros::pearlite;
+    pearlite! {
+        ((pm_core::params_of(st).mode.paces == pm_core::Chambers::V || pm_core::params_of(st).mode.paces == pm_core::Chambers::Both) ==> st.chamber@[1].pending.armed)
+            && (pm_core::params_of(st).mode.paces == pm_core::Chambers::A ==> st.chamber@[0].pending.armed)
+    }
 }
 
 /// For the App_Prover: below the trip level the state is off. Every Job
@@ -692,6 +713,10 @@ impl Timing {
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).started && tripped_off(*self) ==> tripped_off(^self)))]
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((*self).started && (*self).link.tripped@ == 0 && (^self).link.tripped@ != 0 ==> off((^self).state) && (^self).written@ == 0 && (^self).drained@ == 0))]
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
+    // Property P2's "a Pace is pending" at the end of every Job of
+    // `control` above the trip level on hardware without a fault
+    // (2026-11-30).
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!(^self).hw_fault && (^self).link.tripped@ == 0 ==> pending_p2((^self).state)))]
     fn on_control(&mut self, inbox: &Inbox) -> [u32; pm_core::wire::STATUS_WORDS] {
         use pm_core::wire::{seq_of, verdict};
         if !self.started {
@@ -811,6 +836,9 @@ fn taken(link: &mut LinkSide, inbox: &Inbox) -> (Option<pm_core::Command>, bool)
 #[allow(clippy::too_many_arguments)]
 // P8 through the Resource (2026-11-29, `kept_p8`).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
+// Property P2's "a Pace is pending" at the end of a Job that serves
+// (2026-11-30), whatever the command: the tick follows the command.
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(pending_p2(^state)))]
 fn served<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, link: &mut LinkSide, hw: &mut H, inbox: &Inbox, command: Option<pm_core::Command>, activity: u8, battery: Battery) -> (u8, bool) {
     use pm_core::wire::{code, code_of, verdict};
     let mut v = verdict::ACCEPTED;
@@ -877,6 +905,7 @@ fn trip<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, 
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures((^link).tripped == (*link).tripped))]
 // P8 through the Resource (2026-11-29, `kept_p8`).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(!((*state).pvarp_extended && (*state).pvarp_extended_last_cycle) ==> !((^state).pvarp_extended && (^state).pvarp_extended_last_cycle)))]
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(pending_p2(*state) ==> pending_p2(^state)))]
 fn threshold<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, link: &mut LinkSide, hw: &mut H) {
     if link.test == 0 {
         return;

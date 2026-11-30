@@ -44,6 +44,10 @@ pub use event::{Arming, Battery, Command, Event, Marker, Markers, Pace};
 pub use mode::{Chamber, Chambers, Mode, Response};
 pub use params::{interval_of_ppm, ActivityThreshold, Params};
 pub use state::{Atr, AtrPhase, ChamberState, Pending, State, Therapy};
+// For the contracts of the Therapy_Partition (2026-11-30): the set in force
+// in a state, as the App_Prover reads it.
+#[cfg(creusot)]
+pub use state::{params_of, same_set};
 pub use step::{accounted, escape_modifiers, rearmed, step};
 pub use time::Micros;
 pub use validate::{delivered_in_e1, delivered_in_e2, validate, word, NOMINAL_WORDS, WORDS};

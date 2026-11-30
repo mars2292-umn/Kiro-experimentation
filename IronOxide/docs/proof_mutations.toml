@@ -6101,3 +6101,53 @@ find = "    (if b % 4 = 0 then some (.spDown (b % 256)) else some .spUnread)\n"
 replace = "    some (.spDown (b % 256))\n"
 expect = ["Tools/LinkThumbSpec.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "pm-step-temporary-takes-the-whole-set"
+kills = "Properties P1 and P2 across a step of the threshold test (2026-11-30: of the command's set the step takes the amplitudes and the pulse widths alone, so the set in force keeps its timing, `same_timing`): with the whole set put in force the contract of step fails"
+file = "crates/pm-core/src/step.rs"
+find = "                        st.temporary.amplitude = set.amplitude;\n                        st.temporary.width = set.width;\n"
+replace = "                        st.temporary = set;\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-temporary-leaves-the-set-in-force"
+kills = "a step of the threshold test (PM17.4, 2026-11-30): the values under test are in force from the command, in the set in force as in the temporary set; a step that changes the temporary set alone fails the contract of step"
+file = "crates/pm-core/src/step.rs"
+find = "                            st.in_force.amplitude = set.amplitude;\n                            st.in_force.width = set.width;\n"
+replace = ""
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-rearmed-withdraws-the-pace"
+kills = "rearmed's contract (2026-11-30, for Property P2 at the end of a Job of `control`): a Pace is pending in a Chamber exactly where one was; a version that leaves none pending fails"
+file = "crates/pm-core/src/step.rs"
+find = "        st.chamber[c.index()].pending = Pending::at(at);\n    }\n    st\n"
+replace = "        st.chamber[c.index()].pending = Pending::NONE;\n    }\n    st\n"
+expect = ["proof failed", "vc_rearmed"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-served-without-the-tick"
+kills = "Property P2's \"a Pace is pending\" at the end of a Job of `control` that serves (pending_p2, 2026-11-30; Pace-Now withdraws what is pending and the tick of the same Job arms the first Pace-Now pulse, PM6.5, PM6.6): a Job that serves a command without the tick fails the contract of served"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "    event(state, ring, written, drained, marks, counts, hw, Event::Tick { now, activity, magnet, battery, link_up: link.up != 0 });\n    threshold("
+replace = "    let _ = (now, activity, magnet, battery);\n    threshold("
+expect = ["proof failed", "vc_served"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-event-drops-a-moved-pace"
+kills = "Property P2's \"a Pace is pending\" through the Therapy_Partition's event wrapper (pending_p2, 2026-11-30): a wrapper that forgets the pending Pace the hardware layer moved fails the contract of event"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "                        counts.moved = counts.moved.saturating_add(1);\n                        *state = rearmed(state, c, armed);\n"
+replace = "                        counts.moved = counts.moved.saturating_add(1);\n                        *state = State { chamber: State::POWER_ON_RESET.chamber, ..rearmed(state, c, armed) };\n"
+expect = ["proof failed", "vc_event"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"

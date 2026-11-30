@@ -236,6 +236,25 @@ pub fn params_of(st: State) -> Params {
     pearlite! { if st.in_force_valid { st.in_force } else { own_of(st) } }
 }
 
+/// For the App_Prover: two parameter sets are the same in everything but
+/// the amplitudes and the pulse widths, which is everything the timing of
+/// a Pace reads (2026-11-30, for a step of the threshold test).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn same_timing(a: Params, b: Params) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! {
+        a.mode == b.mode && a.lrl == b.lrl && a.url == b.url && a.msr == b.msr && a.fixed_av == b.fixed_av
+            && a.dynamic_av == b.dynamic_av && a.min_dynamic_av == b.min_dynamic_av && a.sensed_av_offset == b.sensed_av_offset
+            && a.sensitivity == b.sensitivity && a.vrp == b.vrp && a.arp == b.arp && a.pvarp == b.pvarp
+            && a.pvarp_extension == b.pvarp_extension && a.hrl == b.hrl && a.rate_smoothing_up == b.rate_smoothing_up
+            && a.rate_smoothing_down == b.rate_smoothing_down && a.atr == b.atr && a.atr_duration == b.atr_duration
+            && a.atr_fallback_time == b.atr_fallback_time && a.v_blanking == b.v_blanking
+            && a.activity_threshold == b.activity_threshold && a.reaction_time == b.reaction_time
+            && a.response_factor == b.response_factor && a.recovery_time == b.recovery_time && a.reserved == b.reserved
+    }
+}
+
 /// For the App_Prover: two states have the same State and the same sets,
 /// so the same set in force ([`params_of`]).
 #[cfg(creusot)]
