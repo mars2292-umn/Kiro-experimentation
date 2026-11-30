@@ -28,7 +28,8 @@ fn offset(m: Micros, d: i32) -> Micros {
     if d >= 0 {
         m.plus(d as u32)
     } else {
-        m.minus(d.unsigned_abs())
+        // `-d`, with no step that overflows for the least `i32`.
+        m.minus((-(d + 1)) as u32 + 1)
     }
 }
 use pm_hw::{Armed, Board as _, Disarmed, Driver, Hw};
@@ -77,6 +78,7 @@ const FIRED_AT: u32 = 1;
 const FIRED: u32 = 2;
 const NOT_FIRED: u32 = 3;
 
+#[cfg_attr(creusot, rsk::creusot_std::macros::requires(phase@ < 3 && word@ < 8))]
 fn add(words: &mut [u32; 56], phase: u32, word: usize) {
     let i = ROWS + 8 * phase as usize + word;
     words[i] = words[i].saturating_add(1);
@@ -84,6 +86,7 @@ fn add(words: &mut [u32; 56], phase: u32, word: usize) {
 
 /// The instants of a phase: arm from +1,500 to -100, the others from
 /// +1,200 to -600.
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(result@ <= 1801))]
 const fn trials(phase: u32) -> u32 {
     if phase == 0 {
         1_601
@@ -92,9 +95,42 @@ const fn trials(phase: u32) -> u32 {
     }
 }
 
-// Stated for the declared invariant of `timing`; not checked: the sweep
-// build is no proof member (tried 2026-11-29: `offset` and `add` of this
-// file have arithmetic the App_Prover does not prove, apart from this).
+/// What a trial's arming came to, counted and kept as the promise the next
+/// Job settles.
+#[cfg_attr(creusot, rsk::creusot_std::macros::requires(phase@ < 3))]
+fn outcome(words: &mut [u32; 56], phase: u32, asked: Micros, armed: Armed, pending: Option<Micros>) {
+    match armed {
+        Armed::Ok { at, moved } => {
+            add(words, phase, OK);
+            if moved {
+                add(words, phase, MOVED);
+                let by = at.elapsed_since(asked);
+                if by > words[MOVED_MAX] {
+                    words[MOVED_MAX] = by;
+                }
+            }
+            words[EXPECT] = FIRED_AT;
+            words[EXPECT_AT] = low(at);
+        }
+        Armed::TooLate => {
+            add(words, phase, TOO_LATE);
+            match pending {
+                Some(first) => {
+                    words[EXPECT] = FIRED_AT;
+                    words[EXPECT_AT] = low(first);
+                }
+                None => words[EXPECT] = FIRED,
+            }
+        }
+        Armed::Late { timed, .. } => {
+            add(words, phase, LATE);
+            words[EXPECT] = if timed { FIRED } else { NOTHING };
+        }
+    }
+}
+
+// The declared invariant of `timing`: the Job never has the step function's
+// state.
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(crate::kept_p8(*t) ==> crate::kept_p8(^t)))]
 pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
     let Timing { driver, board, started, hw_fault, .. } = t;
@@ -122,6 +158,12 @@ pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
         return;
     }
     let phase = words[PHASE];
+    // Never so: the last phase's end sets `DONE`. Stated for the indices
+    // below.
+    if phase >= PHASES {
+        *driver = hw.state;
+        return;
+    }
     // The trial before is settled only when its pulse, if any, is over: a
     // Job that comes early (two Jobs back to back after a hold) waits.
     if words[EXPECT] == FIRED_AT && pm_hw::count_of(hw.now()).since(pm_hw::Count(words[EXPECT_AT]).plus(WIDTH + 600)) < 0 {
@@ -179,34 +221,6 @@ pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
     let trial = words[TRIAL];
     words[TRIAL] = trial + 1;
     add(words, phase, TRIALS);
-    let mut outcome = |words: &mut [u32; 56], asked: Micros, armed: Armed, pending: Option<Micros>| match armed {
-        Armed::Ok { at, moved } => {
-            add(words, phase, OK);
-            if moved {
-                add(words, phase, MOVED);
-                let by = at.elapsed_since(asked);
-                if by > words[MOVED_MAX] {
-                    words[MOVED_MAX] = by;
-                }
-            }
-            words[EXPECT] = FIRED_AT;
-            words[EXPECT_AT] = low(at);
-        }
-        Armed::TooLate => {
-            add(words, phase, TOO_LATE);
-            match pending {
-                Some(first) => {
-                    words[EXPECT] = FIRED_AT;
-                    words[EXPECT_AT] = low(first);
-                }
-                None => words[EXPECT] = FIRED,
-            }
-        }
-        Armed::Late { timed, .. } => {
-            add(words, phase, LATE);
-            words[EXPECT] = if timed { FIRED } else { NOTHING };
-        }
-    };
     if phase == 0 {
         let before = hw.now();
         let asked = offset(before, 1_500 - trial as i32);
@@ -225,7 +239,7 @@ pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
         words[LAST + 3] = low(hw.now());
         words[LAST + 4] = hw.board.read(pm_hw::Reg::StartCompare(V));
         words[LAST + 5] = hw.board.read(pm_hw::Reg::EndCompare(V));
-        outcome(words, asked, armed, None);
+        outcome(words, phase, asked, armed, None);
     } else {
         let first = hw.now().plus(1_500);
         if let Armed::Ok { at, moved: false } = hw.arm(V, first, WIDTH) {
@@ -240,7 +254,7 @@ pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
             if phase == 1 {
                 let asked = hw.now().plus(5_000);
                 let armed = hw.arm(V, asked, WIDTH);
-                outcome(words, asked, armed, Some(at));
+                outcome(words, phase, asked, armed, Some(at));
             } else {
                 match hw.disarm(V) {
                     Disarmed::Withdrawn => {
@@ -258,7 +272,8 @@ pub fn job(t: &mut Timing, words: &mut [u32; 56]) {
             // The set-up was not armed as asked: whatever it armed passes
             // before the next Job, and the instant is tried again.
             words[TRIAL] = trial;
-            words[ROWS + 8 * phase as usize + TRIALS] -= 1;
+            let i = ROWS + 8 * phase as usize + TRIALS;
+            words[i] = words[i].saturating_sub(1);
         }
     }
     *driver = hw.state;

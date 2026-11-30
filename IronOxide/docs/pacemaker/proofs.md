@@ -25,6 +25,7 @@ A mutant, from the workspace root: `cargo xtask mutations --only <id>` applies i
 | `pm-hw-proof` | `crates/pm-hw/src/` | 63 |
 | `pacemaker-therapy-proof` | `apps/pacemaker/therapy/src/` (QEMU board) | 88 |
 | `pacemaker-therapy-nrf52840-proof` | `apps/pacemaker/therapy/src/` (nRF52840 board) | 90 |
+| `pacemaker-therapy-sweep-proof` (since 2026-11-29) | `apps/pacemaker/therapy/src/` (nRF52840 board, the arming sweep's build of task 7.2: `sweep.rs` in place of the therapy's `control` and `pace`) | 96 |
 | `pacemaker-comms-nrf52840-proof` | `apps/pacemaker/comms/src/` (nRF52840 board) | 41 |
 | `pacemaker-diag-nrf52840-proof` (since 2026-11-25) | `apps/pacemaker/diag/src/` (nRF52840 board) | 26 |
 
@@ -165,7 +166,7 @@ The Config_Checker's recomputation of the channel table from the Task_Model (`cr
 | P1, P2: what is left (above: changes of State, commands, the atrium of the dual-chamber Modes) | Generated runs, `crates/pm-core/tests/step_dual.rs` and `step.rs` |
 | P6's value, P7's "ahead of the counter" | Register model, `crates/pm-hw/tests/model.rs` |
 | P9: at most one Marker of each kind per event | The type of `Arming` (`crates/pm-core/src/event.rs`): three optional fields |
-| The declared invariant of `timing` in the sweep build (feature `sweep`) | Not checked: that build is no proof member, and `sweep.rs` has arithmetic of its own (`offset`, `add`) the App_Prover does not prove (tried 2026-11-29). The contract on `sweep::job` is stated and unchecked |
+| The declared invariant of `timing` in the sweep build (feature `sweep`) | Checked since 2026-11-29 (member `pacemaker-therapy-sweep-proof`, 96 files, about 100 s): `sweep::job` keeps `kept_p8` (it is never given the step function's state) and the lock site in the sweep's `control` proves with it; the sweep's own code is free of panics, overflow and out-of-range indices. For that, `sweep.rs` was changed: the Job returns if the phase read from the record is 3 or more (never so in a run: the last phase's end sets the done word), `add` and `trials` have contracts, `offset` negates without `unsigned_abs`, the closure `outcome` is a function, and the count taken back for a trial tried again is subtracted saturating. Two mutants (the Job writes the state; the phase is not bounded). The sweep binary is no longer the one of the stored sweep record; it has not been run on the rig since |
 | P11: the Therapy_Partition's deadlines | The Analyzer's report, `rig/task_9_8_analysis/`: on the stage E2 records its result was FAIL (the sense Tasks' bounds over their deadlines, task 13.1; recorded as due to margin). On the stage E3 records (task 17.2) it rejects the input: `pace`'s longest Job with the margin is above its Budget (finding B36). The rig's evidence: pacing judged through a faulting, overrunning, flooding and stopped `link` (`rig/task_17_fault_responses.json`) |
 | P12: every interval, AV delay and width on the pins | The rig: `rig/task_9_4_e1_runs.json`, `rig/task_13_2_e2_runs.json`, and an hour each of VVI and DDD (`rig/task_9_4_hour_vvi90.json`, `rig/task_13_2_hour_ddd.json`) |
 

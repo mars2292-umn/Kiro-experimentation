@@ -3417,6 +3417,26 @@ package = "pacemaker-therapy-nrf52840-proof"
 prover = "creusot"
 
 [[mutation]]
+id = "pm-sweep-job-writes-the-state"
+kills = "`sweep::job`'s contract for the declared invariant of `timing` (`kept_p8` kept through the Critical_Section of the sweep build's `control`, 2026-11-29): with the Job writing the step function's state, the PVARP is extended in two cycles running when the lock is given back"
+file = "apps/pacemaker/therapy/src/sweep.rs"
+find = "    let Timing { driver, board, started, hw_fault, .. } = t;\n"
+replace = "    t.state.pvarp_extended = true;\n    t.state.pvarp_extended_last_cycle = true;\n    let Timing { driver, board, started, hw_fault, .. } = t;\n"
+expect = ["proof failed", "vc_job"]
+package = "pacemaker-therapy-sweep-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-sweep-phase-not-bounded"
+kills = "the sweep Job's index bounds (P10 for the sweep build, 2026-11-29): with the check of the phase read from the record left out, `add`'s precondition (a phase below 3) does not hold where the Job counts"
+file = "apps/pacemaker/therapy/src/sweep.rs"
+find = "    if phase >= PHASES {\n        *driver = hw.state;\n        return;\n    }\n"
+replace = ""
+expect = ["proof failed", "vc_job"]
+package = "pacemaker-therapy-sweep-proof"
+prover = "creusot"
+
+[[mutation]]
 id = "deadline-owned-forced-end-keeps-the-slot"
 kills = "`Kernel::deadline_slots_owned`, kept by `end_top_release` (2026-11-25; the statement of Sched/Deadline.lean on the source): with the ended Job's deadline slot kept under a deferred Release (the defect of 2026-11-17, on the forced end), an armed deadline slot is left whose Task has neither a Release pending nor a Job in progress"
 file = "crates/rsk-logic/src/logic/kernel.rs"

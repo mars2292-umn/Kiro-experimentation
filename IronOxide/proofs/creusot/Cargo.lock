@@ -411,6 +411,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pacemaker-therapy-sweep-proof"
+version = "0.0.0"
+dependencies = [
+ "creusot-std",
+ "pacemaker-decl",
+ "pm-core",
+ "pm-hw",
+ "rsk",
+]
+
+[[package]]
 name = "pearlite-syn"
 version = "0.15.0-dev"
 source = "git+file:///Users/mars2292/repos/Kiro-experimentation/creusot?rev=18f2d371ecb0019d37ecbd25e67f474bed2dda00#18f2d371ecb0019d37ecbd25e67f474bed2dda00"
