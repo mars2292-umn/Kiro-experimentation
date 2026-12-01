@@ -27,10 +27,13 @@
 //!   and is not counted.
 //!
 //! When the Verus install is available, the verification job also runs
-//! Verus's own `line_count` tool on the same files and warns if its
-//! executable count exceeds this one (the two tools classify a few
-//! constructs differently; this counter is the gate because it needs no
-//! external tool, and it errs on the side of counting).
+//! Verus's own `line_count` tool on the same files and compares the two
+//! line by line (`proofs::line_count_cross_check`): it warns on a line
+//! Verus classifies as executable that this counter leaves out for a
+//! reason other than the rules above. Verus's tool evaluates no `cfg`,
+//! counts the contract clauses of a trait function's declaration and
+//! attribute lines as executable, and takes `};` for code; this counter
+//! is the gate because it needs no external tool.
 
 use std::path::{Path, PathBuf};
 
@@ -83,6 +86,9 @@ pub struct FileCount {
 
 struct Counter<'a> {
     cfg: &'a CfgSet,
+    /// Every item is counted whatever its `cfg` (the line-by-line
+    /// comparison with Verus's `line_count`, which evaluates no `cfg`).
+    all_cfg: bool,
     classes: Vec<Class>,
 }
 
@@ -120,7 +126,7 @@ impl<'a> Counter<'a> {
 
     fn items(&mut self, level: &[TokenTree], in_verus: bool) {
         for item in split_items(level) {
-            if item.gated_out(self.cfg) || item.tokens.is_empty() {
+            if (!self.all_cfg && item.gated_out(self.cfg)) || item.tokens.is_empty() {
                 continue;
             }
             self.item(&item, in_verus);
@@ -185,7 +191,7 @@ impl<'a> Counter<'a> {
 
     fn body(&mut self, level: &[TokenTree], in_verus: bool) {
         for item in split_items(level) {
-            if item.gated_out(self.cfg) {
+            if !self.all_cfg && item.gated_out(self.cfg) {
                 continue;
             }
             if in_verus {
@@ -357,7 +363,7 @@ fn is_spec_item(header: &[TokenTree]) -> bool {
 
 /// Whether a source line is layout only: nothing but delimiters, commas, and
 /// semicolons.
-fn is_layout(text: &str) -> bool {
+pub fn is_layout(text: &str) -> bool {
     let code = text.split_once("//").map_or(text, |(code, _)| code);
     let t = code.trim();
     !t.is_empty() && t.chars().all(|c| "{}()[];,".contains(c))
@@ -368,21 +374,36 @@ pub fn is_generated(text: &str) -> bool {
     text.lines().take(3).any(|l| l.contains("@generated"))
 }
 
-/// Counts the executable and spec lines of one source text.
-pub fn count_text(text: &str, cfg: &CfgSet) -> Result<FileCount, String> {
+/// The class of every line of a source text (index 0 is line 1), as
+/// `count_text` counts them: `Exec` for an executable line that is not
+/// layout, `Spec` for a specification or proof line. With `all_cfg` every
+/// item is classified whatever its `cfg`.
+pub fn line_classes(text: &str, cfg: &CfgSet, all_cfg: bool) -> Result<Vec<Class>, String> {
     let tokens = lex_str(text)?;
     let mut counter = Counter {
         cfg,
+        all_cfg,
         classes: Vec::new(),
     };
     counter.items(&tokens, false);
+    Ok(text
+        .lines()
+        .enumerate()
+        .map(|(n, line)| match counter.classes.get(n + 1).copied().unwrap_or(Class::None) {
+            Class::Exec if is_layout(line) => Class::None,
+            class => class,
+        })
+        .collect())
+}
+
+/// Counts the executable and spec lines of one source text.
+pub fn count_text(text: &str, cfg: &CfgSet) -> Result<FileCount, String> {
     let mut count = FileCount::default();
-    for (n, text) in text.lines().enumerate() {
-        let class = counter.classes.get(n + 1).copied().unwrap_or(Class::None);
+    for class in line_classes(text, cfg, false)? {
         match class {
-            Class::Exec if !is_layout(text) => count.exec += 1,
+            Class::Exec => count.exec += 1,
             Class::Spec => count.spec += 1,
-            _ => {}
+            Class::None => {}
         }
     }
     Ok(count)
@@ -522,6 +543,19 @@ mod tests {
     use super::*;
 
     /// R6.2/PAR-01: a file declared by a `mod x;` whose `cfg` is false for the Target (`cfg(kani)`, `cfg(test)`, a host-only predicate, a feature) is left out of the count with everything below it; a module gated for the Target, or not gated, is counted.
+    #[test]
+    fn with_every_cfg_taken_as_true_a_gated_item_is_classified() {
+        let cfg = CfgSet::from_rustc_print("target_os=\"none\"\ntarget_arch=\"arm\"\n");
+        let src = "#[cfg(feature = \"trace-ram\")]\nfn t() {\n    probe();\n}\nfn f() {\n    work();\n}\n";
+        let own = line_classes(src, &cfg, false).unwrap();
+        let all = line_classes(src, &cfg, true).unwrap();
+        assert_eq!(own[2], Class::None, "the gated function's body is not counted for the Target");
+        assert_eq!(all[2], Class::Exec, "and is classified when no cfg is evaluated");
+        assert_eq!(own[5], Class::Exec);
+        assert_eq!(all[3], Class::None, "a delimiter-only line is layout either way");
+        assert_eq!(count_text(src, &cfg).unwrap().exec, own.iter().filter(|c| **c == Class::Exec).count());
+    }
+
     #[test]
     fn files_under_target_gated_module_declarations_are_not_counted() {
         let dir = std::env::temp_dir().join(format!("rsk-kernel-size-{}", std::process::id()));

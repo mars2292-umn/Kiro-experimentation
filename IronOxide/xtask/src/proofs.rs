@@ -518,43 +518,135 @@ pub fn kani_covers(root: &Path) -> Vec<String> {
     out
 }
 
+/// R6.2/PAR-01: the Build_System's count of the Kernel's executable lines
+/// against Verus's own `line_count`, line by line (until 2026-11-30 the two
+/// totals were compared, and the job warned on every run: Verus's tool
+/// evaluates no `cfg`, so it counts the instrumentation and the host
+/// doubles the Target does not compile, and it classifies the `requires`
+/// and `ensures` clauses of a trait function's declaration as executable).
+/// A line Verus classifies as executable is explained when this counter
+/// counts it, when this counter would count it with every `cfg` taken as
+/// true, when Verus places it in a function signature and this counter
+/// classifies it as specification, or when it is an attribute line or a
+/// line of delimiters and punctuation (`};`, `},`), which this counter
+/// does not count. The job warns on any other.
 pub fn line_count_cross_check(ws: &Workspace, verus: &Verus, own_total: usize, report: &mut Report) {
+    use crate::checks::kernel_size::{is_generated, is_layout, kernel_sources, line_classes, target_cfg, Class};
     let Some(tool) = verus.line_count() else {
         report.warn("the Verus release has no `line_count` tool; PAR-01 cross-check skipped");
         return;
     };
-    let cfg = crate::checks::kernel_size::target_cfg(ws);
-    let files: Vec<_> = crate::checks::kernel_size::kernel_sources(ws, &cfg)
-        .0
-        .into_iter()
-        .map(|(_, f)| f)
-        .collect();
-    let mut cmd = Cmd::new(&tool).args(["--json", "--no-external-by-default", "--delimiters-are-layout"]);
-    for f in &files {
-        cmd = cmd.arg(f);
-    }
-    match stdout_of(&cmd) {
-        Ok(json) => {
-            let value: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-            let total = value.get("total").cloned().unwrap_or_default();
-            let get = |k: &str| total.get(k).and_then(serde_json::Value::as_u64).unwrap_or(0);
-            let exec = get("exec");
-            let proof = get("proof");
-            let spec = get("spec");
-            let trusted = get("trusted");
-            report.note(format!(
-                "R6.2/PAR-01 cross-check (Verus line_count): exec {exec}, proof {proof}, spec {spec}, trusted {trusted}; \
-                 Build_System count {own_total}"
-            ));
-            if exec as usize > own_total {
-                report.warn(format!(
-                    "Verus line_count reports {exec} executable lines, more than the Build_System's {own_total}; \
-                     review the counter's classification"
-                ));
+    let cfg = target_cfg(ws);
+    let mut tally = LineTally::default();
+    for (_, file) in kernel_sources(ws, &cfg).0 {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if is_generated(&text) {
+            continue;
+        }
+        let rel = ws.rel(&file);
+        let cmd = Cmd::new(&tool).args(["--print-all", "--no-external-by-default", "--delimiters-are-layout"]).arg(&file);
+        // The tool prints the listing on its standard error and the totals
+        // on its standard output.
+        let out = match cmd.output(None) {
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stderr).into_owned(),
+            Ok(out) => {
+                report.warn(format!("line_count cross-check failed on {rel} ({})", out.status));
+                return;
+            }
+            Err(e) => {
+                report.warn(format!("line_count cross-check: cannot run `{}`: {e}", cmd.display()));
+                return;
+            }
+        };
+        let (Ok(own), Ok(all)) = (line_classes(&text, &cfg, false), line_classes(&text, &cfg, true)) else {
+            report.warn(format!("line_count cross-check: cannot lex {rel}"));
+            return;
+        };
+        let Some(rows) = verus_rows(&out, own.len()) else {
+            tally.unaligned.push(rel);
+            continue;
+        };
+        for ((n, row), line) in rows.iter().enumerate().zip(text.lines()) {
+            if !row.exec {
+                continue;
+            }
+            tally.verus += 1;
+            let code = line.trim();
+            match (own[n], all[n]) {
+                (Class::Exec, _) => tally.agreed += 1,
+                (_, Class::Exec) => tally.gated += 1,
+                (_, Class::Spec) if row.signature => tally.clauses += 1,
+                _ if code.starts_with("#[") && code.ends_with(']') => tally.attributes += 1,
+                _ if is_layout(line) => tally.layout += 1,
+                _ => tally.unexplained.push(format!("{rel}:{}", n + 1)),
             }
         }
-        Err(e) => report.warn(format!("line_count cross-check failed: {e}")),
     }
+    report.note(format!(
+        "R6.2/PAR-01 cross-check (Verus line_count, line by line): Verus classifies {} lines as executable; {} of them this counter counts, \
+         {} are under a `cfg` that is false for the Target (Verus evaluates none), {} are contract clauses in a function signature, \
+         which this counter classifies as specification, {} are attribute lines and {} hold only delimiters and punctuation \
+         (neither is counted); Build_System count {own_total}",
+        tally.verus, tally.agreed, tally.gated, tally.clauses, tally.attributes, tally.layout
+    ));
+    if !tally.unaligned.is_empty() {
+        report.warn(format!(
+            "line_count cross-check: the tool's listing does not have one row per line for {}; those files are not compared",
+            tally.unaligned.join(", ")
+        ));
+    }
+    if !tally.unexplained.is_empty() {
+        let shown: Vec<&str> = tally.unexplained.iter().take(8).map(String::as_str).collect();
+        report.warn(format!(
+            "Verus line_count classifies {} lines as executable that the Build_System's counter does not count for a reason this check knows \
+             (first: {}); review the counter's classification",
+            tally.unexplained.len(),
+            shown.join(", ")
+        ));
+    }
+}
+
+/// What the line-by-line comparison found.
+#[derive(Debug, Default)]
+struct LineTally {
+    verus: usize,
+    agreed: usize,
+    gated: usize,
+    clauses: usize,
+    attributes: usize,
+    layout: usize,
+    unexplained: Vec<String>,
+    unaligned: Vec<String>,
+}
+
+/// One row of `line_count --print-all`: whether the tool classifies the
+/// line as executable, and whether it places it in a function signature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct VerusRow {
+    exec: bool,
+    signature: bool,
+}
+
+/// The rows of `line_count --print-all` (its standard error) for one file
+/// of `lines` lines: the listing is a header of three lines (column titles, a blank line, `# file`)
+/// and then one row `category | detail | source line` per line of the file.
+/// `None` when the listing does not have that shape.
+fn verus_rows(listing: &str, lines: usize) -> Option<Vec<VerusRow>> {
+    let mut it = listing.lines();
+    let title = it.next()?;
+    if !title.starts_with("Category") || !it.next()?.trim().is_empty() || !it.next()?.starts_with("# ") {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(lines);
+    for _ in 0..lines {
+        let row = it.next()?;
+        let mut cols = row.splitn(3, '|');
+        let (category, detail) = (cols.next()?.trim(), cols.next()?);
+        cols.next()?;
+        rows.push(VerusRow { exec: category == "Exec" || category == "Proof+Exec", signature: detail.contains("Signat") });
+    }
+    // Nothing but blank lines may follow.
+    it.next().is_none_or(|l| l.trim().is_empty()).then_some(rows)
 }
 
 /// Runs the Kani_Harnesses. Returns whether every harness passed.
@@ -699,6 +791,26 @@ pub fn name_failed_obligations(verus_ok: bool, kani_ok: bool, report: &mut Repor
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_line_count_listing_is_read_row_by_row() {
+        let listing = "Category           | Detailed contents              | \n\n# f.rs\n\
+Exec               | Signature(Exec)                | fn f(a: u8) -> (r: u8)\n\
+Exec               | Code(E Trait Signat Functi     |     ensures r == a | 1,\n\
+Spec               | Code(Spec) Body(Spec)          | spec fn g() -> bool { true }\n\
+                   |                                | \n\
+\n| file | Exec |\n";
+        let rows = verus_rows(listing, 4).unwrap();
+        assert_eq!(rows[0], VerusRow { exec: true, signature: true });
+        assert_eq!(rows[1], VerusRow { exec: true, signature: true });
+        assert_eq!(rows[2], VerusRow { exec: false, signature: false });
+        assert_eq!(rows[3], VerusRow { exec: false, signature: false });
+        // A listing with fewer rows than the file has lines, or a row where
+        // the table should begin, is not compared.
+        assert!(verus_rows(listing, 5).is_none());
+        assert!(verus_rows(listing, 3).is_none());
+        assert!(verus_rows("no header\n", 0).is_none());
+    }
     /// R50.4: two runs agree only when they report the same counts; a
     /// second run without a results line fails, a first one without is not
     /// comparable.

@@ -97,6 +97,12 @@ pub struct Options {
 /// The remapped prefix under which every Flight_Build source path appears.
 pub const REMAP_PREFIX: &str = "/rsk";
 
+/// The number of steps of the verification job: one per heading printed
+/// (until 2026-11-30 the total was a literal that the job had outgrown, and
+/// the last steps were numbered 27/26 to 31/26; a test now counts the
+/// headings).
+const TOTAL_STEPS: usize = 31;
+
 struct Job {
     all: Vec<Diagnostic>,
     steps: usize,
@@ -298,7 +304,7 @@ pub fn run(root: &Path, options: Options) -> bool {
     let mut job = Job {
         all: Vec::new(),
         steps: 0,
-        total_steps: 26,
+        total_steps: TOTAL_STEPS,
         current: None,
         timings: Vec::new(),
         outcomes: Vec::new(),
@@ -3163,6 +3169,14 @@ fn structural_coverage(ws: &Workspace, target_dir: &Path, _sandbox: &Sandbox, st
 #[cfg(test)]
 mod step_tests {
     use super::*;
+
+    /// The total the job prints with each heading is the number of headings
+    /// it prints.
+    #[test]
+    fn the_step_total_is_the_number_of_headings() {
+        let needle = ["job", ".heading("].concat();
+        assert_eq!(include_str!("verify.rs").matches(&needle).count(), TOTAL_STEPS);
+    }
 
     /// Verification_Plan 11.1: a HIL build's configuration is read from
     /// where its ELF lies, and its Task_Model is that configuration's.

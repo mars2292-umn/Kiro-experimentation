@@ -6329,3 +6329,129 @@ file = "crates/rsk-logic/src/logic/log.rs"
 find = "        if self.head >= NE {\n            self.head = 0;\n        }\n"
 replace = ""
 expect = ["log.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "lean-stale-section-longer-than-a-dispatch"
+kills = "nreach_inv through stale_lvl and stale_low (the stale stub's section is at most Δ_dispatch, what the dropped Release left)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (ho : owe t = true) (hc : c ≤ P.Kd) :\n      NStep cfg P ⟨⟨st, some t⟩, owe⟩"
+replace = "      (ho : owe t = true) (hc : c ≤ P.Kd + 1) :\n      NStep cfg P ⟨⟨st, some t⟩, owe⟩"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-stub-without-a-debt"
+kills = "nreach_wf and nreach_inv (a stub's core takes time only for a vector that is owed: without the debt there is no account)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "  | stale (st : St NT NR NL) (t c : Nat) (owe : Nat → Bool) (hk : st.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
+replace = "  | stale (st : St NT NR NL) (t c : Nat) (owe : Nat → Bool) (hk : st.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-job-runs-over-an-owed-vector"
+kills = "nreach_inv through slack_job (a Job does not execute while an owed vector can be taken: the interrupt controller's rule)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "  | job (st st' : St NT NR NL) (owe : Nat → Bool) (h : JTr cfg P st st')\n      (hg : Held cfg owe st.s) :"
+replace = "  | job (st st' : St NT NR NL) (owe : Nat → Bool) (h : JTr cfg P st st')\n      (hg : True) :"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-dispatch-below-an-owed-vector"
+kills = "nreach_inv through slack_dsp (no Task is dispatched while an owed vector of a higher Priority can be taken)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (hg : ∀ u, owe u = true → Tk cfg (prio cfg u) st.s → prio cfg u ≤ prio cfg t) :"
+replace = "      (hg : True) :"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-debt-from-no-release"
+kills = "nreach_inv through clr_gain (a vector is owed only for a Release that was pending when it was dropped: its Ojob pays)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : rel st.s t.val = 1) :\n      NStep cfg P ⟨⟨st, l⟩, owe⟩"
+replace = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : True) :\n      NStep cfg P ⟨⟨st, l⟩, owe⟩"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-take-under-an-owed-vector"
+kills = "nreach_inv, the take (a stub is taken for a vector no owed vector outranks, so a level above it owes nothing when the window opens)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (hown : ∀ u, owe u = true → prio cfg u ≤ prio cfg t) :"
+replace = "      (hown : True) :"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-debt-kept-over-a-new-release"
+kills = "nreach_wf (a new Release of the Task ends the debt: its own dispatch serves the pending bit)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "  fun u => owe u && decide (rel s u = 0)"
+replace = "  fun u => owe u"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-drop-leaves-more-than-a-dispatch"
+kills = "clr_gain (a dropped Release leaves one dispatch behind, no more)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "    SD cfg P R i dead (δ + P.Kd) β { st with s := s', pend := Function.update st.pend t.val 0 } := by"
+replace = "    SD cfg P R i dead (δ + P.Kd + 1) β { st with s := s', pend := Function.update st.pend t.val 0 } := by"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-low-stub-over-the-allowance"
+kills = "stale_low (the stale stub of a Task below the level is taken from the blocking allowance and must fit in it)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : c ≤ β)"
+replace = "    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : True)"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-job-step-without-the-guard"
+kills = "slack_job (while a vector of the level is owed and can be taken, a Job's transition has no account in the level's window)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "    (hjg : ∃ k ∈ lvl cfg i, ¬ Tk cfg (prio cfg k) st.s)"
+replace = "    (hjg : True)"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-accept-without-the-release"
+kills = "slreach_klreach (over the run with the window, a Sporadic_Task's arrival is spaced because the Kernel accepted its event)"
+file = "proofs/aeneas/lean/Sched/LateArrive.lean"
+find = "      (hmade : rel x.k.sched t = 0 ∧ rel y.k.sched t = 1)\n      (hnow : x.now = B.tk * ldOf y.k t)\n      (hjl : ∀ u, u < NT.val → (B.periodic u = true ∨ B.sporadic u = true) →\n        y.jl u = (x.arrive t).jl u) : SLStep cfg P B ⟨x, l⟩ ⟨y, l'⟩"
+replace = "      (hmade : True)\n      (hnow : x.now = B.tk * ldOf y.k t)\n      (hjl : ∀ u, u < NT.val → (B.periodic u = true ∨ B.sporadic u = true) →\n        y.jl u = (x.arrive t).jl u) : SLStep cfg P B ⟨x, l⟩ ⟨y, l'⟩"
+expect = ["Sched/LateArrive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-periodic-arrival-twice"
+kills = "slreach_klreach (over the run with the window, a nominal instant arrives once)"
+file = "proofs/aeneas/lean/Sched/LateArrive.lean"
+find = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SLStep cfg P B ⟨x, l⟩ ⟨x.arrive t, l⟩"
+replace = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : True) : SLStep cfg P B ⟨x, l⟩ ⟨x.arrive t, l⟩"
+expect = ["Sched/LateArrive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-nested-entry-grows-the-stack"
+kills = "elreach_klreach (an entry nested while a stub waits starts no Job)"
+file = "proofs/aeneas/lean/Sched/LateEntries.lean"
+find = "      (hdp : y.k.sched.depth.val ≤ x1.k.sched.depth.val)\n      (hlk : y.k.sched.lock_len.val ≤ x1.k.sched.lock_len.val)\n      (htail : KWSteps cfg P y z)"
+replace = "      (hdp : True)\n      (hlk : y.k.sched.lock_len.val ≤ x1.k.sched.lock_len.val)\n      (htail : KWSteps cfg P y z)"
+expect = ["Sched/LateEntries.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-core-not-an-entry"
+kills = "elreach_klreach (the Kernel is quieted after the stub's core because the core is an entry core of the linked Kernel)"
+file = "proofs/aeneas/lean/Sched/LateEntries.lean"
+find = "      (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k')\n      (hcode : EntryOf ki ai ti cfg x.k k') :"
+replace = "      (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k')\n      (hcode : True) :"
+expect = ["Sched/LateEntries.lean"]
+prover = "lean"
