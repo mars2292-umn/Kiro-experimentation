@@ -6244,9 +6244,72 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-late-machine-nested-from-thread-mode"
-kills = "execl_klreach (a nested entry is taken from Handler mode, so its core dispatches no Job)"
+kills = "execl_klreach and invw_nest (a nested entry is taken from Handler mode: its core dispatches no Job and defers a dispatch vector)"
 file = "proofs/aeneas/lean/Sched/NvicLate.lean"
-find = "      (her : (er &&& 8#u32) = 0#u32)\n"
-replace = "      (her : True)\n"
+find = "      (hm0 : (vecOf ipsr).val ≠ 0)\n      (her : (er &&& 8#u32) = 0#u32)\n"
+replace = "      (hm0 : (vecOf ipsr).val ≠ 0)\n      (her : True)\n"
 expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-machine-nested-entry-clears-bits"
+kills = "invw_nest (the exception entry of a nested interrupt clears the pending bit of its own number only, and no enable bit of a dispatch vector)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "      (ht : TakeHw hv pv (DV ti tables) (vecOf ipsr).val σ.hw hw1)\n      (hm0"
+replace = "      (ht : True)\n      (hm0"
+expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-machine-number-zero"
+kills = "invw_nest (a deferred vector is recorded by its number, and 0 marks a free slot of the record)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "      (hm0 : (vecOf ipsr).val ≠ 0)\n"
+replace = "      (hm0 : True)\n"
+expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-machine-core-after-cleared-bits"
+kills = "inv_core (between the last nested entry and the stub's core no pending bit and no enable bit of a dispatch vector is cleared)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "      (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)\n"
+replace = "      (hev : True)\n"
+expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-window-selection-unpended"
+kills = "inv_core (inside the window the vector of the Task Sched::select returns is pending, recorded as deferred, or the stub's own: what makes it pending again when the stub's core returns)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "      ((pv σ.hw).pend v.val = true ∨ Dfd a v.val ∨ v.val = n)\n"
+replace = "      True\n"
+expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-window-vector-lost"
+kills = "inv_core (inside the window every dispatch vector is enabled or recorded as deferred: what makes each enabled again when the stub's core returns)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "  en : ∀ v, DV ti tables v → (pv σ.hw).en v = true ∨ Dfd a v\n"
+replace = "  en : True\n"
+expect = ["Sched/NvicLate.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-deferred-slot-of-another-vector"
+kills = "dispatch_vector_core_nested (the slot a deferred vector is written to holds no other vector, so none recorded before is lost)"
+file = "proofs/aeneas/lean/Sched/Deferred.lean"
+find = "    s1 = s ∧ (slot.val < 8 → s.deferred.val[slot.val]! = 0#u16 ∨ s.deferred.val[slot.val]! = n) := by"
+replace = "    s1 = s ∧ (slot.val < 8 → True) := by"
+expect = ["Sched/Deferred.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-loop-enables-only"
+kills = "inv_core through irq_entry_core_loop_sets (the loop of an entry from Thread mode pends every recorded vector as well as enabling it)"
+file = "proofs/aeneas/lean/Sched/Deferred.lean"
+find = "    ∀ v, Dfd s v → (pv hw').en v = true ∧ (pv hw').pend v = true := by\n  have key"
+replace = "    ∀ v, Dfd s v → (pv hw').en v = true := by\n  have key"
+expect = ["Sched/Deferred.lean"]
 prover = "lean"

@@ -1,5 +1,6 @@
 import Sched.NvicPending
 import Sched.LateK
+import Sched.Deferred
 open Aeneas Aeneas.Std Result
 
 /-! # The entry window in the pending-bit machine (2026-11-30)
@@ -11,22 +12,37 @@ machine has the execution of Verification_Plan 5.8a as well (`MStepL`):
 - `wtake`: the controller takes a dispatch vector from Thread mode, as in
   `irq`; its core is not called yet (the stub is at its entry instruction).
 - `wnest`: while the stub waits, an interrupt entry taken from Handler
-  mode: `irq_entry_core` with bit 3 of the return word clear, on the
-  Kernel state as it stands and any hardware state.
+  mode: the exception entry clears the pending bit of its number and no
+  other bit of a dispatch vector (`TakeHw`), and `irq_entry_core` is called
+  with bit 3 of the return word clear, on the Kernel state and the record
+  of deferred vectors as they stand.
 - `wcore`: the stub's core: `irq_entry_core` with the stub's exception
-  number and a return word that says Thread mode, on the Kernel state the
-  nested entries left.
+  number and a return word that says Thread mode, on the Kernel state and
+  the record the nested entries left, after what the peripherals did to
+  the hardware meanwhile (`EnvHw`).
 - `plain`: every step of `MStep` while no stub waits.
+
+A machine state carries the record of deferred dispatch vectors
+(`ArchState`) through the window: a dispatch vector taken inside it is
+disabled and recorded, and the stub's core enables and pends every
+recorded vector before anything else (`Sched/Deferred.lean`).
 
 **Derived.**
 - `take_of_inv`: where the invariant of `NvicPending.lean` holds, the
   vector the controller selects from Thread mode is one it can take
   (`Tk`), and no eligible Task has a Priority above its Task's: what
   `KLStep.take` asks. The Task need not be eligible.
+- `InvW`, the invariant inside the window (`invw_take`, `invw_nest`):
+  BASEPRI is the Kernel state's; the Kernel is started and not in the safe
+  state; every dispatch vector is enabled or recorded; the vector of the
+  Task `Sched::select` returns is pending, or recorded, or the stub's own.
+- `inv_core`: **the invariant of `NvicPending.lean` holds again at the
+  state the stub's core leaves.** After its loop every dispatch vector is
+  enabled and the selection's vector is pending or the stub's own; if the
+  core dispatches its Task, `Sched::select` then returns the Task it
+  returned before, or none (`select_after_start`).
 - `execl_klreach`: the run of `Sched/LateK.lean` follows every execution
-  of this machine: the nested entries by transitions that start no Job and
-  take no Resource, the stub's core by the late dispatch of its Task where
-  the eligibility test accepts it and by nothing where it does not.
+  of this machine, and the invariants hold at every state of it.
 - `property18_window`: Property 18 at every state of such an execution.
 
 **Assumed beside what `NvicPending.lean` assumes.**
@@ -36,16 +52,16 @@ machine has the execution of Verification_Plan 5.8a as well (`MStepL`):
   not grown (`win`); the Kernel section in progress ends before the stub
   is taken (`rest`); the stub's dispatch is at most Δ_dispatch (`ldisp`).
 - `hbt`: the tables bind dispatch vectors to Tasks of the configuration.
-- `hwin`: **the invariant holds again at the state the stub's core
-  leaves.** Not derived here: a dispatch vector taken inside the window is
-  disabled and recorded (`ArchState.deferred`), and enabled and pended
-  again by the stub's core; the machine does not carry that record.
-- What `wnest` does not say: which exception the controller takes inside
-  the window. Nothing here depends on it.
+- The steps' statements about the hardware (`TakeHw` at `wtake` and
+  `wnest`, `EnvHw` at `wcore`), that no exception has the number 0, and
+  that the entries of an execution are these steps. `wnest` says nothing
+  of which exception the controller takes inside the window; nothing here
+  depends on it.
 
 Handwritten; `mstep_follows_w` is `mstep_follows` with the structure
 invariant given in place of the run's reachability; the `_w` lemmas are
-those of `NvicPending.lean` for `FolW`. No `sorry`. -/
+those of `NvicPending.lean` for `FolW`; `last_sel` is the body of
+`inv_last`. No `sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
@@ -397,56 +413,352 @@ theorem mstep_follows_w [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE �
 
 /-! ## The machine with the window -/
 
-/-- A machine state and the exception number of a dispatch stub taken and
-not yet run. -/
+/-- A machine state, the exception number of a dispatch stub taken and not
+yet run, and (while one waits) the record of deferred dispatch vectors. -/
 structure MSL (NT NR NP NL NS NE : Usize) (A : Type) where
   σ : MS NT NR NP NL NS NE A
   w : Option Nat
+  ast : arch.cm4.plan.ArchState
 
 /-- One step of the machine with the window. -/
 inductive MStepL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
     (ai : arch.cm4.entry.KernelArch A) (ti : arch.cm4.entry.Tables T) (tables : T)
     (hv : A → HV) (pv : A → PV) (group : Nat → Nat) :
     MSL NT NR NP NL NS NE A → MSL NT NR NP NL NS NE A → Prop
-  | plain (σ σ' : MS NT NR NP NL NS NE A) (h : MStep ki ai ti tables hv pv group σ σ') :
-      MStepL ki ai ti tables hv pv group ⟨σ, none⟩ ⟨σ', none⟩
-  | wtake (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false) (n : Nat)
+  | plain (σ σ' : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
+      (h : MStep ki ai ti tables hv pv group σ σ') :
+      MStepL ki ai ti tables hv pv group ⟨σ, none, a⟩ ⟨σ', none, a'⟩
+  | wtake (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState) (hs : σ.safe = false)
+      (n : Nat) (hn0 : n ≠ 0)
       (hsel : Nv.nvicSelects (PE pv σ.hw) group (thrExec hv σ.hw) n)
       (hdv : DV ti tables n) (hw1 : A) (ht : TakeHw hv pv (DV ti tables) n σ.hw hw1) :
-      MStepL ki ai ti tables hv pv group ⟨σ, none⟩ ⟨{ σ with hw := hw1 }, some n⟩
-  | wnest (σ : MS NT NR NP NL NS NE A) (n : Nat) (hs : σ.safe = false) (hw1 : A)
-      (state st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
+      MStepL ki ai ti tables hv pv group ⟨σ, none, a⟩ ⟨{ σ with hw := hw1 }, some n, a'⟩
+  | wnest (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (hw1 : A)
+      (st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
+      (ht : TakeHw hv pv (DV ti tables) (vecOf ipsr).val σ.hw hw1)
+      (hm0 : (vecOf ipsr).val ≠ 0)
       (her : (er &&& 8#u32) = 0#u32)
-      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables state ipsr psp control er
+      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
         = ok ((plan, safe), b', hw', st')) :
-      MStepL ki ai ti tables hv pv group ⟨σ, some n⟩ ⟨⟨b', hw', safe⟩, some n⟩
-  | wcore (σ : MS NT NR NP NL NS NE A) (n : Nat) (hs : σ.safe = false) (hw1 : A)
-      (state st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
+      MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', hw', safe⟩, some n, st'⟩
+  | wcore (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
+      (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
       (hip : (vecOf ipsr).val = n) (her : (er &&& 8#u32) ≠ 0#u32)
-      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables state ipsr psp control er
-        = ok ((plan, safe), b', hw', st')) :
-      MStepL ki ai ti tables hv pv group ⟨σ, some n⟩ ⟨⟨b', hw', safe⟩, none⟩
+      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
+        = ok ((plan, safe), b', hw', a')) :
+      MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', hw', safe⟩, none, a'⟩
 
 /-- The states an execution of that machine reaches from `σ1`. -/
 inductive ExecL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
     (ai : arch.cm4.entry.KernelArch A) (ti : arch.cm4.entry.Tables T) (tables : T)
     (hv : A → HV) (pv : A → PV) (group : Nat → Nat) (σ1 : MS NT NR NP NL NS NE A) :
     MSL NT NR NP NL NS NE A → Prop
-  | first : ExecL ki ai ti tables hv pv group σ1 ⟨σ1, none⟩
+  | first (a : arch.cm4.plan.ArchState) : ExecL ki ai ti tables hv pv group σ1 ⟨σ1, none, a⟩
   | step (τ τ' : MSL NT NR NP NL NS NE A) (h : ExecL ki ai ti tables hv pv group σ1 τ)
       (hs : MStepL ki ai ti tables hv pv group τ τ') : ExecL ki ai ti tables hv pv group σ1 τ'
 
 /-- Every execution of `NvicPending.lean`'s machine is one of this. -/
 theorem ExecP.execl {σ1 σ : MS NT NR NP NL NS NE A}
-    (h : ExecP ki ai ti tables hv pv group σ1 σ) :
-    ExecL ki ai ti tables hv pv group σ1 ⟨σ, none⟩ := by
+    (h : ExecP ki ai ti tables hv pv group σ1 σ) (a : arch.cm4.plan.ArchState) :
+    ExecL ki ai ti tables hv pv group σ1 ⟨σ, none, a⟩ := by
   induction h with
-  | first => exact .first
-  | step σ σ' _ hs ih => exact .step _ _ ih (.plain σ σ' hs)
+  | first => exact .first a
+  | step σ σ' _ hs ih => exact .step _ _ ih (.plain σ σ' a a hs)
+
+/-! ## The invariant inside the window -/
+
+/-- **The invariant while a stub of exception number `n` waits**: BASEPRI
+is the value the Kernel's state calls for; the Kernel is started and not in
+the safe state; every dispatch vector is enabled or recorded as deferred;
+the vector of the Task `Sched::select` returns is pending, or recorded, or
+the stub's own. -/
+structure InvW (ti : arch.cm4.entry.Tables T) (tables : T) (hv : A → HV) (pv : A → PV)
+    (vector : Nat → Nat) (σ : MS NT NR NP NL NS NE A) (a : arch.cm4.plan.ArchState)
+    (n : Nat) : Prop where
+  a1 : (hv σ.hw).basepri = bpB σ.b
+  n0 : n ≠ 0
+  ns : σ.b.kernel.safe_state = false
+  st : σ.b.kernel.started = true
+  en : ∀ v, DV ti tables v → (pv σ.hw).en v = true ∨ Dfd a v
+  sel : ∀ t : U8, logic.sched.Sched.select σ.b.kernel.sched σ.b.cfg = ok (some t) →
+    ∃ v : U16, v.val = vector t.val ∧
+      ti.binding tables v = ok (arch.cm4.entry.Binding.Dispatch t) ∧
+      ((pv σ.hw).pend v.val = true ∨ Dfd a v.val ∨ v.val = n)
+
+/-- The invariant of `NvicPending.lean` gives the window's at the take. -/
+theorem invw_take {σ : MS NT NR NP NL NS NE A} (hi : Inv ti tables hv pv vector σ) {n : Nat}
+    {hw1 : A} (ht : TakeHw hv pv (DV ti tables) n σ.hw hw1) (hn0 : n ≠ 0)
+    {a : arch.cm4.plan.ArchState} :
+    InvW ti tables hv pv vector { σ with hw := hw1 } a n := by
+  refine ⟨ht.1.trans hi.a1, hn0, hi.ns, hi.st, fun v hv' => Or.inl ((ht.2 v hv').2 (hi.en v hv')),
+    fun t hsel => ?_⟩
+  obtain ⟨v, hv1, hv2, hv3⟩ := hi.sel t hsel
+  refine ⟨v, hv1, hv2, ?_⟩
+  by_cases e : v.val = n
+  · exact Or.inr (Or.inr e)
+  · exact Or.inl ((ht.2 v.val ⟨v, t, rfl, hv2⟩).1 e hv3)
+
+/-- A fault attributed to the Kernel leaves it in the safe state. -/
+theorem fault_kernel_safe {cfg : logic.Config NT NR NP}
+    {k k' : logic.kernel.Kernel NT NR NP NL NS NE} {kind : U8}
+    (h : logic.kernel.Kernel.fault k cfg kind true = ok k') : k'.safe_state = true := by
+  unfold logic.kernel.Kernel.fault at h
+  simp only [↓reduceIte] at h
+  peel h
+  unfold logic.kernel.Kernel.enter_safe_state at h
+  peel h <;> rfl
+
+/-- The entry that found the record of deferred vectors full ends in the
+safe state. -/
+theorem overflow_safe [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+    {b b' : arch.bound.Bound NT NR NP NL NS NE} {safe : Bool}
+    (h : Overflow ki ai ti tables b b' safe) : safe = true := by
+  obtain ⟨k1, hwa, hwb, sa, sb, hf, happ⟩ := h
+  obtain ⟨_, hsafe, _⟩ :=
+    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_dispatch htab) happ
+  obtain ⟨hcfg, r, kk, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
+  have hfl := kapplied_flags ⟨r, kk, hset, hacks⟩
+  rw [hb.safe_state] at hsafe
+  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.safe_state at hsafe
+  have e := ok_inj hsafe
+  rw [hb.fault] at hf
+  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault at hf
+  simp only [bind_eq_ok] at hf
+  obtain ⟨kf, hkf, hf⟩ := hf
+  have hf := ok_inj hf
+  have hs := fault_kernel_safe hkf
+  rw [← e, hfl.2, ← hf]
+  exact hs
+
+/-- At a state whose Kernel state the last `apply_core` of an entry
+returned, not in the safe state: the Kernel is not in the safe state and
+the vector of the Task `Sched::select` returns is pending (the body of
+`inv_last`). -/
+theorem last_sel [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+    {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
+    (hla : LastApply ki ai ti (DV ti tables) pv tables false b' hw')
+    (hst : b'.kernel.started = true) :
+    b'.kernel.safe_state = false ∧
+    ∀ t : U8, logic.sched.Sched.select b'.kernel.sched b'.cfg = ok (some t) →
+      ∃ v : U16, v.val = vector t.val ∧
+        ti.binding tables v = ok (arch.cm4.entry.Binding.Dispatch t) ∧
+        (pv hw').pend v.val = true := by
+  obtain ⟨ka, hwa, hwb, sa, sb, happ, hpk⟩ := hla
+  obtain ⟨_, hsafe, sel, q, kb1, hsetb, hp⟩ :=
+    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_dispatch htab) happ
+  obtain ⟨hcfg, r, k1, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
+  have hfl := kapplied_flags ⟨r, k1, hset, hacks⟩
+  have hsch : b'.kernel.sched = ka.kernel.sched := kapplied_sched ⟨r, k1, hset, hacks⟩
+  rw [hb.safe_state] at hsafe
+  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.safe_state at hsafe
+  have hns : b'.kernel.safe_state = false := ok_inj hsafe
+  rw [hb.settle] at hsetb
+  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.settle at hsetb
+  simp only [bind_eq_ok] at hsetb
+  obtain ⟨⟨x, k1'⟩, hk1, hsetb⟩ := hsetb
+  have hsetb := ok_inj hsetb
+  have ex : x = (sel, q) := congrArg Prod.fst hsetb
+  subst ex
+  have hsel := settle_sel hk1 (hfl.2 ▸ hns) (hfl.1 ▸ hst)
+  refine ⟨hns, fun t ht => ?_⟩
+  rw [hsch, hcfg, hsel] at ht
+  obtain ⟨v, hv1, hv2⟩ := hp t (ok_inj ht)
+  have hbd := htab.vec_bind t v hv1
+  exact ⟨v, (htab.bind_vec v t hbd).symm, hbd, (hpk v.val ⟨v, t, rfl, hbd⟩).1 hv2⟩
+
+/-- **After the start of a Task that the eligibility test accepts,
+`Sched::select` returns only a Task it returned before**, and not the one
+started: a Task selected after the start has a Priority above the started
+Task's, so it was eligible before and had the highest Priority among the
+pending Releases then too. -/
+theorem select_after_start {cfg : logic.Config NT NR NP} {P : Params} {st : St NT NR NL}
+    (hNT : NT.val ≤ 256) (w : Wf cfg P st) {s1 : logic.sched.Sched NT NR NL} {t u : U8}
+    (he : Elig cfg st.s t.val) (hs : logic.sched.Sched.start st.s cfg t = ok s1)
+    (hu : logic.sched.Sched.select s1 cfg = ok (some u)) :
+    logic.sched.Sched.select st.s cfg = ok (some u) ∧ u.val ≠ t.val := by
+  obtain ⟨hes, hmx, htie⟩ := select_srp hNT hu
+  obtain ⟨_, _, hrl, hjob, hstk, hdep, hlr, hld, hll, hlc⟩ := start_views hs
+  obtain ⟨hun, hur, huj, huc, hut⟩ := elig_views.mp hes
+  obtain ⟨htn, htr, htj, htc, htt⟩ := elig_views.mp he
+  have hne : u.val ≠ t.val := by
+    intro e
+    rw [hrl, e] at hur
+    simp at hur
+  rw [hrl] at hur
+  simp only [hne, ite_false] at hur
+  rw [hjob] at huj
+  simp only [hne, ite_false] at huj
+  have hpt : prio cfg t.val < prio cfg u.val := by
+    rcases hut with h0 | h1
+    · omega
+    · rw [hdep, Nat.add_sub_cancel, hstk] at h1
+      simpa using h1
+  rw [hlc] at huc
+  refine ⟨select_of_srp w hNT ⟨elig_views.mpr ⟨hun, hur, huj, huc, ?_⟩, ?_, ?_⟩, hne⟩
+  · rcases htt with h0 | h1
+    · exact Or.inl h0
+    · right; omega
+  · intro x hx hrx
+    by_cases e : x = t.val
+    · rw [e]; omega
+    · exact hmx x hx (by rw [hrl]; simp only [e, ite_false]; exact hrx)
+  · intro x hx hrx hpx
+    have e : x ≠ t.val := by
+      intro e; rw [e] at hpx; omega
+    exact htie x hx (by rw [hrl]; simp only [e, ite_false]; exact hrx) hpx
+
+/-- **A nested entry keeps the window's invariant**, unless it ends in the
+safe state. -/
+theorem invw_nest [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+    {σ : MS NT NR NP NL NS NE A} {a st' : arch.cm4.plan.ArchState} {n : Nat}
+    (hW : InvW ti tables hv pv vector σ a n)
+    {hw1 hw' : A} {ipsr psp control er : U32} {plan : arch.cm4.entry.DispatchPlan}
+    {b' : arch.bound.Bound NT NR NP NL NS NE}
+    (ht : TakeHw hv pv (DV ti tables) (vecOf ipsr).val σ.hw hw1)
+    (hm0 : (vecOf ipsr).val ≠ 0) (her : (er &&& 8#u32) = 0#u32)
+    (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
+      = ok ((plan, false), b', hw', st')) :
+    InvW ti tables hv pv vector ⟨b', hw', false⟩ st' n := by
+  have : KBp ki bpB := bound_kbp hb
+  have ha := (irq_entry_core_a1 (hv := hv) (bp := bpB) he).2 rfl (ht.1.trans hW.a1)
+  have hstd : b'.kernel.started = true :=
+    coreret_started (ai := ai) (ti := ti) hb
+      (Or.inr (Or.inl ⟨hw1, hw', tables, a, st', ipsr, psp, control, er, (plan, false), he⟩))
+      hW.st
+  rcases irq_entry_core_nested (D := DV ti tables) (pv := pv) (dv_intake htab)
+    (fun m hm => dv_bound m hm) her he with ho | ⟨hk, hd, hbits, hown⟩
+  · exact absurd (overflow_safe (pv := pv) hb htab ho) (by decide)
+  · have hen : ∀ v, DV ti tables v → (pv hw').en v = true ∨ Dfd st' v := by
+      intro v hv'
+      rcases hW.en v hv' with h | h
+      · rcases (hbits v hv').2 ((ht.2 v hv').2 h) with h1 | ⟨_, h2⟩
+        · exact Or.inl h1
+        · exact Or.inr (h2 hm0)
+      · exact Or.inr (hd v h)
+    rcases hk with e | hla
+    · subst e
+      refine ⟨ha, hW.n0, hW.ns, hW.st, hen, fun u hu => ?_⟩
+      obtain ⟨v, hv1, hv2, hv3⟩ := hW.sel u hu
+      refine ⟨v, hv1, hv2, ?_⟩
+      have hdv : DV ti tables v.val := ⟨v, u, rfl, hv2⟩
+      rcases hv3 with h | h | h
+      · by_cases hvm : v.val = (vecOf ipsr).val
+        · have ev : v = vecOf ipsr := by scalar_tac
+          exact Or.inr (Or.inl (hvm ▸ hown u (ev ▸ hv2) hm0 rfl))
+        · exact Or.inl ((hbits v.val hdv).1 ((ht.2 v.val hdv).1 hvm h))
+      · exact Or.inr (Or.inl (hd _ h))
+      · exact Or.inr (Or.inr h)
+    · obtain ⟨hns, hsel⟩ := last_sel (pv := pv) hb htab hla hstd
+      refine ⟨ha, hW.n0, hns, hstd, hen, fun u hu => ?_⟩
+      obtain ⟨v, hv1, hv2, hv3⟩ := hsel u hu
+      exact ⟨v, hv1, hv2, Or.inl hv3⟩
+
+set_option maxHeartbeats 1600000 in
+/-- **The invariant of `NvicPending.lean` holds again at the state the
+stub's core leaves**, unless it ends in the safe state. -/
+theorem inv_core [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    {cfg : logic.Config NT NR NP} {P : Params}
+    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector)
+    {σ : MS NT NR NP NL NS NE A} {st : St NT NR NL}
+    (w : Wf cfg P st) (hws : st.s = σ.b.kernel.sched) (hc : σ.b.cfg = cfg)
+    {a a' : arch.cm4.plan.ArchState} {n : Nat} (hW : InvW ti tables hv pv vector σ a n)
+    {hw1 hw' : A} (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
+    {ipsr psp control er : U32} {plan : arch.cm4.entry.DispatchPlan}
+    {b' : arch.bound.Bound NT NR NP NL NS NE}
+    (hip : (vecOf ipsr).val = n) (her : (er &&& 8#u32) ≠ 0#u32)
+    (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
+      = ok ((plan, false), b', hw', a')) :
+    Inv ti tables hv pv vector ⟨b', hw', false⟩ := by
+  have : KBp ki bpB := bound_kbp hb
+  subst hc
+  obtain ⟨hwa, hwb, s1, hloop, hpre, hmid⟩ :=
+    irq_entry_core_thread (D := DV ti tables) (pv := pv) (dv_intake htab)
+      (fun m hm => dv_bound m hm) her he
+  have hsets := irq_entry_core_loop_sets (pv := pv) hloop
+  have hlpk : PK (DV ti tables) pv hwb hwa :=
+    irq_entry_core_loop_pk (D := DV ti tables) (pv := pv) (dv_intake htab) hloop
+  have hto : PK (DV ti tables) pv hwb σ.hw := (PK.trans hev.2 hpre).trans hlpk
+  have ha := (irq_entry_core_a1 (hv := hv) (bp := bpB) he).2 rfl (hev.1.trans hW.a1)
+  have hstd : b'.kernel.started = true :=
+    coreret_started (ai := ai) (ti := ti) hb
+      (Or.inr (Or.inl ⟨hw1, hw', tables, a, a', ipsr, psp, control, er, (plan, false), he⟩))
+      hW.st
+  have henb : ∀ v, DV ti tables v → (pv hwb).en v = true := by
+    intro v hv'
+    rcases hW.en v hv' with h | h
+    · exact (hto v hv').2 h
+    · exact (hsets v h).1
+  have hen : ∀ v, DV ti tables v → (pv hw').en v = true :=
+    fun v hv' => (hmid.1 v hv').2 (henb v hv')
+  have hpw : ∀ t : U8, logic.sched.Sched.select σ.b.kernel.sched σ.b.cfg = ok (some t) →
+      ∃ v : U16, v.val = vector t.val ∧
+        ti.binding tables v = ok (arch.cm4.entry.Binding.Dispatch t) ∧
+        ((pv hwb).pend v.val = true ∨ v.val = n) := by
+    intro t ht
+    obtain ⟨v, h1, h2, h3⟩ := hW.sel t ht
+    refine ⟨v, h1, h2, ?_⟩
+    rcases h3 with h | h | h
+    · exact Or.inl ((hto v.val ⟨v, t, rfl, h2⟩).1 h)
+    · exact Or.inl (hsets _ h).2
+    · exact Or.inr h
+  rcases hmid.2 with hla | ⟨e, hun⟩ | ⟨t, pc, d0, d1, hbnd, hd, hd0, hd1, hne⟩
+  · exact inv_last hb htab hla hstd hen ha
+  · subst e
+    refine ⟨ha, hen, hW.ns, hW.st, fun u hu => ?_⟩
+    obtain ⟨v, hv1, hv2, hv3⟩ := hpw u hu
+    refine ⟨v, hv1, hv2, ?_⟩
+    have hdv : DV ti tables v.val := ⟨v, u, rfl, hv2⟩
+    rcases hv3 with hp | hvn
+    · exact (hmid.1 v.val hdv).1 hp
+    · have ev : v = vecOf ipsr := by scalar_tac
+      rcases hun u (ev ▸ hv2) with hpd | h0 | hel
+      · show (pv hw').pend v.val = true
+        rw [hvn, ← hip]; exact hpd
+      · exfalso; apply hW.n0; rw [← hip, h0]; rfl
+      · exfalso
+        rw [hb.eligible] at hel
+        have hne := (eligible_ok (matches_self σ.b) hel).mpr (select_srp hNT hu).1
+        cases hne
+  · obtain ⟨cm, k1, rr, hdk, hset⟩ := bound_dispatch_elig hb hd
+    have hsch : b'.kernel.sched = k1.sched := settle_sched hset
+    rw [hb.depth] at hd0 hd1
+    unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.depth at hd0 hd1
+    have hd0 := ok_inj hd0
+    have hd1 := ok_inj hd1
+    rcases hdk with e | ⟨hstt, hel, hdk⟩
+    · exfalso
+      apply hne
+      rw [← hd1, ← hd0, hsch, e]
+    · have hns : b'.kernel.safe_state = false := by
+        rw [(settle_flags hset).2, dispatch_safe hdk]
+        exact hW.ns
+      refine ⟨ha, hen, hns, hstd, fun u hu => ?_⟩
+      dsimp only at hu ⊢
+      rw [hsch, cm] at hu
+      have hst := dispatch_eff hdk
+      rw [← hws] at hst hel
+      obtain ⟨hsu, hut⟩ := select_after_start hNT w hel hst hu
+      rw [hws] at hsu
+      obtain ⟨v, hv1, hv2, hv3⟩ := hpw u hsu
+      refine ⟨v, hv1, hv2, ?_⟩
+      have hdv : DV ti tables v.val := ⟨v, u, rfl, hv2⟩
+      rcases hv3 with hp | hvn
+      · exact (hmid.1 v.val hdv).1 hp
+      · exfalso
+        have hvt : vector t.val = n := (htab.bind_vec _ _ hbnd).trans hip
+        have hvv : vector u.val = vector t.val := by rw [← hv1, hvn, hvt]
+        have hun : u.val < NT.val := (select_some hNT hsu).1.1
+        have htn : t.val < NT.val := hel.1
+        rcases Nat.lt_trichotomy u.val t.val with h | h | h
+        · have := hvo.1 _ _ h htn; omega
+        · exact hut h
+        · have := hvo.1 _ _ h hun; omega
 
 set_option maxHeartbeats 1600000 in
 /-- **The run with a late dispatch follows every execution of the machine
@@ -467,17 +779,15 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
     (hi1 : Inv ti tables hv pv vector σ1)
     (F : FollowsHw I σ1.b.cfg P) (FL : FollowsLate I σ1.b.cfg P)
     (hI : I (KSt.boot σ1.b.kernel))
-    (hwin : ∀ τ τ', ExecL ki ai ti tables hv pv group σ1 τ →
-      MStepL ki ai ti tables hv pv group τ τ' → τ.w ≠ none → τ'.w = none →
-      τ'.σ.safe = false → Inv ti tables hv pv vector τ'.σ)
     (h : ExecL ki ai ti tables hv pv group σ1 τ) :
     τ.σ.b.cfg = σ1.b.cfg ∧ Quieted τ.σ.b.cfg τ.σ.b.kernel ∧
     ∃ y : KLSt NT NR NP NL NS NE, KLReach σ1.b.cfg P y ∧ y.x.k = τ.σ.b.kernel ∧ I y.x ∧
       (τ.w = none → y.late = none ∧ (τ.σ.safe = false → Inv ti tables hv pv vector τ.σ)) ∧
       (∀ n, τ.w = some n → ∃ (m : U16) (t : U8), m.val = n ∧
-        ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) ∧ y.late = some t.val) := by
+        ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) ∧ y.late = some t.val ∧
+        (τ.σ.safe = false → InvW ti tables hv pv vector τ.σ τ.ast n)) := by
   induction h with
-  | first =>
+  | first a0 =>
     exact ⟨rfl, new_quieted h1, ⟨KSt.boot σ1.b.kernel, none⟩, KLReach.boot σ1.b.kernel h1, rfl, hI,
       fun _ => ⟨rfl, fun _ => hi1⟩, (fun n hn => by cases hn)⟩
   | step τ τ' hex hs ih =>
@@ -485,7 +795,7 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
     dsimp only at hk hix hnone hsome
     have wf : Wf σ1.b.cfg P x.st := lreach_wf (klsim hNT hy)
     cases hs with
-    | plain σ σ' hm =>
+    | plain σ σ' a a' hm =>
       obtain ⟨hlate, hinv⟩ := hnone rfl
       dsimp only at hlate c q hk hinv
       subst hlate
@@ -502,7 +812,7 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
         (fun n hn => by cases hn)⟩
       have w' : Wf σ1.b.cfg P y'.st := lreach_wf (klsim hNT hr')
       exact mstep_inv hb hNT hl hvo htab wf (by rw [← hk]) c w' (by rw [← hyk]) hi hm hs'
-    | wtake σ hsf n hsel hdv hw1 ht =>
+    | wtake σ a a' hsf n hn0 hsel hdv hw1 ht =>
       obtain ⟨hlate, hinv⟩ := hnone rfl
       dsimp only at hlate c q hk hinv
       subst hlate
@@ -517,10 +827,10 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
       have hr2 : KLReach σ1.b.cfg P ⟨y1, some t.val⟩ :=
         KLReach.step _ _ hr1 (KLStep.take y1 t.val hks (hk1 ▸ htk) (hk1 ▸ hmax))
       exact ⟨c, q, ⟨y1, some t.val⟩, hr2, hk1.trans hk, hi1', (fun hn => by cases hn),
-        (fun n' hn' => by cases hn'; exact ⟨m, t, hmn, hbnd, rfl⟩)⟩
-    | wnest σ n hsf hw1 state st2 ipsr psp control er plan safe b' hw' her he =>
-      obtain ⟨m, t, hmn, hbnd, hlate⟩ := hsome n rfl
-      dsimp only at hlate c q hk
+        (fun n' hn' => by cases hn'; exact ⟨m, t, hmn, hbnd, rfl, fun _ => invw_take hi ht hn0⟩)⟩
+    | wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw' ht hm0 her he =>
+      obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+      dsimp only at hlate c q hk hW
       subst hlate
       have hen : En ki ENTRYQ σ.b b' := by
         rcases irq_entry_core_task ki ai ti he with hen | ⟨_, _, hthr, _⟩
@@ -532,16 +842,21 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
       rw [c] at hsteps
       have q' : Quieted b'.cfg b'.kernel :=
         coreret_quieted ki ai ti (isboundt_qbound hb)
-          (Or.inr (Or.inl ⟨hw1, hw', tables, state, st2, ipsr, psp, control, er, _, he⟩)) q
+          (Or.inr (Or.inl ⟨hw1, hw', tables, a, st2, ipsr, psp, control, er, _, he⟩)) q
       exact ⟨c'.trans c, q', ⟨y', some t.val⟩, hsteps.klreach hy, hyk, hy',
-        (fun hn => by cases hn), (fun n' hn' => by cases hn'; exact ⟨m, t, hmn, hbnd, rfl⟩)⟩
-    | wcore σ n hsf hw1 state st2 ipsr psp control er plan safe b' hw' hip her he =>
-      obtain ⟨m, t, hmn, hbnd, hlate⟩ := hsome n rfl
-      dsimp only at hlate c q hk
+        (fun hn => by cases hn), (fun n' hn' => by
+          cases hn'
+          refine ⟨m, t, hmn, hbnd, rfl, fun hs' => ?_⟩
+          dsimp only at hs'
+          subst hs'
+          exact invw_nest hb htab (hW hsf) ht hm0 her he)⟩
+    | wcore σ n a a' hsf hw1 ipsr psp control er plan safe b' hw' hev hip her he =>
+      obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+      dsimp only at hlate c q hk hW
       subst hlate
       have q' : Quieted b'.cfg b'.kernel :=
         coreret_quieted ki ai ti (isboundt_qbound hb)
-          (Or.inr (Or.inl ⟨hw1, hw', tables, state, st2, ipsr, psp, control, er, _, he⟩)) q
+          (Or.inr (Or.inl ⟨hw1, hw', tables, a, a', ipsr, psp, control, er, _, he⟩)) q
       have Fn : FollowsNone I σ.b.cfg P := c ▸ F.toFollowsNone
       have hdrop : KLReach σ1.b.cfg P ⟨x, none⟩ := KLReach.step _ _ hy (KLStep.drop x t.val)
       have fin : ∀ (y' : KSt NT NR NP NL NS NE), KLReach σ1.b.cfg P ⟨y', none⟩ →
@@ -552,13 +867,13 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
               (safe = false → Inv ti tables hv pv vector ⟨b', hw', safe⟩)) ∧
             (∀ n, (none : Option Nat) = some n → ∃ (m : U16) (t : U8), m.val = n ∧
               ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) ∧
-              y.late = some t.val) := by
+              y.late = some t.val ∧
+              (safe = false → InvW ti tables hv pv vector ⟨b', hw', safe⟩ a' n)) := by
         intro y' hr' hyk hy' c'
         refine ⟨c', q', ⟨y', none⟩, hr', hyk, hy', fun _ => ⟨rfl, fun hs' => ?_⟩,
           (fun n hn => by cases hn)⟩
-        exact hwin ⟨σ, some n⟩ ⟨⟨b', hw', safe⟩, none⟩ hex
-          (.wcore σ n hsf hw1 state st2 ipsr psp control er plan safe b' hw' hip her he)
-          (by simp) rfl hs'
+        subst hs'
+        exact inv_core hb hNT hvo htab wf (by rw [← hk]) c (hW hsf) hev hip her he
       rcases irq_entry_core_task ki ai ti he with hen | ⟨t', hbnd', hthr, pc, bm, hd, hen⟩
       · obtain ⟨c', y', hsteps, hyk, hy'⟩ :=
           en_follows_q hb Fn (hen.mono (by decide)) true hix hk (fun _ => q)
@@ -636,13 +951,10 @@ theorem property18_window [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE
     (F : FollowsHw I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (FL : FollowsLate I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot σ1.b.kernel))
-    (hwin : ∀ τ τ', ExecL ki ai ti tables hv pv group σ1 τ →
-      MStepL ki ai ti tables hv pv group τ τ' → τ.w ≠ none → τ'.w = none →
-      τ'.σ.safe = false → Inv ti tables hv pv vector τ'.σ)
     (h : ExecL ki ai ti tables hv pv group σ1 τ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = τ.σ.b.kernel ∧ I x ∧
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) := by
-  obtain ⟨_, _, y, hy, hk, hi, _⟩ := execl_klreach hb hNT hl hvec htab hbt h1 hi1 F FL hI hwin h
+  obtain ⟨_, _, y, hy, hk, hi, _⟩ := execl_klreach hb hNT hl hvec htab hbt h1 hi1 F FL hI h
   exact ⟨y.x, hk, hi, fun hpos =>
     property18L_kernel tasks sites p any_fpu windows ds vs tss quiet L hall hlen hNT hsok hwl
       hprio hbud hDT hKd hL i v hvd hsched hy hpos⟩
