@@ -34,10 +34,9 @@ history's steps, one for one.
 - `kreach_deadlock_free`: the same of every state the run over the Kernel's
   functions reaches (`Sched/KRun.lean`).
 
-What is not here: `ceiling_restored` for a stretch of the run over the
-Kernel's functions. That run's states are states of this one (`ksim`), but
-one of its transitions can be several of this one's, and the correspondence
-is proven for the states reached, not for stretches. -/
+`ceiling_restored` for a stretch of the run over the Kernel's functions,
+one transition of which can be several of this one's, is in
+`Sched/RestoreK.lean` (2026-12-01). -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

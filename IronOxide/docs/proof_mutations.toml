@@ -6605,3 +6605,89 @@ find = "      (hb : bud u = true) (htk : Tk cfg (prio cfg u) x.k.sched)"
 replace = "      (hb : True) (htk : Tk cfg (prio cfg u) x.k.sched)"
 expect = ["Sched/StaleK.lean"]
 prover = "lean"
+
+# 2026-12-01, three rows of docs/proofs_and_assumptions.md proven on the user's word: the ceiling
+# restore over a stretch of the Kernel's run (Sched/RestoreK.lean), the housekeeping slot armed
+# within one period from the start on (Sched/Housekeeping.lean), the Health_Monitor's on-stack
+# premise over the Kernel's run (Sched/ContainRun.lean). Run by hand on mutated copies.
+[[mutation]]
+id = "lean-restorek-stretch-without-the-length-condition"
+kills = "kabove_prefix (along a stretch of the Kernel's run the first entries of the lock stack are kept only while the stack never has fewer after a transition)"
+file = "proofs/aeneas/lean/Sched/RestoreK.lean"
+find = "      (hn : n ≤ c.k.sched.lock_len.val) : KAbove cfg P n a c"
+replace = "      (hn : True) : KAbove cfg P n a c"
+expect = ["Sched/RestoreK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-restorek-unlock-at-any-depth"
+kills = "kceiling_restored (the unlock that restores the System_Ceiling is the one made with the lock stack as long as the lock left it)"
+file = "proofs/aeneas/lean/Sched/RestoreK.lean"
+find = "    (hlen : c.k.sched.lock_len.val = b.k.sched.lock_len.val)\n    (hunlock : logic.sched.Sched.unlock c.k.sched cfg r' = ok (true, s3)) :"
+replace = "    (hlen : True)\n    (hunlock : logic.sched.Sched.unlock c.k.sched cfg r' = ok (true, s3)) :"
+expect = ["Sched/RestoreK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-restorek-a-lock-leaves-the-stack-no-longer"
+kills = "kstep_shape (a granted lock is the one transition of the Kernel's run that lengthens the lock stack)"
+file = "proofs/aeneas/lean/Sched/RestoreK.lean"
+find = "    Down x.k.sched y.k.sched ∨\n    ∃ r : U8, logic.sched.Sched.lock x.k.sched cfg r = ok (true, y.k.sched) := by"
+replace = "    Down x.k.sched y.k.sched ∨ False := by"
+expect = ["Sched/RestoreK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hk-period-one-tick-short"
+kills = "serve_slot_hk, start_hk (the housekeeping slot is armed one whole period after the reading, so the bound is the period and no less)"
+file = "proofs/aeneas/lean/Sched/Housekeeping.lean"
+find = "  (slotAt k.slots (hkIdx cfg)).at.val ≤ k.now.val + 2000000"
+replace = "  (slotAt k.slots (hkIdx cfg)).at.val ≤ k.now.val + 1999999"
+expect = ["Sched/Housekeeping.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hk-deadline-miss-of-any-slot"
+kills = "deadline_miss_hs (a deadline miss disarms the slot it is given: the housekeeping slot is kept only when that slot is another)"
+file = "proofs/aeneas/lean/Sched/Housekeeping.lean"
+find = "{cfg : logic.Config NT NR NP} {t : U8} {i : Usize} (hw : CfgW cfg) (hne : NH cfg i.val)\n    (h : logic.kernel.Kernel.deadline_miss k cfg t i = ok k')"
+replace = "{cfg : logic.Config NT NR NP} {t : U8} {i : Usize} (hw : CfgW cfg) (hne : True)\n    (h : logic.kernel.Kernel.deadline_miss k cfg t i = ok k')"
+expect = ["Sched/Housekeeping.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hk-slot-is-the-end-of-operation-slot"
+kills = "start_hk (the housekeeping slot is the last of the configuration's slots, not the slot of the end of the operating duration before it)"
+file = "proofs/aeneas/lean/Sched/Housekeeping.lean"
+find = "def hkIdx (cfg : logic.Config NT NR NP) : Nat := cfg.slot_count.val - 1"
+replace = "def hkIdx (cfg : logic.Config NT NR NP) : Nat := cfg.slot_count.val - 2"
+expect = ["Sched/Housekeeping.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hk-latency-over-a-period"
+kills = "hk_reading_spaced (the housekeeping period and the service latency together are under one counter period only for a latency of at most 4,290,000,000 ticks)"
+file = "proofs/aeneas/lean/Sched/Housekeeping.lean"
+find = "    (hl : latency ≤ 4290000000) : at_ < prev + 0x1_0000_0000 := by"
+replace = "    (hl : latency ≤ 4295000000) : at_ < prev + 0x1_0000_0000 := by"
+expect = ["Sched/Housekeeping.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hk-serve-keeps-without-the-slot-ranges"
+kills = "serve_slot_hs (serving a Task's slot leaves the housekeeping slot because validation puts every Task's slot below the Kernel's two)"
+file = "proofs/aeneas/lean/Sched/Housekeeping.lean"
+find = "theorem nh_dslot (hw : CfgW cfg) (u : Nat) (hu : u < NT.val) : NH cfg (dslot cfg u) := by"
+replace = "theorem nh_dslot (hw : True) (u : Nat) (hu : u < NT.val) : NH cfg (dslot cfg u) := by"
+expect = ["Sched/Housekeeping.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-contain-run-on-stack-of-any-state"
+kills = "kreach_on_stack (that every Job in progress is on the stack is a fact of the states the Kernel's run reaches, not of any state)"
+file = "proofs/aeneas/lean/Sched/ContainRun.lean"
+find = "    {x : KSt NT NR NP NL NS NE} (h : KReach cfg P x) : OnStack x.k.sched :="
+replace = "    {x : KSt NT NR NP NL NS NE} (h : True) : OnStack x.k.sched :="
+expect = ["Sched/ContainRun.lean"]
+prover = "lean"
+

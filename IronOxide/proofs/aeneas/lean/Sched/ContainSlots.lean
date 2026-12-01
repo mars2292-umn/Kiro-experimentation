@@ -36,8 +36,8 @@ them, each statement of the form "if the function returns":
   Task outside is among those written, but the Budget slot of the Task
   resumed.
 
-The steps: `arm_budget_sk`, `end_top_release_sk`, `end_top_sk`,
-`end_mit_window_sk`, `kill_partition_jobs_qs`,
+The steps: `arm_budget_skw`, `end_top_release_skw`, `end_top_skw`,
+`end_mit_window_skw`, `kill_partition_jobs_qs`,
 `clear_partition_releases_qs`, `end_partition_jobs_sr`,
 `stop_partition_sr`, `restart_partition_sr`, `enter_safe_state_qs`. -/
 
@@ -180,41 +180,41 @@ theorem push_event_tm {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   unfold logic.kernel.Kernel.push_event at h
   frame_ok h
 
-theorem push_event_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem push_event_skw {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {W : Nat → Prop} {kind task partition : U8} {prs : U64}
     {detail : U32}
     (h : logic.kernel.Kernel.push_event k cfg kind task partition prs detail = ok k') :
     SK W k.slots k'.slots := SK.of_eq (push_event_slots h)
 
-syntax "sk_step" : tactic
-macro_rules | `(tactic| sk_step) => `(tactic| exact SK.refl _ _)
+syntax "skw_step" : tactic
+macro_rules | `(tactic| skw_step) => `(tactic| exact SK.refl _ _)
 macro_rules
-  | `(tactic| sk_step) => `(tactic| refine SK.trans ?_ (push_event_sk (by assumption)))
+  | `(tactic| skw_step) => `(tactic| refine SK.trans ?_ (push_event_skw (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_ (sk_b8 (by assumption) (by assumption) (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_ (sk_d8 (by assumption) (by assumption) (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_ (sk_ad8 (by assumption) (by assumption) (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_ (sk_du (by assumption) (by assumption) (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_ (sk_adu (by assumption) (by assumption) (by assumption)))
 macro_rules
-  | `(tactic| sk_step) =>
+  | `(tactic| skw_step) =>
     `(tactic| refine SK.trans ?_
       (sk_ru (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)))
 
 /-- Closes `SK (WP cfg inP) sl sl'` after `peel`. -/
-syntax "sk_close" : tactic
+syntax "skw_close" : tactic
 macro_rules
-  | `(tactic| sk_close) =>
-    `(tactic| ((try dsimp only); repeat (first | sk_step | dsimp only)))
+  | `(tactic| skw_close) =>
+    `(tactic| ((try dsimp only); repeat (first | skw_step | dsimp only)))
 
 /-- Closes `k'.timing = k.timing` after `peel`, through one event record. -/
 syntax "tm_close" : tactic
@@ -228,7 +228,7 @@ macro_rules
 /-! ## Ending the Job on top -/
 
 /-- `arm_budget` writes the Budget slot of its Task, and no timing field. -/
-theorem arm_budget_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem arm_budget_skw {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {t : U8}
     (h : logic.kernel.Kernel.arm_budget k cfg t = ok k') :
     SK (fun j => t.val < NT.val ∧ j = bslot cfg t.val) k.slots k'.slots ∧
@@ -242,7 +242,7 @@ theorem arm_budget_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
 set_option maxHeartbeats 4000000 in
 /-- `end_top_release` writes the Budget slot and the deadline slot of the
 Task on top, and no timing field. -/
-theorem end_top_release_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem end_top_release_skw {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {inP : Nat → Prop}
     (h : logic.kernel.Kernel.end_top_release k cfg = ok k')
     (hin : inP (stk k.sched (k.sched.depth.val - 1))) :
@@ -252,11 +252,11 @@ theorem end_top_release_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   all_goals
     have htop := (top_of (by assumption) (by assumption)).2
     rw [htop] at hin
-    refine ⟨by sk_close, by tm_close⟩
+    refine ⟨by skw_close, by tm_close⟩
 
 /-- **`end_top` writes the slots of the Task it ends and the Budget slot of
 the Task it resumes**, and no timing field; the stack loses its top. -/
-theorem end_top_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem end_top_skw {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {inP : Nat → Prop}
     (h : logic.kernel.Kernel.end_top k cfg = ok k')
     (hin : inP (stk k.sched (k.sched.depth.val - 1))) :
@@ -274,13 +274,13 @@ theorem end_top_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   · rename_i k1 hk1 _ i1 hi1 top htop
     obtain ⟨hp1, hs1⟩ := top_of hi1 htop
     have es := arm_budget_sched h
-    obtain ⟨e1, e1t⟩ := end_top_release_sk hk1 hin
-    obtain ⟨e2, e2t⟩ := arm_budget_sk h
+    obtain ⟨e1, e1t⟩ := end_top_release_skw hk1 hin
+    obtain ⟨e2, e2t⟩ := arm_budget_skw h
     refine ⟨SK.trans (SK.mono (fun j hj => Or.inl hj) e1) (SK.mono ?_ e2), e2t.trans e1t⟩
     rintro j ⟨hb, hj⟩
     rw [es]
     exact Or.inr ⟨hp1, by rw [hs1]; exact hb, by rw [hs1]; exact hj⟩
-  · obtain ⟨e1, e1t⟩ := end_top_release_sk (by assumption) hin
+  · obtain ⟨e1, e1t⟩ := end_top_release_skw (by assumption) hin
     exact ⟨SK.mono (fun j hj => Or.inl hj) e1, e1t⟩
 
 /-! ## The timing state but for one Task's mask -/
@@ -313,7 +313,7 @@ theorem try_unmask_mo {tm tm' : logic.time.Timing NT} {cfg : logic.Config NT NR 
 
 /-- `end_mit_window` writes the deadline slot of its Task and that Task's
 mask. -/
-theorem end_mit_window_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem end_mit_window_skw {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {inP : Nat → Prop} {t : U8}
     (h : logic.kernel.Kernel.end_mit_window k cfg t = ok k') (hin : inP t.val) :
     SK (WP cfg inP) k.slots k'.slots ∧ MaskOnly t.val k.timing k'.timing := by
@@ -322,7 +322,7 @@ theorem end_mit_window_sk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   all_goals
     dsimp only
     refine ⟨?_, try_unmask_mo (by assumption)⟩
-    sk_close
+    skw_close
 
 /-! ## The steps that keep the stack -/
 
@@ -468,7 +468,7 @@ theorem clear_loop_qs {cfg : logic.Config NT NR NP} {inP : Nat → Prop} {partit
            have hin : inP t.val := hP _ (by rw [pt_of_index htc, hpe])
            have hv := clear_release_views (by assumption)
            refine ⟨hv.2.2.2.2.1, hv.2.2.2.1, ?_, rfl⟩
-           sk_close)
+           skw_close)
     have h2 := ih self1 t1 k' (by omega) hrec
     exact QS.trans hcase h2
 
@@ -593,7 +593,7 @@ theorem end_partition_jobs_sr {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
       omega
     have hin : inP (stk k.sched (k.sched.depth.val - 1)) :=
       hP _ (by rw [← hiv, hpt, hp])
-    obtain ⟨d1, s1, w1, t1⟩ := end_top_sk he hin
+    obtain ⟨d1, s1, w1, t1⟩ := end_top_skw he hin
     exact ⟨SR.then_qs (SR.then_qs ⟨s1, Or.inr ⟨d1, w1⟩⟩ hk) hc,
       hc.2.2.2.trans (hk.2.2.2.trans t1)⟩
   · exact ⟨SR.then_qs (SR.of_qs hk) hc, hc.2.2.2.trans hk.2.2.2⟩
@@ -654,13 +654,13 @@ theorem apply_response_sr {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     obtain ⟨i, hi, top, htop, htt⟩ := hsub
     have htp := (top_of hi htop).2
     rw [htt] at htp
-    have he := end_top_sk (inP := inP) (cfg := cfg) (by assumption)
+    have he := end_top_skw (inP := inP) (cfg := cfg) (by assumption)
       (by rw [hp1, htp]; exact hint)
     rw [hp1, hp2, hp3] at he
     obtain ⟨d1, s1, w1, t1⟩ := he
     first
       | exact ⟨⟨s1, Or.inr ⟨d1, w1⟩⟩, MaskOnly.of_eq t1⟩
-      | (obtain ⟨w2, m2⟩ := end_mit_window_sk (inP := inP) h hint
+      | (obtain ⟨w2, m2⟩ := end_mit_window_skw (inP := inP) h hint
          have es := end_mit_window_sched h
          refine ⟨SR.step ⟨s1, Or.inr ⟨d1, w1⟩⟩ (by rw [es]) (fun p => by rw [es]) w2, ?_⟩
          rw [← t1]

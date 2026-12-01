@@ -22,7 +22,11 @@ R9.5). This file proves the contract Verus proves of it:
   `Hw/Model.lean`), `timer0::now` returns the true instant.
 
 Assumed, as in Verus: that two consecutive readings are less than one
-counter period apart (the rig's evidence). Not here: that the instants of
+counter period apart (the rig's evidence). Since 2026-12-01 the Kernel's
+part of it is proven in `Sched/Housekeeping.lean` (the housekeeping slot is
+armed within one period of the Kernel's reading after every entry;
+`hk_reading_spaced` gives the second conjunct of `counterReads` from it and
+a bound on the service latency). Not here: that the instants of
 `Sched/Time.lean` and of Property 18's run are these extended values; the
 Rust `Clock`, whose `extend` reaches this function through the trusted
 accessor of the Kernel's one `ArchState`, is stood for by `archExtend`. -/
