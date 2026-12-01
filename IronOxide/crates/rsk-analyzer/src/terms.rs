@@ -1440,6 +1440,24 @@ fn first_late_window(windows: &Vec<Window>) -> (r: Option<usize>)
     None
 }
 
+/// What Property 18 over the run with a late dispatch
+/// (`proofs/aeneas/lean/Sched/LateLink.lean`: `hKd`) asks of the
+/// Kernel_Timing_Parameters: one dispatch is at most L_kernel, so that the
+/// blocking term B_i (R29.2), a maximum that includes L_kernel, covers the
+/// dispatch of a lower Task that a stub taken before a Release runs after it
+/// (Verification_Plan 5.8a; 2026-11-30).
+pub open spec fn params_admissible(p: Params) -> bool {
+    p.dispatch <= p.l_kernel
+}
+
+/// Whether the parameters are admissible: the Analyzer refuses any others
+/// before the analysis runs.
+pub fn check_params(p: Params) -> (r: bool)
+    ensures r == params_admissible(p),
+{
+    p.dispatch <= p.l_kernel
+}
+
 /// R40.2: an Endpoint operation of Task `task` as a Critical_Section site.
 /// The Kernel executes it inside the SVC, so its Ceiling is above every
 /// Priority, and it is marked as an Endpoint site (no lock entry and exit
@@ -1513,6 +1531,17 @@ mod admissible_tests {
         assert_eq!(check_inputs(&vec![task(), TaskIn { budget: 0, ..task() }], &sites, &windows), Some((3, 1)));
         assert_eq!(check_inputs(&vec![TaskIn { priority: 0, ..task() }, task()], &sites, &windows), Some((3, 0)));
         assert_eq!(check_inputs(&tasks, &sites, &vec![windows[0], Window { period: 1000, deadline: 1001 }]), Some((4, 1)));
+    }
+
+    #[test]
+    fn the_parameter_check_refuses_a_dispatch_longer_than_l_kernel() {
+        let p = Params {
+            release: 0, dispatch: 300, complete: 0, wake: 0, timer: 0, fp_save: 0, fp_restore: 0, lock_in: 0, lock_out: 0, detect: 0,
+            enforce: 0, hm: 0, irq: 0, stamp: 0, entry: 0, l_kernel: 300, j_rel: 0, restart: 0, stop: 0, send: 0, recv: 0, hk_period: 1,
+        };
+        assert!(check_params(p));
+        assert!(!check_params(Params { dispatch: 301, ..p }));
+        assert!(check_params(Params { dispatch: 0, l_kernel: 0, ..p }));
     }
 
     #[test]

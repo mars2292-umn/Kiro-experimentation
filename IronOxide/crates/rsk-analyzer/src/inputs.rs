@@ -363,6 +363,7 @@ pub fn prepare(
                 _ => reject("R28.1", format!("the relative deadline of Task `{}` is later than its period or MIT (R22.1)", name(at))),
             }]);
         }
+        front_v::Outcome::DispatchOverHold => return Err(vec![reject("R29.2", "Δ_dispatch is longer than L_kernel: the blocking term B_i would not cover a lower Task's dispatch begun after a Release (Verification_Plan 5.8a)")]),
         front_v::Outcome::Overflow => return Err(vec![reject("R29.6", "a term of the response-time analysis exceeds u64 (overflow)")]),
         front_v::Outcome::Chain(e) => return Err(vec![word_chain(e)]),
         front_v::Outcome::Done(a) => a,

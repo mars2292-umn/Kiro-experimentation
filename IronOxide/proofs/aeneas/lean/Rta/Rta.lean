@@ -1762,8 +1762,14 @@ def terms.check_inputs
       | some i3 => ok (some (3#u8, i3))
   | some k => ok (some (1#u8, k))
 
+/-- [rsk_analyzer::terms::check_params]:
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1455:0-1459:1
+    Visibility: public -/
+def terms.check_params (p : terms.Params) : Result Bool := do
+  ok (p.dispatch <= p.l_kernel)
+
 /-- [rsk_analyzer::terms::endpoint_sites]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1453:0-1457:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1471:0-1475:1
     Visibility: public -/
 def terms.endpoint_sites
   (task : Std.Usize) (p : terms.Params) :
@@ -1773,7 +1779,7 @@ def terms.endpoint_sites
     { task, ceiling := core.num.U8.MAX, wcet := p.recv, endpoint := true })
 
 /-- [rsk_analyzer::terms::endpoint_cost_add]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1482:0-1493:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1500:0-1511:1
     Visibility: public -/
 def terms.endpoint_cost_add
   (acc : Std.U64) (ops : Std.U64) (p : terms.Params) :

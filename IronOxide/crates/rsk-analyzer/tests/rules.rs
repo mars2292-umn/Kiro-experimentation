@@ -436,6 +436,19 @@ fn r29_6_a_term_that_exceeds_u64_is_rejected_not_saturated() {
 }
 
 #[test]
+fn r29_2_a_dispatch_longer_than_l_kernel_is_refused() {
+    // B_i is a maximum that includes L_kernel; Property 18 over the run
+    // with a late dispatch supposes it covers one dispatch (5.8a).
+    let m = model();
+    let (w, mut t) = placeholders::make(&m, HASH, "off");
+    let l_kernel = t.parameters.iter().find(|p| p.symbol == "l_kernel").unwrap().cycles;
+    t.parameters.iter_mut().find(|p| p.symbol == "delta_dispatch").unwrap().cycles = l_kernel;
+    assert!(inputs::prepare(&m, &w, &t, &manifest(&m), &dev()).is_ok());
+    t.parameters.iter_mut().find(|p| p.symbol == "delta_dispatch").unwrap().cycles = l_kernel + 1;
+    assert_rejects(&rejections_of(&m, &w, &t, &manifest(&m), &dev()), "R29.2", "longer than L_kernel");
+}
+
+#[test]
 fn r28_1_a_critical_section_site_whose_resource_is_unknown_is_rejected_naming_it() {
     // The Resource `part0.state` renamed in its declaration only: the sites
     // `part0.control#cs:state` and `part0.sensor#cs:state` then name no

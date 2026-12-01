@@ -6,22 +6,26 @@ open Aeneas Aeneas.Std Result
 # The late dispatch over the Kernel's own functions
 
 `Sched/KRun.lean`'s run dispatches the Task `Sched::select` returns. This
-file adds the execution of the 5.8a entry window to it (`KLStep`): a
-dispatch stub taken for the Task `Sched::select` returns (`take`), entries
-of Kernel-level interrupts while the stub waits (`ev`: any transition of
-`KStep` before and after which the eligibility test accepts the stub's
-Task, which leaves the event entries, their time and the Health_Monitor's
-responses), and the stub's core (`ldisp`): `Kernel::dispatch` of the stub's
-Task on a state where the eligibility test accepts it, whatever
-`Sched::select` returns there. This is what the entry core does
-(`irq_entry_core_task`, `Sched/DispatchTask.lean`: it dispatches the Task
-its vector is bound to when `Sched::eligible` accepts it).
+file adds the execution of the 5.8a entry window to it (`KLStep`):
+
+- `take`: a dispatch stub taken for Task `t` with no Kernel section in
+  progress, where the interrupt controller can take `t`'s vector (`Tk`)
+  and no eligible Task has a higher Priority;
+- `ev`: while the stub waits, any transition of `KStep` that starts no Job
+  and takes no Resource (the stack and the lock stack do not grow): the
+  entries of Kernel-level interrupts and everything they call;
+- `ldisp`: the stub's core, `Kernel::dispatch` of the stub's Task on a
+  state where the eligibility test accepts it, whatever `Sched::select`
+  returns there. This is what the entry core does (`irq_entry_core_task`,
+  `Sched/DispatchTask.lean`: it dispatches the Task its vector is bound to
+  when `Sched::eligible` accepts it);
+- `drop`: the stub's core where it dispatches nothing.
 
 `klsim`: every such run is a run of `Sched/Late.lean`.
 `property18L_kernel`: the bound of `property18_kernel` over it, with the
 one hypothesis more of `property18L` (Δ_dispatch ≤ L_kernel).
 
-The cases of `kstep_any` and `kstep_ev` are those of `ksim`
+The cases of `kstep_any` and `kstep_w` are those of `ksim`
 (`Sched/KRun.lean`), stated for any set of states closed under the run's
 transitions.
 -/
@@ -33,7 +37,7 @@ variable {NT NR NL NP NS NE : Usize}
 
 /-- `rsteps_reach` for any set of states closed under what an entry does. -/
 theorem rsteps_reach_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR NL → Prop}
-    (hE : ∀ st st', R st → EvStep cfg P st st' → R st') {m : St NT NR NL}
+    (hE : ∀ st st', R st → WStep cfg P st st' → R st') {m : St NT NR NL}
     (hm : R m) {s' : logic.sched.Sched NT NR NL} (h : RSteps cfg m.s s') :
     ∃ run' pend' : Nat → Nat,
       R { m with s := s', run := run', pend := pend' } ∧
@@ -47,7 +51,7 @@ theorem rsteps_reach_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR 
     | kend r hf =>
       obtain ⟨_, _, hlt, _⟩ := finish_top_views hf
       refine ⟨Function.update run1 (stk b (b.depth.val - 1)) 0, pend1,
-        hE _ _ hr1 (EvStep.kend _ r c hf), ?_, hpend1⟩
+        hE _ _ hr1 (WStep.kend _ r c hf), ?_, hpend1⟩
       intro k
       by_cases hk : k = stk b (b.depth.val - 1)
       · right; rw [hk]; exact ⟨hlt, Function.update_self ..⟩
@@ -55,7 +59,7 @@ theorem rsteps_reach_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR 
     | kkill p hp hk =>
       obtain ⟨hlt, _⟩ := kill_views hk
       refine ⟨Function.update run1 (stk b p.val) 0, pend1,
-        hE _ _ hr1 (EvStep.kkill _ p c hp hk), ?_, hpend1⟩
+        hE _ _ hr1 (WStep.kkill _ p c hp hk), ?_, hpend1⟩
       intro k
       by_cases hkk : k = stk b p.val
       · right; rw [hkk]; exact ⟨hlt, Function.update_self ..⟩
@@ -63,7 +67,7 @@ theorem rsteps_reach_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR 
     | kclear t hc =>
       obtain ⟨hlt, _⟩ := clear_release_views hc
       refine ⟨run1, Function.update pend1 t.val 0,
-        hE _ _ hr1 (EvStep.kclear _ t c hc), hrun1, ?_⟩
+        hE _ _ hr1 (WStep.kclear _ t c hc), hrun1, ?_⟩
       intro k
       by_cases hkk : k = t.val
       · right; rw [hkk]; exact ⟨hlt, Function.update_self ..⟩
@@ -72,7 +76,7 @@ theorem rsteps_reach_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR 
 /-- `rsteps_norm` for such a set whose states have the structure invariant. -/
 theorem rsteps_norm_g {cfg : logic.Config NT NR NP} {P : Params} {R : St NT NR NL → Prop}
     (hW : ∀ st, R st → Wf cfg P st)
-    (hE : ∀ st st', R st → EvStep cfg P st st' → R st') {m : St NT NR NL}
+    (hE : ∀ st st', R st → WStep cfg P st st' → R st') {m : St NT NR NL}
     (hm : R m) {s' : logic.sched.Sched NT NR NL} (h : RSteps cfg m.s s') :
     R { m with s := s', run := normRun s' m.run, pend := normPend s' m.pend } := by
   obtain ⟨run', pend', hr, hrun, hpend⟩ := rsteps_reach_g hE hm h
@@ -121,7 +125,7 @@ theorem kstep_any {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 2
     {R : St NT NR NL → Prop} (hW : ∀ st, R st → Wf cfg P st)
     (hS : ∀ st st', R st → Step cfg P st st' → R st')
     {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y) (ih : R x.st) : R y.st := by
-  have hE : ∀ st st', R st → EvStep cfg P st st' → R st' := fun a b h e => hS a b h e.step
+  have hE : ∀ st st', R st → WStep cfg P st st' → R st' := fun a b h e => hS a b h e.step
   have w := hW _ ih
   cases hs with
   | jarrive t ht hsp => exact hS _ _ ih (Step.jarrive x.st t ht hsp)
@@ -271,22 +275,20 @@ theorem kstep_any {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 2
   | exec hsel hk hj hd hr hal =>
     exact hS _ _ ih (Step.exec x.st (none_elig hNT w hsel) hk hj hd hr hal)
 
-/-- A transition over the Kernel's functions before and after which the
-eligibility test accepts Task `tt` is what a Kernel-level interrupt's
-entry does (`EvStep`): it stays in any set of states closed under those. A
-dispatch leaves the Task dispatched on top of the stack, with a Priority at
-least `tt`'s, or is `tt`'s own; a Job executes, locks, unlocks, calls an
-Endpoint operation, ends or takes its Budget event's entry only when
-`Sched::select` returns no Task. -/
-theorem kstep_ev {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
+/-- A transition over the Kernel's functions after which the stack and the
+lock stack are no longer than before is no dispatch and no lock: read
+through the scheduler state and the accounts it is a transition of `WStep`
+(or several), and stays in any set of states closed under those. -/
+theorem kstep_w {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     {R : St NT NR NL → Prop} (hW : ∀ st, R st → Wf cfg P st)
-    (hE : ∀ st st', R st → EvStep cfg P st st' → R st')
-    {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y) {tt : Nat}
-    (he : Elig cfg x.k.sched tt) (he' : Elig cfg y.k.sched tt) (ih : R x.st) : R y.st := by
+    (hE : ∀ st st', R st → WStep cfg P st st' → R st')
+    {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y)
+    (hdp : y.k.sched.depth.val ≤ x.k.sched.depth.val)
+    (hlk : y.k.sched.lock_len.val ≤ x.k.sched.lock_len.val) (ih : R x.st) : R y.st := by
   have w := hW _ ih
   cases hs with
-  | jarrive t ht hsp => exact hE _ _ ih (EvStep.jarrive x.st t ht hsp)
-  | earrive q hq hsp => exact hE _ _ ih (EvStep.earrive x.st q hq hsp)
+  | jarrive t ht hsp => exact hE _ _ ih (WStep.jarrive x.st t ht hsp)
+  | earrive q hq hsp => exact hE _ _ ih (WStep.earrive x.st q hq hsp)
   | periodic q t i d c k' hq hk hw hrel hnd hc hs hmade =>
     rcases periodic_release_eff hs with ⟨hr0, hmp⟩ | hrs
     · have hr1 : rel k'.sched t.val = 1 := by
@@ -294,12 +296,12 @@ theorem kstep_ev {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 25
         rw [hrv]; simp
       obtain ⟨hj, hd1, hd2⟩ := hmade hr0 hr1
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hr0, hr1⟩)]
-      exact hE _ _ ih (EvStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
+      exact hE _ _ ih (WStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
     · have hnm : ¬ (rel x.k.sched t.val = 0 ∧ rel k'.sched t.val = 1) := by
         rintro ⟨h0, h1⟩
         rcases rsteps_rel hrs t.val with e | e <;> omega
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnm)]
-      have h1 := hE _ _ ih (EvStep.eplain x.st q c hq hk hw hc
+      have h1 := hE _ _ ih (WStep.eplain x.st q c hq hk hw hc
         (fun t' ht' => by rw [hnd] at ht'; cases ht'))
       exact rsteps_norm_g hW hE h1 hrs
   | intake q t sp off now d c k' hq hk hw hrel hnd hc hs hmade =>
@@ -309,7 +311,7 @@ theorem kstep_ev {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 25
         rw [hrv]; simp
       obtain ⟨hj, hd1, hd2⟩ := hmade hr0 hr1
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hr0, hr1⟩)]
-      exact hE _ _ ih (EvStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
+      exact hE _ _ ih (WStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
     · have hnm : ¬ (rel x.k.sched t.val = 0 ∧ rel k'.sched t.val = 1) := by
         rintro ⟨_, h1⟩
         obtain ⟨_, hrv, _⟩ := defer_views hdf
@@ -317,37 +319,35 @@ theorem kstep_ev {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 25
         simp only [ite_true] at h2
         rcases rsteps_rel hrs t.val with e | e <;> omega
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnm)]
-      have h1 := hE _ _ ih (EvStep.edefer x.st q t c s1 hq hk hw hrel hc hr0 hdf)
+      have h1 := hE _ _ ih (WStep.edefer x.st q t c s1 hq hk hw hrel hc hr0 hdf)
       exact rsteps_norm_g hW hE h1 hrs
     · have hnm : ¬ (rel x.k.sched t.val = 0 ∧ rel k'.sched t.val = 1) := by
         rintro ⟨h0, h1⟩
         rcases rsteps_rel hrs t.val with e | e <;> omega
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnm)]
-      have h1 := hE _ _ ih (EvStep.eplain x.st q c hq hk hw hc
+      have h1 := hE _ _ ih (WStep.eplain x.st q c hq hk hw hc
         (fun t' ht' => by rw [hnd] at ht'; cases ht'))
       exact rsteps_norm_g hW hE h1 hrs
   | dispatch t pc c k' hk hsel hc hs =>
     exfalso
-    obtain ⟨_, hmax⟩ := select_some hNT hsel
-    have h1 := hmax tt he
-    obtain ⟨_, _, _, _, hstk, hdep, _⟩ := start_views (dispatch_eff hs)
-    obtain ⟨_, _, _, _, htop⟩ := elig_views.mp he'
-    dsimp only at htop
-    rw [hdep] at htop
-    rcases htop with h0 | h2
-    · omega
-    · rw [Nat.add_sub_cancel, hstk] at h2
-      simp only [ite_true] at h2
-      omega
+    obtain ⟨_, _, _, _, _, hdep, _⟩ := start_views (dispatch_eff hs)
+    dsimp only at hdp
+    omega
   | lock hsel hk r a c k' hrun hrl hc ha hal hs =>
-    exact absurd he (none_elig hNT w hsel tt)
+    exfalso
+    obtain ⟨_, _, _, hll, _⟩ := lock_views (svc_lock_eff hs)
+    dsimp only at hlk
+    omega
   | unlock hsel hk r c k' hrun hru hc hal hs =>
-    exact absurd he (none_elig hNT w hsel tt)
+    exact hE _ _ ih (WStep.unlock x.st (none_elig hNT w hsel) hk r c k'.sched
+      hrun hru hc hal (svc_unlock_eff hs))
   | finish hsel hk hj ec c k' hd hr0 hr hc hal hs =>
-    exact absurd he (none_elig hNT w hsel tt)
+    obtain ⟨r, hf⟩ := job_return_eff hs
+    exact hE _ _ ih (WStep.finish x.st (none_elig hNT w hsel) hk hj false c r k'.sched
+      hd hr0 hr (fun h => by cases h) hc hal hf)
   | unwind ec k' hs =>
     obtain ⟨r, hf⟩ := job_return_eff hs
-    exact hE _ _ ih (EvStep.kend x.st r k'.sched hf)
+    exact hE _ _ ih (WStep.kend x.st r k'.sched hf)
   | resp partition response cause t k' hs =>
     exact rsteps_norm_g hW hE ih (apply_response_r hs)
   | faulted kind kn k' hs => exact rsteps_norm_g hW hE ih (fault_r hs)
@@ -387,38 +387,56 @@ theorem kstep_ev {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 25
         rw [hrv]; simp
       obtain ⟨hj, hd1, hd2⟩ := hmade hr0 hr1
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hr0, hr1⟩)]
-      exact hE _ _ ih (EvStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
+      exact hE _ _ ih (WStep.erel x.st q t d c k'.sched hq hk hw hrel hj hd1 hd2 hc hmp)
     · have hnm : ¬ (rel x.k.sched t.val = 2 ∧ rel k'.sched t.val = 1) := by
         rintro ⟨h0, h1⟩
         rcases rsteps_rel hrs t.val with e | e <;> omega
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnm)]
-      have h1 := hE _ _ ih (EvStep.eplain x.st q c hq hk hw hc
+      have h1 := hE _ _ ih (WStep.eplain x.st q c hq hk hw hc
         (fun t' ht' => by rw [hnd] at ht'; cases ht'))
       exact rsteps_norm_g hW hE h1 hrs
   | deadline q c t i k' hq hk hw hc hdl hs =>
-    have h1 := hE _ _ ih (EvStep.eplain x.st q c hq hk hw hc hdl)
+    have h1 := hE _ _ ih (WStep.eplain x.st q c hq hk hw hc hdl)
     exact rsteps_norm_g hW hE h1 (deadline_miss_eff hs)
   | plain_h q c k' hq hk hw hc hnd i hcode hs =>
-    have := hE _ _ ih (EvStep.eplain x.st q c hq hk hw hc
+    have := hE _ _ ih (WStep.eplain x.st q c hq hk hw hc
       (fun t' ht' => by rw [hnd] at ht'; cases ht'))
     dsimp only [KSt.st]
     rw [hs]
     exact this
   | svc_h hsel hk c k' hd hrun hre hal hcode =>
-    exact absurd he (none_elig hNT w hsel tt)
+    have hs : k'.sched = x.k.sched := by
+      rcases hcode with e | ⟨kind, t, h⟩
+      · rw [e]
+      · exact record_event_sched h
+    have := hE _ _ ih (WStep.svc x.st (none_elig hNT w hsel) hk c hd hrun hre hal)
+    dsimp only [KSt.st]
+    rw [hs]
+    exact this
   | bevent_h hq harmed hk c k' hd hrun hrb hc t i hcode hs =>
-    exact absurd he (none_elig hNT w (hq harmed) tt)
+    have hsel := hq harmed
+    have := hE _ _ ih (WStep.bevent x.st (none_elig hNT w hsel) hk c hd hrun hrb hc)
+    dsimp only [KSt.st]
+    rw [hs]
+    exact this
   | overrun_h hq harmed hk hj c r k' hd hr0 hr hstop hrb hc hal t i hcode hs =>
-    exact absurd he (none_elig hNT w (hq harmed) tt)
+    have hsel := hq harmed
+    exact hE _ _ ih (WStep.finish x.st (none_elig hNT w hsel) hk hj true c r k'.sched
+      hd hr0 hr (fun _ => ⟨hstop, hrb⟩) hc hal hs)
   | overrun_p hq harmed hk hj c r s1 k' hd hr0 hr hstop hrb hc hal t i hcode hs hrs =>
-    exact absurd he (none_elig hNT w (hq harmed) tt)
+    have hsel := hq harmed
+    have h1 := hE _ _ ih (WStep.finish x.st (none_elig hNT w hsel) hk hj true c r s1
+      hd hr0 hr (fun _ => ⟨hstop, hrb⟩) hc hal hs)
+    exact rsteps_norm_g hW hE h1 hrs
   | bevent_r hq harmed hk c k' hd hrun hrb hc t i hcode =>
-    exact absurd he (none_elig hNT w (hq harmed) tt)
-  | ktick hk hj => exact hE _ _ ih (EvStep.ktick x.st hk hj)
+    have hsel := hq harmed
+    have h1 := hE _ _ ih (WStep.bevent x.st (none_elig hNT w hsel) hk c hd hrun hrb hc)
+    exact rsteps_norm_g hW hE h1 (budget_event_eff hcode)
+  | ktick hk hj => exact hE _ _ ih (WStep.ktick x.st hk hj)
   | idle hsel hk hj hd =>
-    exact absurd he (none_elig hNT w hsel tt)
+    exact hE _ _ ih (WStep.idle x.st (none_elig hNT w hsel) hk hj hd)
   | exec hsel hk hj hd hr hal =>
-    exact absurd he (none_elig hNT w hsel tt)
+    exact hE _ _ ih (WStep.exec x.st (none_elig hNT w hsel) hk hj hd hr hal)
 
 /-- A state of the run over the Kernel's functions and the Task of a
 dispatch stub taken and not yet run. -/
@@ -431,12 +449,15 @@ dispatch. -/
 inductive KLStep (cfg : logic.Config NT NR NP) (P : Params) :
     KLSt NT NR NP NL NS NE → KLSt NT NR NP NL NS NE → Prop
   | base (x x' : KSt NT NR NP NL NS NE) (h : KStep cfg P x x') : KLStep cfg P ⟨x, none⟩ ⟨x', none⟩
-  | take (x : KSt NT NR NP NL NS NE) (t : U8) (hk : x.ks = 0)
-      (hsel : logic.sched.Sched.select x.k.sched cfg = ok (some t)) :
-      KLStep cfg P ⟨x, none⟩ ⟨x, some t.val⟩
+  | take (x : KSt NT NR NP NL NS NE) (t : Nat) (hk : x.ks = 0)
+      (htk : Tk cfg (prio cfg t) x.k.sched)
+      (hmax : ∀ u, Elig cfg x.k.sched u → prio cfg u ≤ prio cfg t) :
+      KLStep cfg P ⟨x, none⟩ ⟨x, some t⟩
   | ev (x x' : KSt NT NR NP NL NS NE) (t : Nat) (h : KStep cfg P x x')
-      (he : Elig cfg x.k.sched t) (he' : Elig cfg x'.k.sched t) :
+      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)
+      (hlk : x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val) :
       KLStep cfg P ⟨x, some t⟩ ⟨x', some t⟩
+  | drop (x : KSt NT NR NP NL NS NE) (t : Nat) : KLStep cfg P ⟨x, some t⟩ ⟨x, none⟩
   | ldisp (x : KSt NT NR NP NL NS NE) (t : U8) (pc : U32) (c : Nat)
       (k' : logic.kernel.Kernel NT NR NP NL NS NE)
       (hk : x.ks = 0) (he : Elig cfg x.k.sched t.val) (hc : c ≤ P.Kd)
@@ -457,6 +478,16 @@ inductive KLReach (cfg : logic.Config NT NR NP) (P : Params) : KLSt NT NR NP NL 
   | step (y y' : KLSt NT NR NP NL NS NE) (h : KLReach cfg P y) (hs : KLStep cfg P y y') :
       KLReach cfg P y'
 
+/-- A stub taken for the Task `Sched::select` returns is taken as `take`
+asks. -/
+theorem tk_of_select {cfg : logic.Config NT NR NP} (hNT : NT.val ≤ 256)
+    {s : logic.sched.Sched NT NR NL} {t : U8}
+    (hsel : logic.sched.Sched.select s cfg = ok (some t)) :
+    Tk cfg (prio cfg t.val) s ∧ ∀ u, Elig cfg s u → prio cfg u ≤ prio cfg t.val := by
+  obtain ⟨he, hmax⟩ := select_some hNT hsel
+  obtain ⟨_, _, _, hc, htop⟩ := elig_views.mp he
+  exact ⟨⟨hc, htop⟩, hmax⟩
+
 /-- Every run of `KRun.lean` is one of these. -/
 theorem KReach.klreach {cfg : logic.Config NT NR NP} {P : Params} {x : KSt NT NR NP NL NS NE}
     (h : KReach cfg P x) : KLReach cfg P ⟨x, none⟩ := by
@@ -475,15 +506,14 @@ theorem klsim {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     cases hs with
     | base x x' h =>
       exact kstep_any hNT (R := fun st => LReach cfg P ⟨st, none⟩) (fun _ h => lreach_wf h)
-        (fun a b h s => LReach.step _ _ h (LStep.base a b s)) h ih
-    | take x t hk hsel =>
-      obtain ⟨he, hmax⟩ := select_some hNT hsel
-      exact LReach.step _ _ ih (LStep.take x.st t.val hk he hmax)
-    | ev x x' t h he he' =>
-      exact kstep_ev hNT (R := fun st => LReach cfg P ⟨st, some t⟩) (fun _ h => lreach_wf h)
-        (fun a b h s => LReach.step _ _ h (LStep.ev a b t s)) h he he' ih
+        (fun a b h s => LReach.step _ _ h (LtStep.base a b s)) h ih
+    | take x t hk htk hmax => exact LReach.step _ _ ih (LtStep.take x.st t hk htk hmax)
+    | ev x x' t h hdp hlk =>
+      exact kstep_w hNT (R := fun st => LReach cfg P ⟨st, some t⟩) (fun _ h => lreach_wf h)
+        (fun a b h s => LReach.step _ _ h (LtStep.ev a b t s)) h hdp hlk ih
+    | drop x t => exact LReach.step _ _ ih (LtStep.drop x.st t)
     | ldisp x t pc c k' hk he hc hs =>
-      exact LReach.step _ _ ih (LStep.ldisp x.st t c k'.sched hk he hc (dispatch_eff hs))
+      exact LReach.step _ _ ih (LtStep.ldisp x.st t c k'.sched hk he hc (dispatch_eff hs))
 
 open rsk_analyzer (candidateOf) in
 open rsk_analyzer.terms (TaskIn Site Window Verdict) in

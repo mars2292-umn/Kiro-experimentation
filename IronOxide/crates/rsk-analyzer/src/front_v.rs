@@ -2693,6 +2693,9 @@ pub enum Outcome {
     Refused(Refusal),
     /// `terms::check_inputs`' answer, with the Task set it is about.
     Inadmissible(Resolved, u8, usize),
+    /// `terms::check_params` refused the Kernel_Timing_Parameters: one
+    /// dispatch is longer than L_kernel (2026-11-30).
+    DispatchOverHold,
     Overflow,
     Chain(ChainRefusal),
     Done(Analysed),
@@ -2716,6 +2719,7 @@ pub open spec fn analysed_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: O
     &&& gate_passed(f, recs, t, b, o, required, implemented, hk, a.params)
     &&& resolved_ok(f, recs, b, o, a.params, a.resolved)
     &&& terms::inputs_admissible(tasks, sites, windows)
+    &&& terms::params_admissible(a.params)
     &&& a.derived@.len() == tasks.len()
     &&& a.verdicts@.len() == tasks.len()
     &&& a.terms@.len() == tasks.len()
@@ -2735,6 +2739,7 @@ pub open spec fn outcome_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Op
         Outcome::Refused(e) => exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && refusal_true(e, f, recs, b, o, p),
         Outcome::Inadmissible(res, rule, at) => (exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res))
             && !terms::inputs_admissible(res.tasks@, res.sites@, res.windows@),
+        Outcome::DispatchOverHold => exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && !terms::params_admissible(p),
         Outcome::Overflow => exists|p: Params, res: Resolved, i: int| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res)
             && 0 <= i < res.tasks@.len() && !#[trigger] terms::terms_fit(res.tasks@, res.sites@, p, res.any_fpu, i),
         Outcome::Chain(e) => screen_ok(f, recs, t, b, o, required, implemented) && chain_refusal_true(e, f),
@@ -2768,6 +2773,9 @@ pub fn run(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, required
     match terms::check_inputs(&resolved.tasks, &resolved.sites, &resolved.windows) {
         Some((rule, at)) => return Outcome::Inadmissible(resolved, rule, at),
         None => {}
+    }
+    if !terms::check_params(p) {
+        return Outcome::DispatchOverHold;
     }
     let (derived, verdicts, own_terms, quiet) = match terms::analyse_all(&resolved.tasks, &resolved.sites, p, resolved.any_fpu, &resolved.windows) {
         Some(x) => x,

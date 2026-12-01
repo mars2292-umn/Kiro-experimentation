@@ -6156,35 +6156,8 @@ prover = "creusot"
 id = "lean-late-dispatch-unbounded"
 kills = "level_ldisp_low (the stub's dispatch takes at most Δ_dispatch of the level's blocking allowance), hence stage4L and property18L"
 file = "proofs/aeneas/lean/Sched/Late.lean"
-find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
-replace = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : True)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
-expect = ["Sched/Late.lean"]
-prover = "lean"
-
-[[mutation]]
-id = "lean-late-wait-any-step"
-kills = "lreach_wf and full_step (while a dispatch stub waits only what a Kernel-level interrupt's entry does happens; a kill by the statement's type, not by an arithmetic step)"
-file = "proofs/aeneas/lean/Sched/Late.lean"
-find = "  | ev (st st' : St NT NR NL) (t : Nat) (h : EvStep cfg P st st') :"
-replace = "  | ev (st st' : St NT NR NL) (t : Nat) (h : Step cfg P st st') :"
-expect = ["Sched/Late.lean"]
-prover = "lean"
-
-[[mutation]]
-id = "lean-late-take-not-highest"
-kills = "lreach_inv (a stub is taken for the eligible Task of highest Priority, so every level above it is quiet at that instant)"
-file = "proofs/aeneas/lean/Sched/Late.lean"
-find = "      (hmax : ∀ u, Elig cfg st.s u → prio cfg u ≤ prio cfg t) :\n      LStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
-replace = "      (hmax : True) :\n      LStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
-expect = ["Sched/Late.lean"]
-prover = "lean"
-
-[[mutation]]
-id = "lean-late-take-in-a-section"
-kills = "lreach_src (no Kernel section is in progress when a stub is taken, so the time while it waits is on event sources' accounts)"
-file = "proofs/aeneas/lean/Sched/Late.lean"
-find = "  | take (st : St NT NR NL) (t : Nat) (hk : st.ks = 0) (he : Elig cfg st.s t)"
-replace = "  | take (st : St NT NR NL) (t : Nat) (hk : True) (he : Elig cfg st.s t)"
+find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LtStep"
+replace = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : True)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LtStep"
 expect = ["Sched/Late.lean"]
 prover = "lean"
 
@@ -6192,8 +6165,53 @@ prover = "lean"
 id = "lean-late-stub-task-not-eligible"
 kills = "lreach_wf (the stub's core dispatches its Task only where the eligibility test accepts it)"
 file = "proofs/aeneas/lean/Sched/Late.lean"
-find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
-replace = "      (hk : st.ks = 0) (he : True) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LStep"
+find = "      (hk : st.ks = 0) (he : Elig cfg st.s t.val) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LtStep"
+replace = "      (hk : st.ks = 0) (he : True) (hc : c ≤ P.Kd)\n      (hs : logic.sched.Sched.start st.s cfg t = ok s') :\n      LtStep"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-wait-any-step"
+kills = "lreach_tk and full_step (while a dispatch stub waits no Job is dispatched and no Resource taken; a kill by the statement's type, not by an arithmetic step)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  | ev (st st' : St NT NR NL) (t : Nat) (h : WStep cfg P st st') :"
+replace = "  | ev (st st' : St NT NR NL) (t : Nat) (h : Step cfg P st st') :"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-take-not-highest"
+kills = "lreach_inv (a stub is taken where no eligible Task has a higher Priority, so every level above its Task is quiet at that instant)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "      (hmax : ∀ u, Elig cfg st.s u → prio cfg u ≤ prio cfg t) :\n      LtStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
+replace = "      (hmax : True) :\n      LtStep cfg P ⟨st, none⟩ ⟨st, some t⟩"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-take-in-a-section"
+kills = "lreach_inv (no Kernel section is in progress when a stub is taken)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  | take (st : St NT NR NL) (t : Nat) (hk : st.ks = 0) (htk : Tk cfg (prio cfg t) st.s)"
+replace = "  | take (st : St NT NR NL) (t : Nat) (hk : True) (htk : Tk cfg (prio cfg t) st.s)"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-take-not-takeable"
+kills = "lreach_tk (the stub's vector is one the interrupt controller can take: the System_Ceiling and the Job on top are below its Task's Priority)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  | take (st : St NT NR NL) (t : Nat) (hk : st.ks = 0) (htk : Tk cfg (prio cfg t) st.s)"
+replace = "  | take (st : St NT NR NL) (t : Nat) (hk : st.ks = 0) (htk : True)"
+expect = ["Sched/Late.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-takeable-ignores-the-ceiling"
+kills = "Tk.mono, WStep.tk and level_empty (a vector is takeable only above the System_Ceiling: without it a lock entry could block the level when the stub's core dispatches)"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  s.ceiling.val < p ∧ (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.val - 1)) < p)"
+replace = "  (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.val - 1)) < p)"
 expect = ["Sched/Late.lean"]
 prover = "lean"
 
@@ -6207,19 +6225,28 @@ expect = ["Sched/LateLink.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-late-kernel-wait-any-step"
-kills = "klsim (a transition while a stub waits leaves the stub's Task eligible, which excludes a dispatch and every transition of a Job)"
+id = "lean-late-kernel-wait-starts-a-job"
+kills = "klsim and kstep_w (a transition while a stub waits starts no Job: the stack does not grow)"
 file = "proofs/aeneas/lean/Sched/LateK.lean"
-find = "      (he : Elig cfg x.k.sched t) (he' : Elig cfg x'.k.sched t) :\n      KLStep cfg P ⟨x, some t⟩ ⟨x', some t⟩"
-replace = "      (he : Elig cfg x.k.sched t) (he' : True) :\n      KLStep cfg P ⟨x, some t⟩ ⟨x', some t⟩"
+find = "      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hlk : x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val) :\n      KLStep"
+replace = "      (hdp : True)\n      (hlk : x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val) :\n      KLStep"
 expect = ["Sched/LateK.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-late-kernel-take-not-selected"
-kills = "klsim (the stub is taken for the Task Sched::select returns)"
+id = "lean-late-kernel-wait-takes-a-resource"
+kills = "klsim and kstep_w (a transition while a stub waits takes no Resource: the lock stack does not grow)"
 file = "proofs/aeneas/lean/Sched/LateK.lean"
-find = "      (hsel : logic.sched.Sched.select x.k.sched cfg = ok (some t)) :\n      KLStep cfg P ⟨x, none⟩ ⟨x, some t.val⟩"
-replace = "      (hsel : True) :\n      KLStep cfg P ⟨x, none⟩ ⟨x, some t.val⟩"
+find = "      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hlk : x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val) :\n      KLStep"
+replace = "      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hlk : True) :\n      KLStep"
 expect = ["Sched/LateK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-machine-nested-from-thread-mode"
+kills = "execl_klreach (a nested entry is taken from Handler mode, so its core dispatches no Job)"
+file = "proofs/aeneas/lean/Sched/NvicLate.lean"
+find = "      (her : (er &&& 8#u32) = 0#u32)\n"
+replace = "      (her : True)\n"
+expect = ["Sched/NvicLate.lean"]
 prover = "lean"
