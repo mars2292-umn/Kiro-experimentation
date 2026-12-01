@@ -317,20 +317,20 @@ structure Rest (L : Type) where
 
 /-- From `(r, l)` to `(r', l')` the leaves' two values and every line's
 enable bit and priority are as they were. -/
-def Kept (lv : L → LV) (r : Hw.RegFile) (l : L) (r' : Hw.RegFile) (l' : L) : Prop :=
+def KeptHw (lv : L → LV) (r : Hw.RegFile) (l : L) (r' : Hw.RegFile) (l' : L) : Prop :=
   lv l' = lv l ∧ ∀ x, Hw.lineEn r' x = Hw.lineEn r x ∧ Hw.linePrio r' x = Hw.linePrio r x
 
 /-- What is asked of those methods: the four that return the hardware
 keep BASEPRI, PRIMASK and the lines. -/
 class RSpec (rs : Rest L) (lv : L → LV) : Prop where
-  svc_clear_pending : ∀ {r l r' l'}, rs.svc_clear_pending r l = ok (r', l') → Kept lv r l r' l'
+  svc_clear_pending : ∀ {r l r' l'}, rs.svc_clear_pending r l = ok (r', l') → KeptHw lv r l r' l'
   stacking_fault_discard : ∀ {r l r' l'}, rs.stacking_fault_discard r l = ok (r', l') →
-    Kept lv r l r' l'
-  copy_in : ∀ {r l a b c x r' l'}, rs.copy_in r l a b c = ok (x, r', l') → Kept lv r l r' l'
-  copy_out : ∀ {r l a b c x r' l'}, rs.copy_out r l a b c = ok (x, r', l') → Kept lv r l r' l'
+    KeptHw lv r l r' l'
+  copy_in : ∀ {r l a b c x r' l'}, rs.copy_in r l a b c = ok (x, r', l') → KeptHw lv r l r' l'
+  copy_out : ∀ {r l a b c x r' l'}, rs.copy_out r l a b c = ok (x, r', l') → KeptHw lv r l r' l'
 
 theorem Agree.kept {r r' : Hw.RegFile} {l l' : L} {g : HV} {g2 : HV2}
-    (ha : Agree lv r l g g2) (hk : Kept lv r l r' l') : Agree lv r' l' g g2 :=
+    (ha : Agree lv r l g g2) (hk : KeptHw lv r l r' l') : Agree lv r' l' g g2 :=
   ha.keep hk.1 rfl rfl rfl rfl hk.2
 
 /-- The register file, the leaves, and the model the Kernel's actions have
@@ -358,7 +358,7 @@ noncomputable def mapply (li : arch.cm4.apply.Leaves L) (lv : L → LV) [LSpec l
 
 /-- A method that returns the hardware. -/
 noncomputable def mkeep (lv : L → LV) (f : Hw.RegFile → L → Result (Hw.RegFile × L))
-    (hf : ∀ {r l r' l'}, f r l = ok (r', l') → Kept lv r l r' l') (m : MA lv) : Result (MA lv) :=
+    (hf : ∀ {r l r' l'}, f r l = ok (r', l') → KeptHw lv r l r' l') (m : MA lv) : Result (MA lv) :=
   open Classical in
   if h : ∃ p, f m.1.reg m.1.leaf = ok p then
     ok ⟨⟨h.choose.1, h.choose.2, m.1.g, m.1.g2⟩, m.2.kept (hf h.choose_spec)⟩
@@ -366,7 +366,7 @@ noncomputable def mkeep (lv : L → LV) (f : Hw.RegFile → L → Result (Hw.Reg
 
 /-- A method that returns a word and the hardware. -/
 noncomputable def mkeepw (lv : L → LV) (f : Hw.RegFile → L → Result (U32 × Hw.RegFile × L))
-    (hf : ∀ {r l x r' l'}, f r l = ok (x, r', l') → Kept lv r l r' l') (m : MA lv) :
+    (hf : ∀ {r l x r' l'}, f r l = ok (x, r', l') → KeptHw lv r l r' l') (m : MA lv) :
     Result (U32 × MA lv) :=
   open Classical in
   if h : ∃ p, f m.1.reg m.1.leaf = ok p then
@@ -402,7 +402,7 @@ theorem mapply_ok [LSpec li lv] {m m' : MA lv} {act : arch.cm4.entry.Action}
     simp at h
 
 theorem mkeep_ok {f : Hw.RegFile → L → Result (Hw.RegFile × L)}
-    {hf : ∀ {r l r' l'}, f r l = ok (r', l') → Kept lv r l r' l'} {m m' : MA lv}
+    {hf : ∀ {r l r' l'}, f r l = ok (r', l') → KeptHw lv r l r' l'} {m m' : MA lv}
     (h : mkeep lv f hf m = ok m') : m'.1.g = m.1.g ∧ m'.1.g2 = m.1.g2 := by
   unfold mkeep at h
   split at h
@@ -414,7 +414,7 @@ theorem mkeep_ok {f : Hw.RegFile → L → Result (Hw.RegFile × L)}
     simp at h
 
 theorem mkeepw_ok {f : Hw.RegFile → L → Result (U32 × Hw.RegFile × L)}
-    {hf : ∀ {r l x r' l'}, f r l = ok (x, r', l') → Kept lv r l r' l'} {m m' : MA lv} {x : U32}
+    {hf : ∀ {r l x r' l'}, f r l = ok (x, r', l') → KeptHw lv r l r' l'} {m m' : MA lv} {x : U32}
     (h : mkeepw lv f hf m = ok (x, m')) : m'.1.g = m.1.g ∧ m'.1.g2 = m.1.g2 := by
   unfold mkeepw at h
   split at h
@@ -587,7 +587,7 @@ def restId (L : Type) : Rest L where
   boot_checks := fun _ _ _ => ok 0#u32
   boot_info := fun _ _ => ok 0#u32
 
-theorem kept_of_eq {r r' : Hw.RegFile} {l l' : L} (h : (r, l) = (r', l')) : Kept lv r l r' l' := by
+theorem kept_of_eq {r r' : Hw.RegFile} {l l' : L} (h : (r, l) = (r', l')) : KeptHw lv r l r' l' := by
   cases h
   exact ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
 

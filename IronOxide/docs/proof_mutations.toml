@@ -6386,9 +6386,9 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-stale-debt-kept-over-a-new-release"
-kills = "nreach_wf (a new Release of the Task ends the debt: its own dispatch serves the pending bit)"
+kills = "nreach_wf (a new pending Release of the Task ends the debt: its own dispatch serves the pending bit; since 2026-12-01 a deferred Release does not end it)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "  fun u => owe u && decide (rel s u = 0)"
+find = "  fun u => owe u && decide (rel s u ≠ 1)"
 replace = "  fun u => owe u"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
@@ -6454,4 +6454,107 @@ file = "proofs/aeneas/lean/Sched/LateEntries.lean"
 find = "      (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k')\n      (hcode : EntryOf ki ai ti cfg x.k k') :"
 replace = "      (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k')\n      (hcode : True) :"
 expect = ["Sched/LateEntries.lean"]
+prover = "lean"
+
+# 2026-12-01: the stale stub over the Kernel's functions (Sched/StaleK.lean),
+# the arrivals over that run (Sched/StaleArrive.lean), and the pending-bit
+# contract on the register model (Sched/ApplyPend.lean). By hand with
+# `lake env lean` on the mutated file, as the `lean-stale-*`.
+[[mutation]]
+id = "lean-stalek-job-without-the-rule"
+kills = "knsim through kn_step (over the Kernel's functions, a Job's transition is a transition of the run of Stale.lean only where no owed vector can be taken)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : KJob cfg P x x' → Held cfg owe x.k.sched) :"
+replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : True) :"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stalek-dispatch-as-a-base-transition"
+kills = "kn_step (a dispatch is no base transition: `Kernel::dispatch` has its own, with the rule for an owed vector of a higher Priority)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)"
+replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : True)"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stalek-dispatch-below-an-owed-vector"
+kills = "knsim (`Kernel::dispatch` of the selected Task is the run's dispatch only where no takeable owed vector outranks it)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "      (hg : ∀ u, owe u = true → Tk cfg (prio cfg u) x.k.sched → prio cfg u ≤ prio cfg t.val) :"
+replace = "      (hg : True) :"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stalek-stale-without-a-debt"
+kills = "knsim (over the Kernel's functions too, a stub's core takes time only for an owed vector)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe : Nat → Bool) (hk : x.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
+replace = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe : Nat → Bool) (hk : x.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stalek-debt-for-no-pending-release"
+kills = "clip_oweK, owe_comp (after a transition of the Kernel's functions a vector is newly owed only if its Task had a Release pending before it)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "  fun u => (owe u || (decide (rel s u = 1) && want u)) && decide (rel s' u ≠ 1)"
+replace = "  fun u => (owe u || want u) && decide (rel s' u ≠ 1)"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stalek-debt-kept-over-a-pending-release"
+kills = "clip_oweK, oweK_self (a vector whose Task has a Release pending after the transition is not owed)"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "  fun u => (owe u || (decide (rel s u = 1) && want u)) && decide (rel s' u ≠ 1)"
+replace = "  fun u => (owe u || (decide (rel s u = 1) && want u))"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-arrive-periodic-arrival-twice"
+kills = "snreach_knreach (over the run with a timed stale stub, a nominal instant arrives once)"
+file = "proofs/aeneas/lean/Sched/StaleArrive.lean"
+find = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe⟩ ⟨x.arrive t, l, owe⟩"
+replace = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : True) : SNStep cfg P B ⟨x, l, owe⟩ ⟨x.arrive t, l, owe⟩"
+expect = ["Sched/StaleArrive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-arrive-accept-without-the-release"
+kills = "snreach_knreach (over the run with a timed stale stub, a Sporadic_Task's arrival is spaced because the Kernel accepted its event)"
+file = "proofs/aeneas/lean/Sched/StaleArrive.lean"
+find = "      (hmade : rel x.k.sched t = 0 ∧ rel y.k.sched t = 1)\n      (hnow : x.now = B.tk * ldOf y.k t)"
+replace = "      (hmade : True)\n      (hnow : x.now = B.tk * ldOf y.k t)"
+expect = ["Sched/StaleArrive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-reg-pending-model-disagrees"
+kills = "apply_on_agreeP (Sched/ApplyPend.lean): on the register model `Action::Pend` sets the line's pending bit and `Action::ClearPending` clears it, as the model of the pending bits records; with the model's bit the complement of the register's the agreement would not be kept"
+file = "proofs/aeneas/lean/Sched/ApplyPend.lean"
+find = "  ∀ x, Hw.IsLine x → Hw.linePend r x = p.pend x ∧ Hw.lineEn r x = p.en x"
+replace = "  ∀ x, Hw.IsLine x → Hw.linePend r x = !p.pend x ∧ Hw.lineEn r x = p.en x"
+expect = ["Sched/ApplyPend.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-reg-rest-may-clear-a-pending-bit"
+kills = "archP (Sched/ApplyPend.lean): the trait's other methods keep the agreement of the pending bits only because they are asked to leave every line's pending bit (`RSpecP`)"
+file = "proofs/aeneas/lean/Sched/ApplyPend.lean"
+find = "  svc_clear_pending : ∀ {r l r' l'}, rs.svc_clear_pending r l = ok (r', l') →\n    ∀ x, Hw.linePend r' x = Hw.linePend r x\n  stacking_fault_discard"
+replace = "  svc_clear_pending : ∀ {r l r' l'}, rs.svc_clear_pending r l = ok (r', l') →\n    ∀ x, Hw.linePend r' x = Hw.linePend r x ∨ True\n  stacking_fault_discard"
+expect = ["Sched/ApplyPend.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hw-pend-driver-sets-another-line"
+kills = "set_pending_pend (Hw/LinePend.lean): `nvic_set_pending` sets the pending bit of the line it is called for and of no other"
+file = "proofs/aeneas/lean/Hw/LinePend.lean"
+find = "    ∀ x, IsLine x → linePend s' x = (if x = n.val then true else linePend s x) := by"
+replace = "    ∀ x, IsLine x → linePend s' x = (if x = n.val + 1 then true else linePend s x) := by"
+expect = ["Hw/LinePend.lean"]
 prover = "lean"

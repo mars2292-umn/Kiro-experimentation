@@ -25,14 +25,16 @@ dispatched.
     execute, call the Kernel or take its Budget event, and the processor
     does not idle, while an owed vector can be taken (`JTr`), and a Task
     is dispatched only if no owed vector of a higher Priority can be taken
-    (`DTr`). A new Release of the Task ends the debt (its own dispatch
-    serves the pending bit).
+    (`DTr`). A new pending Release of the Task ends the debt (its own
+    dispatch serves the pending bit); a deferred one does not.
   - `clr`: a response drops a pending Release and leaves its vector owed.
   - `take`: as `LtStep.take`, of a vector no owed vector outranks.
   - `ldisp`: as `LtStep.ldisp`.
   - `drop`: the core of a stub whose Task is still eligible and that
     dispatches nothing (it pends itself again over an owed unwind); no
     time, as in `Late.lean`.
+  - `repend`: the same for a stub taken for an owed vector: it pends
+    itself again, the vector stays owed and the debt stands; no time.
   - `stale`: the core of a stub taken for an owed vector: a Kernel
     section of at most `Kd` on the Task's account, and the debt is paid.
 
@@ -1792,7 +1794,7 @@ theorem EvTr.src {cfg : logic.Config NT NR NP} {P : Params} {st st' : St NT NR N
 /-- A dispatch vector is owed an entry for a dropped Release only while
 the Task has no Release pending. -/
 def clip (owe : Nat → Bool) (s : logic.sched.Sched NT NR NL) : Nat → Bool :=
-  fun u => owe u && decide (rel s u = 0)
+  fun u => owe u && decide (rel s u ≠ 1)
 
 /-- What the level keeps back: one dispatch for each of its Tasks whose
 vector is owed. -/
@@ -1946,6 +1948,8 @@ inductive NStep (cfg : logic.Config NT NR NP) (P : Params) : NSt NT NR NL → NS
         rb := Function.update st.rb t.val 1 }, none⟩, owe⟩
   | drop (st : St NT NR NL) (t : Nat) (owe : Nat → Bool) (he : Elig cfg st.s t) :
       NStep cfg P ⟨⟨st, some t⟩, owe⟩ ⟨⟨st, none⟩, owe⟩
+  | repend (st : St NT NR NL) (t : Nat) (owe : Nat → Bool) (ho : owe t = true) :
+      NStep cfg P ⟨⟨st, some t⟩, owe⟩ ⟨⟨st, none⟩, owe⟩
   | stale (st : St NT NR NL) (t c : Nat) (owe : Nat → Bool) (hk : st.ks = 0)
       (ho : owe t = true) (hc : c ≤ P.Kd) :
       NStep cfg P ⟨⟨st, some t⟩, owe⟩
@@ -1965,7 +1969,7 @@ def NRch (cfg : logic.Config NT NR NP) (P : Params) (st : St NT NR NL) : Prop :=
 Release pending), and the waiting stub's vector still takeable. -/
 theorem nreach_wf {cfg : logic.Config NT NR NP} {P : Params} {n : NSt NT NR NL}
     (hreach : NReach cfg P n) :
-    Wf cfg P n.x.st ∧ (∀ u, n.owe u = true → u < NT.val ∧ rel n.x.st.s u = 0) ∧
+    Wf cfg P n.x.st ∧ (∀ u, n.owe u = true → u < NT.val ∧ rel n.x.st.s u ≠ 1) ∧
     (∀ t, n.x.late = some t → Tk cfg (prio cfg t) n.x.st.s) := by
   induction hreach with
   | boot s0 h =>
@@ -1975,8 +1979,8 @@ theorem nreach_wf {cfg : logic.Config NT NR NP} {P : Params} {n : NSt NT NR NL}
   | step n n' hr hs ih =>
     obtain ⟨w, ho, htk⟩ := ih
     have hclip : ∀ (owe : Nat → Bool) (st st' : St NT NR NL),
-        (∀ u, owe u = true → u < NT.val ∧ rel st.s u = 0) →
-        ∀ u, clip owe st'.s u = true → u < NT.val ∧ rel st'.s u = 0 := by
+        (∀ u, owe u = true → u < NT.val ∧ rel st.s u ≠ 1) →
+        ∀ u, clip owe st'.s u = true → u < NT.val ∧ rel st'.s u ≠ 1 := by
       intro owe st st' h u hu
       unfold clip at hu
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hu
@@ -2014,9 +2018,10 @@ theorem nreach_wf {cfg : logic.Config NT NR NP} {P : Params} {n : NSt NT NR NL}
       dsimp only
       rw [hrl]
       split
-      · rfl
+      · exact Nat.zero_ne_one
       · exact (ho u hu).2
     | drop st t owe he => exact ⟨w, ho, fun t' ht' => by cases ht'⟩
+    | repend st t owe hot => exact ⟨w, ho, fun t' ht' => by cases ht'⟩
     | stale st t c owe hk hot hc =>
       refine ⟨?_, ?_, fun t' ht' => by cases ht'⟩
       · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
@@ -2242,6 +2247,7 @@ theorem nreach_inv {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
           · exact LD.of_sd (sd_ldisp_low w t c hk he hc hs (by omega) (by omega)
               (hw0.2 (by omega)).1) (Nat.le_refl _)
     | drop st t owe he => exact ⟨hnd, hl, fun t ht => by cases ht⟩
+    | repend st t owe hot => exact ⟨hnd, hl, fun t ht => by cases ht⟩
     | stale st t c owe hk hot hc =>
       try dsimp only at hl hf ⊢
       have htn : t < NT.val := (ho t hot).1
