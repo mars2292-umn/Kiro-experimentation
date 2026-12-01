@@ -43,19 +43,22 @@ theorem knstep_rel {cfg : logic.Config NT NR NP} {P : Params}
       (fun u _ e => by rw [hrv u] at e; split at e <;> omega),
       NomRel.of_eq (dispatch_tk hs).2⟩
   cases h with
-  | base x x' owe want h hdp hj => exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
-  | arr x l owe t ht hsp =>
+  | base x x' owe bud want h hdp hj => exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
+  | arr x l owe bud t ht hsp =>
     have h := KStep.jarrive (cfg := cfg) (P := P) x t ht hsp
     exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
-  | disp x t pc c k' owe hk hsel hc hs hg =>
+  | disp x t pc c k' owe bud hk hsel hc hs hg =>
     exact ⟨(disp hs).1, (disp hs).2, fun _ => Or.inl rfl⟩
-  | take x t owe hk htk hmax hown => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
-  | ev x x' t owe want h hdp hlk hj => exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
-  | ldisp x t pc c k' owe hk he hc hs =>
+  | take x t owe bud hk htk hmax hown => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | ev x x' t owe bud want h hdp hlk hj => exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
+  | bev x l owe bud u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
+    have h := KStep.bevent_h (cfg := cfg) (P := P) x hq harmed hk c k' hd hrun hrb hc t i hcode hs
+    exact ⟨kstep_sprel h, kstep_nomrel h, kstep_jwait h⟩
+  | ldisp x t pc c k' owe bud hk he hc hs =>
     exact ⟨(disp hs).1, (disp hs).2, fun _ => Or.inl rfl⟩
-  | drop x t owe he => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
-  | repend x t owe ho => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
-  | stale x t c owe hk ho hc => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | drop x t owe bud he => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | repend x t owe bud ho => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | stale x t c owe bud hk ho hc => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
 
 /-- One transition of the run with a timed stale stub and the Kernel's
 own arrival instants.
@@ -67,23 +70,23 @@ own arrival instants.
   a Periodic_Task or a Sporadic_Task. -/
 inductive SNStep (cfg : logic.Config NT NR NP) (P : Params) (B : SBase cfg P) :
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
-  | parrive (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe : Nat → Bool) (t : Nat) (ht : t < NT.val)
+  | parrive (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (t : Nat) (ht : t < NT.val)
       (hp : B.periodic t = true)
       (hnow : x.now = B.tk * nomOf x.k t)
-      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe⟩ ⟨x.arrive t, l, owe⟩
-  | darrive (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe, bud⟩ ⟨x.arrive t, l, owe, bud⟩
+  | darrive (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (t : Nat) (ht : t < NT.val)
       (hs : B.sporadic t = true)
       (hdef : rel x.k.sched t = 2)
       (hnow : x.now = B.tk * duOf x.k t)
-      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe⟩ ⟨x.arrive t, l, owe⟩
-  | saccept (x y : KSt NT NR NP NL NS NE) (l l' : Option Nat) (owe owe' : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe, bud⟩ ⟨x.arrive t, l, owe, bud⟩
+  | saccept (x y : KSt NT NR NP NL NS NE) (l l' : Option Nat) (owe owe' bud bud' : Nat → Bool) (t : Nat) (ht : t < NT.val)
       (hs : B.sporadic t = true)
       (hw : x.jwait t = false)
-      (h : KNStep cfg P ⟨x.arrive t, l, owe⟩ ⟨y, l', owe'⟩)
+      (h : KNStep cfg P ⟨x.arrive t, l, owe, bud⟩ ⟨y, l', owe', bud'⟩)
       (hmade : rel x.k.sched t = 0 ∧ rel y.k.sched t = 1)
       (hnow : x.now = B.tk * ldOf y.k t)
       (hjl : ∀ u, u < NT.val → (B.periodic u = true ∨ B.sporadic u = true) →
-        y.jl u = (x.arrive t).jl u) : SNStep cfg P B ⟨x, l, owe⟩ ⟨y, l', owe'⟩
+        y.jl u = (x.arrive t).jl u) : SNStep cfg P B ⟨x, l, owe, bud⟩ ⟨y, l', owe', bud'⟩
   | other (y y' : KNSt NT NR NP NL NS NE) (h : KNStep cfg P y y')
       (hjl : ∀ u, u < NT.val → (B.periodic u = true ∨ B.sporadic u = true) →
         y'.x.jl u = y.x.jl u) : SNStep cfg P B y y'
@@ -92,7 +95,7 @@ inductive SNStep (cfg : logic.Config NT NR NP) (P : Params) (B : SBase cfg P) :
 inductive SNReach (cfg : logic.Config NT NR NP) (P : Params) (B : SBase cfg P) :
     KNSt NT NR NP NL NS NE → Prop
   | boot (k0 : logic.kernel.Kernel NT NR NP NL NS NE)
-      (h : logic.sched.Sched.new NL cfg = ok k0.sched) : SNReach cfg P B ⟨KSt.boot k0, none, fun _ => false⟩
+      (h : logic.sched.Sched.new NL cfg = ok k0.sched) : SNReach cfg P B ⟨KSt.boot k0, none, fun _ => false, fun _ => false⟩
   | step (y y' : KNSt NT NR NP NL NS NE) (h : SNReach cfg P B y) (hs : SNStep cfg P B y y') :
       SNReach cfg P B y'
 
@@ -118,9 +121,9 @@ theorem snreach_knreach {cfg : logic.Config NT NR NP} {P : Params} {B : SBase cf
   | step y y' _ hs ih =>
     obtain ⟨hk, hinv, hsp⟩ := ih
     cases hs with
-    | parrive x l owe t ht hp hnow hfresh =>
+    | parrive x l owe bud t ht hp hnow hfresh =>
       dsimp only at hinv hsp ⊢
-      refine ⟨KNReach.step _ _ hk (KNStep.arr x l owe t ht ?_), ?_, ?_⟩
+      refine ⟨KNReach.step _ _ hk (KNStep.arr x l owe bud t ht ?_), ?_, ?_⟩
       · intro r hr
         obtain ⟨j, hj⟩ := hinv t ht hp r hr
         have hlt := hfresh r hr
@@ -150,12 +153,12 @@ theorem snreach_knreach {cfg : logic.Config NT NR NP} {P : Params} {B : SBase cf
         have := hsp u hu hsu
         simp only [KSt.arrive, Function.update_of_ne hut]
         exact this
-    | darrive x l owe t ht hs hdef hnow hfresh =>
+    | darrive x l owe bud t ht hs hdef hnow hfresh =>
       dsimp only at hinv hsp ⊢
       obtain ⟨I1, I2⟩ := hsp t ht hs
       obtain ⟨hhl, hdu⟩ := I1 hdef
       have hS := B.hS t ht hs
-      refine ⟨KNReach.step _ _ hk (KNStep.arr x l owe t ht ?_), ?_, ?_⟩
+      refine ⟨KNReach.step _ _ hk (KNStep.arr x l owe bud t ht ?_), ?_, ?_⟩
       · intro r hr
         obtain ⟨_, b⟩ := I2 r hr
         have hlt := hfresh r hr
@@ -183,7 +186,7 @@ theorem snreach_knreach {cfg : logic.Config NT NR NP} {P : Params} {B : SBase cf
         · have := hsp u hu hsu
           simp only [KSt.arrive, Function.update_of_ne hut]
           exact this
-    | saccept x y l l' owe owe' t ht hs hw h hmade hnow hjl =>
+    | saccept x y l l' owe owe' bud bud' t ht hs hw h hmade hnow hjl =>
       dsimp only at hinv hsp ⊢
       have hR := (knstep_rel h).1
       have hN : NomRel cfg (x.arrive t).k y.k := (knstep_rel h).2.1
@@ -200,7 +203,7 @@ theorem snreach_knreach {cfg : logic.Config NT NR NP} {P : Params} {B : SBase cf
           simp only [KSt.arrive] at *
           omega
       have hS := B.hS t ht hs
-      refine ⟨KNReach.step _ _ (KNReach.step _ _ hk (KNStep.arr x l owe t ht ?_)) h, ?_, ?_⟩
+      refine ⟨KNReach.step _ _ (KNReach.step _ _ hk (KNStep.arr x l owe bud t ht ?_)) h, ?_, ?_⟩
       · intro r hr
         obtain ⟨a, b⟩ := (hsp t ht hs).2 r hr
         rcases b with b | ⟨bj, _⟩
