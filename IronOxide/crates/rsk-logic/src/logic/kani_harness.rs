@@ -826,3 +826,66 @@ fn a_kernel_fault_is_total_from_any_state_with_a_well_formed_log() {
     assert!(k.log.len == if len + pushed <= NE { len + pushed } else { NE });
     assert!(overflow == u32::MAX || k.log.overflow as usize == overflow as usize + (len + pushed - k.log.len) || k.log.overflow == u32::MAX);
 }
+
+/// R14.4, 2026-11-30: what a handler of last resort does with the Kernel
+/// since that day (`Bound::last_resort`): `Log::repair`, then
+/// `Kernel::fault(.., true)`. As the harness above, with **nothing assumed
+/// of the log's indices either**: from every state of the scheduler, the
+/// timing records, the Budget accounts, the Partition flags and the event
+/// log, the two calls do not panic, no arithmetic overflows, the loop ends,
+/// the safe state is entered, no Release is left and the indices are in
+/// range. That the indices are in range at every instant inside a Kernel
+/// function is no longer needed.
+#[kani::proof]
+#[kani::unwind(9)]
+fn the_last_resort_is_total_from_any_state() {
+    let cfg = config();
+    let mut k = super::kernel::Kernel::<NT, NR, NP, NL, NS, NE>::new(&cfg);
+    k.sched.release = kani::any();
+    k.sched.job = kani::any();
+    k.sched.stack = kani::any();
+    k.sched.depth = kani::any();
+    k.sched.start_ceiling = kani::any();
+    k.sched.ceiling = kani::any();
+    k.sched.lock_res = kani::any();
+    k.sched.lock_depth = kani::any();
+    k.sched.lock_len = kani::any();
+    k.timing.k = kani::any();
+    k.timing.nominal = kani::any();
+    k.timing.has_last = any_flags();
+    k.timing.last_due = kani::any();
+    k.timing.deferred_until = kani::any();
+    k.timing.masked = any_flags();
+    k.timing.mask_until = kani::any();
+    k.timing.due = kani::any();
+    k.timing.job_due = kani::any();
+    k.budget.used = kani::any();
+    k.budget.reported = any_flags();
+    k.stopped = any_flags();
+    k.mit_violations = kani::any();
+    k.reinit_partition = any_flags();
+    k.stop_dma = any_flags();
+    k.safe_state = kani::any();
+    k.started = kani::any();
+    k.now = kani::any();
+    k.log.head = kani::any();
+    k.log.len = kani::any();
+    k.log.overflow = kani::any();
+    k.log.seq = kani::any();
+    let kind: u8 = kani::any();
+    let was_safe = k.safe_state;
+    let overflow = k.log.overflow;
+    // What `Bound::last_resort` does (`KernelLast`, rsk-kernel).
+    k.log.repair();
+    let len = k.log.len;
+    k.fault(&cfg, kind, true);
+    assert!(k.safe_state);
+    assert!(k.log.head < NE && k.log.len <= NE);
+    for t in 0..NT {
+        assert!(k.sched.release[t] == REL_NONE);
+    }
+    // The fault's event is recorded, and the safe state's own on its first entry.
+    let pushed: usize = if was_safe { 1 } else { 2 };
+    assert!(k.log.len == if len + pushed <= NE { len + pushed } else { NE });
+    assert!(overflow == u32::MAX || k.log.overflow as usize == overflow as usize + (len + pushed - k.log.len) || k.log.overflow == u32::MAX);
+}

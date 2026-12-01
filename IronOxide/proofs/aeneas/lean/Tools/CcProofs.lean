@@ -173,51 +173,6 @@ theorem sum_checked_spec (v : alloc.vec.Vec U64) :
       exact h2
   · exact ⟨by scalar_tac, by simp [sumP]⟩
 
-/-! ## The timer queue (R9.4) -/
-
-theorem timer_slots_spec (tasks : U64) :
-    derive_v.timer_slots tasks ⦃ r => match r with
-      | some n => n.val = 3 * tasks.val + 2
-      | none => U64.max < 3 * tasks.val + 2 ⦄ := by
-  unfold derive_v.timer_slots
-  have hM := MAX_val
-  have h2 : (2#u64).val ≤ (core.num.U64.MAX).val := by rw [hM]; decide
-  step as ⟨ i, hi ⟩
-  step as ⟨ i1, hi1 ⟩
-  split
-  · rename_i hgt
-    simp only [WP.spec_ok]
-    sc
-  · rename_i hle
-    have hr := rMax_val
-    have : tasks.val ≤ (18446744073709551615 - 2) / 3 := by sc
-    step as ⟨ i2, hi2 ⟩
-    step as ⟨ i3, hi3 ⟩
-    scalar_tac
-
-theorem slot_index_spec (i k : U64) (hk : k.val ≤ 2) :
-    derive_v.slot_index i k ⦃ r => match r with
-      | some n => n.val = 3 * i.val + k.val
-      | none => U64.max < 3 * i.val + k.val ⦄ := by
-  unfold derive_v.slot_index
-  step as ⟨ i1, hi1 ⟩
-  have e1 : i1.val = i.val := by rw [hi1]; scalar_tac
-  step as ⟨ i2, hi2 ⟩
-  step as ⟨ i3, hi3 ⟩
-  have e3 : i3.val = k.val := by rw [hi3]; scalar_tac
-  step as ⟨ v, hv ⟩
-  step as ⟨ i4, hi4 ⟩
-  have e4 : i4.val = 18446744073709551615 := by rw [hi4]; rfl
-  split
-  · rename_i hgt
-    simp only [WP.spec_ok]
-    sc
-  · rename_i hle
-    step as ⟨ i5, hi5 ⟩
-    have : v.val ≤ 18446744073709551615 := by scalar_tac
-    have e5 : i5.val = v.val := by rw [hi5]; scalar_tac
-    scalar_tac
-
 /-! ## Regions (R16.6, R16.7): sizes, alignment, disjointness, the stack -/
 
 theorem two_pow_lt_64 {n : Nat} (h : n < 64) : 2 ^ n < 18446744073709551616 := by

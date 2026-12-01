@@ -49,6 +49,63 @@ pub struct Function {
     /// immediately preceded by a `dsb`, allowing only `cpsie`/`cpsid` between
     /// (erratum 838869's workaround, DD-01, R11.6).
     pub returns_without_dsb: Vec<u32>,
+    /// The address of the first instruction of the body, in address order
+    /// from the entry, that comes before any `cpsid i` and is not one the
+    /// mask may follow (`first_unmasked`: a stack decrement, or a move of a
+    /// register or a constant into a register); `None` when the body masks
+    /// interrupts before anything else (asked of `Reset`, 2026-11-30).
+    pub unmasked_prologue: Option<u32>,
+}
+
+/// `cpsid i` (B1.4.x: 1011 0110 0111 0010).
+pub const CPSID_I: u16 = 0xB672;
+
+/// Whether the instruction is one that only writes a core register other
+/// than SP and PC from a register or a constant: `mov Rd, Rm` (T1, the
+/// high-register form), `movs Rd, #imm8`, `movw`, `movt`. No memory access,
+/// no branch, no flag a later instruction of the prologue depends on.
+pub fn register_move(first: u16, second: Option<u16>) -> bool {
+    match second {
+        None => {
+            let mov = first & 0xFF00 == 0x4600 && {
+                let rd = (first & 7) | ((first >> 4) & 8);
+                rd != 13 && rd != 15
+            };
+            mov || first & 0xF800 == 0x2000
+        }
+        Some(w2) => {
+            let rd = (w2 >> 8) & 0xF;
+            (first & 0xFBF0 == 0xF240 || first & 0xFBF0 == 0xF2C0) && w2 & 0x8000 == 0 && rd != 13 && rd != 15
+        }
+    }
+}
+
+/// The first instruction, in address order from `entry`, that comes before
+/// any `cpsid i` and is neither a stack decrement nor a `register_move`;
+/// `None` when `cpsid i` comes before any such instruction (or the body is
+/// empty). `halfword` reads the halfword at an address.
+pub fn first_unmasked(insns: &[crate::thumb::Insn], entry: u32, halfword: &dyn Fn(u32) -> Option<u16>) -> Option<u32> {
+    let mut sorted: Vec<&crate::thumb::Insn> = insns.iter().filter(|i| i.address >= entry).collect();
+    sorted.sort_by_key(|i| i.address);
+    let mut at = entry;
+    for insn in sorted {
+        if insn.address != at {
+            // A gap: the instruction at `at` was not decoded as reached.
+            return Some(at);
+        }
+        let first = halfword(insn.address);
+        let second = if insn.len == 4 { halfword(insn.address + 2) } else { None };
+        match insn.effect {
+            Effect::SpDown(_) => {}
+            Effect::Cps if first == Some(CPSID_I) => return None,
+            _ => match first {
+                Some(w) if (insn.len == 2 || second.is_some()) && register_move(w, second) => {}
+                _ => return Some(insn.address),
+            },
+        }
+        at = insn.address + insn.len;
+    }
+    None
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,6 +306,10 @@ impl CallGraph {
                 nonlocal_cbz: Vec::new(),
                 nops: Vec::new(),
                 returns_without_dsb: Vec::new(),
+                unmasked_prologue: first_unmasked(insns, *address, &|a| {
+                    let o = a.checked_sub(*address)? as usize;
+                    Some(u16::from_le_bytes([*code.get(o)?, *code.get(o + 1)?]))
+                }),
             };
             let mut partial: BTreeMap<u8, u32> = BTreeMap::new();
             // Instructions since the last `dsb`, `cps` not counted; `None` before any.
@@ -628,10 +689,44 @@ impl CallGraph {
 mod tests {
     use super::*;
 
+    /// `first_unmasked`: a body that masks after its prologue's stack
+    /// decrements and register moves has none; a store, a load, a branch, a
+    /// `cpsie`, or an instruction the walk did not reach, is the first.
+    #[test]
+    fn the_first_unmasked_instruction_of_a_body() {
+        let insn = |address: u32, len: u32, effect: Effect| crate::thumb::Insn { address, len, effect };
+        // The prologue of `Reset` in the build of 2026-11-30: push {r7, lr};
+        // mov r7, sp; sub sp, #0xf8; movw r0, #0xd970; movs r1, #0; movt r0, #0;
+        // cpsid i.
+        let code: Vec<(u32, u16)> = vec![(0x100, 0xb580), (0x102, 0x466f), (0x104, 0xb0be), (0x106, 0xf64d), (0x108, 0x1070), (0x10a, 0x2100), (0x10c, 0xf2c0), (0x10e, 0x0000), (0x110, 0xb672), (0x112, 0x6806)];
+        let words = |at: u32| code.iter().find(|c| c.0 == at).map(|c| c.1);
+        let masked = vec![insn(0x100, 2, Effect::SpDown(8)), insn(0x102, 2, Effect::Other), insn(0x104, 2, Effect::SpDown(0xf8)), insn(0x106, 4, Effect::Constant(0, 0xd970)), insn(0x10a, 2, Effect::Other), insn(0x10c, 4, Effect::Constant(0, 0)), insn(0x110, 2, Effect::Cps), insn(0x112, 2, Effect::Other)];
+        assert_eq!(first_unmasked(&masked, 0x100, &words), None);
+        // A load (ldr r6, [r0]) in place of the mask.
+        let mut load = masked.clone();
+        load[6] = insn(0x110, 2, Effect::Other);
+        let code2: Vec<(u32, u16)> = code.iter().map(|c| if c.0 == 0x110 { (0x110, 0x6806) } else { *c }).collect();
+        assert_eq!(first_unmasked(&load, 0x100, &|at| code2.iter().find(|c| c.0 == at).map(|c| c.1)), Some(0x110));
+        // `cpsie i` is no mask.
+        let code3: Vec<(u32, u16)> = code.iter().map(|c| if c.0 == 0x110 { (0x110, 0xb662) } else { *c }).collect();
+        assert_eq!(first_unmasked(&masked, 0x100, &|at| code3.iter().find(|c| c.0 == at).map(|c| c.1)), Some(0x110));
+        // An instruction the walk did not reach.
+        let gap: Vec<_> = masked.iter().filter(|i| i.address != 0x10a).cloned().collect();
+        assert_eq!(first_unmasked(&gap, 0x100, &words), Some(0x10a));
+        assert_eq!(first_unmasked(&[], 0x100, &words), None);
+        // The moves that are allowed, and those that are not.
+        assert!(register_move(0x466f, None) && register_move(0x2100, None) && register_move(0xf64d, Some(0x1070)) && register_move(0xf2c0, Some(0x0000)));
+        assert!(!register_move(0x4685, None), "mov sp, r0");
+        assert!(!register_move(0x4687, None), "mov pc, r0");
+        assert!(!register_move(0x6001, None), "str r1, [r0]");
+        assert!(!register_move(0x6806, None), "ldr r6, [r0]");
+        assert!(!register_move(0xf8c0, Some(0x1000)), "str.w r1, [r0]");
+    }
+
     fn graph(funcs: Vec<(&str, u32, u32, Vec<u32>, u32, Vec<u32>, bool)>) -> CallGraph {
         let mut functions = Vec::new();
         for (name, address, frame, direct, indirect, materialised, dynamic) in funcs {
-            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] });
+            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None });
         }
         CallGraph::from_functions(functions)
     }
@@ -735,7 +830,7 @@ mod tests {
     /// taken so.
     #[test]
     fn a_bx_is_an_exception_return_only_in_the_reviewed_stubs_in_kernel_text() {
-        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] };
+        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None };
         let mut g = CallGraph::from_functions(vec![f("rsk_irq_entry", 0x100), f("rsk_unwind", 0x200), f("rsk_other", 0x300), f("rsk_irq_entry_copy", 0x400)]);
         g.section_of = vec![KERNEL_TEXT.to_string(), ".p0.text".to_string(), KERNEL_TEXT.to_string(), KERNEL_TEXT.to_string()];
         assert_eq!(g.exception_returns(), vec!["rsk_irq_entry".to_string()]);

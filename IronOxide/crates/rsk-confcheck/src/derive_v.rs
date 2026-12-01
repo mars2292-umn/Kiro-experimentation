@@ -15,7 +15,6 @@
 //! | Priority encoding (DD-02) | `encode_level` | `(8 - p) * 32` for 1 to 8, 0 otherwise; no underflow for any level |
 //! | Priority map | `levels_of` | the Priorities in use, each once, strictly ascending |
 //! | Lock-stack capacity (R23.4) | `sum_checked` | the sum of the nesting depths, or `None` exactly when it exceeds `u64` |
-//! | Three slots per Task (not the checker's rule since 2026-11-29: R9.4 is `tables_v::slot_plan`) | `timer_slots`, `slot_index` | `3n + 2`; `3i + k`; `None` exactly on overflow |
 //! | Regions (DD-07, R16) | `size_of`, `aligned`, `disjoint`, `stack_fits` | the size is `2^size_log2`; two regions are reported disjoint exactly when no address lies in both; no overflow for any base and size |
 
 use vstd::prelude::*;
@@ -152,26 +151,6 @@ pub proof fn lemma_sum_grows(s: Seq<u64>, n: int)
     } else {
         assert(s.take(n) =~= s);
     }
-}
-
-/// Three slots per Task and two: unused since 2026-11-29 (`tables_v::slot_plan`).
-pub fn timer_slots(tasks: u64) -> (r: Option<u64>)
-    ensures
-        r is Some ==> r.unwrap() as int == 3 * tasks as int + 2,
-        r is None ==> 3 * tasks as int + 2 > u64::MAX,
-{
-    if tasks > (u64::MAX - 2) / 3 { None } else { Some(3 * tasks + 2) }
-}
-
-/// The slot `k` (0 release, 1 deadline, 2 Budget) of Task `i`.
-pub fn slot_index(i: u64, k: u64) -> (r: Option<u64>)
-    requires k <= 2,
-    ensures
-        r is Some ==> r.unwrap() as int == 3 * i as int + k as int,
-        r is None ==> 3 * i as int + k as int > u64::MAX,
-{
-    let v: u128 = 3 * (i as u128) + k as u128;
-    if v > u64::MAX as u128 { None } else { Some(v as u64) }
 }
 
 /// Strictly ascending.

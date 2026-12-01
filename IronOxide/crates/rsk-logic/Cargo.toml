@@ -14,6 +14,14 @@ vstd.workspace = true
 verus_builtin.workspace = true
 verus_builtin_macros.workspace = true
 
+# The one value of this crate that is the Target's (2026-11-30): CPU cycles
+# per time-base tick, `logic::kernel::CYCLES_PER_TICK`. 4 on the nRF52840
+# (64 MHz over the 16 MHz TIMER0), 1 on the QEMU mps2-an386 board, whose
+# timer runs at the CPU clock. rsk-kernel's feature of the same name sets
+# it; the Kernel_Proofs and the Lean translation are of the default.
+[features]
+board-qemu-mps2 = []
+
 # Verified by `cargo verus verify` (R44.6; xtask step "Kernel_Proofs"). This
 # crate is a separate Verus crate from rsk-kernel so that the Kernel_Arch
 # proofs (rsk-kernel) and the logic proofs share no SMT context: a change on

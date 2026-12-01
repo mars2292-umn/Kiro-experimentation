@@ -119,6 +119,14 @@ extern "C" {
 // range lies in flash.
 #[no_mangle]
 pub unsafe extern "C" fn Reset() -> ! {
+    // A10 (2026-11-30): PRIMASK from the handler's first instruction, so
+    // that what runs before `arch::reset_shell` (the memory image below, the
+    // statics `arch::reset` fetches) cannot be interrupted whatever the
+    // interrupt controller holds; `reset_shell` sets it again as its first
+    // action and the start's last step clears it. The Link_Checker reads
+    // the binary for it (R12.4: only the prologue's stack decrements come
+    // before `cpsid i`).
+    hw::primask_set();
     // PR-16: the tables have at most one range per Partition and Kernel
     // region (MAX_RANGES), and no range exceeds the RAM (RAM_WORDS words).
     let mut entry = &__rsk_bss_table as *const Range;

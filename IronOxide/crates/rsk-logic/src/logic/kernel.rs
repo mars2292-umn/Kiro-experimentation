@@ -150,8 +150,14 @@ pub fn fault_prs(kind: u8) -> u64 {
     }
 }
 
-/// CPU cycles per time-base tick (64 MHz / 16 MHz, PAR-08, DD-05).
+/// CPU cycles per time-base tick (PAR-08, DD-05): 64 MHz over 16 MHz on the
+/// nRF52840. On the QEMU mps2-an386 board the timer runs at the CPU clock
+/// (feature `board-qemu-mps2`, since 2026-11-30; until then the value was 4
+/// there too and a Budget event was armed at a quarter of the Budget left).
+#[cfg(not(feature = "board-qemu-mps2"))]
 pub const CYCLES_PER_TICK: u64 = 4;
+#[cfg(feature = "board-qemu-mps2")]
+pub const CYCLES_PER_TICK: u64 = 1;
 
 /// Ticks between housekeeping events (watchdog feed, DD "Watchdog").
 pub const HOUSEKEEPING_PERIOD: u64 = 16_000_000 / 8;

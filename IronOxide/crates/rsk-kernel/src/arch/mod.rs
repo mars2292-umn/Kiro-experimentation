@@ -149,7 +149,7 @@ pub trait SystemTables: 'static {
 
 /// The system crate's contract with Kernel_Arch.
 pub trait System: SystemTables {
-    type K: KernelOps + 'static;
+    type K: KernelOps + bound::KernelLast + 'static;
     /// The Kernel static. Kernel_Arch touches it only at the Kernel level
     /// or with PRIMASK held (DD-02), which is what makes the cell sound.
     fn kernel() -> &'static cm4::KernelCell<Self::K>;

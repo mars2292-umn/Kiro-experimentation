@@ -1202,3 +1202,31 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
 }
 
 } // verus!
+
+/// What a handler of last resort does with the Kernel, apart from
+/// `KernelOps` (whose contracts ask for the invariant).
+pub trait KernelLast {
+    /// **R14.4 (2026-11-30)**: the log's indices are put in range
+    /// (`Log::repair`), then the Kernel fault is recorded and the safe state
+    /// entered (`Kernel::fault` with the Kernel flag). It asks nothing of
+    /// the state: the handler may have been taken in the middle of an
+    /// update, or before Init. That the second call returns from every
+    /// state whose log indices are in range is `Sched/FaultTotal.lean`
+    /// (`fault_kernel_any`) and a Kani harness; that the two together
+    /// return from every state is `last_resort_total` there and the harness
+    /// `the_last_resort_is_total_from_any_state`.
+    fn last_resort(&mut self, kind: u8);
+}
+
+impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const NS: usize, const NE: usize> KernelLast
+    for Bound<NT, NR, NP, NL, NS, NE>
+{
+    /// Plain Rust, outside `verus!`: the contract of `fault` asks for the
+    /// invariant, which the state a handler of last resort finds need not
+    /// meet. What is proven of these two calls is on the translated code
+    /// (`Sched/LastResort.lean`) and by the Kani harness.
+    fn last_resort(&mut self, kind: u8) {
+        self.kernel.log.repair();
+        self.kernel.fault(&self.cfg, kind, true)
+    }
+}

@@ -21,7 +21,7 @@ verus_builtin_macros.workspace = true
 [features]
 default = ["board-nrf52840"]
 board-nrf52840 = []
-board-qemu-mps2 = []
+board-qemu-mps2 = ["rsk-logic/board-qemu-mps2"]
 # Semihosting trace of every Kernel_Arch entry point (QEMU and HIL debugging
 # only; never a Flight_Build feature).
 trace = []

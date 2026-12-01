@@ -360,6 +360,20 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
             violations.push(Violation { rule: "ERR-838869", message: format!("naked stub `{}` returns at 0x{addr:08x} without a dsb immediately before it (erratum 838869 workaround, R11.6)", f.name) });
         }
     }
+    // The reset handler masks interrupts before anything else (A10, R12.4;
+    // 2026-11-30): what `Reset` does before `reset_shell` (the memory image,
+    // the statics) runs with PRIMASK set whatever the interrupt controller
+    // holds, so the Kernel's code is not entered from it.
+    for (i, f) in g.functions.iter().enumerate() {
+        let _ = i;
+        if f.name != "Reset" {
+            continue;
+        }
+        match f.unmasked_prologue {
+            Some(addr) => violations.push(Violation { rule: "R12.4", message: format!("the reset handler `Reset` executes an instruction at 0x{addr:08x} before `cpsid i`: only its prologue's stack decrements and moves into registers may precede the mask (A10)") }),
+            None => notes.push("R12.4: the reset handler masks interrupts (`cpsid i`) before any instruction but its prologue's stack decrements and moves into registers (A10)".to_string()),
+        }
+    }
     notes.push(format!("ORQ-32: {stubs} naked stubs disassembled, no cross-section cbz/cbnz and no nop"));
     notes.push(format!("ERR-838869: every exception return of the {stubs} naked stubs is preceded by a dsb (R11.6); ERR-752770: no Kernel function loads SP from memory (every SP write is an immediate or a push/pop)"));
 
@@ -505,7 +519,7 @@ mod tests {
 
     /// A graph of hand-built functions with their realms: `(name, realm, callees' addresses)`.
     fn fixture(funcs: Vec<(&str, Realm, Vec<u32>)>) -> (CallGraph, Vec<Function>, Vec<Realm>) {
-        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![] }).collect();
+        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None }).collect();
         let realm = funcs.iter().map(|f| f.1).collect();
         (CallGraph::from_functions(functions.clone()), functions, realm)
     }
@@ -589,6 +603,22 @@ mod tests {
         let v = scan_fixture(f, r, vec![], vec![0], &[HANDLER], &[], CORE);
         assert_eq!(v.iter().map(|x| x.rule).collect::<Vec<_>>(), vec!["ERR-838869"], "{v:?}");
         assert!(v[0].message.contains("rsk_irq_entry` returns at 0x00000104"));
+    }
+
+    /// R12.4, A10: a reset handler that executes anything but its
+    /// prologue's stack decrements before `cpsid i` is reported; one that
+    /// masks first is not, and no other function is asked.
+    #[test]
+    fn a_reset_handler_that_does_not_mask_first_is_reported() {
+        let (_, mut f, r) = fixture(vec![("Reset", Realm::Kernel, vec![]), ("rsk_svc_rust", Realm::Kernel, vec![])]);
+        f[1].unmasked_prologue = Some(0x200);
+        let v = scan_fixture(f.clone(), r.clone(), vec![], vec![0], &[HANDLER], &[], CORE);
+        assert!(v.iter().all(|x| x.rule != "R12.4"), "{v:?}");
+        f[0].unmasked_prologue = Some(0x102);
+        let v = scan_fixture(f, r, vec![], vec![0], &[HANDLER], &[], CORE);
+        let own: Vec<_> = v.iter().filter(|x| x.rule == "R12.4").collect();
+        assert_eq!(own.len(), 1, "{v:?}");
+        assert!(own[0].message.contains("0x00000102"));
     }
 
     /// PR-18: an indirect call site in Kernel code is reported, naming the

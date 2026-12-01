@@ -145,6 +145,25 @@ impl<const NE: usize> Log<NE> {
         }
     }
 
+    /// Puts the two indices in range, whatever they hold, and writes
+    /// nothing when they are (2026-11-30). For the handlers of last resort,
+    /// which record a Kernel fault on the state as they find it, possibly
+    /// in the middle of an update: after this `push` may be called.
+    pub fn repair(&mut self)
+        requires 0 < NE < 0x4000_0000,
+        ensures final(self).wf(),
+            old(self).wf() ==> final(self).head == old(self).head && final(self).len == old(self).len,
+            final(self).entries == old(self).entries, final(self).overflow == old(self).overflow,
+            final(self).seq == old(self).seq,
+    {
+        if self.head >= NE {
+            self.head = 0;
+        }
+        if self.len > NE {
+            self.len = NE;
+        }
+    }
+
     /// The i-th logged event, oldest first (for the HIL_Rig reader).
     pub fn get(&self, i: usize) -> (e: Event)
         requires self.wf(), i < self.len,

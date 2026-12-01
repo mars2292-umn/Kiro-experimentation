@@ -312,7 +312,7 @@ pub open spec fn srp_selection<const NT: usize, const NR: usize, const NP: usize
 /// Target's `dispatch_irqs` list in Task order (rsk-gen `derive`; the list
 /// is strictly ascending for every Target, rsk-gen test
 /// `dispatch_irqs_ascend_for_dd03`), and the Kernel programs each vector's
-/// NVIC priority with `encode_level` at boot (`arch::cm4::boot`).
+/// NVIC priority with `encode_level` at boot (`arch::cm4::boot_core`).
 pub open spec fn dispatch_vectors_ok<const NT: usize, const NR: usize, const NP: usize>(
     cfg: &Config<NT, NR, NP>, vector: spec_fn(int) -> int, group: spec_fn(int) -> int,
 ) -> bool {
@@ -506,7 +506,7 @@ pub proof fn lemma_job_cannot_set_mask(current: bool, set: bool)
 /// active Kernel-level exception (the Kernel itself running, non-reentrant
 /// by DD-02), delays it. The Kernel level carries the time-base TIMER that
 /// serves the Budget events, SVC, MemManage, BusFault, UsageFault, and
-/// peripheral intake (`arch::cm4::boot` programs them with
+/// peripheral intake (`arch::cm4::boot_core` programs them with
 /// `encode_level(0)` and `set_kernel_exception_priorities`). The TIMER and
 /// the system handlers stay enabled after boot; the Kernel disables only
 /// intake lines, during MIT windows (R10.9), and unbound lines (R19.5),
@@ -700,7 +700,7 @@ pub open spec fn partition_owns<const NP: usize>(layout: &Layout<NP>, q: int, a:
 /// the view's over-approximation) with the view lemmas of `logic::mpu`.
 /// Outside this model, and holding by inspection of Kernel_Arch: that it
 /// loads these views (computed once with `Layout::view`, after
-/// `arch::cm4::boot` has checked `validate`); that the RBAR/RASR words it
+/// `arch::cm4::boot_core` has checked `validate`); that the RBAR/RASR words it
 /// writes encode the view (Kani harnesses `rasr_encoding_fields`,
 /// `rbar_encoding_fields`); and that the MPU is enabled while Jobs run
 /// (`hw::mpu_enable_background` at boot); and that the layout's Kernel

@@ -130,7 +130,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R9.1 | P-07 | Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
 | R9.2 | — | — | ✓4.5 | crates/rsk-logic/src/logic/history.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +1 | proof-kernel-verus |
 | R9.3 | P-07 | Ceiling-Protocol State Machine; Property 7 | ✓4.5 | crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/time.rs | proof-kernel-verus |
-| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; +11 | proof-kernel-verus; test-workspace-tests |
+| R9.4 | P-09 | Generated_Config; Kernel logic and Kernel_Arch (Component B); Property 11 | ✓4.5 | crates/rsk-analyzer/src/terms.rs; crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/model.rs; +10 | proof-kernel-verus; test-workspace-tests |
 | R9.5 | P-07 | Property 7 | ✓4.5 | crates/rsk-gen/src/own_v.rs; crates/rsk-gen/src/validate.rs; crates/rsk-hil/src/release_timing.rs; +5 | proof-kernel-verus |
 | R9.6 | — | Requirements Impact | ✓4.5 | crates/rsk-hil/src/release_timing.rs; crates/rsk-hil/src/response.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | proof-kernel-kani; test-workspace-tests |
 | R9.7 | P-08 | Priority and privilege model (DD-01, DD-02); Property 8; Reuse and Deviation Record | ✓4.5 | apps/p1-demo/decl/src/nrf52840_timing.rs; apps/p1-demo/decl/src/nrf52840_timing_short.rs; apps/p1-demo/part0/src/lib.rs; +7 | proof-kernel-kani; proof-kernel-verus |
@@ -172,7 +172,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R12.1 | P-14 | Design decisions; Generated_Config; Reuse and Deviation Record; +1 | ✓5.2 | crates/rsk-gen/src/target.rs; crates/rsk-hil/src/boot_checks.rs; crates/rsk-kernel/src/arch/bound.rs; +10 | hil-boot-checks; hil-spike-p1-demo; proof-kernel-kani; test-workspace-tests |
 | R12.2 | P-14 | Error Handling; Reuse and Deviation Record | ✓5.2 | apps/p1-demo/system/src/lib.rs; crates/rsk-hil/src/boot_checks.rs; crates/rsk-kernel/src/arch/bound.rs; +7 | hil-boot-checks; proof-kernel-kani |
 | R12.3 | P-14 | Generated_Config; Reuse and Deviation Record | ✓5.2 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +35 | hil-boot-checks; proof-kernel-verus |
-| R12.4 | — | — | ✓5.2 | crates/rsk-confcheck/src/recompute.rs; crates/rsk-entry/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +3 | — |
+| R12.4 | — | — | ✓5.2 | crates/rsk-confcheck/src/recompute.rs; crates/rsk-entry/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +4 | — |
 | R12.5 | — | — | ✓5.2 | crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs; xtask/src/verify.rs | hil-boot-checks |
 | R12.6 | P-14 | Profile_Conformance_Suite and HIL_Rig | ✓7.2 | crates/rsk-hil/src/boot_checks.rs; crates/rsk-hil/src/lib.rs; crates/rsk-kernel/Cargo.toml; +4 | hil-boot-checks; hil-boot-checks-step; hil-spike-p1-demo |
 

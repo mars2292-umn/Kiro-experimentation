@@ -316,11 +316,14 @@ pub trait ShellEnv {
 /// whatever state the Kernel is in, of which no invariant is known: in the
 /// middle of an update, when the fault was taken inside a Kernel section,
 /// or as the reset left it, before Init. Trusted of an implementation:
-/// that the operation is `KernelOps::fault(kind, true)` (`SysLast`), which
-/// returns from every such state whose log indices are in range (the Kani
-/// harness `a_kernel_fault_is_total_from_any_state_with_a_well_formed_log`,
-/// `Sched/FaultTotal.lean` `fault_kernel_any`); its contract asks for the
-/// invariant and so it cannot be called here under the proof.
+/// that the operation is `Bound::last_resort(kind)` (`SysLast`): the log's
+/// indices put in range, then `Kernel::fault(kind, true)`. It returns from
+/// every state (since 2026-11-30, when the repair was added; until then
+/// from every state whose log indices were in range, which was by
+/// inspection of `Log::push`): `Sched/FaultTotal.lean` `last_resort_total`
+/// and the Kani harness `the_last_resort_is_total_from_any_state`. The
+/// contract of `fault` asks for the invariant and so it cannot be called
+/// here under the proof.
 pub trait LastResort {
     fn kernel_fault(&mut self, kind: u8);
     /// The panic supervisor call of a Job (`stubs::svc_panic`, issued in
@@ -369,7 +372,7 @@ struct SysLast<S: System>(PhantomData<S>);
 impl<S: System> LastResort for SysLast<S> {
     #[inline(always)]
     fn kernel_fault(&mut self, kind: u8) {
-        S::kernel().get().fault(kind, true)
+        crate::arch::bound::KernelLast::last_resort(S::kernel().get(), kind)
     }
     #[inline(always)]
     fn job_panic(&self) {
@@ -448,18 +451,6 @@ fn boot_mutation<S: System>(k: &mut S::K) {
         MUT_CONFIG_TABLE => k.corrupt_config_for_test(),
         _ => {}
     }
-}
-
-pub fn boot<S: System>() -> bool {
-    let k = S::kernel().get();
-    let mut hw = Cm4Hw::new();
-    // The HIL differential tests' early phase (task 3.3): before the
-    // Kernel configures anything.
-    #[cfg(feature = "hw-dt")]
-    unsafe_module::dt::early();
-    #[cfg(feature = "boot-mutation")]
-    boot_mutation::<S>(k);
-    boot_shell(k, &mut hw, &SysTables::<S>(PhantomData), unsafe_module::arch_state(), &SysEnv::<S>(PhantomData))
 }
 
 /// The reset path's Kernel part (R12.4): boot, and instant 0 only after a
@@ -690,11 +681,6 @@ const SPAN_RESTART: u32 = 1 << 11;
 const SPAN_STOP: u32 = 1 << 12;
 #[cfg(feature = "trace-ram")]
 const SPAN_ENFORCE: u32 = 1 << 13;
-
-/// Instant 0: enables Releases (PR-34) and the compare of the first event.
-pub fn start<S: System>() {
-    start_shell(S::kernel().get(), &mut Cm4Hw::new(), &SysTables::<S>(PhantomData), unsafe_module::arch_state(), &SysEnv::<S>(PhantomData))
-}
 
 verus! {
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace rsk_confcheck
 
 /-- [rsk_confcheck::derive_v::encode_level]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 31:0-35:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 30:0-34:1
     Visibility: public -/
 def derive_v.encode_level (level : Std.U64) : Result Std.U64 := do
   if level = 0#u64
@@ -32,7 +32,7 @@ def derive_v.encode_level (level : Std.U64) : Result Std.U64 := do
             i * 32#u64
 
 /-- [rsk_confcheck::derive_v::ceiling_of]: loop body 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 86:4-97:5
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 85:4-96:5
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.ceiling_of_loop.body
@@ -53,7 +53,7 @@ def derive_v.ceiling_of_loop.body
   else ok (done c)
 
 /-- [rsk_confcheck::derive_v::ceiling_of]: loop 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 86:4-97:5
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 85:4-96:5
     Visibility: public -/
 @[rust_loop]
 def derive_v.ceiling_of_loop
@@ -65,14 +65,14 @@ def derive_v.ceiling_of_loop
     (c, i)
 
 /-- [rsk_confcheck::derive_v::ceiling_of]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 77:0-103:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 76:0-102:1
     Visibility: public -/
 @[reducible]
 def derive_v.ceiling_of (prios : alloc.vec.Vec Std.U64) : Result Std.U64 := do
   derive_v.ceiling_of_loop prios 0#u64 0#usize
 
 /-- [rsk_confcheck::derive_v::sum_checked]: loop body 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 121:4-141:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 120:4-140:1
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.sum_checked_loop.body
@@ -94,7 +94,7 @@ def derive_v.sum_checked_loop.body
   else ok (done (some total))
 
 /-- [rsk_confcheck::derive_v::sum_checked]: loop 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 121:4-141:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 120:4-140:1
     Visibility: public -/
 @[rust_loop]
 def derive_v.sum_checked_loop
@@ -106,42 +106,15 @@ def derive_v.sum_checked_loop
     (total, i)
 
 /-- [rsk_confcheck::derive_v::sum_checked]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 114:0-141:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 113:0-140:1
     Visibility: public -/
 @[reducible]
 def derive_v.sum_checked
   (v : alloc.vec.Vec Std.U64) : Result (Option Std.U64) := do
   derive_v.sum_checked_loop v 0#u64 0#usize
 
-/-- [rsk_confcheck::derive_v::timer_slots]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 158:0-164:1
-    Visibility: public -/
-def derive_v.timer_slots (tasks : Std.U64) : Result (Option Std.U64) := do
-  let i ← core.num.U64.MAX - 2#u64
-  let i1 ← i / 3#u64
-  if tasks > i1
-  then ok none
-  else let i2 ← 3#u64 * tasks
-       let i3 ← i2 + 2#u64
-       ok (some i3)
-
-/-- [rsk_confcheck::derive_v::slot_index]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 167:0-175:1
-    Visibility: public -/
-def derive_v.slot_index
-  (i : Std.U64) (k : Std.U64) : Result (Option Std.U64) := do
-  let i1 ← lift (UScalar.cast .U128 i)
-  let i2 ← 3#u128 * i1
-  let i3 ← lift (UScalar.cast .U128 k)
-  let v ← i2 + i3
-  let i4 ← lift (UScalar.cast .U128 core.num.U64.MAX)
-  if v > i4
-  then ok none
-  else let i5 ← lift (UScalar.cast .U64 v)
-       ok (some i5)
-
 /-- [rsk_confcheck::derive_v::levels_of]: loop body 1:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 199:8-204:9
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 178:8-183:9
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.levels_of_loop0_loop0.body
@@ -161,7 +134,7 @@ def derive_v.levels_of_loop0_loop0.body
   else ok (done pos)
 
 /-- [rsk_confcheck::derive_v::levels_of]: loop 1:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 199:8-204:9
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 178:8-183:9
     Visibility: public -/
 @[rust_loop]
 def derive_v.levels_of_loop0_loop0
@@ -173,7 +146,7 @@ def derive_v.levels_of_loop0_loop0
     pos
 
 /-- [rsk_confcheck::derive_v::levels_of]: loop body 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 191:4-307:5
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 170:4-286:5
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.levels_of_loop0.body
@@ -212,7 +185,7 @@ def derive_v.levels_of_loop0.body
   else ok (done out)
 
 /-- [rsk_confcheck::derive_v::levels_of]: loop 0:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 191:4-307:5
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 170:4-286:5
     Visibility: public -/
 @[rust_loop]
 def derive_v.levels_of_loop0
@@ -225,7 +198,7 @@ def derive_v.levels_of_loop0
     (out, k)
 
 /-- [rsk_confcheck::derive_v::levels_of]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 184:0-312:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 163:0-291:1
     Visibility: public -/
 @[reducible]
 def derive_v.levels_of
@@ -233,7 +206,7 @@ def derive_v.levels_of
   derive_v.levels_of_loop0 prios (alloc.vec.Vec.new Std.U64) 0#usize
 
 /-- [rsk_confcheck::derive_v::size_of]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 326:0-341:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 305:0-320:1
     Visibility: public -/
 def derive_v.size_of (size_log2 : Std.U8) : Result (Option Std.U64) := do
   if size_log2 >= 64#u8
@@ -244,7 +217,7 @@ def derive_v.size_of (size_log2 : Std.U8) : Result (Option Std.U64) := do
     ok (some s)
 
 /-- [rsk_confcheck::derive_v::aligned]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 349:0-359:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 328:0-338:1
     Visibility: public -/
 def derive_v.aligned (base : Std.U64) (size_log2 : Std.U8) : Result Bool := do
   if size_log2 < 5#u8
@@ -260,7 +233,7 @@ def derive_v.aligned (base : Std.U64) (size_log2 : Std.U8) : Result Bool := do
                   ok (i = 0#u64)
 
 /-- [rsk_confcheck::derive_v::disjoint]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 363:0-384:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 342:0-363:1
     Visibility: public -/
 def derive_v.disjoint
   (a_base : Std.U64) (a_log2 : Std.U8) (b_base : Std.U64) (b_log2 : Std.U8) :
@@ -287,7 +260,7 @@ def derive_v.disjoint
            ok (eb <= i5)
 
 /-- [rsk_confcheck::derive_v::stack_fits]:
-    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 387:0-394:1
+    Source: 'crates/rsk-confcheck/src/derive_v.rs', lines 366:0-373:1
     Visibility: public -/
 def derive_v.stack_fits
   (stack : Std.U64) (ram_log2 : Std.U8) : Result Bool := do

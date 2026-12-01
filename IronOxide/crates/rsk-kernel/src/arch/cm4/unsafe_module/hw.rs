@@ -1303,11 +1303,9 @@ pub fn timebase_init() {
 }
 
 /// CPU cycles per time-base tick (the Target table: 64 MHz over 16 MHz on
-/// the nRF52840; the QEMU board's 25 MHz timer runs at the CPU clock).
-#[cfg(not(feature = "board-qemu-mps2"))]
-pub const CYCLES_PER_TICK: u32 = 4;
-#[cfg(feature = "board-qemu-mps2")]
-pub const CYCLES_PER_TICK: u32 = 1;
+/// the nRF52840; the QEMU board's 25 MHz timer runs at the CPU clock): the
+/// proof core's value for the Target (one definition since 2026-11-30).
+pub const CYCLES_PER_TICK: u32 = crate::logic::kernel::CYCLES_PER_TICK as u32;
 
 /// Trace pins (feature `trace-pins`, HIL builds on the nRF52840-DK only):
 /// the executing Task's index on P1.11 to P1.13 (7 = none), and P1.14

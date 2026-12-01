@@ -6313,3 +6313,19 @@ find = "    ∀ v, Dfd s v → (pv hw').en v = true ∧ (pv hw').pend v = true :
 replace = "    ∀ v, Dfd s v → (pv hw').en v = true := by\n  have key"
 expect = ["Sched/Deferred.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "log-repair-leaves-the-length"
+kills = "Log::repair (2026-11-30): the handlers of last resort put both indices of the log in range before they record; a repair that leaves a length beyond the log fails its ensures"
+file = "crates/rsk-logic/src/logic/log.rs"
+find = "        if self.len > NE {\n            self.len = NE;\n        }\n"
+replace = ""
+expect = ["log.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "log-repair-leaves-the-head"
+kills = "Log::repair (2026-11-30): a repair that leaves the head beyond the log fails its ensures"
+file = "crates/rsk-logic/src/logic/log.rs"
+find = "        if self.head >= NE {\n            self.head = 0;\n        }\n"
+replace = ""
+expect = ["log.rs", "postcondition not satisfied"]
