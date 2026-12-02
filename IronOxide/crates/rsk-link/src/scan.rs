@@ -25,6 +25,18 @@ pub enum Realm {
     Other,
 }
 
+/// A naked stub of the Kernel_Unsafe_Module: an unmangled `rsk_` symbol
+/// that is not a stub's Rust half.
+pub fn is_naked_stub(name: &str) -> bool {
+    name.starts_with("rsk_") && !name.ends_with("_rust")
+}
+
+/// The mask writes Kernel code outside the naked stubs may execute (A10):
+/// the leaves of `PrimaskSet`, `PrimaskClear` and `SetBasepri`.
+pub fn mask_write_allowed(text: &str) -> bool {
+    matches!(text, "cpsid i" | "cpsie i" | "msr BASEPRI")
+}
+
 pub fn realm_of_section(name: &str) -> Realm {
     if name == ".kernel.text" || name == ".vector_table" {
         Realm::Kernel
@@ -374,6 +386,34 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
             None => notes.push("R12.4: the reset handler masks interrupts (`cpsid i`) before any instruction but its prologue's stack decrements and moves into registers (A10)".to_string()),
         }
     }
+    // The masks are written by the stubs and by three leaves (A10, G5;
+    // 2026-12-02). The no-reentry proof (`Sched/NoReentry.lean`) follows the
+    // masks through every instruction of the naked stubs and takes the Rust
+    // halves' masks from the hardware model: PRIMASK and BASEPRI change by
+    // an action, FAULTMASK, the stack pointers and CONTROL not at all. In
+    // the binary: outside the naked stubs no code that is not a Partition's
+    // executes `msr` or `cpsie`/`cpsid` but `cpsid i`, `cpsie i` and
+    // `msr BASEPRI` (the leaves of `PrimaskSet`, `PrimaskClear` and
+    // `SetBasepri`; `Reset`'s mask is a `cpsid i`). Partition code is
+    // PR-22's.
+    let mut mask_sites = 0usize;
+    let mut mask_bad = 0usize;
+    for (i, f) in g.functions.iter().enumerate() {
+        if realm[i] == Realm::Partition || is_naked_stub(&f.name) {
+            continue;
+        }
+        for (addr, what) in &f.mask_writes {
+            if mask_write_allowed(what) {
+                mask_sites += 1;
+            } else {
+                mask_bad += 1;
+                violations.push(Violation { rule: "A10", message: format!("`{}` executes `{what}` at 0x{addr:08x}: outside the naked stubs the Kernel writes PRIMASK by `cpsid i`/`cpsie i` and BASEPRI by `msr BASEPRI`, and no other mask, stack pointer or CONTROL (A10)", f.name) });
+            }
+        }
+    }
+    if mask_bad == 0 {
+        notes.push(format!("A10: outside the naked stubs {mask_sites} instruction(s) write a mask, each `cpsid i`, `cpsie i` or `msr BASEPRI`; none writes FAULTMASK, a stack pointer or CONTROL"));
+    }
     notes.push(format!("ORQ-32: {stubs} naked stubs disassembled, no cross-section cbz/cbnz and no nop"));
     notes.push(format!("ERR-838869: every exception return of the {stubs} naked stubs is preceded by a dsb (R11.6); ERR-752770: no Kernel function loads SP from memory (every SP write is an immediate or a push/pop)"));
 
@@ -519,7 +559,7 @@ mod tests {
 
     /// A graph of hand-built functions with their realms: `(name, realm, callees' addresses)`.
     fn fixture(funcs: Vec<(&str, Realm, Vec<u32>)>) -> (CallGraph, Vec<Function>, Vec<Realm>) {
-        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None }).collect();
+        let functions: Vec<Function> = funcs.iter().enumerate().map(|(i, (name, _, direct))| Function { name: name.to_string(), address: 0x100 * (i as u32 + 1), size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: direct.clone(), stray: vec![], indirect_sites: 0, indirect_branches: 0, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] }).collect();
         let realm = funcs.iter().map(|f| f.1).collect();
         (CallGraph::from_functions(functions.clone()), functions, realm)
     }
@@ -591,6 +631,34 @@ mod tests {
         let rules: Vec<&str> = v.iter().map(|x| x.rule).collect();
         assert_eq!(rules, vec!["R16.3", "PR-22", "PR-22", "PR-22"], "{v:?}");
         assert!(v[3].message.contains("0xe000ed08"));
+    }
+
+    /// A10 (2026-12-02): outside the naked stubs, Kernel code that sets
+    /// FAULTMASK, writes PSP or CONTROL, or masks with `msr PRIMASK` is
+    /// reported; `cpsid i`, `cpsie i` and `msr BASEPRI` are the three
+    /// leaves; the stubs' own writes and a Partition's are not this rule's.
+    #[test]
+    fn mask_writes_outside_the_stubs_are_the_three_leaves() {
+        let (_, mut f, r) = fixture(vec![("Reset", Realm::Kernel, vec![]), ("_ZN10rsk_kernel5apply17h0000000000000000E", Realm::Kernel, vec![]), ("rsk_irq_entry", Realm::Kernel, vec![]), ("rsk_irq_entry_rust", Realm::Kernel, vec![]), ("_ZN13p1_demo_part08rsk_jobs7control17h0000000000000000E", Realm::Partition, vec![])]);
+        f[0].mask_writes = vec![(0x100, "cpsid i".into())];
+        f[1].mask_writes = vec![(0x200, "cpsid i".into()), (0x202, "cpsie i".into()), (0x204, "msr BASEPRI".into())];
+        f[2].mask_writes = vec![(0x300, "cpsid f".into()), (0x302, "msr PSP".into()), (0x306, "msr CONTROL".into())];
+        f[4].mask_writes = vec![(0x500, "cpsid f".into())];
+        let v = scan_fixture(f.clone(), r.clone(), vec![], vec![0], &[HANDLER], &[], CORE);
+        assert!(v.iter().all(|x| x.rule != "A10"), "{v:?}");
+        for (bad, at) in [("cpsid f", 1usize), ("cpsid if", 1), ("msr FAULTMASK", 3), ("msr PRIMASK", 1), ("msr PSP", 3), ("msr MSP", 0), ("msr CONTROL", 1), ("msr BASEPRI_MAX", 1), ("cpsie f", 3)] {
+            let mut m = f.clone();
+            m[at].mask_writes.push((0x900, bad.into()));
+            let v = scan_fixture(m, r.clone(), vec![], vec![0], &[HANDLER], &[], CORE);
+            let hits: Vec<_> = v.iter().filter(|x| x.rule == "A10").collect();
+            assert_eq!(hits.len(), 1, "{bad}: {v:?}");
+            assert!(hits[0].message.contains(bad), "{bad}: {v:?}");
+        }
+        assert_eq!(crate::graph::cps_text(0xB672), "cpsid i");
+        assert_eq!(crate::graph::cps_text(0xB662), "cpsie i");
+        assert_eq!(crate::graph::cps_text(0xB671), "cpsid f");
+        assert_eq!(crate::graph::cps_text(0xB673), "cpsid if");
+        assert_eq!(crate::graph::cps_text(0xB661), "cpsie f");
     }
 
     /// ERR-838869: a naked stub's exception return without a DSB before it

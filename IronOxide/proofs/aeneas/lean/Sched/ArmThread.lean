@@ -37,7 +37,9 @@ one `excReturnThread` accepts; and instructions executed in Thread mode
 (the Applications' code). `tailChain` is written from the manual's
 description, which gives no pseudocode for it; the theorems compare it
 with `excEntry` after the return, which are transcriptions of the
-pseudocode. Handwritten; no `sorry`. -/
+pseudocode. Since 2026-12-02 the extended frame's round trip and
+tail-chaining, the Job's first frame and the integrity checks are in
+`Sched/ArmThreadExt.lean`. Handwritten; no `sorry`. -/
 
 namespace Arm
 

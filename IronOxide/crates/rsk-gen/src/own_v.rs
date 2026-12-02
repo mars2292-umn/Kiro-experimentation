@@ -12,7 +12,7 @@
 //! |---|---|
 //! | `names_ok` | no two Partitions, Endpoints, chains or fixed PPI channels have one name; no two Tasks and no two Resources of one Partition have one name (PR-28) |
 //! | `peripherals_ok` | every peripheral a Partition lists is a peripheral of the Target that the Kernel does not own (R21.5, PR-29, R15.6), and is listed once, by one Partition (PR-28) |
-//! | `interrupts_ok` | a Task released by an interrupt names a peripheral of the Target with that interrupt line, not the Kernel's, which the Task's own Partition lists (R21.5, PR-29, R21.6), does not discard (R19.4), and the line is not the time base's; no two Tasks are released by one line (PR-12, R22.3); Task `i` has the Target's dispatch line `i` (DD-01), no two Tasks one dispatch line, and no released line is a dispatch line |
+//! | `interrupts_ok` | a Task released by an interrupt names a peripheral of the Target with that interrupt line, not the Kernel's, which the Task's own Partition lists (R21.5, PR-29, R21.6), does not discard (R19.4), and the line is not the time base's; no two Tasks are released by one line (PR-12, R22.3); Task `i` has the Target's dispatch line `i` (DD-01), the dispatch lines ascend strictly in Task order (A12, DD-03; `lemma_dispatch_ascending`), so no two Tasks have one, and no released line is a dispatch line |
 //! | `resources_ok` | every Resource has a Partition and at least one accessor (R22.5); each accessor is a Task of the Resource's Partition that lists it, and each Resource a Task lists is of its Partition, lists it, and is listed once (PR-30, R15.3, R8.10) |
 //! | `signals_ok` | a Release_Signal is declared once over all Partitions (PR-28); every signal a Task is released by or raises is declared (R21.3); every declared signal releases exactly one Task (R22.5, PR-12, R22.3) |
 //! | `partitions_ok` | each Partition's responses are responses of R14.5 for their event (R15.7); its code and RAM sizes are positive, its stack positive, within the RAM and a multiple of 8 (R15.7, R16.5, HW-06); RECORD_AND_CONTINUE only at the highest Criticality_Level (R18.5, R18.6) |
@@ -534,12 +534,15 @@ pub open spec fn binding_ok(im: ImageO, i: int) -> bool {
     }
 }
 
-/// Tasks `i` and `j`: not one dispatch line, not released by one line
+/// Tasks `i` and `j`, `i` before `j`: the dispatch line of `i` is the
+/// lower (A12, DD-03: exception-number order is Task order, so not one
+/// dispatch line either; until 2026-12-02 the clause was "not one line" and
+/// the order a test of the built-in Targets), not released by one line
 /// (PR-12, R22.3), and neither released by the other's dispatch line.
 pub open spec fn lines_apart(im: ImageO, i: int, j: int) -> bool {
     let a = im.tasks@[i];
     let b = im.tasks@[j];
-    &&& a.dispatch_irq != b.dispatch_irq
+    &&& a.dispatch_irq < b.dispatch_irq
     &&& !(line_of(a) is Some && line_of(a) == line_of(b))
     &&& line_of(a) != Some(b.dispatch_irq)
     &&& line_of(b) != Some(a.dispatch_irq)
@@ -640,7 +643,7 @@ fn interrupts_accept(im: &ImageO) -> (r: bool)
         {
             let li = line(&im.tasks[i]);
             let di = im.tasks[i].dispatch_irq;
-            if di == dj || (li.is_some() && li == lj) || li == Some(dj) || lj == Some(di) {
+            if di >= dj || (li.is_some() && li == lj) || li == Some(dj) || lj == Some(di) {
                 assert(!lines_apart(*im, i as int, j as int));
                 return false;
             }
@@ -649,6 +652,18 @@ fn interrupts_accept(im: &ImageO) -> (r: bool)
         j += 1;
     }
     true
+}
+
+/// **A12** (DD-03, `hw_model::dispatch_vectors_ok`'s first clause): in an
+/// image that passes, the dispatch lines ascend strictly in Task order, so
+/// the exception numbers do.
+pub proof fn lemma_dispatch_ascending(im: ImageO)
+    requires interrupts_ok(im),
+    ensures forall|i: int, j: int| 0 <= i < j < im.tasks@.len() ==> (#[trigger] im.tasks@[i]).dispatch_irq < (#[trigger] im.tasks@[j]).dispatch_irq,
+{
+    assert forall|i: int, j: int| 0 <= i < j < im.tasks@.len() implies (#[trigger] im.tasks@[i]).dispatch_irq < (#[trigger] im.tasks@[j]).dispatch_irq by {
+        assert(lines_apart(im, i, j));
+    }
 }
 
 // ------------------------------------------------------------ resources --
@@ -2293,6 +2308,13 @@ mod tests {
         });
         refused("an interrupt source that discards", &|im| im.tasks[0].discard = true);
         refused("another dispatch line than the Target's", &|im| im.tasks[1].dispatch_irq = 22);
+        // A12, DD-03: the dispatch lines ascend in Task order.
+        refused("dispatch lines that descend in Task order", &|im| {
+            im.target.dispatch.swap(0, 1);
+            let (a, b) = (im.tasks[0].dispatch_irq, im.tasks[1].dispatch_irq);
+            im.tasks[0].dispatch_irq = b;
+            im.tasks[1].dispatch_irq = a
+        });
         refused("more Tasks than dispatch lines", &|im| {
             im.target.dispatch.pop();
         });

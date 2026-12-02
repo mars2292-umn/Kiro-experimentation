@@ -55,6 +55,23 @@ pub struct Function {
     /// register or a constant into a register); `None` when the body masks
     /// interrupts before anything else (asked of `Reset`, 2026-11-30).
     pub unmasked_prologue: Option<u32>,
+    /// The instructions that write a mask, a stack pointer or CONTROL:
+    /// every `msr` with its register, every `cpsie`/`cpsid` with its
+    /// flags (`cps_text`); (address, text). Asked of the Kernel's code
+    /// outside the naked stubs (A10, 2026-12-02).
+    pub mask_writes: Vec<(u32, String)>,
+}
+
+/// The text of a `cpsie`/`cpsid` halfword (B1.4.x: 1011 0110 011 im 0 A I
+/// F): `cpsid i`, `cpsie f`, `cpsid if`, ...
+pub fn cps_text(halfword: u16) -> String {
+    let mut s = String::from(if halfword & 0x10 != 0 { "cpsid " } else { "cpsie " });
+    for (bit, c) in [(4u16, 'a'), (2, 'i'), (1, 'f')] {
+        if halfword & bit != 0 {
+            s.push(c);
+        }
+    }
+    s
 }
 
 /// `cpsid i` (B1.4.x: 1011 0110 0111 0010).
@@ -310,6 +327,7 @@ impl CallGraph {
                     let o = a.checked_sub(*address)? as usize;
                     Some(u16::from_le_bytes([*code.get(o)?, *code.get(o + 1)?]))
                 }),
+                mask_writes: Vec::new(),
             };
             let mut partial: BTreeMap<u8, u32> = BTreeMap::new();
             // Instructions since the last `dsb`, `cps` not counted; `None` before any.
@@ -353,9 +371,20 @@ impl CallGraph {
                     }
                     Effect::Svc(n) => f.svcs.push(*n),
                     Effect::Fp(class) => f.fp.push((insn.address, *class)),
-                    Effect::Msr(sysm) => f.privileged.push((insn.address, format!("msr {}", special_register(*sysm)))),
+                    Effect::Msr(sysm) => {
+                        f.privileged.push((insn.address, format!("msr {}", special_register(*sysm))));
+                        f.mask_writes.push((insn.address, format!("msr {}", special_register(*sysm))));
+                    }
                     Effect::Mrs(sysm) => f.privileged.push((insn.address, format!("mrs {}", special_register(*sysm)))),
-                    Effect::Cps => f.privileged.push((insn.address, "cpsie/cpsid".to_string())),
+                    Effect::Cps => {
+                        f.privileged.push((insn.address, "cpsie/cpsid".to_string()));
+                        let o = (insn.address - *address) as usize;
+                        let text = match (code.get(o), code.get(o + 1)) {
+                            (Some(lo), Some(hi)) => cps_text(u16::from_le_bytes([*lo, *hi])),
+                            _ => "cpsie/cpsid".to_string(),
+                        };
+                        f.mask_writes.push((insn.address, text));
+                    }
                     _ => {}
                 }
             }
@@ -726,7 +755,7 @@ mod tests {
     fn graph(funcs: Vec<(&str, u32, u32, Vec<u32>, u32, Vec<u32>, bool)>) -> CallGraph {
         let mut functions = Vec::new();
         for (name, address, frame, direct, indirect, materialised, dynamic) in funcs {
-            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None });
+            functions.push(Function { name: name.into(), address, size: 4, frame, dynamic_sp: dynamic, sp_unread: vec![], uncertified: None, direct, stray: vec![], indirect_sites: indirect, indirect_branches: 0, materialised, svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] });
         }
         CallGraph::from_functions(functions)
     }
@@ -830,7 +859,7 @@ mod tests {
     /// taken so.
     #[test]
     fn a_bx_is_an_exception_return_only_in_the_reviewed_stubs_in_kernel_text() {
-        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None };
+        let f = |name: &str, address: u32| Function { name: name.into(), address, size: 4, frame: 8, dynamic_sp: false, sp_unread: vec![], uncertified: None, direct: vec![], stray: vec![], indirect_sites: 0, indirect_branches: 1, materialised: vec![], svcs: vec![], fp: vec![], privileged: vec![], ppb_refs: vec![], nonlocal_cbz: vec![], nops: vec![], returns_without_dsb: vec![], unmasked_prologue: None, mask_writes: vec![] };
         let mut g = CallGraph::from_functions(vec![f("rsk_irq_entry", 0x100), f("rsk_unwind", 0x200), f("rsk_other", 0x300), f("rsk_irq_entry_copy", 0x400)]);
         g.section_of = vec![KERNEL_TEXT.to_string(), ".p0.text".to_string(), KERNEL_TEXT.to_string(), KERNEL_TEXT.to_string()];
         assert_eq!(g.exception_returns(), vec!["rsk_irq_entry".to_string()]);

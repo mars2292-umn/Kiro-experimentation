@@ -5070,8 +5070,8 @@ package = "rsk-gen"
 id = "own-one-line-releases-two-tasks"
 kills = "interrupts_accept (PR-12, R22.3; 2026-11-29): no two Tasks are released by one interrupt line (`lines_apart`)"
 file = "crates/rsk-gen/src/own_v.rs"
-find = "            if di == dj || (li.is_some() && li == lj) || li == Some(dj) || lj == Some(di) {"
-replace = "            if di == dj || li == Some(dj) || lj == Some(di) {"
+find = "            if di >= dj || (li.is_some() && li == lj) || li == Some(dj) || lj == Some(di) {"
+replace = "            if di >= dj || li == Some(dj) || lj == Some(di) {"
 expect = ["own_v.rs"]
 package = "rsk-gen"
 
@@ -7032,3 +7032,138 @@ file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
 find = "        r.write(addr::CFSR, cfsr & 0xFF);"
 replace = "        r.write(addr::CFSR, cfsr);"
 expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "lean-sysok-enables-drop-usagefault"
+kills = "or_enables, kep_sysok (KernelExceptionPriorities sets all three fault enables, bits 16 to 18 of SHCSR)"
+file = "proofs/aeneas/lean/Hw/SysHandlers.lean"
+find = "    (x ||| 65536#u32 ||| 131072#u32 ||| 262144#u32) &&& 458752#u32 = 458752#u32 := by"
+replace = "    (x ||| 65536#u32 ||| 131072#u32) &&& 458752#u32 = 458752#u32 := by"
+expect = ["Hw/SysHandlers.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-sysok-discard-clears-an-enable"
+kills = "andn13_enables, stacking_fault_discard_sysok (clearing SHCSR bit 13 leaves bits 16 to 18)"
+file = "proofs/aeneas/lean/Hw/SysHandlers.lean"
+find = "theorem andn13_enables (x : U32) : (x &&& ~~~8192#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
+replace = "theorem andn13_enables (x : U32) : (x &&& ~~~65536#u32) &&& 458752#u32 = x &&& 458752#u32 := by"
+expect = ["Hw/SysHandlers.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-sysok-wrong-priority-register"
+kills = "SysOk (its registers are SHPR1 to SHPR3: `SysOk.of_same`, `kep_sysok`)"
+file = "proofs/aeneas/lean/Hw/SysHandlers.lean"
+find = "  s.mem 3758157080 = 0#u32 ∧ s.mem 3758157084 = 0#u32 ∧ s.mem 3758157088 = 0#u32 ∧\n  s.mem 3758157092 &&& 458752#u32 = 458752#u32"
+replace = "  s.mem 3758157076 = 0#u32 ∧ s.mem 3758157084 = 0#u32 ∧ s.mem 3758157088 = 0#u32 ∧\n  s.mem 3758157092 &&& 458752#u32 = 458752#u32"
+expect = ["Hw/SysHandlers.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hwkeep-copy-in-not-kept"
+kills = "copy_in_checked_hkp and the cores above it (every method of the trait on a core's path is one `Keeps` covers)"
+file = "proofs/aeneas/lean/Sched/HwKeep.lean"
+find = "  | `(tactic| hkp_call) => `(tactic| refine HKp.trans ?_ (Keeps.copy_in (by assumption)))"
+replace = "  | `(tactic| hkp_call) => `(tactic| refine HKp.trans ?_ (Keeps.copy_out (by assumption)))"
+expect = ["Sched/HwKeep.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-en-deferral-disables-in-d"
+kills = "dispatch_vector_core_pk_n (the dispatch's one Disable is of the entered vector: without `hn` a number in D is disabled)"
+file = "proofs/aeneas/lean/Sched/NeverDisabled.lean"
+find = "      = ok (x, k', hw', s'))\n    (hn : ¬ D n.val) : PK D pv hw' hw := by\n  unfold arch.cm4.entry.dispatch_vector_core at h"
+replace = "      = ok (x, k', hw', s'))\n    (hn : True) : PK D pv hw' hw := by\n  unfold arch.cm4.entry.dispatch_vector_core at h"
+expect = ["Sched/NeverDisabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-en-unbound-vector-in-d"
+kills = "irq_entry_core_en (an entry at a number bound to nothing disables it)"
+file = "proofs/aeneas/lean/Sched/NeverDisabled.lean"
+find = "    (hnu : ti.binding tables (vecOf ipsr) = ok arch.cm4.entry.Binding.Unbound →\n      ¬ D (vecOf ipsr).val)\n    (hdef"
+replace = "    (hnu : ti.binding tables (vecOf ipsr) = ok arch.cm4.entry.Binding.Kernel →\n      ¬ D (vecOf ipsr).val)\n    (hdef"
+expect = ["Sched/NeverDisabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-sets-on-failed-boot"
+kills = "boot_then_run, boot_core_sets (only a boot that passes its checks is known to have applied KernelExceptionPriorities)"
+file = "proofs/aeneas/lean/Sched/NeverDisabled.lean"
+find = "    (hboot : arch.cm4.entry.boot_core ki ai ti k hw tables s = ok (true, k', hw0, s'))\n    (h : HwRun ki ai ti tables Q E hw0 hw') : P hw' :="
+replace = "    (hboot : arch.cm4.entry.boot_core ki ai ti k hw tables s = ok (false, k', hw0, s'))\n    (h : HwRun ki ai ti tables Q E hw0 hw') : P hw' :="
+expect = ["Sched/NeverDisabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-dispatch-vectors-kept-from-handler"
+kills = "dispatch_vectors_kept (a dispatch vector entered from Handler mode is disabled: the statement is for entries from Thread mode)"
+file = "proofs/aeneas/lean/Sched/NeverDisabled.lean"
+find = "    (h : HwRun ki ai ti tables (fun _ er => (er &&& 8#u32) ≠ 0#u32) E hw hw') :"
+replace = "    (h : HwRun ki ai ti tables (fun _ _ => True) E hw hw') :"
+expect = ["Sched/NeverDisabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ext-roundtrip-s16"
+kills = "thread_roundtrip_ext (S0 to S15 come back, S16 does not: it is not in the frame)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "      (∀ i, i < 16 → c.s i = a.s i) ∧ (∀ i, ¬ i < 16 → c.s i = b.s i) ∧ c.lspact = false := by"
+replace = "      (∀ i, i < 17 → c.s i = a.s i) ∧ (∀ i, ¬ i < 16 → c.s i = b.s i) ∧ c.lspact = false := by"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-first-frame-alignment-bit"
+kills = "first_frame_return (the first frame's xPSR has bit 9 clear: no alignment word above it)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "      [0#32, 0#32, 0#32, 0#32, 0#32, tramp, entry, 0x01000000#32][k]!) :\n    ∃ c, excReturnThread stk b = some c ∧ c.pc = entry ∧ c.lr = tramp ∧"
+replace = "      [0#32, 0#32, 0#32, 0#32, 0#32, tramp, entry, 0x01000200#32][k]!) :\n    ∃ c, excReturnThread stk b = some c ∧ c.pc = entry ∧ c.lr = tramp ∧"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-nested-thread-return-nonbase"
+kills = "thread_return_nested_invpc (the refusal is for CCR.NONBASETHRDENA clear)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "    (hb : i.nonbase = false) : excReturnChecked i stk a = .invpc := by"
+replace = "    (hb : i.nonbase = true) : excReturnChecked i stk a = .invpc := by"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tailchain-ext-keeps-s"
+kills = "tailchain_thread_ext (S0 to S15 are UNKNOWN after the entry stacks them again)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "    excEntry x b = { tailChain x a with s := fun i => if i < 16 then x.unk.s i else a.s i } := by"
+replace = "    excEntry x b = tailChain x a := by"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-roundtrip-checked-nonzero-ipsr"
+kills = "thread_roundtrip_checked (the frame's IPSR must be zero for a return to Thread mode)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "    (ha : i.active = true) (hn : i.nested = 1) (hx : x.xpsr.toNat % 512 = 0) :"
+replace = "    (ha : i.active = true) (hn : i.nested = 1) (hx : x.xpsr.toNat % 512 = 3) :"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "gen-dispatch-lines-order-not-checked"
+kills = "interrupts_accept's contract (rsk-gen own_v, 2026-12-02; A12, DD-03): the dispatch lines ascend strictly in Task order (`lines_apart`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if di >= dj || (li.is_some()"
+replace = "            if di == dj || (li.is_some()"
+expect = ["own_v.rs", "invariant not satisfied"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-dispatch-lines-only-distinct"
+kills = "lemma_dispatch_ascending (rsk-gen own_v, 2026-12-02; A12): the acceptance predicate asks for the order of the dispatch lines, not only that they differ"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "    &&& a.dispatch_irq < b.dispatch_irq\n"
+replace = "    &&& a.dispatch_irq != b.dispatch_irq\n"
+expect = ["own_v.rs", "assertion failed"]
+package = "rsk-gen"
