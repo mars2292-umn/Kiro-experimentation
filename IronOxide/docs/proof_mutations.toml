@@ -6805,3 +6805,88 @@ find = "    ∀ hi ats, hi ≤ stime s → SpacedFrom lat (stime s) hi rs ats �
 replace = "    ∀ hi ats, True → SpacedFrom lat (stime s) hi rs ats → ReadsFrom (stime s) rs ats := by"
 expect = ["Hw/TimeBaseSpaced.lean"]
 prover = "lean"
+
+# 2026-12-01 (evening): the provable parts of three more rows of docs/proofs_and_assumptions.md: the
+# Endpoint state across the other entry cores (Sched/EndpointFrame.lean), the state at reset
+# (ArchState::new, Verus), the return to Thread mode, late arrival and tail-chaining on the machine
+# (Sched/ArmThread.lean). Run by hand on mutated copies.
+
+[[mutation]]
+id = "lean-epframe-send-counted-as-no-operation"
+kills = "svc_service_core_ep (an SVC that is a send is not among those that leave the Endpoint state to the re-initializations)"
+file = "proofs/aeneas/lean/Sched/EndpointFrame.lean"
+find = "    (number ≠ arch.cm4.entry.SVC_SEND → number ≠ arch.cm4.entry.SVC_RECV → number ≠ arch.cm4.entry.SVC_VIOLATION →\n      EpR ki ti tables (ep s) (ep s')) := by\n  unfold arch.cm4.entry.svc_service_core at h"
+replace = "    (number ≠ arch.cm4.entry.SVC_RECV → number ≠ arch.cm4.entry.SVC_VIOLATION →\n      EpR ki ti tables (ep s) (ep s')) := by\n  unfold arch.cm4.entry.svc_service_core at h"
+expect = ["Sched/EndpointFrame.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-epframe-any-change-between-reinits"
+kills = "EpR.keeps (the frame relation admits a re-initialization and nothing else)"
+file = "proofs/aeneas/lean/Sched/EndpointFrame.lean"
+find = "      (hr : Reinits ki ti tables s s') : EpR ki ti tables a (ep s')"
+replace = "      (hr : True) : EpR ki ti tables a (ep s')"
+expect = ["Sched/EndpointFrame.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-epframe-stays-through-any-entries"
+kills = "EpR.stays (a re-initialization stays only through entries that are not an Endpoint operation)"
+file = "proofs/aeneas/lean/Sched/EndpointFrame.lean"
+find = "theorem EpR.stays {tables : T} {s s' : ASt} (h : EpR ki ti tables (ep s) (ep s')) {cfg : ECfg}"
+replace = "theorem EpR.stays {tables : T} {s s' : ASt} (h : True) {cfg : ECfg}"
+expect = ["Sched/EndpointFrame.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-thread-return-psp-not-realigned"
+kills = "thread_roundtrip (the return raises PSP over the alignment word the entry put in)"
+file = "proofs/aeneas/lean/Sched/ArmThread.lean"
+find = "        (if (ext ∨ stkalign) ∧ xpsr / 512 % 2 = 1 then 4#32 else 0#32)"
+replace = "        (if (ext ∨ stkalign) ∧ xpsr / 512 % 2 = 1 then 0#32 else 0#32)"
+expect = ["Sched/ArmThread.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-thread-roundtrip-frame-word-overwritten"
+kills = "thread_roundtrip (the context comes back only when all eight words of the frame are as the entry left them)"
+file = "proofs/aeneas/lean/Sched/ArmThread.lean"
+find = "    (hmem : ∀ k, k < 8 → rdw b.mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) ="
+replace = "    (hmem : ∀ k, k < 7 → rdw b.mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) ="
+expect = ["Sched/ArmThread.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tailchain-odd-return-address"
+kills = "tailchain_handler (the frame is stacked again with the words it had only when its return address is even)"
+file = "proofs/aeneas/lean/Sched/ArmThread.lean"
+find = "    (hev : (rdw a.mem (a.sp + BitVec.ofNat 32 (4 * 6))).toNat % 2 = 0)"
+replace = "    (hev : True)"
+expect = ["Sched/ArmThread.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tailchain-lr-kept"
+kills = "tailchain_handler, tailchain_thread (after tail-chaining LR is the EXC_RETURN value returned with)"
+file = "proofs/aeneas/lean/Sched/ArmThread.lean"
+find = "    lr := a.pc,\n"
+replace = "    lr := a.lr,\n"
+expect = ["Sched/ArmThread.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-arrival-changes-lr"
+kills = "late_arrival (a late-arriving exception changes the handler's address, IPSR and the fatal flag only)"
+file = "proofs/aeneas/lean/Sched/ArmThread.lean"
+find = "        pc := BitVec.ofNat 32 (vec.toNat / 2 * 2), ipsr := num, hfnmi := a.hfnmi || fatal } := by"
+replace = "        pc := BitVec.ofNat 32 (vec.toNat / 2 * 2), ipsr := num, lr := num, hfnmi := a.hfnmi || fatal } := by"
+expect = ["Sched/ArmThread.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "arch-state-reset-flag-set"
+kills = "ArchState::new (R42.3: every peer-state flag is clear at reset)"
+file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
+find = "            peer_changed: [false; MAX_ROLE_SLOTS],\n"
+replace = "            peer_changed: [true; MAX_ROLE_SLOTS],\n"
+expect = ["plan.rs", "postcondition not satisfied"]

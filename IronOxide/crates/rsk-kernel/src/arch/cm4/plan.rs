@@ -315,7 +315,15 @@ impl ArchState {
         t
     }
 
-    pub const fn new() -> ArchState {
+    /// The Kernel_Arch state at reset. Proven (2026-12-01): every peer-state
+    /// flag is clear, every channel empty and every delivery latch clear
+    /// (R42.3: no role is told of a peer's stop before one happens).
+    pub const fn new() -> (s: ArchState)
+        ensures
+            forall|i: int| 0 <= i < MAX_ROLE_SLOTS ==> !(#[trigger] s.peer_changed[i]),
+            forall|i: int| 0 <= i < MAX_CHANNELS ==> (#[trigger] s.fifos[i]).head == 0 && s.fifos[i].count == 0,
+            forall|i: int| 0 <= i < MAX_CHANNELS ==> !(#[trigger] s.delivered[i]),
+    {
         ArchState {
             levels: [LevelRecord {
                 exception_number: 0,

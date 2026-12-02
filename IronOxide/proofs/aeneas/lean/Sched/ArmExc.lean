@@ -31,7 +31,9 @@ frame to a handler, the integrity checks of an exception return, the
 derived exceptions of stacking and unstacking, lazy floating-point state
 preservation, tail-chaining and late arrival (a tail-chained entry is the
 return followed by the entry as far as the state here goes; the manual
-says so, this file does not prove it). A transcription by hand, like
+says so, this file does not prove it). Since 2026-12-01 the returns to
+Thread mode, late arrival and tail-chaining are in `Sched/ArmThread.lean`,
+which proves it. A transcription by hand, like
 `Sched/Arm.lean`. -/
 
 namespace Arm

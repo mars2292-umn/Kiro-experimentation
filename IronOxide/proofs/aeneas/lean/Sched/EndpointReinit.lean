@@ -54,6 +54,8 @@ Not here:
 - That no other entry core writes the flags or the channels between a
   re-initialization and the next operation of a role: the statements here
   are per function. Only these functions name `peer_changed` in `entry.rs`.
+  Proven since 2026-12-01 in `Sched/EndpointFrame.lean`; the state at
+  reset since then in Verus (`ArchState::new`'s `ensures`).
 - The `PeerChanged` error the Partition library makes of the code
   (`rsk::channel::peer_told`, Creusot). -/
 

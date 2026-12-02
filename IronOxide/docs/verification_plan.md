@@ -2862,3 +2862,14 @@ On the user's word, the parts marked provable of three more rows of `docs/proofs
 - *The handlers of last resort (R14.4, PR-19, R14.2).* `Sched/LastShell.lean` (generated; recipe in `proofs/aeneas/README.md`) and `Sched/LastResortShell.lean`: `last_resort_shell_is`, `IsLast`, `last_resort_shell_safe`, `panic_shell_kernel`, `panic_shell_job`, `panic_shell_safe`.
 
 Twelve mutants, by hand on mutated copies, each killed; registered in `docs/proof_mutations.toml`. Not run: the verification job, Verus, Kani, the rig, the mutation tool.
+
+### The provable parts of three more rows, second batch (2026-12-01, evening)
+
+On the user's word. One Rust source changed: a contract on `ArchState::new` (`crates/rsk-kernel/src/arch/cm4/plan.rs`), no code.
+
+- *Dispatch planning.* No assumption of its own; nothing to prove.
+- *Endpoints: the frame across the other entry cores (R41.2, R42.3, R42.4).* `Sched/EndpointFrame.lean`. `ep s` is the triple of the channels, the latches and the flags; `EpR` is the closure of `Reinits` on it; `ep_step`/`ep_close` chain backward through the calls that return the state after `peel`. Theorems `*_ep` for `charge_point`, `irq_entry_core_loop`, `dispatch_vector_core_loop1`/`loop2`, `apply_core`, `stack_violation_core`, `dispatch_job_core`, `dispatch_vector_core`, `timer_core`, `intake_core`, `unbound_core`, `irq_entry_core`, `start_core`, `fault_core`, `epilogue_core`; `EpOp`, `SvcEp`, `svc_service_core_ep`, `svc_core_ep`; `EpR.keeps`, `EpR.stays`. Open: the shells between entries; the boot.
+- *The state at reset (R42.3).* Verus: `ArchState::new` ensures every `peer_changed` flag clear, every `fifos` entry with head and count zero, every `delivered` latch clear. `cargo-verus verus verify -p rsk-kernel`: 435 verified, 0 errors.
+- *The machine: Thread mode, late arrival, tail-chaining (HW-06, HW-07).* `Sched/ArmThread.lean`: `excReturnThread`, `thread_frame`, `thread_frame_words`, `thread_roundtrip`, `late_arrival`, `wrw_rdw_self`, `wrws_rdw_self`, `tailChain`, `tailchain_handler`, `tailchain_thread`. Open: extended frames in the theorems; the Job's first frame; the integrity checks.
+
+Mutants by hand on mutated copies, each killed; registered in `docs/proof_mutations.toml`. Not run: the verification job, Kani, Creusot, the rig, the mutation tool.
