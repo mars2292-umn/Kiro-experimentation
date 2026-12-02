@@ -26,7 +26,10 @@ counter period apart (the rig's evidence). Since 2026-12-01 the Kernel's
 part of it is proven in `Sched/Housekeeping.lean` (the housekeeping slot is
 armed within one period of the Kernel's reading after every entry;
 `hk_reading_spaced` gives the second conjunct of `counterReads` from it and
-a bound on the service latency). Not here: that the instants of
+a bound on the service latency); later that day `Hw/TimeBaseSpaced.lean`
+restates the premise against the largest value returned so far
+(`extends_true_spaced`), which the Kernel's clock never exceeds
+(`Sched/ClockReadings.lean`). Not here: that the instants of
 `Sched/Time.lean` and of Property 18's run are these extended values; the
 Rust `Clock`, whose `extend` reaches this function through the trusted
 accessor of the Kernel's one `ArchState`, is stood for by `archExtend`. -/

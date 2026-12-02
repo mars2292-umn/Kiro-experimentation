@@ -418,6 +418,26 @@ cd crates/rsk-kernel
 # Sched/ResetShell.lean: the header of that file, then /tmp/reset-out/Reset.lean from `ShellEnv` to the end
 ```
 
+`lean/Sched/LastShell.lean` (2026-12-01) holds the three definitions Aeneas
+gives for the handlers of last resort after their diagnostics that no other
+translation has: the trait `LastResort`, `last_resort_shell` and
+`panic_shell` (`crates/rsk-kernel/src/arch/cm4/mod.rs`). The run's other two
+definitions are the constant `EV_PANIC` of `Sched/Kernel.lean` and the trait
+`ShellEnv` of `Sched/ResetShell.lean`, the same text but for the line
+numbers of the `Source:` comments (compared by a script when the file was
+made); the file imports `Sched.ResetShell` and keeps only the three.
+`lean/Sched/LastResortShell.lean` proves over them that the shell is one
+`kernel_fault` and then the system safe state.
+
+```sh
+cd crates/rsk-kernel
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::arch::cm4::panic_shell' --include 'rsk_logic::logic::log::EV_PANIC' \
+    --dest-file /tmp/last.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/last-out /tmp/last.llbc
+# Sched/LastShell.lean: the header of that file, then /tmp/last-out/Last.lean from `LastResort` to the end
+```
+
 `lean/Hw/TimeBase.lean` (2026-11-26) is the Aeneas translation of
 `ArchState::extend` (`crates/rsk-kernel/src/arch/cm4/plan.rs`), the wrap
 extension of the 32-bit counter, which the Kernel's translation does not

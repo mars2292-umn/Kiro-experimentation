@@ -6691,3 +6691,117 @@ replace = "    {x : KSt NT NR NP NL NS NE} (h : True) : OnStack x.k.sched :="
 expect = ["Sched/ContainRun.lean"]
 prover = "lean"
 
+
+# 2026-12-01 (later): the provable parts of three more rows of docs/proofs_and_assumptions.md: the
+# hardware trait's methods return on the register model (Sched/HwTotal.lean), the handlers of last
+# resort after their diagnostics (Sched/LastResortShell.lean over Sched/LastShell.lean), the Kernel's
+# clock never ahead of the readings it was handed (Sched/ClockReadings.lean) and the wrap extension's
+# premise in those terms (Hw/TimeBaseSpaced.lean). Run by hand on mutated copies.
+
+[[mutation]]
+id = "lean-hwt-apply-on-without-the-leaves"
+kills = "apply_on_total (an action that is a leaf returns only because the leaf does)"
+file = "proofs/aeneas/lean/Sched/HwTotal.lean"
+find = "theorem apply_on_total [Hw.RegsT ri] [LeavesT li] (r : R)"
+replace = "theorem apply_on_total [Hw.RegsT ri] (r : R)"
+expect = ["Sched/HwTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hwt-apply-on-without-the-register-accesses"
+kills = "apply_on_total (an action that is a register driver returns only over a register file whose accesses return)"
+file = "proofs/aeneas/lean/Sched/HwTotal.lean"
+find = "theorem apply_on_total [Hw.RegsT ri] [LeavesT li] (r : R)"
+replace = "theorem apply_on_total [LeavesT li] (r : R)"
+expect = ["Sched/HwTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hwt-archm-without-the-other-methods"
+kills = "archm_hwt (the trait's methods that are not apply return only by assumption)"
+file = "proofs/aeneas/lean/Sched/HwTotal.lean"
+find = "instance archm_hwt [LSpec li lv] [RSpec rs lv] [LeavesT li] [RestT rs] :"
+replace = "instance archm_hwt [LSpec li lv] [RSpec rs lv] [LeavesT li] :"
+expect = ["Sched/HwTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-last-shell-safe-without-the-trusted-line"
+kills = "last_resort_shell_safe (the safe state follows only when the trait's kernel_fault is Bound::last_resort)"
+file = "proofs/aeneas/lean/Sched/LastResortShell.lean"
+find = "    (hl : IsLast li) (b : arch.bound.Bound NT NR NP NL NS NE) (kind : U8) (env : E)"
+replace = "    (hl : True) (b : arch.bound.Bound NT NR NP NL NS NE) (kind : U8) (env : E)"
+expect = ["Sched/LastResortShell.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-last-shell-panic-kind"
+kills = "panic_shell_kernel (a panic in Kernel code is recorded with the panic's kind)"
+file = "proofs/aeneas/lean/Sched/LastResortShell.lean"
+find = "arch.cm4.panic_shell li ei k true env = arch.cm4.last_resort_shell li ei k 1#u8 env := by"
+replace = "arch.cm4.panic_shell li ei k true env = arch.cm4.last_resort_shell li ei k 2#u8 env := by"
+expect = ["Sched/LastResortShell.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-last-shell-without-the-safe-state"
+kills = "last_resort_shell_is (the shell enters the system safe state after the record)"
+file = "proofs/aeneas/lean/Sched/LastResortShell.lean"
+find = "      (do let k1 ← li.kernel_fault k kind\n          ei.enter_safe_state env\n          ok k1) := by"
+replace = "      (do let k1 ← li.kernel_fault k kind\n          ok k1) := by"
+expect = ["Sched/LastResortShell.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-clock-readings-unbounded"
+kills = "coreret_now (the Kernel's clock is bounded only when the readings are)"
+file = "proofs/aeneas/lean/Sched/ClockReadings.lean"
+find = "theorem coreret_now (hb : IsBoundT ki) (hM : ∀ hw t, ai.now hw = ok t → t.val ≤ M)"
+replace = "theorem coreret_now (hb : IsBoundT ki) (hM : True)"
+expect = ["Sched/ClockReadings.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-clock-intake-counted-as-keeping-the-reading"
+kills = "wr_now (an intake is not among the items that leave the Kernel's reading)"
+file = "proofs/aeneas/lean/Sched/ClockReadings.lean"
+find = "    (hl : (l != .intake && l != .timer) = true) : b'.kernel.now = b.kernel.now := by"
+replace = "    (hl : (l != .timer) = true) : b'.kernel.now = b.kernel.now := by"
+expect = ["Sched/ClockReadings.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-clock-timer-event-keeps-the-reading"
+kills = "btimer_event_now (timer_event raises the Kernel's reading to the one it was given)"
+file = "proofs/aeneas/lean/Sched/ClockReadings.lean"
+find = "    b'.kernel.now.val ≤ max b.kernel.now.val now.val := by\n  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event at h"
+replace = "    b'.kernel.now.val ≤ b.kernel.now.val := by\n  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event at h"
+expect = ["Sched/ClockReadings.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-clock-reading-within-without-the-clock-bound"
+kills = "hk_reading_within (the next reading is near M only when the Kernel's reading is at most M)"
+file = "proofs/aeneas/lean/Sched/ClockReadings.lean"
+find = "    (hkn : k.now.val ≤ M)\n    (hlat : at_ ≤ (slotAt k.slots (hkIdx cfg)).at.val + latency) :\n    at_ ≤ M + 2000000 + latency := by"
+replace = "    (hkn : True)\n    (hlat : at_ ≤ (slotAt k.slots (hkIdx cfg)).at.val + latency) :\n    at_ ≤ M + 2000000 + latency := by"
+expect = ["Sched/ClockReadings.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-spaced-latency-over-a-period"
+kills = "spaced_reads (the housekeeping period and the latency together are under one counter period only for a latency of at most 4,290,000,000 ticks)"
+file = "proofs/aeneas/lean/Hw/TimeBaseSpaced.lean"
+find = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.ArchState}"
+replace = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4295000000) {s s' : plan.ArchState}"
+expect = ["Hw/TimeBaseSpaced.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-spaced-clock-ahead-of-the-state"
+kills = "spaced_reads (the largest value returned so far must not be ahead of the instant the state stands for)"
+file = "proofs/aeneas/lean/Hw/TimeBaseSpaced.lean"
+find = "    ∀ hi ats, hi ≤ stime s → SpacedFrom lat (stime s) hi rs ats → ReadsFrom (stime s) rs ats := by"
+replace = "    ∀ hi ats, True → SpacedFrom lat (stime s) hi rs ats → ReadsFrom (stime s) rs ats := by"
+expect = ["Hw/TimeBaseSpaced.lean"]
+prover = "lean"

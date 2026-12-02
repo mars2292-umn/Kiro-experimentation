@@ -22,6 +22,9 @@ every size:
   assumed of the state. What is assumed is of the size alone: the log has
   an entry and fewer than 2^30 (the Generator's capacity).
 
+The shell the handlers run around this call (`last_resort_shell`,
+`panic_shell`) is in `Sched/LastResortShell.lean` (2026-12-01).
+
 Handwritten; no `sorry`. -/
 
 namespace P18
