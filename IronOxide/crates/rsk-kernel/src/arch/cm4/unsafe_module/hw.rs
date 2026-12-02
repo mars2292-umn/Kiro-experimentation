@@ -14,13 +14,12 @@ use crate::logic::mpu::{View, MPU_REGIONS};
 /// control space or the peripheral region and is word aligned.
 pub mod addr {
     // The registers the drivers of `arch::cm4::drivers` write are defined there.
-    pub use crate::arch::cm4::drivers::addr::{ACTLR, NVIC_ISER, NVIC_ICER, NVIC_ISPR, NVIC_ICPR, NVIC_IPR, AIRCR, CCR, SHPR1, SHPR2, SHPR3, SHCSR, CPACR, MPU_CTRL, DEMCR, FPCCR, FPDSCR, DWT_CTRL, DWT_CYCCNT, NRF_TIMER0, NVIC_LINES};
+    pub use crate::arch::cm4::drivers::addr::{ACTLR, NVIC_ISER, NVIC_ICER, NVIC_ISPR, NVIC_ICPR, NVIC_IPR, AIRCR, CCR, SHPR1, SHPR2, SHPR3, SHCSR, CFSR, CPACR, MPU_CTRL, DEMCR, FPCCR, FPDSCR, DWT_CTRL, DWT_CYCCNT, NRF_TIMER0, NVIC_LINES};
     pub const CPUID: u32 = 0xE000_ED00;
     pub const ICSR: u32 = 0xE000_ED04;
     /// HardFault status (Armv7-M ARM B3.2.16), read by `hard_fault` for the trace; in the
     /// register list since 2026-11-13 (audit finding 18: the read used a literal outside it).
     pub const HFSR: u32 = 0xE000_ED2C;
-    pub const CFSR: u32 = 0xE000_ED28;
     /// MemManage Fault Address Register (valid when CFSR.MMARVALID).
     pub const MMFAR: u32 = 0xE000_ED34;
     pub const MPU_TYPE: u32 = 0xE000_ED90;
@@ -664,11 +663,12 @@ pub fn set_kernel_exception_priorities() {
 /// The `SVC_STALE` guard recognises that entry only when the resumed
 /// context is not itself parked behind an `SVC` instruction; a Job resumed
 /// at its own SVC's return had the service run a second time.
+///
+/// The read and the write are `drivers::svc_clear_pending` on the
+/// memory-mapped registers since 2026-12-02.
+#[inline(always)]
 pub fn svc_clear_pending() {
-    let v = mmio_read(addr::SHCSR);
-    if v & (1 << 15) != 0 {
-        mmio_write(addr::SHCSR, v & !(1 << 15));
-    }
+    drivers::svc_clear_pending(&mut Mmio::new());
 }
 
 /// Discards the stacking fault of an exception entry that the entered
@@ -679,13 +679,12 @@ pub fn svc_clear_pending() {
 /// violation and ended the Job, so the pending MemManage (SHCSR bit 13) and
 /// its status are cleared; left pending it would be taken on the context
 /// the response resumed and attributed a second time, to the wrong Job.
+///
+/// The accesses are `drivers::stacking_fault_discard` on the memory-mapped
+/// registers since 2026-12-02.
+#[inline(always)]
 pub fn stacking_fault_discard() {
-    let cfsr = mmio_read(addr::CFSR);
-    if cfsr & (1 << 4) != 0 {
-        let v = mmio_read(addr::SHCSR);
-        mmio_write(addr::SHCSR, v & !(1 << 13));
-        mmio_write(addr::CFSR, cfsr & 0xFF);
-    }
+    drivers::stacking_fault_discard(&mut Mmio::new());
 }
 
 /// The configurable fault status and the MemManage fault address, for the

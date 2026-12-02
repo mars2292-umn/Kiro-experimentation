@@ -6890,3 +6890,145 @@ file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
 find = "            peer_changed: [false; MAX_ROLE_SLOTS],\n"
 replace = "            peer_changed: [true; MAX_ROLE_SLOTS],\n"
 expect = ["plan.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "lean-crc-image-task-field-order"
+kills = "config_crc_loop0_img (a Task's fields are fed in the image's order)"
+file = "proofs/aeneas/lean/Sched/CrcImage.lean"
+find = "[t.priority.bv, t.partition.bv, t.kind.bv] ++ Crc.le64 t.offset.bv"
+replace = "[t.priority.bv, t.kind.bv, t.partition.bv] ++ Crc.le64 t.offset.bv"
+expect = ["Sched/CrcImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-image-slot-count-missing"
+kills = "config_crc_image (the slot count is the image's last byte)"
+file = "proofs/aeneas/lean/Sched/CrcImage.lean"
+find = "cfg.slot_budget.val.flatMap kByte ++ [cfg.slot_count.bv]"
+replace = "cfg.slot_budget.val.flatMap kByte"
+expect = ["Sched/CrcImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-image-slot-tables-swapped"
+kills = "config_crc_image (the release slots are fed before the deadline slots)"
+file = "proofs/aeneas/lean/Sched/CrcImage.lean"
+find = "cfg.slot_release.val.flatMap kByte ++ cfg.slot_deadline.val.flatMap kByte ++"
+replace = "cfg.slot_deadline.val.flatMap kByte ++ cfg.slot_release.val.flatMap kByte ++"
+expect = ["Sched/CrcImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-layout-kernel-interval-byte"
+kills = "layout_crc_image (a Kernel interval's third byte is 0)"
+file = "proofs/aeneas/lean/Sched/CrcImage.lean"
+find = "Crc.le32 i.base.bv ++ [i.size_log2.bv, 0#8]"
+replace = "Crc.le32 i.base.bv ++ [i.size_log2.bv, 1#8]"
+expect = ["Sched/CrcImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-layout-window-flag-order"
+kills = "layout_crc_loop1_loop0_img (a window's read-only flag follows its size)"
+file = "proofs/aeneas/lean/Sched/CrcImage.lean"
+find = "Crc.le32 w.1.base.bv ++ [w.1.size_log2.bv] ++ kFlag w.2"
+replace = "Crc.le32 w.1.base.bv ++ kFlag w.2 ++ [w.1.size_log2.bv]"
+expect = ["Sched/CrcImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-join-fpu-not-compared"
+kills = "kImage_spec (the two images agree only when every Task field does)"
+file = "proofs/aeneas/lean/Sched/CrcJoin.lean"
+find = "  k.mit_policy = c.mit_policy ∧ k.fpu = c.fpu"
+replace = "  k.mit_policy = c.mit_policy ∧ (k.fpu = c.fpu ∨ True)"
+expect = ["Sched/CrcJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-join-subregion-byte-free"
+kills = "kLayoutImage_spec (the image's subregion byte of a Kernel interval is 0, as the Kernel feeds)"
+file = "proofs/aeneas/lean/Sched/CrcJoin.lean"
+find = "k.base = c.base ∧ k.size_log2 = c.size_log2 ∧ c.srd = 0#u8"
+replace = "k.base = c.base ∧ k.size_log2 = c.size_log2 ∧ (c.srd = 0#u8 ∨ True)"
+expect = ["Sched/CrcJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-crc-join-slot-tables-crossed"
+kills = "kImage_spec (each slot table against its own)"
+file = "proofs/aeneas/lean/Sched/CrcJoin.lean"
+find = "  slot_deadline : cfg.slot_deadline.val = t.slot_deadline.val"
+replace = "  slot_deadline : cfg.slot_deadline.val = t.slot_budget.val"
+expect = ["Sched/CrcJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-clear-pending-wrong-bit"
+kills = "svc_clear_pending_spec (bit 15 of SHCSR and no other)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "(s.mem 3758157092 &&& ~~~32768#u32) }\n       else s) := by\n  unfold drivers.svc_clear_pending"
+replace = "(s.mem 3758157092 &&& ~~~16384#u32) }\n       else s) := by\n  unfold drivers.svc_clear_pending"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stacking-discard-unconditional"
+kills = "stacking_fault_discard_spec (nothing is written when CFSR.MSTKERR is clear)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "(if s.mem 3758157096 &&& 16#u32 != 0#u32\n       then"
+replace = "(if s.mem 3758157096 &&& 16#u32 != 0#u32 || true\n       then"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-clear-pending-touches-a-line"
+kills = "svc_clear_pending_lines (no line's pending bit changes)"
+file = "proofs/aeneas/lean/Hw/Shcsr.lean"
+find = "∀ x, lineEn s' x = lineEn s x ∧ linePrio s' x = linePrio s x ∧ linePend s' x = linePend s x := by\n  rw [svc_clear_pending_spec] at h"
+replace = "∀ x, lineEn s' x = lineEn s x ∧ linePrio s' x = linePrio s x ∧ linePend s' x = !linePend s x := by\n  rw [svc_clear_pending_spec] at h"
+expect = ["Hw/Shcsr.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-agree-exists-priority-constant"
+kills = "agree_exists (the model in agreement takes each line's priority from the register file)"
+file = "proofs/aeneas/lean/Sched/RestHw.lean"
+find = "prio := fun x => some (Hw.linePrio r x).val"
+replace = "prio := fun _ => some 0"
+expect = ["Sched/RestHw.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-drv-rest-discard-pends-a-line"
+kills = "drv_rspecp (the discard is a driver that leaves every pending bit)"
+file = "proofs/aeneas/lean/Sched/RestHw.lean"
+find = "let r' ← arch.cm4.drivers.stacking_fault_discard Hw.model r\n      ok (r', l) }"
+replace = "let r' ← arch.cm4.drivers.nvic_set_pending Hw.model r 16#u16\n      ok (r', l) }"
+expect = ["Sched/RestHw.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-linked-kernel-wrong-method"
+kills = "linked_isboundt (each method of the record is the extracted one of its name)"
+file = "proofs/aeneas/lean/Sched/LinkedKernel.lean"
+find = "    svc_lock := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_lock,"
+replace = "    svc_lock := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_unlock,"
+expect = ["Sched/LinkedKernel.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "driver-svc-clear-pending-wrong-bit"
+kills = "drivers::svc_clear_pending (SHCSR written without bit 15 and no other bit changed)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        r.write(addr::SHCSR, v & !(1 << 15));"
+replace = "        r.write(addr::SHCSR, v & !(1 << 14));"
+expect = ["drivers.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "driver-stacking-discard-cfsr-whole"
+kills = "drivers::stacking_fault_discard (CFSR written with its MemManage byte alone)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        r.write(addr::CFSR, cfsr & 0xFF);"
+replace = "        r.write(addr::CFSR, cfsr);"
+expect = ["drivers.rs", "postcondition not satisfied"]

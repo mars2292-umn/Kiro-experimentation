@@ -122,6 +122,20 @@ macro "hcl" : tactic => `(tactic| all_goals first
   htac
   hcl
 
+@[step] theorem svc_clear_pending_t [RegsT ri] (r : R) :
+    svc_clear_pending ri r ⦃ _ => True ⦄ := by
+  unfold svc_clear_pending
+  try simp only [addr.ACTLR, addr.NVIC_ISER, addr.NVIC_ICER, addr.NVIC_ISPR, addr.NVIC_ICPR, addr.NVIC_IPR, addr.AIRCR, addr.CCR, addr.SHPR1, addr.SHPR2, addr.SHPR3, addr.SHCSR, addr.CFSR, addr.CPACR, addr.MPU_CTRL, addr.DEMCR, addr.FPCCR, addr.FPDSCR, addr.DWT_CTRL, addr.DWT_CYCCNT, addr.NRF_TIMER0, addr.NVIC_LINES, timer0.TASKS_CAPTURE1, timer0.EVENTS_COMPARE0, timer0.INTENSET, timer0.INTENCLR, timer0.CC0, timer0.CC1]
+  htac
+  hcl
+
+@[step] theorem stacking_fault_discard_t [RegsT ri] (r : R) :
+    stacking_fault_discard ri r ⦃ _ => True ⦄ := by
+  unfold stacking_fault_discard
+  try simp only [addr.ACTLR, addr.NVIC_ISER, addr.NVIC_ICER, addr.NVIC_ISPR, addr.NVIC_ICPR, addr.NVIC_IPR, addr.AIRCR, addr.CCR, addr.SHPR1, addr.SHPR2, addr.SHPR3, addr.SHCSR, addr.CFSR, addr.CPACR, addr.MPU_CTRL, addr.DEMCR, addr.FPCCR, addr.FPDSCR, addr.DWT_CTRL, addr.DWT_CYCCNT, addr.NRF_TIMER0, addr.NVIC_LINES, timer0.TASKS_CAPTURE1, timer0.EVENTS_COMPARE0, timer0.INTENSET, timer0.INTENCLR, timer0.CC0, timer0.CC1]
+  htac
+  hcl
+
 @[step] theorem fpu_configure_eager_t [RegsT ri] (r : R) (flush_to_zero : Bool) :
     fpu_configure_eager ri r flush_to_zero ⦃ _ => True ⦄ := by
   unfold fpu_configure_eager

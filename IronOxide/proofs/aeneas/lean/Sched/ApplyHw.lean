@@ -58,7 +58,13 @@ hardware (`Hw.not_a_line`), nor does its floating-point access flag: the
 Target keeps the coprocessor enabled (`hw::fpu_set_access` writes
 nothing), and the flag is the Link_Checker's. Whether the watchdog has
 been fed and whether PRIMASK has been cleared are histories, which only
-the model holds. Handwritten; no `sorry`. -/
+the model holds. Handwritten; no `sorry`.
+
+Since 2026-12-02 (`Sched/RestHw.lean`): `RSpec`'s clauses for the clearing
+of a pending supervisor call and the discard of a stacking fault are
+theorems of the compiled register drivers; the copies' clauses follow
+from `LSpec` given their shape; and a model in agreement exists for every
+hardware state. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

@@ -369,7 +369,7 @@ Regenerating the translation:
 cd crates/rsk-kernel
 D='crate::arch::cm4::drivers'
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$D::nvic_enable,$D::nvic_disable,$D::nvic_set_pending,$D::nvic_clear_pending,$D::nvic_set_priority,$D::set_prigroup_all_preempt,$D::set_nonbasethrdena,$D::set_disdefwbuf,$D::set_kernel_exception_priorities,$D::fpu_configure_eager,$D::mpu_enable_background,$D::dwt_enable,$D::timer0::now,$D::timer0::arm,$D::timer0::ack,$D::timer0::cancel,$D::timer0::rearm" \
+    --start-from "$D::nvic_enable,$D::nvic_disable,$D::nvic_set_pending,$D::nvic_clear_pending,$D::nvic_set_priority,$D::set_prigroup_all_preempt,$D::set_nonbasethrdena,$D::set_disdefwbuf,$D::set_kernel_exception_priorities,$D::svc_clear_pending,$D::stacking_fault_discard,$D::fpu_configure_eager,$D::mpu_enable_background,$D::dwt_enable,$D::timer0::now,$D::timer0::arm,$D::timer0::ack,$D::timer0::cancel,$D::timer0::rearm" \
     --dest-file /tmp/drivers.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/drivers-out /tmp/drivers.llbc
 cp /tmp/drivers-out/Drivers.lean ../../proofs/aeneas/lean/Hw/Drivers.lean

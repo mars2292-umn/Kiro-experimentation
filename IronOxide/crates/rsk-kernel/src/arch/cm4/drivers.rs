@@ -37,6 +37,8 @@ pub mod addr {
     pub const SHPR2: u32 = 0xE000_ED1C;
     pub const SHPR3: u32 = 0xE000_ED20;
     pub const SHCSR: u32 = 0xE000_ED24;
+    /// Configurable Fault Status Register (MemManage byte in bits 7:0).
+    pub const CFSR: u32 = 0xE000_ED28;
     pub const CPACR: u32 = 0xE000_ED88;
     pub const MPU_CTRL: u32 = 0xE000_ED94;
     pub const DEMCR: u32 = 0xE000_EDFC;
@@ -354,6 +356,50 @@ pub fn set_kernel_exception_priorities<R: Regs>(r: &mut R)
     r.write(addr::SHPR3, 0);
     let v = r.read(addr::SHCSR);
     r.write(addr::SHCSR, v | (1 << 16) | (1 << 17) | (1 << 18));
+}
+
+/// Clears a pending SVCall (SHCSR.SVCALLPENDED, bit 15; Armv7-M B3.2.13):
+/// one read of SHCSR and, when the bit is set, one write of the value
+/// read without it. The use is `unsafe_module::hw::svc_clear_pending`'s
+/// (audit finding 4, 2026-11-13). A register driver since 2026-12-02 (it
+/// was two volatile accesses inside the Kernel_Unsafe_Module), so that the
+/// statement below is proven here and, of the compiled function, on the
+/// register model (`proofs/aeneas/lean/Hw/Shcsr.lean`).
+#[inline(always)]
+pub fn svc_clear_pending<R: Regs>(r: &mut R)
+    ensures final(r).st() == (if old(r).st().mem[addr::SHCSR] & (1u32 << 15) != 0 {
+            with_mem(old(r).st(), addr::SHCSR, old(r).st().mem[addr::SHCSR] & !(1u32 << 15))
+        } else {
+            old(r).st()
+        }),
+{
+    let v = r.read(addr::SHCSR);
+    if v & (1 << 15) != 0 {
+        r.write(addr::SHCSR, v & !(1 << 15));
+    }
+}
+
+/// Discards the stacking fault of an exception entry the entered handler
+/// has already answered (CFSR.MSTKERR, bit 4): the pending MemManage
+/// (SHCSR bit 13) and the MemManage status byte are cleared, in that
+/// order; nothing is written when the bit is clear. The use is
+/// `unsafe_module::hw::stacking_fault_discard`'s (audit finding 9,
+/// 2026-11-13). A register driver since 2026-12-02, as `svc_clear_pending`.
+#[inline(always)]
+pub fn stacking_fault_discard<R: Regs>(r: &mut R)
+    ensures final(r).st() == (if old(r).st().mem[addr::CFSR] & (1u32 << 4) != 0 {
+            with_mem(with_mem(old(r).st(), addr::SHCSR, old(r).st().mem[addr::SHCSR] & !(1u32 << 13)),
+                addr::CFSR, old(r).st().mem[addr::CFSR] & 0xFF)
+        } else {
+            old(r).st()
+        }),
+{
+    let cfsr = r.read(addr::CFSR);
+    if cfsr & (1 << 4) != 0 {
+        let v = r.read(addr::SHCSR);
+        r.write(addr::SHCSR, v & !(1 << 13));
+        r.write(addr::CFSR, cfsr & 0xFF);
+    }
 }
 
 /// The register writes of the eager FP configuration (HW-10, DD-04):

@@ -18,9 +18,9 @@ Config_Checker's `crc32` is proven against (`Tools/CcImageProofs.lean`):
   order (not stated in Verus);
 - `crc_finish_spec`: the final complement.
 
-Not here: that `config_crc` and `layout_crc` feed the fields of the tables
-in the order the Generator writes them (the Config_Checker compares the
-image byte for byte, `image_is`; the boot compares the two checksums). -/
+Since 2026-12-02 `Sched/CrcImage.lean` proves which bytes `config_crc`
+and `layout_crc` feed, and `Sched/CrcJoin.lean` that they are the image
+the Config_Checker decodes and compares byte for byte (`image_is`). -/
 
 namespace P18
 open rsk_kernel

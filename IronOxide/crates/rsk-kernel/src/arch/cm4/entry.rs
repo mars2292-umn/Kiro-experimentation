@@ -551,15 +551,15 @@ impl KernelArch for Cm4Hw {
         self.discarded@
     }
 
-    /// Trusted as `apply` (UJ-001: one read and one write of SHCSR; Kani
-    /// `svc_clear_pending_clears_only_the_pending_bit`).
+    /// Trusted as `apply`: `drivers::svc_clear_pending` on `Mmio` (Kani `svc_clear_pending_clears_only_the_pending_bit`).
     #[verifier::external_body]
     fn svc_clear_pending(&mut self) {
         super::unsafe_module::hw::svc_clear_pending()
     }
 
-    /// Trusted as `apply` (UJ-001: CFSR and SHCSR).
+    /// Trusted as `apply`: `drivers::stacking_fault_discard` on `Mmio`; inlined as it was before it was a driver.
     #[verifier::external_body]
+    #[inline(always)]
     fn stacking_fault_discard(&mut self) {
         super::unsafe_module::hw::stacking_fault_discard()
     }
