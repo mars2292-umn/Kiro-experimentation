@@ -2904,3 +2904,13 @@ On the user's word. Kernel sources changed in contracts and proof text only (`cr
 - *The lent buffer.* Not joined: `rsk`'s lending rule has no statement about addresses (see the table's row).
 
 Eleven mutants (six Lean, five Verus), by hand, each killed; registered in `docs/proof_mutations.toml`. The two new Lean files checked one at a time and by a `lake build`. Not run: the verification job, Kani, Creusot, the rig, the mutation tool.
+
+### The count of deferred dispatch vectors, and the return's checks read against the manual (2026-12-02)
+
+On the user's word, before any Analyzer term (none is added).
+
+- *No entry from Handler mode enables a dispatch vector.* `Sched/NoEnable.lean`: `NoEn`, `NoEnAct`, the `_ne` family (generated from `Sched/PendCores.lean`'s frame lemmas, the Thread-mode loop left out), `timer_core_ne`, `dispatch_vector_core_ne_any`, `irq_entry_core_nested_ne`, `off_kept`, `dispatch_vector_core_nested_off`, `irq_entry_core_nested_off`.
+- *The count for one window.* `Sched/LateCount.lean`: `WRun` (the `wnest` steps of `Sched/NvicLate.lean`'s machine with two more statements about the hardware: a dispatch vector is taken only while enabled, and the exception entry sets no enable bit of one), `wrun_execl`, `deferred_once`, `deferral_count`, `window_deferrals`. The first offer of 2026-12-02 (once per Release of the deferred Task) is false; this is the corrected count: per window at most L_i deferrals not charged to a Release of a higher or equal Priority, L_i the number of Tasks of a lower Priority. Assumed in `window_deferrals`: one vector per Task, and that a vector taken inside the window is of a Priority above the stub's Task's. Not proven: one such window per Release of the waiting Task.
+- *B1.5.8.* The manual's text (DDI 0403E.b) against `Arm.excReturnChecked`: one disagreement (a refusal of a return to Handler mode that the manual does not make), listed with the agreements at the end of `docs/proofs_and_assumptions.md`; not corrected, since the correction changes three proven statements.
+
+Six Lean mutants by hand, each killed; registered. Not run: the verification job, Verus, Kani, Creusot, the rig, the mutation tool.

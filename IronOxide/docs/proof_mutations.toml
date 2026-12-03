@@ -7265,3 +7265,61 @@ find = "theorem timer0_now_total (r : RegFile) (e : plan.ArchState) :\n    timer
 replace = "theorem timer0_now_total (ei : drivers.Extend plan.ArchState) (r : RegFile) (e : plan.ArchState) :\n    timer0.now model ei r e ⦃ _ => True ⦄ := timer0_now_t r e"
 expect = ["Hw/ExtendTotal.lean"]
 prover = "lean"
+
+# 2026-12-02: the count of deferred dispatch vectors (Sched/LateCount.lean,
+# Sched/NoEnable.lean). Run by hand on mutated copies.
+
+[[mutation]]
+id = "lean-late-count-taken-while-disabled"
+kills = "deferred_once (a vector is not deferred twice because the controller takes it only while it is enabled)"
+file = "proofs/aeneas/lean/Sched/LateCount.lean"
+find = "      (hl : (DV ti tables (vecOf ipsr).val ∧ (pv σ.hw).en (vecOf ipsr).val = true ∧"
+replace = "      (hl : (DV ti tables (vecOf ipsr).val ∧ True ∧"
+expect = ["Sched/LateCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-count-entry-sets-enable-bits"
+kills = "deferred_once (the exception entry sets no enable bit of a dispatch vector)"
+file = "proofs/aeneas/lean/Sched/LateCount.lean"
+find = "      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true)"
+replace = "      (hne : True)"
+expect = ["Sched/LateCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-count-vector-at-the-stubs-priority"
+kills = "deferral_count (the Tasks deferred are of a Priority strictly above the stub's Task's)"
+file = "proofs/aeneas/lean/Sched/LateCount.lean"
+find = "    (hlt : ∀ u ∈ ts, u < N) (habove : ∀ u ∈ ts, prio stub < prio u) (hs : stub < N) :"
+replace = "    (hlt : ∀ u ∈ ts, u < N) (habove : ∀ u ∈ ts, prio stub ≤ prio u) (hs : stub < N) :"
+expect = ["Sched/LateCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-late-count-one-fewer"
+kills = "deferral_count (the bound is the number of Tasks of a lower Priority, not one fewer)"
+file = "proofs/aeneas/lean/Sched/LateCount.lean"
+find = "    (ts.filter (fun u => decide (u = i ∨ prio u < prio i))).length ≤\n      ((List.range N)"
+replace = "    (ts.filter (fun u => decide (u = i ∨ prio u < prio i))).length <\n      ((List.range N)"
+expect = ["Sched/LateCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-no-enable-any-enable-allowed"
+kills = "NoEn.apply (an Enable of a number in D sets its bit)"
+file = "proofs/aeneas/lean/Sched/NoEnable.lean"
+find = "  | .Enable v => ¬ D v.val\n"
+replace = "  | .Enable v => True\n"
+expect = ["Sched/NoEnable.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-no-enable-entry-from-thread-mode"
+kills = "irq_entry_core_nested_ne (an entry taken from Thread mode enables the recorded vectors: the statement is for bit 3 clear)"
+file = "proofs/aeneas/lean/Sched/NoEnable.lean"
+find = "    {x : arch.cm4.entry.DispatchPlan × Bool}\n    (her : (er &&& 8#u32) = 0#u32)\n    (h : arch.cm4.entry.irq_entry_core ki ai ti k hw tables s ipsr psp control er\n      = ok (x, k', hw', s')) : NoEn D pv hw' hw := by"
+replace = "    {x : arch.cm4.entry.DispatchPlan × Bool}\n    (her : (er &&& 8#u32) ≠ 0#u32)\n    (h : arch.cm4.entry.irq_entry_core ki ai ti k hw tables s ipsr psp control er\n      = ok (x, k', hw', s')) : NoEn D pv hw' hw := by"
+expect = ["Sched/NoEnable.lean"]
+prover = "lean"
+
