@@ -476,7 +476,7 @@ Regenerating the translations:
 cd crates/rsk-gen
 D='crate::derive_v'
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$D::priority_byte,$D::ceiling,$D::slot_plan,$D::scale,$D::region_log2" \
+    --start-from "$D::priority_byte,$D::ceiling,$D::slot_plan,$D::scale,$D::scale_nearest,$D::region_log2" \
     --dest-file /tmp/gen.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/gen-out /tmp/gen.llbc
 cp /tmp/gen-out/Gen.lean ../../proofs/aeneas/lean/Tools/Gen.lean
@@ -501,12 +501,26 @@ Kernel's (`lean/Sched/Crc.lean`) are proven against;
 `lean/Tools/FlagLoop.lean` has two loop rules. What Aeneas needed of these
 sources: no `return` inside a loop unless the loop is the last statement
 of its function, and no loop nested in another; the loops are functions of
-their own or end by a flag.
+their own or end by a flag. Since 2026-12-02 `Tools/GenAccept.lean` also
+holds `image_v::accept_image` (the image `accept` is run on), proven in
+`lean/Tools/GenImageProofs.lean`; Aeneas refused its four loops inside the
+one function and over the whole `Generated` ("Unreachable"), so each is a
+function over the one vector it reads. `Tools/Gen.lean` has `scale_nearest`
+since the same date (`scale_nearest_spec` in `Tools/GenProofs.lean`).
+
+Also of 2026-12-02, handwritten and with no translation of their own:
+`lean/Tools/LinkCalls.lean` (a path of a body with calls, and what
+certificates balanced at their exits give: a call returns with SP not
+lower, SP inside nested calls is within the sum of the frames on the call
+chain), `lean/Sched/LateWindow.lean` (one window of a lower-Priority stub
+per Release, on the run of `Sched/Late.lean`) and `lean/Sched/SvcReply.lean`
+(the request words and the reply word of a supervisor call on the
+exception model).
 
 ```sh
 cd crates/rsk-gen
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from 'crate::accept_v::accept' --dest-file /tmp/acc.llbc -- --lib
+    --start-from 'crate::accept_v::accept,crate::image_v::accept_image' --dest-file /tmp/acc.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/acc-out /tmp/acc.llbc
 cp /tmp/acc-out/Acc.lean ../../proofs/aeneas/lean/Tools/GenAccept.lean
 

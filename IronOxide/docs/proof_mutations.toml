@@ -7323,3 +7323,147 @@ replace = "    {x : arch.cm4.entry.DispatchPlan × Bool}\n    (her : (er &&& 8#u
 expect = ["Sched/NoEnable.lean"]
 prover = "lean"
 
+
+[[mutation]]
+id = "lean-handler-return-count-refusal"
+kills = "handler_return_checked (2026-12-02, after B1.5.8: a return to Handler mode is not refused on the count of active exceptions)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "  (if a.pc.toNat % 16 = 1 then false"
+replace = "  (if a.pc.toNat % 16 = 1 then decide (i.nested = 1)"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-handler-return-zero-ipsr-accepted"
+kills = "handler_return_zero_ipsr_invpc (2026-12-02: the unstacked IPSR must be non-zero on a return to Handler mode)"
+file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
+find = "  if a.pc.toNat % 16 = 1 then decide (c.ipsr.toNat % 512 = 0)"
+replace = "  if a.pc.toNat % 16 = 1 then false"
+expect = ["Sched/ArmThreadExt.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-take-strictly-above"
+kills = "no_low_window_opens / take_above_work (2026-12-02): a stub taken while the level has released work is of that Priority or a higher one, not strictly higher"
+file = "proofs/aeneas/lean/Sched/LateWindow.lean"
+find = "    (hmax : ∀ u, Elig cfg st.s u → prio cfg u ≤ prio cfg t) (hw : Work cfg i st) :\n    prio cfg i ≤ prio cfg t := by"
+replace = "    (hmax : ∀ u, Elig cfg st.s u → prio cfg u ≤ prio cfg t) (hw : Work cfg i st) :\n    prio cfg i < prio cfg t := by"
+expect = ["Sched/LateWindow.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-path-without-work"
+kills = "no_low_window_opens (2026-12-02): the stretch must have released work of the level at every state a transition leaves"
+file = "proofs/aeneas/lean/Sched/LateWindow.lean"
+find = "      (hw : Work cfg i x.st) (hs : LtStep cfg P x x') :"
+replace = "      (hw : True) (hs : LtStep cfg P x x') :"
+expect = ["Sched/LateWindow.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-none-low"
+kills = "one_low_window (2026-12-02): the window open at the start of the stretch can be of a lower Priority"
+file = "proofs/aeneas/lean/Sched/LateWindow.lean"
+find = "    ((windows x0 l).filter (fun t => decide (prio cfg t < prio cfg i))).length ≤ 1 ∧"
+replace = "    ((windows x0 l).filter (fun t => decide (prio cfg t < prio cfg i))).length ≤ 0 ∧"
+expect = ["Sched/LateWindow.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-close-counted"
+kills = "no_low_window_opens (2026-12-02): only a transition that takes a stub adds a window"
+file = "proofs/aeneas/lean/Sched/LateWindow.lean"
+find = "  | none, some t => [t]\n  | _, _ => []"
+replace = "  | none, some t => [t]\n  | some t, none => [t]\n  | _, _ => []"
+expect = ["Sched/LateWindow.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-image-task-period"
+kills = "tasks_a_of_spec (2026-12-02): a Task's row of the image holds its own period"
+file = "proofs/aeneas/lean/Tools/GenImageProofs.lean"
+find = "  { priority := t.priority, partition := t.partition, period := t.period_ticks,"
+replace = "  { priority := t.priority, partition := t.partition, period := t.deadline_ticks,"
+expect = ["Tools/GenImageProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-image-level-code"
+kills = "levels_a_of_spec (2026-12-02): the code of Criticality_Level B is 1"
+file = "proofs/aeneas/lean/Tools/GenImageProofs.lean"
+find = "  | .A => 0#u8 | .B => 1#u8 | .C => 2#u8 | .D => 3#u8 | .E => 4#u8"
+replace = "  | .A => 0#u8 | .B => 2#u8 | .C => 2#u8 | .D => 3#u8 | .E => 4#u8"
+expect = ["Tools/GenImageProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-image-ppi-owner"
+kills = "ppis_a_of_spec (2026-12-02): a channel's event owner is the owner of its event register"
+file = "proofs/aeneas/lean/Tools/GenImageProofs.lean"
+find = "  { channel := c.channel, event_offset := c.event.offset, event_owner := ownerOf c.event,"
+replace = "  { channel := c.channel, event_offset := c.event.offset, event_owner := ownerOf c.task,"
+expect = ["Tools/GenImageProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-image-endpoint-plain"
+kills = "endpoint_a_of_spec (2026-12-02): an Endpoint's row is of the plain form exactly when it has no Protocol"
+file = "proofs/aeneas/lean/Tools/GenImageProofs.lean"
+find = "  v.plain = e.protocol.isNone ∧ v.capacity = e.capacity ∧"
+replace = "  v.plain = e.protocol.isSome ∧ v.capacity = e.capacity ∧"
+expect = ["Tools/GenImageProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-nearest-half-down"
+kills = "nearest_div / scale_nearest_spec (2026-12-02): a half rounds upward"
+file = "proofs/aeneas/lean/Tools/GenProofs.lean"
+find = "    roundedNearest V den (if den - V % den ≤ V % den then V / den + 1 else V / den) := by"
+replace = "    roundedNearest V den (if den - V % den < V % den then V / den + 1 else V / den) := by"
+expect = ["Tools/GenProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-link-calls-exit-unbalanced"
+kills = "run_returns (2026-12-02): the height at an exit is at most what the exit pops"
+file = "proofs/aeneas/lean/Tools/LinkCalls.lean"
+find = "  ∀ k n, P.pops f k = some n → (P.cert f).d k ≤ (n : Int)"
+replace = "  ∀ k n, P.pops f k = some n → (P.cert f).d k ≤ (n : Int) + 4"
+expect = ["Tools/LinkCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-link-calls-exit-step"
+kills = "run_returns (2026-12-02): the exit's step raises SP by what it pops"
+file = "proofs/aeneas/lean/Tools/LinkCalls.lean"
+find = "      P.pops f k = some n ∧ u.sp.toNat + n ≤ t.sp.toNat"
+replace = "      P.pops f k = some n ∧ u.sp.toNat ≤ t.sp.toNat + n"
+expect = ["Tools/LinkCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-link-calls-callee-lowers"
+kills = "cpath_height (2026-12-02): a call passed must return with SP not lower"
+file = "proofs/aeneas/lean/Tools/LinkCalls.lean"
+find = "    (hR : ∀ s t, R s t → s.sp.toNat ≤ t.sp.toNat) {i k : Nat} {s u : Arm.St}\n    (h : CPath C top R i s k u) : (s.sp.toNat : Int) - u.sp.toNat ≤ C.d k - C.d i := by"
+replace = "    (hR : ∀ s t, R s t → t.sp.toNat ≤ s.sp.toNat) {i k : Nat} {s u : Arm.St}\n    (h : CPath C top R i s k u) : (s.sp.toNat : Int) - u.sp.toNat ≤ C.d k - C.d i := by"
+expect = ["Tools/LinkCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-reply-second-word-free"
+kills = "svc_reply_roundtrip (2026-12-02): R1 comes back only when the frame's second word was left as stacked"
+file = "proofs/aeneas/lean/Sched/SvcReply.lean"
+find = "    (hmem : ∀ k, 1 ≤ k → k < 8 → rdw b.mem"
+replace = "    (hmem : ∀ k, 2 ≤ k → k < 8 → rdw b.mem"
+expect = ["Sched/SvcReply.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-request-fifth-word"
+kills = "svc_request_words (2026-12-02): the frame's fifth word is R12, not R4"
+file = "proofs/aeneas/lean/Sched/SvcReply.lean"
+find = "    (hroom : 36 ≤ a.psp.toNat) (k : Nat) (hk : k < 4) :"
+replace = "    (hroom : 36 ≤ a.psp.toNat) (k : Nat) (hk : k < 5) :"
+expect = ["Sched/SvcReply.lean"]
+prover = "lean"

@@ -655,57 +655,101 @@ fn endpoint_a_of(e: &GenEndpoint) -> (v: EndpointA)
     EndpointA { plain: e.protocol.is_none(), capacity: e.capacity, roles, validates }
 }
 
+/// One Task's row of the image (a function of its own since 2026-12-02:
+/// Aeneas does not translate the row built inside the loop).
+fn task_a_of(t: &GenTask) -> (v: TaskA)
+    ensures v.priority == t.priority, v.partition == t.partition, v.period == t.period_ticks, v.deadline == t.deadline_ticks, v.budget == t.budget_cycles,
+{
+    TaskA { priority: t.priority, partition: t.partition, period: t.period_ticks, deadline: t.deadline_ticks, budget: t.budget_cycles }
+}
+
+/// One fixed PPI channel's row of the image.
+fn ppi_a_of(c: &GenPpi) -> (v: PpiA)
+    ensures ppi_is(*c, v),
+{
+    let (fork, fork_offset, fork_owner) = match &c.fork {
+        Some(f) => (true, f.offset, owner(f)),
+        None => (false, 0, 0),
+    };
+    PpiA { channel: c.channel, event_offset: c.event.offset, event_owner: owner(&c.event), task_offset: c.task.offset, task_owner: owner(&c.task), fork, fork_offset, fork_owner }
+}
+
+/// The Tasks' rows (the four loops are functions of their own since
+/// 2026-12-02, each over the one vector it reads, for the Lean translation:
+/// Aeneas refuses these loops inside `accept_image` and over the whole
+/// `Generated`).
+fn tasks_a_of(src: &Vec<GenTask>) -> (tasks: Vec<TaskA>)
+    ensures
+        tasks@.len() == src@.len(),
+        forall|j: int| 0 <= j < tasks@.len() ==> (#[trigger] tasks@[j]).priority == src@[j].priority && tasks@[j].partition == src@[j].partition
+            && tasks@[j].period == src@[j].period_ticks && tasks@[j].deadline == src@[j].deadline_ticks && tasks@[j].budget == src@[j].budget_cycles,
+{
+    let mut tasks: Vec<TaskA> = Vec::new();
+    let mut i: usize = 0;
+    while i < src.len()
+        invariant
+            i <= src@.len(),
+            tasks@.len() == i,
+            forall|j: int| 0 <= j < i ==> (#[trigger] tasks@[j]).priority == src@[j].priority && tasks@[j].partition == src@[j].partition
+                && tasks@[j].period == src@[j].period_ticks && tasks@[j].deadline == src@[j].deadline_ticks && tasks@[j].budget == src@[j].budget_cycles,
+        decreases src@.len() - i,
+    {
+        tasks.push(task_a_of(&src[i]));
+        i += 1;
+    }
+    tasks
+}
+
+fn levels_a_of(src: &Vec<GenPartition>) -> (levels: Vec<u8>)
+    ensures levels@.len() == src@.len(), forall|j: int| 0 <= j < levels@.len() ==> #[trigger] levels@[j] == level_code(src@[j].level),
+{
+    let mut levels: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < src.len()
+        invariant i <= src@.len(), levels@.len() == i, forall|j: int| 0 <= j < i ==> #[trigger] levels@[j] == level_code(src@[j].level),
+        decreases src@.len() - i,
+    {
+        levels.push(level_of(&src[i].level));
+        i += 1;
+    }
+    levels
+}
+
+fn endpoints_a_of(src: &Vec<GenEndpoint>) -> (endpoints: Vec<EndpointA>)
+    ensures endpoints@.len() == src@.len(), forall|j: int| 0 <= j < endpoints@.len() ==> endpoint_a_is(src@[j], #[trigger] endpoints@[j]),
+{
+    let mut endpoints: Vec<EndpointA> = Vec::new();
+    let mut i: usize = 0;
+    while i < src.len()
+        invariant i <= src@.len(), endpoints@.len() == i, forall|j: int| 0 <= j < i ==> endpoint_a_is(src@[j], #[trigger] endpoints@[j]),
+        decreases src@.len() - i,
+    {
+        endpoints.push(endpoint_a_of(&src[i]));
+        i += 1;
+    }
+    endpoints
+}
+
+fn ppis_a_of(src: &Vec<GenPpi>) -> (ppi: Vec<PpiA>)
+    ensures ppi@.len() == src@.len(), forall|j: int| 0 <= j < ppi@.len() ==> ppi_is(src@[j], #[trigger] ppi@[j]),
+{
+    let mut ppi: Vec<PpiA> = Vec::new();
+    let mut i: usize = 0;
+    while i < src.len()
+        invariant i <= src@.len(), ppi@.len() == i, forall|j: int| 0 <= j < i ==> ppi_is(src@[j], #[trigger] ppi@[j]),
+        decreases src@.len() - i,
+    {
+        ppi.push(ppi_a_of(&src[i]));
+        i += 1;
+    }
+    ppi
+}
+
 /// The image for `accept_v::accept`.
 pub fn accept_image(g: &Generated) -> (r: (Vec<TaskA>, Vec<u8>, Vec<EndpointA>, Vec<PpiA>, usize))
     ensures accept_image_is(*g, r.0@, r.1@, r.2@, r.3@, r.4),
 {
-    let mut tasks: Vec<TaskA> = Vec::new();
-    let mut i: usize = 0;
-    while i < g.tasks.len()
-        invariant
-            i <= g.tasks@.len(),
-            tasks@.len() == i,
-            forall|j: int| 0 <= j < i ==> (#[trigger] tasks@[j]).priority == g.tasks@[j].priority && tasks@[j].partition == g.tasks@[j].partition
-                && tasks@[j].period == g.tasks@[j].period_ticks && tasks@[j].deadline == g.tasks@[j].deadline_ticks && tasks@[j].budget == g.tasks@[j].budget_cycles,
-        decreases g.tasks@.len() - i,
-    {
-        let t = &g.tasks[i];
-        tasks.push(TaskA { priority: t.priority, partition: t.partition, period: t.period_ticks, deadline: t.deadline_ticks, budget: t.budget_cycles });
-        i += 1;
-    }
-    let mut levels: Vec<u8> = Vec::new();
-    i = 0;
-    while i < g.partitions.len()
-        invariant i <= g.partitions@.len(), levels@.len() == i, forall|j: int| 0 <= j < i ==> #[trigger] levels@[j] == level_code(g.partitions@[j].level),
-        decreases g.partitions@.len() - i,
-    {
-        levels.push(level_of(&g.partitions[i].level));
-        i += 1;
-    }
-    let mut endpoints: Vec<EndpointA> = Vec::new();
-    i = 0;
-    while i < g.endpoints.len()
-        invariant i <= g.endpoints@.len(), endpoints@.len() == i, forall|j: int| 0 <= j < i ==> endpoint_a_is(g.endpoints@[j], #[trigger] endpoints@[j]),
-        decreases g.endpoints@.len() - i,
-    {
-        endpoints.push(endpoint_a_of(&g.endpoints[i]));
-        i += 1;
-    }
-    let mut ppi: Vec<PpiA> = Vec::new();
-    i = 0;
-    while i < g.ppi.len()
-        invariant i <= g.ppi@.len(), ppi@.len() == i, forall|j: int| 0 <= j < i ==> ppi_is(g.ppi@[j], #[trigger] ppi@[j]),
-        decreases g.ppi@.len() - i,
-    {
-        let c = &g.ppi[i];
-        let (fork, fork_offset, fork_owner) = match &c.fork {
-            Some(f) => (true, f.offset, owner(f)),
-            None => (false, 0, 0),
-        };
-        ppi.push(PpiA { channel: c.channel, event_offset: c.event.offset, event_owner: owner(&c.event), task_offset: c.task.offset, task_owner: owner(&c.task), fork, fork_offset, fork_owner });
-        i += 1;
-    }
-    (tasks, levels, endpoints, ppi, g.target.ppi_channels as usize)
+    (tasks_a_of(&g.tasks), levels_a_of(&g.partitions), endpoints_a_of(&g.endpoints), ppis_a_of(&g.ppi), g.target.ppi_channels as usize)
 }
 
 } // verus!

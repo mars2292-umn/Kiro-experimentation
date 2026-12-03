@@ -20,6 +20,64 @@ set_option maxRecDepth 2048
 
 namespace rsk_gen
 
+mutual
+
+/-- [rsk_protocol::ast::Branch]
+    Source: 'crates/rsk-protocol/src/ast.rs', lines 28:0-28:17
+    Name pattern: [rsk_protocol::ast::Branch]
+    Visibility: public -/
+@[rust_type "rsk_protocol::ast::Branch"]
+inductive rsk_protocol.ast.Branch where
+| mk :
+  String →
+  Option String →
+  rsk_protocol.ast.Local →
+  rsk_protocol.ast.Branch
+
+/-- [rsk_protocol::ast::Local]
+    Source: 'crates/rsk-protocol/src/ast.rs', lines 37:0-37:14
+    Name pattern: [rsk_protocol::ast::Local]
+    Visibility: public -/
+@[discriminant isize, rust_type "rsk_protocol::ast::Local"]
+inductive rsk_protocol.ast.Local where
+| End : rsk_protocol.ast.Local
+| Send :
+  String →
+  alloc.vec.Vec rsk_protocol.ast.Branch →
+  rsk_protocol.ast.Local
+| Recv :
+  String →
+  alloc.vec.Vec rsk_protocol.ast.Branch →
+  rsk_protocol.ast.Local
+| Rec : String → rsk_protocol.ast.Local → rsk_protocol.ast.Local
+| Continue : String → rsk_protocol.ast.Local
+
+end
+
+def rsk_protocol.ast.Branch.label (x : rsk_protocol.ast.Branch) :=
+  match x with | rsk_protocol.ast.Branch.mk x1 _ _ => x1
+
+def rsk_protocol.ast.Branch.payload (x : rsk_protocol.ast.Branch) :=
+  match x with | rsk_protocol.ast.Branch.mk _ x1 _ => x1
+
+def rsk_protocol.ast.Branch.cont (x : rsk_protocol.ast.Branch) :=
+  match x with | rsk_protocol.ast.Branch.mk _ _ x1 => x1
+
+@[simp]
+theorem rsk_protocol.ast.Branch.label._simpLemma_ (label : String) (payload :
+  Option String) (cont1 : rsk_protocol.ast.Local) :
+  (rsk_protocol.ast.Branch.mk label payload cont1).label = label := by rfl
+
+@[simp]
+theorem rsk_protocol.ast.Branch.payload._simpLemma_ (label : String) (payload :
+  Option String) (cont1 : rsk_protocol.ast.Local) :
+  (rsk_protocol.ast.Branch.mk label payload cont1).payload = payload := by rfl
+
+@[simp]
+theorem rsk_protocol.ast.Branch.cont._simpLemma_ (label : String) (payload :
+  Option String) (cont1 : rsk_protocol.ast.Local) :
+  (rsk_protocol.ast.Branch.mk label payload cont1).cont = cont1 := by rfl
+
 /-- [rsk_gen::accept_v::TaskA]
     Source: 'crates/rsk-gen/src/accept_v.rs', lines 35:0-42:1
     Visibility: public -/
@@ -577,5 +635,693 @@ def accept_v.accept
         else accept_v.accept_loop2 levels ppi ok2 0#usize
       else ok false
     else ok false
+
+/-- [rsk_gen::decl::TimeUnit]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 14:0-23:1
+    Visibility: public -/
+@[discriminant isize]
+inductive decl.TimeUnit where
+| Cycles : decl.TimeUnit
+| Ticks : decl.TimeUnit
+| Ns : decl.TimeUnit
+| Us : decl.TimeUnit
+| Ms : decl.TimeUnit
+| S : decl.TimeUnit
+| Min : decl.TimeUnit
+| H : decl.TimeUnit
+
+/-- [rsk_gen::decl::Time]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 8:0-11:1
+    Visibility: public -/
+structure decl.Time where
+  value : Std.U64
+  unit : decl.TimeUnit
+
+/-- [rsk_gen::convert::Change]
+    Source: 'crates/rsk-gen/src/convert.rs', lines 19:0-24:1
+    Visibility: public -/
+structure convert.Change where
+  what : String
+  declared : decl.Time
+  converted : Std.U64
+  unit : Str
+
+/-- [rsk_gen::decl::Level]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 71:0-77:1
+    Visibility: public -/
+@[discriminant isize]
+inductive decl.Level where
+| A : decl.Level
+| B : decl.Level
+| C : decl.Level
+| D : decl.Level
+| E : decl.Level
+
+/-- [rsk_gen::decl::Response]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 113:0-120:1
+    Visibility: public -/
+@[discriminant isize]
+inductive decl.Response where
+| EndJob : decl.Response
+| RestartPartition : decl.Response
+| StopPartition : decl.Response
+| SafeState : decl.Response
+| RecordOnly : decl.Response
+| RecordAndContinue : decl.Response
+
+/-- [rsk_gen::decl::MitPolicy]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 181:0-184:1
+    Visibility: public -/
+@[discriminant isize]
+inductive decl.MitPolicy where
+| Defer : decl.MitPolicy
+| Discard : decl.MitPolicy
+
+/-- [rsk_gen::decl::StateDecl]
+    Source: 'crates/rsk-gen/src/decl.rs', lines 289:0-295:1
+    Visibility: public -/
+structure decl.StateDecl where
+  «name» : String
+  ty : String
+  init : String
+
+/-- [rsk_gen::derive::Kind]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 18:0-21:1
+    Visibility: public -/
+@[discriminant isize]
+inductive derive.Kind where
+| Periodic : derive.Kind
+| Sporadic : derive.Kind
+
+/-- [rsk_gen::derive::ReleaseSource]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 40:0-46:1
+    Visibility: public -/
+@[discriminant isize]
+inductive derive.ReleaseSource where
+| Interrupt : String → Std.U16 → derive.ReleaseSource
+| Signal : String → derive.ReleaseSource
+| Endpoint : String → String → derive.ReleaseSource
+
+/-- [rsk_gen::derive::GenChain]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 51:0-56:1
+    Visibility: public -/
+structure derive.GenChain where
+  «name» : String
+  tasks : alloc.vec.Vec Std.Usize
+  endpoints : alloc.vec.Vec Std.Usize
+  deadline_ticks : Std.U64
+
+/-- [rsk_gen::roles::Kind]
+    Source: 'crates/rsk-gen/src/roles.rs', lines 39:0-43:1
+    Visibility: public -/
+@[discriminant isize]
+inductive roles.Kind where
+| Send :
+  String →
+  alloc.vec.Vec (String × (Option String) × Std.Usize) →
+  roles.Kind
+| Recv :
+  String →
+  alloc.vec.Vec (String × (Option String) × Std.Usize) →
+  roles.Kind
+| End : roles.Kind
+
+/-- [rsk_gen::roles::RoleState]
+    Source: 'crates/rsk-gen/src/roles.rs', lines 46:0-50:1
+    Visibility: public -/
+structure roles.RoleState where
+  kind : roles.Kind
+  rec_head : Bool
+
+/-- [rsk_gen::derive::GenEndpoint]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 62:0-111:1
+    Visibility: public -/
+structure derive.GenEndpoint where
+  «name» : String
+  index : Std.Usize
+  ty : String
+  protocol : Option String
+  k : Std.U32
+  channels : alloc.vec.Vec (String × String × Std.U32)
+  configurations : Std.Usize
+  projections : alloc.vec.Vec (String × String)
+  locals : alloc.vec.Vec (String × rsk_protocol.ast.Local)
+  verified_states : alloc.vec.Vec (String × (alloc.vec.Vec roles.RoleState))
+  labels : alloc.vec.Vec String
+  capacity : Std.U32
+  payload : Std.U32
+  roles : alloc.vec.Vec (String × Std.Usize)
+  release : alloc.vec.Vec Bool
+  validators : alloc.vec.Vec (alloc.vec.Vec ((Option String) × String))
+  validates : alloc.vec.Vec (alloc.vec.Vec Bool)
+  after : alloc.vec.Vec (alloc.vec.Vec String)
+  gating_rank : Std.U32
+  ops : alloc.vec.Vec Std.U32
+  storage : Std.U32
+
+/-- [rsk_gen::derive::GenTask]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 114:0-143:1
+    Visibility: public -/
+structure derive.GenTask where
+  id : String
+  «name» : String
+  partition : Std.Usize
+  index : Std.Usize
+  priority : Std.U8
+  kind : derive.Kind
+  offset_ticks : Std.U64
+  period_ticks : Std.U64
+  deadline_ticks : Std.U64
+  budget_cycles : Std.U32
+  fpu : Bool
+  mit_policy : decl.MitPolicy
+  source : Option derive.ReleaseSource
+  resources : alloc.vec.Vec Std.Usize
+  raises : alloc.vec.Vec String
+  state : alloc.vec.Vec decl.StateDecl
+  nesting_depth : Std.U8
+  dispatch_irq : Std.U16
+  slot_release : Std.U8
+  slot_deadline : Std.U8
+  slot_budget : Std.U8
+  entry_path : String
+
+/-- [rsk_gen::derive::GenResource]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 152:0-164:1
+    Visibility: public -/
+structure derive.GenResource where
+  id : String
+  «name» : String
+  partition : Std.Usize
+  index : Std.Usize
+  ceiling : Std.U8
+  accessors : alloc.vec.Vec Std.Usize
+  ty : String
+  init : String
+  invariant : Option String
+
+/-- [rsk_gen::derive::GenPartition]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 167:0-184:1
+    Visibility: public -/
+structure derive.GenPartition where
+  «name» : String
+  index : Std.Usize
+  krate : String
+  level : decl.Level
+  fault : decl.Response
+  overrun : decl.Response
+  deadline_miss : decl.Response
+  mit_threshold : Std.U32
+  code_bytes : Std.U64
+  ram_bytes : Std.U64
+  stack_bytes : Std.U64
+  init_arena : Std.U64
+  peripherals : alloc.vec.Vec String
+  tasks : alloc.vec.Vec Std.Usize
+  resources : alloc.vec.Vec Std.Usize
+  signals : alloc.vec.Vec String
+
+/-- [rsk_gen::target::MemoryRegion]
+    Source: 'crates/rsk-gen/src/target.rs', lines 60:0-65:1
+    Visibility: public -/
+structure target.MemoryRegion where
+  «name» : Str
+  base : Std.U32
+  size : Std.U32
+  flash : Bool
+
+/-- [rsk_gen::target::DmaRegs]
+    Source: 'crates/rsk-gen/src/target.rs', lines 28:0-36:1
+    Visibility: public -/
+structure target.DmaRegs where
+  channels : Slice (Std.U32 × Std.U32)
+  stops : Slice Std.U32
+  lists : Slice Std.U32
+  shorts : Std.U32
+
+/-- [rsk_gen::target::Peripheral]
+    Source: 'crates/rsk-gen/src/target.rs', lines 10:0-21:1
+    Visibility: public -/
+structure target.Peripheral where
+  «name» : Str
+  window_base : Std.U32
+  window_size : Std.U32
+  irq : Option Std.U16
+  kernel_owned : Bool
+  easy_dma : Bool
+  dma : Option target.DmaRegs
+
+/-- [rsk_gen::target::Target]
+    Source: 'crates/rsk-gen/src/target.rs', lines 68:0-101:1
+    Visibility: public -/
+structure target.Target where
+  «name» : Str
+  model_name : Str
+  core_revision : Str
+  cpuid : Std.U32
+  hfclk_xtal : Bool
+  cpu_hz : Std.U64
+  tick_hz : Std.U64
+  priority_bits : Std.U8
+  mpu_regions : Std.U8
+  irq_count : Std.U16
+  ppi_channels : Std.U16
+  timer_irq : Std.U16
+  dispatch_irqs : Slice Std.U16
+  peripherals : Slice target.Peripheral
+  flash : target.MemoryRegion
+  ram : target.MemoryRegion
+  kernel_flash : Std.U32
+  shared_code : Std.U32
+  kernel_ram : Std.U32
+
+/-- [rsk_gen::layout::Window]
+    Source: 'crates/rsk-gen/src/layout.rs', lines 53:0-60:1
+    Visibility: public -/
+structure layout.Window where
+  base : Std.U32
+  size_log2 : Std.U8
+  srd : Std.U8
+  peripherals : alloc.vec.Vec String
+  read_only : Bool
+
+/-- [rsk_gen::layout::Region]
+    Source: 'crates/rsk-gen/src/layout.rs', lines 37:0-44:1
+    Visibility: public -/
+structure layout.Region where
+  base : Std.U32
+  size_log2 : Std.U8
+  srd : Std.U8
+  usable : Std.U32
+
+/-- [rsk_gen::layout::PartitionRegions]
+    Source: 'crates/rsk-gen/src/layout.rs', lines 63:0-69:1
+    Visibility: public -/
+structure layout.PartitionRegions where
+  «name» : String
+  code : layout.Region
+  ram : layout.Region
+  stack : Std.U32
+  windows : alloc.vec.Vec layout.Window
+
+/-- [rsk_gen::layout::Plan]
+    Source: 'crates/rsk-gen/src/layout.rs', lines 72:0-82:1
+    Visibility: public -/
+structure layout.Plan where
+  kernel_flash : layout.Region
+  shared_code : layout.Region
+  kernel_ram : layout.Region
+  kernel_windows : alloc.vec.Vec layout.Window
+  partitions : alloc.vec.Vec layout.PartitionRegions
+
+/-- [rsk_gen::derive::GenPpiReg]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 220:0-228:1
+    Visibility: public -/
+structure derive.GenPpiReg where
+  peripheral : String
+  offset : Std.U32
+  address : Std.U32
+  owner : Option Std.Usize
+
+/-- [rsk_gen::derive::GenPpi]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 232:0-238:1
+    Visibility: public -/
+structure derive.GenPpi where
+  «name» : String
+  channel : Std.U8
+  event : derive.GenPpiReg
+  task : derive.GenPpiReg
+  fork : Option derive.GenPpiReg
+
+/-- [rsk_gen::derive::Generated]
+    Source: 'crates/rsk-gen/src/derive.rs', lines 187:0-216:1
+    Visibility: public -/
+structure derive.Generated where
+  target : target.Target
+  variant : String
+  operating_duration_ticks : Std.U64
+  safe_state : String
+  tasks : alloc.vec.Vec derive.GenTask
+  resources : alloc.vec.Vec derive.GenResource
+  partitions : alloc.vec.Vec derive.GenPartition
+  endpoints : alloc.vec.Vec derive.GenEndpoint
+  endpoint_storage_bytes : Std.U32
+  chains : alloc.vec.Vec derive.GenChain
+  ppi : alloc.vec.Vec derive.GenPpi
+  plan : layout.Plan
+  lock_capacity : Std.Usize
+  slot_count : Std.Usize
+  log_capacity : Std.Usize
+  fp_flush_to_zero : Bool
+  priority_map : alloc.vec.Vec (Std.U8 × Std.U8)
+  kernel_levels : alloc.vec.Vec Std.U8
+  changes : alloc.vec.Vec convert.Change
+  checksum : Std.U32
+
+/-- [rsk_gen::image_v::level_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 165:0-175:1 -/
+def image_v.level_of (l : decl.Level) : Result Std.U8 := do
+  match l with
+  | decl.Level.A => ok 0#u8
+  | decl.Level.B => ok 1#u8
+  | decl.Level.C => ok 2#u8
+  | decl.Level.D => ok 3#u8
+  | decl.Level.E => ok 4#u8
+
+/-- [rsk_gen::image_v::owner]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 578:0-585:1 -/
+def image_v.owner (r : derive.GenPpiReg) : Result Std.Usize := do
+  match r.owner with
+  | none => ok core.num.Usize.MAX
+  | some x => ok x
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop body 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 629:4-635:5 -/
+@[rust_loop_body]
+def image_v.endpoint_a_of_loop0.body
+  (e : derive.GenEndpoint) (roles : alloc.vec.Vec Std.Usize) (r : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.Usize) × Std.Usize) ((Option String)
+    × Std.U32 × (alloc.vec.Vec (alloc.vec.Vec Bool)) × (alloc.vec.Vec
+    Std.Usize)))
+  := do
+  let i := alloc.vec.Vec.len e.roles
+  if r < i
+  then
+    let (_, i1) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (String ×
+        Std.Usize)) e.roles r
+    let roles1 ← alloc.vec.Vec.push roles i1
+    let r1 ← r + 1#usize
+    ok (cont (roles1, r1))
+  else ok (done (e.protocol, e.capacity, e.validates, roles))
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 629:4-635:5 -/
+@[rust_loop]
+def image_v.endpoint_a_of_loop0
+  (e : derive.GenEndpoint) (roles : alloc.vec.Vec Std.Usize) (r : Std.Usize) :
+  Result ((Option String) × Std.U32 × (alloc.vec.Vec (alloc.vec.Vec Bool)) ×
+    (alloc.vec.Vec Std.Usize))
+  := do
+  loop
+    (fun (roles1, r1) => image_v.endpoint_a_of_loop0.body e roles1 r1)
+    (roles, r)
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop body 2:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 644:8-650:9 -/
+@[rust_loop_body]
+def image_v.endpoint_a_of_loop1_loop0.body
+  (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
+  (row : alloc.vec.Vec Bool) (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Bool) × Std.Usize) (alloc.vec.Vec Bool))
+  := do
+  let v1 ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+      Bool)) v r
+  let i := alloc.vec.Vec.len v1
+  if k < i
+  then
+    let b ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) v1 k
+    let row1 ← alloc.vec.Vec.push row b
+    let k1 ← k + 1#usize
+    ok (cont (row1, k1))
+  else ok (done row)
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop 2:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 644:8-650:9 -/
+@[rust_loop]
+def image_v.endpoint_a_of_loop1_loop0
+  (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
+  (row : alloc.vec.Vec Bool) (k : Std.Usize) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  loop
+    (fun (row1, k1) => image_v.endpoint_a_of_loop1_loop0.body v r row1 k1)
+    (row, k)
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop body 1:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 638:4-654:5 -/
+@[rust_loop_body]
+def image_v.endpoint_a_of_loop1.body
+  (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
+  (validates : alloc.vec.Vec (alloc.vec.Vec Bool)) :
+  Result (ControlFlow (Std.Usize × (alloc.vec.Vec (alloc.vec.Vec Bool)))
+    (alloc.vec.Vec (alloc.vec.Vec Bool)))
+  := do
+  let i := alloc.vec.Vec.len v
+  if r < i
+  then
+    let row ←
+      image_v.endpoint_a_of_loop1_loop0 v r (alloc.vec.Vec.new Bool) 0#usize
+    let validates1 ← alloc.vec.Vec.push validates row
+    let r1 ← r + 1#usize
+    ok (cont (r1, validates1))
+  else ok (done validates)
+
+/-- [rsk_gen::image_v::endpoint_a_of]: loop 1:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 638:4-654:5 -/
+@[rust_loop]
+def image_v.endpoint_a_of_loop1
+  (v : alloc.vec.Vec (alloc.vec.Vec Bool)) (r : Std.Usize)
+  (validates : alloc.vec.Vec (alloc.vec.Vec Bool)) :
+  Result (alloc.vec.Vec (alloc.vec.Vec Bool))
+  := do
+  loop
+    (fun (r1, validates1) => image_v.endpoint_a_of_loop1.body v r1 validates1)
+    (r, validates)
+
+/-- [rsk_gen::image_v::endpoint_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 624:0-656:1 -/
+def image_v.endpoint_a_of
+  (e : derive.GenEndpoint) : Result accept_v.EndpointA := do
+  let (o, i, v, roles) ←
+    image_v.endpoint_a_of_loop0 e (alloc.vec.Vec.new Std.Usize) 0#usize
+  let validates ←
+    image_v.endpoint_a_of_loop1 v 0#usize (alloc.vec.Vec.new (alloc.vec.Vec
+      Bool))
+  let b := core.option.Option.is_none o
+  ok { plain := b, capacity := i, roles, validates }
+
+/-- [rsk_gen::image_v::task_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 660:0-664:1 -/
+def image_v.task_a_of (t : derive.GenTask) : Result accept_v.TaskA := do
+  ok
+    {
+      priority := t.priority,
+      partition := t.partition,
+      period := t.period_ticks,
+      deadline := t.deadline_ticks,
+      budget := t.budget_cycles
+    }
+
+/-- [rsk_gen::image_v::ppi_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 667:0-675:1 -/
+def image_v.ppi_a_of (c : derive.GenPpi) : Result accept_v.PpiA := do
+  let (fork, fork_offset, fork_owner) ←
+    match c.fork with
+    | none => ok (false, 0#u32, 0#usize)
+    | some f => do
+                let i ← image_v.owner f
+                ok (true, f.offset, i)
+  let i ← image_v.owner c.event
+  let i1 ← image_v.owner c.task
+  ok
+    {
+      channel := c.channel,
+      event_offset := c.event.offset,
+      event_owner := i,
+      task_offset := c.task.offset,
+      task_owner := i1,
+      fork,
+      fork_offset,
+      fork_owner
+    }
+
+/-- [rsk_gen::image_v::tasks_a_of]: loop body 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 689:4-699:5 -/
+@[rust_loop_body]
+def image_v.tasks_a_of_loop.body
+  (src : alloc.vec.Vec derive.GenTask) (tasks : alloc.vec.Vec accept_v.TaskA)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec accept_v.TaskA) × Std.Usize)
+    (alloc.vec.Vec accept_v.TaskA))
+  := do
+  let i1 := alloc.vec.Vec.len src
+  if i < i1
+  then
+    let gt ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        derive.GenTask) src i
+    let ta ← image_v.task_a_of gt
+    let tasks1 ← alloc.vec.Vec.push tasks ta
+    let i2 ← i + 1#usize
+    ok (cont (tasks1, i2))
+  else ok (done tasks)
+
+/-- [rsk_gen::image_v::tasks_a_of]: loop 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 689:4-699:5 -/
+@[rust_loop]
+def image_v.tasks_a_of_loop
+  (src : alloc.vec.Vec derive.GenTask) (tasks : alloc.vec.Vec accept_v.TaskA)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec accept_v.TaskA)
+  := do
+  loop
+    (fun (tasks1, i1) => image_v.tasks_a_of_loop.body src tasks1 i1)
+    (tasks, i)
+
+/-- [rsk_gen::image_v::tasks_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 681:0-701:1 -/
+@[reducible]
+def image_v.tasks_a_of
+  (src : alloc.vec.Vec derive.GenTask) :
+  Result (alloc.vec.Vec accept_v.TaskA)
+  := do
+  image_v.tasks_a_of_loop src (alloc.vec.Vec.new accept_v.TaskA) 0#usize
+
+/-- [rsk_gen::image_v::levels_a_of]: loop body 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 708:4-714:5 -/
+@[rust_loop_body]
+def image_v.levels_a_of_loop.body
+  (src : alloc.vec.Vec derive.GenPartition) (levels : alloc.vec.Vec Std.U8)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len src
+  if i < i1
+  then
+    let gp ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        derive.GenPartition) src i
+    let i2 ← image_v.level_of gp.level
+    let levels1 ← alloc.vec.Vec.push levels i2
+    let i3 ← i + 1#usize
+    ok (cont (levels1, i3))
+  else ok (done levels)
+
+/-- [rsk_gen::image_v::levels_a_of]: loop 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 708:4-714:5 -/
+@[rust_loop]
+def image_v.levels_a_of_loop
+  (src : alloc.vec.Vec derive.GenPartition) (levels : alloc.vec.Vec Std.U8)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (levels1, i1) => image_v.levels_a_of_loop.body src levels1 i1)
+    (levels, i)
+
+/-- [rsk_gen::image_v::levels_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 703:0-716:1 -/
+@[reducible]
+def image_v.levels_a_of
+  (src : alloc.vec.Vec derive.GenPartition) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  image_v.levels_a_of_loop src (alloc.vec.Vec.new Std.U8) 0#usize
+
+/-- [rsk_gen::image_v::endpoints_a_of]: loop body 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 723:4-729:5 -/
+@[rust_loop_body]
+def image_v.endpoints_a_of_loop.body
+  (src : alloc.vec.Vec derive.GenEndpoint)
+  (endpoints : alloc.vec.Vec accept_v.EndpointA) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec accept_v.EndpointA) × Std.Usize)
+    (alloc.vec.Vec accept_v.EndpointA))
+  := do
+  let i1 := alloc.vec.Vec.len src
+  if i < i1
+  then
+    let ge ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        derive.GenEndpoint) src i
+    let ea ← image_v.endpoint_a_of ge
+    let endpoints1 ← alloc.vec.Vec.push endpoints ea
+    let i2 ← i + 1#usize
+    ok (cont (endpoints1, i2))
+  else ok (done endpoints)
+
+/-- [rsk_gen::image_v::endpoints_a_of]: loop 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 723:4-729:5 -/
+@[rust_loop]
+def image_v.endpoints_a_of_loop
+  (src : alloc.vec.Vec derive.GenEndpoint)
+  (endpoints : alloc.vec.Vec accept_v.EndpointA) (i : Std.Usize) :
+  Result (alloc.vec.Vec accept_v.EndpointA)
+  := do
+  loop
+    (fun (endpoints1, i1) => image_v.endpoints_a_of_loop.body src endpoints1
+      i1)
+    (endpoints, i)
+
+/-- [rsk_gen::image_v::endpoints_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 718:0-731:1 -/
+@[reducible]
+def image_v.endpoints_a_of
+  (src : alloc.vec.Vec derive.GenEndpoint) :
+  Result (alloc.vec.Vec accept_v.EndpointA)
+  := do
+  image_v.endpoints_a_of_loop src (alloc.vec.Vec.new accept_v.EndpointA)
+    0#usize
+
+/-- [rsk_gen::image_v::ppis_a_of]: loop body 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 738:4-744:5 -/
+@[rust_loop_body]
+def image_v.ppis_a_of_loop.body
+  (src : alloc.vec.Vec derive.GenPpi) (ppi : alloc.vec.Vec accept_v.PpiA)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec accept_v.PpiA) × Std.Usize)
+    (alloc.vec.Vec accept_v.PpiA))
+  := do
+  let i1 := alloc.vec.Vec.len src
+  if i < i1
+  then
+    let gp ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice derive.GenPpi)
+        src i
+    let pa ← image_v.ppi_a_of gp
+    let ppi1 ← alloc.vec.Vec.push ppi pa
+    let i2 ← i + 1#usize
+    ok (cont (ppi1, i2))
+  else ok (done ppi)
+
+/-- [rsk_gen::image_v::ppis_a_of]: loop 0:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 738:4-744:5 -/
+@[rust_loop]
+def image_v.ppis_a_of_loop
+  (src : alloc.vec.Vec derive.GenPpi) (ppi : alloc.vec.Vec accept_v.PpiA)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec accept_v.PpiA)
+  := do
+  loop
+    (fun (ppi1, i1) => image_v.ppis_a_of_loop.body src ppi1 i1)
+    (ppi, i)
+
+/-- [rsk_gen::image_v::ppis_a_of]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 733:0-746:1 -/
+@[reducible]
+def image_v.ppis_a_of
+  (src : alloc.vec.Vec derive.GenPpi) :
+  Result (alloc.vec.Vec accept_v.PpiA)
+  := do
+  image_v.ppis_a_of_loop src (alloc.vec.Vec.new accept_v.PpiA) 0#usize
+
+/-- [rsk_gen::image_v::accept_image]:
+    Source: 'crates/rsk-gen/src/image_v.rs', lines 749:0-753:1
+    Visibility: public -/
+def image_v.accept_image
+  (g : derive.Generated) :
+  Result ((alloc.vec.Vec accept_v.TaskA) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec accept_v.EndpointA) × (alloc.vec.Vec accept_v.PpiA) ×
+    Std.Usize)
+  := do
+  let v ← image_v.tasks_a_of g.tasks
+  let v1 ← image_v.levels_a_of g.partitions
+  let v2 ← image_v.endpoints_a_of g.endpoints
+  let v3 ← image_v.ppis_a_of g.ppi
+  let i ← lift (UScalar.cast .Usize g.target.ppi_channels)
+  ok (v, v1, v2, v3, i)
 
 end rsk_gen

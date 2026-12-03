@@ -371,4 +371,63 @@ mod tests {
             println!("{path}: {} functions, refused {refused}, frames changed {changed}, ending in a call {ends}", funcs.len());
         }
     }
+
+    /// A survey of the exits (`RSK_FLOW_ELFS`; 2026-12-02): for each body
+    /// with a certificate, the instructions that leave it by a return or a
+    /// tail call whose height exceeds what the instruction itself pops.
+    /// Not a check; run by hand.
+    #[test]
+    #[ignore]
+    fn survey_exits() {
+        let list = std::env::var("RSK_FLOW_ELFS").unwrap_or_default();
+        for path in list.split(':').filter(|p| !p.is_empty()) {
+            let elf = rsk_elf::Elf::parse(std::fs::read(path).unwrap()).unwrap();
+            let literal = |a: u32| -> Option<u32> { elf.read_at(a, 4).ok().map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])) };
+            let mut funcs: Vec<(String, u32, u32)> = elf.symbols().unwrap().iter().filter(|s| s.is_func() && s.size > 0).map(|s| (s.name.clone(), s.address(), s.size)).collect();
+            funcs.sort_by_key(|f| f.1);
+            funcs.dedup_by_key(|f| f.1);
+            let noreturn: Vec<u32> = funcs.iter().filter(|f| crate::graph::CallGraph::is_panic_path(&f.0)).map(|f| f.1).collect();
+            let (mut bodies, mut exits, mut bad, mut cond_exits) = (0, 0, 0, 0);
+            for (name, address, size) in &funcs {
+                let code = elf.read_at(*address, *size as usize).unwrap();
+                let b = body(&code, *address, &literal, &noreturn);
+                if !b.certified || b.heights.len() != b.insns.len() {
+                    continue;
+                }
+                bodies += 1;
+                let end = address + size;
+                for (k, x) in b.insns.iter().enumerate() {
+                    let o = (x.address - *address) as usize;
+                    let hw = |j: usize| code.get(o + j).zip(code.get(o + j + 1)).map(|(l, h)| u16::from_le_bytes([*l, *h])).unwrap_or(0) as u32;
+                    let (h1, h2) = (hw(0), if x.len == 4 { hw(2) } else { 0 });
+                    let popped: Option<i64> = match x.effect {
+                        Effect::Return => Some(if x.len == 2 && h1 & 0xFF00 == 0xBD00 {
+                            4 * ((h1 & 0xFF).count_ones() as i64 + 1)
+                        } else if x.len == 4 && h1 == 0xE8BD {
+                            4 * h2.count_ones() as i64
+                        } else if x.len == 4 && h1 == 0xF85D {
+                            (h2 & 0xFF) as i64
+                        } else {
+                            0
+                        }),
+                        Effect::IndirectBranch(_) => Some(0),
+                        Effect::Branch(t) | Effect::CompareBranch(t) if t < *address || t >= end => Some(0),
+                        Effect::Call(_) if !(x.len == 4 && h2 & 0xD000 == 0xD000) => Some(0),
+                        _ => None,
+                    };
+                    if let Some(p) = popped {
+                        exits += 1;
+                        if b.cond[k] {
+                            cond_exits += 1;
+                        }
+                        if b.heights[k] > p {
+                            bad += 1;
+                            println!("  EXIT {name} at {:#x}: height {} pops {p} ({:04X} {:04X}, {:?}, under it: {})", x.address, b.heights[k], h1, h2, x.effect, b.cond[k]);
+                        }
+                    }
+                }
+            }
+            println!("{path}: {bodies} bodies with a certificate, {exits} exits ({cond_exits} under an it), {bad} with a height above what the exit pops");
+        }
+    }
 }

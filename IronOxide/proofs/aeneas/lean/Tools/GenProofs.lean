@@ -318,6 +318,107 @@ theorem scale_spec (value : U64) (num den : U128) (up : Bool) (hden : 0 < den.va
           simp only [true_and, hrn, ite_false] at hr
           exact ⟨by rw [hc]; exact hr, hch⟩
 
+/-! ## Rounding to the nearest (R21.2; added 2026-12-02) -/
+
+/-- `x` is `V / den` rounded to the nearest whole number, a half upward,
+written without division. `derive_v::rounded_nearest`. -/
+def roundedNearest (V den x : Nat) : Prop :=
+  2 * (x * den) ≤ 2 * V + den ∧ 2 * V + den < 2 * ((x + 1) * den)
+
+/-- What `scale_nearest` returns: the product over the denominator
+rounded to the nearest, and whether rounding changed it; none when the
+product does not fit 128 bits or the result 64. -/
+def nearPost (value num den : Nat) : Option (U64 × Bool) → Prop
+  | some (x, changed) =>
+    roundedNearest (value * num) den x.val ∧ (changed = true ↔ (value * num) % den ≠ 0)
+  | none => U128.max < value * num ∨ U64.max < (value * num) / den + 1
+
+/-- The quotient, or the quotient plus one when twice the remainder
+reaches the denominator, is the dividend over the denominator rounded to
+the nearest. -/
+theorem nearest_div (V den : Nat) (hd : 0 < den) :
+    roundedNearest V den (if den - V % den ≤ V % den then V / den + 1 else V / den) := by
+  have hdm : den * (V / den) + V % den = V := Nat.div_add_mod _ _
+  have hrl : V % den < den := Nat.mod_lt _ hd
+  generalize V / den = q at hdm ⊢
+  generalize V % den = r at hdm hrl ⊢
+  unfold roundedNearest
+  have e1 : (q + 1) * den = q * den + den := by ring
+  have e2 : (q + 1 + 1) * den = q * den + den + den := by ring
+  have e3 : den * q = q * den := by ring
+  rw [e3] at hdm
+  split
+  · rw [e1, e2]; generalize q * den = m at hdm ⊢; omega
+  · rw [e1]; generalize q * den = m at hdm ⊢; omega
+
+theorem scale_nearest_spec (value : U64) (num den : U128) (hden : 0 < den.val) :
+    derive_v.scale_nearest value num den ⦃ r => nearPost value.val num.val den.val r ⦄ := by
+  unfold derive_v.scale_nearest
+  step as ⟨ i, hi ⟩
+  have hiv : i.val = value.val := by rw [hi]; scalar_tac
+  have hm := U128.checked_mul_bv_spec i num
+  cases hcm : U128.checked_mul i num with
+  | none =>
+    rw [hcm] at hm
+    simp [lift, nearPost]
+    left
+    rw [← hiv]
+    exact hm
+  | some v =>
+    rw [hcm] at hm
+    obtain ⟨_, hv, _⟩ := hm
+    simp only [lift, bind_ok]
+    have hVV : v.val = value.val * num.val := by rw [hv, hiv]
+    step as ⟨ q, hq ⟩
+    step as ⟨ rem, hrem ⟩
+    have hrl : rem.val < den.val := by rw [hrem]; exact Nat.mod_lt _ hden
+    step as ⟨ d1, hd1 ⟩
+    have hmax := u64_max_as_u128
+    have hr := nearest_div (value.val * num.val) den.val hden
+    rw [← hVV, ← hq, ← hrem] at hr
+    have hrem0 : ((rem != 0#u128) = true) ↔ rem.val ≠ 0 := by
+      simp <;> scalar_tac
+    have hch : ((rem != 0#u128) = true) ↔ (value.val * num.val) % den.val ≠ 0 := by
+      rw [hrem0, hrem, hVV]
+    rw [hVV] at hr
+    have hnone : U64.max ≤ q.val → U64.max < value.val * num.val / den.val + 1 := by
+      intro h; rw [← hVV, ← hq]; omega
+    have hup : ∀ x : U128, x.val = q.val + 1 → q.val < U64.max → den.val - rem.val ≤ rem.val →
+        nearPost value.val num.val den.val (some (UScalar.cast .U64 x, rem != 0#u128)) := by
+      intro x hx hlt hh
+      have hc : (UScalar.cast .U64 x).val = q.val + 1 := by scalar_tac
+      rw [if_pos hh] at hr
+      exact ⟨by rw [hc]; exact hr, hch⟩
+    have hdown : q.val ≤ U64.max → ¬ den.val - rem.val ≤ rem.val →
+        nearPost value.val num.val den.val (some (UScalar.cast .U64 q, rem != 0#u128)) := by
+      intro hlt hh
+      have hc : (UScalar.cast .U64 q).val = q.val := by scalar_tac
+      rw [if_neg hh] at hr
+      exact ⟨by rw [hc]; exact hr, hch⟩
+    split
+    · rename_i hge
+      have hqge : U64.max ≤ q.val := by scalar_tac
+      split
+      · simp only [WP.spec_ok]
+        exact Or.inr (hnone hqge)
+      · rename_i hnh
+        split
+        · simp only [WP.spec_ok]
+          exact Or.inr (hnone hqge)
+        · rename_i hngt
+          have hqle : q.val ≤ U64.max := by scalar_tac
+          simp only [bind_ok, WP.spec_ok]
+          exact hdown hqle (by scalar_tac)
+    · rename_i hlt
+      have hqlt : q.val < U64.max := by scalar_tac
+      split
+      · rename_i hh
+        step as ⟨ x, hx ⟩
+        exact hup x hx hqlt (by scalar_tac)
+      · rename_i hh
+        simp only [bind_ok, WP.spec_ok]
+        exact hdown (by omega) (by scalar_tac)
+
 /-! ## Timed-event slots (R9.4, R23.4) -/
 
 deriving instance Inhabited for derive_v.Slots

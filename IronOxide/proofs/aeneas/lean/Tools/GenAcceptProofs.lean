@@ -10,8 +10,8 @@
 
   Not covered, as in Verus: the rules about names and paths, the
   Target's peripherals and interrupts, the Protocol form's per-label
-  validation functions, and that `image` (not verified) hands `accept`
-  what `derive` produced.
+  validation functions. That `accept` is handed what `derive` produced
+  is `Tools/GenImageProofs.lean` since 2026-12-02 (`accept_on_image`).
 -/
 import Aeneas
 import Tools.GenAccept

@@ -22,19 +22,21 @@ What `Sched/ArmThread.lean` left out, on the same machine state.
   trampoline in LR.
 - `Arm.excReturnChecked`: the return with the integrity checks of
   `ExceptionReturn` (B1.5.8): `retRefused` before the unstacking (the
-  returning exception not active; a return to Handler mode when it is
-  the only active exception; a return to Thread mode when it is not and
-  CCR.NONBASETHRDENA is clear; another value of EXC_RETURN's low four
-  bits) and `retMismatch` after it (the IPSR unstacked against the mode
+  returning exception not active; a return to Thread mode when it is
+  not the only active exception and CCR.NONBASETHRDENA is clear; another
+  value of EXC_RETURN's low four bits) and `retMismatch` after it (the IPSR unstacked against the mode
   returned to). `checked_to`: a return the checks pass is the return
   without them. `thread_return_nested_invpc`,
-  `handler_return_single_invpc`, `inactive_return_invpc`: the three
+  `handler_return_zero_ipsr_invpc`, `inactive_return_invpc`: the three
   refusals. `thread_roundtrip_checked`, `first_frame_checked`: **the
   round trip of a Job and the start of a Job pass the checks** when the
   exception returned from is the only active one.
 
-What this is not. The checks are written from the manual's pseudocode as
-recalled, not compared with its text in this session and not in the
+What this is not. The checks were first written from the manual's
+pseudocode as recalled, then compared with the text of DDI 0403E.b,
+B1.5.8 (2026-12-02): one disagreement, corrected here (a return to
+Handler mode was refused when the returning exception was the only
+active one; the manual makes no such check). They are not in the
 differential test against the emulators (`proofs/aeneas/diff`): a
 transcription by hand, like the rest. How many exceptions are active is
 an input (`RetIn`): `St` has no set of active exceptions, so that the
@@ -306,14 +308,15 @@ inductive Ret where
   | other
 
 /-- The checks made before the unstacking (B1.5.8, `ExceptionReturn`):
-INVPC when the returning exception is not active; for a return to Handler
-mode (EXC_RETURN bits 3 to 0 are 0001) when it is the only active
-exception; for a return to Thread mode (1001, 1101) when it is not the
-only one and CCR.NONBASETHRDENA is clear; for any other value of the four
-bits. -/
+INVPC when the returning exception is not active; for a return to Thread
+mode (EXC_RETURN bits 3 to 0 are 1001 or 1101) when it is not the only
+active exception and CCR.NONBASETHRDENA is clear; for any value of the
+four bits other than 0001, 1001 and 1101. A return to Handler mode (0001)
+has no check on the count of active exceptions there (DDI 0403E.b,
+B1-597); its check is `retMismatch`, after the unstacking. -/
 def retRefused (i : RetIn) (a : St) : Bool :=
   !i.active ||
-  (if a.pc.toNat % 16 = 1 then decide (i.nested = 1)
+  (if a.pc.toNat % 16 = 1 then false
    else if a.pc.toNat % 16 = 9 ∨ a.pc.toNat % 16 = 13 then decide (i.nested ≠ 1) && !i.nonbase
    else true)
 
@@ -337,7 +340,7 @@ def excReturnChecked (i : RetIn) (stkalign : Bool) (a : St) : Ret :=
 /-- **A return the checks pass is the return without them.** -/
 theorem checked_to {i : RetIn} {stk : Bool} {a c : St} (h : excReturnChecked i stk a = .to c) :
     (a.pc.toNat % 16 = 1 ∧ excReturnHandler stk a = some c ∧ c.ipsr.toNat % 512 ≠ 0 ∧
-      i.active = true ∧ i.nested ≠ 1) ∨
+      i.active = true) ∨
     (a.pc.toNat % 16 ≠ 1 ∧ excReturnThread stk a = some c ∧ c.ipsr.toNat % 512 = 0 ∧
       i.active = true ∧ (i.nested = 1 ∨ i.nonbase = true)) := by
   unfold excReturnChecked at h
@@ -358,7 +361,7 @@ theorem checked_to {i : RetIn} {stk : Bool} {a c : St} (h : excReturnChecked i s
   · rw [if_pos h1] at hc hm
     simp only [h1, if_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or,
       Bool.not_eq_false] at hr hm
-    exact Or.inl ⟨h1, hc, hm, hr.1, hr.2⟩
+    exact Or.inl ⟨h1, hc, hm, hr.1⟩
   · rw [if_neg h1] at hc hm
     simp only [h1, if_false, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or,
       Bool.not_eq_false, ne_eq, Decidable.not_not] at hr hm
@@ -382,12 +385,14 @@ theorem thread_return_nested_invpc (i : RetIn) (stk : Bool) (a : St)
   have h1 : ¬ a.pc.toNat % 16 = 1 := by omega
   simp [h1, hpc, hn, hb]
 
-/-- **A return to Handler mode with no other exception active raises
-INVPC.** -/
-theorem handler_return_single_invpc (i : RetIn) (stk : Bool) (a : St)
-    (hpc : a.pc.toNat % 16 = 1) (hn : i.nested = 1) : excReturnChecked i stk a = .invpc := by
-  unfold excReturnChecked retRefused
-  simp [hpc, hn]
+/-- **A return to Handler mode whose unstacked IPSR is zero raises
+INVPC**: the one refusal of a return to Handler mode from an active
+exception. The count of active exceptions is not read. -/
+theorem handler_return_zero_ipsr_invpc (i : RetIn) (stk : Bool) (a c : St)
+    (hpc : a.pc.toNat % 16 = 1) (hr : excReturnHandler stk a = some c)
+    (hip : c.ipsr.toNat % 512 = 0) : excReturnChecked i stk a = .invpc := by
+  unfold excReturnChecked retRefused retMismatch
+  cases hact : i.active <;> simp [hpc, hr, hip]
 
 /-- **A return from an exception that is not active raises INVPC.** -/
 theorem inactive_return_invpc (i : RetIn) (stk : Bool) (a : St) (hi : i.active = false) :
@@ -407,14 +412,15 @@ theorem thread_return_checked {i : RetIn} {stk : Bool} {a c : St}
   simp [h1, hpc, hn, ha, hr, hip]
 
 /-- A return to Handler mode that the unchecked function makes passes the
-checks when another exception is active beneath and the IPSR unstacked is
-not zero. -/
+checks when the IPSR unstacked is not zero, whatever the count of active
+exceptions (the manual reads that count for a return to Thread mode
+only). -/
 theorem handler_return_checked {i : RetIn} {stk : Bool} {a c : St}
     (hpc : a.pc.toNat % 16 = 1) (hr : excReturnHandler stk a = some c)
-    (ha : i.active = true) (hn : i.nested ≠ 1) (hip : c.ipsr.toNat % 512 ≠ 0) :
+    (ha : i.active = true) (hip : c.ipsr.toNat % 512 ≠ 0) :
     excReturnChecked i stk a = .to c := by
   unfold excReturnChecked retRefused retMismatch
-  simp [hpc, hn, ha, hr, hip]
+  simp [hpc, ha, hr, hip]
 
 end Arm
 
