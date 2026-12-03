@@ -2,6 +2,7 @@
 -- [hil_stimulus_system]
 module
 public import Aeneas
+public import Sched.Kernel
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,17 +38,6 @@ axiom core.cell.UnsafeCell (T : Type _) : Type
 @[rust_fun "core::cell::{core::cell::UnsafeCell<@T>}::new"]
 axiom core.cell.UnsafeCell.new
   {T : Type _} : T → Result (core.cell.UnsafeCell T)
-
-/-- [rsk_kernel::arch::cm4::entry::Binding]
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 159:0-159:16
-    Name pattern: [rsk_kernel::arch::cm4::entry::Binding]
-    Visibility: public -/
-@[discriminant isize, rust_type "rsk_kernel::arch::cm4::entry::Binding"]
-inductive rsk_kernel.arch.cm4.entry.Binding where
-| Dispatch : Std.U8 → rsk_kernel.arch.cm4.entry.Binding
-| Intake : Std.U8 → Std.U8 → rsk_kernel.arch.cm4.entry.Binding
-| Kernel : rsk_kernel.arch.cm4.entry.Binding
-| Unbound : rsk_kernel.arch.cm4.entry.Binding
 
 /-- [rsk_kernel::arch::cm4::plan::DmaCfg]
     Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 48:0-48:17

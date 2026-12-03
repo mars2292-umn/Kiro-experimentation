@@ -335,6 +335,14 @@ Handwritten, with no translation of their own:
 `Sched/DeferLink.lean`'s `coreD` and `property18D` are generated from
 `coreL` and `property18L` of `Sched/LateLink.lean` the same way.
 
+Also of 2026-12-03, handwritten: `lean/Sched/NvicSelect.lean` (a nested
+entry as the controller's selection; `MStepS` and the last statement are
+generated from `Sched/NvicDefer.lean`'s text), `lean/Sched/LevelsVectors.lean`
+(`LevelsOk` from `Config::validate`, `VectorsOk` from the boot) and
+`lean/Sched/ResetAll.lean` (the from-reset statement with those premises
+derived, and the bundle `TablesFacts`; generated from
+`Sched/DeferBoot.lean`'s text).
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s
@@ -626,9 +634,25 @@ in each file) and the proofs have what the walk of `binding` answers
 (`binding_post`), the three clauses of `TabOk` for the configuration
 (`tabok_bind_vec`, `tabok_vec_bind`, `tabok_intake_bind`) and that a
 dispatch is bound only to one of the board's lines
-(`binding_dispatch_range`). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
+(`binding_dispatch_range`), and that the dispatch vectors ascend in Task
+order (`dispatch_vector_ascending`). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
 `stack_top` and `stack_bottom` indexed their table with the argument and
 failed outside its range; the Generator now emits a test of the argument.
+
+**Since 2026-12-03 (later) a `Tab/<Configuration>/Tables.lean` is the
+Aeneas output with one post-processing step**: the translation's own copy
+of `rsk_kernel::arch::cm4::entry::Binding` is deleted and
+`public import Sched.Kernel` added, so that `binding` returns the Kernel's
+type (both copies declared the instance `instDiscriminantBindingIsize` at
+the root, and no file could import the two). After regenerating a table
+translation, apply the same step (delete the `Binding` block, add the
+import). `Tab/<Configuration>/Join.lean` (one template) then proves the
+bundle of table premises the Property 18 theorems ask (`TablesFacts`,
+`Sched/ResetAll.lean`) of the Kernel's adapter over any `SystemTables`
+instance whose `binding`, `dispatch_vector`, `intake_vector` and
+`IRQ_COUNT` are the generated ones. The other types of a table
+translation are still its own copies, and the paragraph below stands for
+the accessors' totality.
 
 Each `Tab` file is a translation of a system crate, in that crate's
 namespace with its own copy of the Kernel's types. No theorem identifies

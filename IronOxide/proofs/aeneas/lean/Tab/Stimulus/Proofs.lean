@@ -537,4 +537,36 @@ theorem binding_dispatch_range (n : U16) (t : U8)
     simp [Array.make] at hue
     simp
     omega
+
+/-- **The dispatch vectors ascend in Task order** (2026-12-03; DD-03, A12):
+`hasc` of `vectors_ok_of_boot` (`Sched/LevelsVectors.lean`) for this
+configuration's tables; the two meet by name. -/
+theorem dispatch_vector_ascending (t u : U8) (a b : U16) (htu : t.val < u.val)
+    (hu : u.val < NT.val)
+    (ha : Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector t = ok a)
+    (hb : Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector u = ok b) : a.val < b.val := by
+  have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+  have hu7 : u.val < 1 := by rw [nt_eq] at hu; scalar_tac
+  have h1 := dispatch_vector_post t
+  rw [ha] at h1
+  simp only [WP.spec_ok] at h1
+  have h1 := h1 (by omega)
+  have h2 := dispatch_vector_post u
+  rw [hb] at h2
+  simp only [WP.spec_ok] at h2
+  have h2 := h2 (by omega)
+  revert h1 h2
+  unfold DISPATCH_IRQ
+  intro h1 h2
+  obtain hu' : u.val = 0 := by
+    omega
+  all_goals
+    simp only [hu'] at h2
+    simp [Array.make] at h2
+    obtain ht' : t.val = 0 := by
+      omega
+    all_goals
+      simp only [ht'] at h1
+      simp [Array.make] at h1
+      omega
 end hil_stimulus_system

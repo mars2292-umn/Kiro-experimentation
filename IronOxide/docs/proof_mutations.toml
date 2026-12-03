@@ -7795,3 +7795,88 @@ find = "      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.h
 replace = "      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true ∨ True)\n"
 expect = ["Sched/NvicDefer.lean"]
 prover = "lean"
+
+# 2026-12-03, later: nested entries by the controller's selection, `LevelsOk`
+# and `VectorsOk` from the boot, and the tables joined to the Kernel's
+# theorems. Run by hand as the batch above.
+
+[[mutation]]
+id = "lean-select-stub-not-active"
+kills = "execs_execd (2026-12-03): the selection is against a priority the active stub bounds"
+file = "proofs/aeneas/lean/Sched/NvicSelect.lean"
+find = "      (active : Finset Nat) (primask : Bool) (hact : group n ∈ active)\n"
+replace = "      (active : Finset Nat) (primask : Bool) (hact : group n ∈ active ∨ True)\n"
+expect = ["Sched/NvicSelect.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-select-nested-below"
+kills = "nest_above (2026-12-03): a vector selected over an active stub is of a higher Priority, not a lower"
+file = "proofs/aeneas/lean/Sched/NvicSelect.lean"
+find = "    prio cfg s.val < prio cfg u.val := by\n  have hs := hbt m s hbs"
+replace = "    prio cfg u.val < prio cfg s.val := by\n  have hs := hbt m s hbs"
+expect = ["Sched/NvicSelect.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-select-exec-strictly-below"
+kills = "execPrio_le_active (2026-12-03): the execution priority may equal an active exception's"
+file = "proofs/aeneas/lean/Sched/NvicSelect.lean"
+find = "    (primask : Bool) : Nv.execPrio active basepri primask ≤ g := by"
+replace = "    (primask : Bool) : Nv.execPrio active basepri primask < g := by"
+expect = ["Sched/NvicSelect.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-levels-group-of-another-level"
+kills = "boot_core_group (2026-12-03): the group priority at the boot's return encodes the Task's own Priority"
+file = "proofs/aeneas/lean/Sched/LevelsVectors.lean"
+find = "    groupOf h2 hw' (vector t.val) = Nv.encodeLevel (prio k'.cfg t.val) := by"
+replace = "    groupOf h2 hw' (vector t.val) = Nv.encodeLevel (prio k'.cfg t.val + 1) := by"
+expect = ["Sched/LevelsVectors.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-levels-vectors-not-strictly-ascending"
+kills = "vectors_ok_of_boot (2026-12-03): the tables' dispatch vectors ascend strictly"
+file = "proofs/aeneas/lean/Sched/LevelsVectors.lean"
+find = "      ti.dispatch_vector tables t = ok a → ti.dispatch_vector tables u = ok b → a.val < b.val) :\n    Nv.VectorsOk"
+replace = "      ti.dispatch_vector tables t = ok a → ti.dispatch_vector tables u = ok b → a.val ≤ b.val) :\n    Nv.VectorsOk"
+expect = ["Sched/LevelsVectors.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-reset-bundle-not-ascending"
+kills = "property18_of_tables (2026-12-03): the bundle asks strictly ascending dispatch vectors"
+file = "proofs/aeneas/lean/Sched/ResetAll.lean"
+find = "    ti.dispatch_vector tables t = ok a → ti.dispatch_vector tables u = ok b → a.val < b.val\n\n"
+replace = "    ti.dispatch_vector tables t = ok a → ti.dispatch_vector tables u = ok b → a.val ≤ b.val\n\n"
+expect = ["Sched/ResetAll.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-instance-of-other-tables"
+kills = "tables_facts (2026-12-03, `nrf52840`): the instance's `binding` is the generated one"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Join.lean"
+find = "  binding : sti.binding = Sys.Insts.Rsk_kernelArchSystemTables.binding\n"
+replace = "  binding : sti.binding = sti.binding\n"
+expect = ["Tab/Nrf52840/Join.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-vector-one-off"
+kills = "tables_facts (2026-12-03, `nrf52840`): a Task's vector is 16 more than its dispatch line"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Join.lean"
+find = "  if h : t < DISPATCH_IRQ.val.length then 16 + (DISPATCH_IRQ.val[t]).val else 0"
+replace = "  if h : t < DISPATCH_IRQ.val.length then 17 + (DISPATCH_IRQ.val[t]).val else 0"
+expect = ["Tab/Nrf52840/Join.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-dispatch-lines-out-of-order"
+kills = "dispatch_vector_ascending (2026-12-03, `nrf52840`; DD-03): two Tasks' dispatch lines in the wrong order"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Tables.lean"
+find = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 40#u16 ]"
+replace = "  Array.make 7#usize [ 21#u16, 20#u16, 22#u16, 23#u16, 24#u16, 25#u16, 40#u16 ]"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
