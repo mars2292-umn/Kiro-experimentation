@@ -7167,3 +7167,101 @@ find = "    &&& a.dispatch_irq < b.dispatch_irq\n"
 replace = "    &&& a.dispatch_irq != b.dispatch_irq\n"
 expect = ["own_v.rs", "assertion failed"]
 package = "rsk-gen"
+
+# 2026-12-02, fifth batch: the PPI checksum's contract (Verus), the storage
+# join and the time base's totality (Lean). Run by hand; the Lean ones on a
+# mutated copy of the file.
+
+[[mutation]]
+id = "ppi-checksum-skips-the-fork-word"
+kills = "ppi_checksum's contract (PM33.4, R12.3): every channel's three addresses are in the image"
+file = "crates/rsk-kernel/src/arch/cm4/ppi.rs"
+find = "        c = c.byte(i as u8).u32(row[0]).u32(row[1]).u32(row[2]);\n"
+replace = "        c = c.byte(i as u8).u32(row[0]).u32(row[1]);\n"
+expect = ["ppi.rs", "invariant not satisfied"]
+
+[[mutation]]
+id = "ppi-checksum-count-for-channel-number"
+kills = "ppi_checksum's contract: each channel is fed with its own number"
+file = "crates/rsk-kernel/src/arch/cm4/ppi.rs"
+find = "        c = c.byte(i as u8).u32(row[0])"
+replace = "        c = c.byte(n as u8).u32(row[0])"
+expect = ["ppi.rs", "invariant not satisfied"]
+
+[[mutation]]
+id = "crc-u32-byte-order"
+kills = "Crc32::u32's contract (a word is fed least significant byte first, `le32`)"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "            .byte(((v >> 16) & 0xFF) as u8)\n            .byte(((v >> 24) & 0xFF) as u8)\n"
+replace = "            .byte(((v >> 24) & 0xFF) as u8)\n            .byte(((v >> 16) & 0xFF) as u8)\n"
+expect = ["bound.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "crc-finish-not-complemented"
+kills = "Crc32::finish's contract (the CRC-32 is the complement of the register)"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "    pub fn finish(&self) -> (r: u32) ensures r == !self.0 {\n        !self.0\n"
+replace = "    pub fn finish(&self) -> (r: u32) ensures r == !self.0 {\n        self.0\n"
+expect = ["bound.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "ppi-checksum-continues-the-finished-value"
+kills = "lemma_ppi_checksum_continues (the continuation starts from the complement of the finished CRC-32, the running register)"
+file = "crates/rsk-kernel/src/arch/cm4/ppi.rs"
+find = "    ensures !crc_bytes(!crc32_of(tables), ppi_image(t)) == crc32_of(tables + ppi_image(t)),"
+replace = "    ensures !crc_bytes(crc32_of(tables), ppi_image(t)) == crc32_of(tables + ppi_image(t)),"
+expect = ["ppi.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "lean-storage-join-buffer-touches-the-storage"
+kills = "storage_placed_join, dma_apart (the Config_Checker's check gives disjointness, not a gap of a byte)"
+file = "proofs/aeneas/lean/Sched/StorageJoin.lean"
+find = "  ptr + len ≤ 0xFFFF_FFFF ∧ (ptr + len ≤ base ∨ base + total ≤ ptr)"
+replace = "  ptr + len ≤ 0xFFFF_FFFF ∧ (ptr + len < base ∨ base + total ≤ ptr)"
+expect = ["Sched/StorageJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-storage-join-endpoint-offset-alignment"
+kills = "storage_placed_join (an Endpoint's offset is word-aligned, as the Config_Checker tests it)"
+file = "proofs/aeneas/lean/Sched/StorageJoin.lean"
+find = "  cfg.storage.val % 4 = 0 ∧\n  cfg.storage.val +"
+replace = "  cfg.storage.val % 8 = 0 ∧\n  cfg.storage.val +"
+expect = ["Sched/StorageJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-storage-join-kernel-ram-end"
+kills = "storage_in_kernel_ram_join (the storage may end where the Kernel's RAM interval ends)"
+file = "proofs/aeneas/lean/Sched/StorageJoin.lean"
+find = "    l.kernel_ram.base.val ≤ base.val ∧ base.val + total.val ≤ iEnd l.kernel_ram := by"
+replace = "    l.kernel_ram.base.val ≤ base.val ∧ base.val + total.val < iEnd l.kernel_ram := by"
+expect = ["Sched/StorageJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-storage-join-endpoint-offset-not-compared"
+kills = "storage_placed_join (the Kernel's Endpoint entry must hold the offset the Config_Checker tested)"
+file = "proofs/aeneas/lean/Sched/StorageJoin.lean"
+find = "  k.capacity = c.capacity ∧ k.payload = c.payload ∧ k.roles = c.roles ∧ k.storage = c.storage"
+replace = "  k.capacity = c.capacity ∧ k.payload = c.payload ∧ k.roles = c.roles ∧ True"
+expect = ["Sched/StorageJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-storage-join-dma-without-the-check"
+kills = "dma_apart (the disjointness comes from the Config_Checker's check of the Partition's RAM interval)"
+file = "proofs/aeneas/lean/Sched/StorageJoin.lean"
+find = "  obtain ⟨hp, _, hlo, hhi, _⟩ := hv.1 trivial\n  have ha := ram_apart_k hl hc hp\n"
+replace = "  obtain ⟨hp, _, hlo, hhi, _⟩ := hv.1 trivial\n  have ha : True := trivial\n"
+expect = ["Sched/StorageJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timer-total-for-any-extension"
+kills = "timer0_now_total (the read returns because the Kernel's extension does: `archExtend_t`)"
+file = "proofs/aeneas/lean/Hw/ExtendTotal.lean"
+find = "theorem timer0_now_total (r : RegFile) (e : plan.ArchState) :\n    timer0.now model archExtend r e ⦃ _ => True ⦄ := timer0_now_t r e"
+replace = "theorem timer0_now_total (ei : drivers.Extend plan.ArchState) (r : RegFile) (e : plan.ArchState) :\n    timer0.now model ei r e ⦃ _ => True ⦄ := timer0_now_t r e"
+expect = ["Hw/ExtendTotal.lean"]
+prover = "lean"

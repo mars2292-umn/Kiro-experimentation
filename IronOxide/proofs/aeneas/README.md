@@ -597,6 +597,11 @@ them. `HwT` (`Sched/CoreTotal.lean`) therefore remains an assumption, with
 this file as the part of it that is Kernel code outside the
 Kernel_Unsafe_Module.
 
+Since 2026-12-02 `Hw/ExtendTotal.lean` gives `ExtendT` of the extension the
+Kernel has (`archExtend`, from `extend_total` of `Hw/TimeBaseProofs.lean`)
+and states the three drivers of the time base on the register model with
+no class assumed.
+
 ## The Link_Checker (`lean/Tools/Link.lean`)
 
 The certificate checker, the two static decoders and, since 2026-11-27, the nodes, the bounds and the body certificate (`bound_v.rs`, `flow_v.rs`) of `crates/rsk-link`:

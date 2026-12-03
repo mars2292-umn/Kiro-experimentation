@@ -134,9 +134,9 @@ impl Crc32 {
     }
 
     /// Little-endian byte order, as `u32::to_le_bytes`.
-    pub fn u32(self, v: u32) -> Crc32 {
-        self.byte((v & 0xFF) as u8)
-            .byte(((v >> 8) & 0xFF) as u8)
+    pub fn u32(self, v: u32) -> (r: Crc32) ensures r.0 == crc_bytes(self.0, le32(v)) {
+        proof { lemma_crc_le32(self.0, v); }
+        self.byte((v & 0xFF) as u8).byte(((v >> 8) & 0xFF) as u8)
             .byte(((v >> 16) & 0xFF) as u8)
             .byte(((v >> 24) & 0xFF) as u8)
     }
@@ -145,7 +145,7 @@ impl Crc32 {
         self.u32((v & 0xFFFF_FFFF) as u32).u32(((v >> 32) & 0xFFFF_FFFF) as u32)
     }
 
-    pub fn finish(&self) -> u32 {
+    pub fn finish(&self) -> (r: u32) ensures r == !self.0 {
         !self.0
     }
 }
@@ -1230,3 +1230,67 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         self.kernel.fault(&self.cfg, kind, true)
     }
 }
+
+// The CRC-32 of a byte sequence, as a specification (2026-12-02). It stands
+// at the end of the file, and the contracts of `Crc32::u32` and `finish`
+// on their signature lines, so that no line before it moves: the flight
+// images hold the line numbers of this file's panic locations.
+verus! {
+
+/// The register after a sequence of bytes, fed in order.
+pub open spec fn crc_bytes(crc: u32, bytes: Seq<u8>) -> u32
+    decreases bytes.len(),
+{
+    if bytes.len() == 0 { crc } else { crc_byte(crc_bytes(crc, bytes.drop_last()), bytes.last()) }
+}
+
+/// The CRC-32 of a byte sequence: the register from all ones, complemented.
+pub open spec fn crc32_of(bytes: Seq<u8>) -> u32 {
+    !crc_bytes(0xFFFF_FFFFu32, bytes)
+}
+
+/// The four bytes of a word, least significant first (`u32::to_le_bytes`).
+pub open spec fn le32(v: u32) -> Seq<u8> {
+    seq![(v & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, ((v >> 16) & 0xFF) as u8, ((v >> 24) & 0xFF) as u8]
+}
+
+/// One more byte fed is the sequence one byte longer.
+pub proof fn lemma_crc_push(crc: u32, bytes: Seq<u8>, b: u8)
+    ensures crc_bytes(crc, bytes.push(b)) == crc_byte(crc_bytes(crc, bytes), b),
+{
+    assert(bytes.push(b).drop_last() =~= bytes);
+}
+
+/// Feeding `a` and then `b` is feeding `a + b`.
+pub proof fn lemma_crc_concat(crc: u32, a: Seq<u8>, b: Seq<u8>)
+    ensures crc_bytes(crc, a + b) == crc_bytes(crc_bytes(crc, a), b),
+    decreases b.len(),
+{
+    if b.len() == 0 {
+        assert(a + b =~= a);
+    } else {
+        lemma_crc_concat(crc, a, b.drop_last());
+        assert((a + b).drop_last() =~= a + b.drop_last());
+    }
+}
+
+/// The four bytes of a word fed one after another are `le32` of it.
+pub proof fn lemma_crc_le32(crc: u32, v: u32)
+    ensures
+        crc_bytes(crc, le32(v))
+            == crc_byte(crc_byte(crc_byte(crc_byte(crc, (v & 0xFF) as u8), ((v >> 8) & 0xFF) as u8), ((v >> 16) & 0xFF) as u8), ((v >> 24) & 0xFF) as u8),
+{
+    let b0 = (v & 0xFF) as u8;
+    let b1 = ((v >> 8) & 0xFF) as u8;
+    let b2 = ((v >> 16) & 0xFF) as u8;
+    let b3 = ((v >> 24) & 0xFF) as u8;
+    let e = Seq::<u8>::empty();
+    assert(crc_bytes(crc, e) == crc);
+    lemma_crc_push(crc, e, b0);
+    lemma_crc_push(crc, e.push(b0), b1);
+    lemma_crc_push(crc, e.push(b0).push(b1), b2);
+    lemma_crc_push(crc, e.push(b0).push(b1).push(b2), b3);
+    assert(le32(v) =~= e.push(b0).push(b1).push(b2).push(b3));
+}
+
+} // verus!

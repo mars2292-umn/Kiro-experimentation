@@ -27,6 +27,8 @@ use super::drivers::Regs;
 #[cfg(verus_keep_ghost)]
 use super::drivers::{with_mem, write_step, RegState};
 use crate::arch::bound::Crc32;
+#[cfg(verus_keep_ghost)]
+use crate::arch::bound::{crc32_of, crc_bytes, le32, lemma_crc_concat, lemma_crc_push};
 use vstd::prelude::*;
 
 verus! {
@@ -127,24 +129,82 @@ pub fn ppi_write<R: Regs>(r: &mut R, table: &[[u32; 3]])
     r.write(CHENSET, bits);
 }
 
+/// The image of the first `n` channels of the table: per channel its
+/// number as one byte and its three register addresses, each as four
+/// bytes, least significant first.
+pub open spec fn ppi_rows(t: Seq<[u32; 3]>, n: int) -> Seq<u8>
+    decreases n,
+{
+    if n <= 0 {
+        Seq::empty()
+    } else {
+        ppi_rows(t, n - 1).push((n - 1) as u8) + le32(t[n - 1][0]) + le32(t[n - 1][1]) + le32(t[n - 1][2])
+    }
+}
+
+/// **The channel table's image** (`rsk_gen::derive::ppi_bytes` for a
+/// table with channels): the count as one byte, then every channel.
+pub open spec fn ppi_image(t: Seq<[u32; 3]>) -> Seq<u8> {
+    seq![t.len() as u8] + ppi_rows(t, t.len() as int)
+}
+
+/// **The checksum with channels is the CRC-32 of the tables' bytes
+/// followed by the channel table's image** (PM33.4, R12.3): when
+/// `tables_sum` is the CRC-32 of `tables`, what `ppi_checksum` returns
+/// (its `ensures`) is the CRC-32 of `tables + ppi_image(table)`.
+pub proof fn lemma_ppi_checksum_continues(tables: Seq<u8>, t: Seq<[u32; 3]>)
+    ensures !crc_bytes(!crc32_of(tables), ppi_image(t)) == crc32_of(tables + ppi_image(t)),
+{
+    let x = crc_bytes(0xFFFF_FFFFu32, tables);
+    assert(!!x == x) by (bit_vector);
+    lemma_crc_concat(0xFFFF_FFFFu32, tables, ppi_image(t));
+}
+
 /// The configuration checksum of a configuration with channels: the CRC-32
 /// of the Kernel's tables (`tables_sum`, finished) continued over the
 /// channel table's image, which is the count as one byte and then per
 /// channel its number as one byte and its three register addresses, each
 /// as four bytes, least significant first (`rsk_gen::derive::ppi_bytes`).
-pub fn ppi_checksum(tables_sum: u32, table: &[[u32; 3]]) -> u32
+/// Proven since 2026-12-02: the result is the complement of the CRC
+/// register run from the complement of `tables_sum` over `ppi_image`, every
+/// byte once and in order (`lemma_ppi_checksum_continues` reads it as the
+/// CRC-32 of the whole image).
+pub fn ppi_checksum(tables_sum: u32, table: &[[u32; 3]]) -> (sum: u32)
     requires table@.len() <= MAX_CHANNELS,
+    ensures sum == !crc_bytes(!tables_sum, ppi_image(table@)),
 {
     let n = table.len();
     // A finished CRC-32 is the complement of the running value.
     let mut c = Crc32(!tables_sum).byte(n as u8);
+    let ghost start: u32 = !tables_sum;
+    let ghost mut img: Seq<u8> = seq![n as u8];
+    proof {
+        assert(crc_bytes(start, Seq::<u8>::empty()) == start);
+        lemma_crc_push(start, Seq::<u8>::empty(), n as u8);
+        assert(img =~= Seq::<u8>::empty().push(n as u8));
+    }
     let mut i: usize = 0;
     while i < n
-        invariant i <= n, n == table@.len(), n <= MAX_CHANNELS,
+        invariant
+            i <= n, n == table@.len(), n <= MAX_CHANNELS,
+            c.0 == crc_bytes(start, img),
+            img == seq![n as u8] + ppi_rows(table@, i as int),
         decreases n - i,
     {
         let row = table[i];
         c = c.byte(i as u8).u32(row[0]).u32(row[1]).u32(row[2]);
+        proof {
+            let a1 = img.push(i as u8);
+            let a2 = a1 + le32(row[0]);
+            let a3 = a2 + le32(row[1]);
+            let a4 = a3 + le32(row[2]);
+            lemma_crc_push(start, img, i as u8);
+            lemma_crc_concat(start, a1, le32(row[0]));
+            lemma_crc_concat(start, a2, le32(row[1]));
+            lemma_crc_concat(start, a3, le32(row[2]));
+            assert(a4 =~= seq![n as u8] + ppi_rows(table@, i as int + 1));
+            img = a4;
+        }
         i += 1;
     }
     c.finish()
