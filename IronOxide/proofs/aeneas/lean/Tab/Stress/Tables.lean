@@ -795,4 +795,10 @@ def Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
     ok pl.ram.base
   else ok 0#u32
 
+/-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::IRQ_COUNT]
+    Source: 'apps/p1-demo/decl/src/nrf52840_stress.rs', lines 17:0-116:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Visibility: public -/
+@[global_simps, irreducible]
+def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 48#u16
+
 end rsk_system

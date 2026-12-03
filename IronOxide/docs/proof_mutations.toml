@@ -7575,3 +7575,223 @@ find = "  fun t v ⟨_, _, hs⟩ h => dv_dispatch htab t v (bound_settle_lt hb h
 replace = "  fun t v ⟨_, _, hs⟩ h => dv_dispatch htab t v (by omega) h"
 expect = ["Sched/NvicPending.lean"]
 prover = "lean"
+# 2026-12-03: `TabOk` of each configuration, the dispatch vectors' enables
+# after the boot, and the run that charges a deferred dispatch vector.
+# Run by hand on a mutated copy (the table mutants as a module of the
+# library, with an unmutated control).
+
+[[mutation]]
+id = "lean-tabok-two-tasks-one-vector"
+kills = "tabok_vec_bind (2026-12-03, `nrf52840`): two Tasks on one dispatch line"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Tables.lean"
+find = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 40#u16 ]"
+replace = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 25#u16 ]"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tabok-intake-on-a-dispatch-line"
+kills = "tabok_intake_bind (2026-12-03, `nrf52840`): an intake line that is a Task's dispatch line"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Tables.lean"
+find = "    65535#u16, 65535#u16, 65535#u16, 65535#u16, 6#u16, 65535#u16, 65535#u16"
+replace = "    65535#u16, 65535#u16, 65535#u16, 65535#u16, 22#u16, 65535#u16, 65535#u16"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tabok-dispatch-on-the-timer-line"
+kills = "tabok_vec_bind (2026-12-03, the QEMU configuration): a dispatch line that is the timer's"
+file = "proofs/aeneas/lean/Tab/Qemu/Tables.lean"
+find = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 26#u16 ]"
+replace = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 9#u16 ]"
+expect = ["Tab/Qemu/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-dispatch-beyond-the-lines"
+kills = "binding_dispatch_range (2026-12-03, `nrf52840`; `hrange`): a dispatch line at or past the board's count"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Tables.lean"
+find = "def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 48#u16"
+replace = "def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 40#u16"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tabok-vec-bind-past-the-tasks"
+kills = "tabok_vec_bind (2026-12-03, `nrf52840`): the clause holds of the configuration's Tasks only"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Proofs.lean"
+find = "theorem tabok_vec_bind (t : U8) (v : U16) (ht : t.val < NT.val)"
+replace = "theorem tabok_vec_bind (t : U8) (v : U16) (ht : t.val < NT.val + 1)"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-en-range-one-past"
+kills = "boot_core_en (2026-12-03): the dispatch numbers lie below 16 more than the board's count"
+file = "proofs/aeneas/lean/Sched/BootEnabled.lean"
+find = "        16 ≤ n.val ∧ n.val < 16 + irqs.val) :\n    ∀ n, DV ti tables n → (pv hw').en n = true := by"
+replace = "        16 ≤ n.val ∧ n.val < 17 + irqs.val) :\n    ∀ n, DV ti tables n → (pv hw').en n = true := by"
+expect = ["Sched/BootEnabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-en-from-the-line-below"
+kills = "boot_core_booten (2026-12-03): the boot enables the lines from 16 up"
+file = "proofs/aeneas/lean/Sched/BootEnabled.lean"
+find = "    b = true → ∃ irqs, ti.irq_count tables = ok irqs ∧\n      BootEn ti tables (pv hw') 16 (16 + irqs.val) := by"
+replace = "    b = true → ∃ irqs, ti.irq_count tables = ok irqs ∧\n      BootEn ti tables (pv hw') 15 (16 + irqs.val) := by"
+expect = ["Sched/BootEnabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-en-one-line-more"
+kills = "boot_vectors_en (2026-12-03): `boot_vectors` writes the board's lines and no more"
+file = "proofs/aeneas/lean/Sched/BootEnabled.lean"
+find = "    (h : arch.cm4.entry.boot_vectors ki ai ti k hw tables irqs = ok hw') :\n    BootEn ti tables (pv hw') 16 (16 + irqs.val) := by"
+replace = "    (h : arch.cm4.entry.boot_vectors ki ai ti k hw tables irqs = ok hw') :\n    BootEn ti tables (pv hw') 16 (17 + irqs.val) := by"
+expect = ["Sched/BootEnabled.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-no-allowance"
+kills = "dreach_inv (2026-12-03): a Task above another holds one dispatch for its deferred entry"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "    (hg : ∀ t u, t < NT.val → u < NT.val → prio cfg t < prio cfg u → P.Kd ≤ g u)\n    (hq0 : q0 < P.NQ) (hd0 : dead q0 = false)\n    (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧\n      ∀ x : DSt NT NR NL, DReach cfg P g q0 x → ∀ a, x.st.jl t = some a →\n        (0 < x.st.pend t + x.st.run t ∨ x.st.jwait t = true) → x.st.now < a + P.D t)\n    {x : DSt NT NR NL} (hreach : DReach cfg P g q0 x) :\n    LInv"
+replace = "    (hg : ∀ t u, t < NT.val → u < NT.val → prio cfg t < prio cfg u → P.Kd ≤ g u + 1)\n    (hq0 : q0 < P.NQ) (hd0 : dead q0 = false)\n    (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧\n      ∀ x : DSt NT NR NL, DReach cfg P g q0 x → ∀ a, x.st.jl t = some a →\n        (0 < x.st.pend t + x.st.run t ∨ x.st.jwait t = true) → x.st.now < a + P.D t)\n    {x : DSt NT NR NL} (hreach : DReach cfg P g q0 x) :\n    LInv"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-twice-in-a-window"
+kills = "dreach_basic (2026-12-03): a vector is deferred once in a window"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) :"
+replace = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds ∨ True) (hc : c ≤ P.Kd) :"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-of-a-task-not-above"
+kills = "dreach_basic, mlow_bound (2026-12-03): the deferred Task is above the stub's"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "      (hk : st.ks = 0) (hu : u < NT.val) (hpr : prio cfg t < prio cfg u)\n      (hrel : rel st.s u = 1)"
+replace = "      (hk : st.ks = 0) (hu : u < NT.val) (hpr : prio cfg t ≤ prio cfg u)\n      (hrel : rel st.s u = 1)"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-costs-two-dispatches"
+kills = "dreach_inv (2026-12-03): a deferred entry takes at most one dispatch"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) :"
+replace = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ 2 * P.Kd) :"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-blocking-one-short"
+kills = "dreach_inv (2026-12-03): the blocking allowance holds a dispatch for each Task below but the stub's"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "    (hFix : B + Dl * P.Kd + P.Kt + ∑ x ∈ Finset.range (NT.val + P.NQ),\n      costOf cfg (addG P g) i dead x * ceilDiv (R + jitOf cfg P x) (perOf cfg P x) ≤ R)\n    (hKd : P.Kd ≤ B)\n    (hDl : ((Finset.range NT.val).filter (fun k => prio cfg k < prio cfg i)).card ≤ Dl + 1)\n    (hg : ∀ t u, t < NT.val → u < NT.val → prio cfg t < prio cfg u → P.Kd ≤ g u)\n    (hq0 : q0 < P.NQ) (hd0 : dead q0 = false)\n    (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧\n      ∀ x : DSt NT NR NL, DReach cfg P g q0 x → ∀ a, x.st.jl t = some a →\n        (0 < x.st.pend t + x.st.run t ∨ x.st.jwait t = true) → x.st.now < a + P.D t)\n    {x : DSt NT NR NL} (hreach : DReach cfg P g q0 x) :\n    LInv"
+replace = "    (hFix : B + (Dl - 1) * P.Kd + P.Kt + ∑ x ∈ Finset.range (NT.val + P.NQ),\n      costOf cfg (addG P g) i dead x * ceilDiv (R + jitOf cfg P x) (perOf cfg P x) ≤ R)\n    (hKd : P.Kd ≤ B)\n    (hDl : ((Finset.range NT.val).filter (fun k => prio cfg k < prio cfg i)).card ≤ Dl + 1)\n    (hg : ∀ t u, t < NT.val → u < NT.val → prio cfg t < prio cfg u → P.Kd ≤ g u)\n    (hq0 : q0 < P.NQ) (hd0 : dead q0 = false)\n    (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧\n      ∀ x : DSt NT NR NL, DReach cfg P g q0 x → ∀ a, x.st.jl t = some a →\n        (0 < x.st.pend t + x.st.run t ∨ x.st.jwait t = true) → x.st.now < a + P.D t)\n    {x : DSt NT NR NL} (hreach : DReach cfg P g q0 x) :\n    LInv"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-count-includes-the-stub"
+kills = "mlow_bound (2026-12-03): the Tasks below the level number at most one more than the dispatches of blocking"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "    (hDl : ((Finset.range NT.val).filter (fun k => prio cfg k < prio cfg i)).card ≤ Dl + 1) :\n    mlow cfg i ds ≤ Dl := by"
+replace = "    (hDl : ((Finset.range NT.val).filter (fun k => prio cfg k < prio cfg i)).card ≤ Dl + 2) :\n    mlow cfg i ds ≤ Dl := by"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-allowance-renewed-each-transition"
+kills = "ph_same (2026-12-03): a Release that stays pending keeps the allowance it has"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "  fun u => if rel s' u = 1 then (if rel s u = 1 then ph u else g u) else 0"
+replace = "  fun u => if rel s' u = 1 then g u else 0"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-inside-a-kernel-section"
+kills = "LWin.defer_lvl (2026-12-03): a deferred entry begins with no Kernel section in progress"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "      (hk : st.ks = 0) (hu : u < NT.val) (hpr : prio cfg t < prio cfg u)\n      (hrel : rel st.s u = 1)"
+replace = "      (hk : st.ks = 0 ∨ True) (hu : u < NT.val) (hpr : prio cfg t < prio cfg u)\n      (hrel : rel st.s u = 1)"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-low-pays-nothing"
+kills = "LWin.defer_low (2026-12-03): a deferred entry of a Task below the level is paid by the blocking allowance"
+file = "proofs/aeneas/lean/Sched/Defer.lean"
+find = "    (hq0 : q0 < P.NQ) (hcb : β' + c ≤ β)"
+replace = "    (hq0 : q0 < P.NQ) (hcb : β' ≤ β)"
+expect = ["Sched/Defer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-link-two-per-job"
+kills = "cost_le_Eg (2026-12-03): `E_j` holds one Δ_dispatch for the Job's deferred entry"
+file = "proofs/aeneas/lean/Sched/DeferLink.lean"
+find = "  if lowerTasks tasks t = 0 then 0 else p.dispatch.val\n"
+replace = "  if lowerTasks tasks t = 0 then 0 else 2 * p.dispatch.val\n"
+expect = ["Sched/DeferLink.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-link-without-a-lower-task"
+kills = "cost_le_Eg (2026-12-03): no Δ_dispatch in `E_j` for a Task with none below it"
+file = "proofs/aeneas/lean/Sched/DeferLink.lean"
+find = "  if lowerTasks tasks t = 0 then 0 else p.dispatch.val\n"
+replace = "  p.dispatch.val\n"
+expect = ["Sched/DeferLink.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-link-count-two-short"
+kills = "coreD, lower_card (2026-12-03): the blocking allowance gains Δ_dispatch for each Task below but one"
+file = "proofs/aeneas/lean/Sched/DeferLink.lean"
+find = "    (B := maxCandidate tasks sites ti p sites.length) (Dl := lowerTasks tasks ti - 1)"
+replace = "    (B := maxCandidate tasks sites ti p sites.length) (Dl := lowerTasks tasks ti - 2)"
+expect = ["Sched/DeferLink.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-deferk-release-not-asked"
+kills = "kdsim (2026-12-03): the deferred entry charged is of a Task with a pending Release"
+file = "proofs/aeneas/lean/Sched/DeferK.lean"
+find = "      (hrel : rel x.k.sched u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) :"
+replace = "      (hrel : rel x.k.sched u = 1 ∨ True) (hnd : u ∉ ds) (hc : c ≤ P.Kd) :"
+expect = ["Sched/DeferK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-nvicdefer-vector-taken-while-disabled"
+kills = "execd_kdreach (2026-12-03): a vector deferred in the window is not taken again, being disabled"
+file = "proofs/aeneas/lean/Sched/NvicDefer.lean"
+find = "      (hen : DV ti tables (vecOf ipsr).val → (pv σ.hw).en (vecOf ipsr).val = true)\n"
+replace = "      (hen : DV ti tables (vecOf ipsr).val → (pv σ.hw).en (vecOf ipsr).val = true ∨ True)\n"
+expect = ["Sched/NvicDefer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-nvicdefer-priority-not-above"
+kills = "execd_kdreach (2026-12-03): the deferred Task's Priority is above the stub's Task's"
+file = "proofs/aeneas/lean/Sched/NvicDefer.lean"
+find = "        prio σ.b.cfg s.val < prio σ.b.cfg u.val) :"
+replace = "        prio σ.b.cfg s.val ≤ prio σ.b.cfg u.val) :"
+expect = ["Sched/NvicDefer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-nvicdefer-entry-may-enable"
+kills = "execd_kdreach (2026-12-03): the exception entry enables no dispatch vector"
+file = "proofs/aeneas/lean/Sched/NvicDefer.lean"
+find = "      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true)\n"
+replace = "      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true ∨ True)\n"
+expect = ["Sched/NvicDefer.lean"]
+prover = "lean"

@@ -238,4 +238,303 @@ theorem binding_dispatch_lt (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.bin
       · step*
     · trivial
 
+/-! ## `TabOk` of this configuration (2026-12-03)
+
+`TabOk` (`Sched/NvicPending.lean`) is a hypothesis of every machine-level
+Property 18 theorem. Its three clauses are proven here of the generated
+`binding`, `dispatch_vector` and `intake_vector`, with `dispatch_vector`'s
+own answer as the vector of a Task. They meet the hypothesis by name, as
+the accessors' totality does. -/
+
+/-- What the walk of `binding` has passed: no Task below `t` has `n` as its
+dispatch vector or as its intake vector. -/
+def Passed (n : U16) (t : Nat) : Prop :=
+  ∀ j, (h : j < DISPATCH_IRQ.val.length) → (h' : j < INTAKE_IRQ.val.length) → j < t →
+    16 + (DISPATCH_IRQ.val[j]).val ≠ n.val ∧
+      (INTAKE_IRQ.val[j] = 65535#u16 ∨ 16 + (INTAKE_IRQ.val[j]).val ≠ n.val)
+
+/-- What `binding` answers. -/
+def BindPost (n : U16) (b : rsk_kernel.arch.cm4.entry.Binding) : Prop :=
+  (∀ u, b = rsk_kernel.arch.cm4.entry.Binding.Dispatch u → ∃ (h : u.val < DISPATCH_IRQ.val.length),
+      16 + (DISPATCH_IRQ.val[u.val]).val = n.val) ∧
+  (∀ j, (h : j < DISPATCH_IRQ.val.length) → 16 + (DISPATCH_IRQ.val[j]).val = n.val →
+      Passed n j → ∃ u : U8, u.val = j ∧ b = rsk_kernel.arch.cm4.entry.Binding.Dispatch u)
+
+theorem binding_loop_post (n : U16) :
+    Sys.Insts.Rsk_kernelArchSystemTables.binding_loop n 0#usize ⦃ b => BindPost n b ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
+  apply loop.spec_decr_nat (fun (x : Usize) => 1 - x.val) (fun x => Passed n x.val)
+  · intro t hinv
+    unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop.body
+    simp only [nt_eq]
+    have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+    have hIl : INTAKE_IRQ.val.length = 1 := by have := INTAKE_IRQ.property; scalar_tac
+    split
+    · rename_i hlt
+      have htl : t.val < 1 := by scalar_tac
+      step as ⟨i, hi⟩
+      have hd := dirq_le t.val (by omega)
+      have hi' : i = DISPATCH_IRQ.val[t.val]'(by omega) := by simp_all
+      rw [← hi'] at hd
+      step as ⟨i1, hi1⟩
+      split
+      · rename_i heq
+        step as ⟨i2, hi2⟩
+        refine ⟨?_, ?_⟩
+        · intro u hu
+          have hv : u.val = t.val := by
+            have : u = i2 := by simpa using hu.symm
+            rw [this, hi2]; scalar_tac
+          refine ⟨by omega, ?_⟩
+          simp only [hv]
+          rw [← hi', heq]; scalar_tac
+        · intro j hj hjn hp
+          have : j = t.val := by
+            rcases Nat.lt_trichotomy j t.val with h | h | h
+            · exact absurd hjn (hinv j hj (by omega) h).1
+            · exact h
+            · have := (hp t.val (by omega) (by omega) h).1
+              rw [← hi'] at this
+              exact absurd (by rw [heq]; scalar_tac) this
+          exact ⟨i2, by scalar_tac, rfl⟩
+      · rename_i hne
+        have hnd : 16 + i.val ≠ n.val := by
+          intro h; apply hne; scalar_tac
+        step as ⟨i2, hi2⟩
+        have h2 := iirq_le t.val (by omega)
+        have hi2' : i2 = INTAKE_IRQ.val[t.val]'(by omega) := by simp_all
+        rw [← hi2'] at h2
+        have hstep : ∀ (t1 : Usize), t1.val = t.val + 1 →
+            (i2 = 65535#u16 ∨ 16 + i2.val ≠ n.val) → Passed n t1.val := by
+          intro t1 ht1 hi j hj hj' hlt'
+          rcases Nat.lt_or_ge j t.val with h | h
+          · exact hinv j hj hj' h
+          · have : j = t.val := by omega
+            subst this
+            rw [← hi', ← hi2']
+            exact ⟨hnd, hi⟩
+        split
+        · rename_i hne2
+          have h2' : i2.val ≤ 60000 := by
+            rcases h2 with h | h
+            · exact absurd h (by simpa using hne2)
+            · exact h
+          step as ⟨i3, hi3⟩
+          split
+          · obtain ⟨c, hc⟩ := config_returns
+            step as ⟨i4, hi4⟩
+            rw [hc]
+            simp only [bind_ok]
+            step as ⟨tc, htc⟩
+            rename_i heq3
+            refine ⟨by simp, ?_⟩
+            intro j hj hjn hp
+            exfalso
+            rcases Nat.lt_trichotomy j t.val with h | h | h
+            · exact (hinv j hj (by omega) h).1 hjn
+            · subst h; rw [← hi'] at hjn; exact hnd hjn
+            · have := (hp t.val (by omega) (by omega) h).2
+              rw [← hi2'] at this
+              rcases this with h3 | h3
+              · exact absurd h3 (by simpa using hne2)
+              · apply h3; rw [heq3]; scalar_tac
+          · rename_i hne3
+            step as ⟨t1, ht1⟩
+            exact ⟨hstep t1 (by scalar_tac) (Or.inr (by intro h; apply hne3; scalar_tac)), by scalar_tac⟩
+        · rename_i heq2
+          step as ⟨t1, ht1⟩
+          exact ⟨hstep t1 (by scalar_tac) (Or.inl (by scalar_tac)), by scalar_tac⟩
+    · rename_i hge
+      simp only [WP.spec_ok]
+      refine ⟨by simp, ?_⟩
+      intro j hj hjn hp
+      exfalso
+      exact (hinv j hj (by omega) (by scalar_tac)).1 hjn
+  · show Passed n _
+    intro j _ _ h; simp at h
+
+theorem spec_ok_ex {α : Type} {m : Result α} {p : α → Prop} (h : WP.spec m p) :
+    ∃ v, m = ok v ∧ p v := by
+  cases m <;> simp_all
+
+/-- `binding` answers the Kernel for the timer vector and by the walk for
+every other exception number. -/
+theorem binding_post (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.binding n
+    ⦃ b => (n.val = 24 → b = rsk_kernel.arch.cm4.entry.Binding.Kernel) ∧ (n.val ≠ 24 → BindPost n b) ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.binding
+  rw [timer_vector_eq]
+  simp only [bind_ok]
+  split
+  · rename_i h
+    simp only [WP.spec_ok]
+    exact ⟨fun _ => trivial, fun h' => absurd (by rw [h]; rfl) h'⟩
+  · rename_i h
+    apply WP.spec_mono (binding_loop_post n)
+    intro b hb
+    exact ⟨fun h' => absurd (by scalar_tac) h, fun _ => hb⟩
+
+/-- `dispatch_vector` of a Task is 16 more than its line. -/
+theorem dispatch_vector_post (t : U8) : Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector t
+    ⦃ v => ∀ (h : t.val < DISPATCH_IRQ.val.length), v.val = 16 + (DISPATCH_IRQ.val[t.val]).val ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector
+  simp only [nt_eq]
+  have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+  step as ⟨i, hi⟩
+  split
+  · rename_i hlt
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    have hv : i1.val = t.val := by scalar_tac
+    have hl : i1.val < 1 := by scalar_tac
+    have := dirq_le i1.val (by omega)
+    have hi2' : i2 = DISPATCH_IRQ.val[i1.val]'(by omega) := by simp_all
+    rw [← hi2'] at this
+    step as ⟨v, hv'⟩
+    simp only [hv] at hi2'
+    rw [← hi2']; scalar_tac
+  · rename_i hge
+    simp only [WP.spec_ok]
+    intro h
+    exfalso; scalar_tac
+
+/-- **`TabOk.bind_vec` of this configuration** (2026-12-03): an exception
+number `binding` gives to the dispatch of Task `t` is the one
+`dispatch_vector` gives for `t`. -/
+theorem tabok_bind_vec (n : U16) (t : U8)
+    (h : Sys.Insts.Rsk_kernelArchSystemTables.binding n = ok (rsk_kernel.arch.cm4.entry.Binding.Dispatch t)) :
+    Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector t = ok n := by
+  have hb := binding_post n
+  rw [h] at hb
+  simp only [WP.spec_ok] at hb
+  have hn : n.val ≠ 24 := fun e => by have := hb.1 e; simp at this
+  obtain ⟨hlt, he⟩ := (hb.2 hn).1 t rfl
+  obtain ⟨v, hv, hp⟩ := spec_ok_ex (dispatch_vector_post t)
+  rw [hv]
+  have : v = n := by have := hp hlt; scalar_tac
+  rw [this]
+
+/-- **`TabOk.vec_bind` of this configuration**: the vector `dispatch_vector`
+gives for a Task of the configuration is bound to that Task's dispatch. -/
+theorem tabok_vec_bind (t : U8) (v : U16) (ht : t.val < NT.val)
+    (h : Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector t = ok v) :
+    Sys.Insts.Rsk_kernelArchSystemTables.binding v = ok (rsk_kernel.arch.cm4.entry.Binding.Dispatch t) := by
+  have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+  have ht7 : t.val < 1 := by rw [nt_eq] at ht; scalar_tac
+  have hd := dispatch_vector_post t
+  rw [h] at hd
+  simp only [WP.spec_ok] at hd
+  have hv := hd (by omega)
+  obtain ⟨b, hbe, hb⟩ := spec_ok_ex (binding_post v)
+  rw [hbe]
+  have hfacts : v.val ≠ 24 ∧ Passed v t.val := by
+    unfold Passed
+    revert hv
+    unfold DISPATCH_IRQ INTAKE_IRQ
+    intro hv
+    obtain h : t.val = 0 := by
+      omega
+    all_goals
+      simp only [h] at hv ⊢
+      simp [Array.make] at hv
+      refine ⟨by omega, ?_⟩
+      intro j hj hj' hlt
+      have hj7 : j = 0 := by omega
+      rcases hj7 with rfl <;>
+        first | omega | (simp [Array.make]; omega)
+  obtain ⟨u, hu, hbu⟩ := (hb.2 hfacts.1).2 t.val (by omega) hv.symm hfacts.2
+  have : u = t := by scalar_tac
+  rw [hbu, this]
+
+/-- `intake_vector` answers a vector only for a Task with an intake line,
+and it is 16 more than that line. -/
+theorem intake_vector_post (t : U8) : Sys.Insts.Rsk_kernelArchSystemTables.intake_vector t
+    ⦃ r => ∀ v, r = some v → ∃ (h : t.val < INTAKE_IRQ.val.length),
+      INTAKE_IRQ.val[t.val] ≠ 65535#u16 ∧ v.val = 16 + (INTAKE_IRQ.val[t.val]).val ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.intake_vector
+  simp only [nt_eq]
+  have hIl : INTAKE_IRQ.val.length = 1 := by have := INTAKE_IRQ.property; scalar_tac
+  step as ⟨i, hi⟩
+  split
+  · rename_i hlt
+    step as ⟨i1, hi1⟩
+    have hv : i1.val = t.val := by scalar_tac
+    have hl : i1.val < 1 := by scalar_tac
+    step as ⟨i2, hi2⟩
+    have h := iirq_le i1.val (by omega)
+    have hi2' : i2 = INTAKE_IRQ.val[i1.val]'(by omega) := by simp_all
+    rw [← hi2'] at h
+    simp only [hv] at hi2'
+    split
+    · simp
+    · rename_i hne
+      step as ⟨i3, hi3⟩
+      step as ⟨i4, hi4⟩
+      have e : i4 = i2 := by subst hi1; subst hi3; rw [hi4, hi2]
+      rcases h with h | h
+      · exact absurd h hne
+      · rw [e]
+        step as ⟨i5, hi5⟩
+        intro v hv5
+        have hv5' : v = i5 := by simpa using hv5.symm
+        refine ⟨by omega, ?_, ?_⟩
+        · rw [← hi2']; exact hne
+        · rw [← hi2', hv5']; scalar_tac
+  · simp
+
+/-- **`TabOk.intake_bind` of this configuration**: a Task's intake vector
+is bound to no dispatch. -/
+theorem tabok_intake_bind (t : U8) (v : U16)
+    (h : Sys.Insts.Rsk_kernelArchSystemTables.intake_vector t = ok (some v)) (u : U8) :
+    Sys.Insts.Rsk_kernelArchSystemTables.binding v ≠ ok (rsk_kernel.arch.cm4.entry.Binding.Dispatch u) := by
+  intro hbv
+  have hb := binding_post v
+  rw [hbv] at hb
+  simp only [WP.spec_ok] at hb
+  have hn : v.val ≠ 24 := fun e => by have := hb.1 e; simp at this
+  obtain ⟨hu, hue⟩ := (hb.2 hn).1 u rfl
+  have hi := intake_vector_post t
+  rw [h] at hi
+  simp only [WP.spec_ok] at hi
+  obtain ⟨ht, hne, hte⟩ := hi v rfl
+  have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+  have hIl : INTAKE_IRQ.val.length = 1 := by have := INTAKE_IRQ.property; scalar_tac
+  revert hue hte hne
+  unfold DISPATCH_IRQ INTAKE_IRQ
+  intro hue hte hne
+  obtain hu' : u.val = 0 := by
+    omega
+  all_goals
+    simp only [hu'] at hue
+    simp [Array.make] at hue
+    obtain ht' : t.val = 0 := by
+      omega
+    all_goals
+      simp only [ht'] at hte hne
+      simp [Array.make] at hte hne
+      try omega
+
+/-- **A dispatch is bound only to one of the board's lines** (2026-12-03):
+an exception number `binding` gives to a dispatch lies from 16 up to 16
+more than the board's line count. This is `hrange` of `boot_core_en`
+(`Sched/BootEnabled.lean`) for this configuration's tables; the two meet
+by name. -/
+theorem binding_dispatch_range (n : U16) (t : U8)
+    (h : Sys.Insts.Rsk_kernelArchSystemTables.binding n = ok (rsk_kernel.arch.cm4.entry.Binding.Dispatch t)) :
+    16 ≤ n.val ∧ n.val < 16 + Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT.val := by
+  have hb := binding_post n
+  rw [h] at hb
+  simp only [WP.spec_ok] at hb
+  have hn : n.val ≠ 24 := fun e => by have := hb.1 e; simp at this
+  obtain ⟨hu, hue⟩ := (hb.2 hn).1 t rfl
+  have hDl : DISPATCH_IRQ.val.length = 1 := by have := DISPATCH_IRQ.property; scalar_tac
+  revert hue
+  unfold DISPATCH_IRQ Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT
+  intro hue
+  obtain hu' : t.val = 0 := by
+    omega
+  all_goals
+    simp only [hu'] at hue
+    simp [Array.make] at hue
+    simp
+    omega
 end hil_stimulus_system

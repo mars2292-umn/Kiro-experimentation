@@ -308,6 +308,33 @@ blocks); no `Option` carried across loop iterations (`Sched::select`
 carries an index); an `if` whose branches are a literal and a comparison
 gets the type of a proposition (each branch a literal).
 
+### The enables after the boot, and the run that charges a deferred entry (2026-12-03)
+
+Handwritten, with no translation of their own:
+
+- `lean/Sched/BootEnabled.lean`: a boot that passes returns with every
+  dispatch vector enabled (`boot_core_en`), and the two from-boot theorems
+  without their premise on the enable bits (`property18_from_reset`,
+  `property18_window_from_reset`).
+- `lean/Sched/Defer.lean`: the run of `Sched/Late.lean` with a deferred
+  dispatch vector's entry as a transition that takes up to one dispatch
+  (`DStep.defer`), and the bound of `stage4L` over it (`stage4D`), proven
+  on a virtual state so that `level_step` and `full_step` apply unchanged.
+- `lean/Sched/DeferLink.lean`: that bound for the response time
+  `analyse_all` reports (`property18D`); the Analyzer's `spec_od` and
+  `spec_oe` are what pays the entries.
+- `lean/Sched/DeferK.lean`: the same over the Kernel's functions
+  (`property18D_kernel`).
+- `lean/Sched/NvicDefer.lean`, `lean/Sched/DeferBoot.lean`: the same on the
+  machine with the window (`property18_window_charged`) and from a boot
+  that passed (`property18_charged_from_reset`). `execd_kdreach` and the
+  machine `MStepD` are generated from `Sched/NvicLate.lean`'s text by a
+  script (the `wnest` case is written by hand): after a change to
+  `execl_klreach` or `MStepL` the copy needs the same change.
+
+`Sched/DeferLink.lean`'s `coreD` and `property18D` are generated from
+`coreL` and `property18L` of `Sched/LateLink.lean` the same way.
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s
@@ -568,7 +595,7 @@ P1 demo's thirteen configurations and one for the HIL stimulus application:
 cd apps/p1-demo/system          # or apps/hil-stimulus/system
 I='{impl rsk_kernel::arch::SystemTables for _}'
 ../../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$I::dma,$I::signal,$I::endpoint,$I::endpoint_storage,$I::binding,$I::dispatch_vector,$I::intake_vector,$I::stack_top,$I::stack_bottom" \
+    --start-from "$I::dma,$I::signal,$I::endpoint,$I::endpoint_storage,$I::binding,$I::dispatch_vector,$I::intake_vector,$I::stack_top,$I::stack_bottom,$I::IRQ_COUNT" \
     --include 'rsk_kernel::arch::_' --include 'rsk_logic::logic::_' \
     --opaque 'rsk_kernel::arch::cm4::unsafe_module::hw::_::base' \
     --dest-file /tmp/tables.llbc -- --lib <features>
@@ -593,7 +620,13 @@ translated with its content.
 stays opaque. `Tab/<Configuration>/Proofs.lean` (one template, the table
 sizes and the case splits over them differ) proves that every translated
 accessor returns for every argument, and since 2026-12-02 that a dispatch
-binding names a Task of the configuration (`binding_dispatch_lt`). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
+binding names a Task of the configuration (`binding_dispatch_lt`). Since
+2026-12-03 the start set has the constant `IRQ_COUNT` (one definition more
+in each file) and the proofs have what the walk of `binding` answers
+(`binding_post`), the three clauses of `TabOk` for the configuration
+(`tabok_bind_vec`, `tabok_vec_bind`, `tabok_intake_bind`) and that a
+dispatch is bound only to one of the board's lines
+(`binding_dispatch_range`). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
 `stack_top` and `stack_bottom` indexed their table with the argument and
 failed outside its range; the Generator now emits a test of the argument.
 

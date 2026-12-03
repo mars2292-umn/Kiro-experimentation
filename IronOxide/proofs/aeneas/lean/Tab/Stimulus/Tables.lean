@@ -611,4 +611,10 @@ def Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
     ok pl.ram.base
   else ok 0#u32
 
+/-- [hil_stimulus_system::{impl rsk_kernel::arch::SystemTables for hil_stimulus_system::Sys}::IRQ_COUNT]
+    Source: 'apps/hil-stimulus/decl/src/lib.rs', lines 18:0-30:1; this code is generated from a macro invocation at: 'apps/hil-stimulus/system/src/lib.rs', lines 12:0-12:32
+    Visibility: public -/
+@[global_simps, irreducible]
+def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 48#u16
+
 end hil_stimulus_system
