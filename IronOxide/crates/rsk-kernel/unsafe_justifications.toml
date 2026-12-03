@@ -445,6 +445,14 @@ reviewed_by = "audit of ironoxide-eval-v2"
 reviewed_on = "2026-11-13"
 
 [[justification]]
+id = "UJ-064"
+summary = "dt::store_with_sp: moves the Job's stack pointer to a given address, stores one word and spins (the stacking-fault probe)"
+kind = "review"
+why_no_machine_check = "Unprivileged test code that invalidates its own stack pointer and then waits for an exception; what it can reach is bounded by the Partition's MPU view. The behaviour it provokes (which handler is entered when the frame cannot be stacked) is what the probe exists to measure. Test builds only (hw-dt)."
+reviewed_by = "audit of 2026-12-03"
+reviewed_on = "2026-12-03"
+
+[[justification]]
 id = "UJ-063"
 summary = "all_bytes_zero: the bytes of a Partition static's initial value read at compile time (ResourceCell::for_static, R14.5)"
 kind = "kani"

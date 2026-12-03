@@ -167,12 +167,16 @@ impl Job {
     /// outcome: the step passed if it added no diagnostic.
     fn flush(&mut self, report: &mut Report, id: &'static str, name: &str, covers: &[&'static str], commands: Vec<String>) {
         let before = self.all.len();
+        // A step that did not run what it is for is no pass: inconclusive,
+        // unless it also failed (audit of 2026-12-03).
+        let not_run = std::mem::take(&mut report.not_run);
         let notes = self.drain(report);
+        let verdict = step_verdict(self.all.len() != before, not_run);
         self.outcomes.push(StepOutcome {
             id,
             name: name.to_string(),
             covers: covers.to_vec(),
-            verdict: Verdict::from_bool(self.all.len() == before),
+            verdict,
             commands,
             notes,
         });
@@ -199,6 +203,37 @@ impl Job {
             println!("   verification FAILED: {} violation(s)", self.all.len());
             false
         }
+    }
+}
+
+/// The verdict of a step of the job: a failure when it added a diagnostic;
+/// inconclusive when it did not run what it is for; a pass otherwise.
+fn step_verdict(failed: bool, not_run: bool) -> Verdict {
+    if failed {
+        Verdict::Fail
+    } else if not_run {
+        Verdict::Inconclusive
+    } else {
+        Verdict::Pass
+    }
+}
+
+#[cfg(test)]
+mod step_verdict_tests {
+    use super::*;
+
+    /// R50.3: a step that did not run is not stored as a passing Evidence_Item.
+    #[test]
+    fn r50_3_a_step_that_did_not_run_is_inconclusive() {
+        assert!(matches!(step_verdict(false, true), Verdict::Inconclusive));
+        assert!(matches!(step_verdict(true, true), Verdict::Fail));
+        assert!(matches!(step_verdict(false, false), Verdict::Pass));
+        let mut r = Report::default();
+        r.not_run("no board");
+        assert!(r.not_run && r.diagnostics.is_empty());
+        let mut all = Report::default();
+        all.absorb(r);
+        assert!(all.not_run);
     }
 }
 
@@ -448,7 +483,7 @@ pub fn run(root: &Path, options: Options) -> bool {
             if options.proofs == Proofs::Required {
                 report.error(Rule::Proof, None, format!("{e}; the Kernel_Proofs are required (R44.6), or pass --proofs skip"));
             } else {
-                report.warn(format!("{e}; proofs skipped"));
+                report.not_run(format!("{e}; proofs skipped"));
             }
             None
         }
@@ -462,7 +497,7 @@ pub fn run(root: &Path, options: Options) -> bool {
             if options.proofs == Proofs::Required {
                 report.error(Rule::Kani, None, format!("{e}; the Kani_Harnesses are required (R45), or pass --proofs skip"));
             } else {
-                report.warn(format!("{e}; Kani skipped"));
+                report.not_run(format!("{e}; Kani skipped"));
             }
             None
         }
@@ -480,7 +515,7 @@ pub fn run(root: &Path, options: Options) -> bool {
             None
         }
         Err(e) => {
-            report.warn(format!("{e}; the App_Prover proofs will be skipped"));
+            report.not_run(format!("{e}; the App_Prover proofs will be skipped"));
             None
         }
     };
@@ -522,7 +557,7 @@ pub fn run(root: &Path, options: Options) -> bool {
     job.heading("R58.4 probe fixture (build script and proc-macro)");
     let mut probe_cmd = Vec::new();
     if sandbox.mechanism == Mechanism::None {
-        report.warn("skipped: no network sandbox");
+        report.not_run("skipped: no network sandbox");
     } else {
         let probe_dir = target_dir.join("network-probe");
         remove_dir(&probe_dir, &mut report);
@@ -614,7 +649,7 @@ pub fn run(root: &Path, options: Options) -> bool {
                 proofs::line_count_cross_check(&ws, v, lines, &mut report);
             }
         }
-        None => report.warn("Verus not available: Kernel_Proofs not run"),
+        None => report.not_run("Verus not available: Kernel_Proofs not run"),
     }
     job.flush(
         &mut report,
@@ -633,7 +668,7 @@ pub fn run(root: &Path, options: Options) -> bool {
             kani_ok = proofs::run_kani(&ws, k, &target_dir, &sandbox, &mut store, &manifest_id, &mut report);
             kani_cmds.push("cargo kani -p rsk-kernel".to_string());
         }
-        None => report.warn("Kani not available: Kani_Harnesses not run"),
+        None => report.not_run("Kani not available: Kani_Harnesses not run"),
     }
     if verus.is_some() || kani.is_some() {
         proofs::name_failed_obligations(verus_ok, kani_ok, &mut report);
@@ -806,7 +841,7 @@ fn pacemaker_qemu(ws: &Workspace, target_dir: &Path, store: &mut Store, manifest
         return commands;
     }
     let Some(version) = crate::qemu::version() else {
-        report.warn("qemu-system-arm not installed: the PACEMAKER Application was not run");
+        report.not_run("qemu-system-arm not installed: the PACEMAKER Application was not run");
         return commands;
     };
     for (mode, features) in PACEMAKER_QEMU_MODES {
@@ -872,7 +907,7 @@ fn qemu_spike(ws: &Workspace, target_dir: &Path, store: &mut Store, manifest_id:
         return commands;
     }
     let Some(version) = crate::qemu::version() else {
-        report.warn("qemu-system-arm not installed: the dispatch spike was not run");
+        report.not_run("qemu-system-arm not installed: the dispatch spike was not run");
         return commands;
     };
     for binary in flight_binaries(ws, target_dir) {
@@ -1380,7 +1415,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
         return vec![];
     }
     let Some(creusot) = creusot else {
-        report.warn("cargo-creusot is not installed or not the pinned one: the App_Prover proofs were not run (toolchain/decision.toml [creusot] records the pinned installation)");
+        report.not_run("cargo-creusot is not installed or not the pinned one: the App_Prover proofs were not run (toolchain/decision.toml [creusot] records the pinned installation)");
         return vec![];
     };
     let version = creusot.summary();
@@ -1559,7 +1594,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
 fn hil_spike(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate::hil::HilBuild], store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
     let spikes: Vec<&str> = ws.policy.qemu_spikes().collect();
     let Some(probe) = crate::hil::probe(rig) else {
-        report.warn("no debug probe for the target (probe-rs list; the rig's target serial when hil-rig.toml exists, otherwise exactly one probe): the HIL spike was not run; the board's results stay hardware-pending (section 11)");
+        report.not_run("no debug probe for the target (probe-rs list; the rig's target serial when hil-rig.toml exists, otherwise exactly one probe): the HIL spike was not run; the board's results stay hardware-pending (section 11)");
         return vec![];
     };
     let Some(serial) = crate::hil::target_serial(rig) else { return vec![] };
@@ -1616,16 +1651,19 @@ fn hil_spike(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate
 /// a rig or without its probes, like the self-test.
 #[allow(clippy::too_many_arguments)]
 fn hil_response(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate::hil::HilBuild], target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL response suite: {e}; not run"));
+            report.not_run(format!("HIL response suite: {e}; not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) || !probes.iter().any(|p| p.id == rig.stimulus.serial) {
-        report.warn("HIL response suite: the target or the stimulus board is not attached; not run".to_string());
+        report.not_run("HIL response suite: the target or the stimulus board is not attached; not run".to_string());
         return vec![];
     }
     let Some(bin) = ws.policy.qemu_spikes().next() else {
@@ -1702,16 +1740,19 @@ fn hil_response(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[cr
 /// bound for the same binary by `rsk_hil::stack`. Evidence_Item
 /// `hil-stack`. Skipped with a warning without a rig or its probes.
 fn hil_stack(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL stack painting: {e}; not run"));
+            report.not_run(format!("HIL stack painting: {e}; not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) || !probes.iter().any(|p| p.id == rig.stimulus.serial) {
-        report.warn("HIL stack painting: the target or the stimulus board is not attached; not run".to_string());
+        report.not_run("HIL stack painting: the target or the stimulus board is not attached; not run".to_string());
         return vec![];
     }
     let Some(bin) = ws.policy.qemu_spikes().next() else {
@@ -1797,16 +1838,19 @@ fn hil_stack(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target_dir: &Pa
 /// per Hardware_Model rule (R49.3). Skipped with a warning without a rig
 /// or its target.
 fn hil_isolation(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL isolation suite: {e}; not run"));
+            report.not_run(format!("HIL isolation suite: {e}; not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) {
-        report.warn("HIL isolation suite: the target board is not attached; not run".to_string());
+        report.not_run("HIL isolation suite: the target board is not attached; not run".to_string());
         return vec![];
     }
     let Some(bin) = ws.policy.qemu_spikes().next() else {
@@ -1911,16 +1955,19 @@ fn hil_isolation(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target_dir:
 /// `rsk_hil::boot_checks`. Evidence_Item `hil-boot-checks`. Skipped with a
 /// warning without a rig or its target.
 fn hil_boot_checks(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL boot-check suite: {e}; not run"));
+            report.not_run(format!("HIL boot-check suite: {e}; not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) {
-        report.warn("HIL boot-check suite: the target board is not attached; not run".to_string());
+        report.not_run("HIL boot-check suite: the target board is not attached; not run".to_string());
         return vec![];
     }
     let Some(bin) = ws.policy.qemu_spikes().next() else {
@@ -1985,16 +2032,19 @@ fn hil_cycles_variant(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target
     } else {
         ("cycles", "nrf52840_cycles", "hil-cycles", rsk_hil::cycles::LOW, rsk_hil::cycles::TOLERANCE_PERCENT)
     };
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL cycle-attribution test: {e}; not run"));
+            report.not_run(format!("HIL cycle-attribution test: {e}; not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) {
-        report.warn("HIL cycle-attribution test: the target board is not attached; not run".to_string());
+        report.not_run("HIL cycle-attribution test: the target board is not attached; not run".to_string());
         return vec![];
     }
     let Some(bin) = ws.policy.qemu_spikes().next() else {
@@ -2047,16 +2097,19 @@ fn hil_cycles_variant(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, target
 /// capture agreeing with the console. Skipped with a warning without a
 /// rig description or without the rig's probes.
 fn hil_rig(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate::hil::HilBuild], target_dir: &Path, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
-    let Some(rig) = rig else { return vec![] };
+    let Some(rig) = rig else {
+        report.not_run("no hil-rig.toml: the suite was not run");
+        return vec![];
+    };
     let probes = match rsk_hil::probes::list() {
         Ok(p) => p,
         Err(e) => {
-            report.warn(format!("HIL_Rig: {e}; the self-test was not run"));
+            report.not_run(format!("HIL_Rig: {e}; the self-test was not run"));
             return vec![];
         }
     };
     if !probes.iter().any(|p| p.id == rig.target.serial) || !probes.iter().any(|p| p.id == rig.stimulus.serial) {
-        report.warn(format!(
+        report.not_run(format!(
             "HIL_Rig: the target ({}) or the stimulus ({}) board is not attached ({} probes seen); the self-test was not run",
             rig.target.serial,
             rig.stimulus.serial,
@@ -2156,7 +2209,7 @@ fn aeneas_evaluation(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manif
         .iter()
         .find_map(|c| Cmd::new(c).arg("--version").cwd(&dir).output(None).ok().filter(|o| o.status.success()).map(|o| (c.clone(), String::from_utf8_lossy(&o.stdout).trim().to_string())));
     let Some((lake, lake_version)) = lake else {
-        report.warn("lake (Lean) is not installed: the Aeneas evaluation's proofs were not checked (toolchain/decision.toml [aeneas] records the pinned installation)");
+        report.not_run("lake (Lean) is not installed: the Aeneas evaluation's proofs were not checked (toolchain/decision.toml [aeneas] records the pinned installation)");
         return vec![];
     };
     let lean_version = Cmd::new(&lake).args(["env", "lean", "--version"]).cwd(&dir).output(None).ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
@@ -2227,7 +2280,7 @@ fn uppaal_corpus(ws: &Workspace, store: &mut Store, manifest_id: &str, report: &
         report.warn(format!("UPPAAL corpus: verifyta was not installed where the report was written; {} models exported, no cross-check run (ORQ-22): the item is inconclusive", outcome.models));
         Verdict::Inconclusive
     } else if not_run + inconclusive > 0 {
-        report.warn(format!("UPPAAL corpus: {} of {} cross-checks not run or inconclusive (R31.9)", not_run + inconclusive, outcome.models));
+        report.not_run(format!("UPPAAL corpus: {} of {} cross-checks not run or inconclusive (R31.9)", not_run + inconclusive, outcome.models));
         Verdict::Inconclusive
     } else {
         report.note(format!("R32.6: UPPAAL corpus: {} models, statuses {:?} ({})", outcome.models, outcome.by_status, outcome.verifier.clone().unwrap_or_default()));
@@ -2929,7 +2982,7 @@ fn structural_coverage(ws: &Workspace, target_dir: &Path, _sandbox: &Sandbox, st
     // (a) The Kernel on the host.
     let mut host_report = Report::default();
     match crate::hil::coverage_tools(&mut host_report) {
-        None => report.warn(format!("structural coverage: the coverage toolchain `{}` is not installed; the Kernel's host coverage was not measured (section 14)", crate::hil::COVERAGE_TOOLCHAIN)),
+        None => report.not_run(format!("structural coverage: the coverage toolchain `{}` is not installed; the Kernel's host coverage was not measured (section 14)", crate::hil::COVERAGE_TOOLCHAIN)),
         Some(tools) => {
             let dir = target_dir.join("coverage-host");
             let _ = std::fs::create_dir_all(&dir);

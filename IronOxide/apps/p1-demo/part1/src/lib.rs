@@ -191,6 +191,26 @@ pub fn log(mut cx: rsk_ctx::Log) {
         // Less than a frame's room: the SVC's entry cannot stack.
         rsk::hw_dt::svc_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16);
     }
+    // The stacking-fault probe (audit of 2026-12-03; rig only). `intake`:
+    // with the GPIOTE interrupt disabled, wait for the stimulus edge to
+    // latch, then move the stack pointer to where no frame fits and enable
+    // the interrupt: the intake's exception entry cannot stack. `spin`:
+    // the same stack pointer, then wait for the time base.
+    #[cfg(all(feature = "fi-stack-intake", feature = "nrf52840"))]
+    if cx.count.get() == 3 {
+        const GPIOTE: u32 = 0x4000_6000;
+        rsk::mmio::write(GPIOTE + 0x308, 1);
+        rsk::mmio::write(GPIOTE + 0x100, 0);
+        let mut i = 0u32;
+        while i < 4_000_000 && rsk::mmio::read(GPIOTE + 0x100) == 0 {
+            i += 1;
+        }
+        rsk::hw_dt::store_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16, GPIOTE + 0x304, 1);
+    }
+    #[cfg(all(feature = "fi-stack-spin", feature = "nrf52840"))]
+    if cx.count.get() == 3 {
+        rsk::hw_dt::store_with_sp(rsk_target::layout::RAM[rsk_target::layout::SELF].0 + 16, 0x5000_0300 + 0x50C, 0);
+    }
     if cx.count.get() == 0 {
         pulse_source::start();
         // The measurement configurations (task 19.2): the EasyDMA traffic

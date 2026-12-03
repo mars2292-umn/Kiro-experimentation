@@ -48,7 +48,11 @@ const ASSUMPTION_ATTRS: &[&str] = &[
     "verifier::external_fn_specification",
     "verifier::external_type_specification",
     "verifier::external",
+    "verifier::external_trait_specification",
     "verifier::assume_specification",
+    // The App_Prover's trusted contract (Creusot), as the sources write it.
+    "creusot_std::macros::trusted",
+    "trusted",
     "kani::stub",
     "kani::stub_verified",
 ];
@@ -203,11 +207,24 @@ pub fn check_assumptions(ws: &Workspace, report: &mut Report) -> Vec<Assumption>
             Vec::new()
         }
     };
+    // An entry covers the constructs of its own file, kind and item, as many
+    // as there are entries for that triple. An entry with `item = ""` covers
+    // a construct on an item that is no function (a type or trait
+    // specification) and nothing else: until the audit of 2026-12-03 it
+    // covered any construct of its kind in the file, in any number.
+    let mut budget: std::collections::BTreeMap<(String, String, String), usize> = std::collections::BTreeMap::new();
+    for (f, c, i) in &listed {
+        *budget.entry((f.clone(), c.clone(), i.clone())).or_default() += 1;
+    }
     for a in &found {
         let item = a.item.clone().unwrap_or_default();
-        let ok = listed
-            .iter()
-            .any(|(f, c, i)| *f == a.file && *c == a.construct && (*i == item || i.is_empty()));
+        let ok = match budget.get_mut(&(a.file.clone(), a.construct.clone(), item.clone())) {
+            Some(n) if *n > 0 => {
+                *n -= 1;
+                true
+            }
+            _ => false,
+        };
         if !ok {
             report.error(
                 Rule::Proof,
@@ -221,7 +238,7 @@ pub fn check_assumptions(ws: &Workspace, report: &mut Report) -> Vec<Assumption>
         }
     }
     for (f, c, i) in &listed {
-        if !found.iter().any(|a| a.file == *f && a.construct == *c && (i.is_empty() || a.item.as_deref() == Some(i))) {
+        if !found.iter().any(|a| a.file == *f && a.construct == *c && a.item.clone().unwrap_or_default() == *i) {
             report.warn(format!("{ASSUMPTIONS}: listed assumption `{c}` in {f} ({i}) no longer exists"));
         }
     }

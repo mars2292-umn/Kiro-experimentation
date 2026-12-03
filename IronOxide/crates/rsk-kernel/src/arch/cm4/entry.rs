@@ -2963,17 +2963,28 @@ pub fn psp_in_stack<T: Tables>(tables: &T, state: &ArchState, psp: u32) -> (ok: 
 /// at its start) drops a pending SVCall, which can only be the ended
 /// executing Job's. Until the shells' decisions moved into the cores (the
 /// same date, later) this was a function of `arch::cm4`'s shells.
+///
+/// Audit of 2026-12-03 (measured on the nRF52840 the same day,
+/// docs/hil/findings/stack_probe_spin_2026-12-03_before.txt): it also
+/// discards a stacking fault pending behind the entry, as the SVC's stack
+/// check does. When the exception entry of an interrupt cannot stack its
+/// frame on the Job's stack, the processor enters the interrupt's handler
+/// first and leaves MemManage pending; if that handler ends the Job (an
+/// intake's stack-violation report, a Budget response), the fault was then
+/// taken on the context resumed and charged to another Partition's Job or
+/// to the Kernel (R16.4, R14.3). The fault can only be the ended Job's.
 #[inline(always)]
 pub fn svc_of_ended_job_core<K: KernelOps, A: KernelArch>(k: &K, hw: &mut A, depth_before: usize)
     ensures
         final(hw).hw() == old(hw).hw(),
-        final(hw).stacking_discarded() == old(hw).stacking_discarded(),
-        k.spec_depth() < depth_before as int ==> final(hw).svc_dropped(),
-        k.spec_depth() >= depth_before as int ==> final(hw).svc_dropped() == old(hw).svc_dropped(),
+        k.spec_depth() < depth_before as int ==> final(hw).svc_dropped() && final(hw).stacking_discarded(),
+        k.spec_depth() >= depth_before as int ==> final(hw).svc_dropped() == old(hw).svc_dropped()
+            && final(hw).stacking_discarded() == old(hw).stacking_discarded(),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
 {
     if k.depth() < depth_before {
         hw.svc_clear_pending();
+        hw.stacking_fault_discard();
     }
 }
 
@@ -3792,6 +3803,8 @@ fn dispatch_vector_core<K: KernelOps, A: KernelArch, T: Tables>(
         old(state).pending_unwind != 0 ==> final(state).pending_unwind == old(state).pending_unwind || final(state).pending_unwind == 0,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
         // A6 at the return to a Job (2026-11-26): the view loaded is the view
         // of the dispatched Job's Partition, the Job the Kernel now executes.
@@ -3961,6 +3974,8 @@ fn intake_core<K: KernelOps, A: KernelArch, T: Tables>(
         final(hw).hw().view == old(hw).hw().view,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         // R10.5 (2026-11-22): the entry is that Task's Release_Source event.
         intake_entry(old(k), final(k), task as int, partition as int, intake_stack_violation(tables, *old(state), psp, exc_return)),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
@@ -4023,6 +4038,8 @@ fn unbound_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, t
         final(hw).hw().view == old(hw).hw().view,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
         // A4 at the entries (2026-11-26): no vector is pended but the selection's.
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
@@ -4096,6 +4113,8 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
         old(state).pending_unwind != 0 ==> final(state).pending_unwind == old(state).pending_unwind || final(state).pending_unwind == 0,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         // R10.5 (2026-11-22): the entry of an intake vector is the
         // Release_Source event of the Task the vector is bound to.
         match spec_binding_of(tables, (ipsr & 0x1FF) as int) {
@@ -4266,6 +4285,8 @@ pub fn timer_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         final(hw).hw().view == old(hw).hw().view,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         // A4 at the entries (2026-11-26): no vector is pended but the selection's.
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
 {
@@ -4837,6 +4858,8 @@ pub fn fault_core<K: KernelOps, A: KernelArch, T: Tables>(
         final(hw).hw().view == old(hw).hw().view,
         // Audit finding 4: an entry that ended a Job dropped a pending SVCall.
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
+        // Audit of 2026-12-03: and discarded a stacking fault pending behind it.
+        final(k).spec_depth() < old(k).spec_depth() ==> final(hw).stacking_discarded(),
         // R14.3, R14.6 (2026-11-22): the entry is that fault on the state it
         // found: attributed to the Kernel exactly when the stub reports the
         // Kernel's context (`in_kernel`: Handler mode or PRIMASK held,

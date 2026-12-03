@@ -19,6 +19,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "api_cell_direct"
+version = "0.1.0"
+dependencies = [
+ "api_decl",
+ "rsk",
+]
+
+[[package]]
 name = "api_decl"
 version = "0.1.0"
 dependencies = [

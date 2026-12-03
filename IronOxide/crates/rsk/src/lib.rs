@@ -87,6 +87,7 @@ mod spec {
 /// labelled loops (R35, PR-16).
 pub use rsk_macros::bounds;
 pub use rsk_kernel::arch::cm4::unsafe_module::ResourceCell;
+pub use rsk_kernel::arch::cm4::unsafe_module::PeekCell;
 #[cfg(not(feature = "quiet"))]
 use rsk_kernel::arch::cm4::unsafe_module::hw;
 use rsk_kernel::arch::cm4::unsafe_module::hw::{message_from_words, message_to_words, Words};
@@ -2003,6 +2004,15 @@ pub mod hw_dt {
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
     pub fn svc_with_sp(sp: u32) {
         dt::svc_with_sp(sp)
+    }
+
+    /// The stacking-fault probe (audit of 2026-12-03): moves the stack
+    /// pointer to `sp`, stores `value` at `addr` and spins until an
+    /// exception arrives. The Job does not continue.
+    #[inline(always)]
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn store_with_sp(sp: u32, addr: u32, value: u32) {
+        dt::store_with_sp(sp, addr, value)
     }
 }
 

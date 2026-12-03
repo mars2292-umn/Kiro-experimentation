@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result
 
 set_option linter.deprecated false
 
-/-! # The deferrals a waiting Task is charged for, over all the windows of a stretch (2026-12-05)
+/-! # The deferrals a waiting Task is charged for, over all the windows of a stretch (2026-12-03)
 
 `Sched/LateCount.lean` bounds the deferrals of one window that a waiting
 Task `i` is not already charged for by the number of Tasks of a lower

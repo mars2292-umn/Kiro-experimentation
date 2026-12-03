@@ -478,8 +478,8 @@ A Task body is a synchronous function that returns `()`. It sees only its genera
 | Module | Contents | Example |
 | --- | --- | --- |
 | `rsk_ctx` | One context struct per Task, named in CamelCase | `rsk_ctx::Tick { count: PerTask<u32> }` |
-| `rsk_state` | One static cell per `state` line, readable by the safe state | `rsk_state::TICK_COUNT.peek()` |
-| `rsk_resources` | One cell per `resource` line (Step 4) | |
+| `rsk_state` | One read-only handle per `state` line, for the safe state (the cell itself is private to the Job wrappers) | `rsk_state::TICK_COUNT.peek()` |
+| `rsk_resources` | One read-only handle per `resource` line (Step 4) | |
 | `rsk_roles` | One typestate module per Endpoint role (Step 5) | `rsk_roles::ping_a::State` |
 | `rsk_target` | The board's clocks and memory map | `rsk_target::ms(3)`, `rsk_target::TICK_HZ` |
 | `rsk_jobs` | The Job wrapper the Kernel's vector calls; not for you | |

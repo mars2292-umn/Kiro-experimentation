@@ -470,36 +470,51 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
     // translate (Creusot rejects `static` items): under `cfg(creusot)` the
     // Task bodies and their Context types remain, the glue does not
     // (task 17.1, Verification_Plan section 7).
-    let _ = writeln!(s, "#[cfg(not(creusot))]");
-    let _ = writeln!(s, "pub mod rsk_resources {{");
+    // Audit of 2026-12-03: the cells are private to the Job wrappers'
+    // module (`rsk_jobs::rsk_cells`), where no Task code is, so a Task
+    // reaches a Resource through `Shared::lock` and its own state through
+    // its context and by no other path (before, the cells were `pub static`
+    // in the Partition crate and `ResourceCell::with` is public). What the
+    // crate exports of a cell is a read-only handle for the safe state's
+    // report, at the path the cell had: `rsk_resources::NAME` and
+    // `rsk_state::TASK_NAME` (`rsk::PeekCell`).
+    let mut cells = String::new();
+    let mut peek_resources = String::new();
+    let mut peek_state = String::new();
     for &r in &part.resources {
         let res = &g.resources[r];
-        let _ = writeln!(
-            s,
-            "    /// Resource `{}` (Ceiling {}; accessed by {}).",
+        let doc = format!(
+            "Resource `{}` (Ceiling {}; accessed by {}).",
             res.id,
             res.ceiling,
             res.accessors.iter().map(|&t| g.tasks[t].name.clone()).collect::<Vec<_>>().join(", ")
         );
-        let _ = writeln!(s, "    pub static {}: ::rsk::ResourceCell<{}> = ::rsk::ResourceCell::for_static({});", res.name.to_uppercase(), res.ty, res.init);
+        let name = res.name.to_uppercase();
+        let _ = writeln!(cells, "        /// {doc}");
+        let _ = writeln!(cells, "        pub(super) static R_{name}: ::rsk::ResourceCell<{}> = ::rsk::ResourceCell::for_static({});", res.ty, res.init);
+        let _ = writeln!(peek_resources, "        /// {doc}");
+        let _ = writeln!(peek_resources, "        pub static {name}: ::rsk::PeekCell<{}> = ::rsk::PeekCell::generated(&super::rsk_cells::R_{name});", res.ty);
     }
-    let _ = writeln!(s, "}}");
     // Per-Task state (PR-25): one cell per declared item, `TASK_NAME`.
-    let _ = writeln!(s, "#[cfg(not(creusot))]");
-    let _ = writeln!(s, "pub mod rsk_state {{");
     for &t in &part.tasks {
         let task = &g.tasks[t];
         for st in &task.state {
-            let _ = writeln!(s, "    /// Per-Task state `{}.{}` (PR-25): touched by `{}`'s Jobs only.", task.id, st.name, task.name);
-            let _ = writeln!(s, "    pub static {}_{}: ::rsk::ResourceCell<{}> = ::rsk::ResourceCell::for_static({});", task.name.to_uppercase(), st.name.to_uppercase(), st.ty, st.init);
+            let name = format!("{}_{}", task.name.to_uppercase(), st.name.to_uppercase());
+            let doc = format!("Per-Task state `{}.{}` (PR-25): touched by `{}`'s Jobs only.", task.id, st.name, task.name);
+            let _ = writeln!(cells, "        /// {doc}");
+            let _ = writeln!(cells, "        pub(super) static S_{name}: ::rsk::ResourceCell<{}> = ::rsk::ResourceCell::for_static({});", st.ty, st.init);
+            let _ = writeln!(peek_state, "        /// {doc}");
+            let _ = writeln!(peek_state, "        pub static {name}: ::rsk::PeekCell<{}> = ::rsk::PeekCell::generated(&super::rsk_cells::S_{name});", st.ty);
         }
         // Task 21.3 (R38.7): the RoleSlot of every Protocol role the Task is bound to.
         for (e, role) in protocol_roles(g, t) {
-            let _ = writeln!(s, "    /// The RoleSlot of role `{role}` of Endpoint `{}` (task 21.3, R38.7): `{}`'s state between its Jobs.", e.name, task.name);
-            let _ = writeln!(s, "    pub static {}_{}: ::rsk::ResourceCell<super::rsk_roles::{}_{role}::State> = ::rsk::ResourceCell::for_static(super::rsk_roles::{}_{role}::State::initial());", task.name.to_uppercase(), e.name.to_uppercase(), e.name, e.name);
+            let name = format!("{}_{}", task.name.to_uppercase(), e.name.to_uppercase());
+            let _ = writeln!(cells, "        /// The RoleSlot of role `{role}` of Endpoint `{}` (task 21.3, R38.7): `{}`'s state between its Jobs.", e.name, task.name);
+            let _ = writeln!(cells, "        pub(super) static S_{name}: ::rsk::ResourceCell<crate::rsk_roles::{}_{role}::State> = ::rsk::ResourceCell::for_static(crate::rsk_roles::{}_{role}::State::initial());", e.name, e.name);
         }
     }
-    let _ = writeln!(s, "}}");
+    let _ = writeln!(s, "#[cfg(not(creusot))]");
+    let _ = writeln!(s, "pub use rsk_jobs::{{rsk_resources, rsk_state}};");
     // Task 21.3: the typestate role APIs of this Partition's Tasks; since
     // task 21.4 inside the App_Prover's translation too (the Kernel glue
     // they call is trusted in `rsk`, their own code is proven with the
@@ -725,6 +740,16 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
     let _ = writeln!(s, "}}");
     let _ = writeln!(s, "#[cfg(not(creusot))]");
     let _ = writeln!(s, "pub mod rsk_jobs {{");
+    let _ = writeln!(s, "    #[allow(non_upper_case_globals)]");
+    let _ = writeln!(s, "    mod rsk_cells {{");
+    s.push_str(&cells);
+    let _ = writeln!(s, "    }}");
+    let _ = writeln!(s, "    pub mod rsk_resources {{");
+    s.push_str(&peek_resources);
+    let _ = writeln!(s, "    }}");
+    let _ = writeln!(s, "    pub mod rsk_state {{");
+    s.push_str(&peek_state);
+    let _ = writeln!(s, "    }}");
     for &t in &part.tasks {
         let task = &g.tasks[t];
         let sites = cs_sites(g, t);
@@ -740,7 +765,7 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
         let _ = writeln!(s, "        let () = super::{}(super::rsk_ctx::{} {{", task.name, ctx_name(&task.name));
         for &r in &task.resources {
             let res = &g.resources[r];
-            let _ = writeln!(s, "            {}: ::rsk::Shared::new(&super::rsk_resources::{}, {}),", res.name, res.name.to_uppercase(), r);
+            let _ = writeln!(s, "            {}: ::rsk::Shared::new(&rsk_cells::R_{}, {}),", res.name, res.name.to_uppercase(), r);
         }
         let sigs = signals(g);
         for sg in &task.raises {
@@ -750,13 +775,13 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
         for e in g.endpoints.iter().filter(|e| e.roles.iter().any(|(_, ti)| *ti == t)) {
             let role = e.roles.iter().position(|(_, ti)| *ti == t).unwrap_or(0);
             if e.protocol.is_some() {
-                let _ = writeln!(s, "            {}: ::rsk::RoleSlot::new(&super::rsk_state::{}_{}),", e.name, task.name.to_uppercase(), e.name.to_uppercase());
+                let _ = writeln!(s, "            {}: ::rsk::RoleSlot::new(&rsk_cells::S_{}_{}),", e.name, task.name.to_uppercase(), e.name.to_uppercase());
             } else {
                 let _ = writeln!(s, "            {}: ::rsk::Endpoint::new({}, {}),", e.name, e.index, role);
             }
         }
         for st in &task.state {
-            let _ = writeln!(s, "            {}: ::rsk::PerTask::new(&super::rsk_state::{}_{}),", st.name, task.name.to_uppercase(), st.name.to_uppercase());
+            let _ = writeln!(s, "            {}: ::rsk::PerTask::new(&rsk_cells::S_{}_{}),", st.name, task.name.to_uppercase(), st.name.to_uppercase());
         }
         for e in gating_endpoints(g, t) {
             let _ = writeln!(s, "            {e}_gate: ::rsk::Gate::closed(),");
@@ -766,7 +791,7 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
         // store its role state: reported to the Health_Monitor.
         for (e, role) in protocol_roles(g, t) {
             let ri = e.roles.iter().position(|(r, _)| *r == role).unwrap_or(0);
-            let _ = writeln!(s, "        if super::rsk_state::{}_{}.with_unprivileged(|st| st.is_empty()) {{", task.name.to_uppercase(), e.name.to_uppercase());
+            let _ = writeln!(s, "        if rsk_cells::S_{}_{}.with_unprivileged(|st| st.is_empty()) {{", task.name.to_uppercase(), e.name.to_uppercase());
             let _ = writeln!(s, "            // Role `{role}` of `{}`: the Job returned without storing its state (R41.2); the Kernel re-initializes the Endpoint (task 21.7).", e.name);
             let _ = writeln!(s, "            ::rsk::report_protocol_violation({}, {ri});", e.index);
             let _ = writeln!(s, "        }}");

@@ -1096,3 +1096,38 @@ pub fn svc_with_sp(sp: u32) {
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     let _ = sp;
 }
+
+/// The stacking-fault probe (audit of 2026-12-03; Verification_Plan 11.4):
+/// moves the process stack pointer to `sp`, stores `value` at `addr` (a
+/// register of the Partition's own peripheral, for example an interrupt
+/// enable that makes a latched event raise its interrupt at once), and
+/// spins. The next exception entry cannot stack its frame: the rig reads
+/// from the trace which handler the processor enters first, the
+/// interrupt's or MemManage's, and whom the fault is charged to. The Job
+/// does not continue. Test builds only (`hw-dt`).
+#[inline(always)]
+#[cfg_attr(feature = "coverage", coverage(off))]
+pub fn store_with_sp(sp: u32, addr: u32, value: u32) {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        // SAFETY (UJ-064): deliberately invalidates the Job's own stack
+        // pointer, writes one word the Partition's MPU view must grant, and
+        // never returns; nothing of this function's frame is used
+        // afterwards. Unprivileged code: it can reach only what the
+        // Partition's MPU view grants.
+        unsafe {
+            core::arch::asm!(
+                "mov sp, {0}",
+                "str {2}, [{1}]",
+                "2:",
+                "b 2b",
+                in(reg) sp,
+                in(reg) addr,
+                in(reg) value,
+                options(nostack, noreturn),
+            )
+        }
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    let _ = (sp, addr, value);
+}

@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.deprecated false
 set_option linter.unusedVariables false
 
-/-! # Every Job in progress is on the stack: an invariant of the Kernel's functions (2026-12-05)
+/-! # Every Job in progress is on the stack: an invariant of the Kernel's functions (2026-12-03)
 
 The Health_Monitor's containment statements (`Sched/Contain.lean`:
 `end_partition_jobs_ended`, `stop_partition_ended`,

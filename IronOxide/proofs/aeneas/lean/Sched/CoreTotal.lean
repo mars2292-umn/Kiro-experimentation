@@ -32,6 +32,10 @@ macro "ptac" : tactic => `(tactic| (step* <;> (try (casesm* _ × _)) <;> (try si
 class HwT (ai : arch.cm4.entry.KernelArch A) : Prop where
   apply : ∀ hw act, ai.apply hw act ⦃ _ => True ⦄
   svc_clear_pending : ∀ hw, ai.svc_clear_pending hw ⦃ _ => True ⦄
+  /-- Since 2026-12-03: every entry core that ends a Job discards a
+  pending stacking fault (`svc_of_ended_job_core`), not the SVC's stack
+  check alone. -/
+  stacking_fault_discard : ∀ hw, ai.stacking_fault_discard hw ⦃ _ => True ⦄
   copy_in : ∀ hw a b c, ai.copy_in hw a b c ⦃ _ => True ⦄
   copy_out : ∀ hw a b c, ai.copy_out hw a b c ⦃ _ => True ⦄
   now : ∀ hw, ai.now hw ⦃ _ => True ⦄
@@ -43,6 +47,8 @@ class HwT (ai : arch.cm4.entry.KernelArch A) : Prop where
     ai.apply hw act ⦃ _ => True ⦄ := HwT.apply hw act
 @[step] theorem hw_svc_clear_pending [HwT ai] (hw : A) :
     ai.svc_clear_pending hw ⦃ _ => True ⦄ := HwT.svc_clear_pending hw
+@[step] theorem hw_stacking_fault_discard_t [HwT ai] (hw : A) :
+    ai.stacking_fault_discard hw ⦃ _ => True ⦄ := HwT.stacking_fault_discard hw
 @[step] theorem hw_copy_in [HwT ai] (hw : A) (a b c : U32) :
     ai.copy_in hw a b c ⦃ _ => True ⦄ := HwT.copy_in hw a b c
 @[step] theorem hw_copy_out [HwT ai] (hw : A) (a b c : U32) :

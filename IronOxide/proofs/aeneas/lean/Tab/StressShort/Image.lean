@@ -2,7 +2,7 @@ import Tab.StressShort.Proofs
 import Sched.CrcImage
 open Aeneas Aeneas.Std Result
 
-/-! # `RSK_CONFIG_IMAGE` is the image of `CONFIG`: `nrf52840_stress_short` (2026-12-04)
+/-! # `RSK_CONFIG_IMAGE` is the image of `CONFIG`: `nrf52840_stress_short` (2026-12-03)
 
 The generated system crate holds the configuration twice: `CONFIG`, the
 tables the Kernel reads, and `RSK_CONFIG_IMAGE`, their byte encoding,

@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.deprecated false
 set_option linter.unusedVariables false
 
-/-! # An interrupt taken from a Job and returned from as entered, on the machine (2026-12-05)
+/-! # An interrupt taken from a Job and returned from as entered, on the machine (2026-12-03)
 
 `rsk_irq_entry` (the dispatch vectors' and the intakes' stub) pushes the
 level's register record, calls its Rust half, and, when the plan is to

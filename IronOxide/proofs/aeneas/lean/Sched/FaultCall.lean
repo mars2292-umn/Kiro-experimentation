@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.deprecated false
 set_option linter.unusedVariables false
 
-/-! # The fault stubs on the machine: whose fault it is (2026-12-05)
+/-! # The fault stubs on the machine: whose fault it is (2026-12-03)
 
 `rsk_busfault_entry` and `rsk_usagefault_entry` hand their Rust half one
 argument: whether the fault is the Kernel's. The stub model states which

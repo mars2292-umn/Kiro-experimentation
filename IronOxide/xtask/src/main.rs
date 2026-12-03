@@ -556,6 +556,7 @@ fn hil_command(args: &[String]) -> ExitCode {
     let mut plain = false;
     let mut fpu = false;
     let mut kernel = false;
+    let mut stack_probe: Option<String> = None;
     let mut defer_probe = false;
     let mut defer_nofix = false;
     let mut flight = false;
@@ -585,6 +586,9 @@ fn hil_command(args: &[String]) -> ExitCode {
             "--plain" => plain = true,
             "--fpu" => fpu = true,
             "--kernel" => kernel = true,
+            // Audit of 2026-12-03: the stacking-fault probe over the response
+            // configuration (`--response --stack-probe intake|spin`).
+            "--stack-probe" => stack_probe = args.next().cloned(),
             "--defer-probe" => defer_probe = true,
             "--defer-nofix" => {
                 defer_probe = true;
@@ -655,6 +659,9 @@ fn hil_command(args: &[String]) -> ExitCode {
         return release_timing_command(&ws, &rig, &bin, &stimulus_bin, kind, short || plain, lean, probe, &target_dir, report);
     }
     if response {
+        if let Some(kind) = stack_probe.as_deref() {
+            return stack_probe_command(&ws, &rig, &bin, &stimulus_bin, kind, &target_dir, report);
+        }
         return response_command(&ws, &rig, &bin, &stimulus_bin, false, &target_dir, report);
     }
     if isolation {
@@ -1317,6 +1324,38 @@ fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, conf
     // Kernel's Task indices).
     let top = rep.tasks.iter().map(|t| t.level.clone()).min()?;
     Some((rep.tasks.iter().enumerate().filter(|(_, t)| t.level == top).map(|(i, t)| (i as u8, t.id.clone(), t.r_cycles)).collect(), timing_used))
+}
+
+/// `cargo xtask hil --response --stack-probe intake|spin` (audit of
+/// 2026-12-03): the response configuration with `log`'s fourth Job moving
+/// its stack pointer to where no exception frame fits and letting an
+/// interrupt arrive. A witness build: nothing is judged and no record is
+/// written; the events and the trace go under
+/// target/xtask-hil/response-stack-probe-<kind>/run for reading.
+fn stack_probe_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::config::Rig, bin: &str, stimulus_bin: &str, kind: &str, target_dir: &std::path::Path, mut report: Report) -> ExitCode {
+    if kind != "intake" && kind != "spin" {
+        report.error(xtask::diag::Rule::Step, None, "--stack-probe takes `intake` or `spin`".to_string());
+        return print_report(&report, "hil");
+    }
+    let features = format!("{},response,p1-demo-part1/fi-stack-{kind}", xtask::hil::FEATURES);
+    let dir = target_dir.join(format!("response-stack-probe-{kind}"));
+    let Some(target) = xtask::hil::build_witness(ws, bin, &features, &dir, &mut report) else {
+        return print_report(&report, "hil");
+    };
+    let Some(stimulus) = xtask::hil::build(ws, stimulus_bin, target_dir, None, &mut report) else {
+        return print_report(&report, "hil");
+    };
+    report.note(format!("stacking-fault probe `{kind}` ({features}): {} over {} loadable bytes", target.binary.hash, target.binary.loadable_bytes));
+    let work = dir.join("run");
+    let inputs = rsk_hil::response::Inputs { rig, target_elf: &target.elf, stimulus_elf: &stimulus.elf, work_dir: &work, timeout_secs: 90, tick_hz: xtask::hil::TICK_HZ, samplerate_hz: 100_000, flash_stimulus: true };
+    let out = rsk_hil::response::run(&inputs);
+    let _ = std::fs::write(work.join("trace.txt"), &out.trace_text);
+    if let Some(ev) = &out.events {
+        let _ = std::fs::write(work.join("events.txt"), ev.render(xtask::hil::TICK_HZ));
+        print!("{}", ev.render(xtask::hil::TICK_HZ));
+    }
+    report.note(format!("witness build: nothing judged; events and trace under {}", ws.rel(&work)));
+    print_report(&report, "stacking-fault probe run made")
 }
 
 /// `cargo xtask hil --response` (task 7.5, R14.11): the response suite

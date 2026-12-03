@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result
 
 set_option linter.deprecated false
 
-/-! # One window per Release, on the machine (2026-12-04)
+/-! # One window per Release, on the machine (2026-12-03)
 
 `Sched/LateWindow.lean` proves on the run with a late dispatch that while
 a Task's level has released work no window opens whose stub is of a Task

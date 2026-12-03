@@ -116,6 +116,10 @@ pub struct Report {
     pub notes: Vec<String>,
     /// Conditions worth attention that do not fail the job.
     pub warnings: Vec<String>,
+    /// A step reported through this value did not run what it is for (a
+    /// tool or a board absent, a skip asked for). Its Evidence_Item is
+    /// then inconclusive, not a pass (R50.3; audit of 2026-12-03).
+    pub not_run: bool,
 }
 
 impl Report {
@@ -135,6 +139,12 @@ impl Report {
         self.warnings.push(warning.into());
     }
 
+    /// A warning that the step did not run: its verdict is inconclusive.
+    pub fn not_run(&mut self, warning: impl Into<String>) {
+        self.warnings.push(warning.into());
+        self.not_run = true;
+    }
+
     pub fn has_rule(&self, rule: Rule) -> bool {
         self.diagnostics.iter().any(|d| d.rule == rule)
     }
@@ -144,5 +154,6 @@ impl Report {
         self.diagnostics.extend(other.diagnostics);
         self.notes.extend(other.notes);
         self.warnings.extend(other.warnings);
+        self.not_run |= other.not_run;
     }
 }

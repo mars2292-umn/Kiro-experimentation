@@ -172,6 +172,8 @@ instance archm_hwt [LSpec li lv] [RSpec rs lv] [LeavesT li] [RestT rs] : HwT (ar
   apply := fun hw act => mapply_total hw act
   svc_clear_pending := fun hw =>
     mkeep_total (hf := RSpec.svc_clear_pending) RestT.svc_clear_pending hw
+  stacking_fault_discard := fun hw =>
+    mkeep_total (hf := RSpec.stacking_fault_discard) RestT.stacking_fault_discard hw
   copy_in := fun hw a b c =>
     mkeepw_total (hf := RSpec.copy_in) (fun r l => RestT.copy_in r l a b c) hw
   copy_out := fun hw a b c =>

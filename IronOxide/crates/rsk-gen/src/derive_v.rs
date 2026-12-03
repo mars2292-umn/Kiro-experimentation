@@ -18,8 +18,8 @@
 //! | Time conversion (R21.2, R29.8, Property 14) | `scale` | the result is the quotient rounded down, or up, as asked: within one unit of the exact value on the stated side, and exact when the flag says so; `None` exactly when the product or the result does not fit |
 //! | Time conversion to the nearest (R21.2: a Task's offset; 2026-11-21) | `scale_nearest` | the result is within half a unit of the exact value, a half rounded upward; exact when the flag says unchanged |
 //! | Region size (DD-07, R16.6) | `region_log2` | the smallest power of two, not below the minimum, that holds the bytes; `None` when none below 2^32 does |
-//! | Nesting depth (R23.2, PR-07; 2026-12-04) | `nesting_depth` | the number of Resources a Task lists, as the byte the Task_Model holds; `None` exactly above 255 (the cast it replaces truncated) |
-//! | Lock-stack capacity (R23.3, PR-07; 2026-12-04) | `lock_capacity` | the sum of the Tasks' Resource counts, 1 when that is 0: at least 1 and at least every Task's count; `None` exactly when the sum does not fit |
+//! | Nesting depth (R23.2, PR-07; 2026-12-03) | `nesting_depth` | the number of Resources a Task lists, as the byte the Task_Model holds; `None` exactly above 255 (the cast it replaces truncated) |
+//! | Lock-stack capacity (R23.3, PR-07; 2026-12-03) | `lock_capacity` | the sum of the Tasks' Resource counts, 1 when that is 0: at least 1 and at least every Task's count; `None` exactly when the sum does not fit |
 
 use vstd::prelude::*;
 

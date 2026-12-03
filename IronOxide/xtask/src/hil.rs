@@ -187,8 +187,21 @@ pub fn coverage_build_with(ws: &Workspace, bin: &str, features: &str, target_dir
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755));
     }
-    let cmd = Cmd::cargo_frozen("build")
-        .args(["--quiet", "-p", bin, "--release", "--target", &ws.policy.target, "--no-default-features", "--features", features, "--manifest-path"])
+    // A feature written `package/feature` is another workspace package's
+    // (a Partition crate's probe, audit of 2026-12-03): Cargo then wants
+    // that package named and every feature qualified.
+    let others: Vec<&str> = features.split(',').filter_map(|f| f.split_once('/').map(|(p, _)| p)).collect();
+    let qualified: String = if others.is_empty() {
+        features.to_string()
+    } else {
+        features.split(',').map(|f| if f.contains('/') { f.to_string() } else { format!("{bin}/{f}") }).collect::<Vec<_>>().join(",")
+    };
+    let mut cmd = Cmd::cargo_frozen("build").args(["--quiet", "-p", bin]);
+    for p in &others {
+        cmd = cmd.args(["-p", p]);
+    }
+    let cmd = cmd
+        .args(["--release", "--target", &ws.policy.target, "--no-default-features", "--features", &qualified, "--manifest-path"])
         .arg(ws.root.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(target_dir)
@@ -382,8 +395,33 @@ pub fn build(ws: &Workspace, bin: &str, target_dir: &Path, sandbox: Option<&Sand
 /// The HIL build of `bin` with `features` (the release-timing
 /// configurations add `timing` or `timing-short`, task 7.3).
 pub fn build_with(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, sandbox: Option<&Sandbox>, report: &mut Report) -> Option<HilBuild> {
-    let cmd = Cmd::cargo_frozen("build")
-        .args(["--quiet", "-p", bin, "--release", "--target", &ws.policy.target, "--no-default-features", "--features", features, "--manifest-path"])
+    build_inner(ws, bin, features, target_dir, sandbox, report, true)
+}
+
+/// A witness build (a probe that breaks a rule on purpose, such as the
+/// stacking-fault probe's dynamic stack pointer): built as `build_with`
+/// but not put to the Link_Checker, whose refusal is the expected one.
+/// Never used for a record or by the verification job.
+pub fn build_witness(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, report: &mut Report) -> Option<HilBuild> {
+    build_inner(ws, bin, features, target_dir, None, report, false)
+}
+
+fn build_inner(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, sandbox: Option<&Sandbox>, report: &mut Report, check: bool) -> Option<HilBuild> {
+    // A feature written `package/feature` is another workspace package's
+    // (a Partition crate's probe, audit of 2026-12-03): Cargo then wants
+    // that package named and every feature qualified.
+    let others: Vec<&str> = features.split(',').filter_map(|f| f.split_once('/').map(|(p, _)| p)).collect();
+    let qualified: String = if others.is_empty() {
+        features.to_string()
+    } else {
+        features.split(',').map(|f| if f.contains('/') { f.to_string() } else { format!("{bin}/{f}") }).collect::<Vec<_>>().join(",")
+    };
+    let mut cmd = Cmd::cargo_frozen("build").args(["--quiet", "-p", bin]);
+    for p in &others {
+        cmd = cmd.args(["-p", p]);
+    }
+    let cmd = cmd
+        .args(["--release", "--target", &ws.policy.target, "--no-default-features", "--features", &qualified, "--manifest-path"])
         .arg(ws.root.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(target_dir);
@@ -400,7 +438,7 @@ pub fn build_with(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, 
         }
     }
     let elf = target_dir.join(&ws.policy.target).join("release").join(bin);
-    if !link_check(ws, bin, features, &elf, report) {
+    if check && !link_check(ws, bin, features, &elf, report) {
         return None;
     }
     match Binary::of(bin, &format!("{bin} ({VARIANT}, {features})"), &elf) {

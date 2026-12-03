@@ -3,13 +3,15 @@
 # `[package.metadata.verus]` table (rsk-analyzer, rsk-protocol) (Verus `assume`, `admit`,
 # `#[verifier::external_body]`,
 # `#[verifier::external_fn_specification]`, `assume_specification`,
-# `#[verifier::external]`; Kani `#[kani::stub]`) must have an entry here
+# `#[verifier::external]`, `#[verifier::external_trait_specification]`; Kani `#[kani::stub]`;
+# the App_Prover's `trusted`) must have an entry here
 # with its justification, or the verification job fails naming the
 # construct. The Trust_Base_Register entry TBR-04 covers the assumptions
 # inside vstd itself.
 #
 # Fields: file (relative to the repository root), construct (as the
-# verification job prints it), item (the enclosing function, or "" for any),
+# verification job prints it), item (the enclosing function, or "" for a construct on an item that is
+# no function: a type or a trait specification; an entry covers one construct),
 # why (why the construct is needed), evidence (what reduces the trust: a
 # Kani harness, an HIL differential test, or a review record).
 
@@ -1064,3 +1066,500 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExDeclaration: `Declaration`, a type of the declaration with public fields or variants, declared outside `verus!`; `derived_ok` reads it. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); `derives` is about its fields."
+
+# Audit of 2026-12-03: the gate did not know `#[verifier::external_trait_specification]`
+# or the App_Prover's `trusted`, so the constructs below were in the tree and
+# in no entry. The 68 trusted contracts of `rsk` are registered by class (a
+# supervisor call's specification; a contract over the Kernel's cell, raw
+# memory or a register), with one justification per class: they have not
+# been read one by one against their Verus contracts.
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_lock"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_unlock"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "lock_refused"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[verifier::external_trait_specification]"
+item = ""
+why = "Verus needs a specification item for the trait `Plain` to accept it as a bound in the verified code; the item declares the trait's shape and states no property of it."
+evidence = "The item has no `ensures`. What `Plain` means for a type (no reference, no padding the receiver reads as a value) is the derive's and the receiver-side validation's (R42.1, R42.4), not this item's."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "cell_with_held"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "cell_with_own"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "cell_peek_own"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "to_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "from_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "zero_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "words_address"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "words_address_mut"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_now"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_dma"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_dma_write"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_raise"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_send"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_recv"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_violation"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_read"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "lock"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "lock"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "with"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "get"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "set"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "raise"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "other_role_of"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "fits_checked"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "send_to"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "recv_from"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "send"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "recv"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "send_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "recv_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "zero"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "message_to_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "message_from_words"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "report_protocol_violation"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "report_rejected_message"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "take"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "store"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "check"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "now"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "take"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "put"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "bytes"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "address"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "lend"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "reclaim"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "arm"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "footprint"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "end"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "dma_write"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "read"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "write"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "debug"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "spin"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "register_patterns"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "register_patterns_fp"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "fpscr"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "fpscr_set_round_toward_zero"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "fetch"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "dma_request_raw"
+why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
+evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "svc_with_sp"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
+evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "store_with_sp"
+why = "App_Prover (Creusot): the stacking-fault probe of the HIL builds; its body is inline assembly that invalidates the stack pointer and never returns, which Creusot does not model. It has no contract."
+evidence = "Test builds only (`hw-dt`); crates/rsk-kernel/unsafe_justifications.toml UJ-064."

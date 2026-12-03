@@ -355,7 +355,7 @@ re-initializes the Endpoints of every marked Partition) and
 `lean/Sched/ResetChecked.lean` (the from-reset statement over these;
 generated from `Sched/ResetAll.lean`'s text).
 
-Of 2026-12-04: `lean/Sched/TimerAll.lean` (the timer entry's sweep),
+Of 2026-12-03: `lean/Sched/TimerAll.lean` (the timer entry's sweep),
 `lean/Sched/ArmCtl.lean` (the processor with its controller as one state),
 `lean/Sched/LateWindowM.lean` (one window per Release on the machine) and
 `lean/Sched/SvcCall.lean` (a Job's supervisor call: the stub's machine code
@@ -367,7 +367,7 @@ is `decide +kernel` after the slot count's cast is rewritten to its
 literal (the Lean kernel does not unfold `UScalar.cast`); the literal is
 the configuration's `NS`.
 
-Of 2026-12-05, handwritten: `lean/Sched/FaultCall.lean` and
+Of 2026-12-03, handwritten: `lean/Sched/FaultCall.lean` and
 `lean/Sched/IrqCall.lean` (the fault stubs and the interrupt stub's
 return-as-entered, composed as `SvcCall.lean`), `lean/Sched/DeferTotal.lean`
 (the chargeable deferrals over a stretch's windows) and

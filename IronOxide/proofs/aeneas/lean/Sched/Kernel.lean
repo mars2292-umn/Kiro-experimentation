@@ -7350,7 +7350,7 @@ def arch.cm4.entry.charge_point
   ok (elapsed, { state with last_switch := now })
 
 /-- [rsk_kernel::arch::cm4::plan::compare_target]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 401:0-409:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 409:0-417:1
     Visibility: public -/
 def arch.cm4.plan.compare_target
   (now : Std.U64) («at» : Std.U64) : Result Std.U64 := do
@@ -9103,7 +9103,7 @@ def arch.cm4.entry.start_core
 @[global_simps, irreducible] def arch.cm4.plan.FRAME_BYTES : Std.U32 := 32#u32
 
 /-- [rsk_kernel::arch::cm4::plan::frame_in_stack]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 360:0-364:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 368:0-372:1
     Visibility: public -/
 def arch.cm4.plan.frame_in_stack
   (psp : Std.U32) (bottom : Std.U32) (top : Std.U32) : Result Bool := do
@@ -9131,7 +9131,7 @@ def arch.cm4.entry.psp_in_stack
     arch.cm4.plan.frame_in_stack psp i i1
 
 /-- [rsk_kernel::arch::cm4::entry::svc_of_ended_job_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2967:0-2978:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2977:0-2989:1
     Visibility: public -/
 def arch.cm4.entry.svc_of_ended_job_core
   {K : Type _} {A : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
@@ -9141,7 +9141,9 @@ def arch.cm4.entry.svc_of_ended_job_core
   := do
   let i ← boundKernelOpsInst.depth k
   if i < depth_before
-  then KernelArchInst.svc_clear_pending hw
+  then
+    let hw1 ← KernelArchInst.svc_clear_pending hw
+    KernelArchInst.stacking_fault_discard hw1
   else ok hw
 
 /-- [rsk_kernel::arch::cm4::ghostv::ghost_snap]:
@@ -9192,7 +9194,7 @@ def arch.cm4.plan.top_active
   arch.cm4.plan.top_active_loop levels 0#usize 1#usize
 
 /-- [rsk_kernel::arch::cm4::entry::end_plan_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3554:0-3576:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3565:0-3587:1 -/
 def arch.cm4.entry.end_plan_core
   {K : Type _} (boundKernelOpsInst : arch.bound.KernelOps K) (k : K)
   (state : arch.cm4.plan.ArchState) (depth_before : Std.Usize)
@@ -9209,7 +9211,7 @@ def arch.cm4.entry.end_plan_core
   else ok 0#u32
 
 /-- [rsk_kernel::arch::cm4::entry::stack_violation_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3053:0-3087:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3064:0-3098:1
     Visibility: public -/
 def arch.cm4.entry.stack_violation_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -9235,7 +9237,7 @@ def arch.cm4.entry.stack_violation_core
   ok ((hop, safe), k2, hw2, state1)
 
 /-- [rsk_kernel::arch::cm4::plan::plan_frame]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 374:0-397:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 382:0-405:1
     Visibility: public -/
 def arch.cm4.plan.plan_frame
   (floor : Std.U32) (bottom : Std.U32) (top : Std.U32) :
@@ -9274,7 +9276,7 @@ def arch.cm4.ghostv.ghost_seq_push_u8
   verus_builtin.Ghost.assume_new (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_job_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3584:0-3756:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3595:0-3767:1 -/
 def arch.cm4.entry.dispatch_job_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9408,7 +9410,7 @@ def arch.cm4.entry.dispatch_job_core
           })
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop0.body
   (a : Array Std.U16 8#usize) (n : Std.U16) (slot : Std.Usize) (i : Std.Usize)
@@ -9433,7 +9435,7 @@ def arch.cm4.entry.dispatch_vector_core_loop0.body
   else ok (done slot)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop0
   (a : Array Std.U16 8#usize) (n : Std.U16) (slot : Std.Usize) (i : Std.Usize)
@@ -9446,7 +9448,7 @@ def arch.cm4.entry.dispatch_vector_core_loop0
     (slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop1.body
   (n : Std.U16) (state : arch.cm4.plan.ArchState) (slot : Std.Usize)
@@ -9474,7 +9476,7 @@ def arch.cm4.entry.dispatch_vector_core_loop1.body
   else ok (done (state, slot))
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop1
   (state : arch.cm4.plan.ArchState) (n : Std.U16) (slot : Std.Usize)
@@ -9487,7 +9489,7 @@ def arch.cm4.entry.dispatch_vector_core_loop1
     (state, slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 2:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop2.body
   (n : Std.U16) (state : arch.cm4.plan.ArchState) (slot : Std.Usize)
@@ -9515,7 +9517,7 @@ def arch.cm4.entry.dispatch_vector_core_loop2.body
   else ok (done (state, slot))
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 2:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3843:8-3851:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3856:8-3864:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop2
   (state : arch.cm4.plan.ArchState) (n : Std.U16) (slot : Std.Usize)
@@ -9528,7 +9530,7 @@ def arch.cm4.entry.dispatch_vector_core_loop2
     (state, slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3764:0-3906:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3775:0-3919:1 -/
 def arch.cm4.entry.dispatch_vector_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9896,7 +9898,7 @@ def arch.cm4.entry.dispatch_vector_core
             hw, state)
 
 /-- [rsk_kernel::arch::cm4::entry::intake_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3945:0-4006:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3958:0-4021:1 -/
 def arch.cm4.entry.intake_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9943,7 +9945,7 @@ def arch.cm4.entry.intake_core
   ok ((hop, safe), k3, hw4, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::unbound_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4011:0-4049:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4026:0-4066:1 -/
 def arch.cm4.entry.unbound_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9968,7 +9970,7 @@ def arch.cm4.entry.unbound_core
   ok ((hop, safe), k2, hw3, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::timer_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4250:0-4296:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4269:0-4317:1
     Visibility: public -/
 def arch.cm4.entry.timer_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10002,7 +10004,7 @@ def arch.cm4.entry.timer_core
   ok ((hop, safe), k2, hw5, state2)
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4129:8-4149:9
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4148:8-4168:9
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.irq_entry_core_loop.body
@@ -10026,7 +10028,7 @@ def arch.cm4.entry.irq_entry_core_loop.body
   else ok (done (hw, state))
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4129:8-4149:9
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4148:8-4168:9
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.irq_entry_core_loop
@@ -10040,7 +10042,7 @@ def arch.cm4.entry.irq_entry_core_loop
     (hw, state, i)
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4057:0-4241:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4074:0-4260:1
     Visibility: public -/
 def arch.cm4.entry.irq_entry_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10266,7 +10268,7 @@ def arch.cm4.entry.irq_entry_core
     else ok (r, k1, hw2, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::svc_service_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4303:0-4471:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4324:0-4492:1 -/
 def arch.cm4.entry.svc_service_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -10482,7 +10484,7 @@ def arch.cm4.entry.svc_service_core
               ok ((hop, safe), k2, hw1, state1, frame)
 
 /-- [rsk_kernel::arch::cm4::entry::svc_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4481:0-4565:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4502:0-4586:1
     Visibility: public -/
 def arch.cm4.entry.svc_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10551,7 +10553,7 @@ def arch.cm4.ghostv.ghost_seq_drop_last
   verus_builtin.Ghost.assume_new (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::entry::epilogue_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4581:0-4796:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4602:0-4817:1
     Visibility: public -/
 def arch.cm4.entry.epilogue_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10871,7 +10873,7 @@ def arch.cm4.ghostv.no_job_in_progress
   ok (i = 0#usize)
 
 /-- [rsk_kernel::arch::cm4::entry::fault_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4812:0-4886:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4833:0-4909:1
     Visibility: public -/
 def arch.cm4.entry.fault_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :

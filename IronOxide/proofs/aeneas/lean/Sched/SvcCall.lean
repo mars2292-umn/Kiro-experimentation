@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.deprecated false
 set_option linter.unusedVariables false
 
-/-! # A supervisor call of a Job: the stub's machine code with the exception model (2026-12-04)
+/-! # A supervisor call of a Job: the stub's machine code with the exception model (2026-12-03)
 
 Three things are proven apart about a supervisor call: the exception
 entry and return (`Sched/SvcReply.lean`), the stub's machine code
@@ -24,7 +24,7 @@ composes the first two on the machine state of `Sched/Arm.lean`.
   (no unwind) and the two pushed words as they were, four instructions
   reach the exception return with the EXC_RETURN in the PC, the process
   stack pointer and memory as the Rust half left them.
-- `svc_stub_to_unwind` (2026-12-05): with R0 not zero, three instructions
+- `svc_stub_to_unwind` (2026-12-03): with R0 not zero, three instructions
   reach `rsk_unwind` with the plan in R0, LR the entry's EXC_RETURN and the
   main stack pointer as at the stub's entry.
 - `svc_call_machine`: **a Job's supervisor call, from the exception entry

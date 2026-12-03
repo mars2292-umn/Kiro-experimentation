@@ -30,6 +30,9 @@ fi-forged-rejection = []
 fi-stack-window = ["rsk/hw-dt"]
 fi-stack-unmapped = ["rsk/hw-dt"]
 fi-stack-bottom = ["rsk/hw-dt"]
+# Audit of 2026-12-03 (the stacking-fault probe, rig only): `log`'s fourth Job moves its stack pointer 16 bytes above its stack's bottom and then lets its own Partition's GPIOTE interrupt arrive (`intake`), or spins until the time base's next interrupt (`spin`).
+fi-stack-intake = ["rsk/hw-dt"]
+fi-stack-spin = ["rsk/hw-dt"]
 # Task 21.6 (R41.3): the gated Endpoints `relay` and `report` of the QEMU and plain measurement configurations (`log` plays `relay`'s ctl after its `pingpong` receive).
 gating = ["telemetry"]
 

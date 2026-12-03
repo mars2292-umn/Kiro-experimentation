@@ -569,7 +569,7 @@ theorem dispatch_vector_ascending (t u : U8) (a b : U16) (htu : t.val < u.val)
       simp only [ht'] at h1
       simp [Array.make] at h1
       omega
-/-! ## The Partition an intake is charged to (R10.7, 2026-12-04) -/
+/-! ## The Partition an intake is charged to (R10.7, 2026-12-03) -/
 
 /-- **An intake binding names the Partition of its Task's own entry of
 `CONFIG`**: the Partition `irq_entry_core` hands `Kernel::intake` as the

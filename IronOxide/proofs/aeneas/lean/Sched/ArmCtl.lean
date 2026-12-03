@@ -1,7 +1,7 @@
 import Sched.NvicCtl
 open Aeneas Aeneas.Std Result
 
-/-! # The processor with its interrupt controller: one machine state (2026-12-04)
+/-! # The processor with its interrupt controller: one machine state (2026-12-03)
 
 `Sched/NvicCtl.lean` gives the controller a state with the set of active
 exceptions, and joins it to the return's integrity checks at theorems

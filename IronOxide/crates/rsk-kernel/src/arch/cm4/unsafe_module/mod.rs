@@ -98,6 +98,32 @@ impl<K> KernelCell<K> {
     }
 }
 
+/// A read-only handle on a Partition's cell (audit of 2026-12-03): what the
+/// generated code exports of a Resource's or a Task's cell. The cell itself
+/// is private to the generated Job wrappers, so Task code cannot reach its
+/// `with` or `with_unprivileged` past `rsk::Shared::lock` and the Task's
+/// own context (R8.6, PR-05, PR-25); the handle offers the safe state's
+/// copy and nothing else.
+pub struct PeekCell<T: 'static> {
+    cell: &'static ResourceCell<T>,
+}
+
+impl<T: 'static> PeekCell<T> {
+    /// Constructed by generated code only.
+    pub const fn generated(cell: &'static ResourceCell<T>) -> PeekCell<T> {
+        PeekCell { cell }
+    }
+
+    /// A copy of the value for Kernel-level readers after every Job has
+    /// ended (the safe-state report): `ResourceCell::peek`.
+    pub fn peek(&self) -> T
+    where
+        T: Copy,
+    {
+        self.cell.peek()
+    }
+}
+
 /// Storage of a Resource (design.md "Application API"): accessed only
 /// inside a Critical_Section through `rsk::Shared::lock`, which holds the
 /// Resource under the ceiling protocol.

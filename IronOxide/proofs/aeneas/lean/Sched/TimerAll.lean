@@ -1,7 +1,7 @@
 import Sched.Timer
 open Aeneas Aeneas.Std Result
 
-/-! # The timer entry passes over no armed, due slot (2026-12-04)
+/-! # The timer entry passes over no armed, due slot (2026-12-03)
 
 `Sched/Timer.lean` proves that `timer_event` changes the Kernel's state
 only by serving slots, each armed and due when served

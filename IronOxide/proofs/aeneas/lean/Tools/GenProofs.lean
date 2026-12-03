@@ -640,7 +640,7 @@ theorem plan_ok_of_exact {wants : List Bool} {plan : List derive_v.Slots}
     · have := taken_mono wants (show u + 1 ≤ t by omega)
       omega
 
-/-! ## Nesting depth and lock-stack capacity (R23.2, R23.3, PR-07; 2026-12-04) -/
+/-! ## Nesting depth and lock-stack capacity (R23.2, R23.3, PR-07; 2026-12-03) -/
 
 /-- R23.2: the nesting depth is the count as a byte, `none` exactly above
 255. -/

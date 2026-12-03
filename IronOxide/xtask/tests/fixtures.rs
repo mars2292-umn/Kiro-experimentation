@@ -337,6 +337,9 @@ fn api_misuse_is_rejected_by_the_type_system() {
         ("api_reentry", &["error[E0499]", "cannot borrow `cx.state` as mutable more than once"]),
         ("api_escape", &["lifetime may not live long enough"]),
         ("api_undeclared", &["error[E0609]", "no field `other` on type `Beta`"]),
+        // Audit of 2026-12-03: the cells are private to the Job wrappers;
+        // the exported handle only reads.
+        ("api_cell_direct", &["error[E0603]", "module `rsk_cells` is private", "error[E0599]"]),
         ("api_asyncbody", &["error[E0308]", "mismatched types"]),
         ("api_bounds", &["PR-16 (R35.5): the bound of `'scan` must be an integer constant", "PR-16: `'retry` names no labelled loop of `beta`"]),
         // Task 21.3 (R38.4): the typestate role APIs.
