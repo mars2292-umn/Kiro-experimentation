@@ -63,13 +63,24 @@ Verus prunes the crate per module/function before lowering ([`vir/src/prune.rs`]
 **F11 — Z3 supports assumption-based cores directly (supports the Labeler and Shrinking_Pass).**
 Z3 implements `(check-sat-assuming (l1 l2 …))` with Boolean literals and `(get-unsat-core)` under `:produce-unsat-cores true`; literals act as retractable assumptions and the core is the subset of assumptions sufficient for unsat ([Z3 guide; SMT-LIB tracking of assertions](https://stackoverflow.com/questions/15060775/can-soft-constraints-be-implemented-via-named-expressions)). The random seed is `smt.random_seed` (and `sat.random_seed`), default 0 ([Z3 issue #1821](https://github.com/Z3Prover/z3/issues/1821), [SO](https://stackoverflow.com/questions/52175543/different-run-times-for-the-same-constraint-set-using-z3py)). **Caveat:** a reported Z3 issue shows repeated `check-sat-assuming` calls returning `unknown` nondeterministically even with a seed set ([Z3 issue #7525](https://github.com/Z3Prover/z3/issues/7525)), and older Z3 applied unsound simplifications when assumptions were passed without `push`/`pop` ([SO](https://stackoverflow.com/questions/13921799/bug-with-check-sat-when-passed-assumptions)). Verus_Cov therefore brackets each Check in its own `push`/`pop` scope, matching how Verus toggles labels.
 
+**Corrections from the spikes (Verus 0.2026.10.04.426d8b0, Z3 4.16.0, 2026-12-03).** F1 to F11 were read from Verus `main`; the spikes checked them against the pinned commit (`spikes/*/FINDINGS.md`). Where they disagree, the spikes win:
+
+- **F2** holds, and is incomplete. Verus sends `(set-option :rlimit N)` immediately before each `check-sat` and `(set-option :rlimit 0)` immediately after it, so the limit is per query. `#[verifier::rlimit(x)]` overrides it for every query of a function, and a limit left set also cancels `push` (Spike 2).
+- **F3** holds only for an identical command sequence. In one session a Check's `rlimit-count` delta depends on the Checks before it (Spikes 2 and 3). Verus reports totals per function, and per-query values appear only in `--log smt-transcript`. Cross-machine stability is still unverified (OQ-8).
+- **F5**: the wp encoding holds, but a function can have several queries: loop bodies, nonlinear and bit-vector spinoffs, termination checks, and one query per target pointer width for architecture-dependent `bit_vector` goals (Spikes 1 and 5). Verus has no `confirm_label` routine. It disables other goals by asserting `(not %%location_label%%k)` inside the query's scope (Spike 4).
+- **F6 and F7 are false at this commit.** There is no `AssertIdKind`, no observer framework, and no `SpanResolver`: `AssertId` is `Arc<Vec<u64>>` (Spike 1). A goal's kind comes from the error note written before its label plus the callee, by the classifier table of Spike 4.
+- **F8**: hypotheses are attributed through VIR span ids. Every VIR node has an id, SST keeps it, and the patch carries the owning Source_Elements down to `var_to_const` (Spike 1).
+- **F9**: Verus has no switch for pruning, and its thread count changes neither query text nor rlimit counts. Verus_Cov adds no thread, spinoff, or multiple-errors flags (Spike 5).
+- **F10** holds only in part. `--output-json` does not by itself tell a verification failure from a Verus error: its summary is unreliable for filtered runs. Result classification uses the exit code, `--output-json`, and `--error-format=json` together (Spike 4).
+- **F11**: Verus itself never uses `check-sat-assuming`. Z3 #7525 involved a wall-clock timeout, and push/pop did not avoid it there. Without a timeout, repeated checks never returned a spurious unknown, but push/pop still lets rlimit counts drift with session history. Verus_Cov therefore gives every Check a fresh solver context (Spike 3). Only `smt.random_seed` affects results, and seeds `s` and `s + 2^31` behave identically.
+
 #### Integration approach: primary and fallback
 
 **Primary — SST/AIR-level labeling in a Verus build Verus_Cov controls (the "Verus_Driver").**
-Verus_Cov depends on a pinned Verus version and adds a coverage observer plus a small encoding hook that, during SST→AIR lowering, (a) records each Source_Element with its span (via the existing `SpanResolver` and SST statement spans, F8), and (b) guards the AIR hypotheses derived from each Source_Element with a fresh Boolean Label const, emitted as `(=> L_e hyp)` exactly as AIR already guards assertions (F4). Per obligation, Verus_Cov drives the solver with `check-sat-assuming` over the Label set (F11) and reads the core (F4). This approach keeps spans attached (F8), reuses the proven labeling encoding (F4), and reuses rlimit accounting (F3). The patched Verus runs out of process, under the pinned Verus revision's own toolchain, and hands its results to Verus_Cov through the sidecar described under [Implementation language and stack](#implementation-language-and-stack); no Verus_Cov crate links a Verus crate.
+Verus_Cov depends on a pinned Verus version and a patch to it (Spike 1's `verus.patch` is the prototype) that, when the sidecar directory is set: (a) collects the Source_Elements of each function from VIR, an element being a VIR node with a span id, each node owned by the innermost element that contains it; (b) wraps each SST statement during SST→AIR lowering in a label-carrying statement, so that `var_to_const` turns each assumption and assignment equality into `(=> L hyp)`, or `(=> (and L1 .. Ln) hyp)` when a hypothesis has several owning elements (about 5%); (c) guards requires axioms and the ensures clauses of local callees inside their `ens%` axioms; and (d) writes the sidecar: the elements with spans and expansion chains, the guarded hypotheses with their owners, the labeled SMT per query, the goal-label map, and the post-expansion assume and admit sites. With the directory unset, the patched build emits SMT byte-identical to the release. Per obligation, Verus_Cov drives the solver with `check-sat-assuming` over the Label set (F11) and reads the core (F4). This approach keeps spans attached (F8), reuses the proven labeling encoding (F4), and reuses rlimit accounting (F3). Spike 1 confirmed that verdicts are unchanged on its crate and 20 Verus examples. The patched Verus runs out of process, under the pinned Verus revision's own toolchain, and hands its results to Verus_Cov through the sidecar described under [Implementation language and stack](#implementation-language-and-stack); no Verus_Cov crate links a Verus crate.
 
 **Fallback — SMT-text capture and replay (the "Solver_Driver" alone).**
-If patching Verus is impractical for a supported version, Verus_Cov runs Verus with `--log smt` (F1) and `--output-json` (F10), parses the emitted SMT-LIB per query, re-associates assertions with Source_Elements using Verus's query comments and the AIR log, inserts guards by text rewriting, and replays the queries against a standalone Z3. This avoids a fork but risks imperfect hypothesis attribution (F8); any hypothesis it cannot attribute becomes an Unattributed_Hypothesis (Requirement 5.7), which conservatively downgrades Not_Covered results to Assumed_Necessary — sound, but less informative.
+Spike 1 found that no source location appears inside any logged query, so this approach would leave every hypothesis unattributed. It remains a documented fallback only. If patching Verus is impractical for a supported version, Verus_Cov runs Verus with `--log smt` (F1) and `--output-json` (F10), parses the emitted SMT-LIB per query, re-associates assertions with Source_Elements using Verus's query comments and the AIR log, inserts guards by text rewriting, and replays the queries against a standalone Z3. This avoids a fork but risks imperfect hypothesis attribution (F8); any hypothesis it cannot attribute becomes an Unattributed_Hypothesis (Requirement 5.7), which conservatively downgrades Not_Covered results to Assumed_Necessary — sound, but less informative.
 
 Both approaches share the Core_Analyzer, status logic, and Report_Writer; they differ only in how the Obligation_Query and Labels are produced. See the [integration spike](#risks-and-investigation-spikes).
 
@@ -123,10 +134,10 @@ flowchart TD
 
 Reproducibility (Requirement 19) is built into the pipeline, not bolted on:
 
-- **One seed everywhere.** The Solver_Driver passes the same Solver_Seed to Z3 for every Check via `smt.random_seed` and `sat.random_seed` (F11). The default seed is a fixed integer baked into the Verus_Cov version, never derived from time, process, or machine (Requirement 19.2).
-- **Single-threaded, pinned solver config.** Verus runs with one thread and a fixed spinoff/pruning/multiple-errors configuration (F9), so the captured Obligation_Query is stable.
+- **One seed everywhere.** The Solver_Driver passes the same Solver_Seed to Z3 for every Check via `smt.random_seed`, as a plain decimal integer; it also sets `sat.random_seed` to the same value, which is harmless (Spike 3). The accepted range is 0 to 2^31 − 1, because seeds `s` and `s + 2^31` behave identically. The default seed is 0, the seed of the Normal_Verus_Run, a fixed integer never derived from time, process, or machine (Requirement 19.2).
+- **Single-threaded Z3, no Z3 timeout.** Z3's `smt.threads` stays unset (1), and no Z3 `timeout` is set, because either one makes `rlimit-count` nondeterministic (Spike 3). Verus's own thread count affects neither query text nor counts, so Verus_Cov does not change it (Spike 5).
 - **Resource-based limits.** Limits are in Z3 `rlimit` units from `rlimit-count` (F3), not wall-clock, so the *decisions* a run makes do not depend on machine speed (subject to OQ-8).
-- **Scoped checks.** Each Check runs in its own `push`/`pop` scope to avoid the assumption-simplification and repeated-`check-sat-assuming` hazards (F11 caveats).
+- **Fresh context per Check.** Before each Check the Solver_Driver sends `(reset)` and re-sends the whole labeled query, with the query at base level and never inside `push`. In Spike 3 this matched a new Z3 process exactly. A Check is then a function of the query text, enabled Labels, Resource_Limit, seed, and Z3 executable only, independent of Check order and of earlier stopped Checks. A Check stopped for the Time_Budget is stopped by killing the Z3 process, and that process is not reused.
 - **Timing isolation.** Every wall-clock value is a Timing_Field, marked as such in the schema; two runs that differ only in the output path and that did not exhaust the Time_Budget produce reports equal as JSON after Timing_Fields are removed (Requirement 19.5, 19.6).
 
 ## Components and Interfaces
@@ -185,7 +196,9 @@ trait QueryAccess {
 }
 ```
 
-- The driver pins Verus's configuration (single thread, known spinoff/pruning/multiple-errors) so captured queries match what Verus checked (F5, F9).
+- The driver adds only capture arguments, each recorded in the Coverage_Report as a Verus_Cov-added argument (D-9): `--output-json` (when absent), `--error-format=json`, and `--emit=dep-info=<private temporary path>` (the Source_File set, Spike 7). In the fallback it also adds `--log smt --log-dir <private temporary directory>`. It adds no thread, spinoff, or multiple-errors flag (Spike 5), and passes Verus the `VERUS_Z3_PATH` of the Z3 executable it checked (Spike 7).
+- A goal is (query, goal label). Its Obligation_Query is the query as Verus first sent it to `check-sat`, with every other goal label of that query disabled. Recommends, expand-errors, and profile-rerun queries yield no Proof_Obligations. The goal label stays out of the assumptions, so it never enters an Unsat_Core (Spikes 4 and 5).
+- Result classification follows Spike 4. Verified means exit code 0, parseable JSON, no error, and no VIR error. A verification failure means exit code 1 with every error diagnostic either a goal note of the classifier table or an rlimit message. Anything else is a Verus error.
 - It leaves the Prelude, negated goal, and unattributed hypotheses unguarded (Requirement 5.4); if it cannot guard a hypothesis it marks the Source_Element unlabelable for that obligation and records a Diagnostic (Requirement 5.6).
 
 ### Solver_Driver
@@ -203,26 +216,27 @@ trait SolverSession {
     /// Initial_Check: all labels enabled, unsat-core requested (Req 7.1, 7.3).
     fn initial_check(&mut self, rlimit: Option<u64>, seed: u32) -> CheckOutcome;
     /// A check over an explicit enabled Label set under a resource limit (Req 7.4, 8.3, 8.4).
-    /// Runs inside its own push/pop scope (F11 caveat).
+    /// Runs in a fresh solver context: `(reset)`, then the labeled query re-sent (Spike 3).
     fn check_with_labels(&mut self, enabled: &LabelSet, rlimit: u64, seed: u32) -> CheckOutcome;
     /// Cooperative stop: causes an in-flight check to return `Stopped` within 1s (Req 9.2).
     fn interrupt_handle(&self) -> InterruptHandle;
 }
 ```
 
-- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished from Z3's `(get-info :reason-unknown)` the way Verus distinguishes them (F2/F4): a "canceled/max resource" reason is `ResourceLimitExceeded`, an "(incomplete …)" reason is `Unknown`. `Stopped` is a Verus_Cov-side interrupt, never a Z3 verdict (Requirement 21.3).
-- Resource usage is read with the `rlimit-count` statistic (F3); the Baseline_Cost is the Initial_Check's consumption (Requirement 7.3).
+- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished by Z3's `(get-info :reason-unknown)`. `"canceled"`, `"max. resource limit exceeded"`, and `"unknown"` (the set Verus accepts) mean `ResourceLimitExceeded`. An `"(incomplete …)"` reason means `Unknown`. `Stopped` is a Verus_Cov-side stop, never a Z3 verdict (Requirement 21.3).
+- The Resource_Limit is sent as `(set-option :rlimit N)` immediately before `check-sat-assuming`, and `(set-option :rlimit 0)` immediately after Z3 answers, so no limit is in force during `push`, `pop`, or `assert` (Spike 2). N counts from the start of the command, not from the session total. A computed limit is never 0, which Z3 reads as unlimited: the Minimum_Resource_Limit guarantees this, and "no limit" is `None`.
+- Consumption is the difference of two `rlimit-count` readings taken immediately before and after `check-sat-assuming`. The Baseline_Cost is the labeled per-goal Initial_Check's consumption (Requirement 7.3), never the unlabeled Verus query's. A Check that hits its limit has consumed exactly the limit.
 
 ### Trust_Mapper
 
 Classifies functions and Source_Elements from source syntax and attributes only, before any Check (Requirement 3.2). Pure with respect to Check results.
 
 ```rust
-struct TrustMap {
-    functions: Vec<FunctionInfo>,       // Function_Class, Missing_Ensures_Flag, spans (Req 3, 4)
-    element_trust: HashMap<ElementId, TrustClass>, // Checked | Trusted | Not_Verified (Req 3.8–3.11)
-    trusted_base: TrustedBase,          // Req 13
-    diagnostics: Vec<Diagnostic>,       // unsupported features add to Trusted_Base (Req 3.12, 3.14)
+struct TrustMap {                       // plain data in verus-cov-model::source
+    functions: BTreeMap<FunctionId, FunctionTrust>, // class, Missing_Ensures_Flag, Trusted_Base reasons (Req 3, 4, 13.1)
+    elements: BTreeMap<ElementId, ElementTrust>,    // Checked | Trusted | Not_Verified, excluded_by_arguments (Req 3.8–3.11)
+    trusted_items: Vec<SourceTrustedItem>,          // Req 3.17
+    notes: Vec<TrustNote>,              // become Diagnostics: unsupported_feature, spec_alias, trait not located (Req 3.12, 3.14, 3.16, 4.4)
 }
 
 trait TrustMapper {
@@ -230,7 +244,9 @@ trait TrustMapper {
 }
 ```
 
-- Function_Class is one of Verified, External_Body, External, Contains_Assume (Requirement 3.3–3.6), found from attributes and a syntactic search for `assume`/`admit` at the nesting depths the requirement lists.
+- Function_Class is one of Verified, External_Body, External, Contains_Assume (Requirement 3.3–3.6, 3.15). It is found from a `verus_syn` parse of each Source_File (upstream `syn` for file structure where the Verus grammar rejects plain Rust), cfg evaluation, Verus's rules from `rust_verify/src/external.rs`, and the post-expansion assume and admit sites from the Verus front end (Requirement 3.2; Spike 7). The Source_File set comes from rustc dep-info.
+- The ExclusionSet is computed from the Verus_Arguments by the rules of `user_filter.rs` (`--verify-module`, `--verify-only-module`, `--verify-root`, `--verify-function`, `--no-verify`), never from `--output-json`.
+- The Trust_Mapper also records Trusted_Items (Requirement 3.17) and spec_alias Diagnostics (Requirement 3.16).
 - Unknown Verus attributes and uninspectable constructs (e.g. opaque macro invocations) add the function to the Trusted_Base and record an Unsupported_Feature Diagnostic (Requirement 3.12, 3.14).
 - Missing_Ensures_Flag logic follows Requirement 4, including the `trait_spec_unknown` case when a trait method declaration cannot be located in the Target_Crate.
 
@@ -339,7 +355,7 @@ enum SpanMark { Direct, MacroInvocationSite, Unmapped } // Req 17.4–17.6
 ```rust
 enum FunctionClass { Verified, ExternalBody, External, ContainsAssume } // Req 3
 
-enum ElementKind { ExecStatement, ProofStatement, RequiresClause, EnsuresClause, LoopInvariantClause } // Req 5.9
+enum ElementKind { ExecStatement, ProofStatement, RequiresClause, EnsuresClause, LoopInvariantClause, DecreasesClause } // Req 5.9
 
 enum TrustClass { Checked, Trusted, NotVerified } // Req 3.10
 
@@ -354,6 +370,14 @@ struct FunctionInfo {
 struct SourceElement {
     id: ElementId, kind: ElementKind, owning_function: Option<FunctionId>, // null if unknown (Req 17.6)
     span: Option<SourceSpan>, span_mark: SpanMark, trust: TrustClass,
+    definition_span: Option<SourceSpan>, // span inside a macro_rules definition (Req 17.4); null otherwise (Req 16.14)
+}
+
+enum TrustedItemKind { Constant, Datatype, TypeSpecification } // Req 3.17
+
+struct TrustedItem {
+    rust_path: String, kind: TrustedItemKind,
+    span: Option<SourceSpan>, span_mark: SpanMark, // Req 13.6, 16.14
 }
 ```
 
@@ -361,7 +385,7 @@ struct SourceElement {
 
 ```rust
 enum ObligationKind { Postcondition, Assertion, LoopInvariant, CalleePrecondition,
-                      ArithmeticOverflow, Bounds, Termination, Unclassified } // Req 6.2
+                      ArithmeticOverflow, DivisionByZero, Bounds, Termination, Unclassified } // Req 6.2
 
 enum ObligationCategory { Spec, Safety, Unclassified } // Req 6.3, 6.4
 
@@ -369,6 +393,7 @@ enum CheckResult { Unsat, Sat, Unknown, ResourceLimitExceeded, SolverError, Stop
 
 struct CheckRecord {
     id: CheckId,
+    kind: CheckKind,                    // Initial | Confirmation | Shrink | Precondition
     obligation: Option<ObligationId>,   // null for a Precondition_Check (Req 14.7, 16.14)
     function: Option<FunctionId>,       // set for a Precondition_Check, null otherwise (Req 16.14)
     enabled_labels: Vec<ElementId>,     // elements whose Labels were enabled (Req 16.7)
@@ -381,12 +406,23 @@ struct CheckRecord {
 struct ProofObligation {
     id: ObligationId, kind: ObligationKind, category: ObligationCategory,
     owning_function: Option<FunctionId>, goal_span: Option<SourceSpan>, goal_span_mark: SpanMark,
+    pointer_width: Option<u8>,          // 32 or 64 for a goal Verus checks once per width; null otherwise (Req 6.1, 16.14)
     initial_check: Option<CheckResult>, // null if not run (Req 16.14)
     baseline_cost: Option<u64>,         // null if Initial_Check not unsat (Req 16.14)
     initial_core: Option<Vec<ElementId>>,
     confirmation_check: Option<CheckResult>,
     final_core: Option<Vec<ElementId>>, // null when undefined (Req 16.14)
     unattributed_hypotheses: usize,
+}
+
+struct InstrumentationDivergence { // Req 7.6
+    obligation: ObligationId, initial_check_result: CheckResult, initial_check: CheckId,
+}
+
+struct FailedObligation {          // Req 2.3, 2.6
+    span: Option<SourceSpan>, span_mark: SpanMark,
+    message: String,               // Verus's error text, unchanged
+    verus_order: u32,              // tie-break among null spans
 }
 ```
 
@@ -444,12 +480,14 @@ struct CoverageReport {
 }
 
 enum TimeBudgetSetting {       // Req 19.3: the same in two runs with the same options
-    Seconds(f64),              // supplied, or an absolute Default_Settings value
+    Seconds { seconds: f64 },  // supplied, or an absolute Default_Settings value; serialized with a "kind" tag
     DerivedFromVerusTime { multiple: f64, cap_seconds: f64 }, // the Default_Settings rule (D-2)
 }
 
 struct RunMetadata {           // Req 19.3
     verus_version: String, z3_version: String, verus_cov_version: String,
+    z3_sha256: String,                    // the Z3 executable used in the run (Req 19.3)
+    platform_os: String, platform_arch: String, // e.g. "macos", "aarch64" (Req 19.3)
     verus_arguments: Vec<String>,         // the user's, in order (Req 19.3)
     added_verus_arguments: Vec<String>,   // the pinned flags Verus_Cov appends (D-9), kept apart
     solver_seed: u32, cost_multiplier: f64, shrinking_enabled: bool,
@@ -483,7 +521,7 @@ struct CrateRollup {
 struct RollupCounts {                     // the part every scope shares
     element_count: usize,
     per_category: BTreeMap<ObligationCategory, CategoryCounts>, // all three keys always present (Req 6.6, 12.3)
-    obligation_kind_counts: BTreeMap<ObligationKind, usize>,    // all eight keys, 0 included (Req 12.5)
+    obligation_kind_counts: BTreeMap<ObligationKind, usize>,    // all nine keys, 0 included (Req 12.5)
     vacuity_warning_counts: BTreeMap<VacuityKind, usize>,       // Req 12.5
     missing_ensures_count: usize,                              // Req 12.5
     unmapped_element_count: usize,                             // excludes macro_invocation_site (Req 12.5)
@@ -502,7 +540,7 @@ struct StatusCounts {
 }
 ```
 
-The six-status counts obey the count invariant (sum equals the scope's element count, Requirement 12.6) and the aggregation invariant (Requirement 12.7); Coverage_Ratio is Covered/(Covered+Not_Covered) excluding Trusted and Not_Verified (glossary). A `Diagnostic` carries a `DiagnosticKind` (a closed enum documented in the schema), a non-empty message, and a `span: Option<SourceSpan>` that is null exactly when its cause has no Source_Span (Requirement 20.3, 16.14). `OverApproxNotes` carries the fixed per-schema statements of Requirements 21.4, 21.5, 21.7. `TrustedBaseSection` holds the function list, counts, source-line counts, and Trusted element list of Requirement 13. The JSON Schema document (one per Schema_Version) states, for every field, the JSON type, a description, nullability, enum values, each array's sort key, and which fields are Timing_Fields (Requirements 16.3, 19.6).
+The six-status counts obey the count invariant (sum equals the scope's element count, Requirement 12.6) and the aggregation invariant (Requirement 12.7); Coverage_Ratio is Covered/(Covered+Not_Covered) excluding Trusted and Not_Verified (glossary). A `Diagnostic` carries a `DiagnosticKind` (a closed enum documented in the schema), a non-empty message, and a `span: Option<SourceSpan>` that is null exactly when its cause has no Source_Span (Requirement 20.3, 16.14). `OverApproxNotes` carries the fixed per-schema statements of Requirements 21.4, 21.5, 21.7. `TrustedBaseSection` holds the function list, counts, source-line counts, the Trusted element list, and the Trusted_Item list of Requirement 13. The JSON Schema document (one per Schema_Version) states, for every field, the JSON type, a description, nullability, enum values, each array's sort key, and which fields are Timing_Fields (Requirements 16.3, 19.6).
 
 ### Schema versioning
 
@@ -598,7 +636,7 @@ Rollups are a pure fold over Source_Elements and their Element_Statuses (Require
 
 ### Span selection (Requirement 17)
 
-For each Source_Element and Goal_Element, choose the Source_Span and Span_Mark: a span in a Source_File → `direct`; else the innermost macro invocation site in a Source_File → `macro_invocation_site`; else `null` and `unmapped` with a Diagnostic (Requirement 17.4–17.6). A span naming an unreadable file or out-of-range line/column is discarded with a Diagnostic and treated as absent (Requirement 17.9). Paths are made relative to the Target_Crate_Root with `/` separators and no `.`/`..` (Requirement 17.2); the column unit is recorded (Requirement 17.3, D-5).
+For each Source_Element and Goal_Element, choose the Source_Span and Span_Mark: an element from a macro_rules expansion → the outermost macro_rules invocation site as `macro_invocation_site`, with the span in the definition kept as `definition_span` (Requirement 17.4); otherwise a span in a Source_File → `direct`; else the innermost macro invocation site in a Source_File → `macro_invocation_site`; else `null` and `unmapped` with a Diagnostic (Requirement 17.4–17.6). A span naming an unreadable file or out-of-range line/column is discarded with a Diagnostic and treated as absent (Requirement 17.9). Paths are made relative to the Target_Crate_Root with `/` separators and no `.`/`..` (Requirement 17.2); the column unit is recorded (Requirement 17.3, D-5).
 
 ## Correctness Properties
 
@@ -621,7 +659,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 2: Verus_Cov_Option value validation accepts exactly the documented sets
 
-*For all* option values, the validator accepts a value if and only if it is within the documented set for that option (Shrinking_Pass enabled/disabled, finite Cost_Multiplier > 0, positive Time_Budget duration, Solver_Seed integer in [0, 4294967295], non-empty report path).
+*For all* option values, the validator accepts a value if and only if it is within the documented set for that option (Shrinking_Pass enabled/disabled, finite Cost_Multiplier > 0, positive Time_Budget duration, Solver_Seed integer in [0, 2147483647], non-empty report path).
 
 **Validates: Requirements 1.11, 8.12, 9.5, 19.7**
 
@@ -699,7 +737,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 15: Exactly one Initial_Check per eligible obligation, and limits are never-exceeded multiples of baseline
 
-*For all* obligation sets, the Core_Analyzer runs exactly one Initial_Check per obligation except those subject to Requirement 11.7, and every Confirmation_Check and Shrink_Check records a Resource_Limit equal to ceil(Cost_Multiplier × Baseline_Cost); Initial_Checks and Confirmation_Checks run even when the Time_Budget is zero and their durations are excluded from the budget.
+*For all* obligation sets, the Core_Analyzer runs exactly one Initial_Check per obligation except those subject to Requirement 11.7, and every Confirmation_Check and Shrink_Check records a Resource_Limit equal to max(Minimum_Resource_Limit, ceil(Cost_Multiplier × Baseline_Cost)), and every Initial_Check records max(2L, L + 100,000) for a Normal_Verus_Run limit L, or null when L is absent; Initial_Checks and Confirmation_Checks run even when the Time_Budget is zero and their durations are excluded from the budget.
 
 **Validates: Requirements 7.1, 7.4, 7.10, 8.4**
 
@@ -861,7 +899,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 42: Span mark selection follows the direct / invocation-site / unmapped precedence
 
-*For all* Source_Elements and Goal_Elements, the chosen Source_Span and Span_Mark are the direct span when one lies in a Source_File, else the innermost macro invocation site in a Source_File marked macro_invocation_site, else null marked unmapped with a Diagnostic.
+*For all* Source_Elements and Goal_Elements, the chosen Source_Span and Span_Mark are the outermost macro_rules invocation site marked macro_invocation_site, with the definition span kept, when the element comes from a macro_rules expansion; otherwise the direct span when one lies in a Source_File, else the innermost macro invocation site in a Source_File marked macro_invocation_site, else null marked unmapped with a Diagnostic.
 
 **Validates: Requirements 17.4, 17.5, 17.6**
 
@@ -946,7 +984,8 @@ The Overhead_Ratio target (< 10 at Default_Settings, Requirement 22.1) is measur
 
 The requirements leave a set of choices to the user (Decisions Needed). The design keeps every default and does not silently resolve any of them; where it must choose to be buildable, or recommends a value, it is called out here.
 
-- **Kept defaults.** D-1 (cumulative shrinking) is assumed throughout the Shrinking_Pass and status logic; D-5 column unit, D-6 callee-precondition category, D-7 goal-only denominator, D-8 body-independence scope, D-11 excluded-function trust, D-12 goal elements, D-14 status precedence, D-17 span conventions, D-18 nested functions/closures, D-19 line counting, D-22 deny-list, and D-25 Initial_Check resource limit (equal to the Normal_Verus_Run limit, a headroom factor of 1 in `defaults.rs`) are kept as written in the requirements.
+- **Resolved after the spikes (2026-12-03, on the user's word).** The user adopted every spike recommendation, so these are now in the requirements: D-5 Unicode scalar values; D-6 index preconditions are bounds; D-13 Minimum_Resource_Limit 10,000; D-15 the Prelude rule of Requirement 5.10; D-17 macro_rules elements at the invocation site; D-22 the deny-list in `pinned.rs`; and D-25 an Initial_Check limit of max(2L, L + 100,000). `spikes/DECISIONS.md` lists them with their evidence.
+- **Kept defaults.** D-1 (cumulative shrinking) is assumed throughout the Shrinking_Pass and status logic. Its claim that all Not_Covered elements of one Proof_Obligation can be removed together holds per query, and holds across functions only modulo context pruning (Spike 5). D-7 goal-only denominator, D-8 body-independence scope, D-11 excluded-function trust, D-12 goal elements, D-14 status precedence, the rest of D-17 (exclusive ends, nulls last, Target_Crate_Root placeholder), D-18 nested functions/closures, and D-19 line counting are kept as written in the requirements.
 - **Recommended D-2 default Time_Budget.** The worst-case shrink cost is about Cost_Multiplier × Baseline_Cost per Initial_Core Label, so at the default 3× multiplier an obligation with a core of size *k* can cost roughly 1 (Initial) + 3 (Confirmation) + 3*k* (shrink) baseline units. To stay under the 10x overhead target the design **recommends a default Time_Budget expressed as a multiple of the measured Normal_Verus_Run time — specifically 6× the measured Verus wall time, capped at an absolute 15 minutes** — so that the fixed Initial+Confirmation overhead (bounded, excluded from the budget) plus a budget-limited shrink phase keeps the total near or below 10x on typical crates, while a crate whose shrinking is cheap still finishes shrinking. This is a recommendation for the user to confirm in D-2, not a silent resolution; the budget accounting (sum of Shrink_Check durations) and the 1-second stop latency follow the requirement's proposal. Because the derived value differs between runs, the report records the rule as the Time_Budget setting (`TimeBudgetSetting::DerivedFromVerusTime`, not a Timing_Field) and the derived seconds as the Time_Budget in effect (a Timing_Field), so two default runs still compare equal under Requirement 19.5 (Requirements 19.3, 19.6, 19.8).
 - **D-9 argument separation (design choice to be buildable).** The CLI needs one concrete rule. The design uses a **`--` separator plus a reserved `--verus-cov-<name>` prefix for Verus_Cov_Options**: tokens matching the reserved prefix before `--` are options, everything after `--` is a Verus_Argument verbatim, and a Verus_Argument that looks like a reserved option can always be forced after `--`. This satisfies Requirement 1.2 (rule independent of the installed Verus, any text reachable by Verus) and is the basis of Property 1. The exact spelling remains the user's call under D-9; the property holds for whatever spelling is chosen.
 - **D-10 error reporting for abnormal runs.** The design keeps the requirement's choices: verification failure dominates a report-write failure; a repeated option is a Usage_Error; an undeterminable Z3 version is Unsupported_Configuration; and Verus_Error/Unsupported_Configuration/Internal_Error write no report.

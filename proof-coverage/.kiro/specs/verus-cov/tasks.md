@@ -38,14 +38,14 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Create `crates/verus-cov-cli/src/main.rs` with a stub `main`
     - _Requirements: 16.3, 16.4_
 
-  - [ ] 1.2 Implement `crates/verus-cov-model/src/defaults.rs` as the one place for Default_Settings and open-decision defaults
-    - Default_Settings: Shrinking_Pass enabled, Cost_Multiplier 3, fixed default Solver_Seed (0, a constant not derived from time, process, or machine), default report output path `verus-cov-report.json`
+  - [x] 1.2 Implement `crates/verus-cov-model/src/defaults.rs` as the one place for Default_Settings and open-decision defaults
+    - Default_Settings: Shrinking_Pass enabled, Cost_Multiplier 3, fixed default Solver_Seed (0, a constant not derived from time, process, or machine), accepted Solver_Seed range 0 to 2,147,483,647 (Spike 3), default report output path `verus-cov-report.json`
     - D-2 default Time_Budget, per the design recommendation: 6 times the measured wall-clock time of the Verus invocation, capped at 15 minutes, expressed as a `TimeBudgetSetting` enum defined here (`Seconds` or `DerivedFromVerusTime { multiple, cap_seconds }`, reused by `RunMetadata` in task 4.5) so an absolute default can replace it; duration syntax `<number><s|m|h>`; Time_Budget stop latency 1 second
-    - D-25 Initial_Check resource limit: headroom factor 1, so the limit equals the Normal_Verus_Run limit as Requirement 7.2 states; to be revisited only if the user adopts Spike 2's recommendation
+    - D-25 Initial_Check resource limit (adopted 2026-12-03): max(2 × L, L + 100,000) for a Normal_Verus_Run limit L, and no limit when L is absent (Requirement 7.2), as a function with overflow-safe arithmetic
     - D-9 argument rule: reserved option prefix `--verus-cov-`, `=value` form, `--` separator; Verus executable located as `verus` on the search path
     - D-3 obligation processing order: sequential, ascending Proof_Obligation identifier
-    - D-5 column unit placeholder: UTF-8 bytes. D-17 Target_Crate_Root placeholder: the directory of the crate root file
-    - D-13 minimum Resource_Limit: none (`Option<u64>` = `None`), to be revisited by task 2.8
+    - D-5 column unit (adopted 2026-12-03): Unicode scalar values. D-17 Target_Crate_Root placeholder: the directory of the crate root file; D-17 macro rule (adopted): macro_rules elements map to the outermost invocation site
+    - D-13 Minimum_Resource_Limit (adopted 2026-12-03): 10,000 rlimit units, and the Confirmation/Shrink limit function max(10,000, ceil(m × B)), never 0
     - Document on each item which Decision Needed it implements
     - _Requirements: 1.3, 1.11, 7.2, 9.2, 17.3, 19.2, 19.3_
 
@@ -97,8 +97,8 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - [ ] 2.8 Record spike decisions in code
     - Write `spikes/DECISIONS.md` that summarizes the Decision section of each spike
     - Encode the pinned Verus version or revision, the pinned Verus configuration flags, the supported Verus and Z3 version lists, and the selected integration approach per Verus version in `crates/verus-cov-verus/src/pinned.rs`
-    - Update the D-13 minimum Resource_Limit in `defaults.rs` if Spike 2 requires one
-    - List Spike 2's D-25 recommendation in `DECISIONS.md` for the user; leave the D-25 headroom in `defaults.rs` at 1 unless the user adopts the recommendation at checkpoint 3
+    - Encode the goal classifier table of Spike 4 (note strings, indexing callees) and the Verus deny-list with reasons (Spikes 5 and 7) in `pinned.rs`
+    - Record in `DECISIONS.md` that the user adopted every spike recommendation on 2026-12-03 (D-5, D-6, D-13, D-15, D-17, D-22, D-25 and the requirement changes), already applied to the requirements, the design, and `defaults.rs` (task 1.2)
     - _Requirements: 7.2, 19.5, 20.1, 20.5_
 
 - [ ] 3. Checkpoint - Spike decisions recorded
@@ -111,17 +111,17 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - A total order on `Option<SourceSpan>` by file path bytes, start line, start column, end line, end column, with null spans last; reused by Failed_Obligation ordering and Shrinking_Pass label ordering
     - _Requirements: 2.6, 8.2, 16.9, 17.1, 17.3_
 
-  - [ ] 4.2 Implement source structure and trust types (`source.rs`)
-    - `FunctionClass`, `ElementKind`, `TrustClass`, `FlagReason`, `FunctionInfo`, `SourceElement`
-    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites, trait linkage, requires, ensures, and loop invariant clauses, span candidates with macro invocation chains, and the set of Source_Files
+  - [x] 4.2 Implement source structure and trust types (`source.rs`)
+    - `FunctionClass`, `ElementKind` (including `DecreasesClause`), `TrustClass`, `FlagReason`, `FunctionInfo`, `SourceElement` (with its definition span), `TrustedItemKind`, `TrustedItem`
+    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites (from syntax and from the Verus front end), trait linkage, requires, ensures, loop invariant, and decreases clauses, span candidates with macro invocation chains, Trusted_Items, and the set of Source_Files
     - `TrustMap` as plain data (Function_Classes, Trust_Classes, Missing_Ensures_Flags, Trusted_Base reasons, Diagnostics), so the trust and report crates depend only on the model
     - `ExclusionSet`: the functions that the Verus_Arguments exclude from verification
     - _Requirements: 3.1, 3.10, 4.3, 5.1, 5.9, 13.1_
 
-  - [ ] 4.3 Implement obligation and check types (`obligation.rs`, `check.rs`)
-    - `ObligationKind`, `ObligationCategory`, and `category_of(kind)` as a fixed mapping
+  - [x] 4.3 Implement obligation and check types (`obligation.rs`, `check.rs`)
+    - `ObligationKind` (including `DivisionByZero`), `ObligationCategory`, and `category_of(kind)` as a fixed mapping
     - `CheckResult` including `Stopped`; `CheckRecord` with an optional obligation reference and an optional function reference for Precondition_Checks, Resource_Limit and resources consumed in rlimit units, and duration as a Timing_Field
-    - `ProofObligation`, `InstrumentationDivergence`, `FailedObligation`
+    - `ProofObligation` (with the nullable target pointer width of Requirement 6.1), `InstrumentationDivergence`, `FailedObligation`
     - _Requirements: 6.2, 6.3, 6.4, 7.7, 14.7, 16.7, 19.4_
 
   - [ ] 4.4 Implement status types (`status.rs`)
@@ -130,7 +130,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 10.6, 11.1, 11.2_
 
   - [ ] 4.5 Implement report, diagnostic, and analysis result types (`report.rs`, `diagnostic.rs`, `analysis.rs`)
-    - `CoverageReport`, `ResultStatus`, `RunMetadata` (including Verus_Cov-added Verus arguments recorded separately from the Verus_Arguments, and `TimeBudgetSetting` apart from the Time_Budget in effect), `Rollups`, `FunctionRollup`, `ModuleRollup`, `CrateRollup` (with the unmapped correction term and the Diagnostic kind counts), `RollupCounts`, `CategoryCounts`, `StatusCounts`, `TrustedBaseSection`, `VacuityWarning`, `PreconditionResult`, `OverApproxNotes`
+    - `CoverageReport`, `ResultStatus`, `RunMetadata` (including Verus_Cov-added Verus arguments recorded separately from the Verus_Arguments, `TimeBudgetSetting` apart from the Time_Budget in effect, the Z3 executable's SHA-256, and the platform OS and architecture), `Rollups`, `FunctionRollup`, `ModuleRollup`, `CrateRollup` (with the unmapped correction term and the Diagnostic kind counts), `RollupCounts`, `CategoryCounts`, `StatusCounts`, `TrustedBaseSection`, `VacuityWarning`, `PreconditionResult`, `OverApproxNotes`
     - `Diagnostic` with a closed `DiagnosticKind` enum and a nullable Source_Span
     - `AnalysisResult` as plain data (obligations, Check_Records, Obligation_Statuses, Element_Statuses, cores, divergences), so the Report_Writer does not depend on the Core_Analyzer
     - serde derives with lower-snake-case enums; ordered collections only (`BTreeMap` or sorted `Vec`) so serialization is deterministic; map keys are unit-variant enums or strings, never tuples
@@ -170,7 +170,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Generic over the hypothesis representation (a `HypothesisRepr` trait with a `guard(label, hyp)` operation), so the same logic serves AIR expressions, SMT text, and propositional formulas in tests
     - One distinct Label per Source_Element that has an attributed Hypothesis and is not unlabelable; guard every Hypothesis attributed to a labeled element; leave the Prelude, the negated goal, and Hypotheses attributed to no labeled element unguarded
     - Mark elements unlabelable with one Unsupported_Feature Diagnostic per element and obligation; record Unattributed_Hypotheses; treat assertions of uncertain Prelude membership as Hypotheses
-    - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8_
+    - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.10_
 
   - [ ] 6.2 Write property test for Label assignment
     - **Property 11: Labels are assigned one-per-eligible-element and are distinct within a query**
@@ -186,7 +186,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - One Proof_Obligation per `RawObligation` of a function not in the `ExclusionSet`, counting goals separately when one Z3 query checks several
     - Exactly one Obligation_Kind; unclassified with an Unsupported_Feature Diagnostic when the kind hints match no kind or several; category from `category_of`
     - Owning function is the calling function for callee_precondition; Goal_Element per kind
-    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.8_
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 6.10_
 
   - [ ] 7.2 Write property test for obligation identification
     - **Property 13: Obligation identification is a bijection onto non-excluded goals, each with one kind and the category of that kind**
@@ -334,7 +334,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Classify every spec, proof, and exec function, including associated functions, trait method declarations, and nested function items, from syntax and attributes only, with external and external_body inherited from enclosing modules, impl blocks, and traits
     - Search bodies for assume and admit at the nesting depths of Requirement 3.5, excluding nested function items; record each site with its enclosing function and span
     - Unknown Verus attributes (list in `known_attributes.rs`, from task 2.7) and uninspectable constructs: one Unsupported_Feature Diagnostic, add to the Trusted_Base, keep the class from inspectable statements
-    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.12, 3.14_
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.12, 3.14, 3.15, 3.16, 3.17_
 
   - [ ] 14.2 Write property test for Function_Class independence
     - **Property 7: Every function gets exactly one Function_Class, independent of options and checks**
@@ -354,7 +354,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
   - [ ] 14.6 Implement the Missing_Ensures_Flag (`missing_ensures.rs`, `mapper.rs`)
     - no_ensures and trait_spec_unknown per Requirement 4; a Diagnostic with the trait path when a trait declaration cannot be located and is not known to be outside the Target_Crate
-    - _Requirements: 4.1, 4.2, 4.4, 4.5_
+    - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6_
 
   - [ ] 14.7 Write property test for the Missing_Ensures_Flag
     - **Property 10: Missing_Ensures_Flag follows the ensures/trait rule**
@@ -386,7 +386,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [ ] 16. Implement Rollups and the Trusted_Base_Section
   - [ ] 16.1 Implement Rollups in `crates/verus-cov-report/src/rollup.rs`
     - One Rollup per function, per module (functions defined directly in it, including those in impl blocks and trait declarations), and one for the Target_Crate
-    - Per category: six Element_Status counts, Coverage_Ratio (null when the denominator is 0), Assumed_Necessary reason counts; Obligation_Kind counts for all eight kinds; Vacuity_Warning counts; Missing_Ensures_Flag count; unmapped count excluding macro_invocation_site
+    - Per category: six Element_Status counts, Coverage_Ratio (null when the denominator is 0), Assumed_Necessary reason counts; Obligation_Kind counts for all nine kinds; Vacuity_Warning counts; Missing_Ensures_Flag count; unmapped count excluding macro_invocation_site
     - Unmapped elements with a known function counted in that function, its module, and the crate; with an unknown function only in the crate, reported as the aggregation correction term; per-kind Diagnostic counts in the crate Rollup
     - Function Rollups identified by function identifier with Rust path and span; module Rollups by module path; crate Rollup by crate name
     - _Requirements: 6.6, 6.9, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 17.7, 17.10, 20.4_
@@ -411,7 +411,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Function list with Function_Class, span, and every reason (with attribute text or construct span for Trust_Mapper Diagnostics)
     - Counts per module (direct functions only, including all-zero modules) and for the crate; body line counts from opening-brace line to closing-brace line, each line once per scope; count of bodies with no span in a Source_File
     - Trusted element list with identifier, kind, span, owning function, and, for verified runs, the Proof_Obligations where each is Necessary or Assumed_Necessary
-    - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7_
+    - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 3.17_
 
   - [ ] 16.7 Write property test for Trusted_Base line counting and aggregation
     - **Property 33: Trusted_Base source-line counting and aggregation**
@@ -533,18 +533,18 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
   - [ ] 22.5 Implement obligation enumeration and kind hints in `crates/verus-cov-verus/src/obligations.rs`
     - Enumerate per-goal obligations from goal labels and `AssertIdKind` and SST ids; derive kind hints, including overflow versus bounds, by the rules from Spike 4; owning function, Goal_Element span candidates, and the Normal_Verus_Run limit per query; apply the repeated-goal rule from Spike 5
-    - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.7, 6.8, 7.2_
+    - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.7, 6.8, 6.10, 7.2_
 
   - [ ] 22.6 Implement the primary driver in `crates/verus-cov-verus/src/primary/`
     - Define the sidecar format as serde types in `crates/verus-cov-model/src/sidecar.rs`; the patched Verus depends on `verus-cov-model` by path and is built with the pinned Verus revision's own toolchain as a separate executable, never linked into the workspace
     - Patch and build script for the pinned Verus revision: coverage observer and AIR-level hook that guard each Source_Element's Hypotheses through the `Labeler` from task 6.1, record unlabelable elements and Unattributed_Hypotheses, apply the Prelude rule from Spike 6, and emit per-function labeled SMT-LIB, the Label-to-element map, and the goal-label map as a sidecar
     - Run the patched Verus as a child process and read its sidecar; `QueryAccess` that opens a Solver_Driver session per obligation with the other goal labels disabled, and builds Precondition_Check queries from requires clauses, parameter type constraints, and the Prelude
-    - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 14.1, 14.6_
+    - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.10, 6.1, 14.1, 14.6_
 
   - [ ] 22.7 Implement the fallback driver in `crates/verus-cov-verus/src/fallback/`
     - Run Verus with `--log smt`, parse the emitted SMT-LIB per query, attribute assertions to Source_Elements from query comments and the AIR log, insert guards by text rewriting through the same `Labeler`, and count every unattributable Hypothesis as an Unattributed_Hypothesis
     - Same `VerusDriver` and `QueryAccess` traits as the primary driver; the CLI selects the driver from `pinned.rs`
-    - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7, 5.8, 6.1_
+    - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7, 5.8, 5.10, 6.1_
 
   - [ ] 22.8 Write integration tests for labeling preservation
     - On a small fixture crate, with both drivers where available: every Initial_Check returns unsat (no Instrumentation_Divergence), and Labels returned in cores map to Source_Elements; skipped when Verus is not installed
@@ -569,7 +569,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Success 0, Verification_Failure 1, Usage_Error 2, Verus_Error 3, Unsupported_Configuration 4, Report_Write_Failure 5, Internal_Error 6, defined in this one place
     - _Requirements: 1.7_
 
-  - [ ] 23.5 Write property test for the exit-code mapping
+  - [x] 23.5 Write property test for the exit-code mapping
     - **Property 3: Exit_Status to exit-code mapping is injective and in range**
     - **Validates: Requirements 1.7**
 
