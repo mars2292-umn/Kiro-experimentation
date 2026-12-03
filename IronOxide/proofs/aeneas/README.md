@@ -343,6 +343,18 @@ generated from `Sched/NvicDefer.lean`'s text), `lean/Sched/LevelsVectors.lean`
 derived, and the bundle `TablesFacts`; generated from
 `Sched/DeferBoot.lean`'s text).
 
+Later on 2026-12-03, handwritten but for the two noted: `lean/Sched/VecPrio.lean`
+(no entry core writes a line's priority; its `_prk` family is generated
+from the text of `Sched/HwKeep.lean`: after a change there, apply the same
+change here), `lean/Sched/NvicCtl.lean` (the controller with its set of
+active exceptions; `property18_window_controller`'s statement is generated
+from `Sched/NvicSelect.lean`'s text), `lean/Sched/PrioJoin.lean` (equal
+configuration images give equal Priorities; `hprio` from the
+Config_Checker's answer), `lean/Sched/ApplyReinit.lean` (`apply_core`
+re-initializes the Endpoints of every marked Partition) and
+`lean/Sched/ResetChecked.lean` (the from-reset statement over these;
+generated from `Sched/ResetAll.lean`'s text).
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s

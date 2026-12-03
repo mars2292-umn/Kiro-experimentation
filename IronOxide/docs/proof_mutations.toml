@@ -7880,3 +7880,102 @@ find = "  Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 4
 replace = "  Array.make 7#usize [ 21#u16, 20#u16, 22#u16, 23#u16, 24#u16, 25#u16, 40#u16 ]"
 expect = ["Tab/Nrf52840/Proofs.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-vecprio-setpriority-allowed"
+kills = "PrK.apply (2026-12-03): an applied `SetPriority` is not an action that writes no priority"
+file = "proofs/aeneas/lean/Sched/VecPrio.lean"
+find = "  | .SetPriority _ _ => False"
+replace = "  | .SetPriority _ _ => True"
+expect = ["Sched/VecPrio.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ctl-take-sets-enable"
+kills = "take_en (2026-12-03; B1.5.6): the exception entry writes no enable bit"
+file = "proofs/aeneas/lean/Sched/NvicCtl.lean"
+find = "  { c with pend := Function.update c.pend n false, active := insert n c.active }"
+replace = "  { c with pend := Function.update c.pend n false, active := insert n c.active,\n           en := Function.update c.en n true }"
+expect = ["Sched/NvicCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ctl-count-one-more"
+kills = "retIn_single (2026-12-03): the count the return's checks read is the size of the active set"
+file = "proofs/aeneas/lean/Sched/NvicCtl.lean"
+find = "  ⟨decide (n ∈ c.active), c.active.card, nonbase⟩"
+replace = "  ⟨decide (n ∈ c.active), c.active.card + 1, nonbase⟩"
+expect = ["Sched/NvicCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ctl-nested-without-stub-active"
+kills = "execc_execs (2026-12-03): a nested entry is selected with the stub's exception active"
+file = "proofs/aeneas/lean/Sched/NvicCtl.lean"
+find = "        ((c.take n).exec group (hv σ.hw).basepri primask) (vecOf ipsr).val) :\n      MStepC"
+replace = "        (c.exec group (hv σ.hw).basepri primask) (vecOf ipsr).val) :\n      MStepC"
+expect = ["Sched/NvicCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-ctl-entry-enables-free"
+kills = "takectl_en (2026-12-03): the hardware's enable bits after an entry are the controller's"
+file = "proofs/aeneas/lean/Sched/NvicCtl.lean"
+find = "    (pv hw1).en = (c.take n).en ∧\n"
+replace = "    True ∧\n"
+expect = ["Sched/NvicCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-apply-reinit-state-always-kept"
+kills = "apply_core_reinit_all (2026-12-03): the Endpoint state is kept only when no Partition was marked"
+file = "proofs/aeneas/lean/Sched/ApplyReinit.lean"
+find = "    ((∀ p, p < NP.val → markAt k.kernel p = false) → s' = s) := by"
+replace = "    (s' = s) := by"
+expect = ["Sched/ApplyReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-apply-reinit-told-another-partition"
+kills = "Done.of_reinit (2026-12-03; R42.3): the roles told are those of Partitions other than the marked one"
+file = "proofs/aeneas/lean/Sched/ApplyReinit.lean"
+find = "    EndpointCleared st e.val ∧ PeersTold st cfg e.val p\n"
+replace = "    EndpointCleared st e.val ∧ PeersTold st cfg e.val (p + 1)\n"
+expect = ["Sched/ApplyReinit.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-prio-image-of-another-field"
+kills = "image_prio (2026-12-03): equal images give equal Priorities, not another field's value"
+file = "proofs/aeneas/lean/Sched/PrioJoin.lean"
+find = "      a.priority.val = b.priority.val) cfg.tasks.val t.tasks.val := by"
+replace = "      a.partition.val = b.priority.val) cfg.tasks.val t.tasks.val := by"
+expect = ["Sched/PrioJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-prio-above-one"
+kills = "hprio_of_image (2026-12-03): a Priority is positive (`LevelsOk`), no more"
+file = "proofs/aeneas/lean/Sched/PrioJoin.lean"
+find = "    ∀ k ti, tasks.val[k]? = some ti → 0 < ti.priority.val ∧ prio cfg k = ti.priority.val := by\n  obtain ⟨hlt, hf⟩"
+replace = "    ∀ k ti, tasks.val[k]? = some ti → 1 < ti.priority.val ∧ prio cfg k = ti.priority.val := by\n  obtain ⟨hlt, hf⟩"
+expect = ["Sched/PrioJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-prio-without-count"
+kills = "image_prio (2026-12-03): the Task counts agree only for counts a 32-bit field holds"
+file = "proofs/aeneas/lean/Sched/PrioJoin.lean"
+find = "    (hNT : NT.val ≤ 256) (hwf : t.tasks.val.length ≤ 255)\n    (h : kImage cfg = rsk_confcheck.specImage t) :"
+replace = "    (hNT : NT.val ≤ 256) (hwf : True)\n    (h : kImage cfg = rsk_confcheck.specImage t) :"
+expect = ["Sched/PrioJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-reset-checker-refused"
+kills = "property18_checked_from_reset (2026-12-03): the Config_Checker's answer is `true`"
+file = "proofs/aeneas/lean/Sched/ResetChecked.lean"
+find = "    (hck : rsk_confcheck.image_v.image_is bytes expected = ok true)"
+replace = "    (hck : rsk_confcheck.image_v.image_is bytes expected = ok false)"
+expect = ["Sched/ResetChecked.lean"]
+prover = "lean"
