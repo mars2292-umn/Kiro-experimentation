@@ -43,7 +43,10 @@ rsk::app! {
         state sensor.loop_spin: u32 = 0;
         state sensor.loop_hold: u32 = 0;
         state sensor.loop_late: u32 = 0;
-        task control (periodic, period = 10.ms(), offset = 0.ms(), deadline = 10.ms(), budget = 1.ms(),
+        // Budget 750 µs since 2026-12-02 (1 ms until then): the Analyzer's term
+        // for deferred dispatch vectors (R29.3) took the analysis's room, and
+        // `control`'s measured WCET with its margin is 0.58 ms or less.
+        task control (periodic, period = 10.ms(), offset = 0.ms(), deadline = 10.ms(), budget = 750.us(),
                       priority = 7, resources = [state, in_cs], raises = [tick]);
         task echo (sporadic, signal = tick, mit = 20.ms(), mit_policy = defer, deadline = 20.ms(),
                    budget = 300.us(), priority = 6);
@@ -137,8 +140,11 @@ rsk::app! {
         // have the measured analysis rejected under R28.4.
         // Budget 700 µs since 2026-11-28 (600 before): that night's run measured
         // 39,817 cycles with the margin against 38,400 (R28.4); the maximum moves
-        // by one timer entry (about 3,700 cycles) from run to run.
-        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 700.us(),
+        // by one timer entry (about 3,700 cycles) from run to run. 1 ms since
+        // 2026-12-02: that day's run had seven Kernel entries inside the longest
+        // Job (four in the record before) and measured 53,582 cycles with the
+        // margin against 44,800.
+        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 1.ms(),
                       priority = 1, resources = [stats]);
     }
 

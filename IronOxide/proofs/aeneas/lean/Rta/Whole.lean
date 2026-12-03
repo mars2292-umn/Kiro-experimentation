@@ -44,7 +44,7 @@ def interfererOk (tasks : List terms.TaskIn) (sites : List terms.Site) (p : term
     ∧ it.priority = t.priority ∧ it.jitter = p.j_rel
     ∧ it.period.val = (if w.period.val = 0 then 1 else w.period.val)
     ∧ it.bound.val = specE t p (longestCs sites j sites.length)
-        (specO t p (siteCount sites j sites.length) any_fpu)
+        (specOe tasks t p (siteCount sites j sites.length) any_fpu)
     ∧ it.intake.val = (if t.periodic then p.timer.val else p.irq.val)
     ∧ it.events.val = p.timer.val * lowerEvents t (!q)
 
@@ -85,8 +85,8 @@ theorem interferers_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : allo
       rw [hq]; exact List.getElem?_eq_getElem (by omega)
     obtain ⟨d1, d2, d3, d4, d5, d6⟩ := hder j.val d t hgd hgt
     have hbound : d.e.val = specE t p (longestCs sites.val j.val sites.val.length)
-        (specO t p (siteCount sites.val j.val sites.val.length) any_fpu) := by
-      rw [d4, d3, d1, d2]
+        (specOe tasks.val t p (siteCount sites.val j.val sites.val.length) any_fpu) := by
+      rw [d4, d1, d2]
     have key : ∀ (it : terms.Interferer) (its1 : alloc.vec.Vec terms.Interferer),
         its1.val = its.val ++ [it] →
         it.priority = t.priority → it.jitter = d.j → it.bound = d.e →
@@ -113,7 +113,8 @@ theorem interferers_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : allo
       have h2 : p.timer.val * k.val ≤ p.timer.val * timedEvents t := by
         rw [hk]; exact Nat.mul_le_mul_left _ h1
       rw [d3]
-      unfold specO
+      have h3 := specO_le_specOd tasks.val t p d.sites.val any_fpu
+      unfold specO at h3
       omega
     by_cases hw0 : w.period = 0#u64 <;> cases hper : t.periodic
     all_goals simp [hw0, hper]
@@ -156,7 +157,7 @@ def allVerdicts (tasks : List terms.TaskIn) (sites : List terms.Site) (p : terms
     ts.val.map (·.term) = specAll its it i (hkTerm p)
     ∧ verdictOk
         (t.budget.val + maxCandidate tasks sites t p sites.length
-          + specO t p (siteCount sites i sites.length) any_fpu)
+          + specOd tasks t p (siteCount sites i sites.length) any_fpu)
         (specAll its it i (hkTerm p)) p.j_rel.val w.deadline.val v
 
 theorem verdicts_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Vec terms.Site)
@@ -242,7 +243,7 @@ theorem verdicts_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.v
         rw [hgi] at hitk; simp at hitk; subst hitk
         have hbase : t.budget.val + d.b.val + d.o.val =
             t.budget.val + maxCandidate tasks.val sites.val t p sites.val.length
-              + specO t p (siteCount sites.val i.val sites.val.length) any_fpu := by
+              + specOd tasks.val t p (siteCount sites.val i.val sites.val.length) any_fpu := by
           rw [d5, d3, d1]
         rw [hbase] at e3 e4
         rw [q2] at e3 e4

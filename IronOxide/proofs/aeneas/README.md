@@ -49,7 +49,7 @@ Regenerating the translation:
 ```sh
 cd crates/rsk-analyzer
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from 'crate::terms::analyse_all' \
+    --start-from 'crate::terms::analyse_all,crate::terms::check_inputs,crate::terms::endpoint_sites,crate::terms::endpoint_cost_add,crate::terms::check_params' \
     --dest-file /tmp/rta.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest ../../proofs/aeneas/lean/Rta /tmp/rta.llbc
 ```
@@ -570,7 +570,7 @@ I='{impl rsk_kernel::arch::SystemTables for _}'
 ../../../../aeneas/charon/bin/charon cargo --preset=aeneas \
     --start-from "$I::dma,$I::signal,$I::endpoint,$I::endpoint_storage,$I::binding,$I::dispatch_vector,$I::intake_vector,$I::stack_top,$I::stack_bottom" \
     --include 'rsk_kernel::arch::_' --include 'rsk_logic::logic::_' \
-    --opaque 'rsk_kernel::arch::cm4::unsafe_module::hw::_::base' --opaque 'crate::ENDPOINTS' \
+    --opaque 'rsk_kernel::arch::cm4::unsafe_module::hw::_::base' \
     --dest-file /tmp/tables.llbc -- --lib <features>
 ../../../../aeneas/bin/aeneas -backend lean -dest ../../../proofs/aeneas/lean/Tab/<Configuration> /tmp/tables.llbc
 ```
@@ -581,13 +581,19 @@ I='{impl rsk_kernel::arch::SystemTables for _}'
 `isolation`, `cycles`, `cycles-fpu`, `plain-measure` (`Measure`),
 `coverage-kernel` (`Coverage`).
 
-The Endpoint table `ENDPOINTS` is kept opaque: with its content, Lean took
-more than 17 minutes and 11 GB to elaborate the QEMU configuration's file.
+Until 2026-12-02 the Endpoint table `ENDPOINTS` was kept opaque (`--opaque
+'crate::ENDPOINTS'`): with its content, Lean took more than 17 minutes and
+11 GB to elaborate the QEMU configuration's file. The cost is in the form,
+not the data: with the entries written inside the one array literal the
+time grows about sixty-fold per entry (one: under a second; three: 28 s).
+The Generator now emits one constant per Endpoint (`ENDPOINT_<k>`) and the
+table of their names, compiled to the same bytes, and the table is
+translated with its content.
 `EndpointStorage::base` is a pointer cast of the Kernel_Unsafe_Module and
 stays opaque. `Tab/<Configuration>/Proofs.lean` (one template, the table
 sizes and the case splits over them differ) proves that every translated
-accessor returns for every argument (`endpoint` given that its table
-constant evaluates). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
+accessor returns for every argument, and since 2026-12-02 that a dispatch
+binding names a Task of the configuration (`binding_dispatch_lt`). Until 2026-11-20 `dispatch_vector`, `intake_vector`,
 `stack_top` and `stack_bottom` indexed their table with the argument and
 failed outside its range; the Generator now emits a test of the argument.
 

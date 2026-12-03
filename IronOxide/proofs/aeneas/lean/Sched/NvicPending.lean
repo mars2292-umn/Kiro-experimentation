@@ -117,13 +117,22 @@ theorem not_taken_of_select_ne {cfg : logic.Config NT NR NP} {P : Params} {st : 
 
 /-- The vector tables, as these statements read them: a number bound to
 the dispatch of a Task is that Task's vector; the vector `dispatch_vector`
-gives a Task is bound to its dispatch; a sporadic Task's intake vector is
-bound to no dispatch. (Verus: `tables_wf`, which the boot check
-`vectors_ok` establishes.) -/
-structure TabOk (ti : arch.cm4.entry.Tables T) (tables : T) (vector : Nat → Nat) : Prop where
+gives a Task of the configuration (an identifier below `nt`) is bound to
+its dispatch; a sporadic Task's intake vector is bound to no dispatch.
+(Verus: `tables_wf`, which the boot check `vectors_ok` establishes.)
+
+Until 2026-12-02 the second clause was stated of every 8-bit identifier.
+The generated `dispatch_vector` answers 0 for an identifier that is not a
+Task's (since 2026-11-20; before, it failed), and 0 is bound to no
+dispatch, so no generated configuration satisfied the clause and every
+theorem with `TabOk` among its hypotheses said nothing of them. It is
+bounded now, as `tables_wf` is, and the theorems use it only of the Task
+`Kernel::settle` selected (`bound_settle_lt`). -/
+structure TabOk (ti : arch.cm4.entry.Tables T) (tables : T) (vector : Nat → Nat) (nt : Nat) :
+    Prop where
   bind_vec : ∀ (n : U16) (t : U8),
     ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) → vector t.val = n.val
-  vec_bind : ∀ (t : U8) (v : U16), ti.dispatch_vector tables t = ok v →
+  vec_bind : ∀ (t : U8) (v : U16), t.val < nt → ti.dispatch_vector tables t = ok v →
     ti.binding tables v = ok (arch.cm4.entry.Binding.Dispatch t)
   intake_bind : ∀ (t : U8) (v : U16), ti.intake_vector tables t = ok (some v) →
     ∀ u, ti.binding tables v ≠ ok (arch.cm4.entry.Binding.Dispatch u)
@@ -138,15 +147,16 @@ theorem dv_bound {tables : T} (n : U16) (h : DV ti tables n.val) :
   have : m = n := by scalar_tac
   exact ⟨t, this ▸ hb⟩
 
-theorem dv_intake {tables : T} {vector : Nat → Nat} (htab : TabOk ti tables vector) :
+theorem dv_intake {tables : T} {vector : Nat → Nat} {nt : Nat} (htab : TabOk ti tables vector nt) :
     ∀ (t : U8) (v : U16), ti.intake_vector tables t = ok (some v) → ¬ DV ti tables v.val := by
   intro t v h hd
   obtain ⟨u, hu⟩ := dv_bound v hd
   exact htab.intake_bind t v h u hu
 
-theorem dv_dispatch {tables : T} {vector : Nat → Nat} (htab : TabOk ti tables vector) :
-    ∀ (t : U8) (v : U16), ti.dispatch_vector tables t = ok v → DV ti tables v.val :=
-  fun t v h => ⟨v, t, rfl, htab.vec_bind t v h⟩
+theorem dv_dispatch {tables : T} {vector : Nat → Nat} {nt : Nat}
+    (htab : TabOk ti tables vector nt) :
+    ∀ (t : U8) (v : U16), t.val < nt → ti.dispatch_vector tables t = ok v → DV ti tables v.val :=
+  fun t v hlt h => ⟨v, t, rfl, htab.vec_bind t v hlt h⟩
 
 /-! ## The machine -/
 
@@ -319,16 +329,39 @@ theorem bound_lock_cases (hb : IsBoundT ki) {b b' : arch.bound.Bound NT NR NP NL
       have h := ok_inj h; cases h
       exact Or.inr ⟨k, hk, rfl⟩
 
+/-- A Task the linked `settle` selects is one of the configuration's. -/
+theorem bound_settle_lt (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    {b b1 : arch.bound.Bound NT NR NP NL NS NE} {t : U8} {q : Bool}
+    (h : ki.settle b = ok ((some t, q), b1)) : t.val < NT.val := by
+  rw [hb.settle] at h
+  unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.settle at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨⟨x, k1⟩, hk1, h⟩ := h
+  have h := ok_inj h
+  have ex : x = (some t, q) := congrArg Prod.fst h
+  subst ex
+  exact settle_sel_lt hNT hk1 t rfl
+
+/-- `dv_dispatch` in the form `apply_core_pends` takes: of the Task the
+linked `settle` selected. -/
+theorem dv_selected {vector : Nat → Nat} (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    {tables : T} (htab : TabOk ti tables vector NT.val)
+    {b : arch.bound.Bound NT NR NP NL NS NE} :
+    ∀ (t : U8) (v : U16), (∃ q k1, ki.settle b = ok ((some t, q), k1)) →
+      ti.dispatch_vector tables t = ok v → DV ti tables v.val :=
+  fun t v ⟨_, _, hs⟩ h => dv_dispatch htab t v (bound_settle_lt hb hNT hs) h
+
 /-- The invariant at a state whose Kernel state the last `apply_core` of
 an entry returned, not in the safe state. -/
-theorem inv_last [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem inv_last [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
     (hla : LastApply ki ai ti (DV ti tables) pv tables false b' hw')
     (hst : b'.kernel.started = true) (hen : ∀ n, DV ti tables n → (pv hw').en n = true)
     (ha1 : (hv hw').basepri = bpB b') : Inv ti tables hv pv vector ⟨b', hw', false⟩ := by
   obtain ⟨ka, hwa, hwb, sa, sb, happ, hpk⟩ := hla
   obtain ⟨_, hsafe, sel, q, kb1, hsetb, hp⟩ :=
-    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_dispatch htab) happ
+    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_selected hb hNT htab) happ
   obtain ⟨hcfg, r, k1, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
   have hfl := kapplied_flags ⟨r, k1, hset, hacks⟩
   have hsch : b'.kernel.sched = ka.kernel.sched := kapplied_sched ⟨r, k1, hset, hacks⟩
@@ -345,9 +378,10 @@ theorem inv_last [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector
   have hsel := settle_sel hk1 (hfl.2 ▸ hns) (hfl.1 ▸ hst)
   refine ⟨ha1, hen, hns, hst, fun t ht => ?_⟩
   dsimp only at ht ⊢
+  have hlt : t.val < NT.val := sel_lt hNT ht rfl
   rw [hsch, hcfg, hsel] at ht
   obtain ⟨v, hv1, hv2⟩ := hp t (ok_inj ht)
-  have hbd := htab.vec_bind t v hv1
+  have hbd := htab.vec_bind t v hlt hv1
   exact ⟨v, (htab.bind_vec v t hbd).symm, hbd, (hpk v.val ⟨v, t, rfl, hbd⟩).1 hv2⟩
 
 /-- The start entry: no bit of `D` is cleared, and the Kernel state it
@@ -382,7 +416,8 @@ theorem bound_start_started (hb : IsBoundT ki) {b b' : arch.bound.Bound NT NR NP
 does not end in the safe state and found every dispatch vector enabled
 (the boot's `boot_vectors`), the invariant holds at the state it leaves:
 that state is the first state of an execution. -/
-theorem start_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem start_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {b b' : arch.bound.Bound NT NR NP NL NS NE} {hw hw' : A} {s s' : arch.cm4.plan.ArchState}
     (h : arch.cm4.entry.start_core ki ai ti b hw tables s = ok (false, b', hw', s'))
     (hen : ∀ n, DV ti tables n → (pv hw).en n = true) :
@@ -394,7 +429,7 @@ theorem start_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk t
   have hs1 : b1.kernel.started = true := bound_start_started hb hst
   obtain ⟨_, r, k1, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
   have hfl := kapplied_flags ⟨r, k1, hset, hacks⟩
-  exact inv_last hb htab hla (hfl.1.trans hs1) (fun n hn => (hpk n hn).2 (hen n hn)) ha
+  exact inv_last hb hNT htab hla (hfl.1.trans hs1) (fun n hn => (hpk n hn).2 (hen n hn)) ha
 
 /-- The invariant at a state with the same Kernel state, when no bit of a
 dispatch vector was cleared. -/
@@ -421,7 +456,7 @@ set_option maxHeartbeats 1600000 in
 run with the scheduler states of the two machine states. -/
 theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
     {cfg : logic.Config NT NR NP} {P : Params} (hl : Nv.LevelsOk cfg)
-    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector)
+    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector NT.val)
     {σ σ' : MS NT NR NP NL NS NE A} {st st' : St NT NR NL}
     (w : Wf cfg P st) (hws : st.s = σ.b.kernel.sched) (hc : σ.b.cfg = cfg)
     (w' : Wf cfg P st') (hws' : st'.s = σ'.b.kernel.sched)
@@ -447,7 +482,7 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
       fun n hn => (hp.1 n hn).2 (hi.en n hn)
     rcases hp.2 with e | hla | ⟨r1, v1, hlk⟩
     · subst e; exact inv_same hi hp.1 ha
-    · exact inv_last hb htab hla hstd hen ha
+    · exact inv_last hb hNT htab hla hstd hen ha
     · rcases bound_lock_cases hb hlk with e | ⟨k, hk, e⟩
       · subst e; exact inv_same hi hp.1 ha
       · subst e
@@ -468,7 +503,7 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
       fun n hn => (hp.1 n hn).2 (hi.en n hn)
     rcases hp.2 with e | hla
     · subst e; exact inv_same hi hp.1 ha
-    · exact inv_last hb htab hla hstd hen ha
+    · exact inv_last hb hNT htab hla hstd hen ha
   | epi hs state st2 n plan safe b' hw' he =>
     dsimp only at hs' hws'
     subst hs'
@@ -483,7 +518,7 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
     rcases hp.2 with e | ⟨sf, hla, hsf⟩
     · subst e; exact inv_same hi hp.1 ha
     · rw [hsf rfl] at hla
-      exact inv_last hb htab hla hstd hen ha
+      exact inv_last hb hNT htab hla hstd hen ha
   | irq hs n hn0 hsel hw1 ht state st2 ipsr psp control er plan safe b' hw' hip her he =>
     dsimp only at hs' hws'
     subst hs'
@@ -497,7 +532,7 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
     have hen : ∀ n, DV ti tables n → (pv hw').en n = true :=
       fun m hm => (hp.1 m hm).2 ((ht.2 m hm).2 (hi.en m hm))
     rcases hp.2 with hla | ⟨e, hun⟩ | ⟨t, pc, d0, d1, hbnd, hd, hd0, hd1, hne⟩
-    · exact inv_last hb htab hla hstd hen ha
+    · exact inv_last hb hNT htab hla hstd hen ha
     · -- the Kernel's state is as it was: the vector of `select`'s Task is
       -- still pending, or it is this one, pended again or of a Task not admitted
       subst e
@@ -828,7 +863,7 @@ with the Kernel state the step starts from, where the invariant holds. -/
 theorem mstep_follows [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → Prop}
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
     {cfg : logic.Config NT NR NP} (hl : Nv.LevelsOk cfg)
-    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector)
+    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector NT.val)
     (F : FollowsHw I cfg P) {σ σ' : MS NT NR NP NL NS NE A}
     {x : KSt NT NR NP NL NS NE} (hx : KReach cfg P x) (hk : x.k = σ.b.kernel)
     (hc : σ.b.cfg = cfg) (hI : I x) (hq : Quieted cfg σ.b.kernel)
@@ -883,7 +918,7 @@ lock, an unlock and a supervisor call's end of a Job only where
 theorem execp_kreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → Prop}
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {σ1 σ : MS NT NR NP NL NS NE A}
     (hl : Nv.LevelsOk σ1.b.cfg) (hvo : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
     (F : FollowsHw I σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
@@ -914,7 +949,7 @@ theorem execp_kreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → 
 theorem execp_execn [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → Prop}
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {σ1 σ : MS NT NR NP NL NS NE A}
     (hl : Nv.LevelsOk σ1.b.cfg) (hvo : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
     (F : FollowsHw I σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
@@ -973,7 +1008,7 @@ theorem property18_pending [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS N
         ∧ L k r ≤ candidateOf ti l s p)
     (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
     (hl : Nv.LevelsOk σ1.b.cfg) (hvec : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
     (F : FollowsHw I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
@@ -1018,7 +1053,7 @@ theorem property18_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL N
         ∧ L k r ≤ candidateOf ti l s p)
     (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
     (hl : Nv.LevelsOk b1.cfg) (hvec : Nv.VectorsOk b1.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (h0 : logic.sched.Sched.new NL b0.cfg = ok b0.kernel.sched)
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
     (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
@@ -1029,6 +1064,6 @@ theorem property18_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL N
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) :=
   property18_pending (σ1 := ⟨b1, hw1, false⟩) hb tasks sites p any_fpu windows ds vs tss quiet L
     hall hlen hNT hsok hwl hprio hbud hDT hL i v hvd hsched hl hvec htab
-    (start_first hb h0 hstart).2 (start_inv hb htab hstart hen) F hI h
+    (start_first hb h0 hstart).2 (start_inv hb hNT htab hstart hen) F hI h
 
 end P18

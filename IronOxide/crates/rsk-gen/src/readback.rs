@@ -373,7 +373,25 @@ pub fn check_endpoints(text: &str, g: &Generated) -> Result<(), String> {
     let roles_max = crate::validate::MAX_ROLES;
     same("NEP (Endpoints)", constant(text, "NEP")?, g.endpoints.len() as u64)?;
     same("ENDPOINT_STORAGE_BYTES", constant(text, "ENDPOINT_STORAGE_BYTES")?, g.endpoint_storage_bytes as u64)?;
-    let read = rows(text, "pub const ENDPOINTS:", "EndpointCfg")?;
+    // Since 2026-12-02 each Endpoint is a constant `ENDPOINT_<k>` of its own
+    // and the table lists the names: the table must list exactly those
+    // names in order, and each constant is read as a row was.
+    let start = text.find("pub const ENDPOINTS:").ok_or_else(|| "no `pub const ENDPOINTS:` table in the emitted source".to_string())?;
+    let rest = &text[start..];
+    let end = rest.find("\n];").ok_or_else(|| "the `pub const ENDPOINTS:` table is not closed".to_string())?;
+    let listed: Vec<&str> = rest[..end].lines().skip(1).map(|l| l.trim().trim_end_matches(',')).filter(|l| !l.is_empty()).collect();
+    let mut read: Vec<&str> = Vec::new();
+    for (k, name) in listed.iter().enumerate() {
+        if *name != format!("ENDPOINT_{k}") {
+            return Err(format!("the emitted Endpoint table lists `{name}` at index {k}, not `ENDPOINT_{k}`"));
+        }
+        let head = format!("const ENDPOINT_{k}: ");
+        let mut found = text.lines().filter(|l| l.starts_with(&head) && l.contains("EndpointCfg {"));
+        match (found.next(), found.next()) {
+            (Some(line), None) => read.push(line),
+            _ => return Err(format!("the emitted source does not define `ENDPOINT_{k}` exactly once")),
+        }
+    }
     if read.len() != g.endpoints.len() {
         return Err(format!("the emitted Endpoint table has {} Endpoints, the derivation {}", read.len(), g.endpoints.len()));
     }

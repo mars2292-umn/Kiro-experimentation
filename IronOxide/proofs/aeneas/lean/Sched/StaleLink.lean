@@ -20,7 +20,7 @@ finds the Task not eligible exactly then, is not derived.
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
 open rsk_analyzer (ceilDiv interf stepF specTerms specAll pushLower termJobs termIntake
-  termEvents hkTerm specO specE siteCount longestCs maxCandidate candidateOf lowerEvents
+  termEvents hkTerm specO specOd specOe specE siteCount longestCs maxCandidate candidateOf lowerEvents
   timedEvents bFloor)
 open rsk_analyzer.terms (TaskIn Site Window Interferer Verdict)
 
@@ -42,7 +42,7 @@ theorem coreN {cfg : logic.Config NT NR NP}
     (hti : tasks[i]? = some ti) (hwi : windows[i]? = some wi) (hiti : its[i]? = some iti)
     (hv : rsk_analyzer.verdictOk
       (ti.budget.val + maxCandidate tasks sites ti p sites.length
-        + specO ti p (siteCount sites i sites.length) any_fpu)
+        + specOd tasks ti p (siteCount sites i sites.length) any_fpu)
       (specAll its iti i (hkTerm p)) p.j_rel.val wi.deadline.val v)
     (hsched : v.schedulable = true)
     (hKd : p.dispatch.val ≤ maxCandidate tasks sites ti p sites.length)
@@ -185,7 +185,7 @@ theorem coreN {cfg : logic.Config NT NR NP}
           simp only [hhe, ite_true, Bool.false_eq_true, ite_false]
           apply five_mul
           rw [k4]
-          exact cost_le_E tk p _ _ any_fpu
+          exact cost_le_Ee tasks tk p _ _ any_fpu
         · have hd : decide (quiet[k]? = some true ∧ tk.priority.val < ti.priority.val) = qk := by
             rw [hqk]
             cases qk <;> simp; omega
@@ -210,6 +210,7 @@ theorem coreN {cfg : logic.Config NT NR NP}
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq' (Finset.range NT.val) i]
       simp only [Finset.mem_range, hi, ite_true]
     rw [hs3] at hs2
+    have hOd := rsk_analyzer.specO_le_specOd tasks ti p (siteCount sites i sites.length) any_fpu
     have hOge : p.timer.val ≤ specO ti p (siteCount sites i sites.length) any_fpu := by
       unfold specO timedEvents
       split <;> (try split) <;> omega

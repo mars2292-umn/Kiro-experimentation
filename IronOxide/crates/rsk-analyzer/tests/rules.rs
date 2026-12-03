@@ -383,19 +383,21 @@ fn r29_3_the_kernel_overhead_of_a_job_sums_the_table_13_1_terms() {
     // since task 21.5 (R40.2), its Endpoint roles' operations per Job at
     // max(Δ_send, Δ_recv): one each on `telemetry` and `pingpong`, and
     // since task 21.6 two on `report` (a receive and a reply), and since
-    // task 21.7 one on the three-role `triangle` (1,500): 6,300.
-    assert_eq!(by("part0.control").o, 6_300);
+    // task 21.7 one on the three-role `triangle` (1,500): 6,300; and since
+    // 2026-12-02 Δ_dispatch for each of the six Tasks of a lower Priority,
+    // whose dispatch vector can be deferred once per Release (1,800): 8,100.
+    assert_eq!(by("part0.control").o, 8_100);
     // echo (sporadic, deferral policy, no Critical_Section, no Endpoint):
     // five timed events (deadline, Budget, unmask, deferral, a blocking
     // Job's Budget event: 1,500), no lock and Endpoint terms, plus Δ_irq
-    // and Δ_stamp: 4,500.
-    assert_eq!(by("part0.echo").o, 4_500);
+    // and Δ_stamp: 4,500; five Tasks of a lower Priority (1,500): 6,000.
+    assert_eq!(by("part0.echo").o, 6_000);
     // log (periodic, no Critical_Section): 3,600, plus its roles' declared
     // operations (`telemetry` sink `ops = 4`, `pingpong` sink `ops = 2`, a
     // receive and a reply per Job, since task 21.6 `relay` ctl, one
     // operation per Job, and since task 21.7 `triangle` mid, `ops = 2`:
-    // 2,700): 6,300.
-    assert_eq!(by("part1.log").o, 6_300);
+    // 2,700): 6,300; one Task of a lower Priority (300): 6,600.
+    assert_eq!(by("part1.log").o, 6_600);
     // J is J_rel for every Task (Table 13-1).
     assert!(p.tasks.iter().all(|x| x.j == 500));
 }
@@ -406,16 +408,20 @@ fn r29_4_interference_bounds_depend_on_the_partition_overrun_response() {
     let (w, t) = placeholders::make(&m, HASH, "off");
     let p = inputs::prepare(&m, &w, &t, &manifest(&m), &dev()).unwrap();
     let by = |id: &str| p.tasks.iter().find(|x| x.id == id).unwrap();
-    // part0 RECORD_AND_CONTINUE: E = Budget + O.
+    // part0 RECORD_AND_CONTINUE: E = Budget + O, with O as a Job costs the
+    // Tasks below (since 2026-12-02): of the six deferred dispatch vectors
+    // in `control`'s own O_i (one per lower-Priority Task, 300 placeholder
+    // cycles each) E holds one, its own.
     let control = by("part0.control");
     assert!(!control.stops_overruns);
-    assert_eq!(control.e, control.c + control.o);
+    assert_eq!(control.e, control.c + control.o - 5 * 300);
     // part1 END_JOB: E = Budget + Δ_detect + Δ_enforce + L_j + O (L_j = 300:
     // no Resource Critical_Section, but since task 21.5 its Endpoint
     // operations are Critical_Sections of Δ_send and Δ_recv, R40.2).
     let log = by("part1.log");
     assert!(log.stops_overruns);
     assert_eq!(log.longest_cs, 300);
+    // (`log` has one Task below it, so its O_i and the O of its E agree.)
     assert_eq!(log.e, log.c + 300 + 300 + 300 + log.o);
 }
 

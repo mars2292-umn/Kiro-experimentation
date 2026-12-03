@@ -95,9 +95,11 @@ pub const SIGNALS: [::rsk_kernel::arch::SignalCfg; NSIG] = [
 ];
 pub const NEP: usize = 2;
 const NO_ENDPOINT: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 0, payload: 0, roles: 0, tasks: [0xFF; 4], partitions: [0xFF; 4], release: [false; 4], storage: 0, validates: [[false; 4]; 4] };
+const ENDPOINT_0: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 4, payload: 4, roles: 2, tasks: [0, 3, 0xFF, 0xFF], partitions: [0, 1, 0xFF, 0xFF], release: [false, false, false, false], storage: 0, validates: [[false, true, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]] }; // telemetry (plain `u32`): ctl => part0.control, sink => part1.log
+const ENDPOINT_1: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 1, payload: 8, roles: 2, tasks: [0, 3, 0xFF, 0xFF], partitions: [0, 1, 0xFF, 0xFF], release: [false, false, false, false], storage: 64, validates: [[false, true, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]] }; // pingpong (PingPong): ctl => part0.control, sink => part1.log
 pub const ENDPOINTS: [::rsk_kernel::arch::EndpointCfg; NEP] = [
-    ::rsk_kernel::arch::EndpointCfg { capacity: 4, payload: 4, roles: 2, tasks: [0, 3, 0xFF, 0xFF], partitions: [0, 1, 0xFF, 0xFF], release: [false, false, false, false], storage: 0, validates: [[false, true, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]] }, // telemetry (plain `u32`): ctl => part0.control, sink => part1.log
-    ::rsk_kernel::arch::EndpointCfg { capacity: 1, payload: 8, roles: 2, tasks: [0, 3, 0xFF, 0xFF], partitions: [0, 1, 0xFF, 0xFF], release: [false, false, false, false], storage: 64, validates: [[false, true, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]] }, // pingpong (PingPong): ctl => part0.control, sink => part1.log
+    ENDPOINT_0,
+    ENDPOINT_1,
 ];
 pub const ENDPOINT_STORAGE_BYTES: usize = 96;
 static ENDPOINT_STORAGE: ::rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<ENDPOINT_STORAGE_BYTES> = ::rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage::new();

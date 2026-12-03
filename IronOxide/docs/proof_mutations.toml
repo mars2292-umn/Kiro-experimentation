@@ -7467,3 +7467,111 @@ find = "    (hroom : 36 ≤ a.psp.toNat) (k : Nat) (hk : k < 4) :"
 replace = "    (hroom : 36 ≤ a.psp.toNat) (k : Nat) (hk : k < 5) :"
 expect = ["Sched/SvcReply.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "analyzer-lower-count-includes-equal"
+kills = "lower_of (2026-12-02, R29.3): L_i counts the Tasks of a strictly lower Priority"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        if tasks[k].priority < tasks[i].priority {\n            count = count + 1;"
+replace = "        if tasks[k].priority <= tasks[i].priority {\n            count = count + 1;"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "analyzer-deferral-term-dropped"
+kills = "derive_all (2026-12-02, R29.3): O_i holds Δ_dispatch for each lower-Priority Task (`spec_od`)"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        let o = match add(o0, deferred) {"
+replace = "        let o = match add(o0, 0) {"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "analyzer-interferer-deferral-dropped"
+kills = "derive_all (2026-12-02, R29.4): the O of E_j holds the Job's own deferred dispatch vector when a lower Task exists (`spec_oe`)"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };"
+replace = "        let oe: u64 = if lower == 0 { o0 } else { o0 };"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "analyzer-interferer-deferral-without-lower"
+kills = "derive_all (2026-12-02, R29.4): the lowest Task's E_j holds no deferral"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };"
+replace = "        let oe: u64 = if lower == 1 { o0 } else { o0 + p.dispatch };"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "lean-hold-jitter-below-hold"
+kills = "hold_within_jitter_event (2026-12-02): the jitter must be at least the hold"
+file = "proofs/aeneas/lean/Sched/Hold.lean"
+find = "    {q t0 : Nat} (ht0 : a.now ≤ t0) (hJ : holdOf NT.val P ≤ P.EJ q) :"
+replace = "    {q t0 : Nat} (ht0 : a.now ≤ t0) (hJ : holdOf NT.val P ≤ P.EJ q + 1) :"
+expect = ["Sched/Hold.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hold-jitter-earlier-arrival"
+kills = "hold_within_jitter_release (2026-12-02): only a Release that arrives during the section is covered"
+file = "proofs/aeneas/lean/Sched/Hold.lean"
+find = "    {k t0 : Nat} (ht0 : a.now ≤ t0) (hJ : holdOf NT.val P ≤ P.J k) :"
+replace = "    {k t0 : Nat} (ht0 : a.now ≤ t0 + 1) (hJ : holdOf NT.val P ≤ P.J k) :"
+expect = ["Sched/Hold.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rta-lower-count-includes-equal"
+kills = "lower_of_spec (2026-12-02): the compiled `lower_of` counts the Tasks of a strictly lower Priority"
+file = "proofs/aeneas/lean/Rta/Derive.lean"
+find = "  (tasks.filter (fun t => decide (t.priority.val < ti.priority.val))).length"
+replace = "  (tasks.filter (fun t => decide (t.priority.val ≤ ti.priority.val))).length"
+expect = ["Rta/Derive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rta-interferer-carries-all"
+kills = "derive_all_body_spec (2026-12-02): the O of E_j holds one deferred dispatch, not L_j"
+file = "proofs/aeneas/lean/Rta/Derive.lean"
+find = "  specO ti p sites any_fpu + (if lowerTasks tasks ti = 0 then 0 else p.dispatch.val)"
+replace = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti + (if lowerTasks tasks ti = 0 then 0 else p.dispatch.val)"
+expect = ["Rta/Derive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rta-base-without-deferrals"
+kills = "derive_all_body_spec (2026-12-02): O_i holds Δ_dispatch for each lower-Priority Task"
+file = "proofs/aeneas/lean/Rta/Derive.lean"
+find = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti\n"
+replace = "  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti - 1)\n"
+expect = ["Rta/Derive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-binding-dispatch-bound"
+kills = "binding_dispatch_lt (2026-12-02, the QEMU configuration; `hbt`): a dispatch binding names a Task below the configuration's count"
+file = "proofs/aeneas/lean/Tab/Qemu/Proofs.lean"
+find = "    ⦃ b => ∀ t, b = rsk_kernel.arch.cm4.entry.Binding.Dispatch t → t.val < NT.val ⦄"
+replace = "    ⦃ b => ∀ t, b = rsk_kernel.arch.cm4.entry.Binding.Dispatch t → t.val + 1 < NT.val ⦄"
+expect = ["Tab/Qemu/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-boot-start-sched-of-the-found-state"
+kills = "init_info_new (2026-12-02): the scheduler state after `init` and `boot_info` is `Sched::new`'s"
+file = "proofs/aeneas/lean/Sched/BootStart.lean"
+find = "    logic.sched.Sched.new NL k2.cfg = ok k2.kernel.sched := by\n  rw [hbb.init] at h1"
+replace = "    logic.sched.Sched.new NL k2.cfg = ok k.kernel.sched := by\n  rw [hbb.init] at h1"
+expect = ["Sched/BootStart.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tabok-vec-bind-of-every-identifier"
+kills = "inv_last and its like (2026-12-02): `TabOk.vec_bind` is used of a Task of the configuration only"
+file = "proofs/aeneas/lean/Sched/NvicPending.lean"
+find = "  fun t v ⟨_, _, hs⟩ h => dv_dispatch htab t v (bound_settle_lt hb hNT hs) h"
+replace = "  fun t v ⟨_, _, hs⟩ h => dv_dispatch htab t v (by omega) h"
+expect = ["Sched/NvicPending.lean"]
+prover = "lean"

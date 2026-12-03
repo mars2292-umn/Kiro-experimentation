@@ -87,7 +87,7 @@ structure rsk_kernel.arch.cm4.plan.EndpointCfg where
   validates : Array (Array Bool 4#usize) 4#usize
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 508:0-508:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 499:0-499:42
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
     Visibility: public -/
 @[reducible, rust_type
@@ -96,7 +96,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage (N : Std.Usize) :=
   core.cell.UnsafeCell (Array Std.U8 N)
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::new]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 517:4-517:44
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 508:4-508:44
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::new]
     Visibility: public -/
 @[rust_fun
@@ -110,7 +110,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.new
   ok uc
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::base]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 522:4-522:29
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 513:4-513:29
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::base]
     Visibility: public -/
 @[rust_fun
@@ -120,7 +120,7 @@ axiom rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.base
   rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage N → Result Std.U32
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::len]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 526:4-526:34
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 517:4-517:34
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::len]
     Visibility: public -/
 @[rust_fun
@@ -411,10 +411,56 @@ def NO_ENDPOINT : rsk_kernel.arch.cm4.plan.EndpointCfg :=
     validates := a4
   }
 
+/-- [rsk_system::ENDPOINT_1]
+    Source: 'apps/p1-demo/decl/src/nrf52840_response.rs', lines 15:0-99:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_1 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 1#u8,
+    payload := 8#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 0#u8, 3#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 0#u8, 1#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 64#u32,
+    validates :=
+      (Array.make 4#usize [
+        Array.make 4#usize [ false, true, false, false ], a1, a2, a3
+        ])
+  }
+
+/-- [rsk_system::ENDPOINT_0]
+    Source: 'apps/p1-demo/decl/src/nrf52840_response.rs', lines 15:0-99:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_0 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 4#u8,
+    payload := 4#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 0#u8, 3#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 0#u8, 1#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 0#u32,
+    validates :=
+      (Array.make 4#usize [
+        Array.make 4#usize [ false, true, false, false ], a1, a2, a3
+        ])
+  }
+
 /-- [rsk_system::ENDPOINTS]
     Source: 'apps/p1-demo/decl/src/nrf52840_response.rs', lines 15:0-99:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
-axiom ENDPOINTS : Result (Array rsk_kernel.arch.cm4.plan.EndpointCfg 2#usize)
+@[global_simps, irreducible]
+def ENDPOINTS : Array rsk_kernel.arch.cm4.plan.EndpointCfg 2#usize :=
+  Array.make 2#usize [ ENDPOINT_0, ENDPOINT_1 ]
 
 /-- [rsk_system::NEP]
     Source: 'apps/p1-demo/decl/src/nrf52840_response.rs', lines 15:0-99:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
@@ -427,8 +473,7 @@ axiom ENDPOINTS : Result (Array rsk_kernel.arch.cm4.plan.EndpointCfg 2#usize)
 def Sys.Insts.Rsk_kernelArchSystemTables.endpoint
   (i : Std.Usize) : Result rsk_kernel.arch.cm4.plan.EndpointCfg := do
   if i < NEP
-  then let a ← ENDPOINTS
-       Array.index_usize a i
+  then Array.index_usize ENDPOINTS i
   else ok NO_ENDPOINT
 
 /-- [rsk_system::ENDPOINT_STORAGE]

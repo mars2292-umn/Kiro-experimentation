@@ -387,8 +387,9 @@ pk_reg fault_core_pk
 /-! ## What each core leaves pended -/
 
 theorem apply_core_pends [PSpec ai pv]
-    (hdv : ∀ (t : U8) (v : U16), ti.dispatch_vector tables t = ok v → D v.val)
     {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {safe : Bool}
+    (hdv : ∀ (t : U8) (v : U16), (∃ q k1, ki.settle k = ok ((some t, q), k1)) →
+      ti.dispatch_vector tables t = ok v → D v.val)
     (h : arch.cm4.entry.apply_core ki ai ti k hw tables s = ok (safe, k', hw', s')) :
     PK D pv hw' hw ∧ ki.safe_state k' = ok safe ∧ ∃ sel q k1, ki.settle k = ok ((sel, q), k1) ∧
       ∀ t, sel = some t → ∃ v, ti.dispatch_vector tables t = ok v ∧ (pv hw').pend v.val = true := by
@@ -400,7 +401,7 @@ theorem apply_core_pends [PSpec ai pv]
     | (cases ht
        have hp := ‹ai.apply _ (arch.cm4.entry.Action.Pend _) = ok _›
        have hd := ‹ti.dispatch_vector _ _ = ok _›
-       refine ⟨_, hd, pend_kept (hdv _ _ hd) hp ?_⟩
+       refine ⟨_, hd, pend_kept (hdv _ _ ⟨_, _, by assumption⟩ hd) hp ?_⟩
        pk_close)
 
 theorem fault_core_pends [PSpec ai pv] {k k' : K} {hw hw' : A}

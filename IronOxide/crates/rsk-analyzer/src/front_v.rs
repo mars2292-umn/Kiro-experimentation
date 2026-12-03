@@ -2016,6 +2016,7 @@ pub fn rows(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bool, wi
             if good {
                 assert(terms::derived_ok(tasks@, sites@, p, any_fpu, j as int, derived@[j as int]));
                 // Δ_timer · lower_events is within O_j, which fits.
+                terms::lemma_od_ge_o(tasks@, j as int, p, d.sites as int, any_fpu);
                 assert(p.timer as int * k as int <= terms::spec_o(t, p, d.sites as int, any_fpu)) by (nonlinear_arith)
                     requires k as int == terms::lower_events(t, !q), terms::lower_events(t, !q) <= terms::timed_events(t), terms::timed_events(t) >= 0,
                         terms::spec_o(t, p, d.sites as int, any_fpu) >= p.timer as int * terms::timed_events(t);

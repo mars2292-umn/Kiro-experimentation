@@ -49,7 +49,7 @@ theorem property18_window_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR 
         ∧ L k r ≤ candidateOf ti l s p)
     (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
     (hl : Nv.LevelsOk b1.cfg) (hvec : Nv.VectorsOk b1.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (hbt : ∀ (m : U16) (t : U8),
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h0 : logic.sched.Sched.new NL b0.cfg = ok b0.kernel.sched)
@@ -63,6 +63,6 @@ theorem property18_window_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR 
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) :=
   property18_window (σ1 := ⟨b1, hw1, false⟩) hb tasks sites p any_fpu windows ds vs tss quiet L
     hall hlen hNT hsok hwl hprio hbud hDT hKd hL i v hvd hsched hl hvec htab hbt
-    (start_first hb h0 hstart).2 (start_inv hb htab hstart hen) F FL hI h
+    (start_first hb h0 hstart).2 (start_inv hb hNT htab hstart hen) F FL hI h
 
 end P18

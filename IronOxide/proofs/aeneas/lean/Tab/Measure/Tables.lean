@@ -87,7 +87,7 @@ structure rsk_kernel.arch.cm4.plan.EndpointCfg where
   validates : Array (Array Bool 4#usize) 4#usize
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 508:0-508:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 499:0-499:42
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage]
     Visibility: public -/
 @[reducible, rust_type
@@ -96,7 +96,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage (N : Std.Usize) :=
   core.cell.UnsafeCell (Array Std.U8 N)
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::new]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 517:4-517:44
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 508:4-508:44
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::new]
     Visibility: public -/
 @[rust_fun
@@ -110,7 +110,7 @@ def rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.new
   ok uc
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::base]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 522:4-522:29
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 513:4-513:29
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::base]
     Visibility: public -/
 @[rust_fun
@@ -120,7 +120,7 @@ axiom rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.base
   rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage N → Result Std.U32
 
 /-- [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<N>}::len]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 526:4-526:34
+    Source: 'crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs', lines 517:4-517:34
     Name pattern: [rsk_kernel::arch::cm4::unsafe_module::hw::{rsk_kernel::arch::cm4::unsafe_module::hw::EndpointStorage<@N>}::len]
     Visibility: public -/
 @[rust_fun
@@ -297,7 +297,7 @@ structure rsk_logic.logic.mpu.Layout (NP1 : Std.Usize) where
   partitions : Array rsk_logic.logic.mpu.PartitionLayout NP1
 
 /-- [rsk_system::NO_DMA]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def NO_DMA : rsk_kernel.arch.cm4.plan.DmaCfg :=
   let a := Array.repeat 2#usize 0#u32
@@ -312,7 +312,7 @@ def NO_DMA : rsk_kernel.arch.cm4.plan.DmaCfg :=
   }
 
 /-- [rsk_system::DMA]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible]
 def DMA : Array rsk_kernel.arch.cm4.plan.DmaCfg 4#usize :=
@@ -352,12 +352,12 @@ def DMA : Array rsk_kernel.arch.cm4.plan.DmaCfg 4#usize :=
     ]
 
 /-- [rsk_system::ND]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def ND : Std.Usize := 4#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::dma]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.dma
   (i : Std.Usize) : Result rsk_kernel.arch.cm4.plan.DmaCfg := do
@@ -366,25 +366,25 @@ def Sys.Insts.Rsk_kernelArchSystemTables.dma
   else ok NO_DMA
 
 /-- [rsk_system::NO_SIGNAL]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def NO_SIGNAL : rsk_kernel.arch.cm4.plan.SignalCfg :=
   { partition := 255#u8, task := 255#u8 }
 
 /-- [rsk_system::SIGNALS]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible]
 def SIGNALS : Array rsk_kernel.arch.cm4.plan.SignalCfg 1#usize :=
   Array.make 1#usize [ { partition := 0#u8, task := 1#u8 } ]
 
 /-- [rsk_system::NSIG]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def NSIG : Std.Usize := 1#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::signal]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.signal
   (i : Std.Usize) : Result rsk_kernel.arch.cm4.plan.SignalCfg := do
@@ -393,7 +393,7 @@ def Sys.Insts.Rsk_kernelArchSystemTables.signal
   else ok NO_SIGNAL
 
 /-- [rsk_system::NO_ENDPOINT]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def NO_ENDPOINT : rsk_kernel.arch.cm4.plan.EndpointCfg :=
   let a := Array.repeat 4#usize 255#u8
@@ -412,35 +412,148 @@ def NO_ENDPOINT : rsk_kernel.arch.cm4.plan.EndpointCfg :=
     validates := a4
   }
 
+/-- [rsk_system::ENDPOINT_4]
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_4 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  {
+    capacity := 1#u8,
+    payload := 8#u16,
+    roles := 3#u8,
+    tasks := (Array.make 4#usize [ 0#u8, 3#u8, 5#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 0#u8, 1#u8, 2#u8, 255#u8 ]),
+    release := a,
+    storage := 160#u32,
+    validates :=
+      (Array.make 4#usize [
+        Array.make 4#usize [ false, true, true, false ], a1,
+        Array.make 4#usize [ false, true, false, false ], a2
+        ])
+  }
+
+/-- [rsk_system::ENDPOINT_3]
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_3 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 1#u8,
+    payload := 8#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 5#u8, 0#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 2#u8, 0#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 128#u32,
+    validates :=
+      (Array.make 4#usize [
+        a1, Array.make 4#usize [ true, false, false, false ], a2, a3
+        ])
+  }
+
+/-- [rsk_system::ENDPOINT_2]
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_2 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 1#u8,
+    payload := 8#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 3#u8, 5#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 1#u8, 2#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 96#u32,
+    validates :=
+      (Array.make 4#usize [
+        a1, Array.make 4#usize [ true, false, false, false ], a2, a3
+        ])
+  }
+
+/-- [rsk_system::ENDPOINT_1]
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_1 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 1#u8,
+    payload := 8#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 0#u8, 3#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 0#u8, 1#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 64#u32,
+    validates :=
+      (Array.make 4#usize [
+        Array.make 4#usize [ false, true, false, false ], a1, a2, a3
+        ])
+  }
+
+/-- [rsk_system::ENDPOINT_0]
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+@[global_simps, irreducible]
+def ENDPOINT_0 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
+  let a := Array.repeat 4#usize false
+  let a1 := Array.repeat 4#usize false
+  let a2 := Array.repeat 4#usize false
+  let a3 := Array.repeat 4#usize false
+  {
+    capacity := 4#u8,
+    payload := 4#u16,
+    roles := 2#u8,
+    tasks := (Array.make 4#usize [ 0#u8, 3#u8, 255#u8, 255#u8 ]),
+    partitions := (Array.make 4#usize [ 0#u8, 1#u8, 255#u8, 255#u8 ]),
+    release := a,
+    storage := 0#u32,
+    validates :=
+      (Array.make 4#usize [
+        Array.make 4#usize [ false, true, false, false ], a1, a2, a3
+        ])
+  }
+
 /-- [rsk_system::ENDPOINTS]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
-axiom ENDPOINTS : Result (Array rsk_kernel.arch.cm4.plan.EndpointCfg 5#usize)
+@[global_simps, irreducible]
+def ENDPOINTS : Array rsk_kernel.arch.cm4.plan.EndpointCfg 5#usize :=
+  Array.make 5#usize [
+    ENDPOINT_0, ENDPOINT_1, ENDPOINT_2, ENDPOINT_3, ENDPOINT_4
+    ]
 
 /-- [rsk_system::NEP]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def NEP : Std.Usize := 5#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::endpoint]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.endpoint
   (i : Std.Usize) : Result rsk_kernel.arch.cm4.plan.EndpointCfg := do
   if i < NEP
-  then let a ← ENDPOINTS
-       Array.index_usize a i
+  then Array.index_usize ENDPOINTS i
   else ok NO_ENDPOINT
 
 /-- [rsk_system::ENDPOINT_STORAGE]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def ENDPOINT_STORAGE
   : Result (rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage 232#usize) :=
   rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.new 232#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::endpoint_storage]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.endpoint_storage
   : Result (Std.U32 × Std.U32) := do
@@ -450,12 +563,12 @@ def Sys.Insts.Rsk_kernelArchSystemTables.endpoint_storage
   ok (i, i1)
 
 /-- [rsk_system::NS]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def NS : Std.Usize := 23#usize
 
 /-- [rsk_system::CONFIG]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible]
 def CONFIG : Result (rsk_logic.logic.Config 7#usize 3#usize 3#usize) :=
@@ -475,7 +588,7 @@ def CONFIG : Result (rsk_logic.logic.Config 7#usize 3#usize 3#usize) :=
             offset := 0#u64,
             period := 160000#u64,
             deadline := 160000#u64,
-            budget := 64000#u32,
+            budget := 48000#u32,
             mit_policy := rsk_logic.logic.MIT_DEFER,
             fpu := false
           },
@@ -508,7 +621,7 @@ def CONFIG : Result (rsk_logic.logic.Config 7#usize 3#usize 3#usize) :=
             offset := 0#u64,
             period := 640000#u64,
             deadline := 640000#u64,
-            budget := 384000#u32,
+            budget := 288000#u32,
             mit_policy := rsk_logic.logic.MIT_DEFER,
             fpu := false
           },
@@ -541,7 +654,7 @@ def CONFIG : Result (rsk_logic.logic.Config 7#usize 3#usize 3#usize) :=
             offset := 0#u64,
             period := 1600000#u64,
             deadline := 1600000#u64,
-            budget := 38400#u32,
+            budget := 64000#u32,
             mit_policy := rsk_logic.logic.MIT_DEFER,
             fpu := false
           }
@@ -594,7 +707,7 @@ def CONFIG : Result (rsk_logic.logic.Config 7#usize 3#usize 3#usize) :=
     }
 
 /-- [rsk_system::INTAKE_IRQ]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def INTAKE_IRQ : Array Std.U16 7#usize :=
   Array.make 7#usize [
@@ -602,18 +715,18 @@ def INTAKE_IRQ : Array Std.U16 7#usize :=
     ]
 
 /-- [rsk_system::DISPATCH_IRQ]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def DISPATCH_IRQ : Array Std.U16 7#usize :=
   Array.make 7#usize [ 20#u16, 21#u16, 22#u16, 23#u16, 24#u16, 25#u16, 40#u16 ]
 
 /-- [rsk_system::NT]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def NT : Std.Usize := 7#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::TIMER_VECTOR]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible]
 def Sys.Insts.Rsk_kernelArchSystemTables.TIMER_VECTOR : Result Std.U16 :=
@@ -665,7 +778,7 @@ def Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
     t
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::binding]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.binding
   (n : Std.U16) : Result rsk_kernel.arch.cm4.entry.Binding := do
@@ -675,7 +788,7 @@ def Sys.Insts.Rsk_kernelArchSystemTables.binding
   else Sys.Insts.Rsk_kernelArchSystemTables.binding_loop n 0#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::dispatch_vector]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector
   (t : Std.U8) : Result Std.U16 := do
@@ -688,7 +801,7 @@ def Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector
   else ok 0#u16
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::intake_vector]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.intake_vector
   (t : Std.U8) : Result (Option Std.U16) := do
@@ -707,13 +820,13 @@ def Sys.Insts.Rsk_kernelArchSystemTables.intake_vector
   else ok none
 
 /-- [rsk_system::NO_WINDOW]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27 -/
 @[global_simps, irreducible]
 def NO_WINDOW : rsk_logic.logic.mpu.Interval :=
   { base := 0#u32, size_log2 := 5#u8 }
 
 /-- [rsk_system::LAYOUT]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible]
 def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
@@ -781,12 +894,12 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
   }
 
 /-- [rsk_system::NP]
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 @[global_simps, irreducible] def NP : Std.Usize := 3#usize
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::stack_top]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.stack_top
   (p : Std.U8) : Result Std.U32 := do
@@ -799,7 +912,7 @@ def Sys.Insts.Rsk_kernelArchSystemTables.stack_top
   else ok 0#u32
 
 /-- [rsk_system::{impl rsk_kernel::arch::SystemTables for rsk_system::Sys}::stack_bottom]:
-    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-185:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Source: 'apps/p1-demo/decl/src/nrf52840_measure.rs', lines 10:0-198:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
     Visibility: public -/
 def Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
   (p : Std.U8) : Result Std.U32 := do

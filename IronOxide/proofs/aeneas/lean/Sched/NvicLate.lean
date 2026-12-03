@@ -368,7 +368,7 @@ only from a state the run of `Sched/KRun.lean` reaches). -/
 theorem mstep_follows_w [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → Prop}
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
     {cfg : logic.Config NT NR NP} (hl : Nv.LevelsOk cfg)
-    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector)
+    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector NT.val)
     (F : FollowsHw I cfg P) {σ σ' : MS NT NR NP NL NS NE A}
     {x : KSt NT NR NP NL NS NE} (w : Wf cfg P x.st) (hk : x.k = σ.b.kernel)
     (hc : σ.b.cfg = cfg) (hI : I x) (hq : Quieted cfg σ.b.kernel)
@@ -516,12 +516,13 @@ theorem fault_kernel_safe {cfg : logic.Config NT NR NP}
 
 /-- The entry that found the record of deferred vectors full ends in the
 safe state. -/
-theorem overflow_safe [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem overflow_safe [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {b b' : arch.bound.Bound NT NR NP NL NS NE} {safe : Bool}
     (h : Overflow ki ai ti tables b b' safe) : safe = true := by
   obtain ⟨k1, hwa, hwb, sa, sb, hf, happ⟩ := h
   obtain ⟨_, hsafe, _⟩ :=
-    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_dispatch htab) happ
+    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_selected hb hNT htab) happ
   obtain ⟨hcfg, r, kk, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
   have hfl := kapplied_flags ⟨r, kk, hset, hacks⟩
   rw [hb.safe_state] at hsafe
@@ -540,7 +541,8 @@ theorem overflow_safe [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables v
 returned, not in the safe state: the Kernel is not in the safe state and
 the vector of the Task `Sched::select` returns is pending (the body of
 `inv_last`). -/
-theorem last_sel [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem last_sel [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
     (hla : LastApply ki ai ti (DV ti tables) pv tables false b' hw')
     (hst : b'.kernel.started = true) :
@@ -551,7 +553,7 @@ theorem last_sel [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector
         (pv hw').pend v.val = true := by
   obtain ⟨ka, hwa, hwb, sa, sb, happ, hpk⟩ := hla
   obtain ⟨_, hsafe, sel, q, kb1, hsetb, hp⟩ :=
-    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_dispatch htab) happ
+    apply_core_pends (D := DV ti tables) (pv := pv) (dv_intake htab) (dv_selected hb hNT htab) happ
   obtain ⟨hcfg, r, k1, hset, hacks⟩ := applied_kapplied hb (apply_core_applied ki ai ti happ)
   have hfl := kapplied_flags ⟨r, k1, hset, hacks⟩
   have hsch : b'.kernel.sched = ka.kernel.sched := kapplied_sched ⟨r, k1, hset, hacks⟩
@@ -567,9 +569,10 @@ theorem last_sel [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector
   subst ex
   have hsel := settle_sel hk1 (hfl.2 ▸ hns) (hfl.1 ▸ hst)
   refine ⟨hns, fun t ht => ?_⟩
+  have hlt : t.val < NT.val := sel_lt hNT ht rfl
   rw [hsch, hcfg, hsel] at ht
   obtain ⟨v, hv1, hv2⟩ := hp t (ok_inj ht)
-  have hbd := htab.vec_bind t v hv1
+  have hbd := htab.vec_bind t v hlt hv1
   exact ⟨v, (htab.bind_vec v t hbd).symm, hbd, (hpk v.val ⟨v, t, rfl, hbd⟩).1 hv2⟩
 
 /-- **After the start of a Task that the eligibility test accepts,
@@ -615,7 +618,8 @@ theorem select_after_start {cfg : logic.Config NT NR NP} {P : Params} {st : St N
 
 /-- **A nested entry keeps the window's invariant**, unless it ends in the
 safe state. -/
-theorem invw_nest [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem invw_nest [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {σ : MS NT NR NP NL NS NE A} {a st' : arch.cm4.plan.ArchState} {n : Nat}
     (hW : InvW ti tables hv pv vector σ a n)
     {hw1 hw' : A} {ipsr psp control er : U32} {plan : arch.cm4.entry.DispatchPlan}
@@ -633,7 +637,7 @@ theorem invw_nest [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk t
       hW.st
   rcases irq_entry_core_nested (D := DV ti tables) (pv := pv) (dv_intake htab)
     (fun m hm => dv_bound m hm) her he with ho | ⟨hk, hd, hbits, hown⟩
-  · exact absurd (overflow_safe (pv := pv) hb htab ho) (by decide)
+  · exact absurd (overflow_safe (pv := pv) hb hNT htab ho) (by decide)
   · have hen : ∀ v, DV ti tables v → (pv hw').en v = true ∨ Dfd st' v := by
       intro v hv'
       rcases hW.en v hv' with h | h
@@ -654,7 +658,7 @@ theorem invw_nest [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk t
         · exact Or.inl ((hbits v.val hdv).1 ((ht.2 v.val hdv).1 hvm h))
       · exact Or.inr (Or.inl (hd _ h))
       · exact Or.inr (Or.inr h)
-    · obtain ⟨hns, hsel⟩ := last_sel (pv := pv) hb htab hla hstd
+    · obtain ⟨hns, hsel⟩ := last_sel (pv := pv) hb hNT htab hla hstd
       refine ⟨ha, hW.n0, hns, hstd, hen, fun u hu => ?_⟩
       obtain ⟨v, hv1, hv2, hv3⟩ := hsel u hu
       exact ⟨v, hv1, hv2, Or.inl hv3⟩
@@ -664,7 +668,7 @@ set_option maxHeartbeats 1600000 in
 stub's core leaves**, unless it ends in the safe state. -/
 theorem inv_core [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector)
+    (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector NT.val)
     {σ : MS NT NR NP NL NS NE A} {st : St NT NR NL}
     (w : Wf cfg P st) (hws : st.s = σ.b.kernel.sched) (hc : σ.b.cfg = cfg)
     {a a' : arch.cm4.plan.ArchState} {n : Nat} (hW : InvW ti tables hv pv vector σ a n)
@@ -708,7 +712,7 @@ theorem inv_core [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
     · exact Or.inl (hsets _ h).2
     · exact Or.inr h
   rcases hmid.2 with hla | ⟨e, hun⟩ | ⟨t, pc, d0, d1, hbnd, hd, hd0, hd1, hne⟩
-  · exact inv_last hb htab hla hstd hen ha
+  · exact inv_last hb hNT htab hla hstd hen ha
   · subst e
     refine ⟨ha, hen, hW.ns, hW.st, fun u hu => ?_⟩
     obtain ⟨v, hv1, hv2, hv3⟩ := hpw u hu
@@ -772,7 +776,7 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A}
     (hl : Nv.LevelsOk σ1.b.cfg) (hvo : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (hbt : ∀ (m : U16) (t : U8),
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
@@ -849,7 +853,7 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
           refine ⟨m, t, hmn, hbnd, rfl, fun hs' => ?_⟩
           dsimp only at hs'
           subst hs'
-          exact invw_nest hb htab (hW hsf) ht hm0 her he)⟩
+          exact invw_nest hb hNT htab (hW hsf) ht hm0 her he)⟩
     | wcore σ n a a' hsf hw1 ipsr psp control er plan safe b' hw' hev hip her he =>
       obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
       dsimp only at hlate c q hk hW
@@ -943,7 +947,7 @@ theorem property18_window [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE
         ∧ L k r ≤ candidateOf ti l s p)
     (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
     (hl : Nv.LevelsOk σ1.b.cfg) (hvec : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (hbt : ∀ (m : U16) (t : U8),
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)

@@ -9,9 +9,7 @@ translated returns for every argument: `dma`, `signal`, `endpoint`,
 `dispatch_vector`, `intake_vector`, `stack_top` and `stack_bottom` test
 their argument against the table's length, and `binding` walks the Tasks.
 
-Not here: the content of the Endpoint table (opaque in the translation;
-`endpoint_t` assumes only that the constant evaluates), and
-`endpoint_storage`, which reads an address through a pointer cast of the
+Not here: `endpoint_storage`, which reads an address through a pointer cast of the
 Kernel_Unsafe_Module. This file is generated from one template for every
 configuration (the table sizes and the case splits over them differ). -/
 
@@ -141,15 +139,15 @@ theorem stack_bottom_t (p : U8) : Sys.Insts.Rsk_kernelArchSystemTables.stack_bot
 
 theorem nep_eq : NEP = 0#usize := by unfold NEP; rfl
 
-/-- `endpoint` returns for every index, given that the table constant
-evaluates (it is opaque here). -/
-theorem endpoint_t (h : ∃ a, ENDPOINTS = ok a) (i : Usize) : Sys.Insts.Rsk_kernelArchSystemTables.endpoint i ⦃ _ => True ⦄ := by
-  obtain ⟨a, ha⟩ := h
+/-- `endpoint` returns for every index. Since 2026-12-02 the table constant
+is translated with its content (one constant per Endpoint in the
+generated source), and nothing is assumed of it. -/
+theorem endpoint_t (i : Usize) : Sys.Insts.Rsk_kernelArchSystemTables.endpoint i ⦃ _ => True ⦄ := by
   unfold Sys.Insts.Rsk_kernelArchSystemTables.endpoint
   simp only [nep_eq]
   split
-  · rw [ha]
-    simp only [bind_ok]
+  · rename_i hlt
+    have hlen := ENDPOINTS.property
     step*
   · step*
 
@@ -160,6 +158,52 @@ theorem binding_t (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.binding n ⦃
   simp only [bind_ok]
   split
   · step*
+  · unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
+    apply loop.spec_decr_nat (fun (x : Usize) => 1 - x.val) (fun _ => True)
+    · intro t _
+      unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop.body
+      simp only [nt_eq]
+      split
+      · rename_i hlt
+        step as ⟨i, hi⟩
+        have hd := dirq_le t.val (by have := DISPATCH_IRQ.property; scalar_tac)
+        rw [← hi] at hd
+        step as ⟨i1, hi1⟩
+        split
+        · step*
+        · step as ⟨i2, hi2⟩
+          have h2 := iirq_le t.val (by have := INTAKE_IRQ.property; scalar_tac)
+          rw [← hi2] at h2
+          split
+          · rename_i hne
+            have h2' : i2.val ≤ 60000 := by
+              rcases h2 with h | h
+              · exact absurd h (by simpa using hne)
+              · exact h
+            step as ⟨i3, hi3⟩
+            split
+            · obtain ⟨c, hc⟩ := config_returns
+              step as ⟨i4, hi4⟩
+              rw [hc]
+              simp only [bind_ok]
+              step*
+            · step*
+          · step*
+      · step*
+    · trivial
+
+/-- **`binding` names a Task of the configuration** when it answers with a
+dispatch (2026-12-02): the Task identifier is below the number of Tasks.
+This is `hbt` of `property18_window` (`Sched/NvicLate.lean`) for this
+configuration's tables; the two meet by name, as the accessors' totality
+does. -/
+theorem binding_dispatch_lt (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.binding n
+    ⦃ b => ∀ t, b = rsk_kernel.arch.cm4.entry.Binding.Dispatch t → t.val < NT.val ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.binding
+  rw [timer_vector_eq]
+  simp only [bind_ok]
+  split
+  · simp
   · unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
     apply loop.spec_decr_nat (fun (x : Usize) => 1 - x.val) (fun _ => True)
     · intro t _

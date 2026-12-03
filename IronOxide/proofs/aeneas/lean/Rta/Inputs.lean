@@ -500,7 +500,8 @@ theorem endpoint_cost_in_derived (tasks : alloc.vec.Vec terms.TaskIn)
   obtain ⟨_, hall⟩ := hspec v rfl
   obtain ⟨_, _, ho, _⟩ := hall i d ti hd hti
   rw [ho]
-  unfold specO
+  have h3 := specO_le_specOd tasks.val ti p d.sites.val any_fpu
+  unfold specO at h3
   omega
 
 /-- An Endpoint site costs no lock entry and exit: it is not among the

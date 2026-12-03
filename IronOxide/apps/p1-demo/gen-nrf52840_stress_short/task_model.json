@@ -12,7 +12,7 @@
     "cpu_hz": 64000000,
     "tick_hz": 16000000
   },
-  "config_checksum": "0x92d29fd6",
+  "config_checksum": "0x40dd1d79",
   "layout_checksum": "0xf92e25f6",
   "operating_duration_ticks": 2880000000,
   "safe_state": "crate::report_and_exit",
@@ -298,7 +298,7 @@
       "period_ticks": 160000,
       "source": null,
       "deadline_ticks": 160000,
-      "budget_cycles": 64000,
+      "budget_cycles": 48000,
       "fpu": false,
       "resources": [
         "part0.state",

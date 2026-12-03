@@ -38,7 +38,10 @@ rsk::app! {
         state sensor.loop_spin: u32 = 0;
         state sensor.loop_hold: u32 = 0;
         state sensor.loop_late: u32 = 0;
-        task control (periodic, period = 10.ms(), offset = 0.ms(), deadline = 10.ms(), budget = 1.ms(),
+        // Budget 750 µs since 2026-12-02 (1 ms until then): the Analyzer's term
+        // for deferred dispatch vectors (R29.3) took the analysis's room, and
+        // `control`'s measured WCET with its margin is 0.58 ms or less.
+        task control (periodic, period = 10.ms(), offset = 0.ms(), deadline = 10.ms(), budget = 750.us(),
                       priority = 7, resources = [state, in_cs], raises = [tick]);
         task echo (sporadic, signal = tick, mit = 20.ms(), mit_policy = defer, deadline = 20.ms(),
                    budget = 350.us(), priority = 6);

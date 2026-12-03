@@ -17,7 +17,13 @@
 //!   FPU-using Task; Δ_irq + Δ_stamp for a Sporadic_Task (R19.2); and,
 //!   in a Partition that stops overrunning Jobs, what the entry that ends
 //!   the Task's own overrunning Job (Δ_detect + Δ_enforce) takes beyond
-//!   Δ_timer + Δ_hm + Δ_complete (`overrun_extra`, 2026-11-14);
+//!   Δ_timer + Δ_hm + Δ_complete (`overrun_extra`, 2026-11-14); and
+//!   Δ_dispatch for each Task of a lower Priority (`spec_od`,
+//!   `lower_tasks`, 2026-12-02): the entries of dispatch vectors deferred
+//!   while another dispatch stub is at its entry instruction (5.8a), of
+//!   which a Release meets at most that many not on a higher account;
+//!   as an interferer a Job carries one of them, its own (`spec_oe`, the
+//!   O of E_j): its vector is deferred at most once per Release;
 //! - `spec_e` is E_j of R29.4: Budget_j + Δ_detect + Δ_enforce + L_j + O_j
 //!   for a Task of a Partition that stops overrunning Jobs, Budget_j + O_j
 //!   otherwise, with L_j the longest Critical_Section of the Task
@@ -217,6 +223,38 @@ pub open spec fn spec_o(t: TaskIn, p: Params, sites: int, any_fpu: bool) -> int 
         + overrun_extra(t, p)
 }
 
+/// L_i among the first `n` Tasks: those of a Priority below Task `i`'s.
+pub open spec fn lower_tasks(tasks: Seq<TaskIn>, i: int, n: int) -> int
+    decreases n,
+{
+    if n <= 0 { 0 } else { lower_tasks(tasks, i, n - 1) + (if tasks[n - 1].priority < tasks[i].priority { 1int } else { 0int }) }
+}
+
+/// O_i with the deferred dispatch vectors (2026-12-02): `spec_o` and
+/// Δ_dispatch for each Task of a lower Priority. A dispatch vector taken
+/// while another dispatch stub is at its entry instruction is deferred
+/// (Verification_Plan 5.8a): its entry disables and records it and
+/// returns; it is charged as one dispatch (the deferral path is the start
+/// and the end of the dispatch vector's entry; it has no measured
+/// Kernel_Timing_Parameter of its own). Per
+/// Release of Task i at most L_i such entries are not already on the
+/// account of a Release of its Priority or a higher one (Lean:
+/// `Sched/LateCount.lean`, one window; `Sched/LateWindow.lean`, one window
+/// per Release).
+pub open spec fn spec_od(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_fpu: bool) -> int {
+    spec_o(tasks[i], p, sites, any_fpu) + p.dispatch as int * lower_tasks(tasks, i, tasks.len() as int)
+}
+
+/// O_j as a Job of Task `j` costs the Tasks below it (the O of E_j):
+/// `spec_o` and one Δ_dispatch when a Task of a lower Priority exists. The
+/// Job's own dispatch vector is deferred at most once per Release (once in
+/// a window, one window per Release); the deferred vectors of the Tasks
+/// below Task `j` delay Task `j`'s own Job and are in its `spec_od`, and a
+/// Task below meets them in its own window and counts them in its own.
+pub open spec fn spec_oe(tasks: Seq<TaskIn>, j: int, p: Params, sites: int, any_fpu: bool) -> int {
+    spec_o(tasks[j], p, sites, any_fpu) + (if lower_tasks(tasks, j, tasks.len() as int) == 0 { 0 } else { p.dispatch as int })
+}
+
 /// E_j of R29.4.
 pub open spec fn spec_e(t: TaskIn, p: Params, longest_cs: int, o: int) -> int {
     if t.stops_overruns {
@@ -301,9 +339,9 @@ pub open spec fn spec_b(tasks: Seq<TaskIn>, sites: Seq<Site>, i: int, p: Params)
 
 /// The three terms of Task `i` fit `u64` (R29.6).
 pub open spec fn terms_fit(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Params, any_fpu: bool, i: int) -> bool {
-    let o = spec_o(tasks[i], p, site_count(sites, i, sites.len() as int), any_fpu);
+    let o = spec_od(tasks, i, p, site_count(sites, i, sites.len() as int), any_fpu);
     o <= u64_max()
-        && spec_e(tasks[i], p, longest_cs(sites, i, sites.len() as int), o) <= u64_max()
+        && spec_e(tasks[i], p, longest_cs(sites, i, sites.len() as int), spec_oe(tasks, i, p, site_count(sites, i, sites.len() as int), any_fpu)) <= u64_max()
         && spec_b(tasks, sites, i, p) <= u64_max()
 }
 
@@ -312,8 +350,8 @@ pub open spec fn derived_ok(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Params, any
     let n = sites.len() as int;
     &&& d.sites as int == site_count(sites, i, n)
     &&& d.longest_cs as int == longest_cs(sites, i, n)
-    &&& d.o as int == spec_o(tasks[i], p, d.sites as int, any_fpu)
-    &&& d.e as int == spec_e(tasks[i], p, d.longest_cs as int, d.o as int)
+    &&& d.o as int == spec_od(tasks, i, p, d.sites as int, any_fpu)
+    &&& d.e as int == spec_e(tasks[i], p, d.longest_cs as int, spec_oe(tasks, i, p, d.sites as int, any_fpu))
     &&& d.b as int == spec_b(tasks, sites, i, p)
     &&& (d.b_site matches Some(k) ==> k < sites.len() && blocks(tasks, sites, i, k as int) && candidate(tasks, sites, i, k as int, p) == d.b as int)
     &&& (d.b_site.is_none() ==> d.b as int == b_floor(p))
@@ -632,6 +670,48 @@ pub fn blocking(tasks: &Vec<TaskIn>, sites: &Vec<Site>, i: usize, p: Params) -> 
     Some(Blocking { b, site })
 }
 
+proof fn lemma_lower_tasks_bounds(tasks: Seq<TaskIn>, i: int, n: int)
+    requires 0 <= n,
+    ensures 0 <= lower_tasks(tasks, i, n) <= n,
+    decreases n,
+{
+    if n > 0 {
+        lemma_lower_tasks_bounds(tasks, i, n - 1);
+    }
+}
+
+/// `spec_od` is at least `spec_o`.
+pub proof fn lemma_od_ge_o(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_fpu: bool)
+    ensures spec_o(tasks[i], p, sites, any_fpu) <= spec_od(tasks, i, p, sites, any_fpu),
+{
+    lemma_lower_tasks_bounds(tasks, i, tasks.len() as int);
+    assert(p.dispatch as int * lower_tasks(tasks, i, tasks.len() as int) >= 0) by (nonlinear_arith)
+        requires p.dispatch >= 0, lower_tasks(tasks, i, tasks.len() as int) >= 0;
+}
+
+/// L_i: the number of Tasks of a Priority below Task `i`'s.
+pub fn lower_of(tasks: &Vec<TaskIn>, i: usize) -> (r: u64)
+    requires i < tasks.len(),
+    ensures r as int == lower_tasks(tasks@, i as int, tasks.len() as int),
+{
+    let mut count: u64 = 0;
+    let mut k: usize = 0;
+    while k < tasks.len()
+        invariant
+            k <= tasks.len(),
+            i < tasks.len(),
+            count as int == lower_tasks(tasks@, i as int, k as int),
+            count <= k,
+        decreases tasks.len() - k,
+    {
+        if tasks[k].priority < tasks[i].priority {
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    count
+}
+
 /// The terms of every Task (R29.2 to R29.4); `None` exactly when a term of
 /// some Task exceeds `u64` (R29.6).
 pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bool) -> (r: Option<Vec<Derived>>)
@@ -653,14 +733,38 @@ pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bo
     {
         let t = tasks[i];
         let stats = site_stats(sites, i);
-        let o = match overhead(t, p, stats.count, any_fpu) {
+        let lower = lower_of(tasks, i);
+        proof {
+            lemma_od_ge_o(tasks@, i as int, p, stats.count as int, any_fpu);
+        }
+        let o0 = match overhead(t, p, stats.count, any_fpu) {
             Some(v) => v,
             None => {
                 assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
                 return None;
             }
         };
-        let e = match interference_bound(t, p, stats.longest, o) {
+        // The deferred dispatch vectors of the Tasks below (`spec_od`).
+        let deferred = match mul(p.dispatch, lower) {
+            Some(v) => v,
+            None => {
+                assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
+                return None;
+            }
+        };
+        let o = match add(o0, deferred) {
+            Some(v) => v,
+            None => {
+                assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
+                return None;
+            }
+        };
+        // As an interferer a Job carries its own deferral only (`spec_oe`),
+        // which is at most `o`.
+        assert(deferred as int >= (if lower == 0 { 0 } else { p.dispatch as int })) by (nonlinear_arith)
+            requires deferred as int == p.dispatch as int * lower as int, lower >= 0, p.dispatch >= 0;
+        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };
+        let e = match interference_bound(t, p, stats.longest, oe) {
             Some(v) => v,
             None => {
                 assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
@@ -1101,7 +1205,7 @@ pub struct Window {
 /// does not fire and is not charged to the Tasks above it.
 pub open spec fn spec_interferer(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Params, any_fpu: bool, windows: Seq<Window>, quiet: Seq<bool>, j: int) -> Interferer {
     let n = sites.len() as int;
-    let o = spec_o(tasks[j], p, site_count(sites, j, n), any_fpu);
+    let o = spec_oe(tasks, j, p, site_count(sites, j, n), any_fpu);
     Interferer {
         priority: tasks[j].priority,
         jitter: p.j_rel,
@@ -1129,7 +1233,7 @@ pub open spec fn spec_interferers(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Param
 pub open spec fn verdict_ok(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Params, any_fpu: bool, windows: Seq<Window>, quiet: Seq<bool>, i: int, v: Verdict, ts: Seq<TermOf>) -> bool {
     let its = spec_interferers(tasks, sites, p, any_fpu, windows, quiet);
     let base = tasks[i].budget as int + spec_b(tasks, sites, i, p)
-        + spec_o(tasks[i], p, site_count(sites, i, sites.len() as int), any_fpu);
+        + spec_od(tasks, i, p, site_count(sites, i, sites.len() as int), any_fpu);
     &&& ts == spec_all_terms(its, i, spec_hk(p))
     &&& v.overflow ==> !v.schedulable
     &&& v.schedulable ==> crate::rta::is_fixpoint(base, plain(ts), v.w as int)
@@ -1183,6 +1287,7 @@ fn analyse_pass(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bool
         let k: u64 = lower_event_count(t, q);
         proof {
             // Δ_timer · lower_events is within O_j, which fits.
+            lemma_od_ge_o(tasks@, j as int, p, d.sites as int, any_fpu);
             assert(p.timer as int * k as int <= spec_o(t, p, d.sites as int, any_fpu)) by (nonlinear_arith)
                 requires k as int == lower_events(t, !q), lower_events(t, !q) <= timed_events(t), timed_events(t) >= 0,
                     spec_o(t, p, d.sites as int, any_fpu) >= p.timer as int * timed_events(t);

@@ -8,10 +8,11 @@ Inputs:
 Statement: This analysis assumes a single core (R27.5): it is no evidence for a multi-core configuration.
 Statement: Interference bounds assume the Overrun handling of R18 (R18.9): a Task of a Partition whose Overrun_Response stops overrunning Jobs is charged Budget + Δ_detect + Δ_enforce + its longest Critical_Section; other Tasks are charged their Budget.
 Statement: Every offset is treated as zero (synchronous release, R29.1); release jitter J_rel applies to every Task.
+Statement: O_i holds Δ_dispatch for each Task of a lower Priority (dispatch vectors deferred while a dispatch stub is at its entry instruction, R29.3); E_j holds one, Task j's own (R29.4).
 Statement: PLACEHOLDER TIMING DATA: 37 input value(s) carry the method `placeholder` (no measurement or analysis): part0.control, part0.control#cs:state, part0.control#cs:in_cs, part0.echo, part0.sensor, part0.sensor#cs:state, part0.sensor#cs:in_cs, part1.log, part1.pulse, part2.filter, part2.filter#cs:stats, part2.sampler, part2.sampler#cs:stats, delta_lock_in, delta_lock_out, delta_release, delta_dispatch, delta_complete, delta_timer, delta_irq, delta_stamp, l_kernel, delta_fp_save, delta_fp_restore, delta_detect, delta_enforce, delta_hm, delta_wake, j_rel, delta_svc, delta_dma_write, delta_view, delta_restart, delta_stop, delta_entry, delta_send, delta_recv. This report is not timing evidence.
 Utilization (Σ E_j/T_j): 88%
 Tasks:
-  part0.control (Partition part0, level A, Priority 7): T=250000 D=250000 C=25000 B=212500 (from part0.sensor#cs:state) O=6300 J=500 R=247600 schedulable slack=2400
+  part0.control (Partition part0, level A, Priority 7): T=250000 D=250000 C=25000 B=212500 (from part0.sensor#cs:state) O=8100 J=500 R=249400 schedulable slack=600
       interference from part0.echo (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part0.echo (timed events, R19.2): 1 jobs × E=600 = 600 cycles
       interference from part0.sensor (intake, R19.2): 1 jobs × E=300 = 300 cycles
@@ -24,8 +25,8 @@ Tasks:
       WCET part0.control: 25000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part0.control#cs:state: 25000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part0.control#cs:in_cs: 25000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part0.echo (Partition part0, level A, Priority 6): T=500000 D=500000 C=7500 B=212500 (from part0.sensor#cs:state) O=4500 J=500 R=290000 schedulable slack=210000
-      interference from part0.control: 2 jobs × E=31300 = 62600 cycles
+  part0.echo (Partition part0, level A, Priority 6): T=500000 D=500000 C=7500 B=212500 (from part0.sensor#cs:state) O=6000 J=500 R=292100 schedulable slack=207900
+      interference from part0.control: 2 jobs × E=31600 = 63200 cycles
       interference from part0.sensor (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part1.log (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part1.pulse (intake, R19.2): 1 jobs × E=300 = 300 cycles
@@ -34,9 +35,9 @@ Tasks:
       interference from part2.sampler (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from Kernel housekeeping (R19.2): 1 jobs × E=300 = 300 cycles
       WCET part0.echo: 7500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part0.sensor (Partition part0, level A, Priority 5): T=500000 D=500000 C=212500 B=5000 (from Partition stop/restart work (R14.10)) O=4800 J=500 R=299500 schedulable slack=200500
-      interference from part0.control: 2 jobs × E=31300 = 62600 cycles
-      interference from part0.echo: 1 jobs × E=12000 = 12000 cycles
+  part0.sensor (Partition part0, level A, Priority 5): T=500000 D=500000 C=212500 B=5000 (from Partition stop/restart work (R14.10)) O=6000 J=500 R=301600 schedulable slack=198400
+      interference from part0.control: 2 jobs × E=31600 = 63200 cycles
+      interference from part0.echo: 1 jobs × E=12300 = 12300 cycles
       interference from part1.log (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part1.pulse (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part1.pulse (timed events, R19.2): 1 jobs × E=600 = 600 cycles
@@ -46,49 +47,49 @@ Tasks:
       WCET part0.sensor: 212500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part0.sensor#cs:state: 212500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part0.sensor#cs:in_cs: 212500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part1.log (Partition part1, level C, Priority 2): T=1000000 D=1000000 C=150000 B=13100 (from part2.sampler#cs:stats) O=6300 J=500 R=899700 schedulable slack=100300
-      interference from part0.control: 4 jobs × E=31300 = 125200 cycles
-      interference from part0.echo: 2 jobs × E=12000 = 24000 cycles
-      interference from part0.sensor: 2 jobs × E=217300 = 434600 cycles
-      interference from part1.pulse: 3 jobs × E=17600 = 52800 cycles
-      interference from part2.filter: 2 jobs × E=46300 = 92600 cycles
+  part1.log (Partition part1, level C, Priority 2): T=1000000 D=1000000 C=150000 B=13100 (from part2.sampler#cs:stats) O=6600 J=500 R=903900 schedulable slack=96100
+      interference from part0.control: 4 jobs × E=31600 = 126400 cycles
+      interference from part0.echo: 2 jobs × E=12300 = 24600 cycles
+      interference from part0.sensor: 2 jobs × E=217600 = 435200 cycles
+      interference from part1.pulse: 3 jobs × E=17900 = 53700 cycles
+      interference from part2.filter: 2 jobs × E=46600 = 93200 cycles
       interference from part2.sampler (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from Kernel housekeeping (R19.2): 1 jobs × E=300 = 300 cycles
       WCET part1.log: 150000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part1.pulse (Partition part1, level C, Priority 4): T=375000 D=375000 C=12500 B=5000 (from Partition stop/restart work (R14.10)) O=4500 J=500 R=315600 schedulable slack=59400
-      interference from part0.control: 2 jobs × E=31300 = 62600 cycles
-      interference from part0.echo: 1 jobs × E=12000 = 12000 cycles
-      interference from part0.sensor: 1 jobs × E=217300 = 217300 cycles
+  part1.pulse (Partition part1, level C, Priority 4): T=375000 D=375000 C=12500 B=5000 (from Partition stop/restart work (R14.10)) O=5400 J=500 R=317700 schedulable slack=57300
+      interference from part0.control: 2 jobs × E=31600 = 63200 cycles
+      interference from part0.echo: 1 jobs × E=12300 = 12300 cycles
+      interference from part0.sensor: 1 jobs × E=217600 = 217600 cycles
       interference from part1.log (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part2.filter (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from part2.sampler (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from Kernel housekeeping (R19.2): 1 jobs × E=300 = 300 cycles
       WCET part1.pulse: 12500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part2.filter (Partition part2, level B, Priority 3): T=625000 D=625000 C=20000 B=12500 (from part2.sampler#cs:stats) O=5700 J=500 R=349100 schedulable slack=275900
-      interference from part0.control: 2 jobs × E=31300 = 62600 cycles
-      interference from part0.echo: 1 jobs × E=12000 = 12000 cycles
-      interference from part0.sensor: 1 jobs × E=217300 = 217300 cycles
+  part2.filter (Partition part2, level B, Priority 3): T=625000 D=625000 C=20000 B=12500 (from part2.sampler#cs:stats) O=6300 J=500 R=351200 schedulable slack=273800
+      interference from part0.control: 2 jobs × E=31600 = 63200 cycles
+      interference from part0.echo: 1 jobs × E=12300 = 12300 cycles
+      interference from part0.sensor: 1 jobs × E=217600 = 217600 cycles
       interference from part1.log (intake, R19.2): 1 jobs × E=300 = 300 cycles
-      interference from part1.pulse: 1 jobs × E=17600 = 17600 cycles
+      interference from part1.pulse: 1 jobs × E=17900 = 17900 cycles
       interference from part2.sampler (intake, R19.2): 1 jobs × E=300 = 300 cycles
       interference from Kernel housekeeping (R19.2): 1 jobs × E=300 = 300 cycles
       WCET part2.filter: 20000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part2.filter#cs:stats: 20000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
-  part2.sampler (Partition part2, level B, Priority 1): T=2500000 D=2500000 C=12500 B=5000 (from Partition stop/restart work (R14.10)) O=4200 J=500 R=908900 schedulable slack=1591100
-      interference from part0.control: 4 jobs × E=31300 = 125200 cycles
-      interference from part0.echo: 2 jobs × E=12000 = 24000 cycles
-      interference from part0.sensor: 2 jobs × E=217300 = 434600 cycles
-      interference from part1.log: 1 jobs × E=157200 = 157200 cycles
-      interference from part1.pulse: 3 jobs × E=17600 = 52800 cycles
-      interference from part2.filter: 2 jobs × E=46300 = 92600 cycles
+  part2.sampler (Partition part2, level B, Priority 1): T=2500000 D=2500000 C=12500 B=5000 (from Partition stop/restart work (R14.10)) O=4200 J=500 R=913100 schedulable slack=1586900
+      interference from part0.control: 4 jobs × E=31600 = 126400 cycles
+      interference from part0.echo: 2 jobs × E=12300 = 24600 cycles
+      interference from part0.sensor: 2 jobs × E=217600 = 435200 cycles
+      interference from part1.log: 1 jobs × E=157500 = 157500 cycles
+      interference from part1.pulse: 3 jobs × E=17900 = 53700 cycles
+      interference from part2.filter: 2 jobs × E=46600 = 93200 cycles
       interference from Kernel housekeeping (R19.2): 1 jobs × E=300 = 300 cycles
       WCET part2.sampler: 12500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
       WCET part2.sampler#cs:stats: 12500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)
 End-to-end chains (R41.4):
-  telemetry_path: part0.control -> part1.log: bound 2147300 cycles, deadline 2500000 cycles: PASS
-      R of `part0.control`: 247600 cycles
+  telemetry_path: part0.control -> part1.log: bound 2153300 cycles, deadline 2500000 cycles: PASS
+      R of `part0.control`: 249400 cycles
       T of `part1.log` (a Periodic_Task samples the Endpoint once per period): 1000000 cycles
-      R of `part1.log`: 899700 cycles
+      R of `part1.log`: 903900 cycles
 UPPAAL cross-check: not_run (run the UPPAAL cross-check with --uppaal)
 Omitted or approximated terms:
   Endpoint operations (R40.2, task 21.5) are approximated: for each of the 5 declared Endpoint(s) (telemetry, pingpong, relay, report, triangle) a role's send and receive are Critical_Sections of Δ_send and Δ_recv at the Kernel level in every blocking term, and each role's declared operations per Job (`ops`, 1 unless declared) × the larger of the two is charged in its Task's O_i; the count per Job is the declaration's, not measured, and Δ_send and Δ_recv are the measured maxima over the configuration's payload sizes (R33.2)

@@ -257,8 +257,12 @@ pub fn system_source(g: &Generated) -> String {
     // table's image for the Config_Checker.
     let _ = writeln!(s, "pub const NEP: usize = {};", g.endpoints.len());
     let _ = writeln!(s, "const NO_ENDPOINT: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg {{ capacity: 0, payload: 0, roles: 0, tasks: [0xFF; 4], partitions: [0xFF; 4], release: [false; 4], storage: 0, validates: [[false; 4]; 4] }};");
-    let _ = writeln!(s, "pub const ENDPOINTS: [::rsk_kernel::arch::EndpointCfg; NEP] = [");
-    for e in &g.endpoints {
+    // One constant per Endpoint and the table of their names (2026-12-02):
+    // the same table, compiled to the same bytes. With the entries written
+    // inside the one array, Lean took more than 17 minutes on the
+    // translation of the QEMU configuration's table (about sixty times
+    // longer per entry), and the table was kept opaque there.
+    for (k, e) in g.endpoints.iter().enumerate() {
         // Task 21.7: `MAX_ROLES` slots per array, 0xFF (or false) beyond the roles.
         let task = |r: usize| e.roles.get(r).map_or("0xFF".to_string(), |(_, t)| t.to_string());
         let part = |r: usize| e.roles.get(r).map_or("0xFF".to_string(), |(_, t)| g.tasks[*t].partition.to_string());
@@ -269,9 +273,13 @@ pub fn system_source(g: &Generated) -> String {
         let binding: Vec<String> = e.roles.iter().map(|(r, t)| format!("{r} => {}", g.tasks[*t].id)).collect();
         let _ = writeln!(
             s,
-            "    ::rsk_kernel::arch::EndpointCfg {{ capacity: {}, payload: {}, roles: {}, tasks: [{}], partitions: [{}], release: [{}], storage: {}, validates: [{}] }}, // {} ({}): {}",
+            "const ENDPOINT_{k}: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg {{ capacity: {}, payload: {}, roles: {}, tasks: [{}], partitions: [{}], release: [{}], storage: {}, validates: [{}] }}; // {} ({}): {}",
             e.capacity, e.payload, e.roles.len(), arr(&task), arr(&part), arr(&rel), e.storage, arr(&val), e.name, e.protocol.clone().unwrap_or_else(|| format!("plain `{}`", e.ty)), binding.join(", ")
         );
+    }
+    let _ = writeln!(s, "pub const ENDPOINTS: [::rsk_kernel::arch::EndpointCfg; NEP] = [");
+    for k in 0..g.endpoints.len() {
+        let _ = writeln!(s, "    ENDPOINT_{k},");
     }
     let _ = writeln!(s, "];");
     let _ = writeln!(s, "pub const ENDPOINT_STORAGE_BYTES: usize = {};", g.endpoint_storage_bytes);

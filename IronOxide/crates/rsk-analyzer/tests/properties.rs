@@ -226,7 +226,12 @@ fn locality_case(rng: &mut Rng) {
 fn locality_on_the_demo() {
     // On the P1 demo through `prepare`: without `part1.log` (Priority 2, no
     // Resource) no higher Task's WCRT grows, and what it loses is at most
-    // the Kernel-level terms `part1.log` had in its recurrence (R19.2).
+    // the Kernel-level terms `part1.log` had in its recurrence (R19.2) and,
+    // since 2026-12-02, the Δ_dispatch (300 placeholder cycles) that the
+    // Task contributed to O_i of each higher Task i for its deferred
+    // dispatch vector (R29.3, `terms::spec_od`). The E_j of the Tasks of
+    // hep(i) do not change: each carries its own deferral only, and still
+    // has a Task below it (`part2.sampler`).
     let m: TaskModel = rsk_model::read_task_model(DEMO).unwrap();
     let manifest = manifest(&m);
     let (w, t) = placeholders::make(&m, "sha256:demo", "off");
@@ -253,7 +258,9 @@ fn locality_on_the_demo() {
             let was = by_id(&full, &x.id);
             let kernel_level: u64 = was.interference.iter().filter(|i| i.task.starts_with("part1.log (")).map(|i| i.cycles).sum();
             assert!(kernel_level > 0, "{} carried no Kernel-level term of part1.log", x.id);
-            assert!(x.r <= r && r - x.r <= kernel_level, "{} changed by more than part1.log's Kernel-level terms", x.id);
+            let deferred = 300;
+            assert!(x.r <= r && r - x.r <= kernel_level + deferred, "{} changed by more than part1.log's Kernel-level terms", x.id);
+            assert!(r - x.r >= 300, "{} lost no deferred dispatch of part1.log", x.id);
         }
     }
     // Adding the first FPU-using Task to a set changes every O_i by exactly

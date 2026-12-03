@@ -11,7 +11,7 @@ those of the Analyzer's inputs, and the bound is the response time
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
 open rsk_analyzer (ceilDiv interf stepF specTerms specAll pushLower termJobs termIntake
-  termEvents hkTerm specO specE siteCount longestCs maxCandidate candidateOf lowerEvents
+  termEvents hkTerm specO specOd specOe specE siteCount longestCs maxCandidate candidateOf lowerEvents
   timedEvents bFloor)
 open rsk_analyzer.terms (TaskIn Site Window Interferer Verdict)
 
@@ -251,6 +251,25 @@ theorem cost_le_E (t : TaskIn) (p : rsk_analyzer.terms.Params) (S longest : Nat)
   rw [hm]
   cases hp : t.periodic <;> cases hd : t.defer <;> cases hs : t.stops_overruns <;> simp <;> omega
 
+/-- `E_j` grows with the `O` it is given. -/
+theorem specE_mono (t : TaskIn) (p : rsk_analyzer.terms.Params) (longest : Nat) {o o' : Nat}
+    (h : o ≤ o') : specE t p longest o ≤ specE t p longest o' := by
+  unfold specE
+  split <;> omega
+
+/-- `cost_le_E` for the `E_j` the Analyzer computes since 2026-12-02, whose
+`O` holds the Job's own deferred dispatch vector (`specOe`). The run
+charges that entry nothing, so the bound is `cost_le_E`'s and room to
+spare. -/
+theorem cost_le_Ee (tasks : List TaskIn) (t : TaskIn) (p : rsk_analyzer.terms.Params)
+    (S longest : Nat) (any_fpu : Bool) :
+    t.budget.val + (p.dispatch.val + S * p.lock_in.val + S * p.lock_out.val
+        + t.endpoint_cost.val + p.timer.val + p.complete.val + ovxOf t p)
+      + evCost t p 0 + evCost t p 1 + evCost t p 2 + evCost t p 3
+    ≤ specE t p longest (specOe tasks t p S any_fpu) :=
+  (cost_le_E t p S longest any_fpu).trans
+    (specE_mono t p longest (rsk_analyzer.specO_le_specOe tasks t p S any_fpu))
+
 /-- For the Task under analysis, with the Budget event of the Job that
 blocks it, it is within `O_i` (R29.3): `O_i` counts, for a Partition that
 stops overrunning Jobs, what the entry that ends the Task's own
@@ -409,7 +428,7 @@ theorem core {cfg : logic.Config NT NR NP}
     (hti : tasks[i]? = some ti) (hwi : windows[i]? = some wi) (hiti : its[i]? = some iti)
     (hv : rsk_analyzer.verdictOk
       (ti.budget.val + maxCandidate tasks sites ti p sites.length
-        + specO ti p (siteCount sites i sites.length) any_fpu)
+        + specOd tasks ti p (siteCount sites i sites.length) any_fpu)
       (specAll its iti i (hkTerm p)) p.j_rel.val wi.deadline.val v)
     (hsched : v.schedulable = true)
     (hL : ∀ k r, k < NT.val → prio cfg k < prio cfg i → prio cfg i ≤ ceil cfg r →
@@ -551,7 +570,7 @@ theorem core {cfg : logic.Config NT NR NP}
           simp only [hhe, ite_true, Bool.false_eq_true, ite_false]
           apply five_mul
           rw [k4]
-          exact cost_le_E tk p _ _ any_fpu
+          exact cost_le_Ee tasks tk p _ _ any_fpu
         · have hd : decide (quiet[k]? = some true ∧ tk.priority.val < ti.priority.val) = qk := by
             rw [hqk]
             cases qk <;> simp; omega
@@ -576,6 +595,7 @@ theorem core {cfg : logic.Config NT NR NP}
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq' (Finset.range NT.val) i]
       simp only [Finset.mem_range, hi, ite_true]
     rw [hs3] at hs2
+    have hOd := rsk_analyzer.specO_le_specOd tasks ti p (siteCount sites i sites.length) any_fpu
     have hOge : p.timer.val ≤ specO ti p (siteCount sites i sites.length) any_fpu := by
       unfold specO timedEvents
       split <;> (try split) <;> omega

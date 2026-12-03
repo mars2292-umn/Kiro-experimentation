@@ -27,6 +27,18 @@ a consequence of the transitions' shape and not a statement.
   largest of Δ_dispatch, Δ_complete, Δ_lock_in, Δ_lock_out, Δ_timer,
   Δ_detect + Δ_enforce, Δ_irq and a Task's Endpoint cost.
 
+- `hold_within_jitter_event`, `hold_within_jitter_release`,
+  `jitter_of_hold` (2026-12-02): the hold joined to the jitter premise,
+  for the section in progress: a Release or event that arrives during a
+  section is within its jitter until the section ends, when the jitter is
+  at least the hold; `JitterOk` at a state of the section follows when
+  nothing was waiting from before it. Not joined: the entries taken
+  before an event's own once the section has ended (the order in which
+  the interrupt controller serves pending Kernel-level events is not in
+  the run), and that the Analyzer's `J_rel` is at least the hold (no check
+  of the Analyzer says so; `holdOf` takes a Task's whole Endpoint time per
+  Job as one section, which the stored records' `J_rel` is below).
+
 What this is not. `L_kernel` is not a parameter of the run, and Property 18
 does not use it: the Analyzer's `B_i` enters only as a bound on the
 blocking Critical_Sections (`hL`, `maxCandidate_ge`). What bounds the wait
@@ -158,6 +170,52 @@ theorem in_section {cfg : logic.Config NT NR NP} {P : Params} {a b : St NT NR NL
 theorem kreach_hold {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     {x : KSt NT NR NP NL NS NE} (h : KReach cfg P x) : x.ks ≤ holdOf NT.val P :=
   reach_hold (ksim hNT h)
+
+/-! ## The hold and the jitter (2026-12-02)
+
+`JitterOk` is a premise of every transition in which time passes: no
+waiting event is past its jitter one unit on. The hold gives the part of
+it that the section in progress accounts for. -/
+
+/-- **An event that arrives while a Kernel section is in progress is
+within its jitter for as long as that section lasts**, when its jitter is
+at least the hold: from a state `a` a run reaches, at a state `b` of the
+same section that has units left, one unit on is still within `EJ q` of
+the instant `t0` of an event of source `q` that is not before `a`. -/
+theorem hold_within_jitter_event {cfg : logic.Config NT NR NP} {P : Params} {a b : St NT NR NL}
+    (ha : Reach cfg P a) (h : InSection cfg P a b) (hb : 0 < b.ks)
+    {q t0 : Nat} (ht0 : a.now ≤ t0) (hJ : holdOf NT.val P ≤ P.EJ q) :
+    b.now + 1 ≤ t0 + P.EJ q := by
+  have h1 := (in_section ha h).1
+  have h2 := reach_hold ha
+  omega
+
+/-- The same for a Release that arrives while the section is in
+progress. -/
+theorem hold_within_jitter_release {cfg : logic.Config NT NR NP} {P : Params}
+    {a b : St NT NR NL} (ha : Reach cfg P a) (h : InSection cfg P a b) (hb : 0 < b.ks)
+    {k t0 : Nat} (ht0 : a.now ≤ t0) (hJ : holdOf NT.val P ≤ P.J k) :
+    b.now + 1 ≤ t0 + P.J k := by
+  have h1 := (in_section ha h).1
+  have h2 := reach_hold ha
+  omega
+
+/-- **`JitterOk` through one section, from the hold.** At a state `b` of
+the section in progress at `a`, with units left: when every waiting
+Release and event has its instant at or after `a`'s (nothing was waiting
+from before the section) and every jitter is at least the hold,
+`JitterOk` holds. So the premise the run's time-passing transitions take
+is, for the handler in progress with its unwind, a consequence of the
+hold; what it still assumes is the wait of an event through the entries
+taken before its own, and that each jitter is at least the hold. -/
+theorem jitter_of_hold {cfg : logic.Config NT NR NP} {P : Params} {a b : St NT NR NL}
+    (ha : Reach cfg P a) (h : InSection cfg P a b) (hb : 0 < b.ks)
+    (hrel : ∀ k t0, b.jwait k = true → b.jl k = some t0 → a.now ≤ t0)
+    (hev : ∀ q t0, b.ewait q = true → b.el q = some t0 → a.now ≤ t0)
+    (hJ : ∀ k, holdOf NT.val P ≤ P.J k) (hEJ : ∀ q, holdOf NT.val P ≤ P.EJ q) :
+    JitterOk P b :=
+  ⟨fun k t0 hw hl => hold_within_jitter_release ha h hb (hrel k t0 hw hl) (hJ k),
+   fun q t0 hw hl => hold_within_jitter_event ha h hb (hev q t0 hw hl) (hEJ q)⟩
 
 open rsk_analyzer.terms (TaskIn Site Window) in
 /-- **The hold of a run with the Analyzer's inputs** is at most the largest

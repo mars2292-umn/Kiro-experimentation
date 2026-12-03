@@ -445,7 +445,7 @@ theorem property18_window_reg {rs : Rest L} [LSpec li lv] [RSpec rs lv] [RSpecP 
         ∧ Lk k r ≤ candidateOf ti l s p)
     (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
     (hl : Nv.LevelsOk σ1.b.cfg) (hvec : Nv.VectorsOk σ1.b.cfg vector group)
-    (htab : TabOk ti tables vector)
+    (htab : TabOk ti tables vector NT.val)
     (hbt : ∀ (m : U16) (t : U8),
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)

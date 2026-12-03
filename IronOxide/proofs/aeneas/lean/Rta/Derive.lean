@@ -370,13 +370,102 @@ theorem blocking_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Ve
     | (apply blocking_loop_spec tasks sites p ti0 _ hsok; simp [bFloor, hr, hlr, hls]; omega)
     | (split <;> (apply blocking_loop_spec tasks sites p ti0 _ hsok; simp_all [bFloor]; try omega))
 
+/-! ## The deferred dispatch vectors (2026-12-02) -/
+
+/-- `L_i`: the number of Tasks of a Priority below the Task's. -/
+def lowerTasks (tasks : List terms.TaskIn) (ti : terms.TaskIn) : Nat :=
+  (tasks.filter (fun t => decide (t.priority.val < ti.priority.val))).length
+
+/-- `O_i` with the deferred dispatch vectors: `specO` and `Δ_dispatch` for
+each Task of a lower Priority (`terms::spec_od`). -/
+def specOd (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params) (sites : Nat)
+    (any_fpu : Bool) : Nat :=
+  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti
+
+/-- `O_j` as a Job costs the Tasks below it: `specO` and one `Δ_dispatch`
+when a Task of a lower Priority exists (`terms::spec_oe`). -/
+def specOe (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params) (sites : Nat)
+    (any_fpu : Bool) : Nat :=
+  specO ti p sites any_fpu + (if lowerTasks tasks ti = 0 then 0 else p.dispatch.val)
+
+theorem specO_le_specOe (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params)
+    (sites : Nat) (any_fpu : Bool) : specO ti p sites any_fpu ≤ specOe tasks ti p sites any_fpu :=
+  Nat.le_add_right _ _
+
+theorem specOe_le_specOd (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params)
+    (sites : Nat) (any_fpu : Bool) :
+    specOe tasks ti p sites any_fpu ≤ specOd tasks ti p sites any_fpu := by
+  unfold specOe specOd
+  split
+  · omega
+  · rename_i h
+    have : p.dispatch.val * 1 ≤ p.dispatch.val * lowerTasks tasks ti :=
+      Nat.mul_le_mul_left _ (by omega)
+    omega
+
+theorem specO_le_specOd (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params)
+    (sites : Nat) (any_fpu : Bool) : specO ti p sites any_fpu ≤ specOd tasks ti p sites any_fpu :=
+  Nat.le_add_right _ _
+
+theorem lower_of_spec (tasks : alloc.vec.Vec terms.TaskIn) (i : Usize) (ti : terms.TaskIn)
+    (hget : tasks.val[i.val]? = some ti) :
+    terms.lower_of tasks i ⦃ r => r.val = lowerTasks tasks.val ti ⦄ := by
+  have hi : i.val < tasks.val.length := (List.getElem?_eq_some_iff.mp hget).1
+  have hti : tasks.val[i.val] = ti := (List.getElem?_eq_some_iff.mp hget).2
+  unfold terms.lower_of terms.lower_of_loop
+  apply loop.spec_decr_nat
+    (fun (s : U64 × Usize) => tasks.val.length - s.2.val)
+    (fun s => s.2.val ≤ tasks.val.length ∧
+      s.1.val = lowerTasks (tasks.val.take s.2.val) ti)
+  · intro s hs
+    obtain ⟨c, k⟩ := s
+    obtain ⟨h1, h2⟩ := hs
+    dsimp only at h1 h2 ⊢
+    unfold terms.lower_of_loop.body
+    simp only [alloc.vec.Vec.len]
+    by_cases hlt : k.val < tasks.val.length
+    · rw [if_pos (by scalar_tac)]
+      step as ⟨ tk, htk ⟩
+      step as ⟨ t1, ht1 ⟩
+      have e1 : t1 = ti := by rw [ht1]; exact hti
+      subst e1
+      have hcl : c.val ≤ k.val := by
+        rw [h2]; unfold lowerTasks
+        exact (List.length_filter_le _ _).trans (by first | (simp; done) | (simp; omega))
+      have key : lowerTasks (tasks.val.take (k.val + 1)) t1 =
+          lowerTasks (tasks.val.take k.val) t1 + (if tk.priority.val < t1.priority.val then 1 else 0) := by
+        unfold lowerTasks
+        rw [List.take_succ_eq_append_getElem hlt, List.filter_append, List.length_append, ← htk]
+        by_cases hp : tk.priority.val < t1.priority.val <;> simp [hp]
+      have hcm : c.val + 1 ≤ U64.max := by
+        have h3 := usize_max_le
+        have h4 : tasks.val.length ≤ Usize.max := by scalar_tac
+        omega
+      split
+      · rename_i hp
+        step as ⟨ c1, hc1 ⟩
+        step as ⟨ k1, hk1 ⟩
+        refine ⟨by scalar_tac, ?_, by scalar_tac⟩
+        rw [hk1, key, if_pos (by scalar_tac), hc1, h2]
+      · rename_i hp
+        simp only [bind_ok]
+        step as ⟨ k1, hk1 ⟩
+        refine ⟨by scalar_tac, ?_, by scalar_tac⟩
+        rw [hk1, key, if_neg (by scalar_tac), h2]; rfl
+    · rw [if_neg (by scalar_tac)]
+      simp only [WP.spec_ok]
+      have : k.val = tasks.val.length := by omega
+      rw [this, List.take_length] at h2
+      exact h2
+  · exact ⟨by scalar_tac, by simp [lowerTasks]⟩
+
 /-- `d` holds the terms of the Task `ti` at index `j` (R29.2 to R29.4). -/
 def derivedOk (tasks : List terms.TaskIn) (sites : List terms.Site) (p : terms.Params)
     (any_fpu : Bool) (j : Nat) (ti : terms.TaskIn) (d : terms.Derived) : Prop :=
   d.sites.val = siteCount sites j sites.length
   ∧ d.longest_cs.val = longestCs sites j sites.length
-  ∧ d.o.val = specO ti p d.sites.val any_fpu
-  ∧ d.e.val = specE ti p d.longest_cs.val d.o.val
+  ∧ d.o.val = specOd tasks ti p d.sites.val any_fpu
+  ∧ d.e.val = specE ti p d.longest_cs.val (specOe tasks ti p d.sites.val any_fpu)
   ∧ d.b.val = maxCandidate tasks sites ti p sites.length
   ∧ d.j = p.j_rel
 
@@ -406,18 +495,53 @@ theorem derive_all_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc
     have hget : tasks.val[i.val]? = some t := by
       rw [ht]; exact List.getElem?_eq_getElem hlt'
     step with site_stats_spec as ⟨ stats, hcount, hlongest ⟩
+    step with (lower_of_spec tasks i t hget) as ⟨ lower, hlower ⟩
     step with overhead_spec as ⟨ o, ho ⟩
     cases o with
     | none => simp
-    | some v =>
+    | some v0 =>
       simp only []
-      have hv := ho v rfl
+      have hv0 := ho v0 rfl
+      step as ⟨ od, hod ⟩
+      cases od with
+      | none => simp
+      | some vd =>
+      simp only []
+      have hvd := hod vd rfl
+      step as ⟨ oo, hoo ⟩
+      cases oo with
+      | none => simp
+      | some v =>
+      simp only []
+      have hvs := hoo v rfl
+      have hv : v.val = specOd tasks.val t p stats.count.val any_fpu := by
+        unfold specOd; rw [hvs, hv0, hvd, hlower]
+      have hoe : (if lower = 0#u64 then ok v0 else v0 + p.dispatch)
+          ⦃ oe => oe.val = specOe tasks.val t p stats.count.val any_fpu ⦄ := by
+        unfold specOe
+        by_cases hl0 : lower = 0#u64
+        · rw [if_pos hl0]
+          simp only [WP.spec_ok]
+          have : lowerTasks tasks.val t = 0 := by rw [← hlower, hl0]; rfl
+          rw [if_pos this, hv0]; rfl
+        · rw [if_neg hl0]
+          have hl1 : 1 ≤ lower.val := by scalar_tac
+          have hfit : v0.val + p.dispatch.val ≤ U64.max := by
+            have : p.dispatch.val * 1 ≤ p.dispatch.val * lower.val := Nat.mul_le_mul_left _ hl1
+            have hm : v.val ≤ U64.max := by scalar_tac
+            rw [hvs, hvd] at hm
+            omega
+          step as ⟨ oe, hoev ⟩
+          have : lowerTasks tasks.val t ≠ 0 := by rw [← hlower]; omega
+          rw [if_neg this, hoev, hv0]
+      step with hoe as ⟨ oe, hoev ⟩
       step with interference_bound_spec as ⟨ o1, ho1 ⟩
       cases o1 with
       | none => simp
       | some v1 =>
         simp only []
         have hv1 := ho1 v1 rfl
+        rw [hoev] at hv1
         step with blocking_spec tasks sites i p t hget hsok as ⟨ o2, ho2 ⟩
         cases o2 with
         | none => simp

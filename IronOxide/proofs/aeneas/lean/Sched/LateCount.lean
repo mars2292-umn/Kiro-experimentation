@@ -88,7 +88,8 @@ theorem wrun_execl {σ1 σ0 σ : MS NT NR NP NL NS NE A} {a0 a : arch.cm4.plan.A
 of the dispatch vectors taken inside it are pairwise distinct, each is a
 dispatch vector's, and while the Kernel is not in the safe state each is
 disabled. -/
-theorem deferred_once [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem deferred_once [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {σ0 σ : MS NT NR NP NL NS NE A} {a0 a : arch.cm4.plan.ArchState} {l : List Nat}
     (h : WRun ki ai ti tables hv pv σ0 a0 l σ a) :
     l.Nodup ∧ (∀ v ∈ l, DV ti tables v) ∧
@@ -125,7 +126,7 @@ theorem deferred_once [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables v
           obtain ⟨t, hbt⟩ := dv_bound (vecOf ipsr) hd
           rcases irq_entry_core_nested_off (D := DV ti tables) (pv := pv) hint her hbt hd he
             with ho | hf
-          · have := overflow_safe (pv := pv) hb htab ho
+          · have := overflow_safe (pv := pv) hb hNT htab ho
             dsimp only at hsf
             rw [this] at hsf
             cases hsf
@@ -181,7 +182,8 @@ one, and every vector taken inside the window of a Task of a Priority
 above the stub's Task's, the vectors deferred that are `i`'s own or of a
 Task of a Priority below `i`'s are at most as many as the Tasks of a
 Priority below `i`'s. -/
-theorem window_deferrals [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti tables vector)
+theorem window_deferrals [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
+    (htab : TabOk ti tables vector NT.val)
     {σ0 σ : MS NT NR NP NL NS NE A} {a0 a : arch.cm4.plan.ArchState} {l : List Nat}
     (h : WRun ki ai ti tables hv pv σ0 a0 l σ a)
     (task prio : Nat → Nat) (stub i : Nat) (hs : stub < NT.val)
@@ -190,7 +192,7 @@ theorem window_deferrals [PSpec ai pv] (hb : IsBoundT ki) (htab : TabOk ti table
     (habove : ∀ v ∈ l, prio stub < prio (task v)) :
     (l.filter (fun v => decide (task v = i ∨ prio (task v) < prio i))).length ≤
       ((List.range NT.val).filter (fun u => decide (prio u < prio i))).length := by
-  obtain ⟨hnd, _, _⟩ := deferred_once (hv := hv) hb htab h
+  obtain ⟨hnd, _, _⟩ := deferred_once (hv := hv) hb hNT htab h
   have hnd' : (l.map task).Nodup := by
     rw [List.nodup_map_iff_inj_on hnd]
     exact fun x hx y hy e => hinj x hx y hy e
