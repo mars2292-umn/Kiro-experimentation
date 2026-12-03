@@ -640,4 +640,146 @@ theorem plan_ok_of_exact {wants : List Bool} {plan : List derive_v.Slots}
     · have := taken_mono wants (show u + 1 ≤ t by omega)
       omega
 
+/-! ## Nesting depth and lock-stack capacity (R23.2, R23.3, PR-07; 2026-12-04) -/
+
+/-- R23.2: the nesting depth is the count as a byte, `none` exactly above
+255. -/
+theorem nesting_depth_spec (n : Usize) :
+    derive_v.nesting_depth n ⦃ r => (r.isSome ↔ n.val ≤ 255) ∧ ∀ v, r = some v → v.val = n.val ⦄ := by
+  unfold derive_v.nesting_depth
+  split
+  · rename_i h
+    have hn : n.val ≤ 255 := by scalar_tac
+    step as ⟨ i, hi ⟩
+    refine ⟨by simp [hn], fun v hv => ?_⟩
+    have : v = i := by simpa using hv.symm
+    rw [this, hi]
+    exact UScalar.cast_val_mod_pow_of_inBounds_eq .U8 n (by scalar_tac)
+  · rename_i h
+    have hn : ¬ n.val ≤ 255 := by scalar_tac
+    simp [hn]
+
+/-- The sum of the first `n` counts. -/
+def sumCounts (c : List Usize) (n : Nat) : Nat := ((c.take n).map (·.val)).sum
+
+theorem sumCounts_succ (c : List Usize) (n : Nat) (h : n < c.length) :
+    sumCounts c (n + 1) = sumCounts c n + (c[n]!).val := by
+  unfold sumCounts
+  rw [List.take_succ_eq_append_getElem h, List.map_append, List.sum_append, getElem!_pos c n h]
+  simp
+
+theorem sumCounts_mono (c : List Usize) {a b : Nat} (h : a ≤ b) : sumCounts c a ≤ sumCounts c b := by
+  induction b with
+  | zero => have : a = 0 := by omega
+            subst this; exact Nat.le_refl _
+  | succ b ih =>
+    by_cases hab : a ≤ b
+    · by_cases hb : b < c.length
+      · rw [sumCounts_succ c b hb]; have := ih hab; omega
+      · have : sumCounts c (b + 1) = sumCounts c b := by
+          unfold sumCounts; rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+        rw [this]; exact ih hab
+    · have : a = b + 1 := by omega
+      subst this; exact Nat.le_refl _
+
+/-- Each count is within the sum of all. -/
+theorem count_le_sum (c : List Usize) (j : Nat) (h : j < c.length) :
+    (c[j]!).val ≤ sumCounts c c.length := by
+  have h1 := sumCounts_succ c j h
+  have h2 := sumCounts_mono c (show j + 1 ≤ c.length by omega)
+  omega
+
+/-- R23.3: the lock-stack capacity is the sum of the counts, 1 when that
+is 0. -/
+def specLockCapacity (c : List Usize) : Nat := max 1 (sumCounts c c.length)
+
+/-- What `lock_capacity` answers. -/
+def LockPost (c : List Usize) (r : Option Usize) : Prop :=
+  (r.isSome ↔ sumCounts c c.length ≤ Usize.max) ∧
+  ∀ v, r = some v → v.val = specLockCapacity c ∧ 1 ≤ v.val ∧
+    ∀ j, j < c.length → (c[j]!).val ≤ v.val
+
+theorem lock_capacity_body_spec (counts : alloc.vec.Vec Usize) (s i : Usize)
+    (hi : i.val ≤ counts.val.length) (hs : s.val = sumCounts counts.val i.val) :
+    derive_v.lock_capacity_loop.body counts s i ⦃ r =>
+      match r with
+      | .done o => LockPost counts.val o
+      | .cont (s', i') => i'.val = i.val + 1 ∧ i'.val ≤ counts.val.length ∧
+          s'.val = sumCounts counts.val i'.val ⦄ := by
+  unfold derive_v.lock_capacity_loop.body
+  simp only []
+  split
+  · rename_i hlt
+    have hlt' : i.val < counts.val.length := by scalar_tac
+    step as ⟨ x, hx ⟩
+    have hx' : (counts.val)[i.val]! = x := by rw [hx]; exact getElem!_pos counts.val i.val hlt'
+    have hsucc := sumCounts_succ counts.val i.val hlt'
+    rw [hx', ← hs] at hsucc
+    step as ⟨ m, hm ⟩
+    split
+    · rename_i hgt
+      have hover : Usize.max < sumCounts counts.val counts.val.length := by
+        have := sumCounts_mono counts.val (show i.val + 1 ≤ counts.val.length by omega)
+        scalar_tac
+      simp only [WP.spec_ok]
+      refine ⟨by simp; omega, fun v hv => by cases hv⟩
+    · rename_i hle
+      step as ⟨ s1, hs1 ⟩
+      step as ⟨ i2, hi2 ⟩
+      have h1 : i2.val = i.val + 1 := by scalar_tac
+      refine ⟨h1, by scalar_tac, ?_⟩
+      rw [h1, hsucc]; scalar_tac
+  · rename_i hge
+    have heq : i.val = counts.val.length := by scalar_tac
+    rw [heq] at hs
+    split
+    · rename_i h0
+      have hz : sumCounts counts.val counts.val.length = 0 := by rw [← hs, h0]; rfl
+      simp only [WP.spec_ok]
+      refine ⟨by simp [hz], fun v hv => ?_⟩
+      have : v = 1#usize := by simpa using hv.symm
+      subst this
+      refine ⟨by unfold specLockCapacity; rw [hz]; rfl, by decide, fun j hj => ?_⟩
+      have := count_le_sum counts.val j hj
+      rw [hz] at this
+      have h1 : (1#usize).val = 1 := rfl
+      omega
+    · rename_i h0
+      have hpos : 0 < s.val := by
+        rcases Nat.eq_zero_or_pos s.val with h | h
+        · exact absurd (UScalar.eq_of_val_eq (by rw [h]; rfl)) h0
+        · exact h
+      simp only [WP.spec_ok]
+      refine ⟨by simp; rw [← hs]; scalar_tac, fun v hv => ?_⟩
+      have : v = s := by simpa using hv.symm
+      subst this
+      refine ⟨by unfold specLockCapacity; rw [← hs]; omega, hpos, fun j hj => ?_⟩
+      have := count_le_sum counts.val j hj
+      omega
+
+/-- R23.3: `lock_capacity` returns the sum of the counts, 1 when that is
+0, at least every count; `none` exactly when the sum does not fit. -/
+theorem lock_capacity_spec (counts : alloc.vec.Vec Usize) :
+    derive_v.lock_capacity counts ⦃ r => LockPost counts.val r ⦄ := by
+  unfold derive_v.lock_capacity derive_v.lock_capacity_loop
+  apply loop.spec_decr_nat (fun (x : Usize × Usize) => counts.val.length - x.2.val)
+    (fun x => x.2.val ≤ counts.val.length ∧ x.1.val = sumCounts counts.val x.2.val)
+  · intro x hx
+    obtain ⟨s, i⟩ := x
+    obtain ⟨h1, h2⟩ := hx
+    simp only [] at h1 h2
+    apply WP.spec_mono (lock_capacity_body_spec counts s i h1 h2)
+    intro r hr
+    cases r with
+    | done o => simpa using hr
+    | cont x' =>
+      obtain ⟨s', i'⟩ := x'
+      simp only [] at hr ⊢
+      obtain ⟨e1, e2, e3⟩ := hr
+      exact ⟨⟨e2, e3⟩, by omega⟩
+  · refine ⟨by scalar_tac, ?_⟩
+    show (0#usize).val = sumCounts counts.val (0#usize).val
+    unfold sumCounts
+    rfl
+
 end rsk_gen

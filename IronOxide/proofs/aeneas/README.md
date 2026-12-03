@@ -355,6 +355,18 @@ re-initializes the Endpoints of every marked Partition) and
 `lean/Sched/ResetChecked.lean` (the from-reset statement over these;
 generated from `Sched/ResetAll.lean`'s text).
 
+Of 2026-12-04: `lean/Sched/TimerAll.lean` (the timer entry's sweep),
+`lean/Sched/ArmCtl.lean` (the processor with its controller as one state),
+`lean/Sched/LateWindowM.lean` (one window per Release on the machine) and
+`lean/Sched/SvcCall.lean` (a Job's supervisor call: the stub's machine code
+with the exception model), all handwritten. `Tab/<Configuration>/Image.lean`
+(`RSK_CONFIG_IMAGE` is the image of `CONFIG`) is generated from one
+template, like `Proofs.lean` and `Join.lean`; its table translation has
+the constant `RSK_CONFIG_IMAGE` in the start set since that day. The proof
+is `decide +kernel` after the slot count's cast is rewritten to its
+literal (the Lean kernel does not unfold `UScalar.cast`); the literal is
+the configuration's `NS`.
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s
@@ -523,7 +535,7 @@ Regenerating the translations:
 cd crates/rsk-gen
 D='crate::derive_v'
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$D::priority_byte,$D::ceiling,$D::slot_plan,$D::scale,$D::scale_nearest,$D::region_log2" \
+    --start-from "$D::priority_byte,$D::ceiling,$D::slot_plan,$D::scale,$D::scale_nearest,$D::region_log2,$D::nesting_depth,$D::lock_capacity" \
     --dest-file /tmp/gen.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/gen-out /tmp/gen.llbc
 cp /tmp/gen-out/Gen.lean ../../proofs/aeneas/lean/Tools/Gen.lean
@@ -615,7 +627,7 @@ P1 demo's thirteen configurations and one for the HIL stimulus application:
 cd apps/p1-demo/system          # or apps/hil-stimulus/system
 I='{impl rsk_kernel::arch::SystemTables for _}'
 ../../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$I::dma,$I::signal,$I::endpoint,$I::endpoint_storage,$I::binding,$I::dispatch_vector,$I::intake_vector,$I::stack_top,$I::stack_bottom,$I::IRQ_COUNT" \
+    --start-from "$I::dma,$I::signal,$I::endpoint,$I::endpoint_storage,$I::binding,$I::dispatch_vector,$I::intake_vector,$I::stack_top,$I::stack_bottom,$I::IRQ_COUNT,crate::RSK_CONFIG_IMAGE" \
     --include 'rsk_kernel::arch::_' --include 'rsk_logic::logic::_' \
     --opaque 'rsk_kernel::arch::cm4::unsafe_module::hw::_::base' \
     --dest-file /tmp/tables.llbc -- --lib <features>

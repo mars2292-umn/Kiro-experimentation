@@ -607,4 +607,18 @@ def Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
 @[global_simps, irreducible]
 def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 48#u16
 
+/-- [hil_stimulus_system::RSK_CONFIG_IMAGE]
+    Source: 'apps/hil-stimulus/decl/src/lib.rs', lines 18:0-30:1; this code is generated from a macro invocation at: 'apps/hil-stimulus/system/src/lib.rs', lines 12:0-12:32
+    Visibility: public -/
+@[global_simps, irreducible]
+def RSK_CONFIG_IMAGE : Array Std.U8 65#usize :=
+  Array.make 65#usize [
+    1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8,
+    1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    101#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 101#u8, 4#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 154#u8, 16#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 0#u8,
+    4#u8, 10#u8, 0#u8, 0#u8, 0#u8, 0#u8, 128#u8, 116#u8, 210#u8, 26#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 1#u8, 2#u8, 5#u8
+    ]
+
 end hil_stimulus_system

@@ -791,4 +791,40 @@ def Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
 @[global_simps, irreducible]
 def Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT : Std.U16 := 48#u16
 
+/-- [rsk_system::RSK_CONFIG_IMAGE]
+    Source: 'apps/p1-demo/decl/src/nrf52840_stress.rs', lines 17:0-116:1; this code is generated from a macro invocation at: 'apps/p1-demo/system/src/lib.rs', lines 24:0-24:27
+    Visibility: public -/
+@[global_simps, irreducible]
+def RSK_CONFIG_IMAGE : Array Std.U8 324#usize :=
+  Array.make 324#usize [
+    7#u8, 0#u8, 0#u8, 0#u8, 3#u8, 0#u8, 0#u8, 0#u8, 3#u8, 0#u8, 0#u8, 0#u8,
+    7#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    113#u8, 2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 113#u8, 2#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 128#u8, 187#u8, 0#u8, 0#u8, 0#u8, 0#u8, 6#u8, 0#u8, 1#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 226#u8, 4#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 226#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    128#u8, 87#u8, 0#u8, 0#u8, 0#u8, 0#u8, 5#u8, 0#u8, 0#u8, 128#u8, 56#u8,
+    1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 226#u8, 4#u8, 0#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 226#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 158#u8,
+    7#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 196#u8, 9#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    196#u8, 9#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 101#u8, 4#u8, 0#u8, 0#u8,
+    0#u8, 4#u8, 1#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    128#u8, 169#u8, 3#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 128#u8, 169#u8, 3#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 125#u8, 0#u8, 0#u8, 0#u8, 0#u8, 3#u8,
+    2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 128#u8, 26#u8,
+    6#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 128#u8, 26#u8, 6#u8, 0#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 225#u8, 0#u8, 0#u8, 0#u8, 1#u8, 1#u8, 2#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 106#u8, 24#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 106#u8, 24#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    225#u8, 0#u8, 0#u8, 0#u8, 0#u8, 7#u8, 0#u8, 7#u8, 0#u8, 3#u8, 2#u8, 1#u8,
+    1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8, 5#u8, 4#u8,
+    10#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 0#u8, 4#u8, 10#u8, 0#u8, 0#u8, 0#u8,
+    1#u8, 1#u8, 0#u8, 4#u8, 10#u8, 0#u8, 0#u8, 0#u8, 0#u8, 176#u8, 114#u8,
+    162#u8, 13#u8, 0#u8, 0#u8, 0#u8, 0#u8, 3#u8, 6#u8, 9#u8, 12#u8, 15#u8,
+    18#u8, 1#u8, 4#u8, 7#u8, 10#u8, 13#u8, 16#u8, 19#u8, 2#u8, 5#u8, 8#u8,
+    11#u8, 14#u8, 17#u8, 20#u8, 23#u8
+    ]
+
 end rsk_system

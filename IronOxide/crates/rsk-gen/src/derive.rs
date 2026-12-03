@@ -384,7 +384,15 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
             for &ri in &res {
                 resources[ri].accessors.push(index);
             }
-            let nesting_depth = res.len() as u8;
+            // Verified (`derive_v::nesting_depth`): the count as the byte the
+            // Task_Model holds. The cast it replaces truncated above 255.
+            let Some(nesting_depth) = crate::derive_v::nesting_depth(res.len()) else {
+                return Err(vec![Diagnostic::new(
+                    "PR-07",
+                    ItemRef::Declaration,
+                    format!("Task `{}.{}` lists {} Resources; at most 255", p.name, t.name, res.len()),
+                )]);
+            };
             tasks.push(GenTask {
                 id: format!("{}.{}", p.name, t.name),
                 name: t.name.clone(),
@@ -560,7 +568,11 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
     let slot_count = count as usize;
     // Lock stack (PR-07): every in-progress Job holds at most its declared
     // Resources, so the sum over Tasks bounds the stack.
-    let lock_capacity = tasks.iter().map(|t| t.resources.len()).sum::<usize>().max(1);
+    // Verified (`derive_v::lock_capacity`): the sum, 1 when it is 0.
+    let counts: Vec<usize> = tasks.iter().map(|t| t.resources.len()).collect();
+    let Some(lock_capacity) = crate::derive_v::lock_capacity(&counts) else {
+        return Err(vec![Diagnostic::new("PR-07", ItemRef::Declaration, "the Tasks' Resource lists exceed what a lock stack can hold")]);
+    };
     let mut levels: Vec<u8> = tasks.iter().map(|t| t.priority).collect();
     levels.sort_unstable();
     levels.dedup();

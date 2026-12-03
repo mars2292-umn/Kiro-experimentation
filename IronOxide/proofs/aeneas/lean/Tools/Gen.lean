@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace rsk_gen
 
 /-- [rsk_gen::derive_v::priority_byte]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 31:0-35:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 33:0-37:1
     Visibility: public -/
 def derive_v.priority_byte (level : Std.U8) : Result Std.U8 := do
   if level >= 1#u8
@@ -32,7 +32,7 @@ def derive_v.priority_byte (level : Std.U8) : Result Std.U8 := do
   else ok 0#u8
 
 /-- [rsk_gen::derive_v::ceiling]: loop body 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 50:4-62:5
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 52:4-64:5
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.ceiling_loop.body
@@ -59,7 +59,7 @@ def derive_v.ceiling_loop.body
   else ok (done c)
 
 /-- [rsk_gen::derive_v::ceiling]: loop 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 50:4-62:5
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 52:4-64:5
     Visibility: public -/
 @[rust_loop]
 def derive_v.ceiling_loop
@@ -69,14 +69,14 @@ def derive_v.ceiling_loop
     (c, i)
 
 /-- [rsk_gen::derive_v::ceiling]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 45:0-64:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 47:0-66:1
     Visibility: public -/
 @[reducible]
 def derive_v.ceiling (p : alloc.vec.Vec Std.U8) : Result Std.U8 := do
   derive_v.ceiling_loop p 0#u8 0#usize
 
 /-- [rsk_gen::derive_v::Slots]
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 68:0-72:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 70:0-74:1
     Visibility: public -/
 structure derive_v.Slots where
   release : Std.U8
@@ -84,12 +84,12 @@ structure derive_v.Slots where
   budget : Std.U8
 
 /-- [rsk_gen::derive_v::NO_SLOT]
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 74:0-74:29
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 76:0-76:29
     Visibility: public -/
 @[global_simps, irreducible] def derive_v.NO_SLOT : Std.U8 := 255#u8
 
 /-- [rsk_gen::derive_v::slot_plan]: loop body 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 119:4-166:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 121:4-168:1
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.slot_plan_loop.body
@@ -127,7 +127,7 @@ def derive_v.slot_plan_loop.body
        ok (done (some (plan, i1)))
 
 /-- [rsk_gen::derive_v::slot_plan]: loop 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 119:4-166:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 121:4-168:1
     Visibility: public -/
 @[rust_loop]
 def derive_v.slot_plan_loop
@@ -141,7 +141,7 @@ def derive_v.slot_plan_loop
     (plan, next, t)
 
 /-- [rsk_gen::derive_v::slot_plan]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 110:0-166:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 112:0-168:1
     Visibility: public -/
 @[reducible]
 def derive_v.slot_plan
@@ -151,7 +151,7 @@ def derive_v.slot_plan
   derive_v.slot_plan_loop wants (alloc.vec.Vec.new derive_v.Slots) 0#u8 0#usize
 
 /-- [rsk_gen::derive_v::scale]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 191:0-230:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 193:0-232:1
     Visibility: public -/
 def derive_v.scale
   (value : Std.U64) (num : Std.U128) (den : Std.U128) (up : Bool) :
@@ -177,7 +177,7 @@ def derive_v.scale
       ok (some (i2, rem != 0#u128))
 
 /-- [rsk_gen::derive_v::scale_nearest]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 245:0-282:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 247:0-284:1
     Visibility: public -/
 def derive_v.scale_nearest
   (value : Std.U64) (num : Std.U128) (den : Std.U128) :
@@ -214,7 +214,7 @@ def derive_v.scale_nearest
       ok (some (i3, rem != 0#u128))
 
 /-- [rsk_gen::derive_v::region_log2]: loop body 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 305:4-314:5
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 307:4-316:5
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.region_log2_loop0.body
@@ -228,7 +228,7 @@ def derive_v.region_log2_loop0.body
   else ok (done (k, size))
 
 /-- [rsk_gen::derive_v::region_log2]: loop 0:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 305:4-314:5
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 307:4-316:5
     Visibility: public -/
 @[rust_loop]
 def derive_v.region_log2_loop0
@@ -240,7 +240,7 @@ def derive_v.region_log2_loop0
     (k, size)
 
 /-- [rsk_gen::derive_v::region_log2]: loop body 1:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 315:4-331:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 317:4-333:1
     Visibility: public -/
 @[rust_loop_body]
 def derive_v.region_log2_loop1.body
@@ -257,7 +257,7 @@ def derive_v.region_log2_loop1.body
   else ok (done (some k))
 
 /-- [rsk_gen::derive_v::region_log2]: loop 1:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 315:4-331:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 317:4-333:1
     Visibility: public -/
 @[rust_loop]
 def derive_v.region_log2_loop1
@@ -269,11 +269,64 @@ def derive_v.region_log2_loop1
     (k, size)
 
 /-- [rsk_gen::derive_v::region_log2]:
-    Source: 'crates/rsk-gen/src/derive_v.rs', lines 295:0-331:1
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 297:0-333:1
     Visibility: public -/
 def derive_v.region_log2
   (bytes : Std.U64) (min : Std.U8) : Result (Option Std.U8) := do
   let (k, size) ← derive_v.region_log2_loop0 min 0#u8 1#u64
   derive_v.region_log2_loop1 bytes k size
+
+/-- [rsk_gen::derive_v::nesting_depth]:
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 346:0-352:1
+    Visibility: public -/
+def derive_v.nesting_depth (n : Std.Usize) : Result (Option Std.U8) := do
+  if n <= 255#usize
+  then let i ← lift (UScalar.cast .U8 n)
+       ok (some i)
+  else ok none
+
+/-- [rsk_gen::derive_v::lock_capacity]: loop body 0:
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 400:4-421:1
+    Visibility: public -/
+@[rust_loop_body]
+def derive_v.lock_capacity_loop.body
+  (counts : alloc.vec.Vec Std.Usize) (s : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) (Option Std.Usize))
+  := do
+  let i1 := alloc.vec.Vec.len counts
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        counts i
+    let i3 ← core.num.Usize.MAX - s
+    if i2 > i3
+    then ok (done none)
+    else let s1 ← s + i2
+         let i4 ← i + 1#usize
+         ok (cont (s1, i4))
+  else if s = 0#usize
+       then ok (done (some 1#usize))
+       else ok (done (some s))
+
+/-- [rsk_gen::derive_v::lock_capacity]: loop 0:
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 400:4-421:1
+    Visibility: public -/
+@[rust_loop]
+def derive_v.lock_capacity_loop
+  (counts : alloc.vec.Vec Std.Usize) (s : Std.Usize) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun (s1, i1) => derive_v.lock_capacity_loop.body counts s1 i1)
+    (s, i)
+
+/-- [rsk_gen::derive_v::lock_capacity]:
+    Source: 'crates/rsk-gen/src/derive_v.rs', lines 389:0-421:1
+    Visibility: public -/
+@[reducible]
+def derive_v.lock_capacity
+  (counts : alloc.vec.Vec Std.Usize) : Result (Option Std.Usize) := do
+  derive_v.lock_capacity_loop counts 0#usize 0#usize
 
 end rsk_gen

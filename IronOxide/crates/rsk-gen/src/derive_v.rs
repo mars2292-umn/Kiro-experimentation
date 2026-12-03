@@ -18,6 +18,8 @@
 //! | Time conversion (R21.2, R29.8, Property 14) | `scale` | the result is the quotient rounded down, or up, as asked: within one unit of the exact value on the stated side, and exact when the flag says so; `None` exactly when the product or the result does not fit |
 //! | Time conversion to the nearest (R21.2: a Task's offset; 2026-11-21) | `scale_nearest` | the result is within half a unit of the exact value, a half rounded upward; exact when the flag says unchanged |
 //! | Region size (DD-07, R16.6) | `region_log2` | the smallest power of two, not below the minimum, that holds the bytes; `None` when none below 2^32 does |
+//! | Nesting depth (R23.2, PR-07; 2026-12-04) | `nesting_depth` | the number of Resources a Task lists, as the byte the Task_Model holds; `None` exactly above 255 (the cast it replaces truncated) |
+//! | Lock-stack capacity (R23.3, PR-07; 2026-12-04) | `lock_capacity` | the sum of the Tasks' Resource counts, 1 when that is 0: at least 1 and at least every Task's count; `None` exactly when the sum does not fit |
 
 use vstd::prelude::*;
 
@@ -337,6 +339,85 @@ pub proof fn lemma_two_to_bound(k: nat)
     decreases 31 - k,
 {
     reveal_with_fuel(two_to, 32);
+}
+
+/// R23.2 (PR-07): the nesting depth of a Task is the number of Resources
+/// it lists, held as a byte.
+pub fn nesting_depth(n: usize) -> (r: Option<u8>)
+    ensures
+        r is Some <==> n <= 255,
+        r matches Some(v) ==> v as int == n as int,
+{
+    if n <= 255 { Some(n as u8) } else { None }
+}
+
+/// The sum of the first `n` counts.
+pub open spec fn sum_counts(c: Seq<usize>, n: int) -> int
+    decreases n,
+{
+    if n <= 0 { 0 } else { sum_counts(c, n - 1) + c[n - 1] as int }
+}
+
+/// R23.3 (PR-07): every Job in progress holds at most the Resources its
+/// Task lists, so the sum over the Tasks bounds the lock stack; a stack of
+/// no entry is not generated.
+pub open spec fn spec_lock_capacity(c: Seq<usize>) -> int {
+    let s = sum_counts(c, c.len() as int);
+    if s < 1 { 1 } else { s }
+}
+
+/// The sum grows with the number of counts taken.
+pub proof fn lemma_sum_counts_mono(c: Seq<usize>, m: int, n: int)
+    requires 0 <= m <= n,
+    ensures sum_counts(c, m) <= sum_counts(c, n),
+    decreases n - m,
+{
+    if m < n {
+        lemma_sum_counts_mono(c, m, n - 1);
+    }
+}
+
+/// Each count is within the sum of the counts up to and past it.
+pub proof fn lemma_sum_counts_ge(c: Seq<usize>, j: int, n: int)
+    requires 0 <= j < n,
+    ensures c[j] as int <= sum_counts(c, n),
+{
+    lemma_sum_counts_mono(c, 0, j);
+    lemma_sum_counts_mono(c, j + 1, n);
+}
+
+pub fn lock_capacity(counts: &Vec<usize>) -> (r: Option<usize>)
+    ensures
+        r is Some <==> sum_counts(counts@, counts@.len() as int) <= usize::MAX,
+        r matches Some(v) ==> {
+            &&& v as int == spec_lock_capacity(counts@)
+            &&& v >= 1
+            &&& forall|j: int| 0 <= j < counts@.len() ==> #[trigger] counts@[j] <= v
+        },
+{
+    let mut s: usize = 0;
+    let mut i: usize = 0;
+    while i < counts.len()
+        invariant
+            i <= counts.len(),
+            s as int == sum_counts(counts@, i as int),
+        decreases counts.len() - i,
+    {
+        if counts[i] > usize::MAX - s {
+            proof {
+                lemma_sum_counts_mono(counts@, i as int + 1, counts@.len() as int);
+            }
+            return None;
+        }
+        s = s + counts[i];
+        i += 1;
+    }
+    proof {
+        assert forall|j: int| 0 <= j < counts@.len() implies #[trigger] counts@[j] as int <= sum_counts(counts@, counts@.len() as int) by {
+            lemma_sum_counts_ge(counts@, j, counts@.len() as int);
+        }
+    }
+    Some(if s == 0 { 1 } else { s })
 }
 
 } // verus!

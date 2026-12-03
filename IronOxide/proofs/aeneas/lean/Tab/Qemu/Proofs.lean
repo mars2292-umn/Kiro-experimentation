@@ -569,4 +569,63 @@ theorem dispatch_vector_ascending (t u : U8) (a b : U16) (htu : t.val < u.val)
       simp only [ht'] at h1
       simp [Array.make] at h1
       omega
+/-! ## The Partition an intake is charged to (R10.7, 2026-12-04) -/
+
+/-- **An intake binding names the Partition of its Task's own entry of
+`CONFIG`**: the Partition `irq_entry_core` hands `Kernel::intake` as the
+source's (R10.7) is the Partition of the Task the source releases. -/
+theorem binding_intake_partition (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.binding n
+    ⦃ b => ∀ t p, b = rsk_kernel.arch.cm4.entry.Binding.Intake t p →
+      ∃ c, CONFIG = ok c ∧ ∃ (h : t.val < c.tasks.val.length),
+        p = (c.tasks.val[t.val]).partition ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.binding
+  rw [timer_vector_eq]
+  simp only [bind_ok]
+  split
+  · simp
+  · unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
+    apply loop.spec_decr_nat (fun (x : Usize) => 7 - x.val) (fun _ => True)
+    · intro t _
+      unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop.body
+      simp only [nt_eq]
+      split
+      · rename_i hlt
+        have htl : t.val < 7 := by scalar_tac
+        step as ⟨i, hi⟩
+        have hd := dirq_le t.val (by have := DISPATCH_IRQ.property; scalar_tac)
+        rw [← hi] at hd
+        step as ⟨i1, hi1⟩
+        split
+        · step as ⟨i2, hi2⟩
+          simp
+        · step as ⟨i2, hi2⟩
+          have h2 := iirq_le t.val (by have := INTAKE_IRQ.property; scalar_tac)
+          rw [← hi2] at h2
+          split
+          · rename_i hne
+            have h2' : i2.val ≤ 60000 := by
+              rcases h2 with h | h
+              · exact absurd h (by simpa using hne)
+              · exact h
+            step as ⟨i3, hi3⟩
+            split
+            · obtain ⟨c, hc⟩ := config_returns
+              step as ⟨i4, hi4⟩
+              rw [hc]
+              simp only [bind_ok]
+              step as ⟨tc, htc⟩
+              intro u p hup
+              have hlen : c.tasks.val.length = 7 := c.tasks.property
+              have e := rsk_kernel.arch.cm4.entry.Binding.Intake.inj hup
+              have hu : u.val = t.val := by
+                rw [← e.1, hi4]; exact UScalar.cast_val_mod_pow_of_inBounds_eq .U8 t (by scalar_tac)
+              refine ⟨by rw [hu, hlen]; exact htl, ?_⟩
+              rw [← e.2]
+              simp only [hu]
+              simp_all
+            · step*
+          · step*
+      · simp
+    · trivial
+
 end rsk_system

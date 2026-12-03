@@ -7979,3 +7979,138 @@ find = "    (hck : rsk_confcheck.image_v.image_is bytes expected = ok true)"
 replace = "    (hck : rsk_confcheck.image_v.image_is bytes expected = ok false)"
 expect = ["Sched/ResetChecked.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-timer-sweep-before-its-start"
+kills = "timer_loop1_all (2026-12-04): the sweep from index `i` reaches the slots from `i` on"
+file = "proofs/aeneas/lean/Sched/TimerAll.lean"
+find = "      ∀ j : Usize, i.val ≤ j.val → j.val < NS.val → SweptAt cfg k k' j := by\n  intro n\n  induction n with\n  | zero =>\n    intro k i k' hn h j hij hj"
+replace = "      ∀ j : Usize, 0 ≤ j.val → j.val < NS.val → SweptAt cfg k k' j := by\n  intro n\n  induction n with\n  | zero =>\n    intro k i k' hn h j hij hj"
+expect = ["Sched/TimerAll.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timer-sweep-due-slot-ends-entry"
+kills = "SweptAt (2026-12-04): after a served slot the entry goes on by served slots, it does not end there"
+file = "proofs/aeneas/lean/Sched/TimerAll.lean"
+find = "      ServedChain cfg k1 k') ∧\n    (¬ SlotDue kj j → ServedChain cfg kj k')"
+replace = "      k1 = k') ∧\n    (¬ SlotDue kj j → ServedChain cfg kj k')"
+expect = ["Sched/TimerAll.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-armctl-entry-activates-nothing"
+kills = "roundtrip_thread (2026-12-04; B1.5.6): the entry makes the exception it takes active"
+file = "proofs/aeneas/lean/Sched/ArmCtl.lean"
+find = "  ⟨excEntry x m.cpu, m.ctl.take (x.num.toNat % 512)⟩"
+replace = "  ⟨excEntry x m.cpu, m.ctl⟩"
+expect = ["Sched/ArmCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-armctl-return-keeps-active"
+kills = "roundtrip_thread (2026-12-04; B1.5.8): a return that passes its checks deactivates the exception"
+file = "proofs/aeneas/lean/Sched/ArmCtl.lean"
+find = "  | .to c => .to ⟨c, m.ctl.ret m.num⟩"
+replace = "  | .to c => .to ⟨c, m.ctl⟩"
+expect = ["Sched/ArmCtl.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-image-priority-and-partition-swapped"
+kills = "config_image (2026-12-04, `nrf52840`): the image holds each Task's Priority and Partition in their own bytes"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Image.lean"
+find = "  { priority := t.priority, partition := t.partition, kind := t.kind,"
+replace = "  { priority := t.partition, partition := t.priority, kind := t.kind,"
+expect = ["Tab/Nrf52840/Image.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-intake-partition-of-another-field"
+kills = "binding_intake_partition (2026-12-04, `nrf52840`; R10.7): an intake binding names its Task's Partition"
+file = "proofs/aeneas/lean/Tab/Nrf52840/Proofs.lean"
+find = "        p = (c.tasks.val[t.val]).partition ⦄ := by"
+replace = "        p = (c.tasks.val[t.val]).priority ⦄ := by"
+expect = ["Tab/Nrf52840/Proofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-machine-strictly-above"
+kills = "wtake_above_work (2026-12-04): a window may open for a Task of the waiting Task's own Priority"
+file = "proofs/aeneas/lean/Sched/LateWindowM.lean"
+find = "    ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) ∧ prio cfg i ≤ prio cfg t.val"
+replace = "    ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) ∧ prio cfg i < prio cfg t.val"
+expect = ["Sched/LateWindowM.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-machine-without-work"
+kills = "wtake_above_work (2026-12-04): the statement needs released work at the waiting Task's level"
+file = "proofs/aeneas/lean/Sched/LateWindowM.lean"
+find = "    (hdv : DV ti tables n) {i : Nat} (hw : WorkM σ1.b.cfg P i τ.σ.b.kernel) :"
+replace = "    (hdv : DV ti tables n) {i : Nat} (hw : True) :"
+expect = ["Sched/LateWindowM.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-call-rust-half-writes-second-word"
+kills = "svc_call_machine (2026-12-04): the Rust half leaves the frame's words after the first"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "  ∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)"
+replace = "  ∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-call-frame-on-main-stack"
+kills = "svc_stub_to_call (2026-12-04): a Job's frame pointer is the process stack pointer"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "      a6.pc = base + 18#32 ∧ a6.r 0 = a0.psp ∧ a6.r 1 = a0.lr ∧"
+replace = "      a6.pc = base + 18#32 ∧ a6.r 0 = a0.sp ∧ a6.r 1 = a0.lr ∧"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-call-frame-may-overlap-push"
+kills = "svc_call_machine (2026-12-04): the frame is not where the stub pushes R4 and LR"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "    (hdis : (framePtr x a).toNat + 32 + 8 ≤ a.sp.toNat ∨ a.sp.toNat ≤ (framePtr x a).toNat) :"
+replace = "    (hdis : True) :"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-lock-capacity-may-be-zero"
+kills = "lock_capacity_spec (2026-12-04; R23.3): the capacity is at least 1"
+file = "proofs/aeneas/lean/Tools/GenProofs.lean"
+find = "def specLockCapacity (c : List Usize) : Nat := max 1 (sumCounts c c.length)"
+replace = "def specLockCapacity (c : List Usize) : Nat := max 0 (sumCounts c c.length)"
+expect = ["Tools/GenProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gen-nesting-depth-256"
+kills = "nesting_depth_spec (2026-12-04; R23.2): a depth above 255 has no byte"
+file = "proofs/aeneas/lean/Tools/GenProofs.lean"
+find = "    derive_v.nesting_depth n ⦃ r => (r.isSome ↔ n.val ≤ 255) ∧ ∀ v, r = some v → v.val = n.val ⦄ := by"
+replace = "    derive_v.nesting_depth n ⦃ r => (r.isSome ↔ n.val ≤ 256) ∧ ∀ v, r = some v → v.val = n.val ⦄ := by"
+expect = ["Tools/GenProofs.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "gen-nesting-depth-truncates"
+kills = "derive_v::nesting_depth (R23.2, 2026-12-04: a count above 255 has no byte)"
+file = "crates/rsk-gen/src/derive_v.rs"
+find = "    if n <= 255 { Some(n as u8) } else { None }\n"
+replace = "    if n <= 256 { Some(n as u8) } else { None }\n"
+expect = ["derive_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-lock-capacity-zero"
+kills = "derive_v::lock_capacity (R23.3, 2026-12-04: the lock stack has at least one entry)"
+file = "crates/rsk-gen/src/derive_v.rs"
+find = "    Some(if s == 0 { 1 } else { s })\n"
+replace = "    Some(s)\n"
+expect = ["derive_v.rs"]
+package = "rsk-gen"
