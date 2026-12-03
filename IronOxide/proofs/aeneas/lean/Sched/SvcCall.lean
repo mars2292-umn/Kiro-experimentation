@@ -24,6 +24,9 @@ composes the first two on the machine state of `Sched/Arm.lean`.
   (no unwind) and the two pushed words as they were, four instructions
   reach the exception return with the EXC_RETURN in the PC, the process
   stack pointer and memory as the Rust half left them.
+- `svc_stub_to_unwind` (2026-12-05): with R0 not zero, three instructions
+  reach `rsk_unwind` with the plan in R0, LR the entry's EXC_RETURN and the
+  main stack pointer as at the stub's entry.
 - `svc_call_machine`: **a Job's supervisor call, from the exception entry
   to the return.** The Rust half is called with R0 pointing at a frame
   whose first four words are the Job's R0 to R3; if it returns as a
@@ -174,6 +177,57 @@ theorem svc_stub_from_call (base : W) (c1 c2 u1 u2 : Nat) (b : Arm.St) (lr0 : W)
     rw [this] at e
     have h4 : (4 * (q : Int)).toNat / 4 = q := by omega
     rw [h4] at e
+    exact BitVec.eq_of_toNat_eq (by omega)
+
+/-- **The stub from the return of its call to the unwind**, for a plan
+that unwinds (R0 not zero): three instructions reach the branch's target
+(`rsk_unwind`) with the plan still in R0, LR the word the stub pushed
+(the entry's EXC_RETURN), the main stack pointer as at the stub's entry,
+and the process stack pointer and memory as the Rust half left them. -/
+theorem svc_stub_to_unwind (base : W) (c1 c2 u1 u2 : Nat) (b : Arm.St) (lr0 : W)
+    (hit : b.it = 0#8) (hpc : b.pc = base + 22#32) (hhi : b.sp.toNat + 8 < 4294967296)
+    (hal : b.sp.toNat % 4 = 0) (hf : b.hfnmi = false) (hl : b.lspact = false)
+    (ha : b.aspen = true) (hc : b.control.toNat < 8 ∧ b.control.toNat / 2 % 2 = 0)
+    (hr0 : b.r 0 ≠ 0#32) (hpush : ∀ q, 4 * q = b.sp.toNat + 4 → wv b.mem q = lr0)
+    (hu : IsBw u1 u2) :
+    ∃ b3, run (codeAt base (svcCode c1 c2 u1 u2)) 3 b = some b3 ∧
+      b3.pc = base + (32#32 + brOff u1 u2) ∧ b3.r 0 = b.r 0 ∧ b3.lr = lr0 ∧
+      b3.sp.toNat = b.sp.toNat + 8 ∧ b3.psp = b.psp ∧
+      ∀ q, q < 1073741824 → wv b3.mem q = wv b.mem q := by
+  obtain ⟨⟨b2, hrun2, hit2, hpc2, hR2⟩, _⟩ :=
+    svc_after_call_run base c1 c2 u1 u2 (r_mOf b hal hf hl ha hc) hit hpc hhi
+  have k0 : (kentry_after_call (mOf b)).r 0 = ((b.r 0).toNat : Int) := by
+    simp [kentry_after_call, i_pop_r4_lr, mOf]
+  have klr : (kentry_after_call (mOf b)).lr = ((wv b.mem ((b.sp.toNat + 4) / 4)).toNat : Int) := by
+    simp only [kentry_after_call, i_pop_r4_lr, mOf]
+    have : ((b.sp.toNat : Int) + 4).toNat / 4 = (b.sp.toNat + 4) / 4 := by omega
+    rw [this]
+  have ksp : (kentry_after_call (mOf b)).sp = (b.sp.toNat : Int) + 8 := rfl
+  have e0 := hR2.r 0 (by omega)
+  rw [k0] at e0
+  have h20 : b2.r 0 = b.r 0 := BitVec.eq_of_toNat_eq (by simp [kset] at e0; omega)
+  rw [if_neg (by rw [h20]; exact hr0)] at hpc2
+  have elr := hR2.lr
+  rw [klr, hpush ((b.sp.toNat + 4) / 4) (by omega)] at elr
+  have hlr2 : b2.lr = lr0 := BitVec.eq_of_toNat_eq (by omega)
+  have esp := hR2.sp
+  rw [ksp] at esp
+  have epsp := hR2.psp
+  have kpsp : (kentry_after_call (mOf b)).psp = (b.psp.toNat : Int) := rfl
+  rw [kpsp] at epsp
+  have hst := svc_to_unwind_step base c1 c2 u1 u2 hit2 hpc2 hu
+  refine ⟨{ b2 with pc := base + (32#32 + brOff u1 u2), it := 0#8 }, ?_, rfl, h20, hlr2, by
+    show b2.sp.toNat = _
+    omega, BitVec.eq_of_toNat_eq (by show b2.psp.toNat = _; omega), fun q hq => ?_⟩
+  · rw [show (3 : Nat) = 2 + 1 from rfl, run_add _ 2 1 b b2 hrun2]
+    simp [run, hst]
+  · have e := hR2.mem q hq
+    have : (kentry_after_call (mOf b)).mem (4 * (q : Int))
+        = ((wv b.mem ((4 * (q : Int)).toNat / 4)).toNat : Int) := rfl
+    rw [this] at e
+    have h4 : (4 * (q : Int)).toNat / 4 = q := by omega
+    rw [h4] at e
+    show wv b2.mem q = wv b.mem q
     exact BitVec.eq_of_toNat_eq (by omega)
 
 /-- What the Rust half of the supervisor call leaves when it returns to

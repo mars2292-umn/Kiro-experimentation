@@ -367,6 +367,15 @@ is `decide +kernel` after the slot count's cast is rewritten to its
 literal (the Lean kernel does not unfold `UScalar.cast`); the literal is
 the configuration's `NS`.
 
+Of 2026-12-05, handwritten: `lean/Sched/FaultCall.lean` and
+`lean/Sched/IrqCall.lean` (the fault stubs and the interrupt stub's
+return-as-entered, composed as `SvcCall.lean`), `lean/Sched/DeferTotal.lean`
+(the chargeable deferrals over a stretch's windows) and
+`lean/Sched/OnStackInv.lean` (every Job in progress is on the stack, kept
+by each function of `Sched/Trace.lean`'s vocabulary and so by every entry
+core). After a change to a stub (`cargo xtask stubs`), the three
+composition files follow `Sched/StubPaths.lean`'s offsets.
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s

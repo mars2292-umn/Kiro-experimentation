@@ -8114,3 +8114,93 @@ find = "    Some(if s == 0 { 1 } else { s })\n"
 replace = "    Some(s)\n"
 expect = ["derive_v.rs"]
 package = "rsk-gen"
+
+[[mutation]]
+id = "lean-defer-total-stub-one-below"
+kills = "chargeable_none (2026-12-05): the window's stub is of the waiting Task's Priority or above, not one below"
+file = "proofs/aeneas/lean/Sched/DeferTotal.lean"
+find = "    (hs : prio i ≤ prio stub) (habove : ∀ v ∈ l, prio stub < prio (task v)) :"
+replace = "    (hs : prio i ≤ prio stub + 1) (habove : ∀ v ∈ l, prio stub < prio (task v)) :"
+expect = ["Sched/DeferTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-defer-total-any-opened-window"
+kills = "stretch_total (2026-12-05): the windows opened in the stretch are of the waiting Task's Priority or above"
+file = "proofs/aeneas/lean/Sched/DeferTotal.lean"
+find = "    (hrest : ∀ p ∈ ws, prio i ≤ prio p.1 ∧ ∀ v ∈ p.2, prio p.1 < prio (task v)) :"
+replace = "    (hrest : ∀ p ∈ ws, True ∧ ∀ v ∈ p.2, prio p.1 < prio (task v)) :"
+expect = ["Sched/DeferTotal.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-fault-flag-from-thread"
+kills = "fault_flag_machine (2026-12-05; R14.3): a fault taken from Handler mode is the Kernel's, one from a Job is not"
+file = "proofs/aeneas/lean/Sched/FaultCall.lean"
+find = "      a5.pc = base + 14#32 ∧ (a5.r 0 ≠ 0#32 ↔ (a.primask = true ∨ x.thread = false)) := by"
+replace = "      a5.pc = base + 14#32 ∧ (a5.r 0 ≠ 0#32 ↔ (a.primask = true ∨ x.thread = true)) := by"
+expect = ["Sched/FaultCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-fault-return-bit-two"
+kills = "exc_return_bit3 (2026-12-05): bit 3 of EXC_RETURN, not bit 2, says Thread mode"
+file = "proofs/aeneas/lean/Sched/FaultCall.lean"
+find = "    ((excReturn x a).toNat &&& 8 ≠ 0) ↔ x.thread = true := by"
+replace = "    ((excReturn x a).toNat &&& 4 ≠ 0) ↔ x.thread = true := by"
+expect = ["Sched/FaultCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-irq-return-frame-first-word-free"
+kills = "irq_return_machine (2026-12-05): the Rust half leaves all eight words of the Job's frame"
+file = "proofs/aeneas/lean/Sched/IrqCall.lean"
+find = "        (∀ k, k < 8 → rdw b.mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) =\n          rdw (excEntry x a).mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k))) →\n        ∃ b3 c,"
+replace = "        (∀ k, 1 ≤ k → k < 8 → rdw b.mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) =\n          rdw (excEntry x a).mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k))) →\n        ∃ b3 c,"
+expect = ["Sched/IrqCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-irq-return-plan-dispatches"
+kills = "irq_return_machine (2026-12-05): the statement is of the plan that returns as entered"
+file = "proofs/aeneas/lean/Sched/IrqCall.lean"
+find = "          0 p1 p2 0) →"
+replace = "          1 p1 p2 0) →"
+expect = ["Sched/IrqCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-onstack-step-without-premise"
+kills = "os_lstep (2026-12-05): a function keeps `OnStack`, it does not establish it"
+file = "proofs/aeneas/lean/Sched/OnStackInv.lean"
+find = "    (h : LStep cfg k k') (ho : OnStack k.sched) : OnStack k'.sched := by"
+replace = "    (h : LStep cfg k k') (ho : True) : OnStack k'.sched := by"
+expect = ["Sched/OnStackInv.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-onstack-any-boot-state"
+kills = "new_onstack (2026-12-05): `OnStack` at the boot is of the state `Sched::new` returns"
+file = "proofs/aeneas/lean/Sched/OnStackInv.lean"
+find = "    (h : logic.sched.Sched.new NL cfg = ok s0) : OnStack s0 := by"
+replace = "    (h : True) : OnStack s0 := by"
+expect = ["Sched/OnStackInv.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-unwind-plan-lost"
+kills = "svc_stub_to_unwind (2026-12-05): the plan reaches `rsk_unwind` in R0"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "      b3.pc = base + (32#32 + brOff u1 u2) ∧ b3.r 0 = b.r 0 ∧ b3.lr = lr0 ∧"
+replace = "      b3.pc = base + (32#32 + brOff u1 u2) ∧ b3.r 0 = 0#32 ∧ b3.lr = lr0 ∧"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-unwind-stack-half-popped"
+kills = "svc_stub_to_unwind (2026-12-05): both pushed words are popped before the branch"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "      b3.sp.toNat = b.sp.toNat + 8 ∧ b3.psp = b.psp ∧"
+replace = "      b3.sp.toNat = b.sp.toNat + 4 ∧ b3.psp = b.psp ∧"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
