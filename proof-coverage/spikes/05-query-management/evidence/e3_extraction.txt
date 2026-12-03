@@ -1,0 +1,30 @@
+# E3: queries extracted from the shared-session logs (every top-level command before the
+# query's (push), then the block) against the files Verus writes with -V spinoff-all
+# (verus exit 0). Comparison after removing comments, (push) and (pop).
+identical  lemmas.q01  lemmasqm!lemmas.lemma_triple_gt._01  (322 commands)
+identical  lemmas.q02  lemmasqm!lemmas.lemma_quad_gt._01  (323 commands)
+identical  lemmas.q03  lemmasqm!lemmas.lemma_lonely._01  (337 commands)
+identical  m1.q01  m1qm!m1.uses_triple._01  (348 commands)
+identical  m1.q02  m1qm!m1.mentions_quad._01  (353 commands)
+identical  m1.q03  m1qm!m1.plain._01  (363 commands)
+identical  m2.q01  m2qm!m2.calls_plain._01  (338 commands)
+identical  m3.q01  m3qm!m3.sum_to._01  (317 commands)
+identical  m3.q02  m3qm!m3.split_queries._05  (348 commands)
+identical  m3.q03  m3qm!m3.split_queries._06  (352 commands)
+identical  m4.q01  m4qm!m4.ok._01  (325 commands)
+
+# rlimit-count deltas (init, run) per query: the shared-session log replayed as one Z3
+# process, against each query replayed alone in a fresh Z3 process
+m1.smt2	results=unsat,unsat,unsat	(init,run)=[(25, 580), (25, 603), (58, 1099)]
+m3.smt2	results=unsat,unsat,unsat	(init,run)=[(79, 976), (71, 2305), (135, 5259)]
+# rlimit-count values Verus itself read in that run (--log smt-transcript), for comparison:
+m1.smt_transcript: 26384 26409 26989 27358 27383 27986 28473 28531 29630 
+m3.smt_transcript: 21829 21908 22884 26704 26775 29080 29096 29231 34490 
+m1.smt2 replayed:   26384 26409 26989 27358 27383 27986 28473 28531 29630 
+m3.smt2 replayed:   21829 21908 22884 26704 26775 29080 29096 29231 34490 
+m1qm!m1.uses_triple._01.smt2	results=unsat	(init,run)=[(25, 580)]
+m1qm!m1.mentions_quad._01.smt2	results=unsat	(init,run)=[(25, 622)]
+m1qm!m1.plain._01.smt2	results=unsat	(init,run)=[(58, 1129)]
+m3qm!m3.sum_to._01.smt2	results=unsat	(init,run)=[(79, 976)]
+m3qm!m3.split_queries._05.smt2	results=unsat	(init,run)=[(71, 2320)]
+m3qm!m3.split_queries._06.smt2	results=unsat	(init,run)=[(135, 5352)]

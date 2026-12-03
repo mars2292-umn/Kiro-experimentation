@@ -1,0 +1,5 @@
+# exp scope: php11 labeled query, rlimit 30M plus a 10 s timeout
+
+base + check-sat-assuming                    result=['unsat']  rlimit=852232 wall=0.2s
+push + query + check-sat-assuming            result=['unknown'] (:reason-unknown "canceled") rlimit=2180040 wall=10.0s
+push + query + labels asserted + check-sat   result=['unknown'] (:reason-unknown "canceled") rlimit=11112560 wall=10.0s

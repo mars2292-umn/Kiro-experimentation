@@ -1,0 +1,979 @@
+# Design Document
+
+## Overview
+
+Verus_Cov is a command-line proof coverage tool for crates verified with [Verus](https://github.com/verus-lang/verus). For a crate that verifies, it reports, per Proof_Obligation, which Source_Elements the proof depends on, and flags Source_Elements that were verified without constraining any proof. It approximates coverage with Z3 unsat cores: every Source_Element's hypotheses in the SMT query are guarded by a Boolean Label, an Initial_Core is read per obligation, and one bounded Shrinking_Pass tries to drop each Label. The output is a versioned JSON Coverage_Report plus a short Terminal_Summary.
+
+This document describes:
+
+- how Verus_Cov integrates with Verus and Z3 to capture per-obligation queries, insert Labels, run checks under resource limits, and read unsat cores (the central technical risk, [Open Questions OQ-1 through OQ-18](#verus-and-z3-integration-research-findings));
+- the component structure matching the glossary (CLI, Trust_Mapper, Labeler, Core_Analyzer, Vacuity_Checker, Report_Writer, Report_Parser) plus the integration and solver layers;
+- the data models, including the Coverage_Report JSON;
+- the status-assignment and shrinking algorithms;
+- determinism, error handling, the performance budget against the 10x target, and the testing strategy.
+
+The design keeps every default that `requirements.md` leaves to the user under Decisions Needed (D-1 cumulative shrinking, and so on). Where the design must choose to be buildable, or recommends a value, it says so explicitly in [Design Decisions](#design-decisions-and-rationale).
+
+### Implementation language and stack
+
+Verus_Cov is built in **Rust**. The choice is not arbitrary:
+
+- **Verus is a Rust program** whose verifier, VIR, and AIR layers are Rust crates ([`rust_verify`](https://github.com/verus-lang/verus/tree/main/source/rust_verify), [`vir`](https://github.com/verus-lang/verus/tree/main/source/vir), [`air`](https://github.com/verus-lang/verus/tree/main/source/air)). The primary integration approach patches these crates, and the patch is Rust. The Verus_Cov workspace does **not** link against them: `rust_verify` depends on the compiler's internal crates and on the Rust toolchain that the pinned Verus revision requires, which would tie every Verus_Cov crate to that toolchain. Instead the patched Verus is built as a separate executable with its own toolchain and runs as a child process. It writes a sidecar (labeled SMT-LIB per function, the Label-to-element map, and the goal-label map), and Verus_Cov reads that sidecar and drives Z3 itself. The sidecar format is defined once, as serde types in `verus-cov-model`, which the patched Verus build depends on by path; to keep that possible, `verus-cov-model` depends only on `serde` and `serde_json` and compiles with both toolchains.
+- **Deterministic, dependency-light distribution** matters for a CI tool; a single static binary is easy to ship.
+- **serde** ([`serde`](https://serde.rs/), `serde_json`) gives a direct data-model-to-JSON mapping and the round-trip the report requires (Requirement 16.11, 16.12).
+- **JSON Schema**: author the schema by hand and validate with [`jsonschema`](https://crates.io/crates/jsonschema) in tests, so the Report_Writer output is checked against the published schema (Requirement 16.4).
+- **Property-based testing** uses [`proptest`](https://crates.io/crates/proptest), which supports shrinking of counterexamples and a configurable case count (the [Testing Strategy](#testing-strategy) sets at least 100 cases per property).
+
+The alternative stacks (Python, OCaml) were rejected: the Verus patch must be Rust in any case, and with Rust the patch and Verus_Cov share the sidecar types in `verus-cov-model` instead of keeping two definitions of the format in step; another language would also add a third toolchain beside Verus's and Verus_Cov's.
+
+### Verus and Z3 integration: research findings
+
+Integration is the core risk. The findings below come from reading the Verus source (`main` branch) and Z3 documentation. Each states what it resolves or narrows, with sources. Content from the Verus source and third-party pages was rephrased for compliance with licensing restrictions.
+
+**F1 — Verus can emit the exact SMT-LIB queries it sends to Z3 (narrows OQ-1).**
+`--log smt` writes the SMT queries and `--log smt-transcript` writes a full transcript into the log directory (default `.verus-log`), per the log-item table and the log wiring in the verifier ([`config.rs`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/config.rs), [`verifier.rs`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/verifier.rs)). So the queries are recoverable as text without patching Verus. This underpins the fallback integration approach.
+
+**F2 — The solver is Z3 by default; rlimit is a Z3 resource limit, not wall-clock (narrows OQ-7).**
+Verus sets the Z3 `rlimit` option per query. Verus's default `--rlimit` is 10, scaled by a constant of 3,000,000 resource units per "second" for Z3, so the default Z3 rlimit is 30,000,000 units ([`verifier.rs` `set_rlimit`, `RLIMIT_PER_SECOND_Z3`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/verifier.rs)). A zero rlimit means "unlimited" for both solvers.
+
+**F3 — Z3 exposes a per-check resource counter that Verus already reads (resolves OQ-7).**
+Verus brackets each query with `(get-info :all-statistics)` and reads the `rlimit-count` statistic, computing the init-phase and run-phase deltas per query ([`air/src/smt_verify.rs` `smt_get_rlimit_count`, `smt_check_query`](https://github.com/verus-lang/verus/blob/main/source/air/src/smt_verify.rs)). Verus_Cov reads the same statistic to measure Baseline_Cost and to set each Resource_Limit as Cost_Multiplier × Baseline_Cost. The counter is Z3's own deterministic resource measure, intended to be reproducible across machines for a fixed Z3 build — which is exactly why rlimit, not time, bounds a check. We treat cross-machine determinism of `rlimit-count` as *expected but unverified* (OQ-8) and pin it with a spike.
+
+**F4 — AIR already guards assertions and axioms with named Boolean constants, and reads unsat cores (resolves OQ-2, narrows OQ-1/OQ-3).**
+AIR's `label_asserts` rewrites each checked assertion `A` into `(=> label A)` with a fresh Boolean const `label` named `%%location_label%%<n>`, and each error-carrying axiom into `(=> glabel A)` named `%%global_location_label%%<n>` ([`air/src/smt_verify.rs`, `air/src/def.rs`](https://github.com/verus-lang/verus/blob/main/source/air/src/smt_verify.rs)). When usage reporting is on (`-V axiom-usage-info`), Verus requests `(get-unsat-core)` and parses the returned names ([`smt_verify.rs`](https://github.com/verus-lang/verus/blob/main/source/air/src/smt_verify.rs)). This proves the Label technique survives the Verus→Z3 encoding and that cores are recoverable. **But** these existing labels guard *goals* and *axioms*, not the *hypotheses attributed to each Source_Element*. Verus_Cov must insert its own per-element guards; the existing machinery shows the encoding is sound and the names come back in the core.
+
+**F5 — A function body becomes one AIR query whose assertion is a weakest-precondition conjunction of labeled goals; hypotheses enter as `assume` statements (narrows OQ-10).**
+`block_to_assert.rs` lowers a block-structured query to a single assertion via `wp`: `assume Q` becomes `Q ==> P`, `assert Q` becomes a `LabeledAssertion` conjoined with `P` ([`air/src/block_to_assert.rs`](https://github.com/verus-lang/verus/blob/main/source/air/src/block_to_assert.rs)). So several goals live in one `check-sat`, each under its own location label. To check one goal in isolation, disable the other goal labels — Verus itself does this with an "only check earlier" pass and a `confirm_label` routine that re-runs `check-sat` with the other labels negated ([`smt_verify.rs`](https://github.com/verus-lang/verus/blob/main/source/air/src/smt_verify.rs)). Verus_Cov forms an Obligation_Query the same way: enable exactly one goal label, disable the rest.
+
+**F6 — Goal kinds are partly tagged at lowering time (narrows OQ-11).**
+The SST→AIR lowering tags assertions with an `AssertIdKind` of `Ensures`, `LoopInvariant`, or `DecreasesCheck`, while call-site preconditions and user `assert`s already carry unique SST ids; each assertion carries an error `Message` and an `AxiomInfoFilter` naming the function ([`vir/src/vir_observer.rs`, `vir/src/sst_to_air.rs`](https://github.com/verus-lang/verus/blob/main/source/vir/src/vir_observer.rs)). This maps cleanly to Obligation_Kind `postcondition`, `loop_invariant`, `termination`, `callee_precondition`, and `assertion`. Arithmetic-overflow and bounds goals are not distinguished by `AssertIdKind`; they must be told apart from the error message or the originating VIR expression, which is the part of OQ-11 that stays open.
+
+**F7 — Verus has a built-in observer framework, but observers are registered at compile time (constrains OQ-1).**
+`VirObserver`, `AirObserver`, and `QueryResultObserver` expose query start, query lowering, assertion ids, a `SpanResolver` (Span → file+line), and per-query results including the unsat-core usage info ([`vir/src/vir_observer.rs`, `air/src/air_observer.rs`, `air/src/query_result_observer.rs`](https://github.com/verus-lang/verus/blob/main/source/air)). However, available observers are a fixed match in `create_observer` (`test`, `air-only`, …); a third party cannot register one without building a patched Verus ([`rust_verify/src/observers.rs`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/observers.rs)). The observers also only *observe*; they do not rewrite the query, so they cannot by themselves insert the hypothesis guards. This is why the primary integration approach is a Verus build that Verus_Cov controls.
+
+**F8 — Spans exist for goals and statements, but there is no per-hypothesis span API (keeps OQ-4 open).**
+The `SpanResolver` resolves a `Span` to a source location, and SST statements carry spans, but the AIR `Assume` expression that a hypothesis lowers to carries no label or span by default ([`vir/src/vir_observer.rs`](https://github.com/verus-lang/verus/blob/main/source/vir/src/vir_observer.rs)). Attributing a hypothesis to its Source_Element must therefore happen where the span is still attached — at the SST/AIR lowering — not on the emitted SMT text. This is the strongest argument for the SST/AIR-level (patched-Verus) approach over pure text rewriting.
+
+**F9 — Query splitting, spinoff, and context pruning are real and configurable (narrows OQ-12).**
+Verus prunes the crate per module/function before lowering ([`vir/src/prune.rs`](https://github.com/verus-lang/verus/blob/main/source/vir/src/prune.rs)), can spin individual functions off to separate Z3 processes (`-V spinoff-all` or `#[verifier::spinoff_prover]`), and uses `--multiple-errors` to decide whether to issue extra queries to find more than one error per function ([`verifier.rs`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/verifier.rs)). Verus_Cov runs with a pinned, documented configuration (single thread, known spinoff/multiple-errors settings) so the Obligation_Query it analyzes is the one Verus actually checked. Whether pruning can drop a hypothesis that a Source_Element contributed is the open part of OQ-12.
+
+**F10 — Verus can report results as JSON (narrows OQ-17).**
+`--output-json` emits verification results and timing as JSON ([`config.rs`](https://github.com/verus-lang/verus/blob/main/source/rust_verify/src/config.rs)). Verus_Cov uses this to tell a clean verification failure apart from a Verus error (Requirement 1.5, 2) rather than scraping human-readable output.
+
+**F11 — Z3 supports assumption-based cores directly (supports the Labeler and Shrinking_Pass).**
+Z3 implements `(check-sat-assuming (l1 l2 …))` with Boolean literals and `(get-unsat-core)` under `:produce-unsat-cores true`; literals act as retractable assumptions and the core is the subset of assumptions sufficient for unsat ([Z3 guide; SMT-LIB tracking of assertions](https://stackoverflow.com/questions/15060775/can-soft-constraints-be-implemented-via-named-expressions)). The random seed is `smt.random_seed` (and `sat.random_seed`), default 0 ([Z3 issue #1821](https://github.com/Z3Prover/z3/issues/1821), [SO](https://stackoverflow.com/questions/52175543/different-run-times-for-the-same-constraint-set-using-z3py)). **Caveat:** a reported Z3 issue shows repeated `check-sat-assuming` calls returning `unknown` nondeterministically even with a seed set ([Z3 issue #7525](https://github.com/Z3Prover/z3/issues/7525)), and older Z3 applied unsound simplifications when assumptions were passed without `push`/`pop` ([SO](https://stackoverflow.com/questions/13921799/bug-with-check-sat-when-passed-assumptions)). Verus_Cov therefore brackets each Check in its own `push`/`pop` scope, matching how Verus toggles labels.
+
+#### Integration approach: primary and fallback
+
+**Primary — SST/AIR-level labeling in a Verus build Verus_Cov controls (the "Verus_Driver").**
+Verus_Cov depends on a pinned Verus version and adds a coverage observer plus a small encoding hook that, during SST→AIR lowering, (a) records each Source_Element with its span (via the existing `SpanResolver` and SST statement spans, F8), and (b) guards the AIR hypotheses derived from each Source_Element with a fresh Boolean Label const, emitted as `(=> L_e hyp)` exactly as AIR already guards assertions (F4). Per obligation, Verus_Cov drives the solver with `check-sat-assuming` over the Label set (F11) and reads the core (F4). This approach keeps spans attached (F8), reuses the proven labeling encoding (F4), and reuses rlimit accounting (F3). The patched Verus runs out of process, under the pinned Verus revision's own toolchain, and hands its results to Verus_Cov through the sidecar described under [Implementation language and stack](#implementation-language-and-stack); no Verus_Cov crate links a Verus crate.
+
+**Fallback — SMT-text capture and replay (the "Solver_Driver" alone).**
+If patching Verus is impractical for a supported version, Verus_Cov runs Verus with `--log smt` (F1) and `--output-json` (F10), parses the emitted SMT-LIB per query, re-associates assertions with Source_Elements using Verus's query comments and the AIR log, inserts guards by text rewriting, and replays the queries against a standalone Z3. This avoids a fork but risks imperfect hypothesis attribution (F8); any hypothesis it cannot attribute becomes an Unattributed_Hypothesis (Requirement 5.7), which conservatively downgrades Not_Covered results to Assumed_Necessary — sound, but less informative.
+
+Both approaches share the Core_Analyzer, status logic, and Report_Writer; they differ only in how the Obligation_Query and Labels are produced. See the [integration spike](#risks-and-investigation-spikes).
+
+### Scope
+
+Out of scope, per the requirements: the UI, mutation testing, exact minimal/minimum unsat-core enumeration, and IDE integration. Coverage is an over-approximation: a Covered Source_Element may not be needed; a Not_Covered result is always backed by an unsat Check with that Label disabled.
+
+## Architecture
+
+Verus_Cov is a pipeline. The CLI parses arguments and splits them into Verus_Cov_Options and Verus_Arguments, then runs Verus once to decide verified vs. failed. On a verifying crate, the integration layer produces one labeled Obligation_Query per Proof_Obligation; the Core_Analyzer runs the Initial_Check, Confirmation_Check, and bounded Shrinking_Pass through the Solver_Driver, assigns statuses, and the Vacuity_Checker adds warnings; the Report_Writer rolls everything up into the Coverage_Report and prints the Terminal_Summary. The Report_Parser is the inverse of the Report_Writer and exists so the report round-trips.
+
+```mermaid
+flowchart TD
+    A[CLI] -->|Verus_Arguments| V[Verus_Driver<br/>run Verus once]
+    A -->|Verus_Cov_Options| CFG[Run Config<br/>seed, cost multiplier,<br/>time budget, output path]
+    V -->|verification result<br/>--output-json| DEC{Verified?}
+    DEC -->|failed| RWF[Report_Writer<br/>verification_failed report]
+    DEC -->|error / unsupported| ERR[Exit_Status mapping]
+    DEC -->|verified| TM[Trust_Mapper<br/>syntax-only trust map]
+    V -->|source + spans| TM
+    TM --> LB[Labeler<br/>guard hypotheses per element]
+    V -->|per-obligation queries<br/>SST/AIR or SMT text| LB
+    LB -->|labeled Obligation_Queries| CA[Core_Analyzer]
+    CFG --> CA
+    CA <-->|Checks + unsat cores<br/>rlimit, seed| SD[Solver_Driver<br/>Z3 session]
+    CA --> VC[Vacuity_Checker<br/>precondition + body-independence]
+    VC <-->|Precondition_Checks| SD
+    CA -->|Obligation/Element statuses| RW[Report_Writer]
+    TM -->|trusted base, flags| RW
+    VC -->|Vacuity_Warnings| RW
+    RW -->|Coverage_Report JSON| OUT[(report output path)]
+    RW --> TS[Terminal_Summary]
+    OUT -.read.-> RP[Report_Parser]
+    RP -.->|data model| DM[Coverage data model]
+    RW -.serializes.-> DM
+```
+
+### Data flow
+
+1. **Parse and classify arguments.** The CLI assigns every token to exactly one of Verus_Cov_Options or Verus_Arguments using a documented rule (Requirement 1.2; separator/prefix choice in D-9), validates Verus_Cov_Options (Requirement 1.4, 1.11), and fills absent options from Default_Settings (Requirement 1.3).
+2. **Preflight.** Detect Verus and Z3 versions and reject unsupported ones or unsupported Verus_Arguments before any Check (Requirement 20).
+3. **Run Verus once.** The Verus_Driver runs Verus with the user's Verus_Arguments plus Verus_Cov's pinned configuration, capturing the verification result as JSON (F10). A verification failure short-circuits to a `verification_failed` report and starts no Check (Requirement 2.2). A Verus error maps to an Exit_Status (Requirement 1.5).
+4. **Trust map.** On success (and also for the syntax-only part of a failed report, D-24), the Trust_Mapper classifies every function and Source_Element from syntax alone (Requirements 3, 4, 5.1).
+5. **Capture and label queries.** For each Proof_Obligation, the integration layer yields the Obligation_Query; the Labeler guards each Source_Element's hypotheses with one Label (Requirement 5).
+6. **Checks.** The Core_Analyzer runs the Initial_Check (all Labels enabled, core requested), the Confirmation_Check (only Initial_Core Labels), and the bounded Shrinking_Pass through the Solver_Driver, respecting rlimit, seed, and the Time_Budget (Requirements 7, 8, 9).
+7. **Statuses.** The Core_Analyzer assigns one Obligation_Status per (obligation, element) pair, then one Element_Status per (element, category) (Requirements 10, 11).
+8. **Vacuity.** The Vacuity_Checker runs Precondition_Checks and inspects postcondition Final_Cores (Requirements 14, 15).
+9. **Report.** The Report_Writer builds Rollups, the Trusted_Base_Section, and metadata, writes the Coverage_Report atomically, and prints the Terminal_Summary (Requirements 12, 13, 16, 18).
+
+### Determinism strategy
+
+Reproducibility (Requirement 19) is built into the pipeline, not bolted on:
+
+- **One seed everywhere.** The Solver_Driver passes the same Solver_Seed to Z3 for every Check via `smt.random_seed` and `sat.random_seed` (F11). The default seed is a fixed integer baked into the Verus_Cov version, never derived from time, process, or machine (Requirement 19.2).
+- **Single-threaded, pinned solver config.** Verus runs with one thread and a fixed spinoff/pruning/multiple-errors configuration (F9), so the captured Obligation_Query is stable.
+- **Resource-based limits.** Limits are in Z3 `rlimit` units from `rlimit-count` (F3), not wall-clock, so the *decisions* a run makes do not depend on machine speed (subject to OQ-8).
+- **Scoped checks.** Each Check runs in its own `push`/`pop` scope to avoid the assumption-simplification and repeated-`check-sat-assuming` hazards (F11 caveats).
+- **Timing isolation.** Every wall-clock value is a Timing_Field, marked as such in the schema; two runs that differ only in the output path and that did not exhaust the Time_Budget produce reports equal as JSON after Timing_Fields are removed (Requirement 19.5, 19.6).
+
+## Components and Interfaces
+
+Interfaces are given as Rust trait/function signatures to fix the contracts; types are defined in [Data Models](#data-models). The core algorithm components (Core_Analyzer, Report_Writer, Report_Parser) take their inputs as plain data so they can be tested against a mock solver with no Verus or Z3 present.
+
+### CLI
+
+Owns process entry, argument separation, option validation, orchestration, and the final Exit_Status.
+
+```rust
+struct CliOutcome { exit_status: ExitStatus }
+
+trait Cli {
+    /// Parse argv into Verus_Cov_Options and Verus_Arguments (Req 1.1, 1.2),
+    /// validate options (Req 1.4, 1.11, 8.12, 9.5, 19.7), and run the pipeline.
+    fn run(&self, argv: &[OsString]) -> CliOutcome;
+}
+
+/// Pure, testable split: never depends on which options the installed Verus accepts.
+fn split_arguments(argv: &[OsString]) -> Result<(VerusCovOptions, Vec<OsString>), UsageError>;
+```
+
+- Argument separation (Requirement 1.1, 1.2) is a pure function so it is unit- and property-testable without a process. It preserves Verus_Argument bytes and order exactly, and routes nothing Verus_Cov-specific to Verus. The concrete syntax (separator token vs. reserved prefix) is D-9.
+- The CLI maps every outcome to an Exit_Status (Requirement 1.6–1.13) per the [Error Handling](#error-handling) table and guarantees source files are never modified (Requirement 1.8) and the report file is written atomically (Requirement 1.13).
+
+### Verus_Driver (integration layer)
+
+Runs Verus and yields the verification result and, on success, the per-obligation queries and spans. This is the only component that differs between the primary and fallback approaches; both implement the same trait.
+
+```rust
+enum VerusResult {
+    Verified(VerifiedRun),              // obligations + source model available
+    VerificationFailed(Vec<FailedObligation>),
+    VerusError { stderr: String },      // Req 1.5
+    CannotStartVerus { os_error: String }, // Req 1.12
+}
+
+trait VerusDriver {
+    fn detect_versions(&self) -> Result<SolverVersions, PreflightError>; // Req 20.1, 20.5, 20.6
+    fn run(&self, verus_args: &[OsString], cfg: &RunConfig) -> VerusResult;
+}
+
+/// Produced on a verifying crate; feeds the Trust_Mapper and Labeler.
+struct VerifiedRun {
+    source_model: SourceModel,          // functions, source elements, spans, trust inputs
+    obligations: Vec<RawObligation>,    // goal, kind hints, owning function, baseline query
+    query_access: Box<dyn QueryAccess>, // builds Obligation_Query with a chosen Label set
+}
+
+trait QueryAccess {
+    /// Hypotheses attributed to each Source_Element, and those attributed to none (Req 5.7).
+    fn hypotheses(&self, ob: ObligationId) -> HypothesisMap;
+    /// A solver session preloaded with Prelude + negated goal + guarded hypotheses (Req 5.3–5.5).
+    fn open_session(&self, ob: ObligationId, labels: &LabelSet) -> Box<dyn SolverSession>;
+}
+```
+
+- The driver pins Verus's configuration (single thread, known spinoff/pruning/multiple-errors) so captured queries match what Verus checked (F5, F9).
+- It leaves the Prelude, negated goal, and unattributed hypotheses unguarded (Requirement 5.4); if it cannot guard a hypothesis it marks the Source_Element unlabelable for that obligation and records a Diagnostic (Requirement 5.6).
+
+### Solver_Driver
+
+Manages the Z3 session and executes one Check at a time, returning a Check result and resource usage. It is the single place that talks to Z3.
+
+```rust
+struct CheckOutcome {
+    result: CheckResult,          // Unsat{core} | Sat | Unknown | ResourceLimitExceeded | SolverError | Stopped
+    rlimit_consumed: u64,         // from (get-info :all-statistics) rlimit-count (F3)
+    duration: Duration,           // Timing_Field only
+}
+
+trait SolverSession {
+    /// Initial_Check: all labels enabled, unsat-core requested (Req 7.1, 7.3).
+    fn initial_check(&mut self, rlimit: Option<u64>, seed: u32) -> CheckOutcome;
+    /// A check over an explicit enabled Label set under a resource limit (Req 7.4, 8.3, 8.4).
+    /// Runs inside its own push/pop scope (F11 caveat).
+    fn check_with_labels(&mut self, enabled: &LabelSet, rlimit: u64, seed: u32) -> CheckOutcome;
+    /// Cooperative stop: causes an in-flight check to return `Stopped` within 1s (Req 9.2).
+    fn interrupt_handle(&self) -> InterruptHandle;
+}
+```
+
+- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished from Z3's `(get-info :reason-unknown)` the way Verus distinguishes them (F2/F4): a "canceled/max resource" reason is `ResourceLimitExceeded`, an "(incomplete …)" reason is `Unknown`. `Stopped` is a Verus_Cov-side interrupt, never a Z3 verdict (Requirement 21.3).
+- Resource usage is read with the `rlimit-count` statistic (F3); the Baseline_Cost is the Initial_Check's consumption (Requirement 7.3).
+
+### Trust_Mapper
+
+Classifies functions and Source_Elements from source syntax and attributes only, before any Check (Requirement 3.2). Pure with respect to Check results.
+
+```rust
+struct TrustMap {
+    functions: Vec<FunctionInfo>,       // Function_Class, Missing_Ensures_Flag, spans (Req 3, 4)
+    element_trust: HashMap<ElementId, TrustClass>, // Checked | Trusted | Not_Verified (Req 3.8–3.11)
+    trusted_base: TrustedBase,          // Req 13
+    diagnostics: Vec<Diagnostic>,       // unsupported features add to Trusted_Base (Req 3.12, 3.14)
+}
+
+trait TrustMapper {
+    fn classify(&self, source: &SourceModel, verus_args: &VerusArgs) -> TrustMap;
+}
+```
+
+- Function_Class is one of Verified, External_Body, External, Contains_Assume (Requirement 3.3–3.6), found from attributes and a syntactic search for `assume`/`admit` at the nesting depths the requirement lists.
+- Unknown Verus attributes and uninspectable constructs (e.g. opaque macro invocations) add the function to the Trusted_Base and record an Unsupported_Feature Diagnostic (Requirement 3.12, 3.14).
+- Missing_Ensures_Flag logic follows Requirement 4, including the `trait_spec_unknown` case when a trait method declaration cannot be located in the Target_Crate.
+
+### Labeler
+
+Attaches one Label per Source_Element per Obligation_Query and guards that element's hypotheses (Requirement 5). In the primary approach it operates at the AIR level inside the Verus_Driver; its contract is stated independently so it can be mocked.
+
+```rust
+struct LabeledQuery {
+    labels: HashMap<ElementId, Label>,     // one per labeled element (Req 5.2)
+    unlabelable: HashSet<ElementId>,       // Req 5.6
+    unattributed_hypotheses: usize,        // Req 5.7
+}
+
+trait Labeler {
+    fn label(&self, ob: ObligationId, hyps: &HypothesisMap) -> LabeledQuery;
+}
+```
+
+- Guarantees the labeling-preservation invariant (Requirement 5.5): with all Labels enabled the query is logically equivalent to the unlabeled query; disabling a Label is equisatisfiable with removing that element's hypotheses (Requirement 5.3).
+
+### Core_Analyzer
+
+The heart of the tool. Given labeled obligations and a solver, it runs the checks, applies the shrinking algorithm, and assigns statuses. Pure over the `SolverSession` abstraction, so it is tested with a mock solver.
+
+```rust
+trait CoreAnalyzer {
+    fn analyze(
+        &self,
+        obligations: &[LabeledObligation],
+        solver: &mut dyn SolverProvider, // opens one SolverSession per obligation
+        cfg: &RunConfig,                 // cost multiplier, shrinking on/off, time budget, seed
+        budget: &mut TimeBudget,
+    ) -> AnalysisResult;                 // obligation statuses, element statuses, check records, cores
+}
+```
+
+The algorithms are specified in [Core Algorithms](#core-algorithms).
+
+### Vacuity_Checker
+
+Runs one Precondition_Check per selected function and inspects postcondition Final_Cores for body-independence (Requirements 14, 15). Changes no status.
+
+```rust
+trait VacuityChecker {
+    fn check_preconditions(&self, funcs: &[FunctionInfo], qa: &dyn QueryAccess,
+                           solver: &mut dyn SolverProvider, cfg: &RunConfig) -> Vec<PreconditionResult>;
+    fn check_body_independence(&self, postconditions: &[ObligationAnalysis]) -> Vec<VacuityWarning>;
+}
+```
+
+- Precondition_Check query asserts only the function's requires clauses (written and trait-inherited), the parameter type constraints, and the Prelude (Requirement 14.1); it runs outside the Time_Budget under the function's largest normal resource limit (Requirement 14.2).
+- Body-independence is a pure function of the Final_Core and the Obligation_Query's labelability (Requirement 15), so it is unit-testable.
+
+### Report_Writer
+
+Builds Rollups and the Trusted_Base_Section, serializes the Coverage_Report, validates it against the JSON Schema in tests, writes it atomically, and prints the Terminal_Summary. Pure from data model to JSON.
+
+```rust
+trait ReportWriter {
+    fn build(&self, analysis: &AnalysisResult, trust: &TrustMap,
+             warnings: &[VacuityWarning], meta: &RunMetadata) -> CoverageReport;
+    fn write_atomic(&self, report: &CoverageReport, path: &Path) -> Result<(), ReportWriteError>; // Req 1.13
+    fn terminal_summary(&self, report: &CoverageReport) -> String; // Req 18
+}
+```
+
+- Atomic write: serialize to a temporary file in the destination directory, then rename over the target, so a failed run leaves the prior file byte-for-byte or absent (Requirement 1.13). If the output path names a source file, refuse (Requirement 1.9).
+
+### Report_Parser
+
+Reads a Coverage_Report into the same data model the Report_Writer serializes. Its correctness is the report round-trip (Requirement 16.11, 16.12).
+
+```rust
+trait ReportParser {
+    fn parse(&self, bytes: &[u8]) -> Result<CoverageReport, ParseError>; // Req 16.11, 16.15
+}
+```
+
+- Validates UTF-8, presence of a known Schema_Version, schema conformance, and identifier integrity (Requirement 16.15); on any failure it returns an error naming one failing condition and produces no value.
+
+## Data Models
+
+Types are shown as Rust with the JSON shape they serialize to. All enums serialize as lower-snake-case strings. Every array has a documented sort key (Requirement 16.10). Maps are `BTreeMap`s keyed by a unit-variant enum, which serde_json writes as a string key in a fixed order; no map has a tuple or struct key, which JSON object keys cannot hold. `Option<T>` fields serialize to `null` exactly in the cases Requirement 16.14 lists, with one exception: the sections that exist for only one Result_Status (marked below) are omitted from the JSON, not written as `null`, with `#[serde(skip_serializing_if = "Option::is_none")]` (Requirement 16.13). `f64` fields (Coverage_Ratio, Cost_Multiplier, seconds) round-trip exactly because `serde_json` is built with its `float_roundtrip` feature (Requirement 16.12).
+
+### Identifiers and spans
+
+```rust
+struct FunctionId(String);  // stable within one report (Req 16.9)
+struct ElementId(String);
+struct ObligationId(String);
+struct CheckId(String);
+struct Label(String);       // SMT Boolean const name, e.g. a %%location_label%% analogue (F4)
+
+struct SourceSpan {
+    file: String,           // relative to Target_Crate_Root, '/' separators, no '.'/'..' (Req 17.2)
+    start_line: u32, start_col: u32,  // 1-based; end exclusive (Req 17.1, D-17)
+    end_line: u32, end_col: u32,
+}
+
+enum SpanMark { Direct, MacroInvocationSite, Unmapped } // Req 17.4–17.6
+```
+
+### Source structure and trust
+
+```rust
+enum FunctionClass { Verified, ExternalBody, External, ContainsAssume } // Req 3
+
+enum ElementKind { ExecStatement, ProofStatement, RequiresClause, EnsuresClause, LoopInvariantClause } // Req 5.9
+
+enum TrustClass { Checked, Trusted, NotVerified } // Req 3.10
+
+enum FlagReason { NoEnsures, TraitSpecUnknown } // Req 4
+
+struct FunctionInfo {
+    id: FunctionId, rust_path: String, class: FunctionClass,
+    span: Option<SourceSpan>, span_mark: SpanMark,
+    missing_ensures: bool, flag_reason: Option<FlagReason>, // Req 4.3, 16.14
+}
+
+struct SourceElement {
+    id: ElementId, kind: ElementKind, owning_function: Option<FunctionId>, // null if unknown (Req 17.6)
+    span: Option<SourceSpan>, span_mark: SpanMark, trust: TrustClass,
+}
+```
+
+### Obligations, checks, cores
+
+```rust
+enum ObligationKind { Postcondition, Assertion, LoopInvariant, CalleePrecondition,
+                      ArithmeticOverflow, Bounds, Termination, Unclassified } // Req 6.2
+
+enum ObligationCategory { Spec, Safety, Unclassified } // Req 6.3, 6.4
+
+enum CheckResult { Unsat, Sat, Unknown, ResourceLimitExceeded, SolverError, Stopped } // glossary Check
+
+struct CheckRecord {
+    id: CheckId,
+    obligation: Option<ObligationId>,   // null for a Precondition_Check (Req 14.7, 16.14)
+    function: Option<FunctionId>,       // set for a Precondition_Check, null otherwise (Req 16.14)
+    enabled_labels: Vec<ElementId>,     // elements whose Labels were enabled (Req 16.7)
+    result: CheckResult,
+    resource_limit: Option<u64>,        // rlimit units; null when the Check ran without a limit (Req 7.2, 16.14, 19.4)
+    resources_consumed: u64,            // rlimit-count delta (F3, Req 19.4)
+    duration_ms: u64,                   // Timing_Field (Req 19.6)
+}
+
+struct ProofObligation {
+    id: ObligationId, kind: ObligationKind, category: ObligationCategory,
+    owning_function: Option<FunctionId>, goal_span: Option<SourceSpan>, goal_span_mark: SpanMark,
+    initial_check: Option<CheckResult>, // null if not run (Req 16.14)
+    baseline_cost: Option<u64>,         // null if Initial_Check not unsat (Req 16.14)
+    initial_core: Option<Vec<ElementId>>,
+    confirmation_check: Option<CheckResult>,
+    final_core: Option<Vec<ElementId>>, // null when undefined (Req 16.14)
+    unattributed_hypotheses: usize,
+}
+```
+
+### Statuses
+
+```rust
+enum StatusReason { Unknown, ResourceLimitExceeded, SolverError, BudgetExhausted,
+    ShrinkingDisabled, CoreNotConfirmed, InstrumentationDivergence, Unlabelable,
+    UnattributedHypothesis, UnsupportedFeature, NoHypothesisOccurrence, ExcludedByArguments } // Req 10.6, glossary
+
+enum ObligationStatus { Necessary, Redundant, Assumed { reason: StatusReason }, Unused } // Req 10
+
+enum ElementStatus {
+    Necessary, Redundant, Assumed { reason: StatusReason }, Unused { reason: Option<StatusReason> },
+    Trusted, NotVerified { reason: Option<StatusReason> },
+} // Req 11
+
+struct ObligationStatusEntry {
+    element: ElementId, obligation: ObligationId, status: ObligationStatus,
+    supporting_check: Option<CheckId>, // Req 10.7, 10.8, 10.9, 21.1; null exactly where Req 10.9 records none (Req 16.14)
+}
+
+struct ElementStatusEntry {
+    element: ElementId, category: ObligationCategory, status: ElementStatus,
+}
+```
+
+### Report, rollups, trusted base, vacuity
+
+```rust
+enum ResultStatus { Verified, VerificationFailed } // Req 16.2
+
+struct CoverageReport {
+    schema_version: String,             // MAJOR.MINOR.PATCH (Req 16.2)
+    result_status: ResultStatus,
+    column_unit: ColumnUnit,            // Req 17.3, D-5
+    target_crate_root: String,          // absolute (Req 17.8)
+    over_approximation_notes: OverApproxNotes, // Req 21.4, 21.5, 21.7
+    run_metadata: RunMetadata,          // Req 19.3
+    diagnostics: Vec<Diagnostic>,       // Req 16.6, 20.3
+    trusted_base: TrustedBaseSection,   // Req 13
+    functions: Vec<FunctionInfo>,       // Req 16.6
+    source_elements: Vec<SourceElement>,// Req 16.6
+    // present only when result_status == verified; omitted, not null, otherwise (Req 16.13):
+    obligations: Option<Vec<ProofObligation>>,
+    instrumentation_divergences: Option<Vec<InstrumentationDivergence>>,
+    check_records: Option<Vec<CheckRecord>>,
+    element_statuses: Option<Vec<ElementStatusEntry>>,
+    obligation_statuses: Option<Vec<ObligationStatusEntry>>,
+    rollups: Option<Rollups>,
+    vacuity_warnings: Option<Vec<VacuityWarning>>,
+    precondition_satisfiability: Option<Vec<PreconditionResult>>,
+    // present only when result_status == verification_failed; omitted otherwise (Req 2.3, 16.13):
+    failed_obligations: Option<Vec<FailedObligation>>,
+}
+
+enum TimeBudgetSetting {       // Req 19.3: the same in two runs with the same options
+    Seconds(f64),              // supplied, or an absolute Default_Settings value
+    DerivedFromVerusTime { multiple: f64, cap_seconds: f64 }, // the Default_Settings rule (D-2)
+}
+
+struct RunMetadata {           // Req 19.3
+    verus_version: String, z3_version: String, verus_cov_version: String,
+    verus_arguments: Vec<String>,         // the user's, in order (Req 19.3)
+    added_verus_arguments: Vec<String>,   // the pinned flags Verus_Cov appends (D-9), kept apart
+    solver_seed: u32, cost_multiplier: f64, shrinking_enabled: bool,
+    time_budget_setting: TimeBudgetSetting, // not a Timing_Field (Req 19.6)
+    time_budget_in_effect_seconds: f64,     // Timing_Field (Req 19.8)
+    time_budget_exhausted: bool,
+    budget_exhausted_status_count: usize, // Req 9.4
+    // Timing_Fields (Req 22.2, 22.3, 22.4):
+    verus_wall_ms: u64, total_run_ms: u64,
+    sum_initial_ms: u64, sum_confirmation_ms: u64, sum_shrink_ms: u64, sum_precondition_ms: u64,
+}
+
+struct Rollups {                          // Req 12.1
+    functions: Vec<FunctionRollup>,       // sort key: function id
+    modules: Vec<ModuleRollup>,           // sort key: module path; includes modules with no functions
+    target_crate: CrateRollup,
+}
+
+struct FunctionRollup { function: FunctionId, rust_path: String, span: Option<SourceSpan>, counts: RollupCounts } // Req 12.10
+struct ModuleRollup   { module_path: String, counts: RollupCounts }
+
+struct CrateRollup {
+    crate_name: String,
+    counts: RollupCounts,
+    // correction term of the aggregation invariant: unmapped elements with an unknown
+    // enclosing function, per category (Req 12.7, 17.10)
+    unknown_function_unmapped: BTreeMap<ObligationCategory, StatusCounts>,
+    diagnostic_kind_counts: BTreeMap<DiagnosticKind, usize>, // every documented kind, 0 included (Req 20.4)
+}
+
+struct RollupCounts {                     // the part every scope shares
+    element_count: usize,
+    per_category: BTreeMap<ObligationCategory, CategoryCounts>, // all three keys always present (Req 6.6, 12.3)
+    obligation_kind_counts: BTreeMap<ObligationKind, usize>,    // all eight keys, 0 included (Req 12.5)
+    vacuity_warning_counts: BTreeMap<VacuityKind, usize>,       // Req 12.5
+    missing_ensures_count: usize,                              // Req 12.5
+    unmapped_element_count: usize,                             // excludes macro_invocation_site (Req 12.5)
+}
+
+struct CategoryCounts {
+    obligation_kind_counts: BTreeMap<ObligationKind, usize>,  // Proof_Obligations of this category per kind (Req 6.6)
+    statuses: StatusCounts,
+    assumed_reason_counts: BTreeMap<StatusReason, usize>,     // reasons that occur on an Assumed_Necessary Element_Status (Req 12.5)
+    coverage_ratio: Option<f64>,                              // null when denominator 0 (Req 12.4, 16.14)
+}
+
+struct StatusCounts {
+    necessary: usize, redundant: usize, assumed_necessary: usize,
+    unused: usize, trusted: usize, not_verified: usize, // six Element_Statuses (Req 12.3, 12.6)
+}
+```
+
+The six-status counts obey the count invariant (sum equals the scope's element count, Requirement 12.6) and the aggregation invariant (Requirement 12.7); Coverage_Ratio is Covered/(Covered+Not_Covered) excluding Trusted and Not_Verified (glossary). A `Diagnostic` carries a `DiagnosticKind` (a closed enum documented in the schema), a non-empty message, and a `span: Option<SourceSpan>` that is null exactly when its cause has no Source_Span (Requirement 20.3, 16.14). `OverApproxNotes` carries the fixed per-schema statements of Requirements 21.4, 21.5, 21.7. `TrustedBaseSection` holds the function list, counts, source-line counts, and Trusted element list of Requirement 13. The JSON Schema document (one per Schema_Version) states, for every field, the JSON type, a description, nullability, enum values, each array's sort key, and which fields are Timing_Fields (Requirements 16.3, 19.6).
+
+### Schema versioning
+
+Breaking changes (removing/renaming a field, changing a type or meaning, making an optional field required, removing an enum value) bump MAJOR and reset MINOR/PATCH to 0 (Requirement 16.5). Additive changes and the policy for which versions the Report_Parser must read are D-23; the design keeps the requirement's rule and leaves the additive-vs-minor choice to the user.
+
+## Core Algorithms
+
+These run inside the Core_Analyzer over the `SolverSession` abstraction. They contain the soundness-critical logic and are written as pure state machines so a mock solver can drive every branch. Cumulative shrinking (D-1) is the chosen reading throughout.
+
+### Per-obligation analysis
+
+For each Proof_Obligation whose owning function is not excluded by the Verus_Arguments (Requirement 6.1), and that is not a function subject to Requirement 11.7 (unsupported construct):
+
+1. **Initial_Check** (Requirement 7.1–7.3). Open the session, enable all Labels, request the unsat core, run under the obligation's normal resource limit (equal to the Normal_Verus_Run limit for that query; unlimited if none). If the result is not `Unsat`, record an Instrumentation_Divergence (Requirement 7.6), mark every labeled/unlabelable element of this obligation `Assumed_Necessary(instrumentation_divergence)`, and skip the Confirmation_Check and Shrinking_Pass (Requirement 7.9). On `Unsat`, record the returned core as the Initial_Core (possibly empty) and the consumption as the Baseline_Cost.
+2. **Confirmation_Check** (Requirement 7.4). Enable only the Initial_Core Labels, under `ceil(cost_multiplier × baseline_cost)`. If the result is not `Unsat`, mark every labeled/unlabelable element `Assumed_Necessary(core_not_confirmed)` and run no Shrink_Check; leave the Final_Core undefined (Requirement 7.5, 7.8).
+3. **Shrinking_Pass** (Requirements 8, 9), only if enabled and the Confirmation_Check returned `Unsat`.
+
+Initial_Checks and Confirmation_Checks always run and are excluded from the Time_Budget (Requirement 7.10). One Check_Record is stored per Check regardless of result (Requirement 7.7, 8.9).
+
+### Shrinking_Pass (cumulative, bounded)
+
+```
+working_core := initial_core                      # Req 8 glossary Working_Core
+sort labels of initial_core by (span order, then element id)   # Req 8.2, D-17
+for L in sorted labels:
+    if time_budget.exhausted():                   # Req 9.2, 9.7
+        break                                     # remaining labels -> budget_exhausted (Req 9.3)
+    enabled := working_core \ {L}                 # disable exactly L, keep the rest (Req 8.3)
+    outcome := session.check_with_labels(enabled, ceil(cost_multiplier*baseline), seed)  # Req 8.4
+    record Check_Record(outcome)                  # Req 8.9
+    match outcome.result:
+        Unsat:                                    # whatever core Z3 returns
+            working_core.remove(L)                # remove only L (Req 8.5)
+            status[L] := Redundant                # unless Req 10.5 replaces it
+            # a returned core that omits other enabled Labels removes none of
+            # them and assigns them no status (Req 8.6, 8.10)
+        Sat:
+            status[L] := Necessary                # Req 8.7; keep L
+        Unknown | ResourceLimitExceeded | SolverError:
+            status[L] := Assumed_Necessary(result)# Req 8.8; keep L
+        Stopped:                                   # budget cut mid-check (Req 9.2)
+            status[L] := Assumed_Necessary(budget_exhausted)  # Req 9.3, 21.3
+final_core := working_core                        # Req 8.10 shrinking invariant
+```
+
+Properties this guarantees:
+
+- At most one Shrink_Check per Initial_Core Label, no reruns, none for Labels outside the Initial_Core; an empty Initial_Core runs no Shrink_Check (Requirement 8.13).
+- Final_Core = Initial_Core minus the Labels whose Shrink_Check returned `Unsat` (the shrinking invariant, Requirement 8.10), and there is always a stored unsat Check_Record whose enabled Labels equal the Final_Core — the Confirmation_Check if no Shrink_Check dropped a Label, else the last dropping Shrink_Check (the joint-removal invariant, Requirement 8.11).
+- `Stopped` is never evidence for Redundant/Unused (Requirement 21.3); it yields `budget_exhausted`.
+
+The Time_Budget is the sum of Shrink_Check durations across the run (Requirement 9.2, D-2). When exhausted, in-flight checks are interrupted within 1 second and recorded `Stopped`; no further Shrink_Check starts (Requirement 9.7); statuses already assigned from completed Shrink_Checks are kept (Requirement 9.8). If shrinking is disabled, no Shrink_Check runs and every Initial_Core element is `Assumed_Necessary(shrinking_disabled)` (Requirement 9.1, 9.6).
+
+### Obligation_Status assignment (Requirement 10.2 precedence)
+
+For each (obligation, element) pair where the element has a Label or is unlabelable in that obligation's query, apply the first matching condition, then the Unattributed_Hypothesis override. The order is soundness-critical (D-14): conditions (a)–(d) must precede any rule that can yield Redundant or Unused.
+
+```
+fn obligation_status(ob, e):
+    if ob.function subject to Req 11.7:  return Assumed(unsupported_feature)     # (a)
+    if e unlabelable in ob:              return Assumed(unlabelable)             # (b) Req 10.4
+    if ob.initial_check != Unsat:        return Assumed(instrumentation_divergence) # (c) Req 7.6
+    if ob.confirmation_check != Unsat:   return Assumed(core_not_confirmed)      # (d) Req 7.5
+    if label(e) not in ob.initial_core:  return Unused                          # (e) Req 10.3
+    if shrinking_disabled:               return Assumed(shrinking_disabled)     # (f) Req 9.1
+    if shrink_check(e) completed:                                               # (g)
+        return match result: Unsat->Redundant, Sat->Necessary,
+                             Unknown|ResourceLimit|SolverError->Assumed(result)
+    return Assumed(budget_exhausted)                                            # (h) Req 9.3
+    # then, if ob has >= 1 Unattributed_Hypothesis (Req 10.5):
+    #   replace Redundant/Unused with Assumed(unattributed_hypothesis);
+    #   leave Necessary and Assumed unchanged
+```
+
+Supporting Check_Record ids are recorded per Requirement 10.7–10.9 and 21.1: Redundant points at the dropping Shrink_Check, Unused at the Confirmation_Check, Necessary and solver-reason Assumed at the disabling Shrink_Check, instrumentation_divergence at the Initial_Check, core_not_confirmed at the Confirmation_Check, unattributed_hypothesis at the pre-replacement Check, and none for unsupported_feature/unlabelable/shrinking_disabled/budget_exhausted. Elements with Trust_Class Trusted or Not_Verified get Obligation_Statuses by the same rules (Requirement 10.10).
+
+### Element_Status aggregation (Requirement 11)
+
+For each Source_Element and each of the three Obligation_Categories:
+
+1. If Trust_Class is Trusted → `Trusted` (Requirement 11.5); if Not_Verified → `NotVerified` with `excluded_by_arguments` when the Trust_Mapper set it, else no reason (Requirement 11.6).
+2. Otherwise (Checked), if the element has at least one Obligation_Status for that category, take the first in the order Necessary, Assumed_Necessary, Redundant, Unused (Requirement 11.2). When the result is Assumed_Necessary, its Status_Reason is the first in the precedence `unsupported_feature, instrumentation_divergence, unattributed_hypothesis, unlabelable, core_not_confirmed, solver_error, unknown, resource_limit_exceeded, budget_exhausted, shrinking_disabled` found among the element's Assumed_Necessary Obligation_Statuses (Requirement 11.8).
+3. If the element has no Necessary or Assumed_Necessary Obligation_Status for the category (whether it has Redundant/Unused statuses or none at all), apply the first override that holds:
+   - Requirement 11.4: an obligation of the category has an Unattributed_Hypothesis, counting the obligations that Requirement 11.9 treats as having one → `Assumed(unattributed_hypothesis)`.
+   - Requirement 11.11: an obligation of the category is subject to Requirement 11.7 → `Assumed(unsupported_feature)`; else an obligation of the category had a non-`Unsat` Initial_Check → `Assumed(instrumentation_divergence)`.
+4. Otherwise, if the element has no Obligation_Status for the category → `Unused(no_hypothesis_occurrence)` (Requirement 11.3). The conditions of Requirement 11.3 hold here because neither override in step 3 applied: every obligation of the category had an `Unsat` Initial_Check, has zero Unattributed_Hypotheses, and is not subject to Requirement 11.7.
+
+The element-soundness invariant (Requirement 11.10) falls out: an Element_Status of Redundant or Unused is assigned only when every Obligation_Status of that element for the category is Redundant/Unused and every obligation of the category had an `Unsat` Initial_Check, is not subject to Requirement 11.7, and has zero Unattributed_Hypotheses.
+
+### Rollups
+
+Rollups are a pure fold over Source_Elements and their Element_Statuses (Requirement 12). One Rollup per function, per module (functions defined directly in it, excluding submodules), and one for the crate. The crate Rollup equals the sum over module Rollups plus the correction term for unmapped elements whose enclosing function is unknown (the aggregation invariant, Requirement 12.7, 17.10). Unmapped elements with a known enclosing function are counted in that function's, its module's, and the crate's Rollups (Requirement 17.7). Coverage_Ratio is null when the Covered+Not_Covered denominator is zero (Requirement 12.4).
+
+### Span selection (Requirement 17)
+
+For each Source_Element and Goal_Element, choose the Source_Span and Span_Mark: a span in a Source_File → `direct`; else the innermost macro invocation site in a Source_File → `macro_invocation_site`; else `null` and `unmapped` with a Diagnostic (Requirement 17.4–17.6). A span naming an unreadable file or out-of-range line/column is discarded with a Diagnostic and treated as absent (Requirement 17.9). Paths are made relative to the Target_Crate_Root with `/` separators and no `.`/`..` (Requirement 17.2); the column unit is recorded (Requirement 17.3, D-5).
+
+## Correctness Properties
+
+*A property is a characteristic or behavior that should hold true across all valid executions of a system — essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
+
+The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` that returns scripted `CheckResult`, unsat core, and resource values for each enabled Label set. This lets every property below run with no Verus and no Z3. Generators referenced:
+
+- **G-argv**: random argument vectors of `OsString` tokens, including spaces, quotes, shell metacharacters, option names, and the separator/escape.
+- **G-source**: synthetic source models — functions with random attributes, bodies containing `assume`/`admit` at varied nesting, trait linkage, requires/ensures/invariant clauses, and spans (including null and macro-origin).
+- **G-obligation**: obligations with a kind, owning function, category, an Initial_Core as a Label subset, and an attributed/unlabelable/unattributed classification per element.
+- **G-oracle**: a scripted mock solver mapping each enabled Label set to a `CheckResult` (+ core + resources + duration), including `Sat`, `Unsat`, `Unknown`, `ResourceLimitExceeded`, `SolverError`, and `Stopped`.
+- **G-propquery**: random propositional queries where hypotheses are boolean formulas, so "disable a Label" can be compared to "remove the hypotheses" with a real SAT check.
+- **G-report**: arbitrary valid coverage data models for both Result_Status values.
+
+### Property 1: CLI argument pass-through is an order-preserving, byte-exact partition
+
+*For all* argument vectors, `split_arguments` routes each token to exactly one of Verus_Cov_Options or Verus_Arguments; the resulting Verus_Arguments are a byte-identical, order-preserving subsequence of the input with each Verus-routed token appearing exactly once, and no Verus_Cov_Option token appears among them; and after the documented separator/escape, any token (including a Verus_Cov_Option name) can be forced into the Verus_Arguments.
+
+**Validates: Requirements 1.1, 1.2**
+
+### Property 2: Verus_Cov_Option value validation accepts exactly the documented sets
+
+*For all* option values, the validator accepts a value if and only if it is within the documented set for that option (Shrinking_Pass enabled/disabled, finite Cost_Multiplier > 0, positive Time_Budget duration, Solver_Seed integer in [0, 4294967295], non-empty report path).
+
+**Validates: Requirements 1.11, 8.12, 9.5, 19.7**
+
+### Property 3: Exit_Status to exit-code mapping is injective and in range
+
+*For all* Exit_Status values, Success maps to code 0 and every other status maps to a distinct code in 1..=125; the mapping is injective.
+
+**Validates: Requirements 1.7**
+
+### Property 4: A verified, written run yields Success regardless of report contents
+
+*For all* completed analyses of a verifying crate whose report was written, the CLI returns the Success Exit_Status no matter how many Diagnostics, Vacuity_Warnings, Instrumentation_Divergences, or Assumed_Necessary statuses occur, the Coverage_Ratio values, or whether the Time_Budget was exhausted.
+
+**Validates: Requirements 1.6**
+
+### Property 5: Report write is atomic
+
+*For all* interruption points of the write procedure, the file at the report output path is either exactly its pre-run bytes (or absent if none existed) or the complete new Coverage_Report, never a partial document.
+
+**Validates: Requirements 1.13, 2.8**
+
+### Property 6: Failed_Obligation ordering is the specified total order with nulls last
+
+*For all* sets of Failed_Obligations, the Report_Writer orders them by file path, then start line, start column, end line, end column, placing null-span obligations last in their original Verus order, and the output is a stable permutation of the input listing each obligation exactly once with its message preserved.
+
+**Validates: Requirements 2.3, 2.6**
+
+### Property 7: Every function gets exactly one Function_Class, independent of options and checks
+
+*For all* synthetic source models and all Verus_Cov_Option values, the Trust_Mapper assigns each function exactly one Function_Class determined only by syntax and attributes, identical across option values and never dependent on any Check result.
+
+**Validates: Requirements 3.1, 3.2**
+
+### Property 8: Function_Class matches the syntactic rule
+
+*For all* functions, the assigned Function_Class is External when marked external, else External_Body when marked external_body, else Contains_Assume when an `assume`/`admit` occurs at the counted nesting depths, else Verified.
+
+**Validates: Requirements 3.3, 3.4, 3.5, 3.6**
+
+### Property 9: Every Source_Element gets exactly one Trust_Class
+
+*For all* source models, each Source_Element has exactly one Trust_Class, equal to Not_Verified for External/External_Body bodies and excluded functions (with excluded_by_arguments where applicable), Trusted for assume/admit in Contains_Assume functions and External_Body spec clauses, and Checked otherwise.
+
+**Validates: Requirements 3.8, 3.9, 3.10, 3.11, 3.13**
+
+### Property 10: Missing_Ensures_Flag follows the ensures/trait rule
+
+*For all* functions, the Missing_Ensures_Flag is set exactly on non-External exec functions with a body and no own or locatable-trait ensures clause (reason no_ensures, or trait_spec_unknown when the trait declaration is outside or unlocatable), and never on spec, proof, External, bodiless-trait, or ensures-bearing functions.
+
+**Validates: Requirements 4.1, 4.2, 4.5**
+
+### Property 11: Labels are assigned one-per-eligible-element and are distinct within a query
+
+*For all* Obligation_Queries, the Labeler assigns exactly one Label to each Source_Element that has an attributed hypothesis and is not unlabelable, using distinct Labels within the query, and guards exactly those elements' hypotheses — leaving the Prelude, negated goal, and unattributed hypotheses unguarded.
+
+**Validates: Requirements 5.2, 5.4**
+
+### Property 12: Labeling preserves meaning and disabling a Label removes that element's hypotheses
+
+*For all* propositional queries and all Label subsets, the labeled query with every Label enabled is logically equivalent to the unlabeled query, and the labeled query with a subset disabled is equisatisfiable with the query that has those elements' hypotheses removed.
+
+**Validates: Requirements 5.3, 5.5**
+
+### Property 13: Obligation identification is a bijection onto non-excluded goals, each with one kind and the category of that kind
+
+*For all* checked-goal sets with exclusions, the Core_Analyzer creates exactly one Proof_Obligation per goal of a non-excluded function and none otherwise, assigns exactly one Obligation_Kind to each, and sets the Obligation_Category to Spec/Safety/Unclassified as the fixed function of the kind.
+
+**Validates: Requirements 6.1, 6.2, 6.3, 6.4**
+
+### Property 14: Category partition invariant
+
+*For all* Rollup scopes, the counts of Proof_Obligations in the Spec, Safety, and Unclassified groups sum to the number of Proof_Obligations whose owning function is in that scope.
+
+**Validates: Requirements 6.6, 6.9**
+
+### Property 15: Exactly one Initial_Check per eligible obligation, and limits are never-exceeded multiples of baseline
+
+*For all* obligation sets, the Core_Analyzer runs exactly one Initial_Check per obligation except those subject to Requirement 11.7, and every Confirmation_Check and Shrink_Check records a Resource_Limit equal to ceil(Cost_Multiplier × Baseline_Cost); Initial_Checks and Confirmation_Checks run even when the Time_Budget is zero and their durations are excluded from the budget.
+
+**Validates: Requirements 7.1, 7.4, 7.10, 8.4**
+
+### Property 16: Non-unsat Initial or Confirmation checks suppress shrinking with the right reason
+
+*For all* obligations, if the Initial_Check is not Unsat the Core_Analyzer records an Instrumentation_Divergence and marks every labeled/unlabelable element Assumed_Necessary(instrumentation_divergence) and runs no Confirmation_Check or Shrink_Check; if the Confirmation_Check is not Unsat it marks them Assumed_Necessary(core_not_confirmed), runs no Shrink_Check, and leaves the Final_Core undefined.
+
+**Validates: Requirements 7.5, 7.6, 7.8, 7.9**
+
+### Property 17: Shrink_Check transitions follow the oracle result
+
+*For all* scripted oracles, each Shrink_Check that returns Unsat removes only the processed Label from the Working_Core and marks it Redundant, whatever core it returns, and when that core omits other enabled Labels those Labels stay in the Working_Core and receive no status from that core; Sat keeps the Label and marks it Necessary; Unknown/ResourceLimitExceeded/SolverError keep the Label and mark it Assumed_Necessary with that result as the reason.
+
+**Validates: Requirements 8.5, 8.6, 8.7, 8.8**
+
+### Property 18: Labels are processed in span order, at most once each, only within the Initial_Core
+
+*For all* Initial_Cores, the Shrinking_Pass processes Labels in ascending Source_Span order (nulls last by element id), runs at most one Shrink_Check per Initial_Core Label and none for Labels outside it, so an empty Initial_Core runs no Shrink_Check, and while the Time_Budget is not exhausted it continues until every Initial_Core Label has a completed Shrink_Check.
+
+**Validates: Requirements 8.2, 8.13, 8.14**
+
+### Property 19: Shrinking invariant
+
+*For all* obligations with a defined Final_Core, the Final_Core equals the Initial_Core minus exactly the Labels whose Shrink_Check returned Unsat.
+
+**Validates: Requirements 8.10**
+
+### Property 20: Joint-removal invariant
+
+*For all* obligations with a defined Final_Core, there exists a stored Check_Record with result Unsat whose enabled Labels equal the Final_Core (the Confirmation_Check when no Shrink_Check dropped a Label, else the last dropping Shrink_Check).
+
+**Validates: Requirements 8.11**
+
+### Property 21: Time-budget accounting and the stopped result
+
+*For all* scripted Shrink_Check durations, the Shrinking_Pass stops once the cumulative sum of Shrink_Check durations reaches the Time_Budget, records Stopped for an interrupted check, starts no further Shrink_Check, marks each Initial_Core element that was stopped or never started Assumed_Necessary(budget_exhausted), and keeps every status already assigned from a non-stopped Shrink_Check; when shrinking is disabled it runs no Shrink_Check and marks each Initial_Core element Assumed_Necessary(shrinking_disabled).
+
+**Validates: Requirements 9.1, 9.3, 9.6, 9.7, 9.8**
+
+### Property 22: Obligation_Status totality and one reason per Assumed
+
+*For all* obligations, the Core_Analyzer assigns exactly one Obligation_Status to each (obligation, element) pair where the element has a Label or is unlabelable, and none to any other pair; every Assumed_Necessary status carries exactly one Status_Reason and no other status carries one.
+
+**Validates: Requirements 10.1, 10.6**
+
+### Property 23: Obligation_Status precedence selects the first matching condition
+
+*For all* (obligation, element) pairs, when several of the conditions (a)–(h) hold, the assigned Obligation_Status is the one for the earliest condition in the documented order, after which an Unattributed_Hypothesis in the obligation replaces a Redundant or Unused status with Assumed_Necessary(unattributed_hypothesis) and leaves Necessary and Assumed_Necessary unchanged.
+
+**Validates: Requirements 10.2, 10.5, 10.10**
+
+### Property 24: Unsat-backing invariant for Not_Covered Obligation_Statuses
+
+*For all* Redundant and Unused Obligation_Statuses, the recorded supporting Check_Record belongs to the same Proof_Obligation, has result Unsat, and has enabled Labels that exclude the Label of that Source_Element.
+
+**Validates: Requirements 10.7, 21.1**
+
+### Property 25: Complete-disabling invariant
+
+*For all* Redundant and Unused Obligation_Statuses, the Proof_Obligation has zero Unattributed_Hypotheses and the Source_Element is not unlabelable in that obligation's query; and the result Stopped is never the basis for a Redundant or Unused status.
+
+**Validates: Requirements 21.3, 21.6**
+
+### Property 26: Each element gets exactly three Element_Statuses aggregated by the status precedence
+
+*For all* source models, the Core_Analyzer assigns each Source_Element exactly three Element_Statuses (one per category); for a Checked element with obligation statuses in a category the Element_Status is the first of Necessary, Assumed_Necessary, Redundant, Unused present, with the Assumed_Necessary Status_Reason chosen by the documented reason precedence, subject to the unattributed, unsupported, and divergence promotions.
+
+**Validates: Requirements 11.1, 11.2, 11.4, 11.8, 11.11**
+
+### Property 27: no_hypothesis_occurrence and the per-category no-occurrence invariant
+
+*For all* Checked Source_Elements with no Obligation_Status for a category, the Element_Status is Unused(no_hypothesis_occurrence) exactly when every obligation of that category had an Unsat Initial_Check, has zero Unattributed_Hypotheses, and none is subject to Requirement 11.7.
+
+**Validates: Requirements 11.3, 21.2**
+
+### Property 28: Element-soundness invariant
+
+*For all* Checked Source_Elements and categories, an Element_Status of Redundant or Unused is assigned only when every Obligation_Status of that element for the category is Redundant or Unused and every obligation of the category had an Unsat Initial_Check, is not subject to Requirement 11.7, and has zero Unattributed_Hypotheses.
+
+**Validates: Requirements 11.10**
+
+### Property 29: Trusted and Not_Verified element statuses
+
+*For all* Source_Elements, Trust_Class Trusted yields Element_Status Trusted for all three categories (retaining obligation statuses), and Trust_Class Not_Verified yields Not_Verified for all three (with excluded_by_arguments exactly when the Trust_Mapper set it).
+
+**Validates: Requirements 11.5, 11.6**
+
+### Property 30: Rollup count invariant
+
+*For all* Rollups and categories, the six Element_Status counts sum to the number of Source_Elements in the Rollup's scope.
+
+**Validates: Requirements 12.6**
+
+### Property 31: Rollup aggregation invariant
+
+*For all* categories and Element_Statuses, the Target_Crate Rollup count equals the sum of the corresponding module Rollup counts plus the number of unmapped Source_Elements with an unknown enclosing function that have that status, and unmapped elements with a known enclosing function are counted in that function's, its module's, and the crate's Rollups.
+
+**Validates: Requirements 12.7, 17.7, 17.10**
+
+### Property 32: Coverage_Ratio is Covered over Covered-plus-Not_Covered, null when the denominator is zero
+
+*For all* Rollups and categories, the Coverage_Ratio equals the Necessary-plus-Assumed_Necessary count divided by the Necessary, Assumed_Necessary, Redundant, and Unused count, and is null exactly when that denominator is zero.
+
+**Validates: Requirements 12.3, 12.4**
+
+### Property 33: Trusted_Base source-line counting and aggregation
+
+*For all* function bodies, the counted source lines equal the inclusive span from the opening-brace line to the closing-brace line (blank and comment lines included), each line counted at most once per scope, with zero for a body with no Target_Crate span or no body; and for every Trusted_Base count the Target_Crate value equals the sum over modules.
+
+**Validates: Requirements 13.5, 13.7**
+
+### Property 34: Precondition vacuity emits a warning exactly on unsat and changes no status
+
+*For all* precondition results, a Vacuity_Warning of kind unsatisfiable_preconditions is emitted exactly when the Precondition_Check returned Unsat, carrying the function, its requires-clause spans in span order, and the Check_Record id, and no Obligation_Status or Element_Status changes for any precondition result.
+
+**Validates: Requirements 14.3, 14.4, 14.5**
+
+### Property 35: Body-independence warning matches its predicate
+
+*For all* postcondition obligations with a defined Final_Core, a body_independent_postcondition warning is emitted exactly when the Final_Core contains no Label other than owner requires-clause Labels and the query has no Unattributed_Hypothesis and no unlabelable element other than an owner requires clause; the detail is prelude_only when the Final_Core is empty and no owner requires clause is unlabelable, and requires_only otherwise.
+
+**Validates: Requirements 15.1, 15.2, 15.3**
+
+### Property 36: Report round-trip
+
+*For all* valid coverage data models of either Result_Status, parsing the Report_Writer's output produces a value equal to the original.
+
+**Validates: Requirements 16.11, 16.12**
+
+### Property 37: Report field presence and null discipline per Result_Status
+
+*For all* data models, a verified report contains the obligation, check-record, status, rollup, vacuity, and precondition sections and omits the failed-obligation list; a verification_failed report contains the failed-obligation list and omits those verified-only sections; and a field is null exactly in the cases Requirement 16.14 enumerates.
+
+**Validates: Requirements 16.2, 16.6, 16.7, 16.8, 16.13, 16.14**
+
+### Property 38: Reports validate against their schema with unique ids and resolvable references
+
+*For all* data models, the serialized Coverage_Report validates against the JSON Schema document of its Schema_Version, every function/element/obligation/check-record identifier is unique within the report, and every reference resolves to an object present in the report.
+
+**Validates: Requirements 16.4, 16.9**
+
+### Property 39: Arrays are sorted by their documented sort key
+
+*For all* Coverage_Reports, each array is ordered by the sort key the schema states for it, and two items share a sort key only if they are identical.
+
+**Validates: Requirements 16.10**
+
+### Property 40: Parser rejects malformed input naming one failing condition
+
+*For all* inputs that are not UTF-8 JSON, lack a known Schema_Version, fail schema validation, or violate identifier integrity, the Report_Parser returns an error naming one holding condition and produces no data model value.
+
+**Validates: Requirements 16.15**
+
+### Property 41: Span well-formedness and path normalization
+
+*For all* emitted Source_Spans, lines and columns are 1-based with the start not after the end in line-then-column order, and the file path is relative to the Target_Crate_Root for files inside it and absolute otherwise, using `/` separators with no `.` or `..` components.
+
+**Validates: Requirements 17.1, 17.2**
+
+### Property 42: Span mark selection follows the direct / invocation-site / unmapped precedence
+
+*For all* Source_Elements and Goal_Elements, the chosen Source_Span and Span_Mark are the direct span when one lies in a Source_File, else the innermost macro invocation site in a Source_File marked macro_invocation_site, else null marked unmapped with a Diagnostic.
+
+**Validates: Requirements 17.4, 17.5, 17.6**
+
+### Property 43: Terminal_Summary values equal report values within tolerance and fit the line budget
+
+*For all* verified reports, every number, flag, and path in the Terminal_Summary equals the corresponding Coverage_Report value, each shown Coverage_Ratio is within 0.05 percentage points of the report's ratio (or shown undefined when the denominator is zero), and the summary is at most 20 lines.
+
+**Validates: Requirements 18.1, 18.2, 18.4**
+
+### Property 44: One seed to every Check, and deterministic reports modulo timing
+
+*For all* synthetic runs with a fixed seed and a deterministic oracle, every Check receives the configured Solver_Seed, and running the pipeline twice over the same input produces Coverage_Reports that are equal as JSON after all Timing_Fields are removed; the schema marks every Timing_Field and marks no resource-limit or resources-consumed field.
+
+**Validates: Requirements 19.1, 19.5, 19.6**
+
+### Property 45: Diagnostic kind counts and timing sums are faithful aggregates
+
+*For all* runs, the per-kind Diagnostic counts in the Target_Crate Rollup sum to the number of Diagnostics in the report, and each recorded timing sum (Initial, Confirmation, Shrink, Precondition) equals the sum of the corresponding Check_Record durations, reported as 0 when no Check of that group ran.
+
+**Validates: Requirements 20.4, 22.2, 22.3, 22.4**
+
+### Property 46: Unsupported-argument deny-list membership
+
+*For all* Verus_Arguments, the preflight rejects the run with Unsupported_Configuration exactly when at least one argument is on the documented unsupported list.
+
+**Validates: Requirements 20.2**
+
+## Error Handling
+
+Every run ends in exactly one Exit_Status. The CLI owns the mapping; components return typed errors that the CLI translates. Distinct exit codes in 1..=125 are assigned in the user documentation (Requirement 1.7); the codes below are the design's proposal.
+
+| Exit_Status | Code | When | Report written? | Terminal_Summary? |
+|---|---|---|---|---|
+| Success | 0 | Verus verifies and the complete Coverage_Report was written and summarized (Req 1.6) | Yes (verified) | Yes (Req 18.1, 18.2) |
+| Verification_Failure | 1 | Verus reports Failed_Obligations and no other error (Req 2.1); also when the report cannot be written in this case (Req 2.8, 1.9, D-10) | Yes when writable (verification_failed) | Yes (Req 2.5, 18.5) |
+| Usage_Error | 2 | Unknown/duplicated/invalid Verus_Cov_Option or out-of-range value (Req 1.4, 8.12, 9.5, 19.7) | No | No (Req 18.6) |
+| Verus_Error | 3 | Verus rejects its arguments or errors other than a verification failure, or cannot be started (Req 1.5, 1.12) | No | No |
+| Unsupported_Configuration | 4 | Unsupported or undeterminable Verus/Z3 version, or unsupported Verus_Argument (Req 20.1, 20.2, 20.5, 20.6) | No (Req 20.7) | No |
+| Report_Write_Failure | 5 | Output path names a source file, or the report cannot be written — except under a verification failure, which uses Verification_Failure (Req 1.9) | No complete report | No |
+| Internal_Error | 6 | An error no other status covers, e.g. a violated shrinking or joint-removal invariant, excluding Check results of unknown/resource_limit_exceeded/solver_error/stopped (Req 1.10) | No | No |
+
+Principles:
+
+- **Checks never crash the run.** `Unknown`, `ResourceLimitExceeded`, `SolverError`, and `Stopped` are ordinary Check results that drive status assignment, not errors (Requirement 1.10). They never yield Internal_Error.
+- **Fail before side effects.** Usage and preflight errors exit before Verus starts and before any Check (Requirements 1.4, 20.*). No Coverage_Report is written for Usage_Error, Verus_Error, Unsupported_Configuration, or Internal_Error (D-10).
+- **Source files are read-only.** Verus_Cov never writes a Target_Crate source file; the output-path-is-a-source-file guard enforces this for the report too (Requirements 1.8, 1.9).
+- **Invariant guards are assertions.** The shrinking invariant (8.10), joint-removal invariant (8.11), unsat-backing invariant (21.1), and complete-disabling invariant (21.6) are checked at runtime; a violation is an Internal_Error with a description, never a silently wrong report (Requirement 1.10).
+- **Verus failure dominates a write failure.** If Verus reported a verification failure and the report cannot be written, the run still exits Verification_Failure and prints the Terminal_Summary (Requirements 2.8, 1.9, D-10).
+- **stderr is faithful.** Verus error output is forwarded without truncation (Requirement 1.5); option errors name each offending option and its accepted values (Requirement 1.4); OS errors are included where present (Requirements 1.9, 1.12).
+
+## Testing Strategy
+
+Two complementary layers. Property-based tests cover the universal properties above over generated inputs; example-based unit tests cover specific scenarios, edge cases, and wiring; integration tests cover the real Verus/Z3 boundary, which PBT deliberately does not touch.
+
+### Property-based tests (proptest)
+
+- Each property in [Correctness Properties](#correctness-properties) is implemented by a **single** proptest, configured for **at least 100 cases** (`ProptestConfig { cases: 100, .. }` or higher).
+- Each test carries a comment tag of the form **`Feature: verus-cov, Property <n>: <property text>`** referencing the design property.
+- The core algorithms (Core_Analyzer, Element_Status aggregation, Rollups, span selection, Report_Writer/Report_Parser) are tested against the **mock solver oracle (G-oracle)** and the synthetic generators (G-source, G-obligation, G-report, G-propquery, G-argv). No Verus or Z3 runs in these tests, which keeps them fast and deterministic and lets a generator reach every branch (including `Unknown`, `Stopped`, unlabelable, and unattributed cases).
+- The report round-trip (Property 36) and schema validation (Property 38) are the highest-value tests: a parser/serializer pair always gets a round-trip property, and the serialized output is validated against the published JSON Schema inside the test.
+- Semantic properties about labeling (Property 12) use G-propquery so "disable a Label" versus "remove the hypotheses" is decided by an actual boolean satisfiability check over the synthetic query, not by inspecting structure alone.
+
+### Unit tests (example-based)
+
+Focused examples and edge cases that are not universal: default-value fill-in (1.3), the malformed-option table (1.4), unknown-attribute and uninspectable-construct handling (3.12, 3.14), unclassified-kind diagnostics (6.5), the `Unsat`-core-omits-labels edge case (8.6), not_checked/undefined-Final_Core vacuity diagnostics (14.6, 15.5, 15.6), out-of-range/unreadable span discarding (17.9), the fixed over-approximation statements (21.4, 21.5, 21.7), and the "no summary for error statuses" rule (18.6). Unit tests are kept to specific demonstrations and integration points; broad input coverage is left to the property tests.
+
+### Integration tests (real Verus + Z3)
+
+These validate the integration layer that PBT cannot, using a small fixture crate set with 1–3 representative cases each — not property tests, because the behavior is external-service wiring, not input-varying logic:
+
+- A verifying fixture crate: Verus_Cov produces a schema-valid verified report; spot-check that a known-needed proof statement is Necessary/Assumed_Necessary and a known-dead one is Redundant/Unused.
+- A failing fixture crate: `verification_failed` report and Exit_Status, no Check started (Requirement 2.2).
+- Determinism: two real runs differing only in output path produce reports equal modulo Timing_Fields (Requirement 19.5) — this is also the check for the OQ-8 rlimit-count determinism assumption.
+- Preflight: unsupported Verus/Z3 versions and unsupported arguments exit before any Check (Requirement 20).
+- Source-file immutability: fixture source checksums are unchanged after every outcome (Requirement 1.8).
+
+### Benchmark (overhead)
+
+The Overhead_Ratio target (< 10 at Default_Settings, Requirement 22.1) is measured, not unit-tested: the documented Benchmark_Set procedure (5 measured runs per side, medians, one warm-up, alternating, idle machine; D-4) on a pinned reference machine. This is a CI performance gate, reported separately from pass/fail tests.
+
+## Design Decisions and Rationale
+
+The requirements leave a set of choices to the user (Decisions Needed). The design keeps every default and does not silently resolve any of them; where it must choose to be buildable, or recommends a value, it is called out here.
+
+- **Kept defaults.** D-1 (cumulative shrinking) is assumed throughout the Shrinking_Pass and status logic; D-5 column unit, D-6 callee-precondition category, D-7 goal-only denominator, D-8 body-independence scope, D-11 excluded-function trust, D-12 goal elements, D-14 status precedence, D-17 span conventions, D-18 nested functions/closures, D-19 line counting, D-22 deny-list, and D-25 Initial_Check resource limit (equal to the Normal_Verus_Run limit, a headroom factor of 1 in `defaults.rs`) are kept as written in the requirements.
+- **Recommended D-2 default Time_Budget.** The worst-case shrink cost is about Cost_Multiplier × Baseline_Cost per Initial_Core Label, so at the default 3× multiplier an obligation with a core of size *k* can cost roughly 1 (Initial) + 3 (Confirmation) + 3*k* (shrink) baseline units. To stay under the 10x overhead target the design **recommends a default Time_Budget expressed as a multiple of the measured Normal_Verus_Run time — specifically 6× the measured Verus wall time, capped at an absolute 15 minutes** — so that the fixed Initial+Confirmation overhead (bounded, excluded from the budget) plus a budget-limited shrink phase keeps the total near or below 10x on typical crates, while a crate whose shrinking is cheap still finishes shrinking. This is a recommendation for the user to confirm in D-2, not a silent resolution; the budget accounting (sum of Shrink_Check durations) and the 1-second stop latency follow the requirement's proposal. Because the derived value differs between runs, the report records the rule as the Time_Budget setting (`TimeBudgetSetting::DerivedFromVerusTime`, not a Timing_Field) and the derived seconds as the Time_Budget in effect (a Timing_Field), so two default runs still compare equal under Requirement 19.5 (Requirements 19.3, 19.6, 19.8).
+- **D-9 argument separation (design choice to be buildable).** The CLI needs one concrete rule. The design uses a **`--` separator plus a reserved `--verus-cov-<name>` prefix for Verus_Cov_Options**: tokens matching the reserved prefix before `--` are options, everything after `--` is a Verus_Argument verbatim, and a Verus_Argument that looks like a reserved option can always be forced after `--`. This satisfies Requirement 1.2 (rule independent of the installed Verus, any text reachable by Verus) and is the basis of Property 1. The exact spelling remains the user's call under D-9; the property holds for whatever spelling is chosen.
+- **D-10 error reporting for abnormal runs.** The design keeps the requirement's choices: verification failure dominates a report-write failure; a repeated option is a Usage_Error; an undeterminable Z3 version is Unsupported_Configuration; and Verus_Error/Unsupported_Configuration/Internal_Error write no report.
+- **D-23 schema evolution.** The design keeps Requirement 16.5 (major bump for breaking changes) and leaves the additive-change-and-reader-compatibility policy to the user; the Report_Parser is written to read at least the current Schema_Version.
+
+## Performance Budget Against the 10x Target
+
+Let *B* be an obligation's Baseline_Cost and *m* the Cost_Multiplier (default 3). Per obligation, Verus_Cov adds, beyond the one check the Normal_Verus_Run already does:
+
+- the Initial_Check: ~1 × *B* (plus unsat-core production overhead, which Z3 adds when `:produce-unsat-cores` is on — measured in the spike);
+- the Confirmation_Check: ≤ *m* × *B*;
+- up to *k* Shrink_Checks for an Initial_Core of size *k*: ≤ *k* × *m* × *B*.
+
+So the uncapped worst case is about (1 + m + k·m) × B per obligation, dominated by shrinking on obligations with large cores. Two levers keep this within 10x:
+
+1. **The Time_Budget caps the shrink phase** (Requirement 9) — the recommended D-2 default ties it to measured Verus time, so total time is roughly fixed Initial+Confirmation overhead plus a bounded shrink budget. Obligations unreached when the budget runs out are Assumed_Necessary(budget_exhausted): sound, less precise.
+2. **Shrinking can be disabled** (Requirement 9.6) for the tightest CI budgets, giving coverage at Initial+Confirmation cost only, with Initial_Core elements marked Assumed_Necessary(shrinking_disabled).
+
+Resource limits are in Z3 rlimit units (F3), so a slow machine does not change which checks are run or their verdicts — only wall-clock, which the Time_Budget bounds. The Overhead_Ratio is validated on the Benchmark_Set (Requirement 22.1), not assumed.
+
+## Risks and Investigation Spikes
+
+The integration risk dominates; each spike below states what to try and what result decides the approach.
+
+- **Spike 1 — per-element hypothesis labeling (OQ-1, OQ-2, OQ-4).** In a pinned Verus build, add a coverage observer and an AIR-level hook that guards each Source_Element's hypotheses with a fresh Boolean const (mirroring `label_asserts`, F4) and records spans via the `SpanResolver` (F8). *Decides:* if hypotheses can be attributed to Source_Elements with spans and guarded without changing the verification verdict (all Labels enabled ≡ unlabeled, Property 12), adopt the primary SST/AIR approach. *Fallback:* if attribution is unreliable, use SMT-text capture (F1) and accept more Unattributed_Hypotheses.
+- **Spike 2 — per-check resource accounting and limits (OQ-7).** Read `rlimit-count` around each Check (F3) and set each Resource_Limit to ceil(m × baseline). Also measure, per query, the consumption of the labeled query with unsat-core production on against the unlabeled query, and count the queries whose labeled consumption exceeds the Normal_Verus_Run limit, each of which would be a spurious Instrumentation_Divergence under Requirement 7.2. *Decides:* whether Baseline_Cost on the labeled Initial_Check is stable enough to drive Confirmation/Shrink limits; if a near-zero baseline causes spurious `ResourceLimitExceeded`, introduce the D-13 minimum limit; and a recommended Initial_Check headroom for D-25, which changes Requirement 7.2 only if the user adopts it.
+- **Spike 3 — determinism of rlimit-count and check-sat-assuming (OQ-8, OQ-13; F11 caveat).** Run the determinism integration test (Property 44) across two machines and with repeated `check-sat-assuming`. *Decides:* whether `rlimit-count` is machine-stable (sets the scope of Requirement 19.5) and whether per-check `push`/`pop` scoping is enough to avoid the reported `check-sat-assuming` nondeterminism ([Z3 #7525](https://github.com/Z3Prover/z3/issues/7525)); if not, fall back to a fresh solver context per Check.
+- **Spike 4 — goal identification and kind classification (OQ-10, OQ-11).** Use `AssertIdKind` and SST ids to enumerate per-goal obligations (F5, F6). *Decides:* how to split arithmetic_overflow vs. bounds, which `AssertIdKind` does not distinguish — from the error message or originating VIR; until resolved these may fall to Unclassified (Requirement 6.5).
+- **Spike 5 — query management interaction (OQ-12).** Run with pinned single-thread, known spinoff/pruning/multiple-errors settings (F9). *Decides:* whether context pruning can drop a hypothesis a Source_Element contributed (which would under-report coverage) and whether any mechanism must be disabled; record the chosen pinned configuration in the Coverage_Report metadata.
+- **Spike 6 — Prelude boundary (OQ-3).** Classify user spec-function definitions and user-declared axioms as Prelude, Source_Elements, or a new kind. *Decides:* the D-15 conservative-Prelude trade-off; the default (uncertain → Hypothesis) is sound but can inflate Unattributed_Hypothesis counts.

@@ -1,0 +1,4 @@
+# E7: wall-clock medians of 5 runs on this machine (timings vary; ratios are the point)
+syntax.rs default=0.44s t1=0.46s spinall=1.37s t1+spinall=1.40s
+power_of_2.rs default=0.48s t1=0.49s spinall=0.55s t1+spinall=0.55s
+doubly_linked.rs default=0.58s t1=0.61s spinall=0.97s t1+spinall=1.03s

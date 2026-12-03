@@ -1,0 +1,22 @@
+# E2: every (check-sat) in every log of the group_quad run
+# columns: log file, check-sat index in that file, section, span comment, labels declared for it
+lemmas.smt2	#1	Function-Def qm::lemmas::lemma_triple_gt	qm.rs:20:5: 20:51 (#0)	labels=1
+lemmas.smt2	#2	Function-Def qm::lemmas::lemma_quad_gt	qm.rs:25:5: 25:49 (#0)	labels=1
+lemmas.smt2	#3	Function-Def qm::lemmas::lemma_lonely	qm.rs:38:5: 38:38 (#0)	labels=1
+m1.smt2	#1	Function-Def qm::m1::uses_triple	qm.rs:57:5: 57:37 (#0)	labels=1
+m1.smt2	#2	Function-Def qm::m1::mentions_quad	qm.rs:63:5: 63:39 (#0)	labels=1
+m1.smt2	#3	Function-Def qm::m1::plain	qm.rs:70:5: 70:31 (#0)	labels=2
+m2.smt2	#1	Function-Def qm::m2::calls_plain	qm.rs:86:5: 86:37 (#0)	labels=2
+m3.smt2	#1	Spec-Termination qm::m3::sum_to	qm.rs:100:5: 100:43 (#0)	labels=1
+m3.smt2	#2	Function-Def qm::m3::split_queries	qm.rs:124:9: 124:20 (#10)	labels=3
+m3.smt2	#3	Function-Def qm::m3::split_queries	qm.rs:106:5: 106:70 (#0)	labels=7
+m3qm!m3.split_queries._01.smt2	#1	Function-Def qm::m3::split_queries	qm.rs:111:9: 111:15 (#0)	labels=1
+m3qm!m3.split_queries._02.smt2	#1	Function-Def qm::m3::split_queries	qm.rs:113:9: 113:15 (#0)	labels=1
+m3qm!m3.split_queries._03.smt2	#1	Function-Def qm::m3::split_queries	qm.rs:115:9: 115:15 (#0)	labels=1
+m3qm!m3.split_queries._04.smt2	#1	Function-Def qm::m3::split_queries	qm.rs:115:9: 115:15 (#0)	labels=1
+m4.smt2	#1	Function-Def qm::m4::ok	qm.rs:144:5: 144:28 (#0)	labels=1
+
+# Z3 launches, counted by a wrapper (scripts/z3wrap.sh) given as VERUS_Z3_PATH
+t1 (verus exit 0): 9 Z3 processes; args: args=-smt2 -in 
+t8 (verus exit 0): 9 Z3 processes; args: args=-smt2 -in 
+t1_spinoff_all (verus exit 0): 15 Z3 processes; args: args=-smt2 -in 

@@ -1,0 +1,35 @@
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-root   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'verified': 27, 'errors': 0, 'is-verifying-entire-crate': False}
+  note: verifying root module
+  note: verifying root module, function lib::attrs_fn
+  Function-Def: assert_by_assume attrs_fn calls_plain calls_undeclared closure_assume exec_assume_in_proof get_two included_fn inner_macro_assume lemma_admit lemma_double lemma_uses_axioms loop_assume loop_iso no_decreases no_ensures_exec outer_with_nested outer_with_nested::nested_helper returns_form spins three truncate_cast user_macro_admit user_macro_assume 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-module dir   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'verified': 4, 'errors': 0, 'is-verifying-entire-crate': False}
+  note: verifying module dir
+  note: verifying module dir::inline_child
+  note: verifying module dir::inner
+  Function-Def: dir::dir_fn dir::inline_child::inline_fn dir::inner::inner_admit_exec dir::inner::inner_lemma 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-only-module dir   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 1, 'errors': 0, 'is-verifying-entire-crate': True}
+  note: verifying module dir
+  Function-Def: dir::dir_fn 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-root --verify-function loop_assume   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'verified': 2, 'errors': 0, 'is-verifying-entire-crate': False}
+  note: verifying root module (selected functions)
+  Function-Def: loop_assume 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-root --verify-function *assume*   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'verified': 7, 'errors': 0, 'is-verifying-entire-crate': False}
+  note: verifying root module (selected functions)
+  Function-Def: assert_by_assume closure_assume exec_assume_in_proof inner_macro_assume loop_assume user_macro_assume 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --verify-only-module modfile --verify-function size   (exit=1)
+  verification-results: {'encountered-error': True, 'encountered-vir-error': True}
+  error: more than one match found for --verify-function size, consider using wildcard *size* to verify all matched results,
+         or specify a unique substring for the desired function, matched results are:
+           - Shape::size
+           - Shape::size_spec
+           - Sq::size
+           - Sq::size_spec
+  Function-Def: 
+$ verus src/lib.rs --crate-type=lib --output-json --log smt --no-verify   (exit=0)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 0, 'errors': 0, 'is-verifying-entire-crate': True}
+  Function-Def: 

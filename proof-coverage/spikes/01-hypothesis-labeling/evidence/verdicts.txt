@@ -1,0 +1,5 @@
+unmodified        rc=0 success=True verified=7 errors=0
+patched-off       rc=0 success=True verified=7 errors=0
+patched-cov       rc=0 success=True verified=7 errors=0
+fail-unmodified   rc=1 success=False verified=6 errors=1
+fail-patched-cov  rc=1 success=False verified=6 errors=1

@@ -1,0 +1,21 @@
+function	V5_result	requires_in_core	unsat_core_families
+lib::Small::measure	unknown	0/1	
+lib::lemma_sum_to_mono	unknown	0/1	
+lib::contra_arith	unsat	2/2	local-requires:requires
+lib::contra_spec	unsat	3/3	generated-crate-item:datatype-axiom:Datatypes; local-requires:requires; local-type-constraint:type-constraint; prelude-fixed:fuel-switch; prelude-fixed:prelude:AIR prelude; spec-fn-definition:spec-fn-definition:Function-Axioms lib::area; spec-fn-definition:spec-fn-reveal-switch:Function-Axioms lib::area
+lib::contra_type	unsat	1/1	local-requires:requires; local-type-constraint:type-constraint; prelude-fixed:prelude:AIR prelude
+lib::contra_broadcast	unknown	0/1	
+lib::contra_axiom	unknown	0/1	
+lib::contra_typeinv	unknown	0/1	
+lib::sat_fn	unknown	0/5	
+lib::contra_generic	unsat	2/2	local-requires:requires
+lib::contra_opaque	unknown	0/2	
+lib::contra_forall	unsat	2/2	local-requires:requires; prelude-fixed:prelude:AIR prelude
+lib::contra_mut	unsat	2/2	local-requires:requires
+lib::sat_mut	unknown	0/2	
+lib::contra_nat	unsat	1/2	local-requires:requires; local-type-constraint:type-constraint
+lib::call_measure	unknown	0/1	
+lib::m2::contra_broadcast_mod	unsat	1/1	generated-crate-item:broadcast-group-members:Fuel; generated-crate-item:module-broadcast-use:Fuel; hyp-broadcast-ensures:broadcast-axiom:Broadcast lib::lemma_sum_to_mono; local-requires:requires; local-type-constraint:type-constraint; prelude-fixed:fuel-switch; prelude-fixed:prelude:AIR prelude
+lib::m2::sat_mod	unknown	0/1	
+lib::m3::contra_vec	unsat	2/2	local-requires:requires; local-type-constraint:type-constraint; prelude-dependency:broadcast-axiom:Broadcast vstd::std_specs::vec::axiom_spec_len; prelude-dependency:broadcast-group-members:Fuel; prelude-dependency:datatype-axiom:Datatypes; prelude-dependency:default-broadcast-group-use:Fuel; prelude-dependency:trait-impl-axiom:Trait-Impl-Axiom; prelude-fixed:fuel-switch; prelude-fixed:prelude:AIR prelude
+lib::m3::sat_vec	unknown	0/2	

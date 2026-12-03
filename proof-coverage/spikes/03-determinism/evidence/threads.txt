@@ -1,0 +1,12 @@
+# exp threads: Initial_Check only, fresh process, Z3 smt.threads 1 (default, what
+# Verus uses) / 2 / 4; 3 runs each: result, core size, rlimit delta
+
+insert_sorted.smt2 smt.threads=1    distinct=1 ['unsat/22/244011', 'unsat/22/244011', 'unsat/22/244011']
+insert_sorted.smt2 smt.threads=2    distinct=3 ['unsat/22/317173', 'unsat/22/316391', 'unsat/22/323502']
+insert_sorted.smt2 smt.threads=4    distinct=3 ['unsat/22/628054', 'unsat/22/598847', 'unsat/22/621420']
+sorted_count.smt2  smt.threads=1    distinct=1 ['unsat/22/127917', 'unsat/22/127917', 'unsat/22/127917']
+sorted_count.smt2  smt.threads=2    distinct=2 ['unsat/22/93016', 'unsat/22/96184', 'unsat/22/96184']
+sorted_count.smt2  smt.threads=4    distinct=3 ['unsat/22/184413', 'unsat/22/179496', 'unsat/22/187520']
+php11.smt2         smt.threads=1    distinct=1 ['unsat/13/852232', 'unsat/13/852232', 'unsat/13/852232']
+php11.smt2         smt.threads=2    distinct=3 ['unsat/13/7492035', 'unsat/13/7570292', 'unsat/13/26268973']
+php11.smt2         smt.threads=4    distinct=1 ['unsat/13/30000000', 'unsat/13/30000000', 'unsat/13/30000000']

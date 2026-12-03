@@ -1,0 +1,5 @@
+line: 19:<TAB>proof { /* 中é */ assume(x == x); } // S7-55 tab, a wide char and a 2-byte char before the assume
+rustc diagnostic (--no-cheating): src/dir/inner.rs:19:19
+VIR log span of the assume statement: "src/dir/inner.rs:19:19: 19:25
+s7-parse (proc-macro2 columns + 1): ['src/dir/inner.rs:19:19-19:33']
+assume starts at char 19, UTF-8 byte 22, UTF-16 unit 19 (1-based)

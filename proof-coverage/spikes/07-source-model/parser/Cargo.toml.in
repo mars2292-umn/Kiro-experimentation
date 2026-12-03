@@ -1,0 +1,23 @@
+# Template: run.sh writes the real Cargo.toml into a build directory outside the
+# repository, with @VERUS_SRC@ and @PARSER_DIR@ substituted, and builds there
+# with the workspace toolchain (1.98.1). verus_syn is the Verus syn fork at the
+# pinned commit, used read-only by path.
+[package]
+name = "s7-parse"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "s7-parse"
+path = "@PARSER_DIR@/src/main.rs"
+
+[dependencies]
+verus_syn = { path = "@VERUS_SRC@/dependencies/syn", default-features = false, features = ["full", "parsing", "printing", "visit", "clone-impls", "extra-traits"] }
+proc-macro2 = { version = "1.0.101", default-features = false, features = ["span-locations"] }
+serde_json = "1"
+quote = { version = "1.0.35", default-features = false }
+# upstream syn for files the Verus grammar rejects (plain Rust using ghost/tracked/exec/assume as names)
+syn2 = { package = "syn", version = "2", default-features = false, features = ["full", "parsing", "printing", "clone-impls"] }
+
+[workspace]

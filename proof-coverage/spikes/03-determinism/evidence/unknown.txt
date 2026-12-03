@@ -1,0 +1,11 @@
+# exp unknown: unlabeled nl_mod query (by(nonlinear_arith), spun off by Verus),
+# fresh process per run. limit=rlimit 30000000 vs timeout=1000 ms
+
+rlimit   result=['unknown'] rlimit=30000000 reason=(:reason-unknown "canceled")
+rlimit   result=['unknown'] rlimit=30000000 reason=(:reason-unknown "canceled")
+rlimit   result=['unknown'] rlimit=30000000 reason=(:reason-unknown "canceled")
+rlimit   result=['unknown'] rlimit=30000000 reason=(:reason-unknown "canceled")
+timeout  result=['unknown'] rlimit=11465396 reason=(:reason-unknown "timeout")
+timeout  result=['unknown'] rlimit=11415838 reason=(:reason-unknown "timeout")
+timeout  result=['unknown'] rlimit=11458861 reason=(:reason-unknown "timeout")
+timeout  result=['unknown'] rlimit=11427683 reason=(:reason-unknown "timeout")

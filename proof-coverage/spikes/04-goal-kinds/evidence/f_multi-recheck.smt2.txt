@@ -1,0 +1,20 @@
+1:;; Function-Def lib::f_multi
+2:;; fail/lib.rs:156:1: 156:58 (#0)
+26: ;; assertion failed
+27: (declare-const %%location_label%%0 Bool)
+28: ;; precondition not satisfied
+29: (declare-const %%location_label%%1 Bool)
+30: ;; possible arithmetic underflow/overflow
+31: (declare-const %%location_label%%2 Bool)
+32: ;; precondition not satisfied
+33: (declare-const %%location_label%%3 Bool)
+34: ;; postcondition not satisfied
+35: (declare-const %%location_label%%4 Bool)
+83: (check-sat)
+85: (get-info :reason-unknown)
+86: (get-model)
+88:  (not %%location_label%%0)
+93: (check-sat)
+95: (get-info :reason-unknown)
+96: (get-model)
+98:  (not %%location_label%%1)

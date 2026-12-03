@@ -1,0 +1,24 @@
+module	query	push_line	total_asserts	prelude-fixed	prelude-dependency	generated-crate-item	spec-fn-definition	hyp-callee-ensures	hyp-broadcast-ensures	goal-callee-requires	local-type-constraint	local-requires	negated-goal	unknown	unattributed_strict	unattributed_recommended	requires_vs_req%
+root	Function-Def lib::Small::measure	2502	216	98	38	55	16	3	1	2	1	1	1	0	110	0	no-req%
+root	Function-Def lib::lemma_sum_to_ge	2549	217	98	38	56	16	4	1	2	1	0	1	0	111	0	-
+root	Function-Def lib::lemma_sum_to_mono	2643	222	98	38	56	16	5	2	3	2	1	1	0	112	0	match
+root	Function-Def lib::Even::get	2747	222	98	38	56	16	6	3	3	1	0	1	0	111	0	-
+root	Function-Def lib::contra_arith	2815	227	98	38	56	16	7	3	4	2	2	1	0	112	0	match
+root	Function-Def lib::contra_spec	2888	228	98	38	56	16	7	3	5	1	3	1	0	111	0	match
+root	Function-Def lib::contra_type	2933	227	98	38	56	16	7	3	6	1	1	1	0	111	0	match
+root	Function-Def lib::contra_broadcast	2972	228	98	38	56	16	7	3	7	1	1	1	0	111	0	match
+root	Function-Def lib::contra_axiom	3011	229	98	38	56	16	7	3	8	1	1	1	0	111	0	match
+root	Function-Def lib::contra_typeinv	3050	230	98	38	56	16	7	3	9	1	1	1	0	111	0	match
+root	Function-Def lib::sat_fn [loop]	3125	233	98	38	56	16	8	3	10	3	0	1	0	113	0	-
+root	Function-Def lib::sat_fn	3208	237	98	38	56	16	8	3	10	2	5	1	0	112	0	match
+root	Function-Def lib::contra_generic	3374	236	98	38	56	16	8	3	11	3	2	1	0	113	0	match
+root	Function-Def lib::contra_opaque	3430	235	98	38	56	16	8	3	12	1	2	1	0	111	0	match
+root	Function-Def lib::contra_forall	3485	236	98	38	56	16	8	3	13	1	2	1	0	111	0	match
+root	Function-Def lib::contra_mut	3540	237	98	38	56	16	8	3	14	1	2	1	0	111	0	match
+root	Function-Def lib::sat_mut	3596	242	98	38	56	16	9	3	15	4	2	1	0	114	0	match
+root	Function-Def lib::contra_nat	3676	240	98	38	56	16	9	3	16	1	2	1	0	111	0	match
+root	Function-Def lib::call_measure	3730	241	98	38	56	16	10	3	17	1	1	1	0	111	0	match
+m2	Function-Def lib::m2::contra_broadcast_mod	1731	149	98	37	3	5	0	2	1	1	1	1	0	46	0	match
+m2	Function-Def lib::m2::sat_mod	1770	150	98	37	3	5	0	2	2	1	1	1	0	46	0	match
+m3	Function-Def lib::m3::contra_vec	2524	213	98	110	0	0	0	0	1	1	2	1	0	111	0	match
+m3	Function-Def lib::m3::sat_vec	2598	215	98	110	0	0	1	0	2	1	2	1	0	111	0	match

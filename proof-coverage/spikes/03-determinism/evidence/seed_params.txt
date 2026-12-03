@@ -1,0 +1,57 @@
+## z3 -pd: seed and thread parameters per module
+tactic, randomizer.seed (unsigned int) seed for randomizer pre-processor (default: 0)
+sat, ddfw.threads (unsigned int) number of ddfw threads to run in parallel with sat solver (default: 0)
+sat, local_search_threads (unsigned int) number of local search threads to find satisfiable solution (default: 0)
+sat, random_seed (unsigned int) random seed (default: 0)
+sat, threads (unsigned int) number of parallel threads to use (default: 1)
+nlsat, seed (unsigned int) random seed. (default: 0)
+sls, random_seed (unsigned int) random seed (default: 0)
+fp, spacer.random_seed (unsigned int) Random seed to be used by SMT solver (default: 0)
+smt, random_seed (unsigned int) random seed for the smt solver (default: 0)
+smt, threads (unsigned int) maximal number of parallel threads. (default: 1)
+
+## (set-option :<opt> <v>) then (get-option :<opt>) via z3 -smt2 -in
+smt.random_seed=0 -> 0 
+smt.random_seed=2147483647 -> 2147483647 
+smt.random_seed=2147483648 -> 2147483648 
+smt.random_seed=4294967295 -> 4294967295 
+smt.random_seed=4294967296 -> 0 
+smt.random_seed=4294967297 -> 1 
+smt.random_seed=18446744073709551615 -> 4294967295 
+smt.random_seed=18446744073709551616 -> 4294967295 
+smt.random_seed=-1 -> (error "line 1 column 30: Expected values for parameter random_seed is an unsigned integer. It was given argument '-1'") 0 
+smt.random_seed=+5 -> (error "line 1 column 30: Expected values for parameter random_seed is an unsigned integer. It was given argument '+5'") 0 
+smt.random_seed=7.0 -> 7 
+smt.random_seed=4294967296.0 -> 0 
+sat.random_seed=0 -> 0 
+sat.random_seed=2147483647 -> 2147483647 
+sat.random_seed=2147483648 -> 2147483648 
+sat.random_seed=4294967295 -> 4294967295 
+sat.random_seed=4294967296 -> 0 
+sat.random_seed=4294967297 -> 1 
+sat.random_seed=18446744073709551615 -> 4294967295 
+sat.random_seed=18446744073709551616 -> 4294967295 
+sat.random_seed=-1 -> (error "line 1 column 30: Expected values for parameter random_seed is an unsigned integer. It was given argument '-1'") 0 
+sat.random_seed=+5 -> (error "line 1 column 30: Expected values for parameter random_seed is an unsigned integer. It was given argument '+5'") 0 
+sat.random_seed=7.0 -> 7 
+sat.random_seed=4294967296.0 -> 0 
+random-seed=0 -> 0 
+random-seed=2147483647 -> 2147483647 
+random-seed=2147483648 -> 2147483648 
+random-seed=4294967295 -> 4294967295 
+random-seed=4294967296 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+random-seed=4294967297 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+random-seed=18446744073709551615 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+random-seed=18446744073709551616 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+random-seed=-1 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+random-seed=+5 -> (error "line 1 column 26: option value is not a symbol") 0 
+random-seed=7.0 -> 7 
+random-seed=4294967296.0 -> (error "line 1 column 26: option value is too big to fit in a machine integer.") 0 
+
+## :random-seed does not set smt.random_seed / sat.random_seed
+0 0 5 
+
+## command-line form: z3 smt.random_seed=<v> sat.random_seed=<v> file
+cli 4294967295 -> 4294967295 4294967295 
+cli 4294967296 -> 0 0 
+cli -1 -> ERROR: Expected values for parameter random_seed is an unsigned integer. It was given argument '-1' 

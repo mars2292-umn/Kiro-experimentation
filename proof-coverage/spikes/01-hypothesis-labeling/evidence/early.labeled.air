@@ -1,0 +1,124 @@
+;; Function-Def lib::early
+;; crate/src/lib.rs:75:1: 75:36 (#0)
+(check-valid
+ (declare-const r! Int)
+ (declare-const a! Int)
+ (declare-const b! Int)
+ (declare-const tmp%1 Bool)
+ (declare-const tmp%2 Bool)
+ (declare-const c@ Int)
+ (declare-const unused@ Int)
+ (declare-const d@ Int)
+ (axiom fuel_defaults)
+ (declare-const cov%143 Bool)
+ (declare-const cov%147 Bool)
+ (declare-const cov%228 Bool)
+ (declare-const cov%170 Bool)
+ (declare-const cov%166 Bool)
+ (declare-const cov%177 Bool)
+ (declare-const cov%191 Bool)
+ (declare-const cov%188 Bool)
+ (declare-const cov%186 Bool)
+ (declare-const cov%194 Bool)
+ (declare-const cov%202 Bool)
+ (declare-const cov%199 Bool)
+ (declare-const cov%197 Bool)
+ (declare-const cov%216 Bool)
+ (declare-const cov%213 Bool)
+ (declare-const cov%211 Bool)
+ (declare-const cov%221 Bool)
+ (declare-const cov%226 Bool)
+ (axiom (uInv 32 a!))
+ (axiom (uInv 32 b!))
+ (axiom (=>
+   cov%143
+   (< a! 100)
+ ))
+ (axiom (=>
+   cov%147
+   (< b! 100)
+ ))
+ (block
+  (snapshot snap%PRE)
+  (cov_label (cov%170) (switch
+    (block
+     (assume
+      (> a! b!)
+     )
+     (cov_label (cov%166) (block
+       (assume
+        (= r! a!)
+       )
+       (assert
+        ("postcondition not satisfied" "at this exit" "failed this postcondition")
+        ()
+        (>= r! (old snap%PRE a!))
+       )
+       (assume
+        false
+     )))
+     (cov_label (cov%166) (assume
+       (not cov%166)
+     ))
+     (assume
+      (not cov%170)
+    ))
+    (block
+     (assume
+      (not (> a! b!))
+  ))))
+  (cov_label (cov%177) (assert
+    ("possible arithmetic underflow/overflow")
+    ()
+    (uInv 32 (Add a! b!))
+  ))
+  (cov_label (cov%177) (assume
+    (uInv 32 (Add a! b!))
+  ))
+  (cov_label (cov%177) (assume
+    (= c@ (uClip 32 (Add a! b!)))
+  ))
+  (cov_label (cov%191) (cov_label (cov%188) (block
+     (cov_label (cov%186) (assume
+       (= tmp%1 (> (Add c@ 1) c@))
+     ))
+     (cov_label (cov%186) (assert
+       ("assertion failed" "assertion failed")
+       ()
+       tmp%1
+     ))
+     (cov_label (cov%186) (assume
+       tmp%1
+  )))))
+  (cov_label (cov%194) (assume
+    (= unused@ b!)
+  ))
+  (cov_label (cov%202) (cov_label (cov%202 cov%197 cov%199) (assume
+     (= d@ (let
+       ((t$ c@))
+       t$
+  )))))
+  (cov_label (cov%216) (cov_label (cov%213) (block
+     (cov_label (cov%211) (assume
+       (= tmp%2 (> (Add d@ 2) d@))
+     ))
+     (cov_label (cov%211) (assert
+       ("assertion failed" "assertion failed")
+       ()
+       tmp%2
+     ))
+     (cov_label (cov%211) (assume
+       tmp%2
+  )))))
+  (cov_label (cov%228 cov%221 cov%226) (assume
+    (= r! (ite
+      (= d@ 0)
+      0
+      d@
+  ))))
+  (assert
+   ("postcondition not satisfied" "at the end of the function body" "failed this postcondition")
+   ()
+   (>= r! (old snap%PRE a!))
+)))
+

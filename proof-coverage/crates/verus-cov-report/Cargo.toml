@@ -1,0 +1,18 @@
+[package]
+name = "verus-cov-report"
+description = "Verus_Cov span selection, Rollups, Trusted_Base_Section, Report_Writer, Report_Parser, Terminal_Summary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+verus-cov-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Runtime here: the Report_Parser validates input against the schema (Requirement 16.15).
+jsonschema.workspace = true
+
+[dev-dependencies]
+verus-cov-testkit.workspace = true
+proptest.workspace = true

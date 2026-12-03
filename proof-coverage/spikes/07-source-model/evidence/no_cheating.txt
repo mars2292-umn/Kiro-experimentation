@@ -1,0 +1,33 @@
+$ verus src/lib.rs --crate-type=lib --no-cheating --no-verify            (exit=1)
+error: call via externals_available_without_declaration not allowed with --no-cheating	 --> src/lib.rs:364:5
+error: aborting due to 1 previous error	
+$ verus src/lib.rs --crate-type=lib --no-cheating --no-verify --cfg s7_hide_undeclared   (exit=1)
+error: assume/admit not allowed with --no-cheating	 --> src/dir/inner.rs:17:9
+error: assume/admit not allowed with --no-cheating	 --> src/dir/inner.rs:19:19
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/modfile.rs:51:5
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/modfile.rs:65:5
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/modfile.rs:112:5
+error: assume/admit not allowed with --no-cheating	 --> src/attr_syntax.rs:13:9
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/attr_syntax.rs:23:1
+error: assume/admit not allowed with --no-cheating	 --> src/included.rs:9:9
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:51:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:63:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:68:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:74:1
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:91:5
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:110:9
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:120:9
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:136:13
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:151:17
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:169:13
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:24:9
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:31:9
+error: assume/admit not allowed with --no-cheating	 --> src/lib.rs:42:18
+error: #[verifier::assume_termination] not allowed with --no-cheating	 --> src/lib.rs:251:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:268:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:297:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:307:1
+error: external_body/assume_specification not allowed with --no-cheating	 --> src/lib.rs:368:1
+error: aborting due to 26 previous errors	
+$ the same without --no-verify (exit=1): same error lines? 
+yes

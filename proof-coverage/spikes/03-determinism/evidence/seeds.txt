@@ -1,0 +1,39 @@
+# exp seeds: whole sequence per seed, 2 runs each; smt.random_seed and
+# sat.random_seed both set to the seed. signature hash with rlimit.
+
+insert_sorted.smt2 fresh  seed=0          sig=2a54603b3d repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=244011 final_core=19
+insert_sorted.smt2 fresh  seed=1          sig=39cd2ebdee repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=330455 final_core=19
+insert_sorted.smt2 fresh  seed=12345      sig=7664356201 repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=287718 final_core=19
+insert_sorted.smt2 fresh  seed=2147483648 sig=2a54603b3d repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=244011 final_core=19
+insert_sorted.smt2 fresh  seed=4294967295 sig=89221f15c4 repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=242962 final_core=19
+insert_sorted.smt2 fresh  seed=4294967296 sig=2a54603b3d repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=244011 final_core=19
+insert_sorted.smt2 push   seed=0          sig=b0b378fc9e repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=158718 final_core=19
+insert_sorted.smt2 push   seed=1          sig=3b74116c93 repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=245162 final_core=19
+insert_sorted.smt2 push   seed=12345      sig=33651d70cf repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=202425 final_core=19
+insert_sorted.smt2 push   seed=2147483648 sig=b0b378fc9e repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=158718 final_core=19
+insert_sorted.smt2 push   seed=4294967295 sig=81326e06b1 repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=157669 final_core=19
+insert_sorted.smt2 push   seed=4294967296 sig=b0b378fc9e repeats_equal=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=158718 final_core=19
+php11.smt2         fresh  seed=0          sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         fresh  seed=1          sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         fresh  seed=12345      sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         fresh  seed=2147483648 sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         fresh  seed=4294967295 sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         fresh  seed=4294967296 sig=6e3f3c70de repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11.smt2         push   seed=0          sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11.smt2         push   seed=1          sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11.smt2         push   seed=12345      sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11.smt2         push   seed=2147483648 sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11.smt2         push   seed=4294967295 sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11.smt2         push   seed=4294967296 sig=cb13163a82 repeats_equal=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+redundant.smt2     fresh  seed=0          sig=83d21c99fc repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+redundant.smt2     fresh  seed=1          sig=84238805d6 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106853 final_core=13
+redundant.smt2     fresh  seed=12345      sig=1f2dc8545b repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=105524 final_core=13
+redundant.smt2     fresh  seed=2147483648 sig=83d21c99fc repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+redundant.smt2     fresh  seed=4294967295 sig=b94cce08d9 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106853 final_core=13
+redundant.smt2     fresh  seed=4294967296 sig=83d21c99fc repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+redundant.smt2     push   seed=0          sig=e5add3fa66 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19334 final_core=13
+redundant.smt2     push   seed=1          sig=9183261f0b repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19294 final_core=13
+redundant.smt2     push   seed=12345      sig=2e9f597b78 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=17965 final_core=13
+redundant.smt2     push   seed=2147483648 sig=e5add3fa66 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19334 final_core=13
+redundant.smt2     push   seed=4294967295 sig=a72a180eb1 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19294 final_core=13
+redundant.smt2     push   seed=4294967296 sig=e5add3fa66 repeats_equal=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19334 final_core=13

@@ -1,0 +1,90 @@
+;; Function-Def lib::g_mixed
+;; pass/lib.rs:183:1: 183:51 (#0)
+(push)
+ (declare-const r! Int)
+ (declare-const v! alloc!vec.Vec<u8./alloc!alloc.Global.>.)
+ (declare-const i! Int)
+ (declare-const a! Int)
+ (declare-const tmp%1 Poly)
+ (declare-const tmp%2 Bool)
+ (declare-const x@ Int)
+ (declare-const y@ Int)
+ (assert
+  fuel_defaults
+ )
+ (assert
+  (uInv SZ i!)
+ )
+ (assert
+  (uInv 8 a!)
+ )
+ (assert
+  (< i! (vstd!std_specs.vec.spec_vec_len.? $ (UINT 8) $ TYPE%alloc!alloc.Global. (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>.
+     v!
+ ))))
+ (assert
+  (< a! 100)
+ )
+ ;; precondition not satisfied
+ (declare-const %%location_label%%0 Bool)
+ ;; assertion failed
+ (declare-const %%location_label%%1 Bool)
+ ;; possible arithmetic underflow/overflow
+ (declare-const %%location_label%%2 Bool)
+ ;; precondition not satisfied
+ (declare-const %%location_label%%3 Bool)
+ ;; postcondition not satisfied
+ (declare-const %%location_label%%4 Bool)
+ (assert
+  (not (and
+    (=>
+     %%location_label%%0
+     (req%vstd!std_specs.vec.vec_index. $ (UINT 8) $ TYPE%alloc!alloc.Global. (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>.
+       v!
+      ) i!
+    ))
+    (=>
+     (ens%vstd!std_specs.vec.vec_index. $ (UINT 8) $ TYPE%alloc!alloc.Global. (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>.
+       v!
+      ) i! tmp%1
+     )
+     (=>
+      (= x@ (%I tmp%1))
+      (=>
+       (= tmp%2 (= x@ (%I (vstd!seq.Seq.index.? $ (UINT 8) (vstd!view.View.view.? $ (TYPE%alloc!vec.Vec.
+             $ (UINT 8) $ TYPE%alloc!alloc.Global.
+            ) (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>. v!)
+           ) (I i!)
+       ))))
+       (and
+        (=>
+         %%location_label%%1
+         tmp%2
+        )
+        (=>
+         tmp%2
+         (and
+          (=>
+           %%location_label%%2
+           (uInv 8 (Add a! 1))
+          )
+          (=>
+           (uInv 8 (Add a! 1))
+           (=>
+            (= y@ (uClip 8 (Add a! 1)))
+            (and
+             (=>
+              %%location_label%%3
+              (req%lib!local_callee. 3)
+             )
+             (=>
+              (= r! y@)
+              (=>
+               %%location_label%%4
+               (>= r! a!)
+ ))))))))))))))
+ (get-info :version)
+ (set-option :rlimit 30000000)
+ (check-sat)
+ (set-option :rlimit 0)
+(pop)

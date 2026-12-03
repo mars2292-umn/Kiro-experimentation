@@ -1,0 +1,74 @@
+exit=1
+error: could not prove termination
+   --> fail/lib.rs:133:5
+    |
+133 |     f_decreases_spec(n + 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: postcondition not satisfied
+  --> fail/lib.rs:10:9
+   |
+10 |         r == x + 1,
+   |         ^^^^^^^^^^ failed this postcondition
+11 | {
+12 |     x
+   |     - at the end of the function body
+
+note: function body check: not all errors may have been reported; rerun with a higher value for --multiple-errors to find other potential errors in this function
+  --> fail/lib.rs:17:1
+   |
+17 | fn f_ensures_two_exits(x: u8) -> (r: u8)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: postcondition not satisfied
+  --> fail/lib.rs:19:9
+   |
+19 |         r > x,
+   |         ^^^^^ failed this postcondition
+...
+24 |     x
+   |     - at the end of the function body
+
+error: postcondition not satisfied
+  --> fail/lib.rs:19:9
+   |
+19 |         r > x,
+   |         ^^^^^ failed this postcondition
+...
+22 |         return x;
+   |         -------- at this exit
+
+error: assertion failed
+  --> fail/lib.rs:28:12
+   |
+28 |     assert(x > 0);
+   |            ^^^^^ assertion failed
+
+error: invariant not satisfied before loop
+  --> fail/lib.rs:35:13
+   |
+35 |             i >= 1,
+   |             ^^^^^^
+
+error: invariant not satisfied at end of loop body
+  --> fail/lib.rs:46:13
+   |
+46 |             i == 0,
+   |             ^^^^^^
+
+error: precondition not satisfied
+  --> fail/lib.rs:60:5
+   |
+...
+...
+178 |     local_callee(y);
+    |     ^^^^^^^^^^^^^^^
+
+error: function body check: Resource limit (rlimit) exceeded; consider rerunning with --profile for more details
+   --> fail/lib.rs:184:7
+    |
+184 | proof fn f_rlimit(s: Seq<int>, t: Seq<int>)
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 31 previous errors
+

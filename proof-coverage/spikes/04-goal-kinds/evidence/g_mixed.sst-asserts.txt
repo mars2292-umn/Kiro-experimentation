@@ -1,0 +1,20 @@
+18584:         (@ "pass/lib.rs:190:13: 190:17 (#0)" (Stm Call :fun (CallTarget Fun (Fun :path vstd::std_specs::vec::vec_index)) :resolved_method
+18596:           ) :assert_id (0) :body None))
+18626:               (@ "pass/lib.rs:191:12: 191:29 (#0)" (Stm Assert (1) None (@@ "pass/lib.rs:191:12: 191:29 (#0)" (Exp Var (VarIdent "tmp%" (VarIdentDisambiguate
+18632:         (@ "pass/lib.rs:192:13: 192:18 (#0)" (Stm Assert (2) (Message :level Error :note "possible arithmetic underflow/overflow" :spans
+18660:         (@ "pass/lib.rs:193:5: 193:20 (#0)" (Stm Call :fun (CallTarget Fun (Fun :path lib::local_callee)) :resolved_method None :mode
+18663:           ) :split None :dest None :assert_id (3) :body None)))))
+18664:      (@ "pass/lib.rs:189:1: 195:2 (#0)" (Stm Return :assert_id (4) :base_error (Message :level Error :note "postcondition not satisfied"
+18715:            (@ "pass/lib.rs:190:13: 190:17 (#0)" (Stm Call :fun (CallTarget Fun (Fun :path vstd::std_specs::vec::vec_index)) :resolved_method
+18727:              ) :assert_id (0) :body None))
+18758:                     (@ "pass/lib.rs:191:17: 191:29 (#0)" (Stm Call :fun (CallTarget Fun (Fun :path vstd::seq::impl&%2::spec_index)) :resolved_method
+18767:                       ) :assert_id (1) :body None)))))
+18808:            (@ "pass/lib.rs:193:5: 193:20 (#0)" (Stm Call :fun (CallTarget Fun (Fun :path lib::local_callee)) :resolved_method None :mode
+18811:              ) :split None :dest None :assert_id (2) :body None)))))
+18812:         (@ "pass/lib.rs:189:1: 195:2 (#0)" (Stm Return :assert_id (3) :base_error (Message :level Error :note "postcondition not satisfied"
+18916:                 (@ "pass/lib.rs:205:9: 205:17 (#0)" (Stm Return :assert_id (0) :base_error (Message :level Error :note "postcondition not satisfied"
+18924:      (@ "pass/lib.rs:203:1: 208:2 (#0)" (Stm Return :assert_id (1) :base_error (Message :level Error :note "postcondition not satisfied"
+18947:                 (@ "pass/lib.rs:205:9: 205:17 (#0)" (Stm Return :assert_id (0) :base_error (Message :level Error :note "postcondition not satisfied"
+18955:      (@ "pass/lib.rs:203:1: 208:2 (#0)" (Stm Return :assert_id (1) :base_error (Message :level Error :note "postcondition not satisfied"
+19017:              (@ "pass/lib.rs:220:13: 220:18 (#0)" (Stm Assert (0) (Message :level Error :note "possible arithmetic underflow/overflow" :spans
+19046:              (@ "pass/lib.rs:221:13: 221:18 (#0)" (Stm Assert (1) (Message :level Error :note "possible arithmetic underflow/overflow" :spans

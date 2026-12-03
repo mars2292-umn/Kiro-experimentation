@@ -1,0 +1,14 @@
+# exp seedparam: seed 0, then one seed parameter set to 7; whole sequence, fresh
+
+insert_sorted.smt2 (seed 0 only)        sig=2a54603b3d initial=244011
+insert_sorted.smt2 sat.random_seed=7    sig=2a54603b3d initial=244011
+insert_sorted.smt2 nlsat.seed=7         sig=2a54603b3d initial=244011
+insert_sorted.smt2 smt.random_seed=7    sig=3457d7f14b initial=287279
+redundant.smt2     (seed 0 only)        sig=83d21c99fc initial=106893
+redundant.smt2     sat.random_seed=7    sig=83d21c99fc initial=106893
+redundant.smt2     nlsat.seed=7         sig=83d21c99fc initial=106893
+redundant.smt2     smt.random_seed=7    sig=a63926f328 initial=105484
+sorted_count.smt2  (seed 0 only)        sig=c5daab5b9c initial=127917
+sorted_count.smt2  sat.random_seed=7    sig=c5daab5b9c initial=127917
+sorted_count.smt2  nlsat.seed=7         sig=c5daab5b9c initial=127917
+sorted_count.smt2  smt.random_seed=7    sig=5d8d7e057f initial=120547

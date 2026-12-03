@@ -1,0 +1,83 @@
+$ compare.py trust (every --no-cheating error against the syntax model)
+Verus --no-cheating error -> syntax model
+  src/attr_syntax.rs:13:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in attr_syntax::attr_spec_fn [Contains_Assume]
+  src/attr_syntax.rs:23:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> attr_syntax::attr_ext_body [External_Body]
+  src/dir/inner.rs:17:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site admit in dir::inner::inner_admit_exec [Contains_Assume]
+  src/dir/inner.rs:19:19  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in dir::inner::inner_admit_exec [Contains_Assume]
+  src/included.rs:9:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in included_fn [Contains_Assume]
+  src/lib.rs:24:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> MISSED by syntax: inside macro_rules! my_assume (invoked in user_macro_assume; parser emitted Req 3.14 diagnostic)
+  src/lib.rs:31:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> MISSED by syntax: inside macro_rules! my_admit (invoked in user_macro_admit; parser emitted Req 3.14 diagnostic)
+  src/lib.rs:42:18  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> MISSED by syntax: inside macro_rules! assume_in_proof (invoked in inner_macro_assume; parser emitted Req 3.14 diagnostic)
+  src/lib.rs:51:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> mystery [Verified] notes=['uninterp spec fn: Verus marks it external_body and --no-cheating rejects it, but it assumes nothing']
+  src/lib.rs:63:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> axiom_mystery_nonneg [External_Body]
+  src/lib.rs:68:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> axiom_mystery_not_m1 [External_Body]
+  src/lib.rs:74:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> lemma_mystery_bounded [External_Body]
+  src/lib.rs:91:5  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site admit in lemma_admit [Contains_Assume]
+  src/lib.rs:110:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in exec_assume_in_proof [Contains_Assume]
+  src/lib.rs:120:9  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in assert_by_assume [Contains_Assume]
+  src/lib.rs:136:13  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in loop_assume [Contains_Assume]
+  src/lib.rs:151:17  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in closure_assume [Contains_Assume]
+  src/lib.rs:169:13  assume/admit not allowed with --no-cheating  (nocheat2.err)
+      -> site assume in outer_with_nested::nested_helper [Contains_Assume]
+  src/lib.rs:251:1  #[verifier::assume_termination] not allowed with --no-cheating  (nocheat2.err)
+      -> spins [Verified] notes=['assume_termination: termination of this exec fn is assumed (--no-cheating rejects it)']
+  src/lib.rs:268:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> ext_body_exec [External_Body]
+  src/lib.rs:297:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> assume_specification[crate::plain::plain_add] [External_Body]
+  src/lib.rs:307:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> ex_plain_mul [External_Body]
+  src/lib.rs:364:5  call via externals_available_without_declaration not allowed with --no-cheating  (nocheat1.err)
+      -> call in calls_undeclared [Verified] notes=['assume(externals_available_without_declaration): calls to undeclared external fns are allowed (unsound per Verus; --no-cheating rejects each call)']
+  src/lib.rs:368:1  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> other trust item: const TRUSTED_CONST
+  src/modfile.rs:51:5  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> modfile::Sq::with_default [External_Body]
+  src/modfile.rs:65:5  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> modfile::Sq::raw [External_Body]
+  src/modfile.rs:112:5  external_body/assume_specification not allowed with --no-cheating  (nocheat2.err)
+      -> modfile::ExPlainTrait::get [External_Body]
+syntax trust sites that Verus did not report
+  src/lib.rs:275:9-275:22 assume in ext_body_exec [External_Body]
+  src/modfile.rs:146:13-146:26 assume in modfile::ext_mod::inside_external_mod [External]
+
+$ compare.py exclusion (parser's kept exec/proof functions vs ;; Function-Def in --log smt)
+no arguments
+  parser keeps 40, Verus Function-Def 40, equal=True
+--verify-root
+  parser keeps 24, Verus Function-Def 24, equal=True
+--verify-module dir
+  parser keeps 4, Verus Function-Def 4, equal=True
+--verify-only-module dir
+  parser keeps 1, Verus Function-Def 1, equal=True
+--verify-root --verify-function loop_assume
+  parser keeps 1, Verus Function-Def 1, equal=True
+--verify-root --verify-function *assume*
+  parser keeps 6, Verus Function-Def 6, equal=True
+--verify-only-module modfile --verify-function size
+  parser keeps 8, Verus Function-Def 0, equal=False
+    only parser: modfile::Shape::with_default
+    only parser: modfile::Shape::with_default_ensures
+    only parser: modfile::Sq::clone
+    only parser: modfile::Sq::new
+    only parser: modfile::Sq::size
+    only parser: modfile::Sq::tag
+    only parser: modfile::Tri::clone
+    only parser: modfile::Tri::get

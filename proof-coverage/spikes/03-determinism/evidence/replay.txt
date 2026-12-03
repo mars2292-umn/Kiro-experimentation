@@ -1,0 +1,20 @@
+# replay of crates/quant root.smt2 (Verus --log smt) in one standalone Z3 process,
+# compared read by read with the responses in Verus's own --log smt-transcript
+rlimit-count reads: Verus session 45, replay 45; differing reads: 0
+first reads (Verus):  [71864, 71939, 76925, 77796, 77880, 82574]
+first reads (replay): [71864, 71939, 76925, 77796, 77880, 82574]
+last read  (Verus/replay): 1074529 / 1074529
+
+# per function: Verus JSON rlimit (run phase) vs replayed run-phase deltas
+lib::binary_search           verus=282983   replay=282983  
+lib::count_le                verus=4694     replay=None      (differs: spun-off queries in other files, or blocks without a Function-Def comment)
+lib::insert_sorted           verus=415493   replay=415493  
+lib::lemma_count_le_bound    verus=9602     replay=9602    
+lib::lemma_sorted_count      verus=64305    replay=64305   
+lib::lemma_sorted_sub        verus=7284     replay=7284    
+lib::lemma_sum_bound         verus=17898    replay=12059     (differs: spun-off queries in other files, or blocks without a Function-Def comment)
+lib::lemma_sum_nonneg        verus=6342     replay=6342    
+lib::max_index               verus=30263    replay=30263   
+lib::redundant               verus=18096    replay=18096   
+lib::sum                     verus=4986     replay=None      (differs: spun-off queries in other files, or blocks without a Function-Def comment)
+lib::sum_vec                 verus=92379    replay=91534     (differs: spun-off queries in other files, or blocks without a Function-Def comment)

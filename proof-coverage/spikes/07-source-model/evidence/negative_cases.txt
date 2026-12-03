@@ -1,0 +1,40 @@
+$ verus neg/n10_verus_trusted.rs   (exit=0)
+  source: // N10 a crate-level verifier attribute and #[verus::trusted]
+$ verus neg/n1_ext_body_mod.rs   (exit=1)
+  source: // N1 external_body on a module
+  error: #[verifier::external_body] doesn't make sense for this item type -- it is only applicable to functions and datatype declarations
+   --> n1_ext_body_mod.rs:6:1
+  
+$ verus neg/n2_ext_body_impl.rs   (exit=1)
+  source: // N2 external_body on an inherent impl block
+  error: #[verifier::external_body] doesn't make sense for this item type -- it is only applicable to functions and datatype declarations
+    --> n2_ext_body_impl.rs:8:1
+  
+$ verus neg/n3_unknown_attr.rs   (exit=1)
+  source: // N3 an attribute Verus does not know
+  error: unrecognized verifier attribute
+   --> n3_unknown_attr.rs:6:1
+  
+$ verus neg/n4_old_style_outside.rs   (exit=1)
+  source: // N4 old-style #[verifier(external_body)] outside verus!
+  error: cannot find attribute `verifier` in this scope
+   --> n4_old_style_outside.rs:5:3
+  
+$ verus neg/n5_old_style_inside.rs   (exit=0)
+  source: // N5 old-style #[verifier(external_body)] inside verus!
+$ verus neg/n6_ext_trait_impl_item.rs   (exit=1)
+  error: An individual item of a trait impl cannot be marked external. Perhaps you meant to mark the entire trait impl external, or you meant to mark this item as `external_body`?
+    --> n6_ext_trait_impl_item.rs:10:5
+  
+$ verus neg/n7_ext_body_trait.rs   (exit=1)
+  source: // N7 external_body on a trait declaration
+  error: #[verifier::external_body] doesn't make sense for this item type -- it is only applicable to functions and datatype declarations
+   --> n7_ext_body_trait.rs:7:1
+  
+$ verus neg/n8_ext_trait_impl_whole.rs   (exit=0)
+  source: // N8 external on a whole trait impl outside verus!; external_body on a verus!-wrapped impl item
+$ verus neg/n9_stmt_attr.rs   (exit=1)
+  source: // N9 a verus! attribute in statement position: proof_note on assert
+  error: unrecognized verifier attribute
+   --> n9_stmt_attr.rs:9:5
+  

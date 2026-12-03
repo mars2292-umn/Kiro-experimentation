@@ -1,0 +1,10 @@
+# E6: Verus's reaction to an option given twice (with --no-verify)
+--num-threads 1 --num-threads 2 => exit 255 Error: Option 'num-threads' given more than once
+--multiple-errors 0 --multiple-errors 2 => exit 255 Error: Option 'multiple-errors' given more than once
+--output-json --output-json => exit 255 Error: Option 'output-json' given more than once
+--log-dir a --log-dir b => exit 255 Error: Option 'log-dir' given more than once
+--rlimit 5 --rlimit 6 => exit 255 Error: Option 'rlimit' given more than once
+--no-auto-recommends-check --no-auto-recommends-check => exit 255 Error: Option 'no-auto-recommends-check' given more than once
+-V spinoff-all -V spinoff-all => exit 0 
+--log smt --log smt => exit 0 
+--smt-option smt.random_seed=1 --smt-option smt.random_seed=2 => exit 0 

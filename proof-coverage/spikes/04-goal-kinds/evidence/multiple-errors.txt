@@ -1,0 +1,38 @@
+== --multiple-errors 0: exit=1
+verification-results: {"encountered-error": true, "encountered-vir-error": false, "verified": 0, "errors": 1, "is-verifying-entire-crate": false}
+func-details: 119 entries, 0 with proof notes; keys of one entry: ['failed_proof_notes', 'obligation_proof_notes']
+D note code=None | verifying root module (selected functions) | primary=[]
+D note code=None | function body check: not all errors may have been reported; rerun with a higher value for --multiple-errors to find other potential errors i... | primary=['fail/lib.rs:156:1-156:58']
+D error code=None | assertion failed | primary=['fail/lib.rs:160:12-160:17']
+D error code=None | aborting due to 1 previous error | primary=[]
+
+== --multiple-errors 2: exit=1
+verification-results: {"encountered-error": true, "encountered-vir-error": false, "verified": 0, "errors": 1, "is-verifying-entire-crate": false}
+func-details: 119 entries, 0 with proof notes; keys of one entry: ['failed_proof_notes', 'obligation_proof_notes']
+D note code=None | verifying root module (selected functions) | primary=[]
+D note code=None | function body check: not all errors may have been reported; rerun with a higher value for --multiple-errors to find other potential errors i... | primary=['fail/lib.rs:156:1-156:58']
+D error code=None | assertion failed | primary=['fail/lib.rs:160:12-160:17']
+D error code=None | precondition not satisfied | primary=['fail/lib.rs:161:13-161:17'] | secondary=["std_specs/vec.rs:55:9-55:29 'failed precondition'"]
+D error code=None | aborting due to 2 previous errors | primary=[]
+
+== --multiple-errors 10: exit=1
+verification-results: {"encountered-error": true, "encountered-vir-error": false, "verified": 0, "errors": 1, "is-verifying-entire-crate": false}
+func-details: 119 entries, 0 with proof notes; keys of one entry: ['failed_proof_notes', 'obligation_proof_notes']
+D note code=None | verifying root module (selected functions) | primary=[]
+D error code=None | assertion failed | primary=['fail/lib.rs:160:12-160:17']
+D error code=None | precondition not satisfied | primary=['fail/lib.rs:161:13-161:17'] | secondary=["std_specs/vec.rs:55:9-55:29 'failed precondition'"]
+D error code=None | possible arithmetic underflow/overflow | primary=['fail/lib.rs:162:13-162:18']
+D error code=None | precondition not satisfied | primary=['fail/lib.rs:163:5-163:20'] | secondary=["fail/lib.rs:55:9-55:15 'failed precondition'"]
+D error code=None | postcondition not satisfied | primary=['fail/lib.rs:158:9-158:15'] | secondary=["fail/lib.rs:164:5-164:6 'at the end of the function body'"]
+D error code=None | aborting due to 5 previous errors | primary=[]
+
+== --expand-errors (default --multiple-errors): exit=1
+verification-results: {"encountered-error": true, "encountered-vir-error": false, "verified": 0, "errors": 1, "is-verifying-entire-crate": false}
+func-details: 119 entries, 0 with proof notes; keys of one entry: ['failed_proof_notes', 'obligation_proof_notes']
+D note code=None | verifying root module (selected functions) | primary=[]
+D note code=None | function body check: not all errors may have been reported; rerun with a higher value for --multiple-errors to find other potential errors i... | primary=['fail/lib.rs:156:1-156:58']
+D error code=None | assertion failed | primary=['fail/lib.rs:160:12-160:17']
+D error code=None | precondition not satisfied | primary=['fail/lib.rs:161:13-161:17'] | secondary=["std_specs/vec.rs:55:9-55:29 'failed precondition'"]
+D note code=None | diagnostics via expansion  a > 5   | primary=[]
+D error code=None | aborting due to 2 previous errors | primary=[]
+

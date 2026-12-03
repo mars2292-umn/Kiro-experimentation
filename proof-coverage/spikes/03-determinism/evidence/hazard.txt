@@ -1,0 +1,13 @@
+# exp hazard: one session, 10 rounds of [Initial_Check (limit 30M), interrupted
+# Check (all labels, limit = first baseline / 10)]; 3 sessions per mode.
+# per session: Initial results, distinct Initial core sizes, Initial rlimits
+# (first 5), interrupted-check results; and whether the 3 sessions are equal
+
+insert_sorted  push   sessions_equal=True initial={'unsat': 10} cores=[22] rlimits=[158718, 212095, 198781, 217459, 176699] interrupted={'unknown (:reason-unknown "canceled")': 10}
+insert_sorted  nopush sessions_equal=True initial={'unsat': 10} cores=[22, 23] rlimits=[244011, 314762, 413050, 26180, 327854] interrupted={'unknown (:reason-unknown "canceled")': 4, 'unsat None': 6}
+sorted_count   push   sessions_equal=True initial={'unsat': 10} cores=[22] rlimits=[46778, 37449, 33811, 37377, 33729] interrupted={'unknown (:reason-unknown "canceled")': 10}
+sorted_count   nopush sessions_equal=True initial={'unsat': 10} cores=[22] rlimits=[127917, 54078, 18458, 18474, 2949] interrupted={'unknown (:reason-unknown "canceled")': 3, 'unsat None': 7}
+chain          push   sessions_equal=True initial={'unsat': 10} cores=[13] rlimits=[289469, 265788, 257990, 257990, 257990] interrupted={'unknown (:reason-unknown "canceled")': 10}
+chain          nopush sessions_equal=True initial={'unsat': 10} cores=[13] rlimits=[321103, 214530, 25948, 25948, 25948] interrupted={'unknown (:reason-unknown "canceled")': 1, 'unsat None': 9}
+php11          push   sessions_equal=True initial={'unsat': 10} cores=[13] rlimits=[814000, 812238, 812238, 812238, 812238] interrupted={'unknown (:reason-unknown "canceled")': 10}
+php11          nopush sessions_equal=True initial={'unsat': 10} cores=[13] rlimits=[852232, 3505925, 3530798, 3530798, 3530798] interrupted={'unknown (:reason-unknown "canceled")': 10}

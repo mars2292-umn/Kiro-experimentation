@@ -1,0 +1,75 @@
+;; Function-Def lib::g_mixed
+;; pass/lib.rs:183:1: 183:51 (#0)
+(check-valid
+ (declare-const r! Int)
+ (declare-const v! alloc!vec.Vec<u8./alloc!alloc.Global.>.)
+ (declare-const i! Int)
+ (declare-const a! Int)
+ (declare-const tmp%1 Poly)
+ (declare-const tmp%2 Bool)
+ (declare-const x@ Int)
+ (declare-const y@ Int)
+ (axiom fuel_defaults)
+ (axiom (uInv SZ i!))
+ (axiom (uInv 8 a!))
+ (axiom (< i! (vstd!std_specs.vec.spec_vec_len.? $ (UINT 8) $ TYPE%alloc!alloc.Global.
+    (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>. v!)
+ )))
+ (axiom (< a! 100))
+ (block
+  (snapshot snap%PRE)
+  (block
+   (assert
+    ("precondition not satisfied")
+    (vstd!std_specs.vec.vec_index.)
+    (req%vstd!std_specs.vec.vec_index. $ (UINT 8) $ TYPE%alloc!alloc.Global. (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>.
+      v!
+     ) i!
+   ))
+   (assume
+    (ens%vstd!std_specs.vec.vec_index. $ (UINT 8) $ TYPE%alloc!alloc.Global. (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>.
+      v!
+     ) i! tmp%1
+  )))
+  (assume
+   (= x@ (%I tmp%1))
+  )
+  (assume
+   (= tmp%2 (= x@ (%I (vstd!seq.Seq.index.? $ (UINT 8) (vstd!view.View.view.? $ (TYPE%alloc!vec.Vec.
+         $ (UINT 8) $ TYPE%alloc!alloc.Global.
+        ) (Poly%alloc!vec.Vec<u8./alloc!alloc.Global.>. v!)
+       ) (I i!)
+  )))))
+  (assert
+   ("assertion failed" "assertion failed")
+   ()
+   tmp%2
+  )
+  (assume
+   tmp%2
+  )
+  (assert
+   ("possible arithmetic underflow/overflow")
+   ()
+   (uInv 8 (Add a! 1))
+  )
+  (assume
+   (uInv 8 (Add a! 1))
+  )
+  (assume
+   (= y@ (uClip 8 (Add a! 1)))
+  )
+  (block
+   (assert
+    ("precondition not satisfied")
+    (lib!local_callee.)
+    (req%lib!local_callee. 3)
+  ))
+  (assume
+   (= r! y@)
+  )
+  (assert
+   ("postcondition not satisfied" "at the end of the function body" "failed this postcondition")
+   ()
+   (>= r! (old snap%PRE a!))
+)))

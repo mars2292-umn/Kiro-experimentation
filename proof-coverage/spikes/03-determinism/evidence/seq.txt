@@ -1,0 +1,53 @@
+# exp seq: Initial + Confirmation + Shrink_Checks, seed 0, multiplier 3
+# per query and mode: runs, distinct signatures with rlimit / without rlimit,
+# and whether results+reasons+cores (no rlimit) / rlimits equal the fresh-process run
+
+sorted_count   push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=46778 final_core=22
+sorted_count   pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=143405 final_core=22
+sorted_count   nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=127917 final_core=22
+sorted_count   reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=127917 final_core=22
+sorted_count   fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=127917 final_core=22
+
+binary_search  push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=10 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 8} initial_rlimit=7998 final_core=8
+binary_search  pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=10 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 8} initial_rlimit=86812 final_core=8
+binary_search  nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=10 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 8} initial_rlimit=92367 final_core=8
+binary_search  reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=10 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 8} initial_rlimit=92367 final_core=8
+binary_search  fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=10 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 8} initial_rlimit=92367 final_core=8
+
+insert_sorted  push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=False rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=158718 final_core=19
+insert_sorted  pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=False rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=183677 final_core=19
+insert_sorted  nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=False rlimits=False | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=244011 final_core=22
+insert_sorted  reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=244011 final_core=19
+insert_sorted  fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 19, 'shri:unsat': 3} initial_rlimit=244011 final_core=19
+
+sum_vec        push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=14139 final_core=13
+sum_vec        pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=False rlimits=False | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=114280 final_core=13
+sum_vec        nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=99083 final_core=13
+sum_vec        reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=99083 final_core=13
+sum_vec        fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=99083 final_core=13
+
+redundant      push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=19334 final_core=13
+redundant      pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=110291 final_core=13
+redundant      nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+redundant      reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+redundant      fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=16 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13, 'shri:unsat': 1} initial_rlimit=106893 final_core=13
+
+chain          push    runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=289469 final_core=13
+chain          pushq   runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=138404 final_core=13
+chain          nopush  runs=8 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=321103 final_core=13
+chain          reset   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=321103 final_core=13
+chain          fresh   runs=4 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=321103 final_core=13
+
+php11          push    runs=3 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=814000 final_core=13
+php11          pushq   not run
+php11          nopush  runs=3 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=False | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11          reset   runs=3 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+php11          fresh   runs=3 distinct=1 distinct_no_rlimit=1 same_as_fresh: results+reasons+cores=True rlimits=True | checks=15 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 13} initial_rlimit=852232 final_core=13
+
+# mean wall-clock ms per Check (all queries, 4 runs in parallel, other spikes
+# also running: indicative only)
+push    all=5  binary_search=2 chain=6 insert_sorted=5 php11=33 redundant=3 sorted_count=3 sum_vec=2
+pushq   all=18  binary_search=17 chain=8 insert_sorted=22 redundant=18 sorted_count=21 sum_vec=20
+nopush  all=26  binary_search=1 chain=9 insert_sorted=98 php11=38 redundant=2 sorted_count=3 sum_vec=1
+reset   all=20  binary_search=16 chain=11 insert_sorted=25 php11=40 redundant=17 sorted_count=18 sum_vec=17
+fresh   all=27  binary_search=24 chain=18 insert_sorted=31 php11=47 redundant=24 sorted_count=25 sum_vec=24

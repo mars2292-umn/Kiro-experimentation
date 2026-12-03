@@ -1,0 +1,4 @@
+== pass: exit=0
+verification-results: {"encountered-error": false, "encountered-vir-error": false, "success": true, "verified": 34, "errors": 0, "is-verifying-entire-crate": true}
+func-details: 218 entries, 0 with proof notes; keys of one entry: ['failed_proof_notes', 'obligation_proof_notes']
+

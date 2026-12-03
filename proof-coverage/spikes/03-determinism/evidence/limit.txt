@@ -1,0 +1,15 @@
+# exp limit: Cost_Multiplier 0.5 / 1.0, 3 runs each; results incl. unknown with
+# reason 'max. resource limit exceeded' (resource_limit_exceeded)
+
+insert_sorted.smt2 push   mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=158718 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+insert_sorted.smt2 push   mult=1.0  distinct=1 | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 20, 'shri:unsat': 2} initial_rlimit=158718 final_core=20 | reasons={'(:reason-unknown "(incomplete quantifiers)")': 18, '(:reason-unknown "canceled")': 2}
+insert_sorted.smt2 fresh  mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=244011 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+insert_sorted.smt2 fresh  mult=1.0  distinct=1 | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 21, 'shri:unsat': 1} initial_rlimit=244011 final_core=21 | reasons={'(:reason-unknown "(incomplete quantifiers)")': 17, '(:reason-unknown "canceled")': 4}
+sorted_count.smt2  push   mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=46778 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+sorted_count.smt2  push   mult=1.0  distinct=1 | checks=24 {'conf:unsat': 1, 'init:unsat': 1, 'shri:unknown': 22} initial_rlimit=46778 final_core=22 | reasons={'(:reason-unknown "(incomplete quantifiers)")': 17, '(:reason-unknown "canceled")': 5}
+sorted_count.smt2  fresh  mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=127917 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+sorted_count.smt2  fresh  mult=1.0  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=127917 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+php11.smt2         push   mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=814000 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+php11.smt2         push   mult=1.0  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=814000 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+php11.smt2         fresh  mult=0.5  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=852232 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}
+php11.smt2         fresh  mult=1.0  distinct=1 | checks=2 {'conf:unknown': 1, 'init:unsat': 1} initial_rlimit=852232 final_core=0 | reasons={'(:reason-unknown "canceled")': 1}

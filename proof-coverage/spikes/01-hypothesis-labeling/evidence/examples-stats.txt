@@ -1,0 +1,35 @@
+example            queries  guarded  combined unguarded unguarded by category
+adts                     7       32         2        14 {'fuel_defaults': 7, 'type_invariant': 6, 'other_axiom': 1}
+assertions               8        7         0         8 {'fuel_defaults': 8}
+basic_failure            6       11         0         8 {'fuel_defaults': 6, 'type_invariant': 2}
+bitvector_basic          6       17         0        23 {'fuel_defaults': 6, 'type_invariant': 17}
+broadcast_proof          8       44         0        25 {'fuel_defaults': 8, 'type_invariant': 15, 'other_axiom': 2}
+calc                     2       52         0         3 {'fuel_defaults': 2, 'other_axiom': 1}
+datatypes                5      119        17        15 {'fuel_defaults': 5, 'other_axiom': 3, 'type_invariant': 7}
+doubly_linked           15      669        24        59 {'fuel_defaults': 15, 'other_axiom': 15, 'type_invariant': 29}
+generics                 7       15         0        20 {'fuel_defaults': 7, 'other_axiom': 3, 'type_invariant': 10}
+integers                 3       26         0         5 {'fuel_defaults': 3, 'other_axiom': 1, 'type_invariant': 1}
+mergesort                9      293         9        28 {'fuel_defaults': 9, 'type_invariant': 17, 'other_axiom': 2}
+overflow                 4       50         2        13 {'fuel_defaults': 4, 'type_invariant': 9}
+power_of_2              16       90         2        40 {'fuel_defaults': 16, 'type_invariant': 16, 'other_axiom': 8}
+quantifiers              3       38         0         3 {'fuel_defaults': 3}
+recursion               11      128         9        27 {'fuel_defaults': 11, 'type_invariant': 13, 'other_axiom': 3}
+set_from_vec             5      101         6        17 {'fuel_defaults': 5, 'type_invariant': 12}
+statements               4       62         2         8 {'fuel_defaults': 4, 'type_invariant': 4}
+syntax                  46      346        25       102 {'fuel_defaults': 46, 'type_invariant': 46, 'other_axiom': 10}
+traits                   4       18         0        15 {'fuel_defaults': 4, 'type_invariant': 6, 'other_axiom': 5}
+vectors                  9      324        13        28 {'fuel_defaults': 9, 'type_invariant': 18, 'other_axiom': 1}
+total: {'queries': 178, 'guarded': 2442, 'combined': 111, 'unguarded': 461, 'assume_false': 12, 'hyp_stms': 1800, 'hyp_stms_multi': 99, 'fuel_defaults': 178, 'type_invariant': 228, 'other_axiom': 55}
+samples of other_axiom:
+  adts: axiom Apply("sized", [Var("E&.")])
+  broadcast_proof: axiom Binary(Le, Const(0), Var("v!"))
+  broadcast_proof: axiom Bind(Quant(Forall, ["%%hole%%0" -> Named("Poly"), "%%hole%%1" -> Named("Poly"), "%%hole%%2" -> Named("Poly")], [[Apply("%%array%%0", [Var("%%hole%%0"), Va
+  calc: axiom Bind(Quant(Forall, ["%%hole%%0" -> Named("Poly"), "%%hole%%1" -> Named("Poly")], [[Apply("%%array%%0", [Var("%%hole%%0"), Var("%%hole%%1")])]], Some("__AI
+  datatypes: axiom Apply("sized", [Var("A&.")])
+  datatypes: axiom Apply("sized", [Var("A&.")])
+  datatypes: axiom Apply("sized", [Var("A&.")])
+  doubly_linked: axiom Apply("sized", [Var("V&.")])
+  doubly_linked: axiom Apply("sized", [Var("V&.")])
+  doubly_linked: axiom Apply("sized", [Var("V&.")])
+  doubly_linked: axiom Apply("sized", [Var("V&.")])
+  doubly_linked: axiom Apply("sized", [Var("V&.")])

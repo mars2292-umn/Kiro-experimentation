@@ -1,0 +1,85 @@
+# E5: re-checks. m4::three_failures has three failing asserts; m4::expandable one failing conjunction.
+
+== --multiple-errors 0 (verus exit 1): 2 assertion errors reported (three_failures + expandable)
+m4.smt2	#1	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=3
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#2	Function-Recommends qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#3	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#4	Function-Recommends qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#5	Function-Def qm::m4::ok	qm.rs:151:5: 151:28 (#0)	labels=1
+
+== --multiple-errors 1 (verus exit 1): 2 assertion errors reported (three_failures + expandable)
+m4.smt2	#1	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=3
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#2	Function-Recommends qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#3	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#4	Function-Recommends qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#5	Function-Def qm::m4::ok	qm.rs:151:5: 151:28 (#0)	labels=1
+
+== --multiple-errors 2 (verus exit 1): 3 assertion errors reported (three_failures + expandable)
+m4.smt2	#1	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=3
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#2	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	(re-check: (assert (not %%location_label%%1)))
+m4.smt2	#3	Function-Recommends qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#4	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#5	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#6	Function-Recommends qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#7	Function-Def qm::m4::ok	qm.rs:151:5: 151:28 (#0)	labels=1
+
+== --multiple-errors 10 (verus exit 1): 4 assertion errors reported (three_failures + expandable)
+m4.smt2	#1	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=3
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#2	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	(re-check: (assert (not %%location_label%%1)))
+m4.smt2	#3	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	(re-check: (assert (not %%location_label%%2)))
+m4.smt2	#4	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#5	Function-Recommends qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#6	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#7	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#8	Function-Recommends qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#9	Function-Def qm::m4::ok	qm.rs:151:5: 151:28 (#0)	labels=1
+
+== --expand-errors (verus exit 1)
+m4.smt2	#1	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=3
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#2	Function-Def qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	(re-check: (assert (not %%location_label%%1)))
+m4.smt2	#3	Function-Recommends qm::m4::three_failures	qm.rs:135:5: 135:40 (#0)	labels=0
+m4.smt2	#4	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#5	Function-Def qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#6	Function-Expand-Errors qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	#7	Function-Expand-Errors qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=1
+m4.smt2	(re-check: (assert (not %%location_label%%0)))
+m4.smt2	#8	Function-Expand-Errors qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#9	Function-Recommends qm::m4::expandable	qm.rs:142:5: 142:36 (#0)	labels=0
+m4.smt2	#10	Function-Def qm::m4::ok	qm.rs:151:5: 151:28 (#0)	labels=1
+
+== #[verifier::rlimit(0.0001)] on m4::starved (verus exit 1)
+m4.smt2	#1	Function-Def qm::m4::starved	qm.rs:138:5: 138:41 (#0)	labels=3
+m4.smt2	#2	Function-Def qm::m4::ok	qm.rs:147:5: 147:28 (#0)	labels=1
+m4qm!m4.starved._01.smt2	#1	Function-Def qm::m4::starved	qm.rs:141:9: 141:15 (#0)	labels=1
+error: assert_nonlinear_by: Resource limit (rlimit) exceeded; consider rerunning with --profile for more details
+error: function body check: Resource limit (rlimit) exceeded; consider rerunning with --profile for more details
+error: aborting due to 2 previous errors
+
+== the same with --profile (verus exit 1)
+m4.smt2	#1	Function-Def qm::m4::starved	qm.rs:138:5: 138:41 (#0)	labels=3
+m4qm!m4.starved._01.smt2	#1	Function-Def-Profile-Rerun qm::m4::starved	qm.rs:141:9: 141:15 (#0)	labels=1
+m4qm!m4.starved._02.smt2	#1	Function-Def-Profile-Rerun qm::m4::starved	qm.rs:138:5: 138:41 (#0)	labels=3
+error: assert_nonlinear_by: Resource limit (rlimit) exceeded
+error: function body check: Resource limit (rlimit) exceeded
+thread '<unnamed>' (9609561) panicked at rust_verify/src/verifier.rs:1557:33:
+assertion failed: !profile_file_name.exists()
+thread '<unnamed>' (9609561) panicked at rust_verify/src/verifier.rs:2198:29:
+error: aborting due to 2 previous errors
+
+== spec(checked) fn in a verifying run (verus exit 0)
+m4.smt2	#1	Function-Recommends qm::m4::uses_pos	qm.rs:140:5: 140:55 (#0)	labels=1
+m4.smt2	#2	Function-Def qm::m4::ok	qm.rs:142:5: 142:28 (#0)	labels=1

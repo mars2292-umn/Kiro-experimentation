@@ -1,0 +1,24 @@
+spec: ok
+proof: ok
+ghost: verus_syn FAILS (fallback to syn used)
+tracked: verus_syn FAILS (fallback to syn used)
+exec: verus_syn FAILS (fallback to syn used)
+requires: ok
+ensures: ok
+recommends: ok
+decreases: ok
+invariant: ok
+assume: verus_syn FAILS (fallback to syn used)
+admit: ok
+open: ok
+closed: ok
+uninterp: ok
+is: ok
+has: ok
+broadcast: ok
+axiom: ok
+returns: ok
+matches: ok
+global: ok
+layout: ok
+implies: ok

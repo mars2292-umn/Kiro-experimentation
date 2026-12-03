@@ -1,0 +1,7 @@
+lib::lemma_sorted_count #1: 79 labels {'module': 65, 'hyp': 5, 'wp': 9}
+lib::binary_search #2: 79 labels {'module': 67, 'hyp': 2, 'wp': 10}
+lib::insert_sorted #1: 94 labels {'module': 71, 'hyp': 4, 'wp': 19}
+lib::sum_vec #2: 87 labels {'module': 73, 'hyp': 1, 'wp': 13}
+lib::redundant #1: 89 labels {'module': 75, 'hyp': 8, 'wp': 6}
+lib::chain #1: 40 labels {'module': 26, 'hyp': 2, 'wp': 12}
+lib::php11 #1: 45 labels {'module': 32, 'hyp': 13}

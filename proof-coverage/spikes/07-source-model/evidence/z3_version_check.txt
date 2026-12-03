@@ -1,0 +1,17 @@
+$ S7_REAL_Z3=$VERUS_Z3 z3_shim.sh --version
+Z3 version 4.15.9 - 64 bit
+$ echo '(get-info :version)' | S7_REAL_Z3=$VERUS_Z3 z3_shim.sh -smt2 -in
+(:version "4.15.9")
+$ VERUS_Z3_PATH=z3_shim.sh verus one.rs --output-json   (exit=134, stdout bytes=0)
+  thread '<unnamed>' (9639686) panicked at air/src/smt_verify.rs:195:21:
+  The verifier expects z3 version "4.16.0", found version "4.15.9"
+  error: expected z3 version 4.16.0, found 4.15.9
+$ VERUS_Z3_PATH=z3_shim.sh verus one.rs -V no-solver-version-check --output-json   (exit=0, stdout bytes=876)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 1, 'errors': 0, 'is-verifying-entire-crate': True}
+$ VERUS_Z3_PATH=z3_shim.sh verus one.rs --no-verify --output-json   (exit=0, stdout bytes=533)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 0, 'errors': 0, 'is-verifying-entire-crate': True}
+$ VERUS_Z3_PATH=z3_shim.sh verus specs_only.rs --output-json   (exit=0, stdout bytes=632)
+  verification-results: {'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 0, 'errors': 0, 'is-verifying-entire-crate': True}
+$ VERUS_Z3_PATH=/nonexistent/z3 verus one.rs   (exit=128)
+  error: could not execute z3 process (No such file or directory (os error 2))
+  help: z3 needs to be in the PATH, or the environment variable VERUS_Z3_PATH must be set to the path of the z3 executable

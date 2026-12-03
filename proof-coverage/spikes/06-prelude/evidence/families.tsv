@@ -1,0 +1,51 @@
+module	class	family	owner	count	first_line	example_marker
+root	prelude-fixed	prelude	verus	97	23	prelude_fuel_defaults
+root	prelude-dependency	fuel-distinct	verus	1	1040	(distinct fuel%vstd!function.axiom_fn_mut_call_requires. fue
+root	prelude-dependency	broadcast-group-members	dep	5	1072	(=>   (fuel_bool_default fuel%vstd!function.group_function_a
+root	prelude-dependency	default-broadcast-group-use	dep	1	1119	(fuel_bool_default fuel%vstd!group_vstd_default.)
+root	generated-crate-item	broadcast-group-members	crate	1	1155	(=>   (fuel_bool_default fuel%lib!group_sum.)   (and    (fue
+root	generated-crate-item	datatype-axiom	crate	25	1208	internal_lib__Point_box_axiom_definition
+root	prelude-dependency	datatype-axiom	dep	4	1425	internal_crate__tuple__0_box_axiom_definition
+root	prelude-dependency	trait-or-assoc-type-axiom	dep	11	1464	internal_core__marker__Tuple_trait_type_bounds_definition
+root	generated-crate-item	trait-or-assoc-type-axiom	crate	1	1517	internal_lib__Measure_trait_type_bounds_definition
+root	prelude-dependency	trait-impl-axiom	dep	14	1666	internal_core__ops__function__impls__impl&__4_trait_impl_definition
+root	prelude-dependency	broadcast-axiom	dep	2	1682	user_vstd__function__axiom_fn_mut_call_requires_0
+root	spec-fn-definition	spec-fn-reveal-switch	crate	6	1755	(fuel_bool_default fuel%lib!secret.)
+root	spec-fn-definition	spec-fn-definition	crate	10	1758	internal_lib!secret.?_definition
+root	hyp-callee-ensures	ens%-definition	crate	10	1770	internal_ens__lib!axiom_secret_pos._definition
+root	goal-callee-requires	req%-definition	crate	17	1784	internal_req__lib!axiom_g_mono._definition
+root	hyp-broadcast-ensures	broadcast-axiom	crate	3	1804	user_lib__axiom_g_mono_0
+root	generated-crate-item	spec-fn-result-type	crate	4	1823	internal_lib!Measure.size.?_pre_post_definition
+root	generated-crate-item	enum-arrow-fn-Function-Specs	crate	6	1862	internal_req__lib!impl&__0.arrow_w._definition
+root	generated-crate-item	enum-arrow-fn-Function-Axioms	crate	18	1874	(fuel_bool_default fuel%lib!impl&%0.arrow_w.)
+root	generated-crate-item	trait-impl-axiom	crate	1	2533	(tr_bound%lib!Measure. $ TYPE%lib!Small.)
+m2	prelude-fixed	prelude	verus	97	23	prelude_fuel_defaults
+m2	prelude-dependency	fuel-distinct	verus	1	1027	(distinct fuel%vstd!function.axiom_fn_mut_call_requires. fue
+m2	prelude-dependency	broadcast-group-members	dep	5	1056	(=>   (fuel_bool_default fuel%vstd!function.group_function_a
+m2	prelude-dependency	default-broadcast-group-use	dep	1	1103	(fuel_bool_default fuel%vstd!group_vstd_default.)
+m2	generated-crate-item	broadcast-group-members	crate	1	1139	(=>   (fuel_bool_default fuel%lib!group_sum.)   (and    (fue
+m2	generated-crate-item	module-broadcast-use	crate	1	1146	(fuel_bool_default fuel%lib!group_sum.)
+m2	prelude-dependency	datatype-axiom	dep	3	1165	internal_crate__tuple__0_box_axiom_definition
+m2	prelude-dependency	trait-or-assoc-type-axiom	dep	11	1191	internal_core__marker__Tuple_trait_type_bounds_definition
+m2	prelude-dependency	trait-impl-axiom	dep	14	1346	internal_core__ops__function__impls__impl&__4_trait_impl_definition
+m2	prelude-dependency	broadcast-axiom	dep	2	1362	user_vstd__function__axiom_fn_mut_call_requires_0
+m2	spec-fn-definition	spec-fn-reveal-switch	crate	1	1435	(fuel_bool_default fuel%lib!sum_to.)
+m2	spec-fn-definition	spec-fn-definition	crate	4	1439	internal_lib!sum_to._fuel_to_zero_definition
+m2	generated-crate-item	spec-fn-result-type	crate	1	1471	internal_lib!sum_to.?_pre_post_definition
+m2	hyp-broadcast-ensures	broadcast-axiom	crate	2	1683	user_lib__lemma_sum_to_ge_0
+m2	goal-callee-requires	req%-definition	crate	2	1718	internal_req__lib!m2.contra_broadcast_mod._definition
+m3	prelude-fixed	prelude	verus	97	23	prelude_fuel_defaults
+m3	prelude-dependency	fuel-distinct	verus	1	1038	(distinct fuel%vstd!std_specs.vec.axiom_spec_len. fuel%vstd!
+m3	prelude-dependency	broadcast-group-members	dep	7	1072	(=>   (fuel_bool_default fuel%vstd!function.group_function_a
+m3	prelude-dependency	default-broadcast-group-use	dep	1	1135	(fuel_bool_default fuel%vstd!group_vstd_default.)
+m3	prelude-dependency	datatype-axiom	dep	12	1204	internal_alloc__alloc__Global_box_axiom_definition
+m3	prelude-dependency	trait-or-assoc-type-axiom	dep	30	1309	internal_vstd__view__View_trait_type_bounds_definition
+m3	prelude-dependency	spec-fn-result-type	dep	5	1637	internal_vstd!seq.Seq.len.?_pre_post_definition
+m3	prelude-dependency	req%-definition	dep	3	1651	internal_req__vstd!seq.Seq.index._definition
+m3	prelude-dependency	spec-fn-reveal-switch	dep	9	1708	(fuel_bool_default fuel%vstd!seq.impl&%2.spec_index.)
+m3	prelude-dependency	spec-fn-definition	dep	9	1711	internal_vstd!seq.impl&__2.spec_index.?_definition
+m3	prelude-dependency	broadcast-axiom	dep	8	1737	user_vstd__seq__lemma_seq_index_decreases_0
+m3	prelude-dependency	trait-impl-axiom	dep	24	1848	internal_core__ops__function__impls__impl&__4_trait_impl_definition
+m3	prelude-dependency	ens%-definition	dep	1	2082	internal_ens__vstd!std_specs.vec.vec_index._definition
+m3	goal-callee-requires	req%-definition	crate	2	2500	internal_req__lib!m3.contra_vec._definition
+m3	hyp-callee-ensures	ens%-definition	crate	1	2585	internal_ens__lib!m3.sat_vec._definition

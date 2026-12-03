@@ -1,0 +1,69 @@
+# Spike 2 summary
+
+## Corpus
+152 queries from 12 crates: basic 15, seqs 22, maps 19, mergesort 9, doubly_linked 15, bitmap 8, imo_1988_6 18, multiset 3, power_of_2 18, vectors 9, set_from_vec 5, recursion 11
+unlabeled cost per query: min=2 median=8761 p90=157819 max=1869305; Verus limits: {30000000: 152}
+goals (per-goal Initial_Checks): 776; labels per query: median 28, max 95
+
+## Replay fidelity and repeatability (unlabeled, as Verus ran it)
+replayed cost == cost Verus observed (transcript): 149/152
+  differs: imo_1988_6 imo_1988_6::is_perfect_square verus=2019 replay=2025
+  differs: imo_1988_6 imo_1988_6::is_perfect_square_wlog verus=14919 replay=14926
+  differs: imo_1988_6 imo_1988_6::is_perfect_square_wlog verus=14926 replay=14919
+two replays give the same cost: 149/152
+same Initial_Check run twice in one session, 2nd/1st n=776  min=0.075 median=0.986 p90=1.009 max=7.093
+
+## Whole-query cost ratios (labeled form has every goal enabled)
+UC/U  (cores on, no labels)        n=152  min=0.498 median=1.000 p90=1.147 max=3.198
+L/U   (labels, cores off)          n=152  min=0.043 median=1.154 p90=1.614 max=305.500
+LC/L  (cores on, given labels)     n=152  min=1.000 median=1.000 p90=1.001 max=1.008
+LC/U  (Initial_Check form vs Verus) n=152  min=0.043 median=1.154 p90=1.624 max=305.500
+get-unsat-core cost: max 0
+LC/U by unlabeled cost bucket:
+  U <100                             n=9    min=0.043 median=1.000 p90=69.030 max=305.500
+  U 100-999                          n=13   min=1.061 median=1.226 p90=1.564 max=6.081
+  U 1k-9.9k                          n=58   min=0.296 median=1.148 p90=1.320 max=6.745
+  U 10k-99k                          n=49   min=0.588 median=1.168 p90=1.574 max=4.595
+  U >=100k                           n=23   min=0.528 median=1.040 p90=1.520 max=1.683
+largest LC/U: maps::lemma_square_sum q12 U=2 LC=611 (305.50); maps::lemma_mul_mono q11 U=57 LC=565 (9.91); maps::low_bit q9 U=69 LC=563 (8.16); maps::mask_low q0 U=2172 LC=14650 (6.74); imo_1988_6::sqrt2_contradiction q0 U=31 LC=203 (6.55)
+
+## Per-goal Initial_Check (labels + cores, other goals disabled) vs the query
+goal Initial cost / query U        n=776  min=0.000 median=0.116 p90=0.762 max=6.684
+per-goal Initial_Check results under the Verus limit: {'unsat': 776}
+Baseline_Cost (per-goal Initial) distribution: min=2 median=5125 max=469723; baselines < 100: 29; == 0: 0
+
+## D-25: Initial_Checks that would exceed a limit of h x (unlabeled query cost)
+(h = how close the Normal_Verus_Run limit is to the query's own cost)
+h      whole-query LC > h*U         per-goal Initial > h*U      
+1.0     108/152  ( 71.1%)            32/776  (  4.1%)
+1.1      91/152  ( 59.9%)            22/776  (  2.8%)
+1.25     49/152  ( 32.2%)            19/776  (  2.4%)
+1.5      19/152  ( 12.5%)            16/776  (  2.1%)
+2.0      11/152  (  7.2%)             8/776  (  1.0%)
+3.0       7/152  (  4.6%)             5/776  (  0.6%)
+with the default limit (30,000,000): per-goal Initial RLE 0/776
+
+## Confirmation and Shrink checks at ceil(3 x Baseline_Cost)
+confirmation: 776 checks, results {'unsat': 776}
+shrink: 5145 checks, results {'unknown': 3914, 'unsat': 1047, 'rle': 178, 'sat': 6}
+RLE checks re-run under 30,000,000: {'unknown': 178}
+by baseline bucket (checks / RLE / RLE whose re-run gave unsat or sat):
+  B <100        49 /   19 / 0
+  B 100-999    483 /  100 / 0
+  B 1k-9.9k   2091 /   37 / 0
+  B 10k-99k   3077 /   21 / 0
+  B >=100k     221 /    1 / 0
+true cost / Baseline_Cost of checks whose result is unsat (what a limit must allow):
+  B <100                             n=30   min=0.188 median=0.466 p90=1.000 max=1.000
+  B 100-999                          n=195  min=0.105 median=0.516 p90=0.766 max=2.803
+  B 1k-9.9k                          n=575  min=0.061 median=0.770 p90=1.068 max=2.892
+  B 10k-99k                          n=936  min=0.040 median=0.824 p90=1.099 max=2.577
+  B >=100k                           n=87   min=0.262 median=0.845 p90=1.372 max=2.188
+largest true cost of an unsat Confirmation/Shrink check: 623612
+spurious RLE (re-run gives unsat or sat) avoided by a floor F on the limit:
+  F=0      spurious RLE left 0/0
+  F=1000   spurious RLE left 0/0
+  F=2000   spurious RLE left 0/0
+  F=5000   spurious RLE left 0/0
+  F=10000  spurious RLE left 0/0
+  F=50000  spurious RLE left 0/0

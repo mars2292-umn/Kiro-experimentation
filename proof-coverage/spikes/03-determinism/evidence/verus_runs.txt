@@ -1,0 +1,44 @@
+# crates/multi (3 modules = 3 buckets): per-function rlimit from Verus --output-json --time
+function                                      t14        t14_again               t3               t1      spinoff_all         seed2p32            seed7
+lib::q1::binary_search                     282983           282983           282983           282983           200821           282983           203265
+lib::q1::count_le                            4694             4694             4694             4694             5194             4694             4694
+lib::q1::insert_sorted                     415492           415492           415492           415492           428667           415492           439941
+lib::q1::lemma_count_le_bound                9602             9602             9602             9602            10187             9602             9559
+lib::q1::lemma_sorted_count                 64305            64305            64305            64305            67091            64305            66520
+lib::q1::lemma_sorted_sub                    7284             7284             7284             7284             8291             7284             7237
+lib::q1::lemma_sum_bound                    17898            17898            17898            17898            18375            17898            17785
+lib::q1::lemma_sum_nonneg                    6342             6342             6342             6342             6664             6342             6342
+lib::q1::max_index                          30168            30168            30168            30168            30938            30168            29829
+lib::q1::redundant                          17977            17977            17977            17977            18602            17977            18083
+lib::q1::sum                                 4986             4986             4986             4986             4986             4986             4986
+lib::q1::sum_vec                            92369            92369            92369            92369            93074            92369            92023
+lib::q2::binary_search                     282983           282983           282983           282983           200821           282983           203265
+lib::q2::count_le                            4694             4694             4694             4694             5194             4694             4694
+lib::q2::insert_sorted                     415493           415493           415493           415493           428667           415493           439941
+lib::q2::lemma_count_le_bound                9602             9602             9602             9602            10187             9602             9559
+lib::q2::lemma_sorted_count                 64305            64305            64305            64305            67091            64305            66520
+lib::q2::lemma_sorted_sub                    7284             7284             7284             7284             8291             7284             7237
+lib::q2::lemma_sum_bound                    17898            17898            17898            17898            18375            17898            17785
+lib::q2::lemma_sum_nonneg                    6342             6342             6342             6342             6664             6342             6342
+lib::q2::max_index                          30263            30263            30263            30263            30938            30263            29829
+lib::q2::redundant                          18092            18092            18092            18092            18602            18092            18083
+lib::q2::sum                                 4986             4986             4986             4986             4986             4986             4986
+lib::q2::sum_vec                            92364            92364            92364            92364            93074            92364            92023
+lib::s::chain                              261410           261410           261410           261410           261464           261410           257148
+lib::s::nl_bound                             2151             2151             2151             2151             2151             2151             2153
+lib::s::nl_cube                              1624             1624             1624             1624             1624             1624             1819
+lib::s::nl_div                               1300             1300             1300             1300             1300             1300             1411
+lib::s::php10                              633273           633273           633273           633273           633431           633273           633273
+lib::s::php11                             3838304          3838304          3838304          3838304          3840072          3838304          3838304
+lib::s::pow2                                  972              972              972              972              972              972              972
+lib::s::pow2_mono                            4652             4652             4652             4652             4679             4652             4686
+t14_again vs t14: identical
+t3 vs t14: identical
+t1 vs t14: identical
+spinoff_all vs t14: 26 of 32 functions differ
+seed2p32 vs t14: identical
+seed7 vs t14: 23 of 32 functions differ
+
+# how Verus forwards --smt-option smt.random_seed=4294967296 --smt-option sat.random_seed=7 (log lines, count)
+  10 (set-option :sat.random_seed 7)
+  10 (set-option :smt.random_seed 4294967296.0)

@@ -1,0 +1,7 @@
+# E4: SMT and AIR logs with --num-threads 1 vs 8, and two runs with 8
+L1 vs L8: identical (18 files)
+L8 vs L8b: identical
+
+# --verify-only-module m1 --verify-function plain (verus exit 0):
+m1.smt2	#1	Function-Def qm::m1::plain	qm.rs:70:5: 70:31 (#0)	labels=2
+plain's query is identical to plain's query in the full run

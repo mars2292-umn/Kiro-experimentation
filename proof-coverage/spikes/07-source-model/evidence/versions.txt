@@ -1,0 +1,19 @@
+$ verus --version --output-json
+{
+  "verus": {
+    "profile": "release",
+    "version": "0.2026.10.04.426d8b0",
+    "platform": {
+      "os": "macos",
+      "arch": "aarch64"
+    },
+    "toolchain": "1.98.1-aarch64-apple-darwin (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "426d8b01e7ffb910a36c15e1f870ff985bb61eef"
+  }
+}
+$ z3 --version
+Z3 version 4.16.0 - 64 bit
+$ echo "(get-info :version)" | z3 -in
+(:version "4.16.0")
+$ grep Z3_VERSION $VERUS_SRC/source/cargo-verus-toolchains/src/external_deps.rs
+2:pub const Z3_VERSION: &str = "4.16.0";

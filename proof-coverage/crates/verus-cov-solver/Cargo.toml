@@ -1,0 +1,11 @@
+[package]
+name = "verus-cov-solver"
+description = "Verus_Cov Solver_Driver: a Z3 process session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+verus-cov-model.workspace = true
+verus-cov-core.workspace = true

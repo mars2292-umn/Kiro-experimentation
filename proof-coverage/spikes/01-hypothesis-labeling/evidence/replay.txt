@@ -1,0 +1,81 @@
+structural equality (labeled minus labels == unlabeled): True 435 435
+query 1 lib::lemma_double_gt all=unsat none=unknown confirm=unsat core=cov%32 cov%50 final=cov%32 cov%50
+   verus-run core: cov%32 cov%50
+   drop-one: cov%32=unknown cov%50=unknown
+   shrink:   cov%32=unknown cov%50=unknown
+   goal %%location_label%%0 (postcondition not satisfied): unsat core=cov%32 cov%50
+   goal %%location_label%%1 (postcondition not satisfied): unsat core=cov%32 cov%50
+     cov%32   requires   lib::lemma_double_gt crate/src/lib.rs:34:9: 34:14  callsite crate/src/lib.rs:34:9: 34:14
+     cov%50   stmt_expr  lib::lemma_double_gt crate/src/lib.rs:39:5: 39:11  callsite crate/src/lib.rs:39:5: 39:11
+query 2 lib::uses_lemma      all=unsat none=unknown confirm=unsat core=cov%40 cov%55 cov%68 cov%76 final=cov%40 cov%55 cov%68 cov%76
+   verus-run core: cov%40 cov%68 cov%76 cov%55
+   drop-one: cov%40=unknown cov%55=unknown cov%68=unknown cov%76=unknown
+   shrink:   cov%40=unknown cov%55=unknown cov%68=unknown cov%76=unknown
+   goal %%location_label%%0 (precondition not satisfied): unsat core=cov%55
+   goal %%location_label%%1 (assertion failed): unsat core=cov%40 cov%68 cov%76
+   goal %%location_label%%2 (postcondition not satisfied): unsat core=cov%55 cov%76
+     cov%40   ensures    lib::lemma_double_gt crate/src/lib.rs:36:9: 36:22  callsite crate/src/lib.rs:36:9: 36:22
+     cov%55   requires   lib::uses_lemma  crate/src/lib.rs:45:9: 45:14  callsite crate/src/lib.rs:45:9: 45:14
+     cov%68   stmt_expr  lib::uses_lemma  crate/src/lib.rs:49:5: 49:23  callsite crate/src/lib.rs:49:5: 49:23
+     cov%76   stmt_expr  lib::uses_lemma  crate/src/lib.rs:50:5: 50:11  callsite crate/src/lib.rs:50:5: 50:11
+query 3 lib::count_to        all=unsat none=unknown confirm=unsat core=cov%108 cov%112 cov%136 cov%119 cov%128 final=cov%112 cov%136 cov%119 cov%128
+   verus-run core: cov%108 cov%119 cov%112 cov%136 cov%128
+   drop-one: cov%108=unsat cov%112=unknown cov%136=unknown cov%119=unknown cov%128=unknown
+   shrink:   cov%108=unsat cov%112=unknown cov%136=unknown cov%119=unknown cov%128=unknown
+   goal %%location_label%%0 (possible arithmetic underflow/overflow): unsat core=cov%108 cov%112
+   goal %%location_label%%1 (invariant not satisfied at end of loop body): unsat core=cov%136 cov%128
+   goal %%location_label%%2 (invariant not satisfied at end of loop body): unsat core=cov%112
+   goal %%location_label%%3 (decreases not satisfied at end of loop): unsat core=cov%136 cov%119 cov%128
+     cov%108  invariant  lib::count_to    crate/src/lib.rs:64:13: 64:19  callsite crate/src/lib.rs:64:13: 64:19
+     cov%112  invariant  lib::count_to    crate/src/lib.rs:65:13: 65:21  callsite crate/src/lib.rs:65:13: 65:21
+     cov%136  stmt_expr  lib::count_to    crate/src/lib.rs:62:5: 69:6  callsite crate/src/lib.rs:62:5: 69:6
+     cov%119  loop_decreases lib::count_to    crate/src/lib.rs:66:19: 66:24  callsite crate/src/lib.rs:66:19: 66:24
+     cov%128  stmt_expr  lib::count_to    crate/src/lib.rs:7:9: 7:20  callsite crate/src/lib.rs:68:9: 68:17
+query 4 lib::count_to        all=unsat none=unknown confirm=unsat core=cov%86 cov%103 cov%136 cov%108 cov%138 final=cov%86 cov%103 cov%136 cov%108 cov%138
+   verus-run core: cov%138 cov%108 cov%86 cov%136 cov%103
+   drop-one: cov%86=unknown cov%103=unknown cov%136=unknown cov%108=unknown cov%138=unknown
+   shrink:   cov%86=unknown cov%103=unknown cov%136=unknown cov%108=unknown cov%138=unknown
+   goal %%location_label%%0 (invariant not satisfied before loop): unsat core=cov%103
+   goal %%location_label%%1 (invariant not satisfied before loop): unsat core=cov%86
+   goal %%location_label%%2 (postcondition not satisfied): unsat core=cov%136 cov%108 cov%138
+     cov%86   requires   lib::count_to    crate/src/lib.rs:56:9: 56:26  callsite crate/src/lib.rs:56:9: 56:26
+     cov%103  stmt_decl  lib::count_to    crate/src/lib.rs:61:9: 61:14  callsite crate/src/lib.rs:61:9: 61:14
+     cov%136  stmt_expr  lib::count_to    crate/src/lib.rs:62:5: 69:6  callsite crate/src/lib.rs:62:5: 69:6
+     cov%108  invariant  lib::count_to    crate/src/lib.rs:64:13: 64:19  callsite crate/src/lib.rs:64:13: 64:19
+     cov%138  tail       lib::count_to    crate/src/lib.rs:70:5: 70:6  callsite crate/src/lib.rs:70:5: 70:6
+query 5 lib::early           all=unsat none=unknown confirm=unsat core=cov%143 cov%147 cov%170 cov%166 cov%177 cov%186 cov%202 cov%197 cov%199 cov%211 cov%228 cov%221 cov%226 final=cov%147 cov%170 cov%166 cov%177 cov%186 cov%202 cov%197 cov%199 cov%211 cov%228 cov%221 cov%226
+   verus-run core: cov%197 cov%199 cov%211 cov%166 cov%143 cov%147 cov%202 cov%228 cov%170 cov%186 cov%177 cov%221 cov%226
+   drop-one: cov%143=unsat cov%147=unknown cov%170=unsat cov%166=unknown cov%177=unknown cov%186=unknown cov%202=unknown cov%197=unknown cov%199=unknown cov%211=unknown cov%228=unknown cov%221=unknown cov%226=unknown
+   shrink:   cov%143=unsat cov%147=unknown cov%170=unknown cov%166=unknown cov%177=unknown cov%186=unknown cov%202=unknown cov%197=unknown cov%199=unknown cov%211=unknown cov%228=unknown cov%221=unknown cov%226=unknown
+   goal %%location_label%%0 (postcondition not satisfied): unsat core=cov%166
+   goal %%location_label%%1 (possible arithmetic underflow/overflow): unsat core=cov%143 cov%147
+   goal %%location_label%%2 (assertion failed): unsat core=cov%177 cov%186
+   goal %%location_label%%3 (assertion failed): unsat core=cov%177 cov%202 cov%197 cov%199 cov%211
+   goal %%location_label%%4 (postcondition not satisfied): unsat core=cov%170 cov%177 cov%202 cov%197 cov%199 cov%228 cov%221 cov%226
+     cov%143  requires   lib::early       crate/src/lib.rs:77:9: 77:16  callsite crate/src/lib.rs:77:9: 77:16
+     cov%147  requires   lib::early       crate/src/lib.rs:78:9: 78:16  callsite crate/src/lib.rs:78:9: 78:16
+     cov%170  stmt_expr  lib::early       crate/src/lib.rs:82:5: 84:6  callsite crate/src/lib.rs:82:5: 84:6
+     cov%166  stmt_expr  lib::early       crate/src/lib.rs:83:9: 83:17  callsite crate/src/lib.rs:83:9: 83:17
+     cov%177  stmt_decl  lib::early       crate/src/lib.rs:85:9: 85:10  callsite crate/src/lib.rs:85:9: 85:10
+     cov%186  stmt_expr  lib::early       crate/src/lib.rs:23:18: 23:24  callsite crate/src/lib.rs:86:5: 86:24
+     cov%202  stmt_decl  lib::early       crate/src/lib.rs:88:9: 88:10  callsite crate/src/lib.rs:88:9: 88:10
+     cov%197  stmt_decl  lib::early       crate/src/lib.rs:89:13: 89:14  callsite crate/src/lib.rs:89:13: 89:14
+     cov%199  tail       lib::early       crate/src/lib.rs:90:9: 90:10  callsite crate/src/lib.rs:90:9: 90:10
+     cov%211  stmt_expr  lib::early       crate/src/lib.rs:23:18: 23:24  callsite crate/src/lib.rs:92:5: 92:24
+     cov%228  tail       lib::early       crate/src/lib.rs:93:5: 96:6  callsite crate/src/lib.rs:93:5: 96:6
+     cov%221  tail       lib::early       crate/src/lib.rs:94:14: 94:15  callsite crate/src/lib.rs:94:14: 94:15
+     cov%226  tail       lib::early       crate/src/lib.rs:95:14: 95:15  callsite crate/src/lib.rs:95:14: 95:15
+query 6 lib::trusted_via_macro all=unsat none=unknown confirm=unsat core=cov%242 cov%251 final=cov%242 cov%251
+   verus-run core: cov%242 cov%251
+   drop-one: cov%242=unknown cov%251=unknown
+   shrink:   cov%242=unknown cov%251=unknown
+   goal %%location_label%%0 (possible arithmetic underflow/overflow): unsat core=cov%242
+   goal %%location_label%%1 (postcondition not satisfied): unsat core=cov%242 cov%251
+     cov%242  stmt_expr_assume lib::trusted_via_macro crate/src/lib.rs:16:18: 16:24  callsite crate/src/lib.rs:104:5: 104:23
+     cov%251  tail       lib::trusted_via_macro crate/src/lib.rs:105:5: 105:10  callsite crate/src/lib.rs:105:5: 105:10
+query 7 lib::assumes_false   all=unsat none=unknown confirm=unsat core=cov%264 final=cov%264
+   verus-run core: cov%264
+   drop-one: cov%264=unknown
+   shrink:   cov%264=unknown
+   goal %%location_label%%0 (postcondition not satisfied): unsat core=cov%264
+     cov%264  stmt_expr_assume lib::assumes_false crate/src/lib.rs:113:5: 113:11  callsite crate/src/lib.rs:113:5: 113:11

@@ -1,0 +1,17 @@
+query: Function-Def lib::g_mixed (occurrence 0); 5 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%vstd!std_specs.vec.vec_index. $ (UINT ...) ...
+  %%location_label%%1  comment='assertion failed'  goal=tmp%2
+  %%location_label%%2  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Add ...)
+  %%location_label%%3  comment='precondition not satisfied'  goal=req%lib!local_callee. 3
+  %%location_label%%4  comment='postcondition not satisfied'  goal=>= r! a!
+  unsat    as sent (all labels free)
+  unsat    only %%location_label%%0 (others asserted false)
+  unsat    only %%location_label%%1 (others asserted false)
+  unsat    only %%location_label%%2 (others asserted false)
+  unsat    only %%location_label%%3 (others asserted false)
+  unsat    only %%location_label%%4 (others asserted false)
+  unsat    only %%location_label%%0 (check-sat-assuming, others negated)
+  unsat    only %%location_label%%1 (check-sat-assuming, others negated)
+  unsat    only %%location_label%%2 (check-sat-assuming, others negated)
+  unsat    only %%location_label%%3 (check-sat-assuming, others negated)
+  unsat    only %%location_label%%4 (check-sat-assuming, others negated)

@@ -1,0 +1,28 @@
+query 1 ;; Function-Def lib::lemma_double_gt ;; crate/src/lib.rs:32:7: 32:33 (#0)
+  comments inside the query: 2, mentioning a source location: 0
+    ;; postcondition not satisfied
+query 2 ;; Function-Def lib::uses_lemma ;; crate/src/lib.rs:43:7: 43:28 (#0)
+  comments inside the query: 3, mentioning a source location: 0
+    ;; assertion failed
+    ;; postcondition not satisfied
+    ;; precondition not satisfied
+query 3 ;; Function-Def lib::count_to ;; crate/src/lib.rs:62:5: 62:16 (#29)
+  comments inside the query: 4, mentioning a source location: 0
+    ;; decreases not satisfied at end of loop
+    ;; invariant not satisfied at end of loop body
+    ;; possible arithmetic underflow/overflow
+query 4 ;; Function-Def lib::count_to ;; crate/src/lib.rs:54:1: 54:31 (#0)
+  comments inside the query: 3, mentioning a source location: 0
+    ;; invariant not satisfied before loop
+    ;; postcondition not satisfied
+query 5 ;; Function-Def lib::early ;; crate/src/lib.rs:75:1: 75:36 (#0)
+  comments inside the query: 5, mentioning a source location: 0
+    ;; assertion failed
+    ;; possible arithmetic underflow/overflow
+    ;; postcondition not satisfied
+query 6 ;; Function-Def lib::trusted_via_macro ;; crate/src/lib.rs:100:1: 100:40 (#0)
+  comments inside the query: 2, mentioning a source location: 0
+    ;; possible arithmetic underflow/overflow
+    ;; postcondition not satisfied
+query 7 ;; Function-Def lib::assumes_false ;; crate/src/lib.rs:109:7: 109:31 (#0)
+  comments inside the query: 0, mentioning a source location: 0

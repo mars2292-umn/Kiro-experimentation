@@ -1,0 +1,26 @@
+;; logs/m2.smt2: module-level `broadcast use group_sum` (Fuel section)
+1140- (=>
+1141:  (fuel_bool_default fuel%lib!group_sum.)
+1142-  (and
+1143-   (fuel_bool_default fuel%lib!lemma_sum_to_ge.)
+1144-   (fuel_bool_default fuel%lib!lemma_sum_to_mono.)
+--
+1146-(assert
+1147: (fuel_bool_default fuel%lib!group_sum.)
+1148-)
+1149-
+1150-;; Trait-Decls
+;; logs/root.smt2: body-level `broadcast use group_sum` in lib::contra_broadcast (AIR)
+;; Function-Def lib::contra_broadcast
+;; crate/lib.rs:170:1: 170:32 (#0)
+(check-valid
+ (declare-const n! Int)
+ (axiom fuel_defaults)
+ (axiom (uInv 64 n!))
+ (axiom (> (lib!sum_to.? (I n!)) (lib!sum_to.? (I (nClip (Add n! 5))))))
+ (block
+  (snapshot snap%PRE)
+  (assume
+   (fuel_bool fuel%lib!group_sum.)
+)))
+

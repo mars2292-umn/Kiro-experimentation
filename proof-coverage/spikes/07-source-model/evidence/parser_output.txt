@@ -1,0 +1,79 @@
+$ time s7-parse repro/src/lib.rs --known known_attributes.txt --dep-info logs/depinfo/lib.d --text
+source files (syntactic): src/lib.rs src/plain.rs src/modfile.rs src/dir/mod.rs src/dir/inner.rs src/renamed/custom.rs src/attr_syntax.rs src/plain_keywords.rs src/included.rs
+source files (dep-info):  src/lib.rs src/plain.rs src/modfile.rs src/dir/mod.rs src/dir/inner.rs src/renamed/custom.rs src/attr_syntax.rs src/plain_keywords.rs src/included.rs
+cfg-skipped: mod cfg_off in src/lib.rs #[cfg(feature = "never_enabled")]
+function                                             mode          kind            class            excl  missing_ensures    trust sites / uninspected macros
+attr_syntax::attr_spec_fn                            exec          fn              Contains_Assume  no    -                  assume@13:9 
+attr_syntax::attr_ext_body                           exec          fn              External_Body    no    -                   
+attr_syntax::attr_no_spec                            exec          fn              Verified         no    no_ensures          
+dir::inner::inner_lemma                              proof         fn              Verified         no    -                   
+dir::inner::inner_admit_exec                         exec          fn              Contains_Assume  no    -                  admit@17:9,assume@19:19 
+dir::dir_fn                                          exec          fn              Verified         no    -                   
+dir::inline_child::inline_fn                         exec          fn              Verified         no    -                   
+included_fn                                          exec          fn              Contains_Assume  no    -                  assume@9:9 
+double                                               spec          fn              Verified         no    -                   
+mystery                                              spec          fn              Verified         no    -                   
+hidden_pos                                           spec          fn              Verified         no    -                   
+opaque_pos                                           spec          fn              Verified         no    -                   
+axiom_mystery_nonneg                                 proof(axiom)  fn              External_Body    no    -                   
+axiom_mystery_not_m1                                 proof(axiom)  fn              External_Body    no    -                   
+lemma_mystery_bounded                                proof         fn              External_Body    no    -                   
+lemma_double                                         proof         fn              Verified         no    -                   
+lemma_admit                                          proof         fn              Contains_Assume  no    -                  admit@91:5 
+lemma_uses_axioms                                    proof         fn              Verified         no    -                   
+exec_assume_in_proof                                 exec          fn              Contains_Assume  no    -                  assume@110:9 
+assert_by_assume                                     exec          fn              Contains_Assume  no    -                  assume@120:9 
+loop_assume                                          exec          fn              Contains_Assume  no    -                  assume@136:13 
+closure_assume                                       exec          fn              Contains_Assume  no    no_ensures         assume@151:17 
+outer_with_nested                                    exec          fn              Verified         no    -                   
+outer_with_nested::nested_helper                     exec          nested_fn       Contains_Assume  no    -                  assume@169:13 
+user_macro_assume                                    exec          fn              Verified         no    -                   my_assume!@181:9
+user_macro_admit                                     proof         fn              Verified         no    -                   my_admit!@190:5
+inner_macro_assume                                   exec          fn              Verified         no    -                   assume_in_proof!@197:5
+returns_form                                         exec          fn              Verified         no    -                   
+attrs_fn                                             exec          fn              Verified         no    -                   
+no_decreases                                         exec          fn              Verified         no    no_ensures          
+loop_iso                                             exec          fn              Verified         no    -                   
+truncate_cast                                        exec          fn              Verified         no    no_ensures          
+spins                                                exec          fn              Verified         no    -                   
+ext_body_exec                                        exec          fn              External_Body    no    -                  assume@275:9 
+ext_inside_verus                                     exec          fn              External         no    -                   
+assume_specification[crate::plain::plain_add]        exec          assume_specification External_Body    no    -                   
+ex_plain_mul                                         exec          fn              External_Body    no    -                   
+calls_plain                                          exec          fn              Verified         no    -                   
+get_two                                              exec          fn              Verified         no    -                   
+spec_three                                           spec          fn              Verified         no    -                   
+three                                                exec          fn              Verified         no    -                   
+no_ensures_exec                                      exec          fn              Verified         no    no_ensures          
+calls_undeclared                                     exec          fn              Verified         no    no_ensures          
+modfile::Shape::size_spec                            spec          trait_fn        Verified         no    -                   
+modfile::Shape::size                                 exec          trait_fn        Verified         no    -                   
+modfile::Shape::tag                                  exec          trait_fn        Verified         no    -                   
+modfile::Shape::with_default                         exec          trait_fn        Verified         no    -                   
+modfile::Shape::with_default_ensures                 exec          trait_fn        Verified         no    -                   
+modfile::Sq::size_spec                               spec          impl_fn         Verified         no    -                   
+modfile::Sq::size                                    exec          impl_fn         Verified         no    -                   
+modfile::Sq::tag                                     exec          impl_fn         Verified         no    no_ensures          
+modfile::Sq::with_default                            exec          impl_fn         External_Body    no    -                   
+modfile::Sq::new                                     exec          impl_fn         Verified         no    -                   
+modfile::Sq::raw                                     exec          impl_fn         External_Body    no    -                   
+modfile::Sq::debug_string                            exec          impl_fn         External         no    -                   
+modfile::Sq::clone                                   exec          impl_fn         Verified         no    -                   
+modfile::Tri::clone                                  exec          impl_fn         Verified         no    trait_spec_unknown  
+modfile::Tri::view                                   spec          impl_fn         Verified         no    -                   
+modfile::ExPlainTrait::get                           exec          trait_fn        External_Body    no    -                   
+modfile::Tri::get                                    exec          impl_fn         Verified         no    -                   
+modfile::Tri::unverified_helper                      exec          impl_fn         External         no    -                   
+modfile::ext_mod::inside_external_mod                exec          fn              External         no    -                  assume@146:13 
+plain::plain_add                                     exec          fn              External         no    -                   
+plain::plain_mul                                     exec          fn              External         no    -                   
+plain::PlainTrait::get                               exec          trait_fn        External         no    -                   
+plain::plain_opt_in                                  exec          fn              Verified         no    no_ensures          
+plain::plain_sub                                     exec          fn              External         no    -                   
+plain_keywords::keywords_as_names                    exec          fn              External         no    -                   
+custom::custom_fn                                    exec          fn              Verified         no    -                   
+diag: {"kind":"parse_fallback","message":"verus_syn cannot parse src/plain_keywords.rs as a whole (expected one of: identifier, `::`, `<`, `_`, literal, `const`, `ref`, `mut`, `&`, parentheses, square brackets, `..`, `const`); using upstream syn per item","span":"src/plain_keywords.rs:3:56-3:57"}
+diag: {"kind":"unsupported_feature","message":"macro my_assume! in user_macro_assume is not expanded (Requirement 3.14)","span":"src/lib.rs:181:9-181:27"}
+diag: {"kind":"unsupported_feature","message":"macro my_admit! in user_macro_admit is not expanded (Requirement 3.14)","span":"src/lib.rs:190:5-190:16"}
+diag: {"kind":"unsupported_feature","message":"macro assume_in_proof! in inner_macro_assume is not expanded (Requirement 3.14)","span":"src/lib.rs:197:5-197:29"}
+elapsed 0.13s

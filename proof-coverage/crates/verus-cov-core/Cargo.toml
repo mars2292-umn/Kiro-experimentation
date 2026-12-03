@@ -1,0 +1,17 @@
+[package]
+name = "verus-cov-core"
+description = "Verus_Cov solver and driver traits, Labeler, Core_Analyzer, Vacuity_Checker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+verus-cov-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+verus-cov-testkit.workspace = true
+proptest.workspace = true
+jsonschema.workspace = true

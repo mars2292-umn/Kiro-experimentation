@@ -1,0 +1,5 @@
+$ verus src/lib.rs --crate-type=lib --no-verify --log vir; excerpt for lib::user_macro_assume
+            (@ "src/lib.rs:24:9: 24:20 (#69)" (Stmt Expr (@@ "src/lib.rs:24:9: 24:20 (#69)" (> AssertAssume :is_assume true :expr (@@ "src/lib.rs:181:20: 181:26
+  src/lib.rs:181:        my_assume!(x == x);
+  src/lib.rs:24:        assume_($e)
+  functions in the VIR log from this crate: 66

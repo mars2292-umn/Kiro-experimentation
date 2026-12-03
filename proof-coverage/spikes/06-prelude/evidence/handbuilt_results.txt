@@ -1,0 +1,2 @@
+queries/contra_spec.min.smt2: unsat 
+queries/sat_spec.min.smt2: unknown 

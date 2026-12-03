@@ -1,0 +1,7 @@
+/target/
+# Verus build products inside spike reproducers and fixture crates.
+/spikes/**/target/
+/spikes/**/.verus-log/
+/tests/fixtures/**/target/
+/tests/fixtures/**/.verus-log/
+/spikes/**/logs/

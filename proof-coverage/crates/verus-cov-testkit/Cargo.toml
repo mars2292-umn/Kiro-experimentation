@@ -1,0 +1,15 @@
+[package]
+name = "verus-cov-testkit"
+description = "Verus_Cov test kit: mock solver, mock Verus driver, proptest generators"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# proptest is a normal dependency here: the generators are this crate's product.
+[dependencies]
+verus-cov-model.workspace = true
+# The mocks implement the solver and driver traits (task 5.2). Crates that
+# use the test kit as a dev-dependency use it from integration tests only.
+verus-cov-core.workspace = true
+proptest.workspace = true

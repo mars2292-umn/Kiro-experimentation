@@ -1,0 +1,24 @@
+k = per-function limit / unlabeled cost of the function's most expensive query.
+Per k: Verus result; queries; unlabeled replay under the logged limit (RLE count);
+labeled whole-query check RLE; per-goal Initial_Check RLE / goals under the logged
+limit L, and under the recommended max(2 L, L + 100,000).
+k=1.0  verus success 11/12 crates (errors 2); queries 152; U RLE 2; labeled whole-query RLE 39; per-goal Initial RLE 23/776, with headroom 0
+       e.g. maps::lemma_insert_len %%location_label%%0 limit=2913
+       e.g. maps::lemma_map_insert_remove %%location_label%%0 limit=4997
+       e.g. maps::Registry::new %%location_label%%0 limit=3235
+k=1.1  verus success 12/12 crates (errors 0); queries 152; U RLE 0; labeled whole-query RLE 26; per-goal Initial RLE 15/776, with headroom 0
+       e.g. maps::low_bit %%location_label%%1 limit=75
+       e.g. maps::mask_low %%location_label%%0 limit=2389
+       e.g. mergesort::lemma_subrange_push %%location_label%%0 limit=16148
+k=1.25 verus success 12/12 crates (errors 0); queries 152; U RLE 0; labeled whole-query RLE 15; per-goal Initial RLE 11/776, with headroom 0
+       e.g. maps::low_bit %%location_label%%1 limit=86
+       e.g. maps::mask_low %%location_label%%0 limit=2715
+       e.g. mergesort::lemma_subrange_push %%location_label%%0 limit=18350
+k=1.5  verus success 12/12 crates (errors 0); queries 152; U RLE 0; labeled whole-query RLE 9; per-goal Initial RLE 10/776, with headroom 0
+       e.g. maps::low_bit %%location_label%%1 limit=103
+       e.g. maps::mask_low %%location_label%%0 limit=3258
+       e.g. mergesort::lemma_subrange_push %%location_label%%0 limit=22020
+k=2.0  verus success 12/12 crates (errors 0); queries 152; U RLE 0; labeled whole-query RLE 6; per-goal Initial RLE 6/776, with headroom 0
+       e.g. maps::mask_low %%location_label%%0 limit=4344
+       e.g. mergesort::lemma_subrange_push %%location_label%%0 limit=29360
+       e.g. power_of_2::left_shift_by_one_is_mul2 %%location_label%%0 limit=38390

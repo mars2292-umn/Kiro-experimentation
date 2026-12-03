@@ -1,0 +1,15 @@
+  24 ;; Trait-Impl-Axiom
+  13 ;; Function-Axioms <fn>
+   8 ;; Broadcast <fn>
+   5 ;; Function-Specs <fn>
+   5 ;; Function-Decl <fn>
+   2 ;; Function-Def <fn>
+   1 ;; Trait-Decls
+   1 ;; Trait-Bounds
+   1 ;; Prelude
+   1 ;; MODULE 'module m3'
+   1 ;; Fuel
+   1 ;; Datatypes
+   1 ;; Associated-Type-Impls
+   1 ;; Associated-Type-Decls
+   1 ;; AIR prelude

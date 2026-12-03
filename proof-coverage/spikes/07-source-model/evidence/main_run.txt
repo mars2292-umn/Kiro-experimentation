@@ -1,0 +1,62 @@
+$ verus src/lib.rs --crate-type=lib --output-json --emit=dep-info --out-dir logs/depinfo --log smt --log-dir logs/full
+exit=0
+{'encountered-error': False, 'encountered-vir-error': False, 'success': True, 'verified': 43, 'errors': 0, 'is-verifying-entire-crate': True}
+$ cat logs/depinfo/lib.d
+~/repos/Kiro-experimentation/proof-coverage/spikes/07-source-model/logs/depinfo/lib.d: src/lib.rs src/plain.rs src/modfile.rs src/dir/mod.rs src/dir/inner.rs src/renamed/custom.rs src/attr_syntax.rs src/plain_keywords.rs src/included.rs
+
+src/lib.rs:
+src/plain.rs:
+src/modfile.rs:
+src/dir/mod.rs:
+src/dir/inner.rs:
+src/renamed/custom.rs:
+src/attr_syntax.rs:
+src/plain_keywords.rs:
+src/included.rs:
+
+# env-dep:VERUSDOC
+$ same run without --emit=dep-info (exit=0); diff of the smt logs:
+DIFFERENT
+$ grep -h '^;; Function-Def' logs/full/*.smt2 | sort -u
+;; Function-Def lib::assert_by_assume
+;; Function-Def lib::attr_syntax::attr_no_spec
+;; Function-Def lib::attr_syntax::attr_spec_fn
+;; Function-Def lib::attrs_fn
+;; Function-Def lib::calls_plain
+;; Function-Def lib::calls_undeclared
+;; Function-Def lib::closure_assume
+;; Function-Def lib::custom::custom_fn
+;; Function-Def lib::dir::dir_fn
+;; Function-Def lib::dir::inline_child::inline_fn
+;; Function-Def lib::dir::inner::inner_admit_exec
+;; Function-Def lib::dir::inner::inner_lemma
+;; Function-Def lib::exec_assume_in_proof
+;; Function-Def lib::get_two
+;; Function-Def lib::included_fn
+;; Function-Def lib::inner_macro_assume
+;; Function-Def lib::lemma_admit
+;; Function-Def lib::lemma_double
+;; Function-Def lib::lemma_uses_axioms
+;; Function-Def lib::loop_assume
+;; Function-Def lib::loop_iso
+;; Function-Def lib::modfile::Shape::with_default
+;; Function-Def lib::modfile::Shape::with_default_ensures
+;; Function-Def lib::modfile::Sq::clone
+;; Function-Def lib::modfile::Sq::new
+;; Function-Def lib::modfile::Sq::size
+;; Function-Def lib::modfile::Sq::tag
+;; Function-Def lib::modfile::Tri::clone
+;; Function-Def lib::modfile::Tri::get
+;; Function-Def lib::no_decreases
+;; Function-Def lib::no_ensures_exec
+;; Function-Def lib::outer_with_nested
+;; Function-Def lib::outer_with_nested::nested_helper
+;; Function-Def lib::plain::plain_opt_in
+;; Function-Def lib::returns_form
+;; Function-Def lib::spins
+;; Function-Def lib::three
+;; Function-Def lib::truncate_cast
+;; Function-Def lib::user_macro_admit
+;; Function-Def lib::user_macro_assume
+$ func-details keys of the crate (--output-json)
+92 entries, 67 of this crate; first others: ['alloc::boxed::impl&%15::clone', 'core::clone::Clone::clone', 'core::clone::impls::impl&%12::clone', 'core::clone::impls::impl&%16::clone']

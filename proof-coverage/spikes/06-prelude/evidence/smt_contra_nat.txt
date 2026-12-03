@@ -1,0 +1,49 @@
+;; logs/root.smt2, Function-Specs and Function-Def of lib::contra_nat
+;; Function-Specs lib::contra_nat
+(declare-fun req%lib!contra_nat. (Int Int) Bool)
+(declare-const %%global_location_label%%33 Bool)
+(declare-const %%global_location_label%%34 Bool)
+(assert
+ (forall ((n! Int) (i! Int)) (!
+   (= (req%lib!contra_nat. n! i!) (and
+     (=>
+      %%global_location_label%%33
+      (<= 0 i!)
+     )
+     (=>
+      %%global_location_label%%34
+      (< n! 0)
+   )))
+   :pattern ((req%lib!contra_nat. n! i!))
+   :qid internal_req__lib!contra_nat._definition
+   :skolemid skolem_internal_req__lib!contra_nat._definition
+)))
+
+;; Function-Def lib::contra_nat
+;; crate/lib.rs:289:1: 289:40 (#0)
+(push)
+ (get-info :all-statistics)
+ (declare-const n! Int)
+ (declare-const i! Int)
+ (assert
+  fuel_defaults
+ )
+ (assert
+  (<= 0 n!)
+ )
+ (assert
+  (<= 0 i!)
+ )
+ (assert
+  (< n! 0)
+ )
+ (assert
+  (not true)
+ )
+ (get-info :all-statistics)
+ (get-info :version)
+ (set-option :rlimit 30000000)
+ (check-sat)
+ (set-option :rlimit 0)
+ (get-info :all-statistics)
+(pop)

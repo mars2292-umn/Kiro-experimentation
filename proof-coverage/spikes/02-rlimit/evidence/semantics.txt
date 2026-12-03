@@ -1,0 +1,55 @@
+# rlimit semantics on ~/repos/Kiro-experimentation/proof-coverage/spikes/02-rlimit/logs/verus/seqs/root.smt2
+
+## 1. Bookkeeping commands
+rlimit-count after prelude: 4785; after another get-info: 4785; after echo: 4785; after (set-option :rlimit 7): 4785; after get-info :version: 4785
+(push) with :rlimit 7 still set -> output ['(error "line 573 column 5: push canceled")'], rlimit-count 4792
+after (set-option :rlimit 0): push/assert/check-sat/pop -> ['(error "line 579 column 5: push canceled")', 'unknown']
+
+## 2. Per-query cost (unlimited session), with the cumulative count before each check
+q0  seqs::sum                            verus-limit=30000000  count-before=54401    cost=3412
+q1  seqs::lemma_sum_push                 verus-limit=30000000  count-before=64926    cost=7555
+q2  seqs::lemma_sum_nonneg               verus-limit=30000000  count-before=73476    cost=8557
+q3  seqs::lemma_sum_bound                verus-limit=30000000  count-before=83288    cost=10465
+q4  seqs::max_vec                        verus-limit=30000000  count-before=95726    cost=18771
+q5  seqs::max_vec                        verus-limit=30000000  count-before=115483   cost=9230
+q6  seqs::linear_search                  verus-limit=30000000  count-before=126699   cost=14152
+q7  seqs::linear_search                  verus-limit=30000000  count-before=142049   cost=4066
+q8  seqs::binary_search                  verus-limit=30000000  count-before=148133   cost=190416
+q9  seqs::binary_search                  verus-limit=30000000  count-before=342886   cost=5089
+q10 seqs::reverse                        verus-limit=30000000  count-before=349394   cost=30240
+q11 seqs::reverse                        verus-limit=30000000  count-before=380963   cost=5128
+q12 seqs::all_below                      verus-limit=30000000  count-before=387437   cost=14391
+q13 seqs::all_below                      verus-limit=30000000  count-before=403562   cost=4128
+q14 seqs::sum_vec                        verus-limit=30000000  count-before=408660   cost=120030
+q15 seqs::sum_vec                        verus-limit=30000000  count-before=534384   cost=45794
+q16 seqs::copy_sorted_prefix             verus-limit=30000000  count-before=585001   cost=13978
+q17 seqs::copy_sorted_prefix             verus-limit=30000000  count-before=599568   cost=8965
+q18 seqs::lemma_sorted_subrange          verus-limit=30000000  count-before=609227   cost=5231
+q19 seqs::count_eq                       verus-limit=30000000  count-before=614870   cost=19168
+q20 seqs::count_eq                       verus-limit=30000000  count-before=635381   cost=3535
+
+## 3. Limit equal to the per-check cost, far below the cumulative count
+q8  cost=190416  count-before=148133   limit=190416  -> unsat  (consumed 190416)
+q14 cost=120030  count-before=408660   limit=120030  -> unsat  (consumed 120030)
+q15 cost=45794   count-before=534384   limit=45794   -> unsat  (consumed 45794)
+q10 cost=30240   count-before=349394   limit=30240   -> unsat  (consumed 30240)
+
+## 4. Smallest limit that gives unsat, by bisection (fresh session per probe)
+q8  cost=190416  min-passing-limit=184476  (limit 184475 gives unknown (:reason-unknown "canceled"), consumed 184475)
+q14 cost=120030  min-passing-limit=119945  (limit 119944 gives unknown (:reason-unknown "canceled"), consumed 119944)
+q15 cost=45794   min-passing-limit=45762   (limit 45761 gives unknown (:reason-unknown "canceled"), consumed 45761)
+q0  cost=3412    min-passing-limit=3412    (limit 3411 gives unknown (:reason-unknown "canceled"), consumed 3411)
+q20 cost=3535    min-passing-limit=3513    (limit 3512 gives unknown (:reason-unknown "canceled"), consumed 3512)
+
+## 5. Limit 0 and limit 1 on q8 (cost 190416)
+limit 0 -> unsat (consumed 190416); limit 1 -> unknown (:reason-unknown "canceled") (consumed 1)
+
+## 6. Session after a canceled check
+q8 at limit 95208 -> unknown (:reason-unknown "canceled"); then q9 unlimited -> unsat cost 5089 (cost in an uncanceled session: 5089)
+
+## 7. Labeled form, check-sat-assuming, :produce-unsat-cores true, inside push
+q8  labeled cost=204106  count-before=90543   : limit 102053 -> unknown (:reason-unknown "canceled"); limit 204106 -> unsat
+q14 labeled cost=63616   count-before=118328  : limit 31808 -> unknown (:reason-unknown "canceled"); limit 63616 -> unsat
+
+## 8. SIGINT during a check (a toy query that runs for seconds)
+result ['unknown'], (:reason-unknown "interrupted from keyboard"), consumed 9852122; next check in the same session -> ['unsat']

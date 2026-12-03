@@ -1,0 +1,116 @@
+query: Spec-Termination lib::f_decreases_spec (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='could not prove termination'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Recommends lib::f_decreases_spec (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_ensures (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='postcondition not satisfied'  goal== r! (Add ...)
+query: Function-Recommends lib::f_ensures (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_ensures_two_exits (occurrence 0); 2 goal label(s)
+  %%location_label%%0  comment='postcondition not satisfied'  goal=> r! x!
+  %%location_label%%1  comment='postcondition not satisfied'  goal=> r! x!
+query: Function-Recommends lib::f_ensures_two_exits (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_assert (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='assertion failed'  goal=tmp%1
+query: Function-Recommends lib::f_assert (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_loop_inv_entry (occurrence 0); 3 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 32 (Add ...)
+  %%location_label%%1  comment='invariant not satisfied at end of loop body'  goal=>= i@1 1
+  %%location_label%%2  comment='decreases not satisfied at end of loop'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Def lib::f_loop_inv_entry (occurrence 1); 1 goal label(s)
+  %%location_label%%0  comment='invariant not satisfied before loop'  goal=>= i@0 1
+query: Function-Recommends lib::f_loop_inv_entry (occurrence 0); 0 goal label(s)
+query: Function-Recommends lib::f_loop_inv_entry (occurrence 1); 0 goal label(s)
+query: Function-Def lib::f_loop_inv_preserve (occurrence 0); 3 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 32 (Add ...)
+  %%location_label%%1  comment='invariant not satisfied at end of loop body'  goal== i@1 0
+  %%location_label%%2  comment='decreases not satisfied at end of loop'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Def lib::f_loop_inv_preserve (occurrence 1); 1 goal label(s)
+  %%location_label%%0  comment='invariant not satisfied before loop'  goal== i@0 0
+query: Function-Recommends lib::f_loop_inv_preserve (occurrence 0); 0 goal label(s)
+query: Function-Recommends lib::f_loop_inv_preserve (occurrence 1); 0 goal label(s)
+query: Function-Def lib::local_callee (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_callee_local (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%lib!local_callee. x!
+query: Function-Recommends lib::f_callee_local (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_callee_vstd_vec (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%alloc!vec.impl&%1.remove. $ (UINT ...) ...
+query: Function-Recommends lib::f_callee_vstd_vec (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_callee_vstd_unwrap (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%core!option.impl&%0.unwrap. $ (UINT ...) ...
+query: Function-Recommends lib::f_callee_vstd_unwrap (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_callee_vstd_lemma (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%vstd!arithmetic.div_mod.lemma_fundamental_div_mod. x! d!
+query: Function-Recommends lib::f_callee_vstd_lemma (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_overflow (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Add ...)
+query: Function-Recommends lib::f_overflow (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_underflow (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Sub ...)
+query: Function-Recommends lib::f_underflow (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_signed_sub (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=iInv 8 (Sub ...)
+query: Function-Recommends lib::f_signed_sub (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_mul (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Mul ...)
+query: Function-Recommends lib::f_mul (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_div0 (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible division by zero'  goal=not (= ...)
+query: Function-Recommends lib::f_div0 (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_signed_div (occurrence 0); 2 goal label(s)
+  %%location_label%%0  comment='possible overflow case for signed division: cannot prove that (lhs, rhs) != (i8::MIN, -1)'  goal=or (not ...) (not ...)
+  %%location_label%%1  comment='possible division by zero'  goal=not (= ...)
+query: Function-Recommends lib::f_signed_div (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_shift (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='possible bit shift underflow/overflow'  goal=and (<= ...) (< ...)
+query: Function-Recommends lib::f_shift (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_bounds_vec (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not satisfied'  goal=req%vstd!std_specs.vec.vec_index. $ (UINT ...) ...
+query: Function-Recommends lib::f_bounds_vec (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_bounds_slice (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not met: index in bounds for this access'  goal=and (<= ...) (< ...)
+query: Function-Recommends lib::f_bounds_slice (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_bounds_array (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='precondition not met: index in bounds for this access'  goal=and (<= ...) (< ...)
+query: Function-Recommends lib::f_bounds_array (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_decreases_exec (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='could not prove termination'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Recommends lib::f_decreases_exec (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_decreases_proof (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='could not prove termination'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Recommends lib::f_decreases_proof (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_decreases_loop (occurrence 0); 3 goal label(s)
+  %%location_label%%0  comment='possible arithmetic underflow/overflow'  goal=uInv 32 (Add ...)
+  %%location_label%%1  comment='invariant not satisfied at end of loop body'  goal=<= i@1 n!
+  %%location_label%%2  comment='decreases not satisfied at end of loop'  goal=check_decrease_height (I ...) (I ...) ...
+query: Function-Def lib::f_decreases_loop (occurrence 1); 1 goal label(s)
+  %%location_label%%0  comment='invariant not satisfied before loop'  goal=<= i@0 n!
+query: Function-Recommends lib::f_decreases_loop (occurrence 0); 0 goal label(s)
+query: Function-Recommends lib::f_decreases_loop (occurrence 1); 0 goal label(s)
+query: Function-Def lib::f_assert_nonlinear (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='requires not satisfied'  goal=true
+query: Function-Recommends lib::f_assert_nonlinear (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_assert_bv (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='requires not satisfied'  goal=true
+query: Function-Recommends lib::f_assert_bv (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_multi (occurrence 0); 5 goal label(s)
+  %%location_label%%0  comment='assertion failed'  goal=tmp%1
+  %%location_label%%1  comment='precondition not satisfied'  goal=req%vstd!std_specs.vec.vec_index. $ (UINT ...) ...
+  %%location_label%%2  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Add ...)
+  %%location_label%%3  comment='precondition not satisfied'  goal=req%lib!local_callee. y@
+  %%location_label%%4  comment='postcondition not satisfied'  goal== r! 0
+query: Function-Recommends lib::f_multi (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_partial (occurrence 0); 4 goal label(s)
+  %%location_label%%0  comment='assertion failed'  goal=tmp%1
+  %%location_label%%1  comment='possible arithmetic underflow/overflow'  goal=uInv 8 (Add ...)
+  %%location_label%%2  comment='precondition not satisfied'  goal=req%lib!local_callee. y@
+  %%location_label%%3  comment='postcondition not satisfied'  goal== r! (Add ...)
+query: Function-Recommends lib::f_partial (occurrence 0); 0 goal label(s)
+query: Function-Def lib::f_rlimit (occurrence 0); 3 goal label(s)
+  %%location_label%%0  comment='assertion failed'  goal=tmp%1
+  %%location_label%%1  comment='assertion failed'  goal=tmp%2
+  %%location_label%%2  comment='assertion failed'  goal=tmp%3
+## rootlib!f_assert_bv._01.smt2: ;; query spun off because: bitvector
+query: Function-Def lib::f_assert_bv (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='bitvector assertion not satisfied'  goal== (bvand ...) (_ zero_extend 31 ...)
+## rootlib!f_assert_nonlinear._01.smt2: ;; query spun off because: nonlinear
+query: Function-Def lib::f_assert_nonlinear (occurrence 0); 1 goal label(s)
+  %%location_label%%0  comment='assertion failed'  goal=> (Mul ...) 0

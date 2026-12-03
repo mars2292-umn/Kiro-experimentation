@@ -1,0 +1,71 @@
+;; logs/root.air, Function-Def of lib::contra_arith and the main query of lib::sat_fn (head)
+;; Function-Def lib::contra_arith
+;; crate/lib.rs:141:1: 141:47 (#0)
+(check-valid
+ (declare-const r! Int)
+ (declare-const x! Int)
+ (declare-const y! Int)
+ (axiom fuel_defaults)
+ (axiom (uInv 64 x!))
+ (axiom (uInv 64 y!))
+ (axiom (> x! 10))
+ (axiom (< x! 5))
+ (block
+  (snapshot snap%PRE)
+  (assert
+   ("possible arithmetic underflow/overflow")
+   ()
+   (uInv 64 (Add x! y!))
+  )
+  (assume
+   (uInv 64 (Add x! y!))
+  )
+  (assume
+   (= r! (uClip 64 (Add x! y!)))
+  )
+  (assert
+   ("postcondition not satisfied" "at the end of the function body" "failed this postcondition")
+   ()
+   (= r! 0)
+)))
+
+;; Function-Def lib::sat_fn
+;; crate/lib.rs:206:1: 206:53 (#0)
+(check-valid
+ (declare-const r! Int)
+ (declare-const x! Int)
+ (declare-const p! lib!Point.)
+ (declare-const s! lib!Shape.)
+ (declare-const tmp%1 Int)
+ (declare-const decrease%init0%0 Int)
+ (declare-const tmp%2 Bool)
+ (declare-const tmp%3 Int)
+ (declare-var i@ Int)
+ (declare-const t@ Int)
+ (axiom fuel_defaults)
+ (axiom (uInv 64 x!))
+ (axiom (has_type (Poly%lib!Shape. s!) TYPE%lib!Shape.))
+ (axiom (> x! 10))
+ (axiom (< x! 1000))
+ (axiom (< (lib!Point./Point/x (%Poly%lib!Point. (Poly%lib!Point. p!))) (lib!Point./Point/y
+    (%Poly%lib!Point. (Poly%lib!Point. p!))
+ )))
+ (axiom (> (lib!area.? (Poly%lib!Shape. s!)) 5))
+ (axiom (> (lib!secret.? (I (lib!Point./Point/x (%Poly%lib!Point. (Poly%lib!Point. p!)))))
+   0
+ ))
+ (block
+  (snapshot snap%PRE)
+  (assume
+   (= tmp%1 (lib!Point./Point/y (%Poly%lib!Point. (Poly%lib!Point. p!))))
+  )
+  (block
+   (assume
+    (ens%lib!axiom_secret_pos. tmp%1)
+  ))
+  (block
+   (assume
+    (ens%lib!lemma_sum_to_ge. 3)
+  ))
+  (assume
+   (= i@ x!)

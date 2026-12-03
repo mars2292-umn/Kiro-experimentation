@@ -1,0 +1,24 @@
+10090-   (assert
+10091:    ("precondition not satisfied")
+10092-    (lib!local_callee.)
+10093-    (req%lib!local_callee. 3)
+10094-))))
+--
+10144-   (assert
+10145:    ("precondition not satisfied")
+10146-    (lib!local_lemma.)
+10147-    (req%lib!local_lemma. 5)
+10148-   )
+--
+10206-   (assert
+10207:    ("precondition not satisfied")
+10208-    (alloc!vec.impl&%1.remove.)
+10209-    (req%alloc!vec.impl&%1.remove. $ (UINT 8) $ TYPE%alloc!alloc.Global. tmp%2 tmp%3)
+10210-   )
+--
+10226-   (assert
+10227:    ("precondition not satisfied")
+10228-    (vstd!arithmetic.div_mod.lemma_fundamental_div_mod.)
+10229-    (req%vstd!arithmetic.div_mod.lemma_fundamental_div_mod. x! 7)
+10230-   )
+--

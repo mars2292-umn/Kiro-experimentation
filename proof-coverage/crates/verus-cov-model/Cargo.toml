@@ -1,0 +1,16 @@
+[package]
+name = "verus-cov-model"
+description = "Verus_Cov data model: identifiers, spans, statuses, report types, defaults, sidecar format"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Runtime dependencies are limited to serde and serde_json: the patched Verus
+# build (task 22.6) depends on this crate by path under Verus's own toolchain.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

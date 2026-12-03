@@ -1,0 +1,30 @@
+;; Function-Specs vstd::std_specs::vec::vec_index
+(declare-fun req%vstd!std_specs.vec.vec_index. (Dcr Type Dcr Type Poly Int) Bool)
+(declare-const %%global_location_label%%11 Bool)
+(assert
+ (forall ((T&. Dcr) (T& Type) (A&. Dcr) (A& Type) (vec! Poly) (i! Int)) (!
+   (= (req%vstd!std_specs.vec.vec_index. T&. T& A&. A& vec! i!) (=>
+     %%global_location_label%%11
+     (< i! (vstd!seq.Seq.len.? T&. T& (vstd!view.View.view.? $ (TYPE%alloc!vec.Vec. T&. T&
+         A&. A&
+        ) vec!
+   )))))
+   :pattern ((req%vstd!std_specs.vec.vec_index. T&. T& A&. A& vec! i!))
+   :qid internal_req__vstd!std_specs.vec.vec_index._definition
+   :skolemid skolem_internal_req__vstd!std_specs.vec.vec_index._definition
+)))
+(declare-fun ens%vstd!std_specs.vec.vec_index. (Dcr Type Dcr Type Poly Int Poly) Bool)
+(assert
+ (forall ((T&. Dcr) (T& Type) (A&. Dcr) (A& Type) (vec! Poly) (i! Int) (element! Poly))
+  (!
+   (= (ens%vstd!std_specs.vec.vec_index. T&. T& A&. A& vec! i! element!) (and
+     (has_type element! T&)
+     (= element! (vstd!seq.Seq.index.? T&. T& (vstd!view.View.view.? $ (TYPE%alloc!vec.Vec.
+         T&. T& A&. A&
+        ) vec!
+       ) (I i!)
+   ))))
+   :pattern ((ens%vstd!std_specs.vec.vec_index. T&. T& A&. A& vec! i! element!))
+   :qid internal_ens__vstd!std_specs.vec.vec_index._definition
+   :skolemid skolem_internal_ens__vstd!std_specs.vec.vec_index._definition
+)))

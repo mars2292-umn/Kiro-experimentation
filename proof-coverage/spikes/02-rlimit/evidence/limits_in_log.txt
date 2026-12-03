@@ -1,0 +1,46 @@
+## limits  (verus )
+  root.smt2                          limits::tri                  :rlimit 9000000    cost 976    unsat
+  root.smt2                          limits::plain                :rlimit 30000000   cost 742    unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 9913   unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 2017   unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 10666  unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 1925   unsat
+  root.smt2                          limits::unlimited            :rlimit 0          cost 745    unsat
+  root.smt2                          limits::tiny                 :rlimit 300        cost 2      unsat
+  rootlimits!looped._01.smt2         limits::looped               :rlimit 6000000    cost 689    unsat
+  rootlimits!looped_split._01.smt2   limits::looped_split         :rlimit 12600      cost 689    unsat
+## limits_inf  (verus --rlimit infinity)
+  root.smt2                          limits::tri                  :rlimit 9000000    cost 976    unsat
+  root.smt2                          limits::plain                :rlimit 0          cost 742    unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 9913   unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 2017   unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 10666  unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 1925   unsat
+  root.smt2                          limits::unlimited            :rlimit 0          cost 745    unsat
+  root.smt2                          limits::tiny                 :rlimit 300        cost 2      unsat
+  rootlimits!looped._01.smt2         limits::looped               :rlimit 6000000    cost 689    unsat
+  rootlimits!looped_split._01.smt2   limits::looped_split         :rlimit 12600      cost 689    unsat
+## limits_r5  (verus --rlimit 5)
+  root.smt2                          limits::tri                  :rlimit 9000000    cost 976    unsat
+  root.smt2                          limits::plain                :rlimit 15000000   cost 742    unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 9913   unsat
+  root.smt2                          limits::looped               :rlimit 6000000    cost 2017   unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 10666  unsat
+  root.smt2                          limits::looped_split         :rlimit 12600      cost 1925   unsat
+  root.smt2                          limits::unlimited            :rlimit 0          cost 745    unsat
+  root.smt2                          limits::tiny                 :rlimit 300        cost 2      unsat
+  rootlimits!looped._01.smt2         limits::looped               :rlimit 6000000    cost 689    unsat
+  rootlimits!looped_split._01.smt2   limits::looped_split         :rlimit 12600      cost 689    unsat
+## other runs: distinct limits and check-sats per function
+  basic          queries=15  limits={30000000: 15} functions=12 with>1 query=2 (max 3)
+  bitmap         queries=8   limits={30000000: 8} functions=7 with>1 query=1 (max 2)
+  doubly_linked  queries=15  limits={30000000: 15} functions=13 with>1 query=2 (max 2)
+  imo_1988_6     queries=18  limits={30000000: 18} functions=5 with>1 query=3 (max 9)
+  maps           queries=19  limits={30000000: 19} functions=15 with>1 query=4 (max 2)
+  mergesort      queries=9   limits={30000000: 9} functions=7 with>1 query=2 (max 2)
+  multiset       queries=3   limits={30000000: 3} functions=3 with>1 query=0 (max 1)
+  power_of_2     queries=18  limits={30000000: 18} functions=11 with>1 query=1 (max 8)
+  recursion      queries=11  limits={30000000: 11} functions=10 with>1 query=1 (max 2)
+  seqs           queries=22  limits={30000000: 22} functions=13 with>1 query=9 (max 2)
+  set_from_vec   queries=5   limits={30000000: 5} functions=4 with>1 query=1 (max 2)
+  vectors        queries=9   limits={30000000: 9} functions=7 with>1 query=2 (max 2)

@@ -1,0 +1,4 @@
+# The Verus_Cov workspace toolchain. The patched Verus of task 22.6 is built
+# separately with the toolchain its own pinned revision requires.
+[toolchain]
+channel = "1.98.1"

@@ -1,0 +1,14 @@
+[package]
+name = "verus-cov-trust"
+description = "Verus_Cov Trust_Mapper: syntax-only trust classification"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+verus-cov-model.workspace = true
+
+[dev-dependencies]
+verus-cov-testkit.workspace = true
+proptest.workspace = true

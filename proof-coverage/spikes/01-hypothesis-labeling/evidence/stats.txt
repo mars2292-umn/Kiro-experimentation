@@ -1,0 +1,77 @@
+queries: 7
+  query 1 ;; Function-Def lib::lemma_double_gt
+    guarded hypotheses per label: cov%32=1 cov%50=1
+    hypotheses guarded by >1 label (combined): 0
+    unguarded: 1 {'fuel_defaults': 1}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+    core of the patched Verus run: cov%32 cov%50
+  query 2 ;; Function-Def lib::uses_lemma
+    guarded hypotheses per label: cov%55=1 cov%68=1 cov%76=2
+    hypotheses guarded by >1 label (combined): 0
+    unguarded: 1 {'fuel_defaults': 1}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+    core of the patched Verus run: cov%40 cov%68 cov%76 cov%55
+  query 3 ;; Function-Def lib::count_to
+    guarded hypotheses per label: cov%108=1 cov%112=1 cov%136=2 cov%119=1 cov%128=2
+    hypotheses guarded by >1 label (combined): 1
+    unguarded: 3 {'fuel_defaults': 1, 'type_invariant': 2}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+      - axiom Apply("uInv", [Const(32), Var("n!")])
+      - axiom Apply("uInv", [Const(32), Var("i@")])
+    core of the patched Verus run: cov%108 cov%119 cov%112 cov%136 cov%128
+  query 4 ;; Function-Def lib::count_to
+    guarded hypotheses per label: cov%86=1 cov%91=1 cov%103=1 cov%136=2 cov%108=1 cov%112=1 cov%138=1
+    hypotheses guarded by >1 label (combined): 0
+    unguarded: 2 {'fuel_defaults': 1, 'type_invariant': 1}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+      - axiom Apply("uInv", [Const(32), Var("n!")])
+    core of the patched Verus run: cov%138 cov%108 cov%86 cov%136 cov%103
+  query 5 ;; Function-Def lib::early
+    guarded hypotheses per label: cov%143=1 cov%147=1 cov%170=3 cov%166=2 cov%177=2 cov%186=2 cov%194=1 cov%202=1 cov%197=1 cov%199=1 cov%211=2 cov%228=1 cov%221=1 cov%226=1
+    hypotheses guarded by >1 label (combined): 2
+    unguarded: 3 {'fuel_defaults': 1, 'type_invariant': 2}; assume false left unguarded: 1
+      - axiom Var("fuel_defaults")
+      - axiom Apply("uInv", [Const(32), Var("a!")])
+      - axiom Apply("uInv", [Const(32), Var("b!")])
+    core of the patched Verus run: cov%197 cov%199 cov%211 cov%166 cov%143 cov%147 cov%202 cov%228 cov%170 cov%186 cov%177 cov%221 cov%226
+  query 6 ;; Function-Def lib::trusted_via_macro
+    guarded hypotheses per label: cov%242=1 cov%251=2
+    hypotheses guarded by >1 label (combined): 0
+    unguarded: 2 {'fuel_defaults': 1, 'type_invariant': 1}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+      - axiom Apply("uInv", [Const(32), Var("x!")])
+    core of the patched Verus run: cov%242 cov%251
+  query 7 ;; Function-Def lib::assumes_false
+    guarded hypotheses per label: cov%264=1
+    hypotheses guarded by >1 label (combined): 0
+    unguarded: 1 {'fuel_defaults': 1}; assume false left unguarded: 0
+      - axiom Var("fuel_defaults")
+    core of the patched Verus run: cov%264
+elements: 45
+  by kind: {'tail': 7, 'requires': 6, 'ensures': 7, 'stmt_expr': 15, 'stmt_decl': 5, 'invariant': 2, 'loop_decreases': 1, 'stmt_expr_assume': 2}
+  non-ensures elements guarding no hypothesis in any query: 7
+    cov%27 lib::double tail crate/src/lib.rs:29:5: 29:10
+    cov%191 lib::early stmt_expr crate/src/lib.rs:23:9: 23:36
+    cov%188 lib::early stmt_expr crate/src/lib.rs:23:18: 23:34
+    cov%216 lib::early stmt_expr crate/src/lib.rs:23:9: 23:36
+    cov%213 lib::early stmt_expr crate/src/lib.rs:23:18: 23:34
+    cov%247 lib::trusted_via_macro stmt_expr crate/src/lib.rs:16:9: 16:31
+    cov%244 lib::trusted_via_macro stmt_expr crate/src/lib.rs:16:18: 16:29
+  elements whose span is a macro expansion: 10
+    cov%128 lib::count_to stmt_expr span crate/src/lib.rs:7:9: 7:20; source_callsite crate/src/lib.rs:68:9: 68:17; chain: Macro(Bang, "bump") at crate/src/lib.rs:68:9: 68:17
+    cov%191 lib::early stmt_expr span crate/src/lib.rs:23:9: 23:36; source_callsite crate/src/lib.rs:86:5: 86:24; chain: Macro(Bang, "proof") at crate/src/lib.rs:23:9: 23:36 <- Macro(Bang, "check_gt") at crate/src/lib.rs:86:5: 86:24
+    cov%188 lib::early stmt_expr span crate/src/lib.rs:23:18: 23:34; source_callsite crate/src/lib.rs:86:5: 86:24; chain: Macro(Bang, "check_gt") at crate/src/lib.rs:86:5: 86:24
+    cov%186 lib::early stmt_expr span crate/src/lib.rs:23:18: 23:24; source_callsite crate/src/lib.rs:86:5: 86:24; chain: Macro(Bang, "check_gt") at crate/src/lib.rs:86:5: 86:24
+    cov%216 lib::early stmt_expr span crate/src/lib.rs:23:9: 23:36; source_callsite crate/src/lib.rs:92:5: 92:24; chain: Macro(Bang, "proof") at crate/src/lib.rs:23:9: 23:36 <- Macro(Bang, "check_gt") at crate/src/lib.rs:92:5: 92:24
+    cov%213 lib::early stmt_expr span crate/src/lib.rs:23:18: 23:34; source_callsite crate/src/lib.rs:92:5: 92:24; chain: Macro(Bang, "check_gt") at crate/src/lib.rs:92:5: 92:24
+    cov%211 lib::early stmt_expr span crate/src/lib.rs:23:18: 23:24; source_callsite crate/src/lib.rs:92:5: 92:24; chain: Macro(Bang, "check_gt") at crate/src/lib.rs:92:5: 92:24
+    cov%247 lib::trusted_via_macro stmt_expr span crate/src/lib.rs:16:9: 16:31; source_callsite crate/src/lib.rs:104:5: 104:23; chain: Macro(Bang, "proof") at crate/src/lib.rs:16:9: 16:31 <- Macro(Bang, "trust_me") at crate/src/lib.rs:104:5: 104:23
+    cov%244 lib::trusted_via_macro stmt_expr span crate/src/lib.rs:16:18: 16:29; source_callsite crate/src/lib.rs:104:5: 104:23; chain: Macro(Bang, "trust_me") at crate/src/lib.rs:104:5: 104:23
+    cov%242 lib::trusted_via_macro stmt_expr_assume span crate/src/lib.rs:16:18: 16:24; source_callsite crate/src/lib.rs:104:5: 104:23; chain: Macro(Bang, "trust_me") at crate/src/lib.rs:104:5: 104:23
+  spans shared by several elements: 3 ['crate/src/lib.rs:23:9: 23:36', 'crate/src/lib.rs:23:18: 23:34', 'crate/src/lib.rs:23:18: 23:24']
+hypothesis-producing SST statements (hyps.jsonl): 24
+  whose expressions come from more than one element: 3
+    lib::count_to assume guard=[136, 119] owners=[136, 119] crate/src/lib.rs:62:5: 62:16 (#29)
+    lib::early assume guard=[202, 197, 199] owners=[202, 197, 199] crate/src/lib.rs:88:9: 88:10 (#0)
+    lib::early assume guard=[228, 221, 226] owners=[228, 221, 226] crate/src/lib.rs:93:5: 96:6 (#0)
+  with no guarding element: 0

@@ -1,0 +1,101 @@
+# E1: declarations in the logs of the m1 bucket(s), per variant
+# direct: m1 has 'broadcast use {lemma_triple_gt, lemma_quad_gt};'
+# group:  m1 has 'broadcast use group_lemmas;' (the same two lemmas in a broadcast group)
+# +quad:  m1 also has mentions_quad (the only m1 function that mentions quad)
+# +spin:  m1::plain also has #[verifier::spinoff_prover]
+
+== direct (verus exit 0): m1.smt2
+Function-Decl qm::lemmas::triple
+Function-Decl qm::lemmas::quad
+Function-Decl qm::m1::double
+Function-Decl qm::m1::unused_local
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::lemmas::triple
+Function-Axioms qm::lemmas::quad
+Broadcast qm::lemmas::lemma_triple_gt
+Broadcast qm::lemmas::lemma_quad_gt
+Function-Axioms qm::m1::double
+Function-Axioms qm::m1::unused_local
+Function-Specs qm::m1::uses_triple
+Function-Def qm::m1::uses_triple
+Function-Specs qm::m1::plain
+Function-Def qm::m1::plain
+
+== group (verus exit 0): m1.smt2
+Function-Decl qm::lemmas::triple
+Function-Decl qm::m1::double
+Function-Decl qm::m1::unused_local
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::lemmas::triple
+Broadcast qm::lemmas::lemma_triple_gt
+Function-Axioms qm::m1::double
+Function-Axioms qm::m1::unused_local
+Function-Specs qm::m1::uses_triple
+Function-Def qm::m1::uses_triple
+Function-Specs qm::m1::plain
+Function-Def qm::m1::plain
+
+== group_quad (verus exit 0): m1.smt2
+Function-Decl qm::lemmas::triple
+Function-Decl qm::lemmas::quad
+Function-Decl qm::m1::double
+Function-Decl qm::m1::unused_local
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::lemmas::triple
+Function-Axioms qm::lemmas::quad
+Broadcast qm::lemmas::lemma_triple_gt
+Broadcast qm::lemmas::lemma_quad_gt
+Function-Axioms qm::m1::double
+Function-Axioms qm::m1::unused_local
+Function-Specs qm::m1::uses_triple
+Function-Def qm::m1::uses_triple
+Function-Specs qm::m1::mentions_quad
+Function-Def qm::m1::mentions_quad
+Function-Specs qm::m1::plain
+Function-Def qm::m1::plain
+
+== group_quad_spin (verus exit 0): m1.smt2
+Function-Decl qm::lemmas::triple
+Function-Decl qm::lemmas::quad
+Function-Decl qm::m1::double
+Function-Decl qm::m1::unused_local
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::lemmas::triple
+Function-Axioms qm::lemmas::quad
+Broadcast qm::lemmas::lemma_triple_gt
+Broadcast qm::lemmas::lemma_quad_gt
+Function-Axioms qm::m1::double
+Function-Axioms qm::m1::unused_local
+Function-Specs qm::m1::uses_triple
+Function-Def qm::m1::uses_triple
+Function-Specs qm::m1::mentions_quad
+Function-Def qm::m1::mentions_quad
+Function-Specs qm::m1::plain
+
+== group_quad_spin (verus exit 0): m1__plain.smt2
+Function-Decl qm::m1::double
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::m1::double
+Function-Specs qm::m1::plain
+Function-Def qm::m1::plain
+
+== group_quad: m2 bucket (calls m1::plain only)
+Function-Decl qm::m1::double
+Broadcast vstd::function::axiom_fn_mut_call_requires
+Broadcast vstd::function::axiom_fn_mut_call_ensures
+Function-Axioms qm::m1::double
+Function-Specs qm::m1::plain
+Function-Specs qm::m2::calls_plain
+Function-Def qm::m2::calls_plain
+
+== occurrences of names from module lemmas in each bucket log (group_quad)
+lemmas.smt2  lonely=11 lemma_lonely=5 triple=12 lemma_triple_gt=3 quad=12 lemma_quad_gt=3
+m1.smt2      lonely=0 lemma_lonely=0 triple=13 lemma_triple_gt=4 quad=13 lemma_quad_gt=4
+m2.smt2      lonely=0 lemma_lonely=0 triple=0 lemma_triple_gt=0 quad=0 lemma_quad_gt=0
+m3.smt2      lonely=0 lemma_lonely=0 triple=0 lemma_triple_gt=0 quad=0 lemma_quad_gt=0
+m4.smt2      lonely=0 lemma_lonely=0 triple=0 lemma_triple_gt=0 quad=0 lemma_quad_gt=0

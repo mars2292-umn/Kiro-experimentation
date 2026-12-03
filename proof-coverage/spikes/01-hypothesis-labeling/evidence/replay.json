@@ -1,0 +1,995 @@
+{
+ "structural_equality_labeled_minus_labels_vs_unlabeled": true,
+ "normalized_commands": [
+  435,
+  435
+ ],
+ "first_difference": null,
+ "queries": [
+  {
+   "query": 1,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%32",
+      "cov%50"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%32",
+      "cov%50"
+     ]
+    }
+   ],
+   "file": "query01.smt2",
+   "function": "lib::lemma_double_gt",
+   "header_comments": [
+    ";; Function-Def lib::lemma_double_gt",
+    ";; crate/src/lib.rs:32:7: 32:33 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%32=1 cov%50=1",
+    "cov-unguarded-count: 1",
+    "cov-combined-count: 0",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")"
+   ],
+   "labels_assumed": 4,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%32",
+    "cov%50"
+   ],
+   "combined_guards": [],
+   "guard_count": 2,
+   "verus_run_core": [
+    "cov%32",
+    "cov%50"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%32",
+    "cov%50"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%32": "unknown",
+    "cov%50": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%32",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%50",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%32",
+    "cov%50"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%32",
+     "fun": "lib::lemma_double_gt",
+     "kind": "requires",
+     "span": "crate/src/lib.rs:34:9: 34:14",
+     "source_callsite": "crate/src/lib.rs:34:9: 34:14"
+    },
+    {
+     "label": "cov%50",
+     "fun": "lib::lemma_double_gt",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:39:5: 39:11",
+     "source_callsite": "crate/src/lib.rs:39:5: 39:11"
+    }
+   ]
+  },
+  {
+   "query": 2,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "precondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%55"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "assertion failed",
+     "result": "unsat",
+     "core": [
+      "cov%40",
+      "cov%68",
+      "cov%76"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%2",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%55",
+      "cov%76"
+     ]
+    }
+   ],
+   "file": "query02.smt2",
+   "function": "lib::uses_lemma",
+   "header_comments": [
+    ";; Function-Def lib::uses_lemma",
+    ";; crate/src/lib.rs:43:7: 43:28 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%55=1 cov%68=1 cov%76=2",
+    "cov-unguarded-count: 1",
+    "cov-combined-count: 0",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")"
+   ],
+   "labels_assumed": 6,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%55",
+    "cov%68",
+    "cov%76"
+   ],
+   "combined_guards": [],
+   "guard_count": 4,
+   "verus_run_core": [
+    "cov%40",
+    "cov%68",
+    "cov%76",
+    "cov%55"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%40",
+    "cov%55",
+    "cov%68",
+    "cov%76"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%40": "unknown",
+    "cov%55": "unknown",
+    "cov%68": "unknown",
+    "cov%76": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%40",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%55",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%68",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%76",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%40",
+    "cov%55",
+    "cov%68",
+    "cov%76"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%40",
+     "fun": "lib::lemma_double_gt",
+     "kind": "ensures",
+     "span": "crate/src/lib.rs:36:9: 36:22",
+     "source_callsite": "crate/src/lib.rs:36:9: 36:22"
+    },
+    {
+     "label": "cov%55",
+     "fun": "lib::uses_lemma",
+     "kind": "requires",
+     "span": "crate/src/lib.rs:45:9: 45:14",
+     "source_callsite": "crate/src/lib.rs:45:9: 45:14"
+    },
+    {
+     "label": "cov%68",
+     "fun": "lib::uses_lemma",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:49:5: 49:23",
+     "source_callsite": "crate/src/lib.rs:49:5: 49:23"
+    },
+    {
+     "label": "cov%76",
+     "fun": "lib::uses_lemma",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:50:5: 50:11",
+     "source_callsite": "crate/src/lib.rs:50:5: 50:11"
+    }
+   ]
+  },
+  {
+   "query": 3,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "possible arithmetic underflow/overflow",
+     "result": "unsat",
+     "core": [
+      "cov%108",
+      "cov%112"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "invariant not satisfied at end of loop body",
+     "result": "unsat",
+     "core": [
+      "cov%136",
+      "cov%128"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%2",
+     "note": "invariant not satisfied at end of loop body",
+     "result": "unsat",
+     "core": [
+      "cov%112"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%3",
+     "note": "decreases not satisfied at end of loop",
+     "result": "unsat",
+     "core": [
+      "cov%136",
+      "cov%119",
+      "cov%128"
+     ]
+    }
+   ],
+   "file": "query03.smt2",
+   "function": "lib::count_to",
+   "header_comments": [
+    ";; Function-Def lib::count_to",
+    ";; crate/src/lib.rs:62:5: 62:16 (#29)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%108=1 cov%112=1 cov%136=2 cov%119=1 cov%128=2",
+    "cov-unguarded-count: 3",
+    "cov-combined-count: 1",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"n!\")])",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"i@\")])"
+   ],
+   "labels_assumed": 13,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%108",
+    "cov%112",
+    "cov%119",
+    "cov%128",
+    "cov%136"
+   ],
+   "combined_guards": [
+    [
+     "cov%136",
+     "cov%119"
+    ]
+   ],
+   "guard_count": 6,
+   "verus_run_core": [
+    "cov%108",
+    "cov%119",
+    "cov%112",
+    "cov%136",
+    "cov%128"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%108",
+    "cov%112",
+    "cov%136",
+    "cov%119",
+    "cov%128"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%108": "unsat",
+    "cov%112": "unknown",
+    "cov%136": "unknown",
+    "cov%119": "unknown",
+    "cov%128": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%108",
+     "result": "unsat"
+    },
+    {
+     "label": "cov%112",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%136",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%119",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%128",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%112",
+    "cov%136",
+    "cov%119",
+    "cov%128"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%108",
+     "fun": "lib::count_to",
+     "kind": "invariant",
+     "span": "crate/src/lib.rs:64:13: 64:19",
+     "source_callsite": "crate/src/lib.rs:64:13: 64:19"
+    },
+    {
+     "label": "cov%112",
+     "fun": "lib::count_to",
+     "kind": "invariant",
+     "span": "crate/src/lib.rs:65:13: 65:21",
+     "source_callsite": "crate/src/lib.rs:65:13: 65:21"
+    },
+    {
+     "label": "cov%136",
+     "fun": "lib::count_to",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:62:5: 69:6",
+     "source_callsite": "crate/src/lib.rs:62:5: 69:6"
+    },
+    {
+     "label": "cov%119",
+     "fun": "lib::count_to",
+     "kind": "loop_decreases",
+     "span": "crate/src/lib.rs:66:19: 66:24",
+     "source_callsite": "crate/src/lib.rs:66:19: 66:24"
+    },
+    {
+     "label": "cov%128",
+     "fun": "lib::count_to",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:7:9: 7:20",
+     "source_callsite": "crate/src/lib.rs:68:9: 68:17"
+    }
+   ]
+  },
+  {
+   "query": 4,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "invariant not satisfied before loop",
+     "result": "unsat",
+     "core": [
+      "cov%103"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "invariant not satisfied before loop",
+     "result": "unsat",
+     "core": [
+      "cov%86"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%2",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%136",
+      "cov%108",
+      "cov%138"
+     ]
+    }
+   ],
+   "file": "query04.smt2",
+   "function": "lib::count_to",
+   "header_comments": [
+    ";; Function-Def lib::count_to",
+    ";; crate/src/lib.rs:54:1: 54:31 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%86=1 cov%91=1 cov%103=1 cov%136=2 cov%108=1 cov%112=1 cov%138=1",
+    "cov-unguarded-count: 2",
+    "cov-combined-count: 0",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"n!\")])"
+   ],
+   "labels_assumed": 13,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%103",
+    "cov%108",
+    "cov%112",
+    "cov%136",
+    "cov%138",
+    "cov%86",
+    "cov%91"
+   ],
+   "combined_guards": [],
+   "guard_count": 8,
+   "verus_run_core": [
+    "cov%138",
+    "cov%108",
+    "cov%86",
+    "cov%136",
+    "cov%103"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%86",
+    "cov%103",
+    "cov%136",
+    "cov%108",
+    "cov%138"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%86": "unknown",
+    "cov%103": "unknown",
+    "cov%136": "unknown",
+    "cov%108": "unknown",
+    "cov%138": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%86",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%103",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%136",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%108",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%138",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%86",
+    "cov%103",
+    "cov%136",
+    "cov%108",
+    "cov%138"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%86",
+     "fun": "lib::count_to",
+     "kind": "requires",
+     "span": "crate/src/lib.rs:56:9: 56:26",
+     "source_callsite": "crate/src/lib.rs:56:9: 56:26"
+    },
+    {
+     "label": "cov%103",
+     "fun": "lib::count_to",
+     "kind": "stmt_decl",
+     "span": "crate/src/lib.rs:61:9: 61:14",
+     "source_callsite": "crate/src/lib.rs:61:9: 61:14"
+    },
+    {
+     "label": "cov%136",
+     "fun": "lib::count_to",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:62:5: 69:6",
+     "source_callsite": "crate/src/lib.rs:62:5: 69:6"
+    },
+    {
+     "label": "cov%108",
+     "fun": "lib::count_to",
+     "kind": "invariant",
+     "span": "crate/src/lib.rs:64:13: 64:19",
+     "source_callsite": "crate/src/lib.rs:64:13: 64:19"
+    },
+    {
+     "label": "cov%138",
+     "fun": "lib::count_to",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:70:5: 70:6",
+     "source_callsite": "crate/src/lib.rs:70:5: 70:6"
+    }
+   ]
+  },
+  {
+   "query": 5,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%166"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "possible arithmetic underflow/overflow",
+     "result": "unsat",
+     "core": [
+      "cov%143",
+      "cov%147"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%2",
+     "note": "assertion failed",
+     "result": "unsat",
+     "core": [
+      "cov%177",
+      "cov%186"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%3",
+     "note": "assertion failed",
+     "result": "unsat",
+     "core": [
+      "cov%177",
+      "cov%202",
+      "cov%197",
+      "cov%199",
+      "cov%211"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%4",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%170",
+      "cov%177",
+      "cov%202",
+      "cov%197",
+      "cov%199",
+      "cov%228",
+      "cov%221",
+      "cov%226"
+     ]
+    }
+   ],
+   "file": "query05.smt2",
+   "function": "lib::early",
+   "header_comments": [
+    ";; Function-Def lib::early",
+    ";; crate/src/lib.rs:75:1: 75:36 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%143=1 cov%147=1 cov%170=3 cov%166=2 cov%177=2 cov%186=2 cov%194=1 cov%202=1 cov%197=1 cov%199=1 cov%211=2 cov%228=1 cov%221=1 cov%226=1",
+    "cov-unguarded-count: 3",
+    "cov-combined-count: 2",
+    "cov-assume-false-count: 1",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"a!\")])",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"b!\")])"
+   ],
+   "labels_assumed": 23,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%143",
+    "cov%147",
+    "cov%166",
+    "cov%170",
+    "cov%177",
+    "cov%186",
+    "cov%194",
+    "cov%197",
+    "cov%199",
+    "cov%202",
+    "cov%211",
+    "cov%221",
+    "cov%226",
+    "cov%228"
+   ],
+   "combined_guards": [
+    [
+     "cov%202",
+     "cov%197",
+     "cov%199"
+    ],
+    [
+     "cov%228",
+     "cov%221",
+     "cov%226"
+    ]
+   ],
+   "guard_count": 14,
+   "verus_run_core": [
+    "cov%197",
+    "cov%199",
+    "cov%211",
+    "cov%166",
+    "cov%143",
+    "cov%147",
+    "cov%202",
+    "cov%228",
+    "cov%170",
+    "cov%186",
+    "cov%177",
+    "cov%221",
+    "cov%226"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%143",
+    "cov%147",
+    "cov%170",
+    "cov%166",
+    "cov%177",
+    "cov%186",
+    "cov%202",
+    "cov%197",
+    "cov%199",
+    "cov%211",
+    "cov%228",
+    "cov%221",
+    "cov%226"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%143": "unsat",
+    "cov%147": "unknown",
+    "cov%170": "unsat",
+    "cov%166": "unknown",
+    "cov%177": "unknown",
+    "cov%186": "unknown",
+    "cov%202": "unknown",
+    "cov%197": "unknown",
+    "cov%199": "unknown",
+    "cov%211": "unknown",
+    "cov%228": "unknown",
+    "cov%221": "unknown",
+    "cov%226": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%143",
+     "result": "unsat"
+    },
+    {
+     "label": "cov%147",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%170",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%166",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%177",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%186",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%202",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%197",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%199",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%211",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%228",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%221",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%226",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%147",
+    "cov%170",
+    "cov%166",
+    "cov%177",
+    "cov%186",
+    "cov%202",
+    "cov%197",
+    "cov%199",
+    "cov%211",
+    "cov%228",
+    "cov%221",
+    "cov%226"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%143",
+     "fun": "lib::early",
+     "kind": "requires",
+     "span": "crate/src/lib.rs:77:9: 77:16",
+     "source_callsite": "crate/src/lib.rs:77:9: 77:16"
+    },
+    {
+     "label": "cov%147",
+     "fun": "lib::early",
+     "kind": "requires",
+     "span": "crate/src/lib.rs:78:9: 78:16",
+     "source_callsite": "crate/src/lib.rs:78:9: 78:16"
+    },
+    {
+     "label": "cov%170",
+     "fun": "lib::early",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:82:5: 84:6",
+     "source_callsite": "crate/src/lib.rs:82:5: 84:6"
+    },
+    {
+     "label": "cov%166",
+     "fun": "lib::early",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:83:9: 83:17",
+     "source_callsite": "crate/src/lib.rs:83:9: 83:17"
+    },
+    {
+     "label": "cov%177",
+     "fun": "lib::early",
+     "kind": "stmt_decl",
+     "span": "crate/src/lib.rs:85:9: 85:10",
+     "source_callsite": "crate/src/lib.rs:85:9: 85:10"
+    },
+    {
+     "label": "cov%186",
+     "fun": "lib::early",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:23:18: 23:24",
+     "source_callsite": "crate/src/lib.rs:86:5: 86:24"
+    },
+    {
+     "label": "cov%202",
+     "fun": "lib::early",
+     "kind": "stmt_decl",
+     "span": "crate/src/lib.rs:88:9: 88:10",
+     "source_callsite": "crate/src/lib.rs:88:9: 88:10"
+    },
+    {
+     "label": "cov%197",
+     "fun": "lib::early",
+     "kind": "stmt_decl",
+     "span": "crate/src/lib.rs:89:13: 89:14",
+     "source_callsite": "crate/src/lib.rs:89:13: 89:14"
+    },
+    {
+     "label": "cov%199",
+     "fun": "lib::early",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:90:9: 90:10",
+     "source_callsite": "crate/src/lib.rs:90:9: 90:10"
+    },
+    {
+     "label": "cov%211",
+     "fun": "lib::early",
+     "kind": "stmt_expr",
+     "span": "crate/src/lib.rs:23:18: 23:24",
+     "source_callsite": "crate/src/lib.rs:92:5: 92:24"
+    },
+    {
+     "label": "cov%228",
+     "fun": "lib::early",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:93:5: 96:6",
+     "source_callsite": "crate/src/lib.rs:93:5: 96:6"
+    },
+    {
+     "label": "cov%221",
+     "fun": "lib::early",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:94:14: 94:15",
+     "source_callsite": "crate/src/lib.rs:94:14: 94:15"
+    },
+    {
+     "label": "cov%226",
+     "fun": "lib::early",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:95:14: 95:15",
+     "source_callsite": "crate/src/lib.rs:95:14: 95:15"
+    }
+   ]
+  },
+  {
+   "query": 6,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "possible arithmetic underflow/overflow",
+     "result": "unsat",
+     "core": [
+      "cov%242"
+     ]
+    },
+    {
+     "goal_label": "%%location_label%%1",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%242",
+      "cov%251"
+     ]
+    }
+   ],
+   "file": "query06.smt2",
+   "function": "lib::trusted_via_macro",
+   "header_comments": [
+    ";; Function-Def lib::trusted_via_macro",
+    ";; crate/src/lib.rs:100:1: 100:40 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%242=1 cov%251=2",
+    "cov-unguarded-count: 2",
+    "cov-combined-count: 0",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")",
+    "cov-unguarded: axiom Apply(\"uInv\", [Const(32), Var(\"x!\")])"
+   ],
+   "labels_assumed": 10,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%242",
+    "cov%251"
+   ],
+   "combined_guards": [],
+   "guard_count": 3,
+   "verus_run_core": [
+    "cov%242",
+    "cov%251"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%242",
+    "cov%251"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%242": "unknown",
+    "cov%251": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%242",
+     "result": "unknown"
+    },
+    {
+     "label": "cov%251",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%242",
+    "cov%251"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%242",
+     "fun": "lib::trusted_via_macro",
+     "kind": "stmt_expr_assume",
+     "span": "crate/src/lib.rs:16:18: 16:24",
+     "source_callsite": "crate/src/lib.rs:104:5: 104:23"
+    },
+    {
+     "label": "cov%251",
+     "fun": "lib::trusted_via_macro",
+     "kind": "tail",
+     "span": "crate/src/lib.rs:105:5: 105:10",
+     "source_callsite": "crate/src/lib.rs:105:5: 105:10"
+    }
+   ]
+  },
+  {
+   "query": 7,
+   "per_goal": [
+    {
+     "goal_label": "%%location_label%%0",
+     "note": "postcondition not satisfied",
+     "result": "unsat",
+     "core": [
+      "cov%264"
+     ]
+    }
+   ],
+   "file": "query07.smt2",
+   "function": "lib::assumes_false",
+   "header_comments": [
+    ";; Function-Def lib::assumes_false",
+    ";; crate/src/lib.rs:109:7: 109:31 (#0)"
+   ],
+   "cov_comments": [
+    "cov-guarded: cov%264=1",
+    "cov-unguarded-count: 1",
+    "cov-combined-count: 0",
+    "cov-assume-false-count: 0",
+    "cov-unguarded: axiom Var(\"fuel_defaults\")"
+   ],
+   "labels_assumed": 8,
+   "labels_guarding_hypotheses_in_query": [
+    "cov%264"
+   ],
+   "combined_guards": [],
+   "guard_count": 1,
+   "verus_run_core": [
+    "cov%264"
+   ],
+   "replay_all_labels": "unsat",
+   "replay_core": [
+    "cov%264"
+   ],
+   "replay_no_labels": "unknown",
+   "confirmation_check": "unsat",
+   "drop_one_from_all": {
+    "cov%264": "unknown"
+   },
+   "shrinking_pass": [
+    {
+     "label": "cov%264",
+     "result": "unknown"
+    }
+   ],
+   "final_core": [
+    "cov%264"
+   ],
+   "core_elements": [
+    {
+     "label": "cov%264",
+     "fun": "lib::assumes_false",
+     "kind": "stmt_expr_assume",
+     "span": "crate/src/lib.rs:113:5: 113:11",
+     "source_callsite": "crate/src/lib.rs:113:5: 113:11"
+    }
+   ]
+  }
+ ]
+}

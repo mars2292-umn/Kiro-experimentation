@@ -1,0 +1,30 @@
+# exp repeat: the same Initial_Check (all labels) 8 times in one session
+# rlimit delta, core size and result per repetition
+
+sorted_count.smt2  push    unsat/46778/22 unsat/33778/22 unsat/45710/22 unsat/33782/22 unsat/37404/22 unsat/33780/22 unsat/45704/22 unsat/33780/22
+sorted_count.smt2  pushq   unsat/143405/22 unsat/160772/22 unsat/135398/22 unsat/117319/22 unsat/136407/22 unsat/128960/22 unsat/137242/22 unsat/127538/22
+sorted_count.smt2  nopush  unsat/127917/22 unsat/70865/22 unsat/104939/22 unsat/822/22 unsat/164/22 unsat/164/22 unsat/164/22 unsat/164/22
+sorted_count.smt2  reset   unsat/127917/22 unsat/127917/22 unsat/127917/22 unsat/127917/22 unsat/127917/22 unsat/127917/22 unsat/127917/22 unsat/127917/22
+binary_search.smt2 push    unsat/7998/8 unsat/6982/8 unsat/6626/8 unsat/6626/8 unsat/6618/8 unsat/6618/8 unsat/6618/8 unsat/6618/8
+binary_search.smt2 pushq   unsat/86812/8 unsat/84987/8 unsat/84955/8 unsat/84749/8 unsat/84855/8 unsat/84903/8 unsat/84793/8 unsat/84803/8
+binary_search.smt2 nopush  unsat/92367/8 unsat/1565/8 unsat/1405/8 unsat/1405/8 unsat/1405/8 unsat/1405/8 unsat/1405/8 unsat/1405/8
+binary_search.smt2 reset   unsat/92367/8 unsat/92367/8 unsat/92367/8 unsat/92367/8 unsat/92367/8 unsat/92367/8 unsat/92367/8 unsat/92367/8
+insert_sorted.smt2 push    unsat/158718/22 unsat/190064/22 unsat/239272/22 unsat/164205/22 unsat/153151/22 unsat/156463/22 unsat/185306/22 unsat/219830/22
+insert_sorted.smt2 pushq   unsat/183677/22 unsat/145014/22 unsat/144649/22 unsat/133528/22 unsat/134446/22 unsat/200738/22 unsat/172159/22 unsat/171439/22
+insert_sorted.smt2 nopush  unsat/244011/22 unsat/297540/23 unsat/406666/22 unsat/140613/22 unsat/13948/22 unsat/8694/22 unsat/8694/22 unsat/8694/22
+insert_sorted.smt2 reset   unsat/244011/22 unsat/244011/22 unsat/244011/22 unsat/244011/22 unsat/244011/22 unsat/244011/22 unsat/244011/22 unsat/244011/22
+sum_vec.smt2       push    unsat/14139/13 unsat/13025/14 unsat/12691/14 unsat/12804/14 unsat/12974/14 unsat/12804/14 unsat/12847/14 unsat/12821/14
+sum_vec.smt2       pushq   unsat/114280/14 unsat/97220/13 unsat/99052/13 unsat/96916/13 unsat/96646/13 unsat/96550/13 unsat/95980/13 unsat/97774/13
+sum_vec.smt2       nopush  unsat/99083/13 unsat/5872/13 unsat/7188/14 unsat/1403/14 unsat/1195/14 unsat/1195/14 unsat/1195/14 unsat/1195/14
+sum_vec.smt2       reset   unsat/99083/13 unsat/99083/13 unsat/99083/13 unsat/99083/13 unsat/99083/13 unsat/99083/13 unsat/99083/13 unsat/99083/13
+redundant.smt2     push    unsat/19334/14 unsat/16767/14 unsat/16199/13 unsat/16199/13 unsat/16199/13 unsat/16199/13 unsat/15920/13 unsat/15920/13
+redundant.smt2     pushq   unsat/110291/14 unsat/117178/14 unsat/108914/14 unsat/106239/14 unsat/107247/14 unsat/106502/14 unsat/107479/14 unsat/108151/14
+redundant.smt2     nopush  unsat/106893/14 unsat/13474/14 unsat/4121/14 unsat/3550/14 unsat/7461/14 unsat/1907/14 unsat/1918/14 unsat/1926/14
+redundant.smt2     reset   unsat/106893/14 unsat/106893/14 unsat/106893/14 unsat/106893/14 unsat/106893/14 unsat/106893/14 unsat/106893/14 unsat/106893/14
+chain.smt2         push    unsat/289469/13 unsat/368107/13 unsat/366367/13 unsat/384755/13 unsat/392693/13 unsat/376380/13 unsat/366657/13 unsat/375388/13
+chain.smt2         pushq   unsat/138404/13 unsat/120963/13 unsat/189632/14 unsat/152897/13 unsat/104442/13 unsat/127739/13 unsat/103940/13 unsat/96304/14
+chain.smt2         nopush  unsat/321103/13 unsat/247595/13 unsat/31109/13 unsat/25948/13 unsat/25948/13 unsat/25948/13 unsat/25948/13 unsat/25948/13
+chain.smt2         reset   unsat/321103/13 unsat/321103/13 unsat/321103/13 unsat/321103/13 unsat/321103/13 unsat/321103/13 unsat/321103/13 unsat/321103/13
+php11.smt2         push    unsat/814000/13 unsat/812250/13 unsat/812248/13 unsat/812248/13 unsat/812248/13 unsat/812248/13 unsat/812248/13 unsat/812248/13
+php11.smt2         nopush  unsat/852232/13 unsat/1486773/13 unsat/3509661/13 unsat/3509661/13 unsat/3509661/13 unsat/3509661/13 unsat/3509661/13 unsat/3509661/13
+php11.smt2         reset   unsat/852232/13 unsat/852232/13 unsat/852232/13 unsat/852232/13 unsat/852232/13 unsat/852232/13 unsat/852232/13 unsat/852232/13

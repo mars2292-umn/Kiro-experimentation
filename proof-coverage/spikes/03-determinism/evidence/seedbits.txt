@@ -1,0 +1,15 @@
+# exp seedbits: seeds s and s + 2^31, whole sequence, fresh process;
+# signature hash (results, reasons, cores, rlimits) and Initial rlimit
+
+insert_sorted      seed 1          sig=39cd2ebdee initial=330455  | seed 2147483649 sig=39cd2ebdee initial=330455  | equal=True
+insert_sorted      seed 7          sig=3457d7f14b initial=287279  | seed 2147483655 sig=3457d7f14b initial=287279  | equal=True
+insert_sorted      seed 12345      sig=7664356201 initial=287718  | seed 2147495993 sig=7664356201 initial=287718  | equal=True
+insert_sorted      seed 2147483647 sig=89221f15c4 initial=242962  | seed 4294967295 sig=89221f15c4 initial=242962  | equal=True
+redundant          seed 1          sig=84238805d6 initial=106853  | seed 2147483649 sig=84238805d6 initial=106853  | equal=True
+redundant          seed 7          sig=a63926f328 initial=105484  | seed 2147483655 sig=a63926f328 initial=105484  | equal=True
+redundant          seed 12345      sig=1f2dc8545b initial=105524  | seed 2147495993 sig=1f2dc8545b initial=105524  | equal=True
+redundant          seed 2147483647 sig=b94cce08d9 initial=106853  | seed 4294967295 sig=b94cce08d9 initial=106853  | equal=True
+sorted_count       seed 1          sig=300267e094 initial=116966  | seed 2147483649 sig=300267e094 initial=116966  | equal=True
+sorted_count       seed 7          sig=5d8d7e057f initial=120547  | seed 2147483655 sig=5d8d7e057f initial=120547  | equal=True
+sorted_count       seed 12345      sig=da2d8a3d7d initial=127869  | seed 2147495993 sig=da2d8a3d7d initial=127869  | equal=True
+sorted_count       seed 2147483647 sig=dfa42b3333 initial=116966  | seed 4294967295 sig=dfa42b3333 initial=116966  | equal=True

@@ -1,0 +1,10 @@
+date: 2026-12-03T20:27:00Z
+host: Darwin 27.0.0 arm64
+os: macOS 27.0.1
+cpu: Apple M4 Pro
+cores: 14
+load: 13.79 18.40 17.01
+verus: 0.2026.10.04.426d8b0
+z3: Z3 version 4.16.0 - 64 bit
+z3 sha256: edae32f9e37ea4b5bb35310d72f0e352d0dc07626cac4e9e30bc1ea9a5bc8efb
+load after: 9.62 15.97 16.21

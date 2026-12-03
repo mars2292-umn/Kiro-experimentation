@@ -1,0 +1,24 @@
+{"fun": "lib::uses_lemma", "kind": "call", "stm_span_id": 67, "guard": [68], "exp_owners": [68], "span": "crate/src/lib.rs:49:5: 49:23 (#0)"}
+{"fun": "lib::uses_lemma", "kind": "assume", "stm_span_id": 74, "guard": [76], "exp_owners": [76], "span": "crate/src/lib.rs:50:12: 50:25 (#0)"}
+{"fun": "lib::uses_lemma", "kind": "assume", "stm_span_id": 74, "guard": [76], "exp_owners": [76], "span": "crate/src/lib.rs:50:12: 50:25 (#0)"}
+{"fun": "lib::count_to", "kind": "assume", "stm_span_id": 103, "guard": [103], "exp_owners": [103], "span": "crate/src/lib.rs:61:9: 61:14 (#0)"}
+{"fun": "lib::count_to", "kind": "assume", "stm_span_id": 135, "guard": [136, 119], "exp_owners": [136, 119], "span": "crate/src/lib.rs:62:5: 62:16 (#29)"}
+{"fun": "lib::count_to", "kind": "assume", "stm_span_id": 126, "guard": [128], "exp_owners": [128], "span": "crate/src/lib.rs:7:14: 7:20 (#10)"}
+{"fun": "lib::count_to", "kind": "assign", "stm_span_id": 127, "guard": [128], "exp_owners": [128], "span": "crate/src/lib.rs:7:9: 7:20 (#10)"}
+{"fun": "lib::count_to", "kind": "assume", "stm_span_id": 137, "guard": [138], "exp_owners": [138], "span": "crate/src/lib.rs:70:5: 70:6 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 162, "guard": [166], "exp_owners": [166], "span": "crate/src/lib.rs:83:16: 83:17 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 164, "guard": [166], "exp_owners": [166], "span": "crate/src/lib.rs:83:9: 83:17 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 168, "guard": [170], "exp_owners": [170], "span": "crate/src/lib.rs:82:14: 84:6 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 175, "guard": [177], "exp_owners": [177], "span": "crate/src/lib.rs:85:13: 85:18 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 177, "guard": [177], "exp_owners": [177], "span": "crate/src/lib.rs:85:9: 85:10 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 184, "guard": [186], "exp_owners": [186], "span": "crate/src/lib.rs:23:25: 23:32 (#11)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 184, "guard": [186], "exp_owners": [186], "span": "crate/src/lib.rs:23:25: 23:32 (#11)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 194, "guard": [194], "exp_owners": [194], "span": "crate/src/lib.rs:87:9: 87:15 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 202, "guard": [202, 197, 199], "exp_owners": [202, 197, 199], "span": "crate/src/lib.rs:88:9: 88:10 (#0)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 209, "guard": [211], "exp_owners": [211], "span": "crate/src/lib.rs:23:25: 23:32 (#17)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 209, "guard": [211], "exp_owners": [211], "span": "crate/src/lib.rs:23:25: 23:32 (#17)"}
+{"fun": "lib::early", "kind": "assume", "stm_span_id": 228, "guard": [228, 221, 226], "exp_owners": [228, 221, 226], "span": "crate/src/lib.rs:93:5: 96:6 (#0)"}
+{"fun": "lib::trusted_via_macro", "kind": "assume", "stm_span_id": 241, "guard": [242], "exp_owners": [242], "span": "crate/src/lib.rs:16:18: 16:24 (#23)"}
+{"fun": "lib::trusted_via_macro", "kind": "assume", "stm_span_id": 251, "guard": [251], "exp_owners": [251], "span": "crate/src/lib.rs:105:5: 105:10 (#0)"}
+{"fun": "lib::trusted_via_macro", "kind": "assume", "stm_span_id": 251, "guard": [251], "exp_owners": [251], "span": "crate/src/lib.rs:105:5: 105:10 (#0)"}
+{"fun": "lib::assumes_false", "kind": "assume", "stm_span_id": 263, "guard": [264], "exp_owners": [264], "span": "crate/src/lib.rs:113:5: 113:11 (#0)"}
