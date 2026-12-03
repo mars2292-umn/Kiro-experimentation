@@ -739,3 +739,39 @@ fn the_modifiers_of_a_pace() {
     assert_eq!(t.chamber[1].pending.at, Micros(2_100_000));
     assert_eq!(escape_modifiers(&h, &t, Micros(600_000)), modifier::HYSTERESIS);
 }
+
+/// PM8.1, PM8.2 (audit of 2026-12-03): a magnet applied while ATR is in
+/// Fallback paces the own Mode's Chambers asynchronously at the magnet's
+/// rate, not VOO at the Fallback interval.
+#[test]
+fn the_magnet_during_fallback_paces_at_the_magnet_rate() {
+    let p = atr_set(10, 5);
+    let r = run(p, 20, |_| 0, &atrial(1_000_000, 20_000_000, 300_000));
+    let mut s = r.state;
+    assert_eq!(s.atr.phase, AtrPhase::Fallback);
+    let params = *s.params();
+    s = step(&params, &s, Event::Tick { now: Micros(20_000_000), activity: 0, magnet: true, battery: Battery::Bol, link_up: false }).0;
+    let mut ventricular = Vec::new();
+    for _ in 0..12 {
+        // The earliest pending Pace, delivered.
+        let mut pick = None;
+        for (k, c) in [A, V].into_iter().enumerate() {
+            let pending = s.chamber[k].pending;
+            if pending.armed && pick.is_none_or(|(_, at)| pending.at.0 < at) {
+                pick = Some((c, pending.at.0));
+            }
+        }
+        let (c, at) = pick.expect("a Pace is pending");
+        let params = *s.params();
+        s = step(&params, &s, Event::Paced { chamber: c, at: Micros(at) }).0;
+        if matches!(s.therapy, Therapy::Magnet) && c == V {
+            ventricular.push(at);
+        }
+    }
+    assert_eq!(s.therapy, Therapy::Magnet);
+    assert_eq!((s.params().mode, s.params().lrl), (Mode::DOO, 600_000));
+    assert!(ventricular.len() >= 3, "{ventricular:?}");
+    for w in ventricular[1..].windows(2) {
+        assert_eq!(w[1] - w[0], 600_000, "{ventricular:?}");
+    }
+}

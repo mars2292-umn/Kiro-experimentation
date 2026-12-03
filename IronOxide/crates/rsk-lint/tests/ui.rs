@@ -91,6 +91,13 @@ fn r3_4_lint_lowering_attributes_are_rejected() {
     expect("lint_lowering.rs", &[("R3.4", 3), ("R3.4", 6), ("R3.4", 9), ("R3.4", 12), ("R3.4", 18)]);
 }
 
+/// R17.5 (audit of 2026-12-03): the Generator's constructors are not
+/// named in Partition code, in any of four forms.
+#[test]
+fn r17_5_generated_constructors_are_the_generators() {
+    expect("dma_channel_forged.rs", &[("R17.5", 5), ("R17.5", 6), ("R17.5", 7), ("R17.5", 8)]);
+}
+
 #[test]
 fn pr05_pr17_pr18() {
     expect("statics_recursion_dyn.rs", &[("PR-21", 3), ("PR-05", 5), ("PR-05", 6), ("PR-05", 8), ("PR-17", 11), ("PR-18", 18), ("PR-18", 22), ("PR-17", 28)]);

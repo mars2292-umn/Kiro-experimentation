@@ -64,6 +64,11 @@ pub struct Mutation {
     /// For `prover = "kani"`: the one harness to run (`cargo kani
     /// --harness`); every harness of the package when absent.
     pub harness: Option<String>,
+    /// `kill = "compile"`: the specification this mutant must trip is a
+    /// rule of the compiler's (a trait bound, ownership of a proof token),
+    /// so the kill is a compile error and not a failed proof. Without it a
+    /// run that fails before any proof is attempted is not a kill.
+    pub by_compiler: bool,
 }
 
 fn field<'a>(t: &'a Table, key: &str, id: &str) -> Result<&'a str, String> {
@@ -99,6 +104,11 @@ pub fn load(root: &Path) -> Result<Vec<Mutation>, String> {
             package: m.get("package").and_then(Value::as_str).unwrap_or("rsk-kernel").to_string(),
             prover: m.get("prover").and_then(Value::as_str).unwrap_or("verus").to_string(),
             harness: m.get("harness").and_then(Value::as_str).map(str::to_string),
+            by_compiler: match m.get("kill").and_then(Value::as_str) {
+                None => false,
+                Some("compile") => true,
+                Some(other) => return Err(format!("{MUTATIONS}: mutation `{id}`: `kill` must be `compile` when present, not `{other}`")),
+            },
         });
     }
     Ok(out)
@@ -127,6 +137,9 @@ pub fn check(root: &Path, report: &mut Report) -> Vec<Mutation> {
         }
         if m.prover != "verus" && m.prover != "creusot" && m.prover != "lean" && m.prover != "kani" {
             report.error(Rule::Proof, Some(MUTATIONS.to_string()), format!("mutation `{}`: `prover` must be `verus`, `creusot`, `lean` or `kani`, not `{}`", m.id, m.prover));
+        }
+        if m.by_compiler && m.prover != "verus" {
+            report.error(Rule::Proof, Some(MUTATIONS.to_string()), format!("mutation `{}`: `kill = \"compile\"` is for `prover = \"verus\"`", m.id));
         }
         if m.harness.is_some() && m.prover != "kani" {
             report.error(Rule::Proof, Some(MUTATIONS.to_string()), format!("mutation `{}`: `harness` is for `prover = \"kani\"`", m.id));
@@ -168,6 +181,54 @@ pub enum Verdict {
 /// `cargo creusot` output: proved when it succeeds and reports `Proved (`)
 /// against the mutation's expectations.
 pub fn classify(m: &Mutation, exit_ok: bool, text: &str) -> Verdict {
+    let v = classify_text(m, exit_ok, text);
+    // A kill is the prover refusing the mutant (audit of 2026-12-03). A run
+    // that fails before a proof is attempted (the replacement text does not
+    // parse or compile, the build stops elsewhere) refutes nothing, and for
+    // the mutants whose expected text is only their own file's name it used
+    // to count as a kill.
+    if let Verdict::Killed { first_error } = &v {
+        if let Some(lacking) = not_a_refutation(m, text) {
+            return Verdict::Unexpected { first_error: first_error.clone(), missing: lacking.to_string() };
+        }
+    }
+    v
+}
+
+/// Why a failed run is not the prover's refusal of the mutant, if it is
+/// not: what its output lacks. Per prover, the mark of a refusal:
+/// - Verus: a `verification results::` line with at least one error;
+/// - the App_Prover: `proof failed`;
+/// - Kani: a failed check or a failed harness;
+/// - Lean: an error at a place in a `.lean` file that is not a parser's.
+///
+/// A mutant declared `kill = "compile"` is refused by the compiler: its
+/// mark is a compiler error with a code.
+pub fn not_a_refutation(m: &Mutation, text: &str) -> Option<&'static str> {
+    let coded = text.lines().any(|l| l.starts_with("error[E"));
+    match m.prover.as_str() {
+        "kani" => (!text.contains("VERIFICATION:- FAILED") && !text.contains("Status: FAILURE")).then_some("a failed check (the run failed before Kani judged a harness)"),
+        "creusot" => (!text.contains("proof failed")).then_some("`proof failed` (the run failed before a proof was attempted)"),
+        "lean" => {
+            let located = |l: &str| l.strip_prefix("error: ").and_then(|r| r.split_once(".lean:")).is_some();
+            let parser = text.lines().any(|l| located(l) && (l.contains("unexpected token") || l.contains(": expected ")));
+            if parser {
+                Some("an elaboration error (the mutant does not parse)")
+            } else if !text.lines().any(located) {
+                Some("an error at a place in a `.lean` file (the build failed elsewhere)")
+            } else {
+                None
+            }
+        }
+        _ if m.by_compiler => (!coded).then_some("a compiler error with a code (`kill = \"compile\"`)"),
+        _ => {
+            let errors: u64 = crate::proofs::parse_verus_result_lines(text).iter().map(|&(_, e)| e).sum();
+            (errors == 0).then_some("a verification error (the run failed before Verus refuted anything; a mutant the compiler is meant to refuse declares `kill = \"compile\"`)")
+        }
+    }
+}
+
+fn classify_text(m: &Mutation, exit_ok: bool, text: &str) -> Verdict {
     if m.prover == "kani" {
         // The job's own judgement of a Kani run (R45.5): a mutant survives
         // when every harness run is verified with no failed check.
@@ -437,6 +498,7 @@ mod tests {
             package: "rsk-kernel".into(),
             prover: "verus".into(),
             harness: None,
+            by_compiler: false,
         }
     }
 
@@ -487,6 +549,33 @@ mod tests {
             classify(&mutation(&["basepri_for"]), false, text),
             Verdict::Unexpected { first_error: "error: expected `{`".into(), missing: "basepri_for".into() }
         );
+    }
+
+    /// R52.2 (audit of 2026-12-03): a run that fails before the prover
+    /// judged the mutant is not a kill, even when the output has every
+    /// expected text (here the mutated file's own name).
+    #[test]
+    fn a_run_that_fails_before_any_proof_is_not_a_kill() {
+        // Verus: a compile error names the file; no verification error.
+        let compile = "error[E0425]: cannot find value `x` in this scope\n  --> crates/rsk-logic/src/hw_model.rs:10:5\nerror: could not compile `rsk-logic`\n";
+        let m = mutation(&["hw_model.rs"]);
+        assert!(matches!(classify(&m, false, compile), Verdict::Unexpected { .. }));
+        let refuted = "error: postcondition not satisfied\n  --> crates/rsk-logic/src/hw_model.rs:10:5\nverification results:: 9 verified, 1 errors\n";
+        assert!(matches!(classify(&m, false, refuted), Verdict::Killed { .. }));
+        // A mutant the compiler is meant to refuse says so, and then needs the compiler's error.
+        let by = Mutation { by_compiler: true, ..m.clone() };
+        assert!(matches!(classify(&by, false, compile), Verdict::Killed { .. }));
+        assert!(matches!(classify(&by, false, "error: could not compile `rsk-logic`\nhw_model.rs\n"), Verdict::Unexpected { .. }));
+        // Lean: a parser's error in the mutated file is not a kill; a failed proof there is.
+        let l = Mutation { prover: "lean".into(), ..mutation(&["Sched/Hold.lean"]) };
+        assert!(matches!(classify(&l, false, "error: Sched/Hold.lean:10:4: unexpected token ')'; expected term\nerror: build failed\n"), Verdict::Unexpected { .. }));
+        assert!(matches!(classify(&l, false, "error: Sched/Hold.lean:10:4: unsolved goals\nerror: build failed\n"), Verdict::Killed { .. }));
+        assert!(matches!(classify(&l, false, "error: no such file Sched/Hold.lean\nerror: build failed\n"), Verdict::Unexpected { .. }));
+        // The App_Prover and Kani: a build error is not a kill.
+        let c = Mutation { prover: "creusot".into(), ..mutation(&["lib.rs"]) };
+        assert!(matches!(classify(&c, false, "error[E0308]: mismatched types\n --> src/lib.rs:3:1\n"), Verdict::Unexpected { .. }));
+        let k = Mutation { prover: "kani".into(), ..mutation(&["lib.rs"]) };
+        assert!(matches!(classify(&k, false, "error[E0308]: mismatched types\n --> src/lib.rs:3:1\n"), Verdict::Unexpected { .. }));
     }
 
     /// R52.2: every mutation of `docs/proof_mutations.toml` applies to the current sources (its `find` occurs exactly once in an existing file).

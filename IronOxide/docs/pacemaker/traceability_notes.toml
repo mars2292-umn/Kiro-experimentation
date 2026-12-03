@@ -22,7 +22,7 @@
 "PM6.5" = "Pace-Now's amplitude and sensitivity have no meaning on the Target; its Mode, rate and pulse width are measured."
 "PM7.3" = "The reset measured is the core's system reset; a power-on and a watchdog reset were not."
 "PM8.2" = "The magnet's rates were run on the rig in VVI; AOO and DOO under the magnet are host-tested."
-"PM10.1" = "Proven as Property P1 for events at which no change of State is waiting, supposing the URL interval is not above the shortest escape interval the set allows; in the rate-adaptive Modes that do not track it stays a supposition."
+"PM10.1" = "Proven as Property P1, across changes of State since 2026-11-29, supposing the URL interval is not above the shortest escape interval the set allows. Validation gives that in the Modes that track; in every Mode that does not track it stays a supposition, and an admitted set of VVI, VOO, DOO or DDI with its LRL above its URL paces inside the URL interval (Table 19-4: the URL limits pacing in VDD and DDD only; corrected 2026-12-03)."
 "PM12.5" = "Not two successive PVARP Extensions is proven (P8) and host-tested; the rig's scenario cannot give two PVCs in successive cycles."
 "PM13.1" = "Tested on the host and on the rig; not a contract of the step. With ATR on a storm is taken for an atrial tachycardia (finding B43)."
 "PM13.2" = "TN is in the Marker buffer of the storm run (16 of the last 64 records); it was not compared with the storm's edges one by one."

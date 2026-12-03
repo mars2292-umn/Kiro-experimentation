@@ -286,8 +286,33 @@ impl<'a> Linter<'a> {
         for a in &file.attrs {
             self.lint_levels(a);
         }
+        // The `rsk` crate defines these constructors (and its harnesses
+        // use them); no Task's code is in it.
+        if matches!(self.scope, Scope::Application) && !self.file.replace('\\', "/").contains("crates/rsk/src/") {
+            self.generated_constructors(file.to_token_stream());
+        }
         for item in &file.items {
             self.visit_item(item);
+        }
+    }
+
+    /// R17.5 (audit of 2026-12-03): the constructors named `generated`
+    /// (`rsk::DmaChannel::generated`, `rsk::PeekCell::generated`) are the
+    /// Generator's. A Task that made an EasyDMA channel of its own could
+    /// pair its channel's index with another address, and `reclaim` would
+    /// then take its evidence of the stop from that address. The check is
+    /// on the file's tokens, so that a macro's body, an alias of the type
+    /// or a use of the function as a value are all covered: the
+    /// identifier does not occur in Application code at all.
+    fn generated_constructors(&mut self, tokens: TokenStream) {
+        for t in tokens {
+            match t {
+                proc_macro2::TokenTree::Group(g) => self.generated_constructors(g.stream()),
+                proc_macro2::TokenTree::Ident(id) if id == "generated" => {
+                    self.err("R17.5", id.span().start().line, "`generated`: a constructor of the Generator's (an EasyDMA channel or a handle of generated code) named in Partition code; a Task names a channel by a constant of `rsk_target::DMA`".to_string());
+                }
+                _ => {}
+            }
         }
     }
 

@@ -25,6 +25,8 @@ pub mod board_qemu;
 #[cfg(not(feature = "nrf52840"))]
 pub use board_qemu as board;
 pub mod sets;
+#[cfg(test)]
+mod forced_tests;
 #[cfg(feature = "sweep")]
 mod sweep;
 
@@ -222,7 +224,7 @@ impl Timing {
             hw_fault: false,
             reserved: [0; SPARE],
             state: State::POWER_ON_RESET,
-            driver: DriverState { armed: [false; 2], last_start: [Micros(0); 2], forced: [false; 2], counted: [0; 2], late_arms: 0, untimed: 0, now: Micros(0), now_count: 0 },
+            driver: DriverState { armed: [false; 2], last_start: [Micros(0); 2], forced: [false; 2], counted: [0; 2], late_arms: 0, untimed: 0, owed: [0; 2], now: Micros(0), now_count: 0 },
             board: board::Words::new(),
             ring: [Record::NONE; RING],
             written: 0,
@@ -844,6 +846,21 @@ fn served<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32
     let mut v = verdict::ACCEPTED;
     let mut answered = false;
     link.tripped = 0;
+    // A forced pulse that software ended has no report of the hardware's
+    // (audit of 2026-12-03): its `Paced` event is given here, before the
+    // command and the tick. Without it the Chamber stayed unconfirmed and
+    // was never armed again.
+    let owed = hw.owed();
+    let mut k = 0;
+    #[cfg(creusot)]
+    let p8 = rsk::creusot_std::macros::snapshot!(!(state.pvarp_extended && state.pvarp_extended_last_cycle));
+    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(*p8 ==> !(state.pvarp_extended && state.pvarp_extended_last_cycle)))]
+    while k < 2 {
+        if owed.fired[k] {
+            event(state, ring, written, drained, marks, counts, hw, Event::Paced { chamber: CHAMBERS[k], at: owed.at[k] });
+        }
+        k += 1;
+    }
     if let Some(command) = command {
         event(state, ring, written, drained, marks, counts, hw, Event::Command(command));
         if code_of(&inbox.command) == code::TEMPORARY && !state.temporary_wanted {

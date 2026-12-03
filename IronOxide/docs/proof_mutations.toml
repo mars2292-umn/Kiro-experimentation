@@ -3498,10 +3498,10 @@ prover = "creusot"
 
 [[mutation]]
 id = "pm-therapy-control-steps-below-the-trip-level"
-kills = "`served`'s contract (the trip level's mark is cleared in a Job above the level), on which `on_control`'s rests (`tripped_off` kept): with the mark of the level left standing in the Job that finds the level back, the step runs while the level is marked. The find text moved with the code on 2026-11-27, when that branch of `on_control` became `served`"
+kills = "`served`'s contract (the trip level's mark is cleared in a Job above the level), on which `on_control`'s rests (`tripped_off` kept): with the mark of the level left standing in the Job that finds the level back, the step runs while the level is marked. The find text moved with the code on 2026-11-27, when that branch of `on_control` became `served`, and again on 2026-12-03, when the owed reports came between the two lines"
 file = "apps/pacemaker/therapy/src/lib.rs"
-find = "    let mut answered = false;\n    link.tripped = 0;\n    if let Some(command) = command {"
-replace = "    let mut answered = false;\n    if let Some(command) = command {"
+find = "    let mut answered = false;\n    link.tripped = 0;\n"
+replace = "    let mut answered = false;\n"
 expect = ["proof failed", "vc_served"]
 package = "pacemaker-therapy-nrf52840-proof"
 prover = "creusot"
@@ -4043,6 +4043,7 @@ find = "    last_resort_shell(k, EV_PANIC, env);\n"
 replace = "    k.kernel_fault(EV_PANIC);\n    let _ = entry::apply_core(k, &mut Cm4Hw::new(), env, unsafe_module::arch_state());\n    env.enter_safe_state();\n"
 expect = ["mod.rs", "KernelOps"]
 package = "rsk-kernel"
+kill = "compile"
 
 [[mutation]]
 id = "svc-read-without-the-check"
@@ -4232,6 +4233,7 @@ find = "        let r = cell_with_held(self.cell, f, Tracked(held.borrow()));\n 
 replace = "        let _ = k_unlock(self.id, held);\n        let r = cell_with_held(self.cell, f, Tracked(held.borrow()));\n        r\n"
 expect = ["lib.rs"]
 package = "rsk"
+kill = "compile"
 
 [[mutation]]
 id = "rsk-lock-runs-the-closure-on-a-refusal"

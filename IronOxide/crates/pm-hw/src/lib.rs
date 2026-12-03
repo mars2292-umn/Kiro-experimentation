@@ -197,6 +197,11 @@ pub trait Hw {
     fn refresh(&mut self, chamber: Chamber);
     /// The Paces whose pulses have ended since the last call (`pace`).
     fn fired(&mut self) -> Fired;
+    /// The forced pulses that software ended since the last call
+    /// (`Armed::Late { timed: false, .. }`): no interrupt follows such a
+    /// pulse, so `control` asks for them every period and gives each to the
+    /// step as its `Paced` event.
+    fn owed(&mut self) -> Fired;
     /// The edges of `chamber` since the last call and the latest one's
     /// instant. The call also arms the Chamber's counter for the next edge,
     /// so Init makes one call per Chamber before any edge can be awaited.
@@ -231,6 +236,12 @@ pub struct DriverState {
     pub late_arms: u32,
     /// Of those, pulses whose end was also made by software.
     pub untimed: u32,
+    /// Per Chamber: a pulse ended by software whose report is owed
+    /// ([`Hw::owed`]; audit of 2026-12-03). No end compare and no start
+    /// flag stands for such a pulse, so [`Hw::fired`] never reports it.
+    /// 1 when owed; a word a Chamber, so that the state has no padding
+    /// (the Partition's statics are read as bytes at build time).
+    pub owed: [u32; 2],
     /// The present as the therapy counts it (64 bits, from the Partition's
     /// start, never wrapping), and the counter's value it belongs to: every
     /// reading of the counter moves both on, and a counter value near the
@@ -260,7 +271,7 @@ pub struct Driver<B: Board> {
 impl<B: Board> Driver<B> {
     #[inline(always)]
     pub fn new(board: B) -> Driver<B> {
-        Driver { board, state: DriverState { armed: [false; 2], last_start: [Micros(0); 2], forced: [false; 2], counted: [0; 2], late_arms: 0, untimed: 0, now: Micros(0), now_count: 0 }, lead: LEAD, guard: GUARD }
+        Driver { board, state: DriverState { armed: [false; 2], last_start: [Micros(0); 2], forced: [false; 2], counted: [0; 2], late_arms: 0, untimed: 0, owed: [0; 2], now: Micros(0), now_count: 0 }, lead: LEAD, guard: GUARD }
     }
 
     /// A driver that goes on from `state`, with the lead and the guard of
@@ -429,6 +440,7 @@ impl<B: Board> Hw for Driver<B> {
             self.state.forced[i] = false;
             self.state.armed[i] = false;
             self.state.untimed = self.state.untimed.saturating_add(1);
+            self.state.owed[i] = 1;
         }
         Armed::Late { at: forced_at, timed }
     }
@@ -455,6 +467,23 @@ impl<B: Board> Hw for Driver<B> {
             let far = self.present().minus(FAR);
             self.board.write(Reg::StartCompare(c), far.0);
         }
+    }
+
+    #[inline(always)]
+    fn owed(&mut self) -> Fired {
+        let mut out = Fired { fired: [false; 2], at: [Micros(0); 2] };
+        let mut k = 0;
+        #[cfg_attr(creusot, creusot_std::macros::variant(2 - k@))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 2))]
+        while k < 2 {
+            if self.state.owed[k] != 0 {
+                self.state.owed[k] = 0;
+                out.fired[k] = true;
+                out.at[k] = self.state.last_start[k];
+            }
+            k += 1;
+        }
+        out
     }
 
     #[inline(always)]

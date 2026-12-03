@@ -1004,6 +1004,14 @@ fn in_force(st: &State) -> Params {
     let mut p = *st.own();
     // PM5.8: the Atrial Tachycardia Response is the tracking Modes'.
     p.atr = p.atr && p.mode.tracks();
+    // PM8.1, PM8.2 (audit of 2026-12-03): the Magnet State paces the
+    // Chambers of the State's own Mode asynchronously at the rate that
+    // shows the battery level, and nothing else sets its rate. With the
+    // response left on, a magnet applied during Fallback paced VOO at the
+    // Fallback interval (near the URL) for the rest of the Fallback Time.
+    if matches!(st.therapy, Therapy::Magnet) {
+        p.atr = false;
+    }
     // PM14.6: in ATR Fallback the Mode is VVIR.
     if p.atr && matches!(st.atr.phase, AtrPhase::Fallback) {
         p.mode = Mode::VVI.rate_adaptive();
