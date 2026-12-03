@@ -378,6 +378,17 @@ pub fn svc_dma_write(i: u8, offset: u32, value: u32) -> bool {
     out == 0
 }
 
+/// The EasyDMA disarm SVC (R17.5; audit of 2026-12-03): channel `i`'s
+/// pointer and count registers set to 0; `true` when the Kernel accepted.
+#[inline(always)]
+#[cfg_attr(feature = "coverage", coverage(off))]
+pub fn svc_dma_disarm(i: u8) -> bool {
+    let out: u32;
+    // SAFETY (UJ-065): as UJ-030; r0 in, r0 out (0 accepted, 1 refused).
+    unsafe { core::arch::asm!("svc #11", inout("r0") i as u32 => out, options(nostack)) };
+    out == 0
+}
+
 /// The Release_Signal raise SVC (R10.5): `true` when the Kernel took the
 /// raise as a Release_Source event of the bound Task.
 #[inline(always)]

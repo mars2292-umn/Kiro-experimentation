@@ -679,7 +679,16 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
         }
         for st in &task.state {
             let _ = writeln!(s, "        /// Per-Task state `{}` (PR-25).", st.name);
-            let _ = writeln!(s, "        pub {}: ::rsk::PerTask<'static, {}>,", st.name, st.ty);
+            // Audit of 2026-12-03 (R17.5): an EasyDMA buffer is handed out
+            // through its own handle, which never gives the buffer's value.
+            match dma_handle(&st.ty) {
+                Some((handle, n)) => {
+                    let _ = writeln!(s, "        pub {}: ::rsk::{handle}<'static, {n}>,", st.name);
+                }
+                None => {
+                    let _ = writeln!(s, "        pub {}: ::rsk::PerTask<'static, {}>,", st.name, st.ty);
+                }
+            }
         }
         // Task 21.6 (R41.3, A-P8): one gate per Endpoint that gates a role
         // of this Task; closed at every Job's start, opened by that
@@ -781,7 +790,8 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
             }
         }
         for st in &task.state {
-            let _ = writeln!(s, "            {}: ::rsk::PerTask::new(&rsk_cells::S_{}_{}),", st.name, task.name.to_uppercase(), st.name.to_uppercase());
+            let handle = dma_handle(&st.ty).map_or("PerTask", |(h, _)| h);
+            let _ = writeln!(s, "            {}: ::rsk::{handle}::new(&rsk_cells::S_{}_{}),", st.name, task.name.to_uppercase(), st.name.to_uppercase());
         }
         for e in gating_endpoints(g, t) {
             let _ = writeln!(s, "            {e}_gate: ::rsk::Gate::closed(),");
@@ -800,6 +810,26 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
     }
     let _ = writeln!(s, "}}");
     s
+}
+
+/// The Context handle of per-Task state whose declared type is an
+/// EasyDMA buffer (`rsk::DmaBuf<N>` or `rsk::DmaGuarded<N>`, as the
+/// declaration writes it, with or without a leading `::`): the handle's
+/// name in `rsk` and the buffer's length argument. `None` for any other
+/// type, which gets a `PerTask`. Audit of 2026-12-03 (R17.5).
+fn dma_handle(ty: &str) -> Option<(&'static str, String)> {
+    let t: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    let t = t.strip_prefix("::").unwrap_or(&t);
+    for (prefix, handle) in [("rsk::DmaBuf<", "DmaCell"), ("rsk::DmaGuarded<", "DmaGuardedCell")] {
+        if let Some(rest) = t.strip_prefix(prefix) {
+            if let Some(n) = rest.strip_suffix('>') {
+                if !n.is_empty() && !n.contains('<') && !n.contains('>') {
+                    return Some((handle, n.to_string()));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The summary's note of an Endpoint's validation functions and operation

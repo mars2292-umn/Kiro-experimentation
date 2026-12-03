@@ -103,7 +103,7 @@ const STATUS_OPS: usize = 2;
 /// bytes can be reached afterwards: nothing was lent, or the peripheral
 /// reported the stop. A transfer that did not stop is kept for the next Job.
 #[cfg(feature = "nrf52840")]
-fn take_back(buf: &mut rsk::PerTask<'static, rsk::DmaBuf<32>>, held: &mut rsk::PerTask<'static, rsk::DmaHeld>) -> bool {
+fn take_back(buf: &mut rsk::DmaCell<'static, 32>, held: &mut rsk::PerTask<'static, rsk::DmaHeld>) -> bool {
     let transfer = held.with(|h| h.take());
     let (free, again) = buf.with(|b| match transfer {
         None => (!b.is_lent(), None),

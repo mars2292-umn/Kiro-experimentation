@@ -87,11 +87,11 @@ pub mod rsk_ctx {
         /// Per-Task state `proto` (PR-25).
         pub proto: ::rsk::PerTask<'static, crate :: Link>,
         /// Per-Task state `tx` (PR-25).
-        pub tx: ::rsk::PerTask<'static, rsk :: DmaBuf < 32 >>,
+        pub tx: ::rsk::DmaCell<'static, 32>,
         /// Per-Task state `tx_held` (PR-25).
         pub tx_held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
         /// Per-Task state `rx` (PR-25).
-        pub rx: ::rsk::PerTask<'static, rsk :: DmaBuf < 32 >>,
+        pub rx: ::rsk::DmaCell<'static, 32>,
         /// Per-Task state `rx_held` (PR-25).
         pub rx_held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
     }
@@ -159,9 +159,9 @@ pub mod rsk_jobs {
             transfers: ::rsk::PerTask::new(&rsk_cells::S_LINK_TRANSFERS),
             stuck: ::rsk::PerTask::new(&rsk_cells::S_LINK_STUCK),
             proto: ::rsk::PerTask::new(&rsk_cells::S_LINK_PROTO),
-            tx: ::rsk::PerTask::new(&rsk_cells::S_LINK_TX),
+            tx: ::rsk::DmaCell::new(&rsk_cells::S_LINK_TX),
             tx_held: ::rsk::PerTask::new(&rsk_cells::S_LINK_TX_HELD),
-            rx: ::rsk::PerTask::new(&rsk_cells::S_LINK_RX),
+            rx: ::rsk::DmaCell::new(&rsk_cells::S_LINK_RX),
             rx_held: ::rsk::PerTask::new(&rsk_cells::S_LINK_RX_HELD),
         });
     }

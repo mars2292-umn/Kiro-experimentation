@@ -158,7 +158,9 @@ theorem svc_service_core_both {k k' : K} {hw hw' : A} {tables : T} {x : U32 × B
         | (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done))
         | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> first
             | (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done))
-            | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done)))))
+            | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> first
+                | (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done))
+                | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done))))))
 
 theorem svc_service_core_frame {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {frame frame' : Array U32 8#usize} {number : U8} {s s' : arch.cm4.plan.ArchState}
     (h : arch.cm4.entry.svc_service_core ki ai ti k hw tables s frame number = ok (x, k', hw', s', frame')) : Frame s' s :=

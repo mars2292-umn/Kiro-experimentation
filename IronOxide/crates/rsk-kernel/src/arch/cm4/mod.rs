@@ -1077,6 +1077,7 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
             entry::SVC_NOW => unsafe_module::ENTRY_NOW,
             entry::SVC_RAISE => unsafe_module::ENTRY_RAISE,
             entry::SVC_DMA => unsafe_module::ENTRY_DMA,
+            entry::SVC_DMA_DISARM => unsafe_module::ENTRY_DMA,
             entry::SVC_SEND => unsafe_module::ENTRY_SEND,
             entry::SVC_RECV => unsafe_module::ENTRY_RECV,
             // A violation report is a signal to the Health_Monitor, like a raise.

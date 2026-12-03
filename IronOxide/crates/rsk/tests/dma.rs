@@ -3,8 +3,11 @@
 //! bytes until its transfer is taken back and the peripheral has reported
 //! the stop. The supervisor calls and the registers are the host doubles
 //! (a request is always accepted; a register reads what was last written).
+//! Since 2026-12-03 the buffers are reached as a Task reaches them, through
+//! a `DmaCell` (`lend` and `reclaim` are no longer functions of the value);
+//! every assertion is as it was.
 
-use rsk::{DmaBuf, DmaChannel, DmaGuarded, DmaHeld, DmaReclaimError};
+use rsk::{DmaBuf, DmaCell, DmaChannel, DmaGuarded, DmaHeld, DmaReclaimError, ResourceCell};
 
 const WINDOW: u32 = 0x4000_3000;
 const EVENTS_STOPPED: u32 = 0x104;
@@ -19,41 +22,43 @@ static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn a_lent_buffer_is_out_of_reach_until_its_transfer_is_taken_back_and_stopped() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut a: DmaBuf<16> = DmaBuf::new();
-    let mut b: DmaBuf<16> = DmaBuf::new();
-    a.bytes().expect("not lent")[0] = 7;
-    let ta = a.lend(DmaChannel::generated(0, WINDOW)).expect("accepted");
-    assert!(a.is_lent() && a.bytes().is_none());
+    let cell_a = ResourceCell::for_static(DmaBuf::<16>::new());
+    let mut a = DmaCell::new(&cell_a);
+    let cell_b = ResourceCell::for_static(DmaBuf::<16>::new());
+    let mut b = DmaCell::new(&cell_b);
+    a.with(|x| x.bytes().expect("not lent")[0] = 7);
+    let ta = a.with(|x| x.lend(DmaChannel::generated(0, WINDOW))).expect("accepted");
+    assert!(a.with(|x| x.is_lent()) && a.with(|x| x.bytes().is_none()));
     // Lent once: no second request while the first transfer has the bytes.
-    assert!(a.lend(DmaChannel::generated(0, WINDOW)).is_none());
+    assert!(a.with(|x| x.lend(DmaChannel::generated(0, WINDOW))).is_none());
     // Another buffer's transfer does not release this one.
-    let tb = b.lend(DmaChannel::generated(1, WINDOW)).expect("accepted");
-    let tb = match a.reclaim(tb) {
+    let tb = b.with(|x| x.lend(DmaChannel::generated(1, WINDOW))).expect("accepted");
+    let tb = match a.with(|x| x.reclaim(tb)) {
         Err(DmaReclaimError::NotThisBuffer(t)) => t,
         _ => panic!("another buffer's transfer was taken"),
     };
-    assert!(a.is_lent());
+    assert!(a.with(|x| x.is_lent()));
     // The peripheral enabled and not reporting STOPPED: the stop is
     // requested, the buffer stays lent, and the transfer comes back.
     rsk::mmio::write(WINDOW + ENABLE, 7);
     rsk::mmio::write(WINDOW + EVENTS_STOPPED, 0);
-    let ta = match a.reclaim(ta) {
+    let ta = match a.with(|x| x.reclaim(ta)) {
         Err(DmaReclaimError::NotStopped(t)) => t,
         _ => panic!("released without the STOPPED event"),
     };
-    assert!(a.bytes().is_none());
+    assert!(a.with(|x| x.bytes().is_none()));
     // Once it reports STOPPED the bytes are the Task's again, as written.
     rsk::mmio::write(WINDOW + EVENTS_STOPPED, 1);
-    assert!(a.reclaim(ta).is_ok());
-    assert_eq!(a.bytes().expect("released")[0], 7);
+    assert!(a.with(|x| x.reclaim(ta)).is_ok());
+    assert_eq!(a.with(|x| x.bytes().expect("released")[0]), 7);
     // A peripheral that is not enabled runs no transfer.
     rsk::mmio::write(WINDOW + ENABLE, 0);
     rsk::mmio::write(WINDOW + EVENTS_STOPPED, 0);
-    assert!(b.reclaim(tb).is_ok() && !b.is_lent());
+    assert!(b.with(|x| x.reclaim(tb)).is_ok() && !b.with(|x| x.is_lent()));
     // A dropped transfer leaves its buffer lent.
-    let t = b.lend(DmaChannel::generated(1, WINDOW)).expect("accepted");
+    let t = b.with(|x| x.lend(DmaChannel::generated(1, WINDOW))).expect("accepted");
     drop(t);
-    assert!(b.is_lent() && b.bytes().is_none());
+    assert!(b.with(|x| x.is_lent()) && b.with(|x| x.bytes().is_none()));
 }
 
 /// The guards: untouched and unwritten, written inside, a guard changed.
@@ -78,13 +83,14 @@ fn the_footprint_verdicts() {
 #[test]
 fn a_new_buffer_is_free_and_a_new_holder_is_empty() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut b: DmaBuf<16> = DmaBuf::new();
+    let cell_b = ResourceCell::for_static(DmaBuf::<16>::new());
+    let mut b = DmaCell::new(&cell_b);
     let mut h: DmaHeld = DmaHeld::none();
-    assert!(!b.is_lent() && !h.is_some() && h.take().is_none());
-    h.put(b.lend(DmaChannel::generated(0, WINDOW)));
-    assert!(h.is_some() && b.is_lent());
+    assert!(!b.with(|x| x.is_lent()) && !h.is_some() && h.take().is_none());
+    h.put(b.with(|x| x.lend(DmaChannel::generated(0, WINDOW))));
+    assert!(h.is_some() && b.with(|x| x.is_lent()));
     let t = h.take().expect("kept");
     assert!(!h.is_some());
     rsk::mmio::write(WINDOW + ENABLE, 0);
-    assert!(b.reclaim(t).is_ok() && !b.is_lent());
+    assert!(b.with(|x| x.reclaim(t)).is_ok() && !b.with(|x| x.is_lent()));
 }

@@ -150,6 +150,18 @@ theorem dma_request_core_granted {k k' : K} {hw hw' : A} {tables : T} {i : Usize
     | (simp_all; done)
 
 set_option maxHeartbeats 4000000 in
+theorem dma_disarm_core_granted {k k' : K} {hw hw' : A} {tables : T} {i : Usize}
+    {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw'))
+    (hb : b = true) : k' = k := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  all_goals first
+    | rfl
+    | contradiction
+    | (simp_all; done)
+
+set_option maxHeartbeats 4000000 in
 theorem dma_write_core_granted {k k' : K} {hw hw' : A} {tables : T} {i : Usize}
     {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw'))
@@ -175,6 +187,8 @@ theorem endpoint_recv_core_kept {k k' : K} {hw hw' : A} {tables : T} {arg ptr le
 
 macro_rules | `(tactic| ke_call) => `(tactic|
   exact KE.of_eq (dma_request_core_granted (by assumption) (by assumption)))
+macro_rules | `(tactic| ke_call) => `(tactic|
+  exact KE.of_eq (dma_disarm_core_granted (by assumption) (by assumption)))
 macro_rules | `(tactic| ke_call) => `(tactic|
   exact KE.of_eq (dma_write_core_granted (by assumption) (by assumption)))
 macro_rules | `(tactic| ke_call) => `(tactic|

@@ -445,6 +445,14 @@ reviewed_by = "audit of ironoxide-eval-v2"
 reviewed_on = "2026-11-13"
 
 [[justification]]
+id = "UJ-065"
+summary = "svc_dma_disarm: the SVC #11 wrapper of the rsk EasyDMA disarm (R17.5)"
+kind = "review"
+why_no_machine_check = "An SVC with r0 in and r0 out; the Kernel side is the verified `dma_disarm_core` (R17.5). Kani does not model SVC."
+reviewed_by = "audit of 2026-12-03"
+reviewed_on = "2026-12-03"
+
+[[justification]]
 id = "UJ-064"
 summary = "dt::store_with_sp: moves the Job's stack pointer to a given address, stores one word and spins (the stacking-fault probe)"
 kind = "review"

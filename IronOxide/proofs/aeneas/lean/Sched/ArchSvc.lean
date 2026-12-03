@@ -151,6 +151,21 @@ theorem dma_request_core_both [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables 
 kr_reg dma_request_core_both
 
 set_option maxHeartbeats 8000000 in
+theorem dma_disarm_core_both [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : KR kv okK k' k := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  all_goals first
+    | (kr_close; done)
+    | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> first
+        | (kr_close; done)
+        | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> first
+            | (kr_close; done)
+            | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> (kr_close; done))))
+
+kr_reg dma_disarm_core_both
+
+set_option maxHeartbeats 8000000 in
 theorem dma_write_core_both [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : KR kv okK k' k := by
   unfold arch.cm4.entry.dma_write_core at h

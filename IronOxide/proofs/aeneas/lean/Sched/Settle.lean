@@ -310,6 +310,18 @@ theorem irq_entry_core_q (hac : ApplyQ ki ai ti Q)
     | exact (unbound_core_q ki ai ti Q hac (by assumption)).imp_right Or.inl
     | exact (stack_violation_core_q ki ai ti Q hac (by assumption)).imp_right Or.inl
 
+/-- An accepted EasyDMA disarm (supervisor call 11, 2026-12-03) leaves the
+Kernel as it found it, so the service's return without `apply_core` adds
+no case to `SvcLeft`. -/
+theorem dma_disarm_core_acc {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool}
+    (h : _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw'))
+    (hb : b = true) : k' = k := by
+  unfold _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core at h
+  peel h
+  all_goals first
+    | rfl
+    | simp_all
+
 set_option maxHeartbeats 8000000 in
 theorem svc_service_core_q (hac : ApplyQ ki ai ti Q)
     {k k' : K} {hw hw' : A} {tables : T}
@@ -320,6 +332,7 @@ theorem svc_service_core_q (hac : ApplyQ ki ai ti Q)
   peel h
   all_goals first
     | exact Or.inl rfl
+    | exact Or.inl (dma_disarm_core_acc ki ai ti (by assumption) (by assumption))
     | exact Or.inr (Or.inl (hac (by assumption)))
     | exact Or.inr (Or.inr (Or.inl ⟨_, _, by assumption⟩))
     | exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, _, _, _, _, by assumption⟩)))

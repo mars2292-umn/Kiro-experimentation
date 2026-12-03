@@ -93,7 +93,7 @@ use rsk_kernel::arch::cm4::unsafe_module::hw;
 use rsk_kernel::arch::cm4::unsafe_module::hw::{message_from_words, message_to_words, Words};
 use rsk_kernel::arch::cm4::unsafe_module::stubs;
 #[allow(unused_imports)]
-use rsk_kernel::arch::cm4::entry::{ENDPOINT_FULL, ENDPOINT_OK, ENDPOINT_PEER, SVC_DMA, SVC_LOCK, SVC_RAISE, SVC_RECV, SVC_SEND, SVC_UNLOCK, SVC_VIOLATION};
+use rsk_kernel::arch::cm4::entry::{ENDPOINT_FULL, ENDPOINT_OK, ENDPOINT_PEER, SVC_DMA, SVC_DMA_DISARM, SVC_LOCK, SVC_RAISE, SVC_RECV, SVC_SEND, SVC_UNLOCK, SVC_VIOLATION};
 #[allow(unused_imports)]
 use rsk_kernel::arch::cm4::svc_abi::*;
 // Under the App_Prover this crate does not name `vstd` (2026-11-26). With
@@ -329,6 +329,17 @@ fn k_dma(i: u8, ptr: u32, len: u32) -> (ok: bool)
     no_unwind
 {
     stubs::svc_dma(i, ptr, len)
+}
+
+/// The EasyDMA disarm supervisor call (R17.5; audit of 2026-12-03).
+#[inline(always)]
+#[verifier::external_body]
+#[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+fn k_dma_disarm(i: u8) -> (ok: bool)
+    ensures exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_DMA_DISARM, i as u32, r1, r2, out) && ok == (out == 0),
+    no_unwind
+{
+    stubs::svc_dma_disarm(i)
 }
 
 #[inline(always)]
@@ -1530,7 +1541,7 @@ impl<const N: usize> DmaBuf<N> {
     // programmed the transfer), and the transfer returned names that
     // address and the channel's peripheral. The bytes are not changed.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-    pub fn lend(&mut self, channel: DmaChannel) -> (r: Option<DmaTransfer>)
+    pub(crate) fn lend(&mut self, channel: DmaChannel) -> (r: Option<DmaTransfer>)
         ensures
             final(self).bytes_spec() == old(self).bytes_spec(),
             old(self).lent_spec() ==> r is None && final(self).lent_spec(),
@@ -1567,7 +1578,7 @@ impl<const N: usize> DmaBuf<N> {
     // nothing changed, and one not stopped comes back with its stop
     // requested and the buffer still lent. The bytes are not changed.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-    pub fn reclaim(&mut self, transfer: DmaTransfer) -> (r: Result<(), DmaReclaimError>)
+    pub(crate) fn reclaim(&mut self, transfer: DmaTransfer) -> (r: Result<(), DmaReclaimError>)
         ensures
             final(self).bytes_spec() == old(self).bytes_spec(),
             final(self).lent_spec() ==> old(self).lent_spec(),
@@ -1589,6 +1600,9 @@ impl<const N: usize> DmaBuf<N> {
                 || exists|a: u32| #[trigger] old(self).read_at(a) && a != transfer.buffer_spec(),
             // The stop of an accepted transfer was requested.
             !(r is Err && r->Err_0 is NotThisBuffer) ==> stop_issued(transfer.channel_spec()),
+            // R17.5 (audit of 2026-12-03): a buffer is released only after
+            // the disarm of its channel was issued.
+            r is Ok ==> disarm_issued(transfer.channel_spec()),
     {
         if self.lent == 0 || transfer.buffer != self.address() {
             return Err(DmaReclaimError::NotThisBuffer(transfer));
@@ -1597,6 +1611,10 @@ impl<const N: usize> DmaBuf<N> {
         transfer.request_stop();
         transfer.stop_requested = true;
         if transfer.stopped() {
+            // The channel's address and length are cleared before the
+            // bytes are reachable again: a transfer started on the channel
+            // afterwards moves nothing (R17.5).
+            let _ = k_dma_disarm(transfer.channel);
             self.lent = 0;
             Ok(())
         } else {
@@ -1747,11 +1765,22 @@ pub open spec fn stop_evidence(window: u32) -> bool {
     ||| exists|v: u32| #[trigger] reg_ret(vstd::wrapping::u32_specs::wrapping_add(window, spim::EVENTS_STOPPED), v) && v != 0
 }
 
-/// The stop of a transfer on `channel` was requested: the four
+/// The disarm of `channel` was issued (R17.5; audit of 2026-12-03): the
+/// supervisor call that has the Kernel set the channel's pointer and count
+/// registers to 0, so that a start task written afterwards moves no byte.
+/// Whether the Kernel performed it is its reply's (`svc_served`: exactly
+/// for a channel of the Partition). The next comment is `stop_issued`'s:
+/// the four
 /// Kernel-mediated register writes of [`DmaTransfer::request_stop`] were
 /// issued for that channel (the shortcuts off, the STOPPED and END events
 /// cleared, the STOP task triggered). Whether the Kernel performed each is
 /// its reply's (`svc_served`: only for a channel of the Partition).
+pub open spec fn disarm_issued(channel: u8) -> bool {
+    exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_DMA_DISARM, channel as u32, r1, r2, out)
+}
+
+/// The stop of a transfer on `channel` was requested (see the comment
+/// before [`disarm_issued`]).
 pub open spec fn stop_issued(channel: u8) -> bool {
     &&& exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), spim::SHORTS, 0, out)
     &&& exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), spim::EVENTS_STOPPED, 0, out)
@@ -1894,6 +1923,126 @@ pub fn dma_write(channel: u8, offset: u32, value: u32) -> (ok: bool)
 }
 
 } // verus!
+
+// The handles of a Task's EasyDMA buffers (R17.5; audit of 2026-12-03).
+// A buffer declared as per-Task state used to be handed to the Task's code
+// as `&mut DmaBuf` (through `PerTask::with`), and a `&mut` lets the value
+// be replaced or swapped with another buffer's: the lent flag of a buffer
+// whose transfer runs was cleared that way. The Generator now gives a
+// Task a `DmaCell` (a `DmaGuardedCell`) for such state; its closure sees a
+// `DmaRef` (a `DmaGuardedRef`), which has the buffer's operations and no
+// way to the buffer's value, and `DmaBuf::lend` and `DmaBuf::reclaim` are
+// this crate's own, so a buffer held any other way cannot be lent at all.
+// These wrappers are plain delegations outside the verified blocks; the
+// proven contracts are those of the `DmaBuf` and `DmaGuarded` functions
+// they call.
+
+/// A Task's EasyDMA buffer inside an access ([`DmaCell::with`]).
+pub struct DmaRef<'a, const N: usize> {
+    buf: &'a mut DmaBuf<N>,
+}
+
+impl<const N: usize> DmaRef<'_, N> {
+    /// [`DmaBuf::bytes`]: the bytes, or `None` while a transfer has them.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn bytes(&mut self) -> Option<&mut [u8; N]> {
+        self.buf.bytes()
+    }
+
+    /// Whether a transfer has the bytes.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn is_lent(&self) -> bool {
+        self.buf.is_lent()
+    }
+
+    /// The address of the bytes (for a report; no access).
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn address(&self) -> u32 {
+        self.buf.address()
+    }
+
+    /// Requests an EasyDMA transfer on `channel` over this buffer
+    /// (R17.1, R17.2, R17.5): `None` while the buffer is lent or when the
+    /// Kernel refuses.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn lend(&mut self, channel: DmaChannel) -> Option<DmaTransfer> {
+        self.buf.lend(channel)
+    }
+
+    /// Takes this buffer's transfer back: requests its stop and, once the
+    /// peripheral reports it stopped, has the Kernel disarm the channel
+    /// and makes the bytes reachable again (R17.5).
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn reclaim(&mut self, transfer: DmaTransfer) -> Result<(), DmaReclaimError> {
+        self.buf.reclaim(transfer)
+    }
+}
+
+/// Per-Task state that is an EasyDMA buffer (`state t.x: rsk::DmaBuf<N>`):
+/// the handle in the Task's Context.
+pub struct DmaCell<'a, const N: usize> {
+    cell: &'a ResourceCell<DmaBuf<N>>,
+}
+
+impl<'a, const N: usize> DmaCell<'a, N> {
+    /// Constructed by generated code only.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn new(cell: &'a ResourceCell<DmaBuf<N>>) -> DmaCell<'a, N> {
+        DmaCell { cell }
+    }
+
+    /// Runs `f` on the buffer's handle.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn with<R>(&mut self, f: impl FnOnce(&mut DmaRef<'_, N>) -> R) -> R {
+        self.cell.with_unprivileged(|b| f(&mut DmaRef { buf: b }))
+    }
+}
+
+/// A Task's guarded EasyDMA buffer inside an access
+/// ([`DmaGuardedCell::with`]).
+pub struct DmaGuardedRef<'a, const N: usize> {
+    g: &'a mut DmaGuarded<N>,
+}
+
+impl<const N: usize> DmaGuardedRef<'_, N> {
+    /// [`DmaGuarded::arm`].
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn arm(&mut self, fill: u8) {
+        self.g.arm(fill)
+    }
+
+    /// [`DmaGuarded::footprint`].
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn footprint(&mut self, fill: u8) -> u32 {
+        self.g.footprint(fill)
+    }
+
+    /// The buffer between the guards.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn buf(&mut self) -> DmaRef<'_, N> {
+        DmaRef { buf: &mut self.g.buf }
+    }
+}
+
+/// Per-Task state that is a guarded EasyDMA buffer
+/// (`state t.x: rsk::DmaGuarded<N>`): the handle in the Task's Context.
+pub struct DmaGuardedCell<'a, const N: usize> {
+    cell: &'a ResourceCell<DmaGuarded<N>>,
+}
+
+impl<'a, const N: usize> DmaGuardedCell<'a, N> {
+    /// Constructed by generated code only.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn new(cell: &'a ResourceCell<DmaGuarded<N>>) -> DmaGuardedCell<'a, N> {
+        DmaGuardedCell { cell }
+    }
+
+    /// Runs `f` on the guarded buffer's handle.
+    #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+    pub fn with<R>(&mut self, f: impl FnOnce(&mut DmaGuardedRef<'_, N>) -> R) -> R {
+        self.cell.with_unprivileged(|g| f(&mut DmaGuardedRef { g }))
+    }
+}
 
 /// Register access to the calling Partition's peripherals (R16.2): a
 /// read or write of a word at `addr`. The MPU view confines the access to

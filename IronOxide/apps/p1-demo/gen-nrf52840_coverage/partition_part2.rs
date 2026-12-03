@@ -70,17 +70,17 @@ pub mod rsk_ctx {
         /// Per-Task state `dma_ok` (PR-25).
         pub dma_ok: ::rsk::PerTask<'static, u32>,
         /// Per-Task state `buf` (PR-25).
-        pub buf: ::rsk::PerTask<'static, rsk :: DmaBuf < 16 >>,
+        pub buf: ::rsk::DmaCell<'static, 16>,
         /// Per-Task state `held` (PR-25).
         pub held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
         /// Per-Task state `loop_spin` (PR-25).
         pub loop_spin: ::rsk::PerTask<'static, u32>,
         /// Per-Task state `tx` (PR-25).
-        pub tx: ::rsk::PerTask<'static, rsk :: DmaBuf < 64 >>,
+        pub tx: ::rsk::DmaCell<'static, 64>,
         /// Per-Task state `tx_held` (PR-25).
         pub tx_held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
         /// Per-Task state `rx` (PR-25).
-        pub rx: ::rsk::PerTask<'static, rsk :: DmaGuarded < 64 >>,
+        pub rx: ::rsk::DmaGuardedCell<'static, 64>,
         /// Per-Task state `rx_held` (PR-25).
         pub rx_held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
         /// Per-Task state `dma_footprint` (PR-25).
@@ -216,12 +216,12 @@ pub mod rsk_jobs {
             stats: ::rsk::Shared::new(&rsk_cells::R_STATS, 2),
             count: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_COUNT),
             dma_ok: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_OK),
-            buf: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_BUF),
+            buf: ::rsk::DmaCell::new(&rsk_cells::S_SAMPLER_BUF),
             held: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_HELD),
             loop_spin: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_LOOP_SPIN),
-            tx: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_TX),
+            tx: ::rsk::DmaCell::new(&rsk_cells::S_SAMPLER_TX),
             tx_held: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_TX_HELD),
-            rx: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_RX),
+            rx: ::rsk::DmaGuardedCell::new(&rsk_cells::S_SAMPLER_RX),
             rx_held: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_RX_HELD),
             dma_footprint: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_FOOTPRINT),
             dma_footprint_1m: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_FOOTPRINT_1M),

@@ -53,6 +53,15 @@ theorem dma_request_core_kept {k k1 : K} {hw hw1 : A} {tables : T} {i : Usize} {
   peel h
   kept_core h
 
+/-- An accepted EasyDMA request returns the Kernel's state it was given. -/
+theorem dma_disarm_core_kept {k k1 : K} {hw hw1 : A} {tables : T} {i : Usize}
+    {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k1, hw1)) :
+    b = true → k1 = k := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  kept_core h
+
 /-- One case of the supervisor call's service. -/
 syntax "a1s_goal" : tactic
 macro_rules
@@ -64,6 +73,11 @@ macro_rules
          hb_close
          done)
       | (have ek := dma_request_core_kept (by assumption) (by assumption)
+         subst ek
+         refine a1_keep ?_
+         hb_close
+         done)
+      | (have ek := dma_disarm_core_kept (by assumption) (by assumption)
          subst ek
          refine a1_keep ?_
          hb_close

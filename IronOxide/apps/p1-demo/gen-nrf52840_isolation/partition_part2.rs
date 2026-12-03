@@ -78,7 +78,7 @@ pub mod rsk_ctx {
         /// Per-Task state `dma_ok` (PR-25).
         pub dma_ok: ::rsk::PerTask<'static, u32>,
         /// Per-Task state `buf` (PR-25).
-        pub buf: ::rsk::PerTask<'static, rsk :: DmaBuf < 16 >>,
+        pub buf: ::rsk::DmaCell<'static, 16>,
         /// Per-Task state `held` (PR-25).
         pub held: ::rsk::PerTask<'static, rsk :: DmaHeld>,
         /// Per-Task state `dma_case` (PR-25).
@@ -202,7 +202,7 @@ pub mod rsk_jobs {
             stats: ::rsk::Shared::new(&rsk_cells::R_STATS, 2),
             count: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_COUNT),
             dma_ok: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_OK),
-            buf: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_BUF),
+            buf: ::rsk::DmaCell::new(&rsk_cells::S_SAMPLER_BUF),
             held: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_HELD),
             dma_case: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_CASE),
             dma_ptr: ::rsk::PerTask::new(&rsk_cells::S_SAMPLER_DMA_PTR),

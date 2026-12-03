@@ -34,6 +34,11 @@ pub fn svc_dma(i: u8, ptr: u32, len: u32) -> bool {
     true
 }
 
+pub fn svc_dma_disarm(i: u8) -> bool {
+    let _ = i;
+    true
+}
+
 pub fn svc_dma_write(i: u8, offset: u32, value: u32) -> bool {
     sim::partition_write(0xFFFF_FFF8, 0x8000_0000 | i as u32);
     sim::partition_write(0xFFFF_FFFC, offset.wrapping_add(value));

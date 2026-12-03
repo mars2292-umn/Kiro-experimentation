@@ -265,6 +265,14 @@ theorem dma_request_core_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {
 
 hq_reg dma_request_core_hq
 
+theorem dma_disarm_core_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : HQ hv hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  hq_core h
+
+hq_reg dma_disarm_core_hq
+
 theorem dma_write_core_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : HQ hv hw' hw := by
   unfold arch.cm4.entry.dma_write_core at h
@@ -452,6 +460,7 @@ macro_rules | `(tactic| hq_one) => `(tactic| exact apply_core_loop0_hq (by assum
 macro_rules | `(tactic| hq_one) => `(tactic| exact apply_core_loop1_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact apply_core_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact dma_request_core_hq (by assumption))
+macro_rules | `(tactic| hq_one) => `(tactic| exact dma_disarm_core_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact dma_write_core_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact raise_core_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact copy_in_checked_hq (by assumption))
@@ -850,6 +859,14 @@ theorem dma_request_core_hb [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {
   hb_core h
 
 hb_reg dma_request_core_hb
+
+theorem dma_disarm_core_hb [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : HB hv hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  hb_core h
+
+hb_reg dma_disarm_core_hb
 
 theorem dma_write_core_hb [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : HB hv hw' hw := by

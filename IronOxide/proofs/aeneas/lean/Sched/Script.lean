@@ -344,6 +344,17 @@ theorem dma_request_core_fl {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {p 
     | exact Or.inr ⟨by assumption, .fault _ _ _ _ (by assumption)⟩
 
 set_option maxHeartbeats 8000000 in
+/-- An EasyDMA request: accepted and the Kernel as it was, or refused and one fault. -/
+theorem dma_disarm_core_fl {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {b : Bool}
+    (h : _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) :
+    (b = true ∧ k' = k) ∨ (¬ b = true ∧ Wr ki .fault k k') := by
+  unfold _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core at h
+  peel h
+  all_goals first
+    | exact Or.inl ⟨by assumption, rfl⟩
+    | exact Or.inr ⟨by assumption, .fault _ _ _ _ (by assumption)⟩
+
+set_option maxHeartbeats 8000000 in
 /-- An EasyDMA register write: the same. -/
 theorem dma_write_core_fl {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {p l : U32} {b : Bool}
     (h : _root_.rsk_kernel.arch.cm4.entry.dma_write_core ki ai ti k hw tables i p l = ok (b, k', hw')) :
@@ -432,6 +443,10 @@ theorem svc_service_core_sh {k k' : K} {hw hw' : A} {tables : T}
         | exact en_plain (by decide)
         | exact en_wa (by decide) hwr (by assumption))
     | (rcases dma_request_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
+        | contradiction
+        | exact en_plain (by decide)
+        | exact en_wa (by decide) hwr (by assumption))
+    | (rcases dma_disarm_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
         | contradiction
         | exact en_plain (by decide)
         | exact en_wa (by decide) hwr (by assumption))

@@ -324,6 +324,8 @@ pub proof fn lemma_now_words(t: u64)
 ///   (`dma_accepts`, R17.1, R17.2), else 1.
 /// - EasyDMA register write: 0 only for a channel of the executing Job's
 ///   Partition and a register the Kernel does not mediate (R17.3), else 1.
+/// - EasyDMA disarm (R17.5, 2026-12-03): 0 exactly for a channel of the
+///   executing Job's Partition (`dma_disarm_accepts`), else 1.
 /// - Raise: 0 exactly when the raise is taken as an event
 ///   (`raise_accepts`, R10.5, R10.7), else 1.
 /// - Send and receive: the service's code, with the service's contract
@@ -337,6 +339,8 @@ pub open spec fn svc_served<K: KernelOps, T: Tables>(k0: &K, tables: &T, s0: Arc
     &&& number == SVC_DMA ==> out == 0 || out == 1
     &&& number == SVC_DMA && !dma_is_write(r0) ==> (out == 0 <==> dma_accepts(k0, tables, r0 as usize as int, r1 as int, r2 as int))
     &&& number == SVC_DMA && dma_is_write(r0) && out == 0 ==> dma_write_accepted(k0, tables, dma_write_channel(r0), r1)
+    &&& number == SVC_DMA_DISARM ==> out == 0 || out == 1
+    &&& number == SVC_DMA_DISARM ==> (out == 0 <==> dma_disarm_accepts(k0, tables, r0 as usize as int))
     &&& number == SVC_RAISE ==> out == 0 || out == 1
     &&& number == SVC_RAISE ==> (out == 0 <==> raise_accepts(k0, tables, r0 as usize as int))
     &&& number == SVC_SEND ==> exists|k1: K, s1: ArchState, h1: HwModel| #[trigger] send_served(k0, &k1, tables, s0, s1, h0, h1, r0, r1, out)
@@ -519,7 +523,7 @@ mod tests {
             assert_eq!(svc_of(other), SVC_STALE, "{other:#06x}");
         }
         // The number of every service is not the stale mark.
-        for n in [SVC_JOB_END, SVC_LOCK, SVC_UNLOCK, SVC_NOW, SVC_DMA, SVC_RAISE, SVC_SEND, SVC_RECV, SVC_VIOLATION] {
+        for n in [SVC_JOB_END, SVC_LOCK, SVC_UNLOCK, SVC_NOW, SVC_DMA, SVC_RAISE, SVC_SEND, SVC_RECV, SVC_VIOLATION, SVC_DMA_DISARM] {
             assert_ne!(n, SVC_STALE);
         }
         assert_eq!(svc_site(0x0005_0102), 0x0005_0100);

@@ -214,7 +214,7 @@ fn traffic_step(cx: &mut rsk_ctx::Sampler, n: u8) -> bool {
     });
     let rx = cx.rx.with(|g| {
         g.arm(0xA5);
-        g.buf.lend(rsk_target::DMA[0])
+        g.buf().lend(rsk_target::DMA[0])
     });
     let accepted = tx.is_some() && rx.is_some();
     cx.tx_held.with(|h| h.put(tx));
@@ -239,7 +239,7 @@ fn second_instance_step(cx: &mut rsk_ctx::Sampler, start: bool) -> bool {
     if start {
         let held = cx.rx_held.with(|h| h.take());
         let stopped = match held {
-            Some(transfer) => cx.rx.with(|g| g.buf.reclaim(transfer).is_ok()),
+            Some(transfer) => cx.rx.with(|g| g.buf().reclaim(transfer).is_ok()),
             None => false,
         };
         let _ = rsk::dma_write(CHANNEL_RX, ENABLE, 0);
@@ -251,7 +251,7 @@ fn second_instance_step(cx: &mut rsk_ctx::Sampler, start: bool) -> bool {
         let _ = rsk::dma_write(CHANNEL_RX2, ENABLE, ENABLE_SPIM);
         let rx2 = cx.rx2.with(|g| {
             g.arm(0xA5);
-            g.buf.lend(rsk_target::DMA[2])
+            g.buf().lend(rsk_target::DMA[2])
         });
         cx.rx2_held.with(|h| h.put(rx2));
         let _ = rsk::dma_write(CHANNEL_RX2, TASKS_START, 1);
@@ -259,7 +259,7 @@ fn second_instance_step(cx: &mut rsk_ctx::Sampler, start: bool) -> bool {
     } else {
         let held = cx.rx2_held.with(|h| h.take());
         let verdict = match held {
-            Some(transfer) => cx.rx2.with(|g| match g.buf.reclaim(transfer) {
+            Some(transfer) => cx.rx2.with(|g| match g.buf().reclaim(transfer) {
                 Ok(()) => g.footprint(0xA5),
                 Err(_) => FOOTPRINT_NOT_STOPPED,
             }),
@@ -270,7 +270,7 @@ fn second_instance_step(cx: &mut rsk_ctx::Sampler, start: bool) -> bool {
         let _ = rsk::dma_write(CHANNEL_RX, ENABLE, ENABLE_SPIM);
         let rx = cx.rx.with(|g| {
             g.arm(0xA5);
-            g.buf.lend(rsk_target::DMA[0])
+            g.buf().lend(rsk_target::DMA[0])
         });
         cx.rx_held.with(|h| h.put(rx));
         let _ = rsk::dma_write(CHANNEL_RX, SHORTS, SHORTS_END_START);
@@ -293,7 +293,7 @@ fn footprint_step(cx: &mut rsk_ctx::Sampler, frequency: u32) -> u32 {
     use traffic::*;
     let held = cx.rx_held.with(|h| h.take());
     let verdict = match held {
-        Some(transfer) => cx.rx.with(|g| match g.buf.reclaim(transfer) {
+        Some(transfer) => cx.rx.with(|g| match g.buf().reclaim(transfer) {
             Ok(()) => g.footprint(0xA5),
             Err(_) => FOOTPRINT_NOT_STOPPED,
         }),
@@ -305,7 +305,7 @@ fn footprint_step(cx: &mut rsk_ctx::Sampler, frequency: u32) -> u32 {
     let _ = rsk::dma_write(CHANNEL_RX, ENABLE, ENABLE_SPIM);
     let rx = cx.rx.with(|g| {
         g.arm(0xA5);
-        g.buf.lend(rsk_target::DMA[0])
+        g.buf().lend(rsk_target::DMA[0])
     });
     cx.rx_held.with(|h| h.put(rx));
     let _ = rsk::dma_write(CHANNEL_RX, SHORTS, SHORTS_END_START);

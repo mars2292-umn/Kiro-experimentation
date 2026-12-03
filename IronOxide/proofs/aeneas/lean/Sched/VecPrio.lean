@@ -194,6 +194,14 @@ theorem dma_request_core_prk [HSpec2 ai h2] {k k' : K} {hw hw' : A} {i : Usize} 
 
 prk_reg dma_request_core_prk
 
+theorem dma_disarm_core_prk [HSpec2 ai h2] {k k' : K} {hw hw' : A} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : PrK h2 hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  prk_core h
+
+prk_reg dma_disarm_core_prk
+
 theorem dma_write_core_prk [HSpec2 ai h2] {k k' : K} {hw hw' : A} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : PrK h2 hw' hw := by
   unfold arch.cm4.entry.dma_write_core at h

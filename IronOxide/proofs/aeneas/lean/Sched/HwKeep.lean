@@ -187,6 +187,14 @@ theorem dma_request_core_hkp [Keeps ai P] {k k' : K} {hw hw' : A} {i : Usize} {p
 
 hkp_reg dma_request_core_hkp
 
+theorem dma_disarm_core_hkp [Keeps ai P] {k k' : K} {hw hw' : A} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : HKp P hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  hkp_core h
+
+hkp_reg dma_disarm_core_hkp
+
 theorem dma_write_core_hkp [Keeps ai P] {k k' : K} {hw hw' : A} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : HKp P hw' hw := by
   unfold arch.cm4.entry.dma_write_core at h

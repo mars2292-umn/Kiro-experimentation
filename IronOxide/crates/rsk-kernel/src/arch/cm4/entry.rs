@@ -94,6 +94,14 @@ pub const ENDPOINT_PEER: u32 = 3;
 /// state does not expect. Recorded against the executing Task's Partition
 /// (`EV_PROTOCOL_VIOLATION`), no response.
 pub const SVC_VIOLATION: u8 = 10;
+/// The EasyDMA disarm (R17.5; audit of 2026-12-03): channel `r0` of the
+/// executing Job's own Partition has its pointer and count registers set to
+/// 0, so that a transfer started on it afterwards moves no byte. The
+/// Partition library issues it when a buffer is taken back
+/// (`rsk::DmaBuf::reclaim`): until then a reclaimed buffer's address and
+/// length stayed programmed, and a start task written through the
+/// register-write service restarted the transfer over it.
+pub const SVC_DMA_DISARM: u8 = 11;
 /// Not an SVC number: an SVC entry whose frame's return address does not
 /// follow an SVC instruction (`unsafe_module::svc_number`): a stale,
 /// late-arriving SVC of a killed Job, ignored by `arch::cm4::svc`.
@@ -1640,6 +1648,63 @@ fn dma_request_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut 
     if accepted {
         let d = tables.dma(i);
         hw.apply(Action::DmaProgram(d.ptr, ptr, d.maxcnt, len));
+    } else {
+        k.fault(EV_DMA_REJECTED, false);
+    }
+    accepted
+}
+
+/// R17.5: when the Kernel accepts an EasyDMA disarm. Channel `i` exists, a
+/// Job is executing, and the channel's peripheral belongs to that Job's
+/// Partition.
+pub open spec fn dma_disarm_accepts<K: KernelOps, T: Tables>(k: &K, tables: &T, i: int) -> bool {
+    &&& 0 <= i < spec_dma_count_of(tables)
+    &&& k.spec_depth() > 0
+    &&& k.spec_part()[k.spec_stack(k.spec_depth() - 1)] == spec_dma_of(tables, i).partition as int
+}
+
+/// The EasyDMA disarm service (R17.5; audit of 2026-12-03): channel `i` of
+/// the executing Job's own Partition is programmed with the address 0 and
+/// the length 0; anything else is refused before any register is written,
+/// and the refusal is a spatial violation of the Partition, as for the
+/// request (R17.2). Returns whether the disarm was accepted.
+#[verifier::spinoff_prover]
+fn dma_disarm_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, i: usize) -> (ok: bool)
+    requires old(k).inv(),
+    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), crate::arch::bound::stack_prefix(final(k), old(k)),
+        final(hw).hw().pending == old(hw).hw().pending,
+        ok ==> *final(k) == *old(k),
+        // Accepted exactly for a channel of the executing Job's own
+        // Partition; an accepted disarm programs that channel's two
+        // registers with 0 and nothing else, and a refused one programs
+        // nothing.
+        ok == dma_disarm_accepts(old(k), tables, i as int),
+        ok ==> final(hw).hw().dma == old(hw).hw().dma.push((spec_dma_of(tables, i as int).ptr as int, 0int,
+            spec_dma_of(tables, i as int).maxcnt as int, 0int)),
+        !ok ==> final(hw).hw().dma == old(hw).hw().dma,
+        final(hw).hw().dma_writes == old(hw).hw().dma_writes,
+        final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+{
+    let accepted = if i < tables.dma_count() {
+        let d = tables.dma(i);
+        match k.top() {
+            Some(t) => {
+                let info = k.job_info(t);
+                info.partition == d.partition
+            }
+            None => false,
+        }
+    } else {
+        false
+    };
+    proof {
+        k.lemma_stack_rising();
+        assert(accepted == dma_disarm_accepts(k, tables, i as int));
+    }
+    if accepted {
+        let d = tables.dma(i);
+        hw.apply(Action::DmaProgram(d.ptr, 0, d.maxcnt, 0));
     } else {
         k.fault(EV_DMA_REJECTED, false);
     }
@@ -4373,6 +4438,26 @@ fn svc_service_core<K: KernelOps, A: KernelArch, T: Tables>(
         } else {
             dma_request_core(k, hw, tables, frame[0] as usize, frame[1], frame[2])
         };
+        frame[0] = if ok { 0 } else { 1 };
+        if ok {
+            proof {
+                lemma_pends_same(k, tables, old(hw).hw(), hw.hw());
+            }
+            (0, false)
+        } else {
+            let ghost ha = hw.hw();
+            let safe = apply_core(k, hw, tables, state);
+            let hop = end_plan_core(k, state, depth_before, gk0, gs0);
+            proof {
+                lemma_pends_applied_only(k, tables, old(hw).hw(), ha, hw.hw(), hw.hw());
+            }
+            (hop, safe)
+        }
+    } else if number == SVC_DMA_DISARM {
+        // As for the EasyDMA request: the executing Job is read before the
+        // service, whose refusal applies the fault response.
+        let depth_before = k.depth();
+        let ok = dma_disarm_core(k, hw, tables, frame[0] as usize);
         frame[0] = if ok { 0 } else { 1 };
         if ok {
             proof {

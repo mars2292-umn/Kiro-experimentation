@@ -2412,8 +2412,8 @@ harness = "any_operation_from_any_state_keeps_the_bytes_out_of_reach"
 id = "kani-dma-reclaim-without-the-stop"
 kills = "any_operation_from_any_state_keeps_the_bytes_out_of_reach (R17.5; 2026-11-21): `reclaim` releases the buffer only when the transfer's peripheral is not enabled or reports STOPPED"
 file = "crates/rsk/src/lib.rs"
-find = "        if transfer.stopped() {\n            self.lent = 0;\n"
-replace = "        if transfer.stopped() || true {\n            self.lent = 0;\n"
+find = "        if transfer.stopped() {\n"
+replace = "        if transfer.stopped() || true {\n"
 expect = ["VERIFICATION:- FAILED"]
 package = "rsk"
 prover = "kani"
@@ -3846,8 +3846,8 @@ package = "rsk"
 id = "rsk-reclaim-without-the-stop"
 kills = "DmaBuf::reclaim (rsk, 2026-11-26; R17.5): the buffer stops being lent only on the evidence that its peripheral is not enabled or reported STOPPED (stop_evidence)"
 file = "crates/rsk/src/lib.rs"
-find = "        if transfer.stopped() {\n            self.lent = 0;\n"
-replace = "        if transfer.stopped() || transfer.stop_requested {\n            self.lent = 0;\n"
+find = "        if transfer.stopped() {\n"
+replace = "        if transfer.stopped() || transfer.stop_requested {\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -8204,3 +8204,30 @@ find = "      b3.sp.toNat = b.sp.toNat + 8 ∧ b3.psp = b.psp ∧"
 replace = "      b3.sp.toNat = b.sp.toNat + 4 ∧ b3.psp = b.psp ∧"
 expect = ["Sched/SvcCall.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "kernel-disarm-leaves-a-length"
+kills = "dma_disarm_core (R17.5; 2026-12-03): an accepted disarm programs the length 0"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        hw.apply(Action::DmaProgram(d.ptr, 0, d.maxcnt, 0));"
+replace = "        hw.apply(Action::DmaProgram(d.ptr, 0, d.maxcnt, 1));"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "kernel-disarm-any-partitions-channel"
+kills = "dma_disarm_core (R17.5; 2026-12-03): a disarm is accepted only for a channel of the executing Job's own Partition"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            Some(t) => {\n                let info = k.job_info(t);\n                info.partition == d.partition\n            }\n            None => false,\n        }\n    } else {\n        false\n    };\n    proof {\n        k.lemma_stack_rising();\n        assert(accepted == dma_disarm_accepts(k, tables, i as int));"
+replace = "            Some(_t) => true,\n            None => false,\n        }\n    } else {\n        false\n    };\n    proof {\n        k.lemma_stack_rising();\n        assert(accepted == dma_disarm_accepts(k, tables, i as int));"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "rsk-reclaim-without-the-disarm"
+kills = "DmaBuf::reclaim (rsk, 2026-12-03; R17.5): the buffer is released only after the disarm of its channel was issued"
+file = "crates/rsk/src/lib.rs"
+find = "            let _ = k_dma_disarm(transfer.channel);\n"
+replace = ""
+expect = ["lib.rs"]
+package = "rsk"

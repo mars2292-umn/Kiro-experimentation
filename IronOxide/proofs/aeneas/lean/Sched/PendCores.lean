@@ -211,6 +211,14 @@ theorem dma_request_core_pk [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {p
 
 pk_reg dma_request_core_pk
 
+theorem dma_disarm_core_pk [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : PK D pv hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  pk_core h
+
+pk_reg dma_disarm_core_pk
+
 theorem dma_write_core_pk [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : PK D pv hw' hw := by
   unfold arch.cm4.entry.dma_write_core at h
@@ -661,6 +669,9 @@ theorem svc_service_core_pends [PSpec ai pv] {k k' : K} {hw hw' : A}
         | contradiction
         | exact Or.inl rfl)
     | (rcases dma_request_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
+        | contradiction
+        | exact Or.inl rfl)
+    | (rcases dma_disarm_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
         | contradiction
         | exact Or.inl rfl)
     | (rcases endpoint_recv_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first

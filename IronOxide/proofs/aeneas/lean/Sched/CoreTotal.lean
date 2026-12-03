@@ -730,6 +730,12 @@ before `validate` and `init`. A boot that passes its checks (the result
   unfold arch.cm4.entry.dma_request_core
   ctac
 
+-- FN arch.cm4.entry.dma_disarm_core
+@[step] theorem dma_disarm_core_t [HwT ai] [KOpsT ki okT TN TP] [TabT ti TN TP] [GhostT] (k : K) (hw : A) (tables : T) (i : Std.Usize) (hk : okT k) :
+    arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i ⦃ r => okT r.2.1 ⦄ := by
+  unfold arch.cm4.entry.dma_disarm_core
+  ctac
+
 -- FN arch.cm4.entry.dma_write_core_loop
 @[step] theorem dma_write_core_loop_t [TabT ti TN TP] (tables : T) (n : Usize) (reg window : U32)
     (mediated : Bool) (j : Usize) :

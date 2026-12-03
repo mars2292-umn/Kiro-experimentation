@@ -1563,3 +1563,104 @@ construct = "#[creusot_std::macros::trusted]"
 item = "store_with_sp"
 why = "App_Prover (Creusot): the stacking-fault probe of the HIL builds; its body is inline assembly that invalidates the stack pointer and never returns, which Creusot does not model. It has no contract."
 evidence = "Test builds only (`hw-dt`); crates/rsk-kernel/unsafe_justifications.toml UJ-064."
+
+# Audit of 2026-12-03, items 5 and 6 (R17.5): the EasyDMA disarm call and
+# the handles of a Task's EasyDMA buffers.
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[verifier::external_body]"
+item = "k_dma_disarm"
+why = "The EasyDMA disarm supervisor call: one call of a stub of the Kernel_Unsafe_Module whose body is inline assembly; its specification is the trusted call specification, as for the other supervisor calls (the call issued SVC 11 with the channel in R0 and returned whether the reply word was 0)."
+evidence = "What the Kernel's handler leaves in the reply word is proven on the Kernel's side (`svc_served`: 0 exactly when `dma_disarm_accepts`; `dma_disarm_core` programs the channel's two registers with 0 and nothing else). crates/rsk-kernel/unsafe_justifications.toml UJ-065."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "k_dma_disarm"
+why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model."
+evidence = "As the entry above for Verus."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "address"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "arm"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "buf"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "bytes"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "footprint"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "is_lent"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "lend"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "new"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "reclaim"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "with"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "with"
+why = "App_Prover (Creusot): a function of the EasyDMA buffer handles (`DmaRef`, `DmaCell`, `DmaGuardedRef`, `DmaGuardedCell`; 2026-12-03), a delegation to the `DmaBuf` or `DmaGuarded` function of the same name or to the cell's access, which Creusot does not model. It has no contract."
+evidence = "The function it calls is proven in Verus (`DmaBuf::lend`, `reclaim`, `bytes`, `is_lent`, `DmaGuarded::arm`, `footprint`) or has its own entry (`address`, the cell's access); the wrapper is outside the verified blocks and is one call."

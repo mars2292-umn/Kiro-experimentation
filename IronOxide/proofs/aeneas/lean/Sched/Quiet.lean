@@ -189,6 +189,16 @@ theorem dma_request_core_true {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {
     | rfl
     | simp_all
 
+/-- An accepted EasyDMA request leaves the Kernel as it found it. -/
+theorem dma_disarm_core_true {k k' : K} {hw hw' : A} {tables : T} {i : Usize}
+    (h : _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (true, k', hw')) :
+    k' = k := by
+  unfold _root_.rsk_kernel.arch.cm4.entry.dma_disarm_core at h
+  peel h
+  all_goals first
+    | rfl
+    | simp_all
+
 /-- An accepted EasyDMA register write leaves the Kernel as it found it. -/
 theorem dma_write_core_true {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {p l : U32}
     (h : _root_.rsk_kernel.arch.cm4.entry.dma_write_core ki ai ti k hw tables i p l = ok (true, k', hw')) :
@@ -226,6 +236,7 @@ theorem svc_service_core_left (hac : ApplyQ ki ai ti Q)
     | contradiction
     | (subst_vars; first
         | exact Or.inl (dma_request_core_true ki ai ti (by assumption))
+        | exact Or.inl (dma_disarm_core_true ki ai ti (by assumption))
         | exact Or.inl (dma_write_core_true ki ai ti (by assumption)))
     | (refine Or.inl (endpoint_recv_core_same ki ai ti (by assumption) ?_); simp_all)
     | (exfalso; simp_all [_root_.rsk_kernel.arch.cm4.entry.SVC_SEND, _root_.rsk_kernel.arch.cm4.entry.SVC_RECV])

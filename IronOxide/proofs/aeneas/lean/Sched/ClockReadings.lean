@@ -397,6 +397,10 @@ theorem svc_service_core_m (hM : ∀ hw t, ai.now hw = ok t → t.val ≤ M) {k 
         | contradiction
         | exact .refl
         | exact m_wa (wp hwr rfl) (by assumption))
+    | (rcases dma_disarm_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
+        | contradiction
+        | exact .refl
+        | exact m_wa (wp hwr rfl) (by assumption))
     | (rcases endpoint_recv_core_fl ki ai ti (by assumption) with ⟨hb, rfl⟩ | ⟨hb, hwr⟩ <;> first
         | contradiction
         | exact .refl

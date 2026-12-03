@@ -3,7 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-pub fn give_back_twice(b: &mut rsk::DmaBuf<16>, t: rsk::DmaTransfer) {
+pub fn give_back_twice(b: &mut rsk::DmaRef<16>, t: rsk::DmaTransfer) {
     let _ = b.reclaim(t);
     let _ = b.reclaim(t);
 }

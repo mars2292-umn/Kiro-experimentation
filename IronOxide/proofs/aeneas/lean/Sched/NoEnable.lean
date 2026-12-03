@@ -216,6 +216,14 @@ theorem dma_request_core_ne [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {p
 
 ne_reg dma_request_core_ne
 
+theorem dma_disarm_core_ne [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {b : Bool}
+    (h : arch.cm4.entry.dma_disarm_core ki ai ti k hw tables i = ok (b, k', hw')) : NoEn D pv hw' hw := by
+  unfold arch.cm4.entry.dma_disarm_core at h
+  peel h
+  ne_core h
+
+ne_reg dma_disarm_core_ne
+
 theorem dma_write_core_ne [PSpec ai pv] {k k' : K} {hw hw' : A} {i : Usize} {offset value : U32} {b : Bool}
     (h : arch.cm4.entry.dma_write_core ki ai ti k hw tables i offset value = ok (b, k', hw')) : NoEn D pv hw' hw := by
   unfold arch.cm4.entry.dma_write_core at h
