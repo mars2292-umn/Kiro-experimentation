@@ -409,6 +409,7 @@ fn generated_cases_cover_every_branch() {
     let mut missing = Vec::new();
     for result in [
         CheckResult::Sat,
+        CheckResult::Incomplete,
         CheckResult::Unknown,
         CheckResult::ResourceLimitExceeded,
         CheckResult::SolverError,

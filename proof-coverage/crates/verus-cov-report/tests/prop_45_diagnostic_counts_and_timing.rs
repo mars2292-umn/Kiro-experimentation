@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use verus_cov_model::report::ResultStatus;
 use verus_cov_testkit::gen_writer::{WriterCase, writer_case};
 
-const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-1.0.0.schema.json");
+const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.0.0.schema.json");
 
 /// The Check groups of Requirement 22.3: the `kind` of a Check_Record and the
 /// run-metadata field holding the sum of its durations.

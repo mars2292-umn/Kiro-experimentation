@@ -19,7 +19,7 @@
 //!   (Requirement 8.5). The Unsat_Core a Shrink_Check returns is never read:
 //!   a core that omits other enabled Labels removes none of them
 //!   (Requirement 8.6).
-//! - **Sat** keeps the Label (Necessary, 8.7); **unknown**,
+//! - **Sat** and **incomplete** keep the Label (Necessary, 8.7); **unknown**,
 //!   **resource_limit_exceeded** and **solver_error** keep it
 //!   (Assumed_Necessary with that reason, 8.8).
 //! - **Stopped**, and a Shrink_Check never started because the Time_Budget is
@@ -103,7 +103,7 @@ pub struct LabelOutcome {
 impl LabelOutcome {
     /// The Obligation_Status and supporting Check_Record that Requirement 10,
     /// criterion 2 (f) to (h), gives this element, before the replacement of
-    /// Requirement 10.5: Redundant on unsat, Necessary on sat,
+    /// Requirement 10.5: Redundant on unsat, Necessary on sat or incomplete,
     /// Assumed_Necessary with the result on unknown, resource_limit_exceeded
     /// or solver_error, all with the Shrink_Check as supporting Check_Record
     /// (10.7, 10.8); Assumed_Necessary with budget_exhausted or
@@ -114,7 +114,7 @@ impl LabelOutcome {
             LabelShrink::Completed { result, check } => {
                 let status = match result {
                     CheckResult::Unsat => ObligationStatus::Redundant,
-                    CheckResult::Sat => ObligationStatus::Necessary,
+                    CheckResult::Sat | CheckResult::Incomplete => ObligationStatus::Necessary,
                     CheckResult::Unknown => assumed(StatusReason::Unknown),
                     CheckResult::ResourceLimitExceeded => {
                         assumed(StatusReason::ResourceLimitExceeded)
@@ -645,6 +645,34 @@ mod tests {
         LabelShrink::Completed {
             result,
             check: check_ids::shrink(&ObligationId::new("o"), index),
+        }
+    }
+
+    #[test]
+    fn a_completed_shrink_check_gives_its_status() {
+        let outcome = |result| LabelOutcome {
+            label: Label::new("L"),
+            element: ElementId::new("e"),
+            shrink: done(result, 0),
+        };
+        let check = Some(check_ids::shrink(&ObligationId::new("o"), 0));
+        let assumed = |reason| ObligationStatus::Assumed { reason };
+        for (result, status) in [
+            (CheckResult::Unsat, ObligationStatus::Redundant),
+            (CheckResult::Sat, ObligationStatus::Necessary),
+            (CheckResult::Incomplete, ObligationStatus::Necessary),
+            (CheckResult::Unknown, assumed(StatusReason::Unknown)),
+            (
+                CheckResult::ResourceLimitExceeded,
+                assumed(StatusReason::ResourceLimitExceeded),
+            ),
+            (CheckResult::SolverError, assumed(StatusReason::SolverError)),
+        ] {
+            assert_eq!(
+                outcome(result).status(),
+                (status, check.clone()),
+                "{result:?}"
+            );
         }
     }
 

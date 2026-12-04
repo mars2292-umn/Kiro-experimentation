@@ -251,7 +251,7 @@ fn unknown_verdicts_follow_the_reason() {
     assert_eq!(hit.result, CheckResult::ResourceLimitExceeded);
     assert_eq!(hit.resources_consumed, 10_000, "exactly the limit");
     let inc = s.initial_check(Some(10_000), 0);
-    assert_eq!(inc.result, CheckResult::Unknown);
+    assert_eq!(inc.result, CheckResult::Incomplete);
     assert_eq!(inc.resources_consumed, 300);
     let no_limit = s.initial_check(None, 0);
     assert_eq!(no_limit.result, CheckResult::ResourceLimitExceeded);

@@ -127,6 +127,7 @@ fn taints(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<(Taint, Eleme
     out.push((Taint::Unattributed, r, e.element.clone()));
     for result in [
         CheckResult::Sat,
+        CheckResult::Incomplete,
         CheckResult::Unknown,
         CheckResult::ResourceLimitExceeded,
         CheckResult::SolverError,

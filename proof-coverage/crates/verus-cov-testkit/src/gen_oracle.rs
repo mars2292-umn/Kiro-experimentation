@@ -57,18 +57,21 @@ use verus_cov_model::check::CheckResult;
 use verus_cov_model::ids::ObligationId;
 
 /// Every result a scripted Check can return.
-pub const ALL_RESULTS: [CheckResult; 6] = [
+pub const ALL_RESULTS: [CheckResult; 7] = [
     CheckResult::Unsat,
     CheckResult::Sat,
     CheckResult::Unknown,
+    CheckResult::Incomplete,
     CheckResult::ResourceLimitExceeded,
     CheckResult::SolverError,
     CheckResult::Stopped,
 ];
 
-/// The results that say nothing about satisfiability.
-pub const NOISE_RESULTS: [CheckResult; 4] = [
+/// The results that say nothing about satisfiability. Incomplete is among
+/// them: Z3 may give up on a query whether or not it is satisfiable.
+pub const NOISE_RESULTS: [CheckResult; 5] = [
     CheckResult::Unknown,
+    CheckResult::Incomplete,
     CheckResult::ResourceLimitExceeded,
     CheckResult::SolverError,
     CheckResult::Stopped,

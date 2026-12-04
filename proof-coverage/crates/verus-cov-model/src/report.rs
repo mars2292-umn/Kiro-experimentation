@@ -187,8 +187,10 @@ needed by the Proof_Obligation.";
 
 /// Requirement 21.5.
 pub const NECESSARY_STATEMENT: &str = "A necessary status means that the Shrink_Check returned sat \
-with the Label of that Source_Element disabled and every Label outside the Working_Core disabled; \
-the Source_Element may not be needed when Labels outside the Working_Core are enabled.";
+or incomplete (Z3 gave up without refuting the query, which Verus reports as a failure) with the \
+Label of that Source_Element disabled and every Label outside the Working_Core disabled; \
+the Source_Element may not be needed when Labels outside the Working_Core are enabled, and after an \
+incomplete result it may not be needed even when they are disabled.";
 
 /// Requirement 21.7.
 pub const NOT_COVERED_STATEMENT: &str = "Each Not_Covered Obligation_Status (redundant or unused) \
@@ -738,8 +740,9 @@ impl VacuityWarning {
 
 /// The Check results that make a Precondition_Satisfiability unknown
 /// (Requirement 14.4).
-pub const PRECONDITION_UNKNOWN_RESULTS: [CheckResult; 3] = [
+pub const PRECONDITION_UNKNOWN_RESULTS: [CheckResult; 4] = [
     CheckResult::Unknown,
+    CheckResult::Incomplete,
     CheckResult::ResourceLimitExceeded,
     CheckResult::SolverError,
 ];
@@ -962,7 +965,7 @@ mod tests {
 
     fn base(status: ResultStatus) -> CoverageReport {
         CoverageReport {
-            schema_version: "1.0.0".into(),
+            schema_version: "2.0.0".into(),
             result_status: status,
             column_unit: defaults::COLUMN_UNIT,
             target_crate_root: "/work/crate".into(),

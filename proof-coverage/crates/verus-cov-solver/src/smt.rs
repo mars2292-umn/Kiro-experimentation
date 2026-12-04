@@ -258,15 +258,33 @@ pub fn parse_reason(lines: &[String]) -> Result<String, ProtocolError> {
 /// The Check result of an `unknown` verdict from its reason, as Verus reads
 /// it (Spike 2): `canceled`, `max. resource limit exceeded` and `unknown`
 /// mean the Resource_Limit was hit; `interrupted from keyboard` is a stop;
-/// any other reason, `(incomplete …)` among them, is unknown.
+/// an incomplete reason (`incomplete`, or one holding `(incomplete …)`, such
+/// as `(incomplete quantifiers)`) is incomplete: Z3 gave up without refuting the
+/// query (DECISIONS.md, 2026-12-04); any other reason is unknown. The Z3
+/// session reads a used-up limit as exceeded before it asks for the reason.
 pub fn classify_reason(reason: &str) -> CheckResult {
     match reason.trim() {
         "canceled" | "max. resource limit exceeded" | "unknown" => {
             CheckResult::ResourceLimitExceeded
         }
         "interrupted from keyboard" => CheckResult::Stopped,
+        r if is_incomplete(r) => CheckResult::Incomplete,
         _ => CheckResult::Unknown,
     }
+}
+
+/// `incomplete`, or a reason holding a parenthesized group whose first word
+/// is `incomplete`. Z3 4.16 gives both `(incomplete quantifiers)` and
+/// `smt tactic failed to show goal to be sat/unsat (incomplete quantifiers)`
+/// on Verus queries.
+fn is_incomplete(reason: &str) -> bool {
+    reason == "incomplete"
+        || reason.match_indices("(incomplete").any(|(at, m)| {
+            reason[at + m.len()..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_whitespace() || c == ')' || c == '(')
+        })
 }
 
 #[cfg(test)]
@@ -386,7 +404,21 @@ mod tests {
             R::ResourceLimitExceeded
         );
         assert_eq!(classify_reason("unknown"), R::ResourceLimitExceeded);
-        assert_eq!(classify_reason("(incomplete quantifiers)"), R::Unknown);
+        assert_eq!(classify_reason("(incomplete quantifiers)"), R::Incomplete);
+        assert_eq!(
+            classify_reason(" (incomplete (theory arithmetic)) "),
+            R::Incomplete
+        );
+        assert_eq!(classify_reason("incomplete"), R::Incomplete);
+        assert_eq!(
+            classify_reason(
+                "smt tactic failed to show goal to be sat/unsat (incomplete quantifiers)"
+            ),
+            R::Incomplete
+        );
+        assert_eq!(classify_reason("(incomplete)"), R::Incomplete);
+        assert_eq!(classify_reason("(incompleteness)"), R::Unknown);
+        assert_eq!(classify_reason("not incomplete"), R::Unknown);
         assert_eq!(classify_reason("interrupted from keyboard"), R::Stopped);
         assert_eq!(classify_reason("smt tactic failed"), R::Unknown);
     }

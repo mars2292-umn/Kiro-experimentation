@@ -4,9 +4,12 @@
 //! - The three fixed statements of the model equal the texts the JSON Schema
 //!   document states for them, say what Requirements 21.4, 21.5 and 21.7
 //!   require, and appear unchanged in reports of both Result_Status values.
-//! - The published document of Schema_Version 1.0.0 is pinned by its SHA-256:
-//!   a published document never changes (Requirement 16.5), so a change to
-//!   the file fails here until it is made under a new Schema_Version.
+//! - The published documents of Schema_Versions 1.0.0 and 2.0.0 are pinned by
+//!   their SHA-256: a published document never changes (Requirement 16.5), so
+//!   a change to a file fails here until it is made under a new
+//!   Schema_Version. 2.0.0 differs from 1.0.0 exactly by the Check result
+//!   `incomplete` and the necessary statement that goes with it (DECISIONS.md,
+//!   2026-12-04); reports of 1.0.0 are still read.
 
 mod common;
 
@@ -23,19 +26,24 @@ use verus_cov_report::schema::{
 use verus_cov_testkit::gen_writer::writer_case;
 
 const SCHEMA_1_0_0: &str = include_str!("../schema/coverage-report-1.0.0.schema.json");
+const SCHEMA_2_0_0: &str = include_str!("../schema/coverage-report-2.0.0.schema.json");
 
 /// The SHA-256 of `schema/coverage-report-1.0.0.schema.json` as published
 /// (`shasum -a 256` gives the same digest).
 const PUBLISHED_1_0_0_SHA256: &str =
     "af5f14de0b599b4ba12e4921dc08e09b5af7c329790ea84b88a2e9a16d0bbfe3";
 
+/// The SHA-256 of `schema/coverage-report-2.0.0.schema.json` as published.
+const PUBLISHED_2_0_0_SHA256: &str =
+    "ac03ad92871c9316fb769f05447833d98aa4d0597d568e87958f565f0311fcc4";
+
 // ---------------------------------------------------------------------------
 // Fixed statements
 // ---------------------------------------------------------------------------
 
-/// The statement texts the schema documents, by property name.
+/// The statement texts the current schema documents, by property name.
 fn documented_statements() -> Value {
-    let schema: Value = serde_json::from_str(SCHEMA_1_0_0).unwrap();
+    let schema: Value = serde_json::from_str(SCHEMA_2_0_0).unwrap();
     let notes = &schema["$defs"]["OverApproxNotes"];
     let props = notes["properties"].as_object().unwrap();
     json!({
@@ -59,7 +67,7 @@ fn statements_equal_the_schema_documented_texts() {
 
 #[test]
 fn the_schema_fixes_every_statement_and_requires_them_in_every_report() {
-    let schema: Value = serde_json::from_str(SCHEMA_1_0_0).unwrap();
+    let schema: Value = serde_json::from_str(SCHEMA_2_0_0).unwrap();
     let notes = &schema["$defs"]["OverApproxNotes"];
     let required: Vec<&str> = notes["required"]
         .as_array()
@@ -113,7 +121,9 @@ fn statements_carry_the_required_content() {
             NECESSARY_STATEMENT,
             &[
                 "necessary status",
-                "Shrink_Check returned sat",
+                "Shrink_Check returned sat or incomplete",
+                "which Verus reports as a failure",
+                "after an incomplete result it may not be needed",
                 "every Label outside the Working_Core disabled",
                 "may not be needed when Labels outside the Working_Core are enabled",
             ],
@@ -163,42 +173,134 @@ fn written_reports_carry_the_documented_statements() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn published_schema_1_0_0_is_unchanged() {
-    let digest = sha256_hex(SCHEMA_1_0_0.as_bytes());
-    assert_eq!(
-        digest, PUBLISHED_1_0_0_SHA256,
-        "schema 1.0.0 is published; add a new Schema_Version instead of editing it \
-         (Requirement 16.5)"
-    );
+fn published_schemas_are_unchanged() {
+    for (version, text, published) in [
+        ("1.0.0", SCHEMA_1_0_0, PUBLISHED_1_0_0_SHA256),
+        ("2.0.0", SCHEMA_2_0_0, PUBLISHED_2_0_0_SHA256),
+    ] {
+        assert_eq!(
+            sha256_hex(text.as_bytes()),
+            published,
+            "schema {version} is published; add a new Schema_Version instead of editing it \
+             (Requirement 16.5)"
+        );
+    }
 }
 
 #[test]
-fn the_registry_holds_exactly_the_published_document() {
+fn the_registry_holds_exactly_the_published_documents() {
     let versions: Vec<&str> = SCHEMA_DOCUMENTS.iter().map(|d| d.version).collect();
-    assert_eq!(versions, ["1.0.0"], "the registered Schema_Versions");
-    assert_eq!(SCHEMA_VERSION, "1.0.0");
-    let doc = schema_document("1.0.0").expect("1.0.0 is registered");
-    assert_eq!(doc.text, SCHEMA_1_0_0, "the registry embeds the file");
-    assert_eq!(current_schema(), doc);
-    for other in ["1.0.1", "1.1.0", "2.0.0", "0.9.0", "1.0", ""] {
+    assert_eq!(
+        versions,
+        ["1.0.0", "2.0.0"],
+        "the registered Schema_Versions"
+    );
+    assert_eq!(SCHEMA_VERSION, "2.0.0");
+    for (version, text) in [("1.0.0", SCHEMA_1_0_0), ("2.0.0", SCHEMA_2_0_0)] {
+        let doc = schema_document(version).expect("registered");
+        assert_eq!(doc.text, text, "the registry embeds the file");
+        let value = schema_value(version).unwrap();
+        assert_eq!(
+            value["properties"]["schema_version"]["const"],
+            json!(version)
+        );
+        assert!(
+            value["$id"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("/coverage-report-{version}.schema.json")),
+            "the document's $id names its version"
+        );
+    }
+    assert_eq!(current_schema(), schema_document("2.0.0").unwrap());
+    for other in ["1.0.1", "1.1.0", "2.0.1", "3.0.0", "0.9.0", "1.0", ""] {
         assert!(
             schema_document(other).is_none(),
             "{other:?} is not registered"
         );
         assert!(schema_value(other).is_none());
     }
-    let value = schema_value("1.0.0").unwrap();
+}
+
+/// 2.0.0 is 1.0.0 with the Check result `incomplete` (in the Check result
+/// enum and as a reason of an unknown Precondition_Satisfiability), the
+/// necessary statement that says what it means, and its own version and
+/// `$id`; nothing else changed.
+#[test]
+fn schema_2_0_0_differs_from_1_0_0_only_by_incomplete() {
+    let old: Value = serde_json::from_str(SCHEMA_1_0_0).unwrap();
+    let mut new: Value = serde_json::from_str(SCHEMA_2_0_0).unwrap();
+    let results = new["$defs"]["CheckResult"]["enum"].as_array_mut().unwrap();
+    let at = results.iter().position(|v| v == "incomplete").unwrap();
     assert_eq!(
-        value["properties"]["schema_version"]["const"],
-        json!("1.0.0")
+        results[at - 1],
+        json!("unknown"),
+        "incomplete follows unknown"
     );
-    assert!(
-        value["$id"]
-            .as_str()
-            .unwrap()
-            .ends_with("/coverage-report-1.0.0.schema.json"),
-        "the document's $id names its version"
-    );
+    results.remove(at);
+    let mut reasons = 0;
+    strip_precondition_incomplete(&mut new, &mut reasons);
+    assert_eq!(reasons, 1, "one Precondition_Satisfiability reason enum");
+    new["$defs"]["CheckResult"]["description"] = old["$defs"]["CheckResult"]["description"].clone();
+    new["$defs"]["OverApproxNotes"]["properties"]["necessary"]["const"] =
+        old["$defs"]["OverApproxNotes"]["properties"]["necessary"]["const"].clone();
+    new["$id"] = old["$id"].clone();
+    new["title"] = old["title"].clone();
+    new["properties"]["schema_version"]["const"] = json!("1.0.0");
+    assert_eq!(new, old);
+}
+
+/// Removes `incomplete` from every reason enum that lists exactly the
+/// results of an unknown Precondition_Satisfiability.
+fn strip_precondition_incomplete(v: &mut Value, n: &mut usize) {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::Array(e)) = m.get_mut("enum")
+                && *e
+                    == [
+                        json!("unknown"),
+                        json!("incomplete"),
+                        json!("resource_limit_exceeded"),
+                        json!("solver_error"),
+                    ]
+            {
+                e.remove(1);
+                *n += 1;
+            }
+            for (_, x) in m.iter_mut() {
+                strip_precondition_incomplete(x, n);
+            }
+        }
+        Value::Array(a) => a
+            .iter_mut()
+            .for_each(|x| strip_precondition_incomplete(x, n)),
+        _ => {}
+    }
+}
+
+/// A report written before 2.0.0 (no `incomplete` anywhere, the 1.0.0
+/// statement and version) is still read.
+#[test]
+fn a_1_0_0_report_is_still_read() {
+    let old: Value = serde_json::from_str(SCHEMA_1_0_0).unwrap();
+    let mut runner = TestRunner::deterministic();
+    let strategy = writer_case();
+    let mut read = 0;
+    for _ in 0..64 {
+        let case = strategy.new_tree(&mut runner).unwrap().current();
+        let mut r = common::json(&common::build(&case));
+        if r.to_string().contains("\"incomplete\"") {
+            continue;
+        }
+        r["schema_version"] = json!("1.0.0");
+        r["over_approximation_notes"]["necessary"] =
+            old["$defs"]["OverApproxNotes"]["properties"]["necessary"]["const"].clone();
+        let parsed = verus_cov_report::parser::parse_report(&serde_json::to_vec(&r).unwrap())
+            .expect("a 1.0.0 report parses");
+        assert_eq!(parsed.schema_version, "1.0.0");
+        read += 1;
+    }
+    assert!(read >= 16, "only {read} reports without incomplete");
 }
 
 /// SHA-256, lower-case hex.

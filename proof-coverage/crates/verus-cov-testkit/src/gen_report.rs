@@ -174,7 +174,7 @@ fn fn_seed() -> impl Strategy<Value = FnSeed> {
         ),
         mark(),
         span_seed(),
-        0u8..4,
+        0u8..5,
     )
         .prop_map(
             |(class, module, missing, mark, span, precondition)| FnSeed {
@@ -229,6 +229,7 @@ fn check_result() -> impl Strategy<Value = CheckResult> {
     prop::sample::select(vec![
         CheckResult::Sat,
         CheckResult::Unknown,
+        CheckResult::Incomplete,
         CheckResult::ResourceLimitExceeded,
         CheckResult::SolverError,
         CheckResult::Stopped,
@@ -257,6 +258,7 @@ fn ob_seed() -> impl Strategy<Value = ObSeed> {
                 prop_oneof![
                     3 => Just(CheckResult::Unsat),
                     3 => Just(CheckResult::Sat),
+                    2 => Just(CheckResult::Incomplete),
                     1 => check_result(),
                 ],
                 1..8,
@@ -423,7 +425,9 @@ fn assumed_reason(r: CheckResult) -> StatusReason {
         CheckResult::ResourceLimitExceeded => StatusReason::ResourceLimitExceeded,
         CheckResult::SolverError => StatusReason::SolverError,
         CheckResult::Stopped => StatusReason::BudgetExhausted,
-        CheckResult::Sat | CheckResult::Unsat => unreachable!("not an assumed result"),
+        CheckResult::Sat | CheckResult::Incomplete | CheckResult::Unsat => {
+            unreachable!("not an assumed result")
+        }
     }
 }
 
@@ -509,7 +513,7 @@ fn build(seed: ReportSeed) -> CoverageReport {
         .collect();
 
     let mut report = CoverageReport {
-        schema_version: "1.0.0".into(),
+        schema_version: "2.0.0".into(),
         result_status: seed.status,
         column_unit: defaults::COLUMN_UNIT,
         target_crate_root: "/work/target-crate".into(),
@@ -748,7 +752,9 @@ fn analyze(report: &mut CoverageReport, seed: &ReportSeed) {
                     working = enabled;
                     final_check = c;
                 }
-                CheckResult::Sat => status(x, ObligationStatus::Necessary, Some(c)),
+                CheckResult::Sat | CheckResult::Incomplete => {
+                    status(x, ObligationStatus::Necessary, Some(c))
+                }
                 other => {
                     exhausted |= other == CheckResult::Stopped;
                     status(x, assumed(assumed_reason(other)), Some(c));
@@ -810,13 +816,15 @@ fn analyze(report: &mut CoverageReport, seed: &ReportSeed) {
             0 => PreconditionSatisfiability::Satisfiable,
             1 => PreconditionSatisfiability::Unsatisfiable,
             2 => PreconditionSatisfiability::unknown(CheckResult::Unknown).expect("unknown"),
+            3 => PreconditionSatisfiability::unknown(CheckResult::Incomplete).expect("unknown"),
             _ => PreconditionSatisfiability::NotChecked,
         };
         let check = satisfiability.was_checked().then(|| {
             let result = match satisfiability {
                 PreconditionSatisfiability::Satisfiable => CheckResult::Sat,
                 PreconditionSatisfiability::Unsatisfiable => CheckResult::Unsat,
-                _ => CheckResult::Unknown,
+                PreconditionSatisfiability::Unknown { reason } => reason,
+                PreconditionSatisfiability::NotChecked => unreachable!("was checked"),
             };
             checks.push(
                 CheckKind::Precondition,

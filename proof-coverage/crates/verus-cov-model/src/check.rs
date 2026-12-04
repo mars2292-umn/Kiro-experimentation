@@ -10,6 +10,11 @@ pub enum CheckResult {
     Unsat,
     Sat,
     Unknown,
+    /// Z3 answered unknown with an incomplete reason (`(incomplete …)`, such
+    /// as `(incomplete quantifiers)`) without using up the Resource_Limit:
+    /// it gave up on finding a refutation. Verus reports a goal with this
+    /// answer as failing, as it does for sat (DECISIONS.md, 2026-12-04).
+    Incomplete,
     ResourceLimitExceeded,
     SolverError,
     /// Interrupted before Z3 returned a result, for example because the
@@ -22,6 +27,13 @@ impl CheckResult {
     /// Redundant or Unused (Requirement 21).
     pub fn is_unsat(self) -> bool {
         self == CheckResult::Unsat
+    }
+
+    /// Whether a Shrink_Check with this result shows the disabled Label's
+    /// Source_Element Necessary: sat or incomplete, the answers under which
+    /// Verus reports the goal as failing (Requirement 8.7).
+    pub fn shows_necessity(self) -> bool {
+        matches!(self, CheckResult::Sat | CheckResult::Incomplete)
     }
 }
 
@@ -134,6 +146,23 @@ mod tests {
             resource_limit: limit,
             resources_consumed: 1234,
             duration_ms: 5,
+        }
+    }
+
+    #[test]
+    fn only_sat_and_incomplete_show_necessity() {
+        use CheckResult as R;
+        for r in [R::Sat, R::Incomplete] {
+            assert!(r.shows_necessity(), "{r:?}");
+        }
+        for r in [
+            R::Unsat,
+            R::Unknown,
+            R::ResourceLimitExceeded,
+            R::SolverError,
+            R::Stopped,
+        ] {
+            assert!(!r.shows_necessity(), "{r:?}");
         }
     }
 

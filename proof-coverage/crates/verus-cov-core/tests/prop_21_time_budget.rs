@@ -269,7 +269,7 @@ fn completed_status(result: CheckResult) -> ObligationStatus {
     let assumed = |reason| ObligationStatus::Assumed { reason };
     match result {
         CheckResult::Unsat => ObligationStatus::Redundant,
-        CheckResult::Sat => ObligationStatus::Necessary,
+        CheckResult::Sat | CheckResult::Incomplete => ObligationStatus::Necessary,
         CheckResult::Unknown => assumed(StatusReason::Unknown),
         CheckResult::ResourceLimitExceeded => assumed(StatusReason::ResourceLimitExceeded),
         CheckResult::SolverError => assumed(StatusReason::SolverError),

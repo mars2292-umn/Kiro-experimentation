@@ -194,6 +194,7 @@ fn outcome_seed(unsat_weight: u32) -> impl Strategy<Value = OutcomeSeed> {
             unsat_weight => Just(CheckResult::Unsat),
             3 => Just(CheckResult::Sat),
             2 => Just(CheckResult::Unknown),
+            2 => Just(CheckResult::Incomplete),
             1 => Just(CheckResult::ResourceLimitExceeded),
             1 => Just(CheckResult::SolverError),
             1 => Just(CheckResult::Stopped),

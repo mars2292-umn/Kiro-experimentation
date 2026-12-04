@@ -449,7 +449,11 @@ mod tests {
         let span = &mut v["functions"][0]["span"];
         span["start_line"] = json!(9);
         span["end_line"] = json!(8);
-        assert!(schema::validator("1.0.0").unwrap().is_valid(&v));
+        assert!(
+            schema::validator(schema::SCHEMA_VERSION)
+                .unwrap()
+                .is_valid(&v)
+        );
         assert!(matches!(
             parse_report(&bytes(&v)),
             Err(ParseError::NotDataModel { .. })
@@ -507,7 +511,7 @@ mod tests {
     fn the_first_failing_condition_is_named() {
         // Both an unknown version and a schema violation: the version wins.
         let mut v = verified_value();
-        v["schema_version"] = json!("2.0.0");
+        v["schema_version"] = json!("3.0.0");
         v["functions"] = json!("not a list");
         assert!(matches!(
             parse_report(&bytes(&v)),

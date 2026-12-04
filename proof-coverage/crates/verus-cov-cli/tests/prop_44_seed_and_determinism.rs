@@ -142,6 +142,7 @@ struct FnSpec {
 enum Fail {
     Sat,
     Unknown,
+    Incomplete,
     ResourceLimit,
 }
 
@@ -198,6 +199,7 @@ fn fail_mode() -> impl Strategy<Value = Fail> {
     prop_oneof![
         Just(Fail::Sat),
         Just(Fail::Unknown),
+        Just(Fail::Incomplete),
         Just(Fail::ResourceLimit)
     ]
 }
@@ -442,6 +444,7 @@ fn obligation_script(case: &Case, k: usize, map: &HypothesisMap, scale: u32) -> 
             match o.fail {
                 Fail::Sat => Scripted::sat(),
                 Fail::Unknown => Scripted::unknown(),
+                Fail::Incomplete => Scripted::incomplete(),
                 Fail::ResourceLimit => Scripted::resource_limit_exceeded(),
             }
         };
@@ -462,6 +465,7 @@ fn precondition_script(case: &Case, i: usize, scale: u32) -> SessionScript {
     let outcome = match case.preconditions[i] {
         Fail::Sat => Scripted::sat(),
         Fail::Unknown => Scripted::unknown(),
+        Fail::Incomplete => Scripted::incomplete(),
         Fail::ResourceLimit => Scripted::unsat(),
     };
     let ms = 1 + mix(case.salt, key, 2, 30);

@@ -206,6 +206,7 @@ fn broken_entries_are_refused(
     // A record whose result is not unsat.
     for result in [
         CheckResult::Sat,
+        CheckResult::Incomplete,
         CheckResult::Unknown,
         CheckResult::ResourceLimitExceeded,
         CheckResult::SolverError,

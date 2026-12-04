@@ -247,7 +247,8 @@ fn expected_status(result: CheckResult) -> ObligationStatus {
     let assumed = |reason| ObligationStatus::Assumed { reason };
     match result {
         CheckResult::Unsat => ObligationStatus::Redundant,
-        CheckResult::Sat => ObligationStatus::Necessary,
+        // Incomplete: Z3 gave up, which Verus reports as a failure (8.7).
+        CheckResult::Sat | CheckResult::Incomplete => ObligationStatus::Necessary,
         CheckResult::Unknown => assumed(StatusReason::Unknown),
         CheckResult::ResourceLimitExceeded => assumed(StatusReason::ResourceLimitExceeded),
         CheckResult::SolverError => assumed(StatusReason::SolverError),
@@ -427,6 +428,7 @@ fn the_runs_cover_every_transition() {
         CheckResult::Unsat,
         CheckResult::Sat,
         CheckResult::Unknown,
+        CheckResult::Incomplete,
         CheckResult::ResourceLimitExceeded,
         CheckResult::SolverError,
         CheckResult::Stopped,

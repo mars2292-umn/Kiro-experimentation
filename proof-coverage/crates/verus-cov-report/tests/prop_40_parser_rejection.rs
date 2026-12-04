@@ -87,7 +87,7 @@ fn corruption() -> impl Strategy<Value = Corruption> {
         Just(LeadingGarbage),
         Just(RemoveVersion),
         any::<bool>().prop_map(|null| VersionNotString { null }),
-        prop::sample::select(vec!["0.0.0", "1.0", "2.0.0", ""])
+        prop::sample::select(vec!["0.0.0", "1.0", "3.0.0", ""])
             .prop_map(|version| UnknownVersion { version }),
         Just(ExtraProperty),
         Just(NegativeSeed),

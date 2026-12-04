@@ -194,6 +194,7 @@ pub fn run_precondition_checks(
             }
             CheckResult::Sat => PreconditionSatisfiability::Satisfiable,
             r @ (CheckResult::Unknown
+            | CheckResult::Incomplete
             | CheckResult::ResourceLimitExceeded
             | CheckResult::SolverError) => {
                 PreconditionSatisfiability::unknown(r).expect("an unknown-type result")

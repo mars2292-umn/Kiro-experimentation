@@ -51,10 +51,11 @@ enum Script {
     FailsToOpen,
 }
 
-const RESULTS: [CheckResult; 6] = [
+const RESULTS: [CheckResult; 7] = [
     CheckResult::Sat,
     CheckResult::Unsat,
     CheckResult::Unknown,
+    CheckResult::Incomplete,
     CheckResult::ResourceLimitExceeded,
     CheckResult::SolverError,
     CheckResult::Stopped,
@@ -403,6 +404,7 @@ fn check_case(c: &Case) -> Result<(), String> {
             }
             Script::Returns(
                 reason @ (CheckResult::Unknown
+                | CheckResult::Incomplete
                 | CheckResult::ResourceLimitExceeded
                 | CheckResult::SolverError),
             ) => (PreconditionSatisfiability::Unknown { reason }, true),

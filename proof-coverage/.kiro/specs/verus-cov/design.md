@@ -207,7 +207,7 @@ Manages the Z3 session and executes one Check at a time, returning a Check resul
 
 ```rust
 struct CheckOutcome {
-    result: CheckResult,          // Unsat{core} | Sat | Unknown | ResourceLimitExceeded | SolverError | Stopped
+    result: CheckResult,          // Unsat{core} | Sat | Unknown | Incomplete | ResourceLimitExceeded | SolverError | Stopped
     rlimit_consumed: u64,         // from (get-info :all-statistics) rlimit-count (F3)
     duration: Duration,           // Timing_Field only
 }
@@ -223,7 +223,7 @@ trait SolverSession {
 }
 ```
 
-- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished by Z3's `(get-info :reason-unknown)`. `"canceled"`, `"max. resource limit exceeded"`, and `"unknown"` (the set Verus accepts) mean `ResourceLimitExceeded`. An `"(incomplete …)"` reason means `Unknown`, except when the Check had a Resource_Limit and `rlimit-count` rose by at least that limit: then it is `ResourceLimitExceeded`, because Z3 4.16 reports `(incomplete quantifiers)` when the limit runs out during its final check (found by the real-Z3 tests of task 21.3). `Stopped` is a Verus_Cov-side stop, never a Z3 verdict (Requirement 21.3).
+- An `unknown` answer is classified in this order. A stop requested while the Check ran makes it `Stopped`. Otherwise, when the Check had a Resource_Limit and `rlimit-count` rose by at least that limit, it is `ResourceLimitExceeded`, whatever reason Z3 gives, because Z3 4.16 reports `(incomplete quantifiers)` when the limit runs out during its final check (found by the real-Z3 tests of task 21.3). Otherwise Z3's `(get-info :reason-unknown)` decides: `"canceled"`, `"max. resource limit exceeded"`, and `"unknown"` (the set Verus accepts) mean `ResourceLimitExceeded`; `"interrupted from keyboard"` means `Stopped`; an incomplete reason (`"incomplete"`, or a reason holding `"(incomplete …)"`, such as `"(incomplete quantifiers)"` or `"smt tactic failed to show goal to be sat/unsat (incomplete quantifiers)"`, both of which Z3 4.16 gives on Verus queries) means `Incomplete`; any other reason means `Unknown`. `Incomplete` is Z3 giving up without refuting the query, which Verus reports as a failure of the goal just as it does `sat`; Verus runs Z3 with model-based quantifier instantiation off, so on real queries a Shrink_Check that does not return unsat almost always returns `Incomplete` and almost never `Sat` (OQ-9; spikes/DECISIONS.md, 2026-12-04). `Stopped` is a Verus_Cov-side stop, never a Z3 verdict (Requirement 21.3).
 - The Resource_Limit is sent as `(set-option :rlimit N)` immediately before `check-sat-assuming`, and `(set-option :rlimit 0)` immediately after Z3 answers, so no limit is in force during `push`, `pop`, or `assert` (Spike 2). N counts from the start of the command, not from the session total. A computed limit is never 0, which Z3 reads as unlimited: the Minimum_Resource_Limit guarantees this, and "no limit" is `None`.
 - Consumption is the difference of two `rlimit-count` readings taken immediately before and after `check-sat-assuming`. The Baseline_Cost is the labeled per-goal Initial_Check's consumption (Requirement 7.3), never the unlabeled Verus query's. A Check that hits its limit has consumed exactly the limit.
 
@@ -389,7 +389,7 @@ enum ObligationKind { Postcondition, Assertion, LoopInvariant, CalleePreconditio
 
 enum ObligationCategory { Spec, Safety, Unclassified } // Req 6.3, 6.4
 
-enum CheckResult { Unsat, Sat, Unknown, ResourceLimitExceeded, SolverError, Stopped } // glossary Check
+enum CheckResult { Unsat, Sat, Unknown, Incomplete, ResourceLimitExceeded, SolverError, Stopped } // glossary Check
 
 struct CheckRecord {
     id: CheckId,
@@ -577,7 +577,7 @@ for L in sorted labels:
             status[L] := Redundant                # unless Req 10.5 replaces it
             # a returned core that omits other enabled Labels removes none of
             # them and assigns them no status (Req 8.6, 8.10)
-        Sat:
+        Sat | Incomplete:
             status[L] := Necessary                # Req 8.7; keep L
         Unknown | ResourceLimitExceeded | SolverError:
             status[L] := Assumed_Necessary(result)# Req 8.8; keep L
@@ -607,7 +607,7 @@ fn obligation_status(ob, e):
     if label(e) not in ob.initial_core:  return Unused                          # (e) Req 10.3
     if shrinking_disabled:               return Assumed(shrinking_disabled)     # (f) Req 9.1
     if shrink_check(e) completed:                                               # (g)
-        return match result: Unsat->Redundant, Sat->Necessary,
+        return match result: Unsat->Redundant, Sat|Incomplete->Necessary,
                              Unknown|ResourceLimit|SolverError->Assumed(result)
     return Assumed(budget_exhausted)                                            # (h) Req 9.3
     # then, if ob has >= 1 Unattributed_Hypothesis (Req 10.5):
@@ -647,7 +647,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 - **G-argv**: random argument vectors of `OsString` tokens, including spaces, quotes, shell metacharacters, option names, and the separator/escape.
 - **G-source**: synthetic source models — functions with random attributes, bodies containing `assume`/`admit` at varied nesting, trait linkage, requires/ensures/invariant clauses, and spans (including null and macro-origin).
 - **G-obligation**: obligations with a kind, owning function, category, an Initial_Core as a Label subset, and an attributed/unlabelable/unattributed classification per element.
-- **G-oracle**: a scripted mock solver mapping each enabled Label set to a `CheckResult` (+ core + resources + duration), including `Sat`, `Unsat`, `Unknown`, `ResourceLimitExceeded`, `SolverError`, and `Stopped`.
+- **G-oracle**: a scripted mock solver mapping each enabled Label set to a `CheckResult` (+ core + resources + duration), including `Sat`, `Unsat`, `Unknown`, `Incomplete`, `ResourceLimitExceeded`, `SolverError`, and `Stopped`.
 - **G-propquery**: random propositional queries where hypotheses are boolean formulas, so "disable a Label" can be compared to "remove the hypotheses" with a real SAT check.
 - **G-report**: arbitrary valid coverage data models for both Result_Status values.
 
@@ -749,7 +749,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 17: Shrink_Check transitions follow the oracle result
 
-*For all* scripted oracles, each Shrink_Check that returns Unsat removes only the processed Label from the Working_Core and marks it Redundant, whatever core it returns, and when that core omits other enabled Labels those Labels stay in the Working_Core and receive no status from that core; Sat keeps the Label and marks it Necessary; Unknown/ResourceLimitExceeded/SolverError keep the Label and mark it Assumed_Necessary with that result as the reason.
+*For all* scripted oracles, each Shrink_Check that returns Unsat removes only the processed Label from the Working_Core and marks it Redundant, whatever core it returns, and when that core omits other enabled Labels those Labels stay in the Working_Core and receive no status from that core; Sat and Incomplete keep the Label and mark it Necessary; Unknown/ResourceLimitExceeded/SolverError keep the Label and mark it Assumed_Necessary with that result as the reason.
 
 **Validates: Requirements 8.5, 8.6, 8.7, 8.8**
 

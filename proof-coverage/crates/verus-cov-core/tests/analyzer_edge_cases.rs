@@ -1338,6 +1338,123 @@ fn every_check_unknown_at_every_stage() {
     }
 }
 
+/// An incomplete answer (Z3 gave up without refuting the query) at each
+/// stage: like unknown for the Initial_Check (a divergence, 7.6), the
+/// Confirmation_Check (core_not_confirmed, 7.5) and the Precondition_Check
+/// (unknown with that reason, 14.4); like sat for a Shrink_Check, whose
+/// element is Necessary with the Shrink_Check as support and whose Label
+/// stays in the Working_Core (8.7).
+#[test]
+fn an_incomplete_result_at_each_stage() {
+    let r = CheckResult::Incomplete;
+    let mut w = World::new();
+    w.obligation(
+        raw("o1", ObligationKind::Assertion, "f"),
+        Ok(map(&["a", "b"], &[], 0)),
+    );
+    w.obligation(
+        raw("o2", ObligationKind::Postcondition, "f"),
+        Ok(map(&["a", "r"], &[], 0)),
+    );
+    w.obligation(
+        raw("o3", ObligationKind::Bounds, "f"),
+        Ok(map(&["c", "d"], &[], 0)),
+    );
+    let mut s = Solver::default();
+    s.script("o1", &["a", "b"], Rc::new(move |_, _| answer(r)));
+    s.script("o2", &["a", "r"], initial_unsat_then(&["a", "r"], r));
+    s.script(
+        "o3",
+        &["c", "d"],
+        Rc::new(move |initial, enabled: &LabelSet| {
+            if *enabled == labels(&["c", "d"]) {
+                Answer {
+                    result: CheckResult::Unsat,
+                    core: initial.then(|| labels(&["c", "d"])),
+                    duration: Duration::ZERO,
+                }
+            } else {
+                answer(r)
+            }
+        }),
+    );
+    s.script("pre:f", &[], Rc::new(move |_, _| answer(r)));
+    let a = w.run(&mut s);
+
+    // o1: a divergence, nothing after the Initial_Check.
+    assert_eq!(s.calls_for("o1").len(), 1);
+    assert_record(
+        &a,
+        &initial("o1"),
+        CheckKind::Initial,
+        &["a", "b"],
+        r,
+        initial_limit(),
+    );
+    assert!(
+        a.result
+            .divergences
+            .iter()
+            .any(|d| d.obligation == o("o1") && d.initial_check_result == r)
+    );
+    assert_eq!(
+        status(&a, "o1", "a"),
+        (
+            assumed(StatusReason::InstrumentationDivergence),
+            Some(initial("o1"))
+        )
+    );
+
+    // o2: core_not_confirmed, no Shrink_Check, no Final_Core.
+    assert_eq!(s.calls_for("o2").len(), 2);
+    assert_eq!(
+        status(&a, "o2", "r"),
+        (
+            assumed(StatusReason::CoreNotConfirmed),
+            Some(confirmation("o2"))
+        )
+    );
+    assert_eq!(ob(&a, "o2").final_core, None);
+
+    // o3: each Shrink_Check incomplete, so both elements are Necessary and
+    // both Labels stay: the second Shrink_Check disables only `c`.
+    assert_eq!(
+        seen(&s, "o3")[2..],
+        [
+            (false, labels(&["d"]), derived_limit()),
+            (false, labels(&["c"]), derived_limit()),
+        ]
+    );
+    assert_record(
+        &a,
+        &shrink("o3", 0),
+        CheckKind::Shrink,
+        &["d"],
+        r,
+        derived_limit(),
+    );
+    assert_eq!(
+        status(&a, "o3", "c"),
+        (ObligationStatus::Necessary, Some(shrink("o3", 0)))
+    );
+    assert_eq!(
+        status(&a, "o3", "d"),
+        (ObligationStatus::Necessary, Some(shrink("o3", 1)))
+    );
+    assert_eq!(ob(&a, "o3").final_core, Some(es(&["c", "d"])));
+    assert_eq!(
+        element(&a, "c", ObligationCategory::Safety),
+        ElementStatus::Necessary
+    );
+
+    // The Precondition_Check: unknown with reason incomplete, no warning.
+    assert_eq!(
+        a.preconditions[0].satisfiability(),
+        PreconditionSatisfiability::Unknown { reason: r }
+    );
+    assert!(a.vacuity_warnings.is_empty());
+}
+
 /// Requirement 7.5 for a sat Confirmation_Check, and the scripted stopped
 /// result at each stage: a stopped Initial_Check is not unsat (a divergence),
 /// a stopped Confirmation_Check is core_not_confirmed, and a stopped

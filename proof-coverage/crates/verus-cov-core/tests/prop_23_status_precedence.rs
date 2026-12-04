@@ -114,6 +114,7 @@ fn every_branch_is_reached() {
         [
             CheckResult::Unsat,
             CheckResult::Sat,
+            CheckResult::Incomplete,
             CheckResult::Unknown,
             CheckResult::ResourceLimitExceeded,
             CheckResult::SolverError,
@@ -132,7 +133,7 @@ fn every_branch_is_reached() {
     eprintln!("{hits:?}");
 }
 
-/// Necessary is reached only through (g) with sat; a status the reference
+/// Necessary is reached only through (g) with sat or incomplete; a status the reference
 /// gives as Necessary is never replaced.
 #[test]
 fn necessary_comes_only_from_a_sat_shrink_check() {
@@ -143,7 +144,13 @@ fn necessary_comes_only_from_a_sat_shrink_check() {
         for run in run_status_case(&c) {
             for (e, w) in reference_statuses(c.mode, &run) {
                 if w.status == ObligationStatus::Necessary {
-                    assert_eq!(w.branch, Branch::G(CheckResult::Sat), "{e:?}");
+                    assert!(
+                        matches!(
+                            w.branch,
+                            Branch::G(CheckResult::Sat | CheckResult::Incomplete)
+                        ),
+                        "{e:?}"
+                    );
                     assert!(!w.replaced);
                 }
             }

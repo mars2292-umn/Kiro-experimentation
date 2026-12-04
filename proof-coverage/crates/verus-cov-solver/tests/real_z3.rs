@@ -374,6 +374,38 @@ fn an_exhausted_limit_with_another_reason_is_still_exceeded() {
     assert_eq!(o.result, CheckResult::ResourceLimitExceeded);
 }
 
+/// A quantified query Z3 gives up on well within the limit, under the
+/// option Verus sets (`smt.mbqi false`): Z3 answers unknown with
+/// `(incomplete quantifiers)`, which is incomplete (DECISIONS.md,
+/// 2026-12-04), with no limit, under a limit, and on both entry points.
+#[test]
+fn a_quantified_query_z3_gives_up_on_is_incomplete() {
+    let Some(z3) = z3() else { return };
+    let mut s = Z3Session::start(
+        &z3,
+        SmtQuery {
+            script: "(set-option :smt.mbqi false)\n\
+                     (declare-const cov%a Bool)\n\
+                     (declare-fun f (Int) Int)\n\
+                     (assert (=> cov%a (forall ((x Int)) \
+                       (! (> (f x) 0) :pattern ((f x))))))\n\
+                     (assert (> (f 3) 0))"
+                .into(),
+            labels: labels(&["cov%a"]),
+        },
+    )
+    .unwrap();
+    for limit in [None, Some(1_000_000)] {
+        let o = s.check_with_labels(&labels(&["cov%a"]), limit, 0);
+        assert_eq!(o.result, CheckResult::Incomplete, "{:?}", s.last_failure());
+        assert!(limit.is_none_or(|l| o.resources_consumed < l), "{o:?}");
+        assert_eq!(o.core, None);
+        let i = s.initial_check(limit, 0);
+        assert_eq!(i.result, CheckResult::Incomplete);
+        assert_eq!(i.core, None, "no core without unsat");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Interruption (9.2)
 // ---------------------------------------------------------------------------

@@ -478,7 +478,9 @@ pub fn reference_statuses(mode: ShrinkMode, run: &StatusRun) -> BTreeMap<Element
                         Some(r) => {
                             let status = match r.result {
                                 CheckResult::Unsat => ObligationStatus::Redundant,
-                                CheckResult::Sat => ObligationStatus::Necessary,
+                                CheckResult::Sat | CheckResult::Incomplete => {
+                                    ObligationStatus::Necessary
+                                }
                                 CheckResult::Unknown => assumed(StatusReason::Unknown),
                                 CheckResult::ResourceLimitExceeded => {
                                     assumed(StatusReason::ResourceLimitExceeded)

@@ -238,6 +238,47 @@ The user adopted these recommendations on 2026-12-03.
   each decreases clause of an External_Body function along with its
   Body_Elements.
 
+## Decided 2026-12-04: incomplete shows necessity
+
+- **Evidence.** The first real runs found no Necessary element. On
+  `tests/fixtures/labeling` (task 23.6) all 38 Shrink_Checks and all 4
+  Precondition_Checks returned unknown with the reason
+  `(incomplete quantifiers)`, well within their Resource_Limits: 0
+  necessary, 40 assumed_necessary in Spec. On `tests/fixtures/verified_basic`
+  (task 25.1) Spec had 0 necessary, 26 assumed_necessary, 13 unused. Verus
+  runs Z3 with model-based quantifier instantiation off, so on its queries Z3
+  gives up instead of answering sat (OQ-9).
+- **Decision.** A new Check result `incomplete`: Z3 answered unknown with an
+  incomplete reason (`incomplete`, or a reason holding `(incomplete …)`:
+  Z3 4.16 gives `(incomplete quantifiers)` and `smt tactic failed to show
+  goal to be sat/unsat (incomplete quantifiers)`) without using up the
+  Resource_Limit. A Shrink_Check with that result makes the element
+  Necessary and keeps its Label, exactly as sat does (Requirements 8.7,
+  10.2 (g), glossary Check and Necessary). For the Initial, Confirmation and
+  Precondition_Checks it is one more non-unsat result (Instrumentation
+  Divergence, core_not_confirmed, unknown satisfiability with reason
+  incomplete). Any other unknown reason stays `unknown`, and a used-up limit
+  stays resource_limit_exceeded whatever the reason.
+- **Rationale.** Verus reports a goal as failing for sat and for incomplete
+  alike, so in both cases removing the element makes the Verus proof fail.
+  An incomplete answer can also come from an unsat query Z3 did not refute,
+  so Necessary after incomplete over-approximates, as covered statuses
+  already do (the 21.5 statement now says so). Soundness of Not_Covered
+  claims rests on unsat Check_Records and is unchanged.
+- **Report format.** The meaning of `unknown` and of `necessary` changed, so
+  the Schema_Version is now 2.0.0 (Requirement 16.5): the Check result enum
+  and the unknown-satisfiability reasons gain `incomplete`, and the
+  necessary statement is rewritten. Schema 1.0.0 stays published and
+  registered, so 1.0.0 reports are still read.
+- **Result.** Rerun on the same fixtures after the change. verified_basic:
+  Spec 26 necessary, 0 assumed_necessary, 13 unused; Safety 14 necessary,
+  25 unused; Shrink_Checks 61 incomplete and 6 unsat, none unknown.
+  labeling: Spec 24 necessary, 16 assumed_necessary; Safety 6 necessary,
+  34 assumed_necessary; all 38 Shrink_Checks incomplete. Every
+  assumed_necessary left on labeling has the reason
+  unattributed_hypothesis, not unknown. All four Precondition_Checks of
+  each fixture are now unknown with reason incomplete.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

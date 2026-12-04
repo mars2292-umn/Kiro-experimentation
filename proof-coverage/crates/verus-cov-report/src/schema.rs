@@ -12,8 +12,10 @@
 //! - `x-timing-field: true` on exactly the Timing_Fields (Requirement 19.6),
 //!   the fields listed in `verus_cov_model::report::TIMING_FIELDS`.
 
-/// The Schema_Version the Report_Writer writes.
-pub const SCHEMA_VERSION: &str = "1.0.0";
+/// The Schema_Version the Report_Writer writes. 2.0.0 added the Check
+/// result `incomplete`, which changed the meaning of `unknown` and of the
+/// Obligation_Status necessary (Requirement 16.5; DECISIONS.md, 2026-12-04).
+pub const SCHEMA_VERSION: &str = "2.0.0";
 
 /// One embedded JSON Schema document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,11 +26,19 @@ pub struct SchemaDocument {
     pub text: &'static str,
 }
 
-/// Every Schema_Version Verus_Cov can write or read, oldest first.
-pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[SchemaDocument {
-    version: "1.0.0",
-    text: include_str!("../schema/coverage-report-1.0.0.schema.json"),
-}];
+/// Every Schema_Version Verus_Cov can write or read, oldest first. Reports
+/// of 1.0.0 are still read: their values all exist in the data model, and
+/// their `schema_version` says which meanings apply.
+pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[
+    SchemaDocument {
+        version: "1.0.0",
+        text: include_str!("../schema/coverage-report-1.0.0.schema.json"),
+    },
+    SchemaDocument {
+        version: "2.0.0",
+        text: include_str!("../schema/coverage-report-2.0.0.schema.json"),
+    },
+];
 
 /// The document of `version`, or `None` if Verus_Cov has none
 /// (Requirement 16.15).
@@ -204,7 +214,7 @@ pub(crate) mod fixtures {
 
     fn base(status: ResultStatus, setting: TimeBudgetSetting) -> CoverageReport {
         CoverageReport {
-            schema_version: "1.0.0".into(),
+            schema_version: super::SCHEMA_VERSION.into(),
             result_status: status,
             column_unit: defaults::COLUMN_UNIT,
             target_crate_root: "/work/demo".into(),
@@ -615,7 +625,7 @@ mod tests {
     fn registry() {
         assert_eq!(current_schema().version, SCHEMA_VERSION);
         assert!(schema_document("0.9.0").is_none());
-        assert!(validator("2.0.0").is_none());
+        assert!(validator("3.0.0").is_none());
         let mut versions = BTreeSet::new();
         for d in SCHEMA_DOCUMENTS {
             assert!(is_schema_version(d.version), "{}", d.version);

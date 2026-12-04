@@ -112,6 +112,10 @@ impl Scripted {
         Self::new(CheckResult::Unknown)
     }
 
+    pub fn incomplete() -> Self {
+        Self::new(CheckResult::Incomplete)
+    }
+
     pub fn resource_limit_exceeded() -> Self {
         Self::new(CheckResult::ResourceLimitExceeded)
     }
