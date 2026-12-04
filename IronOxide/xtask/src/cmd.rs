@@ -8,7 +8,10 @@
 //! `RUSTFLAGS` and over `rustflags` in any Cargo configuration file, so no
 //! extra `--cfg` or `-Z` flag reaches rustc. The Target build alone adds
 //! `--remap-path-prefix` (see `verify::target_build`) so that checkout paths
-//! never reach a Flight_Build binary (R59.1). `RUSTC_WRAPPER` and
+//! never reach a Flight_Build binary (R59.1), and the HIL build of a rig
+//! helper Application the policy declares `no-jump-tables` adds
+//! `-C jump-tables=no` (`hil::NO_JUMP_TABLES_FLAG`; never a Flight_Build).
+//! `RUSTC_WRAPPER` and
 //! `RUSTC_WORKSPACE_WRAPPER` are set empty, which disables any wrapper
 //! configured elsewhere. `cargo_frozen` adds `--frozen` (`--locked` plus
 //! `--offline`) to every Cargo command that resolves dependencies (R58.1).

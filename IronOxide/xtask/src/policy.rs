@@ -46,6 +46,15 @@ pub struct CratePolicy {
     /// in the Target build (rsk-entry binds one Application per build) and
     /// never a Flight_Build.
     pub hil_stimulus: bool,
+    /// A HIL_Rig binary built without jump tables (`-C jump-tables=no`, in
+    /// a target directory of its own): the one compiler flag the job adds
+    /// beside the Target build's path remapping, for the rig's helper
+    /// Applications whose `Reset` the compiler otherwise gives a computed
+    /// jump (`mov pc, Rm` over a run of `b.w`) that the Link_Checker reads
+    /// no branch from (R37.3; the user's decision of 2026-12-04). Only with
+    /// `hil-stimulus`: never a Flight_Build. The Build_Manifest names the
+    /// flag beside the binary.
+    pub no_jump_tables: bool,
     /// An App_Declaration crate (`rsk::app!` at its root): `cargo xtask gen`
     /// runs the Generator on it (R24.3) and the verification job checks
     /// that the generated files next to it are current (R24.4).
@@ -178,6 +187,7 @@ fn parse_crate(name: &str, entry: &Value, target: &str) -> Result<CratePolicy, S
             "flight" => policy.flight = value.as_bool().ok_or_else(bad)?,
             "qemu-spike" => policy.qemu_spike = value.as_bool().ok_or_else(bad)?,
             "hil-stimulus" => policy.hil_stimulus = value.as_bool().ok_or_else(bad)?,
+            "no-jump-tables" => policy.no_jump_tables = value.as_bool().ok_or_else(bad)?,
             "declaration" => policy.declaration = value.as_bool().ok_or_else(bad)?,
             "variants" => {
                 let list = value.as_array().ok_or_else(bad)?;
@@ -221,6 +231,9 @@ fn parse_crate(name: &str, entry: &Value, target: &str) -> Result<CratePolicy, S
     if policy.hil_stimulus && (policy.flight || policy.kernel || policy.targets.iter().any(|t| t == HOST)) {
         return Err(format!("policy entry `{name}`: the HIL stimulus binary is Target-only and neither a Flight_Build root nor a Kernel crate"));
     }
+    if policy.no_jump_tables && !policy.hil_stimulus {
+        return Err(format!("policy entry `{name}`: `no-jump-tables` is for the HIL_Rig's binaries only (`hil-stimulus = true`), never a Flight_Build"));
+    }
     if policy.unsafe_module.is_some() && policy.unsafe_crate {
         return Err(format!(
             "policy entry `{name}`: `unsafe-module` and `unsafe-crate` are mutually exclusive"
@@ -258,6 +271,17 @@ mod tests {
         assert!(!policy.builds_for("tool", "thumbv7em-none-eabihf"));
         assert_eq!(policy.kernel_crates().collect::<Vec<_>>(), vec!["k"]);
         assert_eq!(policy.flight_roots().collect::<Vec<_>>(), vec!["k"]);
+    }
+
+    /// `no-jump-tables` is a rig binary's flag: refused on a Flight_Build
+    /// root and on any crate that is not `hil-stimulus`.
+    #[test]
+    fn no_jump_tables_is_for_rig_binaries_only() {
+        let base = |entry: Value| json!({ "target": "t", "crates": { "c": entry } });
+        let rig = parse(base(json!({ "targets": ["t"], "hil-stimulus": true, "no-jump-tables": true }))).expect("a rig binary");
+        assert!(rig.crates["c"].no_jump_tables);
+        assert!(parse(base(json!({ "targets": ["t"], "flight": true, "no-jump-tables": true }))).is_err());
+        assert!(parse(base(json!({ "targets": ["host", "t"], "no-jump-tables": true }))).is_err());
     }
 
     #[test]

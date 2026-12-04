@@ -99,6 +99,10 @@ pub const RECORD_VARIANTS: &[(&str, &str)] = &[("nrf52840_cycles", "cycles"), ("
 /// in percent (Verification_Plan 11.5; ORQ-13).
 pub const MARGIN_PERCENT: u64 = 25;
 
+/// The compiler flag of a rig binary declared `no-jump-tables` in the
+/// policy (`policy::CratePolicy::no_jump_tables`), as Cargo's encoded form.
+pub const NO_JUMP_TABLES_FLAG: &str = "-Cjump-tables=no";
+
 /// The margin of the two stress configurations (the user's decision of
 /// 2026-12-04, Verification_Plan 11.5): at 25 % their measured terms put
 /// Σ E_j/T_j at 101 % once the second-entry term was added, so the Analyzer
@@ -459,16 +463,25 @@ fn build_inner(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, san
     } else {
         features.split(',').map(|f| if f.contains('/') { f.to_string() } else { format!("{bin}/{f}") }).collect::<Vec<_>>().join(",")
     };
+    // A helper Application of the rig declared `no-jump-tables` (policy):
+    // the one flag, in a target directory of its own so that the flag does
+    // not rebuild the other rig binaries' dependencies in turn.
+    let no_tables = ws.policy.crates.get(bin).is_some_and(|c| c.no_jump_tables);
+    let own_dir = target_dir.join("no-jump-tables");
+    let target_dir: &Path = if no_tables { &own_dir } else { target_dir };
     let mut cmd = Cmd::cargo_frozen("build").args(["--quiet", "-p", bin]);
     for p in &others {
         cmd = cmd.args(["-p", p]);
     }
-    let cmd = cmd
+    let mut cmd = cmd
         .args(["--release", "--target", &ws.policy.target, "--no-default-features", "--features", &qualified, "--manifest-path"])
         .arg(ws.root.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(target_dir);
-    let command = cmd.display();
+    if no_tables {
+        cmd = cmd.env("CARGO_ENCODED_RUSTFLAGS", NO_JUMP_TABLES_FLAG);
+    }
+    let command = if no_tables { format!("CARGO_ENCODED_RUSTFLAGS={NO_JUMP_TABLES_FLAG} {}", cmd.display()) } else { cmd.display() };
     match cmd.output(sandbox) {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
@@ -484,7 +497,8 @@ fn build_inner(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, san
     if check && !link_check(ws, bin, features, &elf, report) {
         return None;
     }
-    match Binary::of(bin, &format!("{bin} ({VARIANT}, {features})"), &elf) {
+    let flags = if no_tables { "; -C jump-tables=no" } else { "" };
+    match Binary::of(bin, &format!("{bin} ({VARIANT}, {features}{flags})"), &elf) {
         Ok(binary) => Some(HilBuild { bin: bin.to_string(), elf, command, binary }),
         Err(e) => {
             report.error(Rule::Step, None, format!("HIL build of `{bin}`: {e}"));

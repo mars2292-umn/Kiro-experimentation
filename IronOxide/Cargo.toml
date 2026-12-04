@@ -185,14 +185,20 @@ p1-demo = { targets = ["thumbv7em-none-eabihf"], flight = true, qemu-spike = tru
 hil-stimulus-decl = { targets = ["host", "thumbv7em-none-eabihf"], declaration = true }
 hil-stimulus-system = { targets = ["host", "thumbv7em-none-eabihf"] }
 hil-stimulus-part = { targets = ["host", "thumbv7em-none-eabihf"] }
-hil-stimulus = { targets = ["thumbv7em-none-eabihf"], hil-stimulus = true }
+# `no-jump-tables` (2026-12-04, here and on the Heart_Simulator): built with
+# `-C jump-tables=no`, the one compiler flag the job adds for a rig binary.
+# With jump tables the compiler gives these two Applications' `Reset` a
+# computed jump (`mov pc, Rm`) that the Link_Checker reads no branch from
+# (R37.3); they are helpers on the rig's second board, not measured and
+# never a Flight_Build. The Build_Manifest names the flag beside the binary.
+hil-stimulus = { targets = ["thumbv7em-none-eabihf"], hil-stimulus = true, no-jump-tables = true }
 # The PACEMAKER experiment's Heart_Simulator (docs/pacemaker task 4.2): rsk
 # on the stimulus board, built like the stimulus Application (its own cargo
 # invocation; which binary the rig flashes is `hil-rig.toml`'s choice).
 heart-sim-decl = { targets = ["host", "thumbv7em-none-eabihf"], declaration = true }
 heart-sim-system = { targets = ["host", "thumbv7em-none-eabihf"] }
 heart-sim-part = { targets = ["host", "thumbv7em-none-eabihf"] }
-heart-sim = { targets = ["thumbv7em-none-eabihf"], hil-stimulus = true }
+heart-sim = { targets = ["thumbv7em-none-eabihf"], hil-stimulus = true, no-jump-tables = true }
 # The PACEMAKER experiment's PPI probe (docs/pacemaker task 3.6): the rig
 # test of fixed PPI channels, built like the stimulus Application (its own
 # cargo invocation; never a Flight_Build).
