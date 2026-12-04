@@ -61,26 +61,229 @@ fn text(e: &Expr) -> String {
 /// `i <= N` (or `N > i`, `N >= i`) with a local variable `i` and a
 /// constant `N`: a counter against a constant. A comparison of a
 /// computed value (`now() - start < N`) is not an iteration count.
-fn bounded_condition(e: &Expr) -> Option<String> {
-    fn local(e: &Expr) -> bool {
+/// Each such conjunct is returned with its counter's name; the loop is
+/// bounded by one whose counter the body advances (`advances`). With
+/// `<=` the count from zero is one more than the constant.
+fn bounded_condition(e: &Expr, out: &mut Vec<(String, String, Option<String>)>) {
+    fn local(e: &Expr) -> Option<String> {
         match e {
-            Expr::Path(p) => p.path.segments.len() == 1 && !constant_expr(e),
+            Expr::Path(p) if p.path.segments.len() == 1 && !constant_expr(e) => Some(p.path.segments[0].ident.to_string()),
             Expr::Cast(c) => local(&c.expr),
             Expr::Paren(p) => local(&p.expr),
-            _ => false,
+            _ => None,
+        }
+    }
+    fn more(e: &Expr) -> String {
+        match e {
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(n), .. }) if n.base10_parse::<u64>().is_ok_and(|v| v < u64::MAX) => (n.base10_parse::<u64>().unwrap_or(0) + 1).to_string(),
+            Expr::Path(_) | Expr::Lit(_) => format!("{} + 1", text(e)),
+            _ => format!("({}) + 1", text(e)),
         }
     }
     match e {
-        Expr::Paren(p) => bounded_condition(&p.expr),
-        Expr::Group(g) => bounded_condition(&g.expr),
+        Expr::Paren(p) => bounded_condition(&p.expr, out),
+        Expr::Group(g) => bounded_condition(&g.expr, out),
         Expr::Binary(b) => match b.op {
-            syn::BinOp::And(_) => bounded_condition(&b.left).or_else(|| bounded_condition(&b.right)),
-            syn::BinOp::Lt(_) | syn::BinOp::Le(_) if local(&b.left) && constant_expr(&b.right) => Some(text(&b.right)),
-            syn::BinOp::Gt(_) | syn::BinOp::Ge(_) if local(&b.right) && constant_expr(&b.left) => Some(text(&b.left)),
-            _ => None,
+            syn::BinOp::And(_) => {
+                bounded_condition(&b.left, out);
+                bounded_condition(&b.right, out);
+            }
+            syn::BinOp::Lt(_) | syn::BinOp::Le(_) if constant_expr(&b.right) => {
+                if let Some(i) = local(&b.left) {
+                    out.push(if matches!(b.op, syn::BinOp::Lt(_)) { (i, text(&b.right), Some(text(&b.right))) } else { (i, more(&b.right), None) });
+                }
+            }
+            syn::BinOp::Gt(_) | syn::BinOp::Ge(_) if constant_expr(&b.left) => {
+                if let Some(i) = local(&b.right) {
+                    out.push(if matches!(b.op, syn::BinOp::Gt(_)) { (i, text(&b.left), Some(text(&b.left))) } else { (i, more(&b.left), None) });
+                }
+            }
+            _ => {}
         },
-        _ => None,
+        _ => {}
     }
+}
+
+/// Whether every pass of a `while` body advances the counter `i` or
+/// leaves the loop (audit of 2026-12-03: `while i < N` was taken as
+/// bounded by `N` with no look at the body). Read on the syntax: each
+/// path through the body reaches an increment of `i` by an integer
+/// literal above zero (`i += k`, `i = i + k`, `i = i.wrapping_add(k)`,
+/// `i = i.saturating_add(k)`), a write of the limit itself (`i = N`
+/// under `i < N`), a `break` or a `return`, with no `continue` before
+/// it. The body's tokens hold no other write of `i`, no `&mut i`, no
+/// `let i`, and no macro other than an assertion that is given `i`.
+fn advances(body: &syn::Block, i: &str, limit: Option<&str>) -> bool {
+    fn is(e: &Expr, i: &str) -> bool {
+        match e {
+            Expr::Path(p) => p.path.is_ident(i),
+            Expr::Paren(p) => is(&p.expr, i),
+            _ => false,
+        }
+    }
+    fn step(e: &Expr) -> bool {
+        match e {
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(n), .. }) => n.base10_parse::<u128>().is_ok_and(|v| v > 0),
+            Expr::Paren(p) => step(&p.expr),
+            _ => false,
+        }
+    }
+    /// A write that never lowers the counter below its next value.
+    fn good_write(e: &Expr, i: &str, limit: Option<&str>) -> bool {
+        match e {
+            Expr::Binary(b) if matches!(b.op, syn::BinOp::AddAssign(_)) => is(&b.left, i) && step(&b.right),
+            Expr::Assign(a) if is(&a.left, i) => match &*a.right {
+                Expr::Binary(b) if matches!(b.op, syn::BinOp::Add(_)) => (is(&b.left, i) && step(&b.right)) || (is(&b.right, i) && step(&b.left)),
+                Expr::MethodCall(m) if m.method == "wrapping_add" || m.method == "saturating_add" => is(&m.receiver, i) && m.args.len() == 1 && step(&m.args[0]),
+                r => limit.is_some_and(|l| text(r) == l),
+            },
+            _ => false,
+        }
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Flow {
+        /// The counter is advanced, or the loop is left, on every path.
+        Done,
+        Open,
+    }
+    fn has_ident(tokens: TokenStream, name: &str) -> bool {
+        tokens.into_iter().any(|t| match t {
+            proc_macro2::TokenTree::Group(g) => has_ident(g.stream(), name),
+            proc_macro2::TokenTree::Ident(id) => id == name,
+            _ => false,
+        })
+    }
+    fn block(b: &syn::Block, i: &str, limit: Option<&str>) -> Flow {
+        for s in &b.stmts {
+            let syn::Stmt::Expr(e, _) = s else {
+                if has_ident(s.to_token_stream(), "continue") {
+                    return Flow::Open;
+                }
+                continue;
+            };
+            if flow(e, i, limit) == Flow::Done {
+                return Flow::Done;
+            }
+            if has_ident(e.to_token_stream(), "continue") {
+                return Flow::Open;
+            }
+        }
+        Flow::Open
+    }
+    fn flow(e: &Expr, i: &str, limit: Option<&str>) -> Flow {
+        match e {
+            _ if good_write(e, i, limit) => Flow::Done,
+            Expr::Break(_) | Expr::Return(_) => Flow::Done,
+            Expr::Paren(p) => flow(&p.expr, i, limit),
+            Expr::Block(b) => block(&b.block, i, limit),
+            Expr::Unsafe(u) => block(&u.block, i, limit),
+            Expr::If(f) => match &f.else_branch {
+                Some((_, other)) if block(&f.then_branch, i, limit) == Flow::Done => flow(other, i, limit),
+                _ => Flow::Open,
+            },
+            Expr::Match(m) if !m.arms.is_empty() => {
+                if m.arms.iter().all(|a| flow(&a.body, i, limit) == Flow::Done) {
+                    Flow::Done
+                } else {
+                    Flow::Open
+                }
+            }
+            _ => Flow::Open,
+        }
+    }
+    /// The writes of `i` that `good_write` admits, anywhere in the body.
+    struct Good<'a> {
+        i: &'a str,
+        limit: Option<&'a str>,
+        count: usize,
+    }
+    impl<'ast, 'a> Visit<'ast> for Good<'a> {
+        fn visit_expr(&mut self, e: &'ast Expr) {
+            if good_write(e, self.i, self.limit) {
+                self.count += 1;
+            }
+            visit::visit_expr(self, e);
+        }
+    }
+    /// The writes of `i` in a token stream, and whether a form that could
+    /// write it in a way this scan does not count is present.
+    fn writes(tokens: TokenStream, i: &str, count: &mut usize, opaque: &mut bool) {
+        let ts: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+        for (k, t) in ts.iter().enumerate() {
+            match t {
+                proc_macro2::TokenTree::Group(g) => {
+                    let of_macro = k >= 2 && matches!(&ts[k - 1], proc_macro2::TokenTree::Punct(p) if p.as_char() == '!');
+                    if of_macro {
+                        let name = match &ts[k - 2] {
+                            proc_macro2::TokenTree::Ident(id) => id.to_string(),
+                            _ => String::new(),
+                        };
+                        let asserting = matches!(name.as_str(), "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq" | "debug_assert_ne" | "proof_assert" | "matches" | "snapshot" | "pearlite");
+                        if !asserting && has_ident(g.stream(), i) {
+                            *opaque = true;
+                        }
+                    }
+                    writes(g.stream(), i, count, opaque);
+                }
+                // A field of the counter's name (`x.i = ..`) is not the counter.
+                proc_macro2::TokenTree::Ident(id) if id == i && !(k >= 1 && matches!(&ts[k - 1], proc_macro2::TokenTree::Punct(p) if p.as_char() == '.')) => {
+                    let mut op = String::new();
+                    let mut j = k + 1;
+                    while let Some(proc_macro2::TokenTree::Punct(p)) = ts.get(j) {
+                        op.push(p.as_char());
+                        if p.spacing() == proc_macro2::Spacing::Alone {
+                            break;
+                        }
+                        j += 1;
+                    }
+                    if matches!(op.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "|=" | "^=") {
+                        *count += 1;
+                    }
+                    let before = |n: usize| match k.checked_sub(n).and_then(|x| ts.get(x)) {
+                        Some(proc_macro2::TokenTree::Ident(b)) => b.to_string(),
+                        Some(proc_macro2::TokenTree::Punct(p)) => p.as_char().to_string(),
+                        _ => String::new(),
+                    };
+                    if before(1) == "let" || (before(1) == "mut" && (before(2) == "let" || before(2) == "&")) {
+                        *opaque = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if block(body, i, limit) != Flow::Done {
+        return false;
+    }
+    let mut good = Good { i, limit, count: 0 };
+    good.visit_block(body);
+    let (mut count, mut opaque) = (0, false);
+    writes(body.to_token_stream(), i, &mut count, &mut opaque);
+    count == good.count && !opaque
+}
+
+/// The loop keyword in a macro's tokens, if one is there: `loop`,
+/// `while`, or a `for` followed in the same group by `in`.
+fn loop_in_tokens(tokens: &TokenStream) -> Option<(&'static str, usize)> {
+    let ts: Vec<proc_macro2::TokenTree> = tokens.clone().into_iter().collect();
+    for (k, t) in ts.iter().enumerate() {
+        match t {
+            proc_macro2::TokenTree::Group(g) => {
+                if let Some(f) = loop_in_tokens(&g.stream()) {
+                    return Some(f);
+                }
+            }
+            proc_macro2::TokenTree::Ident(id) if id == "loop" => return Some(("loop", id.span().start().line)),
+            proc_macro2::TokenTree::Ident(id) if id == "while" => return Some(("while", id.span().start().line)),
+            proc_macro2::TokenTree::Ident(id) if id == "for" => {
+                if ts[k + 1..].iter().any(|u| matches!(u, proc_macro2::TokenTree::Ident(x) if x == "in")) {
+                    return Some(("for", id.span().start().line));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// A `for` iterator with a compile-time iteration count: a range of
@@ -317,6 +520,11 @@ impl<'a> Linter<'a> {
     }
 
     fn err(&mut self, rule: &'static str, line: usize, message: String) {
+        // One attribute can be reached twice (its item's own check and
+        // the walk over every attribute): one finding.
+        if self.findings.iter().any(|f| f.rule == rule && f.line == line && f.message == message) {
+            return;
+        }
         self.findings.push(Finding { rule, file: self.file.clone(), line, message });
     }
 
@@ -442,6 +650,14 @@ impl<'a> Linter<'a> {
         for (line, p) in paths {
             self.core_path(line, &p);
         }
+        if !is_verus {
+            // PR-16 (audit of 2026-12-03): a loop in another macro's tokens
+            // (a `macro_rules!` body, a macro's arguments) reached neither
+            // the bound check nor the export.
+            if let Some((keyword, line)) = loop_in_tokens(tokens) {
+                self.err("PR-16", line, format!("`{keyword}` inside the tokens of a macro in `{}`: the Profile_Lint examines no loop written in a macro, so it has no bound here (R35.1); write the loop in a function", self.fn_name()));
+            }
+        }
         if is_verus {
             let mut loops = Vec::new();
             verus::loops(tokens, &mut loops);
@@ -526,6 +742,14 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
         visit::visit_stmt(self, s);
     }
 
+    /// R3.4 (audit of 2026-12-03): every attribute the walk reaches, so
+    /// that one on a trait item, a match arm, a field, a parameter or an
+    /// argument expression is read as one on an item is.
+    fn visit_attribute(&mut self, a: &'ast Attribute) {
+        self.lint_levels(a);
+        visit::visit_attribute(self, a);
+    }
+
     fn visit_expr(&mut self, e: &'ast Expr) {
         if cfg_excludes(expr_attrs(e)) {
             return;
@@ -575,7 +799,9 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_expr_while(&mut self, e: &'ast syn::ExprWhile) {
-        let derived = bounded_condition(&e.cond);
+        let mut counters = Vec::new();
+        bounded_condition(&e.cond, &mut counters);
+        let derived = counters.into_iter().find(|(i, _, limit)| advances(&e.body, i, limit.as_deref())).map(|(_, b, _)| b);
         self.record_loop("while", e.label.as_ref(), &e.attrs, derived, false, line_of(&e.while_token));
         visit::visit_expr_while(self, e);
     }

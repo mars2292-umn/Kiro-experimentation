@@ -279,7 +279,17 @@ impl Model {
                 period_ticks: if sporadic { u64_of(t, "mit_ticks", &tat)? } else { u64_of(t, "period_ticks", &tat)? },
                 deadline_ticks: u64_of(t, "deadline_ticks", &tat)?,
                 budget_cycles: u64_of(t, "budget_cycles", &tat)?,
-                mit_policy: if sporadic { Some(str_of(t, "mit_policy", &tat)?) } else { None },
+                // The two policies by name: any other text was read as
+                // `defer` by the table builders (audit of 2026-12-03).
+                mit_policy: if sporadic {
+                    let policy = str_of(t, "mit_policy", &tat)?;
+                    if policy != "defer" && policy != "discard" {
+                        return Err(format!("{tat}: unknown mit_policy `{policy}`"));
+                    }
+                    Some(policy)
+                } else {
+                    None
+                },
                 fpu: bool_of(t, "fpu", &tat)?,
                 resources: strings_of(t, "resources", &tat)?,
                 nesting_depth: u64_of(t, "nesting_depth", &tat)?,

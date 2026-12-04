@@ -209,26 +209,15 @@ pub fn system_source(g: &Generated) -> String {
     // EasyDMA channels (DD-08): one entry per channel of every EasyDMA
     // peripheral a Partition owns, in Partition order then peripheral name
     // order (the order of the summary), for `rsk::DmaBuf::lend`.
-    let mut dma: Vec<String> = Vec::new();
-    for (pi, p) in g.plan.partitions.iter().enumerate() {
-        for w in &p.windows {
-            for name in &w.peripherals {
-                let Some(per) = g.target.peripheral(name) else { continue };
-                let Some(regs) = per.dma else { continue };
-                let stop = |k: usize| regs.stops.get(k).map_or(0, |o| per.window_base + o);
-                let list = |k: usize| regs.lists.get(k).map_or(0, |o| per.window_base + o);
-                for (ptr, cnt) in regs.channels {
-                    dma.push(format!(
-                        "::rsk_kernel::arch::DmaCfg {{ partition: {pi}, ptr: 0x{:08x}, maxcnt: 0x{:08x}, stops: [0x{:08x}, 0x{:08x}], lists: [0x{:08x}, 0x{:08x}], shorts: 0x{:08x} }}, // {name}",
-                        per.window_base + ptr,
-                        if *cnt == 0 { 0 } else { per.window_base + cnt },
-                        stop(0), stop(1), list(0), list(1),
-                        if regs.shorts == 0 { 0 } else { per.window_base + regs.shorts }
-                    ));
-                }
-            }
-        }
-    }
+    let dma: Vec<String> = dma_rows(g)
+        .iter()
+        .map(|d| {
+            format!(
+                "::rsk_kernel::arch::DmaCfg {{ partition: {}, ptr: 0x{:08x}, maxcnt: 0x{:08x}, stops: [0x{:08x}, 0x{:08x}], lists: [0x{:08x}, 0x{:08x}], shorts: 0x{:08x} }}, // {}",
+                d.partition, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts, d.peripheral
+            )
+        })
+        .collect();
     let _ = writeln!(s, "pub const ND: usize = {};", dma.len());
     let _ = writeln!(s, "const NO_DMA: ::rsk_kernel::arch::DmaCfg = ::rsk_kernel::arch::DmaCfg {{ partition: 0xFF, ptr: 0, maxcnt: 0, stops: [0, 0], lists: [0, 0], shorts: 0 }};");
     let _ = writeln!(s, "pub const DMA: [::rsk_kernel::arch::DmaCfg; ND] = [");
@@ -902,6 +891,47 @@ fn split_closure(closure: &str) -> Option<(String, String)> {
     Some((param.to_string(), body.to_string()))
 }
 
+/// One EasyDMA channel of the Kernel's table (DD-08): the registers by
+/// address, 0 where the peripheral has none.
+struct DmaRow {
+    partition: usize,
+    peripheral: String,
+    ptr: u32,
+    maxcnt: u32,
+    stops: [u32; 2],
+    lists: [u32; 2],
+    shorts: u32,
+}
+
+/// The EasyDMA channels in the table's order: Partition order, then the
+/// order of the Partition's windows and their peripherals. The emitted
+/// table and the summary (R24.3) are both written from these rows.
+fn dma_rows(g: &Generated) -> Vec<DmaRow> {
+    let mut out = Vec::new();
+    for (pi, p) in g.plan.partitions.iter().enumerate() {
+        for w in &p.windows {
+            for name in &w.peripherals {
+                let Some(per) = g.target.peripheral(name) else { continue };
+                let Some(regs) = per.dma else { continue };
+                let stop = |k: usize| regs.stops.get(k).map_or(0, |o| per.window_base + o);
+                let list = |k: usize| regs.lists.get(k).map_or(0, |o| per.window_base + o);
+                for (ptr, cnt) in regs.channels {
+                    out.push(DmaRow {
+                        partition: pi,
+                        peripheral: name.to_string(),
+                        ptr: per.window_base + ptr,
+                        maxcnt: if *cnt == 0 { 0 } else { per.window_base + cnt },
+                        stops: [stop(0), stop(1)],
+                        lists: [list(0), list(1)],
+                        shorts: if regs.shorts == 0 { 0 } else { per.window_base + regs.shorts },
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The Release_Signals in Generated_Config order: (declaring Partition
 /// index, name, bound Task index).
 fn signals(g: &Generated) -> Vec<(usize, String, Option<usize>)> {
@@ -1177,6 +1207,38 @@ pub fn summary(g: &Generated) -> String {
         g.plan.kernel_windows.iter().map(|w| format!("{} 0x{:08x} (2^{})", w.peripherals.join(","), w.base, w.size_log2)).collect::<Vec<_>>().join(", ")
     );
     let _ = writeln!(s, "Timer: IRQ {} (vector {})", g.target.timer_irq, 16 + g.target.timer_irq);
+    // R24.3 (audit of 2026-12-03): the values below are emitted and were
+    // not listed: the layout's checksum, the Target values the boot
+    // checks (R12.1), the floating-point settings (R11.8), and the PPI,
+    // EasyDMA and Release_Signal tables.
+    let _ = writeln!(s, "Layout checksum (CRC-32): 0x{:08x}", crate::derive::layout_checksum(g));
+    let _ = writeln!(s, "Boot checks (R12.1): CPUID 0x{:08x}, HFCLK from the crystal {}", g.target.cpuid, g.target.hfclk_xtal);
+    let _ = writeln!(s, "Floating point (R11.8): used by a Task {}, flush-to-zero {}", g.tasks.iter().any(|t| t.fpu), g.fp_flush_to_zero);
+    if g.ppi.is_empty() {
+        let _ = writeln!(s, "Fixed PPI channels: none");
+    }
+    for c in &g.ppi {
+        let reg = |r: &crate::derive::GenPpiReg| format!("{}+0x{:x} (0x{:08x})", r.peripheral, r.offset, r.address);
+        let _ = writeln!(s, "Fixed PPI channel {} ({}): event {}, task {}, fork {}", c.channel, c.name, reg(&c.event), reg(&c.task), c.fork.as_ref().map_or("none".to_string(), reg));
+    }
+    let rows = dma_rows(g);
+    if rows.is_empty() {
+        let _ = writeln!(s, "EasyDMA channels: none");
+    }
+    for (i, d) in rows.iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "EasyDMA channel {i} ({}, Partition {}): pointer 0x{:08x}, count 0x{:08x}, stops 0x{:08x} 0x{:08x}, lists 0x{:08x} 0x{:08x}, shorts 0x{:08x}",
+            d.peripheral, g.partitions[d.partition].name, d.ptr, d.maxcnt, d.stops[0], d.stops[1], d.lists[0], d.lists[1], d.shorts
+        );
+    }
+    let sigs = signals(g);
+    if sigs.is_empty() {
+        let _ = writeln!(s, "Release_Signals: none");
+    }
+    for (i, (p, name, task)) in sigs.iter().enumerate() {
+        let _ = writeln!(s, "Release_Signal {i} ({}.{name}): releases {}", g.partitions[*p].name, task.map_or("no Task".to_string(), |t| g.tasks[t].id.clone()));
+    }
     let _ = writeln!(s);
     let _ = writeln!(s, "Partitions:");
     for p in &g.partitions {

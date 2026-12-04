@@ -14,6 +14,13 @@ Kernel levels: [0]; Task levels (level -> NVIC byte): 1 -> 0xe0, 2 -> 0xc0, 3 ->
 Kernel-owned peripherals: CLOCK, TIMER0, WDT, PPI
 Kernel peripheral intervals (R16.2, outside every Partition view): PPB 0xe0000000 (2^20), CLOCK 0x40000000 (2^12), TIMER0 0x40008000 (2^12), WDT 0x40010000 (2^12), PPI 0x4001f000 (2^12)
 Timer: IRQ 8 (vector 24)
+Layout checksum (CRC-32): 0xf92e25f6
+Boot checks (R12.1): CPUID 0x410fc241, HFCLK from the crystal true
+Floating point (R11.8): used by a Task true, flush-to-zero false
+Fixed PPI channels: none
+EasyDMA channel 0 (SPIM0, Partition part2): pointer 0x40003534, count 0x40003538, stops 0x40003014 0x00000000, lists 0x40003540 0x40003550, shorts 0x40003200
+EasyDMA channel 1 (SPIM0, Partition part2): pointer 0x40003544, count 0x40003548, stops 0x40003014 0x00000000, lists 0x40003540 0x40003550, shorts 0x40003200
+Release_Signal 0 (part0.tick): releases part0.echo
 
 Partitions:
   part0 (crate p1_demo_part0, level A): fault SAFE_STATE, overrun RECORD_AND_CONTINUE, deadline miss RECORD_ONLY, MIT threshold 10

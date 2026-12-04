@@ -1019,4 +1019,172 @@ pub fn read_at(d: &[u8], secs: &Vec<SecHdr>, addr: u32, len: usize) -> (r: Resul
     Ok(v)
 }
 
+// ------------------------------------ the sections and the load segments --
+//
+// Audit of 2026-12-03. The checkers read bytes by virtual address through
+// the section headers (`read_at`, a section's content); the binary hash
+// and a flashing tool take the bytes of the `PT_LOAD` segments. Nothing
+// tied the two descriptions of the file, and nothing excluded two
+// allocated sections holding one address (`read_at` takes the first).
+// `one_image_check` decides `one_image`; under it the bytes `read_at`
+// returns are bytes of one load segment at the same virtual address
+// (`lemma_read_is_loaded`), and the section holding an address is the
+// only one.
+
+/// The section has bytes in the file that are loaded: allocated, not
+/// empty, not `NOBITS`.
+pub open spec fn loaded(s: SecHdr) -> bool {
+    s.flags & SHF_ALLOC != 0 && s.size > 0 && s.kind != SHT_NOBITS
+}
+
+/// The section occupies addresses: allocated and not empty.
+pub open spec fn held(s: SecHdr) -> bool {
+    s.flags & SHF_ALLOC != 0 && s.size > 0
+}
+
+/// The section lies in the file extent of the load segment, at the file
+/// offset the segment gives its address.
+pub open spec fn placed(s: SecHdr, g: Segment) -> bool {
+    &&& g.kind == PT_LOAD
+    &&& s.addr >= g.vaddr
+    &&& s.addr + s.size <= g.vaddr + g.filesz
+    &&& s.offset == g.offset + (s.addr - g.vaddr)
+}
+
+/// The two sections share no address.
+pub open spec fn apart(a: SecHdr, b: SecHdr) -> bool {
+    a.addr + a.size <= b.addr || b.addr + b.size <= a.addr
+}
+
+/// The section headers and the program headers describe one image: every
+/// section with loaded bytes is placed in a load segment, and no two
+/// sections that occupy addresses share one.
+pub open spec fn one_image(secs: Seq<SecHdr>, segs: Seq<Segment>) -> bool {
+    &&& forall|i: int| 0 <= i < secs.len() && loaded(#[trigger] secs[i]) ==> exists|j: int| 0 <= j < segs.len() && placed(secs[i], #[trigger] segs[j])
+    &&& forall|i: int, k: int| 0 <= i < k < secs.len() && held(#[trigger] secs[i]) && held(#[trigger] secs[k]) ==> apart(secs[i], secs[k])
+}
+
+/// Why the two descriptions are not of one image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImgErr {
+    /// The section of this index has loaded bytes and lies in no load
+    /// segment at the segment's offset for its address.
+    Unplaced(usize),
+    /// The two sections of these indices share an address.
+    Overlap(usize, usize),
+}
+
+/// Whether some load segment places the section.
+fn placed_in(s: &SecHdr, segs: &Vec<Segment>) -> (r: bool)
+    ensures
+        r ==> exists|j: int| 0 <= j < segs@.len() && placed(*s, #[trigger] segs@[j]),
+        !r ==> forall|j: int| 0 <= j < segs@.len() ==> !placed(*s, #[trigger] segs@[j]),
+{
+    let mut j: usize = 0;
+    while j < segs.len()
+        invariant j <= segs@.len(), forall|k: int| 0 <= k < j ==> !placed(*s, #[trigger] segs@[k]),
+        decreases segs@.len() - j,
+    {
+        let g = &segs[j];
+        if g.kind == PT_LOAD && s.addr >= g.vaddr && s.addr as u64 + s.size as u64 <= g.vaddr as u64 + g.filesz as u64 && s.offset as u64 == g.offset as u64 + (s.addr - g.vaddr) as u64 {
+            assert(placed(*s, segs@[j as int]));
+            return true;
+        }
+        j += 1;
+    }
+    false
+}
+
+/// Decides `one_image`; a refusal names the section, or the two sections.
+pub fn one_image_check(secs: &Vec<SecHdr>, segs: &Vec<Segment>) -> (r: Result<(), ImgErr>)
+    ensures
+        r is Ok ==> one_image(secs@, segs@),
+        match r {
+            Err(ImgErr::Unplaced(i)) => i < secs@.len() && loaded(secs@[i as int]) && forall|j: int| 0 <= j < segs@.len() ==> !placed(secs@[i as int], #[trigger] segs@[j]),
+            Err(ImgErr::Overlap(i, k)) => i < k < secs@.len() && held(secs@[i as int]) && held(secs@[k as int]) && !apart(secs@[i as int], secs@[k as int]),
+            Ok(_) => true,
+        },
+{
+    let mut i: usize = 0;
+    while i < secs.len()
+        invariant
+            i <= secs@.len(),
+            forall|a: int| 0 <= a < i && loaded(#[trigger] secs@[a]) ==> exists|j: int| 0 <= j < segs@.len() && placed(secs@[a], #[trigger] segs@[j]),
+            forall|a: int, b: int| 0 <= a < i && a < b < secs@.len() && held(#[trigger] secs@[a]) && held(#[trigger] secs@[b]) ==> apart(secs@[a], secs@[b]),
+        decreases secs@.len() - i,
+    {
+        let s = secs[i];
+        if s.flags & SHF_ALLOC != 0 && s.size > 0 {
+            if s.kind != SHT_NOBITS && !placed_in(&s, segs) {
+                return Err(ImgErr::Unplaced(i));
+            }
+            let mut k: usize = i + 1;
+            while k < secs.len()
+                invariant
+                    i < k <= secs@.len(),
+                    s == secs@[i as int],
+                    held(s),
+                    forall|b: int| i < b < k && held(#[trigger] secs@[b]) ==> apart(s, secs@[b]),
+                decreases secs@.len() - k,
+            {
+                let t = secs[k];
+                if t.flags & SHF_ALLOC != 0 && t.size > 0 && !(s.addr as u64 + s.size as u64 <= t.addr as u64 || t.addr as u64 + t.size as u64 <= s.addr as u64) {
+                    assert(held(secs@[k as int]) && !apart(secs@[i as int], secs@[k as int]));
+                    return Err(ImgErr::Overlap(i, k));
+                }
+                k += 1;
+            }
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// Under `one_image`, the bytes `read_at` returns for a section with file
+/// content are the bytes of one load segment at the same virtual address
+/// (what a loader puts there), and no other section holds the address.
+pub proof fn lemma_read_is_loaded(d: Seq<u8>, secs: Seq<SecHdr>, segs: Seq<Segment>, addr: u32, len: int, i: int, v: Seq<u8>)
+    requires
+        one_image(secs, segs),
+        first_holding(secs, addr, i),
+        bytes_at(d, secs[i], addr, len, v),
+        secs[i].kind != SHT_NOBITS,
+        len >= 0,
+    ensures
+        forall|k: int| 0 <= k < secs.len() && sec_holds(#[trigger] secs[k], addr) ==> k == i,
+        exists|j: int|
+            0 <= j < segs.len() && (#[trigger] segs[j]).kind == PT_LOAD && segs[j].vaddr <= addr && addr + len <= segs[j].vaddr + segs[j].filesz
+                && v == d.subrange(segs[j].offset + (addr - segs[j].vaddr), segs[j].offset + (addr - segs[j].vaddr) + len),
+{
+    assert forall|k: int| 0 <= k < secs.len() && sec_holds(#[trigger] secs[k], addr) implies k == i by {
+        if k != i {
+            assert(held(secs[i]) && held(secs[k]));
+            if i < k {
+                assert(apart(secs[i], secs[k]));
+            } else {
+                assert(apart(secs[k], secs[i]));
+            }
+        }
+    }
+    assert(loaded(secs[i]));
+    let j = choose|j: int| 0 <= j < segs.len() && placed(secs[i], #[trigger] segs[j]);
+    assert(segs[j].offset + (addr - segs[j].vaddr) == secs[i].offset + (addr - secs[i].addr));
+}
+
+/// The file bytes of a segment: what the binary hash covers and a
+/// flashing tool writes for it. `None`: the extent is outside the file.
+pub fn segment_bytes(d: &[u8], g: &Segment) -> (r: Option<Vec<u8>>)
+    ensures
+        match r {
+            Some(v) => g.offset + g.filesz <= d@.len() && v@ == d@.subrange(g.offset as int, g.offset + g.filesz),
+            None => g.offset + g.filesz > d@.len(),
+        },
+{
+    let n = d.len() as u64;
+    if g.offset as u64 + g.filesz as u64 > n {
+        return None;
+    }
+    Some(copy_range(d, g.offset as usize, g.filesz as usize))
+}
+
 } // verus!

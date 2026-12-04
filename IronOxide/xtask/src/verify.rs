@@ -2736,7 +2736,7 @@ fn profile_lint(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mu
     for name in target_crates(ws) {
         clippy = clippy.args(["-p", &name]);
     }
-    clippy = clippy.args(["--", "-A", "clippy::all", "-D", "clippy::disallowed_methods", "-D", "clippy::disallowed_types", "-D", "clippy::disallowed_macros"]);
+    clippy = clippy.args(["--", "-A", "clippy::all", "-F", "clippy::disallowed_methods", "-F", "clippy::disallowed_types", "-F", "clippy::disallowed_macros"]);
     commands.push(clippy.display());
     let (ok, text) = match clippy.output(Some(sandbox)) {
         Ok(o) => (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),

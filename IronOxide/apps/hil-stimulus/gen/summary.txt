@@ -9,6 +9,12 @@ Kernel levels: [0]; Task levels (level -> NVIC byte): 1 -> 0xe0
 Kernel-owned peripherals: CLOCK, TIMER0, WDT, PPI
 Kernel peripheral intervals (R16.2, outside every Partition view): PPB 0xe0000000 (2^20), CLOCK 0x40000000 (2^12), TIMER0 0x40008000 (2^12), WDT 0x40010000 (2^12), PPI 0x4001f000 (2^12)
 Timer: IRQ 8 (vector 24)
+Layout checksum (CRC-32): 0xeeedca6f
+Boot checks (R12.1): CPUID 0x410fc241, HFCLK from the crystal true
+Floating point (R11.8): used by a Task false, flush-to-zero false
+Fixed PPI channels: none
+EasyDMA channels: none
+Release_Signals: none
 
 Partitions:
   stim (crate hil_stimulus_part, level C): fault RESTART_PARTITION, overrun END_JOB, deadline miss RECORD_ONLY, MIT threshold 10

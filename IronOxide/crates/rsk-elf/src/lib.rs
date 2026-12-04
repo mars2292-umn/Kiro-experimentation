@@ -151,7 +151,7 @@ impl Elf {
     /// Parses an ELF32 little-endian image (`reader_v::parse`, verified).
     pub fn parse(data: Vec<u8>) -> Result<Elf, Error> {
         let parsed = reader_v::parse(&data).map_err(|e| Elf::refusal(&[], e))?;
-        let sections = parsed
+        let sections: Vec<Section> = parsed
             .sections
             .iter()
             .zip(parsed.names.iter())
@@ -170,6 +170,20 @@ impl Elf {
                 entsize: h.entsize,
             })
             .collect();
+        // Audit of 2026-12-03: a linked image's two descriptions are of
+        // one image, or the file is refused: every section with loaded
+        // bytes lies in a load segment at the segment's offset for its
+        // address, and no two allocated sections share an address
+        // (`reader_v::one_image_check`, verified). A file without load
+        // segments (a relocatable object) has one description only.
+        if parsed.segments.iter().any(|g| g.kind == PT_LOAD && g.filesz > 0) {
+            let name = |i: usize| sections.get(i).map(|s: &Section| s.name.clone()).unwrap_or_default();
+            match reader_v::one_image_check(&parsed.sections, &parsed.segments) {
+                Ok(()) => {}
+                Err(reader_v::ImgErr::Unplaced(i)) => return Err(Error(format!("section `{}` has loaded bytes that lie in no PT_LOAD segment at the segment's offset for its address: the section headers and the program headers do not describe one image", name(i)))),
+                Err(reader_v::ImgErr::Overlap(i, k)) => return Err(Error(format!("sections `{}` and `{}` are both allocated and share an address", name(i), name(k)))),
+            }
+        }
         Ok(Elf {
             data,
             raw: parsed.sections,
@@ -286,13 +300,10 @@ impl Elf {
         if !loads.is_empty() {
             loads.sort_by_key(|s| (s.paddr, s.offset));
             for s in loads {
-                let start = s.offset as usize;
-                let end = start + s.filesz as usize;
-                let bytes = self
-                    .data
-                    .get(start..end)
-                    .ok_or_else(|| Error("a PT_LOAD segment lies outside the file".into()))?;
-                parts.push((s.paddr, bytes.to_vec()));
+                // The segment's bytes through the verified reader
+                // (2026-12-03), the bytes `lemma_read_is_loaded` speaks of.
+                let bytes = reader_v::segment_bytes(&self.data, s).ok_or_else(|| Error("a PT_LOAD segment lies outside the file".into()))?;
+                parts.push((s.paddr, bytes));
             }
             return Ok(parts);
         }
@@ -443,6 +454,39 @@ mod tests {
         altered[pos] = b'X';
         let altered = Elf::parse(altered).expect("parses");
         assert_eq!(altered.hash_input().expect("hash input"), input);
+    }
+
+    /// Audit of 2026-12-03: a linked file whose section headers describe
+    /// other bytes than its load segments, or two allocated sections at
+    /// one address, is refused; the sample itself is one image.
+    #[test]
+    fn a_file_that_is_not_one_image_is_refused() {
+        let good = sample();
+        assert!(Elf::parse(good.clone()).is_ok());
+        let shoff = u32::from_le_bytes(good[32..36].try_into().unwrap()) as usize;
+        let word = |section: usize, field: usize| shoff + section * 40 + field * 4;
+        let with = |at: usize, value: u32| {
+            let mut bytes = good.clone();
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            Elf::parse(bytes).map(|_| ()).map_err(|e| e.0)
+        };
+        let offset_of = |section: usize| u32::from_le_bytes(good[word(section, 4)..word(section, 4) + 4].try_into().unwrap());
+        // `.text` read from other bytes of the file than its segment's.
+        let e = with(word(1, 4), offset_of(1) + 4).unwrap_err();
+        assert!(e.contains("`.text`") && e.contains("do not describe one image"), "{e}");
+        // `.data` at an address no segment loads.
+        let e = with(word(2, 3), 0x3000_0000).unwrap_err();
+        assert!(e.contains("`.data`"), "{e}");
+        // `.data` longer than its segment's file extent.
+        let e = with(word(2, 5), 12).unwrap_err();
+        assert!(e.contains("`.data`") || e.contains("share an address"), "{e}");
+        // `.bss` moved onto `.data`'s addresses.
+        let e = with(word(3, 3), 0x2000_0004).unwrap_err();
+        assert!(e.contains("`.data` and `.bss`") && e.contains("share an address"), "{e}");
+        // A segment whose offset moved: the sections no longer lie in it.
+        let phoff = 52;
+        let e = with(phoff + 4, offset_of(1) + 1).unwrap_err();
+        assert!(e.contains("`.text`"), "{e}");
     }
 
     #[test]
@@ -607,6 +651,10 @@ mod tests {
                 assert_eq!(n, o);
                 return;
             }
+            // The refusal added on 2026-12-03 (`one_image_check`): the
+            // reference, the reader before it, has no such check, and the
+            // statement compared is of what both accept.
+            (Err(n), Ok(_)) if n.0.contains("do not describe one image") || n.0.contains("share an address") => return,
             (n, o) => panic!("the reader and the reference disagree on parsing: {:?} against {:?}", n.map(|_| ()), o.map(|_| ())),
         };
         assert_eq!(elf.sections.len(), sections.len());

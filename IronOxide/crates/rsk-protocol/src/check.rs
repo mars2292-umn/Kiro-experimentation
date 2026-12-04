@@ -33,12 +33,46 @@ pub fn well_formed(g: &Global, roles: &[&str]) -> Result<(), ProtocolError> {
         }
     }
     wf(g, &mut Vec::new())?;
+    // R38.5 (audit of 2026-12-03): one payload per label. The Generator
+    // reads a label's payload by the label's name (the first message that
+    // carries it), so a label written with two payloads would be emitted
+    // with the first for both and no diagnostic.
+    one_payload(g, &mut Vec::new())?;
     for r in roles {
         if !used.iter().any(|u| u == r) {
             return Err(err("R38.5", format!("role `{r}` takes part in no interaction of the Protocol")));
         }
     }
     Ok(())
+}
+
+/// R38.5: every occurrence of a label carries the payload of its first
+/// occurrence. `seen` collects each label with that payload.
+fn one_payload<'a>(g: &'a Global, seen: &mut Vec<(&'a str, &'a Option<String>)>) -> Result<(), ProtocolError> {
+    match g {
+        Global::End | Global::Continue(_) => Ok(()),
+        Global::Rec { body, .. } => one_payload(body, seen),
+        Global::Msg(m, rest) => {
+            match seen.iter().find(|(l, _)| *l == m.label.as_str()) {
+                Some((_, p)) if **p != m.payload => {
+                    let show = |p: &Option<String>| match p {
+                        Some(t) => format!("`{t}`"),
+                        None => "none".to_string(),
+                    };
+                    return Err(err("R38.5", format!("the label `{}` is written with two payloads, {} and {}; a label carries one payload", m.label, show(p), show(&m.payload))));
+                }
+                Some(_) => {}
+                None => seen.push((m.label.as_str(), &m.payload)),
+            }
+            one_payload(rest, seen)
+        }
+        Global::Choice { branches, .. } => {
+            for b in branches {
+                one_payload(b, seen)?;
+            }
+            Ok(())
+        }
+    }
 }
 
 /// Whether `continue name` occurs in `g` outside a nested `rec name`.
@@ -278,6 +312,9 @@ mod tests {
     fn rejects_the_structural_faults_naming_them() {
         let bad = [
             ("M(u8): a -> a; end", "to itself"),
+            ("Req(u32): a -> b; Req(app::Big): b -> a; end", "two payloads"),
+            ("Req(): a -> b; Req(u8): b -> a; end", "two payloads"),
+            ("choice at a { L(u8): a -> b; end; } or { R(): a -> b; L(u16): b -> a; end; }", "two payloads"),
             ("rec X { continue X; }", "unguarded"),
             ("M(u8): a -> b; continue Y;", "names no enclosing"),
             ("choice at a { M(): a -> b; end; }", "two or more"),

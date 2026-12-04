@@ -45,11 +45,17 @@ fn pr09_async() {
 /// annotated and derived loops are accepted.
 #[test]
 fn pr16_loops() {
-    let r = expect("loops.rs", &[("PR-16", 7), ("PR-16", 10), ("PR-16", 11), ("PR-16", 55), ("PR-16", 59), ("PR-16", 69)]);
+    let r = expect("loops.rs", &[("PR-16", 7), ("PR-16", 10), ("PR-16", 11), ("PR-16", 55), ("PR-16", 59), ("PR-16", 69), ("PR-16", 87), ("PR-16", 92), ("PR-16", 95), ("PR-16", 99), ("PR-16", 105), ("PR-16", 135), ("PR-16", 143), ("PR-16", 144)]);
     let kinds: Vec<(&str, Option<&str>)> = r.loops.iter().map(|l| (l.kind, l.bound.as_deref())).collect();
     assert!(kinds.contains(&("annotated", Some("N * 2"))) && kinds.contains(&("annotated", Some("3"))));
     assert!(kinds.contains(&("derived", Some("N"))) && kinds.contains(&("derived", Some("10_000"))) && kinds.contains(&("derived", Some("3"))));
     assert_eq!(kinds.iter().filter(|(k, _)| *k == "exempt").count(), 3);
+    // Audit of 2026-12-03: the counters that advance on every pass, and
+    // `<=` counted as one more than its constant.
+    for b in ["16", "32", "64", "100"] {
+        assert!(kinds.contains(&("derived", Some(b))), "{b}");
+    }
+    assert!(!kinds.contains(&("derived", Some("8"))));
 }
 
 /// R35.2: a loop whose App_Prover `variant` (direct or under `cfg_attr(creusot, ..)`, of the form `<bound> - <count>`) states the loop's Loop_Bound_Annotation is recorded with that proof; a variant stating another bound, or not of that form, is reported naming PR-16; a loop without a variant is recorded without a proof.
@@ -88,7 +94,7 @@ fn pr22_assembly_in_application_code() {
 
 #[test]
 fn r3_4_lint_lowering_attributes_are_rejected() {
-    expect("lint_lowering.rs", &[("R3.4", 3), ("R3.4", 6), ("R3.4", 9), ("R3.4", 12), ("R3.4", 18)]);
+    expect("lint_lowering.rs", &[("R3.4", 3), ("R3.4", 6), ("R3.4", 9), ("R3.4", 12), ("R3.4", 18), ("R3.4", 24), ("R3.4", 30), ("R3.4", 35), ("R3.4", 40), ("R3.4", 45)]);
 }
 
 /// R17.5 (audit of 2026-12-03): the Generator's constructors are not

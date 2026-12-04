@@ -8242,3 +8242,24 @@ find = "            if t.partition >= im.partitions.len() || !str_in(&im.partiti
 replace = "            if t.partition >= im.partitions.len() {\n"
 expect = ["own_v.rs"]
 package = "rsk-gen"
+
+# 2026-12-03: the ELF reader's check that the section headers and the load
+# segments describe one image (audit finding: the checkers read by section,
+# the hash and the flash by segment).
+[[mutation]]
+id = "elf-one-image-any-offset"
+kills = "one_image_check's contract, `placed` (rsk-elf reader_v, 2026-12-03): a section accepted as placed lies at the segment's file offset for its address; without the offset test a section read from other bytes of the file is accepted"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = " && s.offset as u64 == g.offset as u64 + (s.addr - g.vaddr) as u64 {"
+replace = " {"
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "elf-one-image-skips-the-next-section"
+kills = "one_image_check's contract, `apart` (rsk-elf reader_v, 2026-12-03): no two allocated sections share an address; with the scan started two sections on, a section and the one after it are never compared"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "            let mut k: usize = i + 1;\n            while k < secs.len()"
+replace = "            let mut k: usize = i + 2;\n            while k < secs.len()"
+expect = ["reader_v.rs"]
+package = "rsk-elf"

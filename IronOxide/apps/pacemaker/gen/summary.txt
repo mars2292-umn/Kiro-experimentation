@@ -9,6 +9,13 @@ Kernel levels: [0]; Task levels (level -> NVIC byte): 4 -> 0x80, 5 -> 0x60, 6 ->
 Kernel-owned peripherals: CMSDK_TIMER0, CMSDK_TIMER1
 Kernel peripheral intervals (R16.2, outside every Partition view): PPB 0xe0000000 (2^20), CMSDK_TIMER0 0x40000000 (2^12), CMSDK_TIMER1 0x40001000 (2^12)
 Timer: IRQ 9 (vector 25)
+Layout checksum (CRC-32): 0xeb07651f
+Boot checks (R12.1): CPUID 0x410fc240, HFCLK from the crystal false
+Floating point (R11.8): used by a Task false, flush-to-zero false
+Fixed PPI channels: none
+EasyDMA channels: none
+Release_Signal 0 (therapy.sensed_a): releases therapy.sense_a
+Release_Signal 1 (therapy.sensed_v): releases therapy.sense_v
 
 Partitions:
   therapy (crate pacemaker_therapy, level A): fault RESTART_PARTITION, overrun RESTART_PARTITION, deadline miss RESTART_PARTITION, MIT threshold 10

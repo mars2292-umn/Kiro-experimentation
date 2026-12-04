@@ -34,6 +34,7 @@ pub mod image;
 pub mod image_v;
 pub mod model;
 pub mod recompute;
+pub mod schema;
 pub mod tables_v;
 
 /// One discrepancy (R26.3).
@@ -131,6 +132,20 @@ pub fn check_version(out: &mut Outcome, symbol: &str, model_field: &str, in_mode
 pub fn check(model_text: &str, elf: Option<&[u8]>) -> Result<Outcome, String> {
     let json: Value = serde_json::from_str(model_text).map_err(|e| format!("Task_Model is not JSON: {e}"))?;
     reject_other_cores(&json)?;
+    // R25.6: the schema version first (an unsupported one is reported as
+    // such, not as a list of violations of another version's schema),
+    // then the schema, every violation with its path.
+    if json.get("schema").and_then(Value::as_str) == Some("rsk-task-model/1") {
+        let violations = schema::violations(&json);
+        if !violations.is_empty() {
+            let mut text = format!("the Task_Model fails its schema (R25.6), {} violation(s):", violations.len());
+            for v in &violations {
+                text.push_str("\n  ");
+                text.push_str(v);
+            }
+            return Err(text);
+        }
+    }
     let model = model::Model::parse(&json)?;
     let mut out = Outcome::default();
     // R23.5: the priority-to-hardware mapping and the Kernel-reserved
@@ -247,5 +262,56 @@ mod floor_tests {
         assert_eq!(json["capacities"]["lock_stack"], Value::from(1));
         let out = check(&text, None).unwrap();
         assert!(out.discrepancies.is_empty(), "{:?}", out.discrepancies.iter().map(|d| format!("{}: expected {}, found {}", d.item, d.expected, d.found)).collect::<Vec<_>>());
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+
+    const MODEL: &str = include_str!("../../../apps/p1-demo/gen/task_model.json");
+
+    fn refused(edit: impl Fn(&mut Value)) -> String {
+        let mut json: Value = serde_json::from_str(MODEL).unwrap();
+        edit(&mut json);
+        check(&json.to_string(), None).unwrap_err()
+    }
+
+    /// R25.6 (audit of 2026-12-03): a Task_Model that fails its schema is
+    /// rejected before any value is read, naming every violation with its
+    /// path. Each of these was read without a rejection: Endpoints deleted
+    /// or of another type, an unknown key, a policy the schema does not
+    /// name; and two violations gave one message.
+    #[test]
+    fn r25_6_a_model_that_fails_its_schema_is_rejected_with_each_path() {
+        assert!(check(MODEL, None).is_ok());
+        let e = refused(|j| {
+            j.as_object_mut().unwrap().remove("endpoints");
+        });
+        assert!(e.contains("R25.6") && e.contains("/: required: the property `endpoints` is missing"), "{e}");
+        let e = refused(|j| j["endpoints"] = serde_json::json!({}));
+        assert!(e.contains("/endpoints: type: object"), "{e}");
+        let e = refused(|j| j["surplus"] = serde_json::json!(1));
+        assert!(e.contains("additionalProperties: the property `surplus`"), "{e}");
+        let sporadic = |j: &Value| j["tasks"].as_array().unwrap().iter().position(|t| t["kind"] == "sporadic").unwrap();
+        let e = refused(|j| {
+            let i = sporadic(j);
+            j["tasks"][i]["mit_policy"] = serde_json::json!("Discard");
+        });
+        assert!(e.contains("/mit_policy: enum"), "{e}");
+        let e = refused(|j| {
+            j["surplus"] = serde_json::json!(1);
+            j["tasks"][0]["priority"] = serde_json::json!("high");
+            j["partitions"][0].as_object_mut().unwrap().remove("id");
+        });
+        assert!(e.contains("3 violation(s)") && e.contains("/tasks/0/priority: type") && e.contains("/partitions/0: required: the property `id`"), "{e}");
+    }
+
+    /// An unsupported schema version is reported as that, not as a list
+    /// of violations.
+    #[test]
+    fn r25_6_an_unsupported_version_is_named() {
+        let e = refused(|j| j["schema"] = serde_json::json!("rsk-task-model/9"));
+        assert!(e.contains("unsupported Task_Model schema"), "{e}");
     }
 }

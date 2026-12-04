@@ -79,3 +79,67 @@ fn diverge() -> ! {
     loop {}
 }
 fn wait_for_interrupt() {}
+
+// Audit of 2026-12-03: a counter against a constant bounds the loop only
+// when every pass advances it or leaves the loop.
+fn advancing(n: u32) {
+    let mut i = 0u32;
+    while i < 8 {
+        if n == 0 {
+            i += 1;
+        }
+    }
+    while i < 8 {
+        let _ = n;
+    }
+    while i < 8 {
+        i += 1;
+        i -= 1;
+    }
+    while i < 8 {
+        if n == 1 {
+            continue;
+        }
+        i += 1;
+    }
+    while i < 8 {
+        bump(&mut i);
+        i += 1;
+    }
+    // Accepted: an arm that advances and an arm that leaves; a write of
+    // the limit; `wrapping_add`; `<=` counts one more.
+    while i < 16 {
+        match n {
+            0 => i += 1,
+            _ => break,
+        }
+    }
+    while i < 32 {
+        i += 1;
+        if n == 2 {
+            i = 32;
+        }
+    }
+    while i < 64 {
+        i = i.wrapping_add(1);
+    }
+    while i <= 99 {
+        i += 2;
+    }
+}
+
+fn bump(_i: &mut u32) {}
+
+macro_rules! spin_forever {
+    () => {
+        loop {
+            now();
+        }
+    };
+}
+
+fn in_a_macro() {
+    spin_forever!();
+    wrap!(while now() > 0 {});
+    wrap!(for _i in 0..N {});
+}

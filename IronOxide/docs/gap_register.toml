@@ -995,7 +995,7 @@ title = "Hardware-in-the-loop evidence is pending"
 status = "open"
 owner = "prototype"
 links = ["ORQ-09", "ASM-08", "TBR-02", "TBR-18", "TBR-23", "R49.3", "R48.4", "P-25"]
-description = "No nRF52840-DK is available (2026-10-14). Pending: the Hardware_Model differential tests, the validation of Kani stubs KS-01 and KS-02, the boot, release-timing, MPU, DMA, and fault-injection suites, cycle counting, the watchdog, and load control. QEMU results are pre-hardware evidence only (verification_plan.md section 11)."
+description = "Corrected 2026-12-03: the HIL_Rig exists since 2026-11-01 (three nRF52840-DK boards, verification_plan.md 11.2) and every suite of section 11 has run on it; the open hardware items are the findings and residuals of the plan's section 13, not missing suites. The entry stays open until its owner closes it. As written on 2026-10-14, when no board was available: pending were the Hardware_Model differential tests, the validation of Kani stubs KS-01 and KS-02, the boot, release-timing, MPU, DMA, and fault-injection suites, cycle counting, the watchdog, and load control. QEMU results are pre-hardware evidence only (verification_plan.md section 11)."
 plan = "Deferred, not dropped: the Phase 1 checkpoint (task 9) requires these items. Before boards: write each test's procedure and predicted outcome, and dry-run the orchestration on QEMU."
 
 [[gap]]

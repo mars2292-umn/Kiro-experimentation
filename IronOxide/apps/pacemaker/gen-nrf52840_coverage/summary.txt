@@ -14,6 +14,18 @@ Kernel levels: [0]; Task levels (level -> NVIC byte): 1 -> 0xe0, 2 -> 0xc0, 4 ->
 Kernel-owned peripherals: CLOCK, TIMER0, WDT, PPI
 Kernel peripheral intervals (R16.2, outside every Partition view): PPB 0xe0000000 (2^20), CLOCK 0x40000000 (2^12), TIMER0 0x40008000 (2^12), WDT 0x40010000 (2^12), PPI 0x4001f000 (2^12)
 Timer: IRQ 8 (vector 24)
+Layout checksum (CRC-32): 0x69e5b6eb
+Boot checks (R12.1): CPUID 0x410fc241, HFCLK from the crystal true
+Floating point (R11.8): used by a Task false, flush-to-zero false
+Fixed PPI channel 0 (sense_a_edge): event GPIOTE+0x100 (0x40006100), task TIMER3+0x48 (0x4001a048), fork TIMER1+0x8 (0x40009008)
+Fixed PPI channel 1 (sense_v_edge): event GPIOTE+0x104 (0x40006104), task TIMER3+0x4c (0x4001a04c), fork TIMER2+0x8 (0x4000a008)
+Fixed PPI channel 2 (pace_a_start): event TIMER3+0x140 (0x4001a140), task GPIOTE+0x38 (0x40006038), fork GPIOTE+0x40 (0x40006040)
+Fixed PPI channel 3 (pace_v_start): event TIMER3+0x144 (0x4001a144), task GPIOTE+0x3c (0x4000603c), fork GPIOTE+0x44 (0x40006044)
+Fixed PPI channel 4 (pace_a_end): event TIMER3+0x150 (0x4001a150), task GPIOTE+0x68 (0x40006068), fork GPIOTE+0x70 (0x40006070)
+Fixed PPI channel 5 (pace_v_end): event TIMER3+0x154 (0x4001a154), task GPIOTE+0x6c (0x4000606c), fork GPIOTE+0x74 (0x40006074)
+EasyDMA channel 0 (SPIM1, Partition comms): pointer 0x40004534, count 0x40004538, stops 0x40004014 0x00000000, lists 0x40004540 0x40004550, shorts 0x40004200
+EasyDMA channel 1 (SPIM1, Partition comms): pointer 0x40004544, count 0x40004548, stops 0x40004014 0x00000000, lists 0x40004540 0x40004550, shorts 0x40004200
+Release_Signals: none
 
 Partitions:
   therapy (crate pacemaker_therapy, level A): fault RESTART_PARTITION, overrun RESTART_PARTITION, deadline miss RESTART_PARTITION, MIT threshold 10

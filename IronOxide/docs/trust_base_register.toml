@@ -24,8 +24,12 @@
 # the Gap_Register, or when an R48.1 item is not mapped.
 
 schema = 1
-version = "1.1"
-updated = "2026-10-14"
+version = "1.2"
+# 2026-12-03 (audit findings on this register): the entries that still
+# described the tree of 2026-10-14 (no board, checkers not built, an empty
+# assumption annex) are corrected, and TBR-25 and TBR-26 are added for the
+# Lean path.
+updated = "2026-12-03"
 
 # ---------------------------------------------------------------------------
 # Third-party crates of the Flight_Build graph
@@ -184,8 +188,8 @@ id = "TBR-01"
 component = "Compiler front end, LLVM back end, and LLVM integrated assembler: upstream rustc 1.95.0 (Phases P1-P4), the Verus_Toolchain rustc 1.98.1, and the Qualified_Toolchain (Ferrocene 26.05.0, Phase P5)"
 trusted_for = "Translating verified source, and the naked-stub assembly of the Kernel_Unsafe_Module, into the Flight_Build faithfully."
 why = "Every proof and source-level check is about source code; only the compiler and assembler connect it to the object code that runs, and no rsk tool checks that translation (ASM-09). The P1 spike found one silent assembler defect class: a `cbz`/`cbnz` to a symbol in another section assembles to a `nop` without a diagnostic (ORQ-32)."
-evidence = "Ferrocene qualification (P5); HIL tests on the Flight_Build (hardware-pending, GAP-09); source-to-object traceability (R53.2); archived ghost-erased source (R55.3); dual build (R55.2); for the assembler, the ORQ-32 rule that naked stubs branch to each other with `b`/`b.w` only, and the planned Link_Checker disassembly of every naked stub (task 12.3); QEMU runs of the Flight_Build as pre-hardware evidence (TBR-23)."
-residual_risk = "DAL A/B compiler assurance beyond Ferrocene's DAL C support (GAP-01); the verified and flight rustc versions differ; until the Link_Checker stub scan exists, the ORQ-32 rule is kept by review only."
+evidence = "Ferrocene qualification (P5); HIL tests on the Flight_Build (the suites of verification_plan.md section 11, run on the HIL_Rig since 2026-11-01); source-to-object traceability (R53.2); archived ghost-erased source (R55.3); dual build (R55.2); for the assembler, the ORQ-32 rule that naked stubs branch to each other with `b`/`b.w` only, and the Link_Checker's scan of every naked stub for it (rule ORQ-32 of `rsk-link`, `scan.rs`); QEMU runs of the Flight_Build as pre-hardware evidence (TBR-23)."
+residual_risk = "DAL A/B compiler assurance beyond Ferrocene's DAL C support (GAP-01); the verified and flight rustc versions differ; the ORQ-32 scan reads the branches of the stubs as assembled; it does not check the assembler on any other instruction."
 requirements = ["R52.3", "R53.2", "R55", "R56"]
 properties = ["all"]
 links = ["ASM-09", "ORQ-04", "ORQ-08", "ORQ-32"]
@@ -195,8 +199,8 @@ id = "TBR-02"
 component = "Hardware_Model (crates/rsk-logic/src/hw_model.rs, rules HW-01 to HW-15; HW-15, the EasyDMA footprint, since 2026-11-16, checked on the Target by the measurement configuration's footprint step and not by a differential test of the `hw-dt` build): the interrupt-controller, MPU, FPU, and DWT semantics the Kernel_Proofs use under the revised DD-01, namely NVIC priority encoding and arbitration (HW-01, HW-05), execution priority, BASEPRI, PRIMASK, and FAULTMASK (HW-02 to HW-04), exception entry, return, tail-chaining, and late arrival (HW-06, HW-07, HW-14), privilege (HW-08), the MPU region decision for unprivileged accesses (HW-09), eager FP stacking (HW-10), precise BusFaults (HW-11), TIMER compare (HW-12), and DWT CYCCNT (HW-13)"
 trusted_for = "Agreement between the model and the silicon on every behaviour the Kernel_Proofs use."
 why = "The Kernel_Proofs reach the hardware only through these rules, and a model cannot validate itself against silicon (R52.2), so each rule is an assumption until its differential test passes on the Target."
-evidence = "Manual citations per rule (R49.2); the list of behaviours not formalized, each with the reason no proof depends on it (R49.6); one HIL differential test per rule (R49.3; hardware-pending, GAP-09); the P1 dispatch spike, run on QEMU mps2-an386 (TBR-23)."
-residual_risk = "Until boards are available no rule is validated on the Target, and QEMU differs from it (TBR-23); behaviours that tests cannot exercise exhaustively (rare late-arrival timings)."
+evidence = "Manual citations per rule (R49.2); the list of behaviours not formalized, each with the reason no proof depends on it (R49.6); the HIL differential tests of R49.3, run on the HIL_Rig (docs/hil/hw_model_differential_nrf52840.md; HW-15 as stated above); the P1 dispatch spike, run on QEMU mps2-an386 (TBR-23)."
+residual_risk = "A differential test exercises a rule at the points it drives, not everywhere; behaviours that tests cannot exercise exhaustively (rare late-arrival timings); QEMU differs from the Target (TBR-23)."
 requirements = ["R44", "R49"]
 properties = ["P-02", "P-04", "P-07", "P-11", "P-16", "P-17", "P-18", "P-21", "P-25"]
 links = ["ASM-03", "ASM-06", "ASM-08", "ASM-19", "ORQ-09", "ORQ-17", "ORQ-19"]
@@ -206,8 +210,8 @@ id = "TBR-03"
 component = "Silicon errata: Cortex-M4 r0p1 core errata and nRF52840 anomalies"
 trusted_for = "Completeness of the workarounds the Kernel applies."
 why = "The Hardware_Model describes the documented behaviour; an erratum the model omits would break a proof premise without any tool noticing (ASM-01)."
-evidence = "Errata review recorded in the Hardware_Model (R49.4): erratum 838869 worked around by a DSB before every exception return, 752770 excluded by eager FP stacking (DD-04), nRF52840 anomalies 219, 223, and 230 confined to Partition-owned peripherals; the core revision and the 838869 applicability are confirmed on hardware by the boot check and the spike (hardware-pending, GAP-09)."
-residual_risk = "Unpublished errata; the core revision is assumed, not yet read on a Target."
+evidence = "Errata review recorded in the Hardware_Model (R49.4): erratum 838869 worked around by a DSB before every exception return, 752770 excluded by eager FP stacking (DD-04), nRF52840 anomalies 219, 223, and 230 confined to Partition-owned peripherals; the boot check compares the recorded CPUID with the Target's (R12.1; docs/hil/boot_checks_nrf52840.md, case 1)."
+residual_risk = "Unpublished errata; an erratum of the recorded core revision that the review missed."
 requirements = ["R11.6", "R49.4"]
 properties = ["P-04", "P-11", "P-25"]
 links = ["ASM-01", "ORQ-16"]
@@ -215,9 +219,9 @@ links = ["ASM-01", "ORQ-16"]
 [[entry]]
 id = "TBR-04"
 component = "Verus 0.2026.10.04 (426d8b0) with Z3 4.16.0, vstd, and every `external_body`, `assume_specification`, `assume`, and `admit` item"
-trusted_for = "Soundness of the Kernel and Analyzer proofs."
+trusted_for = "Soundness of the Verus proofs: the Kernel, the Partition API (`rsk`), and the verified parts of the tools (rsk-analyzer, rsk-gen, rsk-link, rsk-protocol, rsk-confcheck, rsk-elf)."
 why = "Verus is the tool that claims DO-333 credit for the Kernel logic and the Analyzer's fixed-point core (verification_plan.md 8.3); an unsound solver answer, axiom, or assumption would make a proof vacuous, and no DO-330 qualification of Verus exists (ORQ-06)."
-evidence = "Kani cross-check harnesses on the erased code (R45.3); pinned versions in toolchain/decision.toml, recorded in each proof Evidence_Item (R44.6); the assumption annex docs/proof_assumptions.toml and its gate: the static checks fail, naming the construct, on any assumption construct in a Kernel crate or a crate that opts into Verus (rsk-analyzer) that the annex does not list (R50.2; Build_System fixture `assumption-unlisted`); at this revision the annex is empty because no such construct exists; manual vacuity checks (verification_plan.md 9.2)."
+evidence = "Kani cross-check harnesses on the erased code (R45.3); pinned versions in toolchain/decision.toml, recorded in each proof Evidence_Item (R44.6); the assumption annex docs/proof_assumptions.toml and its gate: the static checks fail, naming the construct, on any assumption construct in a Kernel crate or a crate that opts into Verus that the annex does not list (R50.2; Build_System fixture `assumption-unlisted`); on 2026-12-03 the annex has 223 entries (61 `external_body`, 78 `external_type_specification`, one `external`, one `external_trait_specification`, and the App_Prover's 82 `trusted` items of TBR-08), in rsk (111), rsk-gen (45), rsk-analyzer (43), rsk-kernel (15), rsk-link (6) and rsk-protocol (3), each with its reason and its evidence; manual vacuity checks (verification_plan.md 9.2)."
 residual_risk = "SMT or Verus soundness defects; vstd axioms and its `assume_specification` items for `core` (crate entry vstd, TBR-09); ghost-erasure cfg flags (GAP-11); no DO-330 qualification (GAP-03); proof re-runs from archived inputs are not automated (GAP-16, R50.4)."
 requirements = ["R44", "R50.2", "R50.4", "R52.1"]
 properties = ["P-02", "P-03", "P-04", "P-05", "P-06", "P-07", "P-08", "P-09", "P-10", "P-12", "P-14", "P-16", "P-17", "P-18", "P-19", "P-21"]
@@ -228,7 +232,7 @@ id = "TBR-05"
 component = "Kernel_Unsafe_Module register-access functions and their trusted specifications"
 trusted_for = "Each register-access function does what its specification says."
 why = "These functions are where the Kernel's decisions reach the hardware. They use volatile accesses and assembly, which Verus cannot check (R44.5), so what each does is a trusted specification."
-evidence = "Kani harnesses with Hardware_Model stubs for the pure computations (address arithmetic, frame layout, encoders); justification identifiers linked to a harness, lemma, or review (R6.4 gate); HIL differential tests (hardware-pending, GAP-09)."
+evidence = "Kani harnesses with Hardware_Model stubs for the pure computations (address arithmetic, frame layout, encoders); justification identifiers linked to a harness, lemma, or review (R6.4 gate); HIL differential tests, run on the HIL_Rig (docs/hil/hw_model_differential_nrf52840.md); the Lean proofs of the drivers on a register model (TBR-25, TBR-26)."
 residual_risk = "A specification error shared by the proof and the stub; the harnesses build for the host, so the flight-only volatile and assembly paths are not checked (GAP-10)."
 requirements = ["R6.4", "R44.5", "R45.4"]
 properties = ["P-04", "P-10", "P-13", "P-16", "P-17"]
@@ -250,7 +254,7 @@ id = "TBR-07"
 component = "Kani 0.68.0 with CBMC 6.11.0, its SAT solver, and every stub"
 trusted_for = "Bounded checks of unsafe code and HAL glue."
 why = "Kani gives the bounded absence-of-UB evidence for the pure computations of the Kernel_Unsafe_Module and cross-checks the Verus postconditions on erased code; a CBMC or SAT defect, or a stub that differs from the hardware, would give a false pass."
-evidence = "Justified bounds (R45.8); every check including unwinding assertions must pass (R45.5); versions recorded per Evidence_Item (R45.7); stubs listed in docs/kani_stubs.toml and validated by HIL differential tests (R45.4; hardware-pending, GAP-09)."
+evidence = "Justified bounds (R45.8); every check including unwinding assertions must pass (R45.5); versions recorded per Evidence_Item (R45.7); stubs listed in docs/kani_stubs.toml and validated by HIL differential tests (R45.4; run on the HIL_Rig since 2026-11-01, docs/hil/hw_model_differential_nrf52840.md)."
 residual_risk = "Behaviour beyond the bounds: the logic harnesses run at the P1 demo's sizes (NT = 7, NR = 3, NP = 3, NL = 6, NS = 23, NE = 32) on its Generated_Config, kept equal by `cargo xtask check` (R45.8); an Application larger than the demo is beyond them, and the Verus proofs cover every size (docs/verification_plan.md 6.3). Sequential checking only. Harnesses build for the host: the register path is checked down to the volatile instruction, which the stub KS-01 replaces while asserting the access preconditions; the instruction itself and the assembly stubs are not checked (verification_plan.md 6.1). No DO-330 qualification (GAP-03)."
 requirements = ["R45"]
 properties = ["P-13", "P-16"]
@@ -283,8 +287,8 @@ id = "TBR-10"
 component = "Linker (rust-lld) and the generated linker script"
 trusted_for = "Section placement matches the MPU layout."
 why = "The MPU isolation proofs hold for the layout the Generator emits; the linker places the sections, and a misplacement would put code or data outside the region the proof assumes."
-evidence = "Config_Checker compares the memory map with the MPU views (R16.7; not built, GAP-13); the generated linker script is drift-checked against the Generator (`gen --check`)."
-residual_risk = "Low once the Config_Checker exists; until then the placement rests on review of the generated script."
+evidence = "Config_Checker compares the memory map with the MPU views (R16.7; `rsk-confcheck`, built 2026-10-23 and run on every Flight_Build); since 2026-12-03 the ELF reader refuses a linked file whose section headers and load segments do not describe one image (`rsk-elf`, `one_image_check`, verified); the generated linker script is drift-checked against the Generator (`gen --check`)."
+residual_risk = "Low: a placement the Config_Checker does not recompute rests on review of the generated script."
 requirements = ["R16.7", "R26"]
 properties = ["P-15", "P-16", "P-21"]
 links = []
@@ -294,7 +298,7 @@ id = "TBR-11"
 component = "Generator (rsk-macros, rsk-gen)"
 trusted_for = "Correct Generated_Config."
 why = "The Generated_Config (Task_Model, MPU layout, dispatch-vector assignment, CONFIG) is the input of the boot checks, the Analyzer, and the MPU proofs, and the Generator itself is not proven. Since 2026-10-23 the Config_Checker (rsk-confcheck, task 13.1) recomputes the derived values of R26.2 from the declared ones with its own parser and compares them with the Task_Model and with the CONFIG tables and checksum extracted from every Flight_Build binary (verify step 8b), so the trust reduces to the declared values and the outputs R26.2 does not cover (verification_plan.md 8.2); the LAYOUT joined the comparison the same day (RSK_LAYOUT_IMAGE, task 13.2) and the mutation suite of R26.7 reports every altered value class."
-evidence = "Config_Checker recomputation and mutation suite (R26.7; not built, GAP-13); review of the configuration summary (R24.3); boot-time validation of the tables (`Config::validate`, `Layout::validate`, proven); the rsk-gen test `dispatch_irqs_ascend_for_dd03`; drift check (`gen --check`)."
+evidence = "Config_Checker recomputation and mutation suite (R26.7; built, tasks 13.1 and 13.2); review of the configuration summary (R24.3); boot-time validation of the tables (`Config::validate`, `Layout::validate`, proven); the rsk-gen test `dispatch_irqs_ascend_for_dd03`; drift check (`gen --check`)."
 residual_risk = "Outputs the Config_Checker does not cover (listed per R51.3, verification_plan.md 8.2)."
 requirements = ["R24.3", "R26", "R51.3"]
 properties = ["P-04", "P-14", "P-15", "P-16", "P-19"]
@@ -306,7 +310,7 @@ component = "Analyzer, Config_Checker, Link_Checker (including any static check 
 trusted_for = "Correct verification verdicts."
 why = "Their verdicts replace or reduce review and testing: schedulability, configuration consistency, link-level absence of panic paths (ORQ-07) and of forbidden instructions, stack bounds, WCET measurements, Profile conformance, and protocol compliance. A false pass would hide a defect."
 evidence = "Analyzer fixed-point core proved in Verus (R32.1); property-based tests; independence of the Config_Checker from the Generator (R26.1); LK backing for lints; differential runs. Under DD-01 every access class of every Partition is hardware-enforced (ORQ-28), so R16.10 has no instance in v1 and the Link_Checker's partitioning scans are defence in depth, not partitioning evidence."
-residual_risk = "Tool defects in unproved parts, including the Analyzer's term derivation; as of 2026-10-23 the Analyzer, the Config_Checker (task 13, with its mutation suite), the Link_Checker (tasks 12.1 to 12.3: stack bounds, instruction-class and symbol scans, Core_Subset mapping, no-panic-path report, each check with a fixture), and the Profile_Lint (task 11.1: a `syn`-based source lint, one UI fixture per lint, plus Clippy's deny-lists; it sees syntax, not types, so method calls on `core` types are the Link_Checker's) exist; the WCET_Harness and the Protocol_Checker are stubs or absent (GAP-13). The Link_Checker's frame model (sum of SP decrements per function) and its indirect-call universe (function addresses in the data sections) are over-approximations whose soundness rests on the compiler's prologue discipline and on every indirect target being stored in the image; neither is proven."
+residual_risk = "Tool defects in unproved parts. On 2026-12-03 every tool named here exists: the Analyzer, the Config_Checker (task 13, with its mutation suite), the Link_Checker (tasks 12.1 to 12.3: stack bounds, instruction-class and symbol scans, Core_Subset mapping, no-panic-path report, each check with a fixture), the Profile_Lint (task 11.1: a `syn`-based source lint, one UI fixture per lint, plus Clippy's deny-lists; it sees syntax, not types, so method calls on `core` types are the Link_Checker's), the Protocol_Checker (crates/rsk-protocol) and the WCET_Harness (the target agent of the HIL build and the rig's record writer, verification_plan.md 8.1). Proven in Verus, beside the Analyzer's fixed-point core: its term derivation (`terms.rs`) and its input gate (`front_v.rs`), the Generator's acceptance predicate (`own_v.rs`), the Config_Checker's recomputation core, the ELF reader (`reader_v.rs`), the Link_Checker's flow certificate (`flow_v.rs`) and the Protocol_Checker's progress certificate (R41.3, `progress.rs`); what each leaves unproven is listed in docs/proofs_and_assumptions.md. The Link_Checker's frame model (sum of SP decrements per function) and its indirect-call universe (function addresses in the data sections) are over-approximations whose soundness rests on the compiler's prologue discipline and on every indirect target being stored in the image; neither is proven."
 requirements = ["R16.10", "R26.1", "R32", "R51"]
 properties = ["P-01", "P-12", "P-15", "P-16", "P-19", "P-20", "P-21", "P-22"]
 links = ["ORQ-07", "ORQ-11", "ORQ-28", "ORQ-32"]
@@ -328,7 +332,7 @@ component = "Measurement-based WCET"
 trusted_for = "Upper bounds on execution time."
 why = "Budgets (R18) and the Analyzer's response times use WCET values; measurement gives observed maxima, not bounds (ASM-11)."
 evidence = "Margin, coverage thresholds, loop-bound drive, static cross-check (P5, TBR-22)."
-residual_risk = "Not a guaranteed bound before P5 (GAP-04); nothing is measured yet, because the WCET_Harness is not built and needs the HIL_Rig (GAP-09)."
+residual_risk = "Not a guaranteed bound before P5 (GAP-04); the measured records (docs/hil/wcet_*.json and kernel_timing_*.json, since 2026-11-02) are observed maxima."
 requirements = ["R34", "R36"]
 properties = ["P-17", "P-19", "P-20"]
 links = ["ASM-04", "ASM-11", "ORQ-13"]
@@ -338,7 +342,7 @@ id = "TBR-15"
 component = "Clock sources and time base"
 trusted_for = "Fixed CPU-to-tick ratio and bounded drift."
 why = "Releases, MIT windows, and Budgets are counted in time-base ticks, and the proofs are relative to the time base (ASM-18), so its ratio to the CPU clock and its drift from physical time are assumed."
-evidence = "Boot clock checks (R12.1; open, task 5.2, hardware-pending, GAP-09)."
+evidence = "Boot clock checks (R12.1), run on the Target with a mutated record (docs/hil/boot_checks_nrf52840.md, case 3)."
 residual_risk = "Crystal tolerance relative to physical time."
 requirements = ["R9", "R12.1", "R29.8"]
 properties = ["P-07", "P-08", "P-14", "P-17"]
@@ -371,7 +375,7 @@ id = "TBR-18"
 component = "HIL_Rig, probe-rs, and the flashing tool"
 trusted_for = "Evidence describes the binary that was tested."
 why = "Every hardware test and measurement depends on the rig loading the binary under test, driving the stimulus, and recording what the Target did."
-evidence = "Read-back hash check against the Build_Manifest (R48.4; task 7.1, hardware-pending, GAP-09)."
+evidence = "Read-back hash check against the Build_Manifest (R48.4; task 7.1): every flash is read back and hashed (verification_plan.md 11.2)."
 residual_risk = "Rig wiring and stimulus errors."
 requirements = ["R48.4"]
 properties = ["P-04", "P-07", "P-08", "P-11", "P-14", "P-16", "P-17", "P-18", "P-20", "P-25"]
@@ -425,7 +429,7 @@ links = ["ASM-04", "ASM-07", "ORQ-12", "ORQ-13"]
 id = "TBR-23"
 component = "QEMU (qemu-system-arm, machine mps2-an386; 9.2.3 on the local run of 2026-10-14) running Flight_Build binaries in `cargo xtask qemu` and step 10b of the verification job"
 trusted_for = "That a pass shows the dispatch, lock, view-switching (with a Partition peripheral window since 2026-10-23), FP-stacking, Job-end, peripheral-interrupt intake, MIT masking and unmasking, and unprivileged peripheral-window access paths of the Flight_Build execute as designed before hardware exists; never that the Target behaves the same."
-why = "No nRF52840-DK is available (2026-10-14), so QEMU runs are the only execution evidence of the Flight_Build. QEMU differs from the Target in its timer (CMSDK, not the nRF TIMER), priority bits (8, not 3), cycle counting (none), EasyDMA (absent), errata (not modelled), and the nRF52840 CLOCK, NVMC cache, POWER.RESETREAS, and WDT registers (absent: the clock and cache boot checks are skipped on the QEMU board, the watchdog writes go to unmapped space, and a watchdog reset cannot be exercised)."
+why = "Until 2026-11-01 no nRF52840-DK was available and QEMU runs were the only execution evidence of the Flight_Build; since then the HIL_Rig runs the suites of verification_plan.md section 11, and QEMU stays the evidence of the QEMU configuration and of a job run without boards. QEMU differs from the Target in its timer (CMSDK, not the nRF TIMER), priority bits (8, not 3), cycle counting (none), EasyDMA (absent), errata (not modelled), and the nRF52840 CLOCK, NVMC cache, POWER.RESETREAS, and WDT registers (absent: the clock and cache boot checks are skipped on the QEMU board, the watchdog writes go to unmapped space, and a watchdog reset cannot be exercised)."
 evidence = "Evidence_Item `test-qemu-spike-p1-demo` records the QEMU version and the command line (since 2026-10-23 with `-icount shift=auto,sleep=off`, so that guest time follows the instruction count and a busy host or a semihosting write cannot eat into the Jobs' deadlines); the run passes only on semihosting exit code 0 with `RSK-OK`, after the demo has checked its Job counts, faults, and misses; every claim it supports also names its hardware test (verification_plan.md section 11)."
 residual_risk = "A QEMU modelling defect or a Target difference listed above could make a pass meaningless for the Target, which is why QEMU results never replace HIL evidence (GAP-09). The QEMU version is recorded but not pinned, and CI does not install QEMU, so a CI run carries no QEMU item."
 requirements = ["R49.3", "R50.1"]
@@ -434,7 +438,7 @@ links = ["ASM-08", "ORQ-01", "ORQ-09"]
 
 [[entry]]
 id = "TBR-24"
-component = "Kernel_Arch outside `verus!`: the shells of crates/rsk-kernel/src/arch/cm4/mod.rs (fetch, call the verified core, enter the safe state), the `System` trait and its `Tables` adapter, rsk-entry, and the trusted functions of `Cm4Hw` (arch/cm4/entry.rs: `apply`, `now`, `cycles`, `boot_checks`, `boot_info`, and of the Endpoint message copy, since 2026-11-21, the three single-word leaves `ram_read`, `ram_write` and `read_label`, where `copy_in` and `copy_out` were trusted whole from task 21.2; docs/proof_assumptions.toml lists every one; five were named here until the audit of 2026-11-13, finding 16), with the facts of verification_plan.md section 4 that remain by inspection (A2 in the stubs, A7, A8, A10, the call order of rsk-entry for A11). Since 2026-10-22 the bound Kernel (arch/bound.rs), the planning computations (arch/cm4/plan.rs), and every entry point (arch/cm4/entry.rs) are inside `verus!` (task 5.7)."
+component = "Kernel_Arch outside `verus!`: the shells of crates/rsk-kernel/src/arch/cm4/mod.rs (fetch, call the verified core, enter the safe state), the `System` trait and its `Tables` adapter, rsk-entry, and the trusted functions of `Cm4Hw` (arch/cm4/entry.rs, ten `external_body` functions on 2026-12-03: `apply`, `now`, `cycles`, `boot_checks`, `boot_info`, `svc_clear_pending`, `stacking_fault_discard`, and of the Endpoint message copy, since 2026-11-21, the three single-word leaves `ram_read`, `ram_write` and `read_label`, where `copy_in` and `copy_out` were trusted whole from task 21.2; docs/proof_assumptions.toml lists every one; five were named here until the audit of 2026-11-13, finding 16, and eight until the audit of 2026-12-03), with the facts of verification_plan.md section 4 that remain by inspection (A2 in the stubs, A7, A8, A10, the call order of rsk-entry for A11). Since 2026-10-22 the bound Kernel (arch/bound.rs), the planning computations (arch/cm4/plan.rs), and every entry point (arch/cm4/entry.rs) are inside `verus!` (task 5.7)."
 trusted_for = "That `Cm4Hw::apply` performs each `Action` as exactly the register-access function the ghost `HwModel` step names (BASEPRI, NVIC, MPU, TIMER, the frame write), that the four reads return the hardware's values, that the shells call the cores with the Kernel cell, the tables, and the Kernel_Arch state and enter the safe state when told, and that the Kernel cell is never entered reentrantly."
 why = "Kernel_Arch is safe Rust outside `verus!`, so Verus checks neither that its calls satisfy the logic's preconditions nor that it realises the proven decisions on the hardware; the hardware-level properties are proven only given A1 to A11. This is a deviation from R44.5, which allows unproven Kernel code only for functions with trusted specifications."
 evidence = "Verus (2026-10-22): A9 is proven (every call from `Bound` into the logic is checked against its `requires`), the values of A1 and A3 (`basepri_now`, `encode_level`) and the eligibility test and selection of A4 are proven computations, and the views of A6 are `is_view_of` in `Bound::inv`; the proof mutations `bound-dispatch-unguarded` and `basepri-lower-level` (docs/proof_mutations.toml) show these specifications can fail. Inspection of the remaining facts against the code, recorded with its location (verification_plan.md section 4, 2026-10-11 to 2026-10-14, re-checked 2026-10-22); review records UJ-003 to UJ-006 for reentrancy (A10); the rsk-gen test `dispatch_irqs_ascend_for_dd03` for the vector order (A12); the QEMU spike (TBR-23)."
@@ -442,6 +446,28 @@ residual_risk = "An inspection error in the facts that remain by inspection (the
 requirements = ["R44.1", "R44.4", "R44.5"]
 properties = ["P-02", "P-03", "P-04", "P-05", "P-07", "P-08", "P-09", "P-10", "P-12", "P-14", "P-16", "P-17", "P-18", "P-21"]
 links = ["ASM-08", "ORQ-01", "ORQ-07"]
+
+[[entry]]
+id = "TBR-25"
+component = "Lean 4 (leanprover/lean4 v4.35.0): its kernel, its elaborator and the `decide +kernel` evaluations, with Mathlib at revision 56a005855ea1 and the Aeneas Lean library (the `Result` monad, the machine-integer types, the `progress` tactic)"
+trusted_for = "Soundness of every Lean proof: Property 18 and the other statements over the extracted Kernel (proofs/aeneas/lean/Sched), the register-model proofs of the drivers (Hw), the generated tables per configuration (Tab), the stub machine code (the Armv7-M semantics and decoder) and the tool proofs (Tools, Proto)."
+why = "Property 18 is proven in Lean only, and 43 statements of docs/requirements_evidence.toml cite `tool = \"lean\"`. A defect of the Lean kernel, an inconsistent definition in Mathlib or in the Aeneas library, or an axiom beyond the three below would make these proofs vacuous. Until 2026-12-03 no entry of this register named Lean (audit finding)."
+evidence = "Pinned versions (proofs/aeneas/lean/lean-toolchain, lake-manifest.json, toolchain/decision.toml `[aeneas]`); `lake build` of the whole library in the verification job; no `sorry`, `admit`, `native_decide` or `bv_decide` in the proofs, so no compiled evaluator is trusted; `#print axioms` of the headline theorem `P18.property18_checked_from_reset` on 2026-12-03 names `propext`, `Classical.choice` and `Quot.sound` and nothing else; the only `axiom` declarations in the tree are those of TBR-26; the Lean proof mutations of docs/proof_mutations.toml show the statements can fail; for the functions Verus also proves, two tools agree."
+residual_risk = "A soundness defect of Lean's kernel; no DO-330 qualification (GAP-03); Mathlib and the Aeneas library are large and unaudited here; the axioms were printed for the headline theorem, not for every theorem."
+requirements = ["R44", "R50.2", "R52.1"]
+properties = ["P-02", "P-04", "P-07", "P-08", "P-09", "P-16", "P-17", "P-18", "P-21"]
+links = ["ASM-15", "ORQ-06"]
+
+[[entry]]
+id = "TBR-26"
+component = "Charon (commit 40ca4ab6c10e, rustc nightly-2026-09-17) and Aeneas (commit 472b3d5): the translation of the compiled crates into Lean, with the hand steps around it (the build with Verus's ghost code erased as input, the regeneration scripts, the post-processing of `Tab/*/Tables.lean` that removes the tables' own copy of the Kernel's `Binding` type and imports `Sched.Kernel`, and the three `axiom` declarations each of the 14 `Tables.lean` files states, 42 in all)"
+trusted_for = "That each generated Lean function means what the Rust function it was translated from does, so that a Lean theorem \"on the extracted functions\" is a theorem about the Kernel's and the tools' code; and that the 42 axioms hold of the generated statics they describe."
+why = "The Lean proofs are about the translation, not about the Rust source or the object code. Neither Charon nor Aeneas is a release or is qualified, the translations are regenerated by hand after a source change, and a stale or unfaithful translation would leave a proof about code that does not run."
+evidence = "The translations are committed (proofs/aeneas/lean, `Sched/Kernel.lean` and the per-configuration tables), so the job needs Lean only and a reviewer can read what was proven; Verus proves the same Kernel functions from the source, so a mistranslation would have to agree with a second tool's reading; the Lean mutants that change the translation are refused (docs/proof_mutations.toml); the stub machine code is read from a built binary, not translated (docs/proofs_and_assumptions.md, G3 and G6)."
+residual_risk = "A translation defect that both readings share; a translation not regenerated after a source change (no gate compares the committed Lean files with a fresh translation); the axioms of the tables, stated by hand; no DO-330 qualification (GAP-03)."
+requirements = ["R44", "R50.2", "R52.1", "R52.3"]
+properties = ["P-02", "P-04", "P-07", "P-08", "P-09", "P-16", "P-17", "P-18", "P-21"]
+links = ["ASM-15", "ORQ-06"]
 
 # ---------------------------------------------------------------------------
 # R48.1: each item the requirement lists, and the entries that cover it.

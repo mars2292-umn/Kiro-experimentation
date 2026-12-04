@@ -611,6 +611,21 @@ pub(crate) mod tests {
         for name in ["control", "sensor", "log", "state"] {
             assert!(s.contains(name), "the summary lacks `{name}`:\n{s}");
         }
+        // Audit of 2026-12-03: the emitted values the summary did not
+        // list. Each line is written from the value the emitted source
+        // is written from.
+        let g = &out.generated;
+        assert!(out.system_source.contains(&format!("LAYOUT_CHECKSUM: u32 = 0x{:08x}", crate::derive::layout_checksum(g))));
+        for needle in [
+            format!("Layout checksum (CRC-32): 0x{:08x}", crate::derive::layout_checksum(g)),
+            format!("Boot checks (R12.1): CPUID 0x{:08x}, HFCLK from the crystal {}", g.target.cpuid, g.target.hfclk_xtal),
+            format!("Floating point (R11.8): used by a Task {}, flush-to-zero {}", g.tasks.iter().any(|t| t.fpu), g.fp_flush_to_zero),
+        ] {
+            assert!(s.contains(&needle), "the summary lacks `{needle}`:\n{s}");
+        }
+        for table in ["Fixed PPI channel", "EasyDMA channel", "Release_Signal"] {
+            assert!(s.contains(table), "the summary lacks the `{table}` table:\n{s}");
+        }
     }
 
     /// R15.3 (PR-30): a Resource accessed by a Task of another Partition is
