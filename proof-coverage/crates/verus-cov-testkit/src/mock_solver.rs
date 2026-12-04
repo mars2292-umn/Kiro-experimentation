@@ -368,8 +368,10 @@ impl MockSession {
             }
             None => s.duration,
         };
+        // A stopped Check has consumed at most its limit, as in Z3, which
+        // stops at the limit first.
         if s.result == CheckResult::Stopped {
-            return stopped(duration, s.resources);
+            return stopped(duration, rlimit.map_or(s.resources, |l| s.resources.min(l)));
         }
         // Z3 stops at the limit with "max. resource limit exceeded".
         if let Some(limit) = rlimit

@@ -13,5 +13,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 verus-cov-testkit.workspace = true
+# Property 34 classifies generated models with the real Trust_Mapper.
+verus-cov-trust.workspace = true
 proptest.workspace = true
 jsonschema.workspace = true

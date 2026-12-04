@@ -243,9 +243,12 @@ fn apply_bytes(c: &Corruption, bytes: &mut Vec<u8>, applied: &mut Applied) {
             bytes.insert(i, 0xFF);
         }
         Truncate { at } => {
-            // Cut before the closing brace, so the rest is never JSON.
-            let end = bytes.iter().rposition(|b| *b == b'}').unwrap();
-            bytes.truncate(at.index(end));
+            // Cut before the closing brace, so the rest is never JSON. An
+            // earlier cut may have removed every brace already; the bytes
+            // are then not JSON either way.
+            if let Some(end) = bytes.iter().rposition(|b| *b == b'}') {
+                bytes.truncate(at.index(end));
+            }
         }
         LeadingGarbage => bytes.insert(0, b'x'),
         _ => unreachable!("JSON level"),

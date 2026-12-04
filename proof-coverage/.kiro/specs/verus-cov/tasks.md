@@ -165,14 +165,14 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Used by the property tests in tasks 14 to 19
     - _Requirements: 3.1, 16.9, 16.12_
 
-- [ ] 6. Implement the Labeler contract
+- [x] 6. Implement the Labeler contract
   - [x] 6.1 Implement the pure Labeler in `crates/verus-cov-core/src/labeler.rs`
     - Generic over the hypothesis representation (a `HypothesisRepr` trait with a `guard(label, hyp)` operation), so the same logic serves AIR expressions, SMT text, and propositional formulas in tests
     - One distinct Label per Source_Element that has an attributed Hypothesis and is not unlabelable; guard every Hypothesis attributed to a labeled element; leave the Prelude, the negated goal, and Hypotheses attributed to no labeled element unguarded
     - Mark elements unlabelable with one Unsupported_Feature Diagnostic per element and obligation; record Unattributed_Hypotheses; treat assertions of uncertain Prelude membership as Hypotheses
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.10_
 
-  - [ ] 6.2 Write property test for Label assignment
+  - [x] 6.2 Write property test for Label assignment
     - **Property 11: Labels are assigned one-per-eligible-element and are distinct within a query**
     - **Validates: Requirements 5.2, 5.4**
 
@@ -181,14 +181,14 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 5.3, 5.5**
     - Includes the G-propquery generator and a brute-force truth-table satisfiability check for small variable counts (`gen_propquery.rs`, `sat.rs` in the test kit)
 
-- [ ] 7. Implement obligation identification and the Initial_Check and Confirmation_Check
+- [x] 7. Implement obligation identification and the Initial_Check and Confirmation_Check
   - [x] 7.1 Implement obligation identification and classification in `crates/verus-cov-core/src/obligations.rs`
     - One Proof_Obligation per `RawObligation` of a function not in the `ExclusionSet`, counting goals separately when one Z3 query checks several
     - Exactly one Obligation_Kind; unclassified with an Unsupported_Feature Diagnostic when the kind hints match no kind or several; category from `category_of`
     - Owning function is the calling function for callee_precondition; Goal_Element per kind
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 6.10_
 
-  - [ ] 7.2 Write property test for obligation identification
+  - [x] 7.2 Write property test for obligation identification
     - **Property 13: Obligation identification is a bijection onto non-excluded goals, each with one kind and the category of that kind**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.4**
 
@@ -199,11 +199,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - One Check_Record per Check; both Checks run whether or not the Time_Budget is exhausted and are excluded from it
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10_
 
-  - [ ] 7.4 Write property test for check counts and resource limits
+  - [x] 7.4 Write property test for check counts and resource limits
     - **Property 15: Exactly one Initial_Check per eligible obligation, and limits are never-exceeded multiples of baseline**
     - **Validates: Requirements 7.1, 7.4, 7.10, 8.4**
 
-  - [ ] 7.5 Write property test for non-unsat Initial and Confirmation results
+  - [x] 7.5 Write property test for non-unsat Initial and Confirmation results
     - **Property 16: Non-unsat Initial or Confirmation checks suppress shrinking with the right reason**
     - **Validates: Requirements 7.5, 7.6, 7.8, 7.9**
 
@@ -222,21 +222,21 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Runtime guards for the shrinking invariant and the joint-removal invariant that return an internal error on violation
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.13, 8.14, 9.1, 9.3, 9.6, 9.8, 1.10_
 
-  - [ ] 8.3 Write property test for the shrinking invariant
+  - [x] 8.3 Write property test for the shrinking invariant
     - **Property 19: Shrinking invariant**
     - **Validates: Requirements 8.10**
     - Required: soundness of Not_Covered claims (Requirement 21)
 
-  - [ ] 8.4 Write property test for the joint-removal invariant
+  - [x] 8.4 Write property test for the joint-removal invariant
     - **Property 20: Joint-removal invariant**
     - **Validates: Requirements 8.11**
     - Required: soundness of Not_Covered claims (Requirement 21)
 
-  - [ ] 8.5 Write property test for Shrink_Check transitions
+  - [x] 8.5 Write property test for Shrink_Check transitions
     - **Property 17: Shrink_Check transitions follow the oracle result**
     - **Validates: Requirements 8.5, 8.6, 8.7, 8.8**
 
-  - [ ] 8.6 Write property test for label processing order and bounds
+  - [x] 8.6 Write property test for label processing order and bounds
     - **Property 18: Labels are processed in span order, at most once each, only within the Initial_Core**
     - **Validates: Requirements 8.2, 8.13, 8.14**
 
@@ -311,7 +311,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Map unsat, sat, unknown-type results, and query-construction failure to Precondition_Satisfiability, warnings, and Diagnostics; one Check_Record naming the function; no status changes
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7_
 
-  - [ ] 11.4 Write property test for precondition vacuity
+  - [x] 11.4 Write property test for precondition vacuity
     - **Property 34: Precondition vacuity emits a warning exactly on unsat and changes no status**
     - **Validates: Requirements 14.3, 14.4, 14.5**
 
