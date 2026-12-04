@@ -174,6 +174,33 @@ fn every_entry_point_and_cores_within_the_enabled_labels() {
     assert_eq!(none.core, None);
 }
 
+/// Z3's core also names the query's `:named` assertions; Verus's prelude
+/// has one (`prelude_axiom_array_index`) in every query. The core the
+/// session returns holds only enabled Labels, and it is still a core.
+#[test]
+fn named_assertions_are_not_labels_of_the_core() {
+    let Some(z3) = z3() else { return };
+    let script = "(declare-const cov%a Bool)\n\
+                  (declare-const cov%b Bool)\n\
+                  (declare-const x Int)\n\
+                  (assert (! (> x 0) :named prelude_axiom_array_index))\n\
+                  (assert (=> cov%a (< x 0)))\n\
+                  (assert (=> cov%b (= x 7)))";
+    let mut s = Z3Session::start(
+        &z3,
+        SmtQuery {
+            script: script.into(),
+            labels: labels(&["cov%a", "cov%b"]),
+        },
+    )
+    .unwrap();
+    let initial = s.initial_check(None, 0);
+    assert_eq!(initial.result, CheckResult::Unsat, "{:?}", s.last_failure());
+    assert_eq!(initial.core, Some(labels(&["cov%a"])));
+    let confirm = s.check_with_labels(&labels(&["cov%a"]), None, 0);
+    assert_eq!(confirm.result, CheckResult::Unsat);
+}
+
 #[test]
 fn an_unguarded_contradiction_gives_an_empty_core_and_an_unsat_empty_set() {
     let Some(z3) = z3() else { return };
@@ -345,6 +372,21 @@ fn an_exhausted_limit_consumes_exactly_the_limit() {
     assert_eq!(within.result, CheckResult::Unsat);
     assert!(within.resources_consumed <= 1_000_000);
     assert_eq!(within.resources_consumed, next.resources_consumed);
+}
+
+/// Z3 takes an rlimit past 2^32 modulo 2^32 (4294967297 acts as 1), so the
+/// session refuses one rather than run a Check under a limit it did not
+/// ask for; the computed limits are capped below it.
+#[test]
+fn a_limit_past_z3s_largest_is_refused() {
+    let Some(z3) = z3() else { return };
+    let mut s = Z3Session::start(&z3, labeled_query()).unwrap();
+    let all = labeled_query().labels;
+    let o = s.check_with_labels(&all, Some(4_294_967_297), 0);
+    assert_eq!(o.result, CheckResult::SolverError);
+    assert!(s.last_failure().is_some_and(|f| f.contains("largest")));
+    let o = s.initial_check(Some(4_294_967_295), 0);
+    assert_eq!(o.result, CheckResult::Unsat, "{:?}", s.last_failure());
 }
 
 /// When the limit runs out during Z3's final check, Z3 4.16.0 gives the

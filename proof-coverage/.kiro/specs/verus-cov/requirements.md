@@ -92,8 +92,9 @@ Where a requirement depends on how Verus exposes its SMT queries, source mapping
 - **Initial_Check**: The Check of an Obligation_Query with every Label enabled and unsat-core reporting requested.
 - **Initial_Core**: The Unsat_Core returned by the Initial_Check.
 - **Baseline_Cost**: The Z3 resource consumption of the Initial_Check of a Proof_Obligation.
-- **Resource_Limit**: The maximum Z3 resource consumption allowed for one Check. For Confirmation_Checks and Shrink_Checks, the Resource_Limit equals the larger of the Minimum_Resource_Limit and the Cost_Multiplier times the Baseline_Cost rounded up to the next integer.
+- **Resource_Limit**: The maximum Z3 resource consumption allowed for one Check. For Confirmation_Checks and Shrink_Checks, the Resource_Limit equals the larger of the Minimum_Resource_Limit and the Cost_Multiplier times the Baseline_Cost rounded up to the next integer, but at most the Maximum_Resource_Limit.
 - **Minimum_Resource_Limit**: The documented smallest Resource_Limit of a Confirmation_Check or Shrink_Check: 10,000 Z3 resource units (D-13).
+- **Maximum_Resource_Limit**: The largest Resource_Limit Z3 accepts: 4,294,967,295 Z3 resource units (2^32 - 1). Z3 takes a larger value modulo 2^32 rather than refusing it, so every Resource_Limit is capped at this value.
 - **Confirmation_Check**: The Check of an Obligation_Query with only the Labels of the Initial_Core enabled.
 - **Shrinking_Pass**: One pass over the Labels of the Initial_Core of a Proof_Obligation that runs one Shrink_Check per Label.
 - **Working_Core**: During the Shrinking_Pass, the Initial_Core minus the Labels whose Shrink_Check in the same Shrinking_Pass returned unsat.
@@ -252,7 +253,7 @@ Where a requirement depends on how Verus exposes its SMT queries, source mapping
 #### Acceptance Criteria
 
 1. WHEN Verus reports that the Target_Crate verifies, THE Core_Analyzer SHALL run exactly one Initial_Check for each Proof_Obligation, except each Proof_Obligation that receives Status_Reason unsupported_feature under Requirement 11, criterion 7.
-2. THE Core_Analyzer SHALL run each Initial_Check under a Resource_Limit equal to the larger of 2 times L and L plus 100,000, where L is the resource limit that the Normal_Verus_Run applies to the Verus query that checks the goal of that Proof_Obligation, treating the absence of a limit in the Normal_Verus_Run as the absence of a Resource_Limit.
+2. THE Core_Analyzer SHALL run each Initial_Check under a Resource_Limit equal to the larger of 2 times L and L plus 100,000, but at most the Maximum_Resource_Limit, where L is the resource limit that the Normal_Verus_Run applies to the Verus query that checks the goal of that Proof_Obligation, treating the absence of a limit in the Normal_Verus_Run as the absence of a Resource_Limit.
 3. WHEN an Initial_Check returns unsat, THE Core_Analyzer SHALL record the returned Unsat_Core as the Initial_Core, including an Unsat_Core that contains no Labels, and the resource consumption of the Initial_Check as the Baseline_Cost.
 4. WHEN an Initial_Check returns unsat, THE Core_Analyzer SHALL run exactly one Confirmation_Check for that Proof_Obligation under the Resource_Limit that the glossary defines for Confirmation_Checks, including when the Initial_Core is empty or contains every Label of the Obligation_Query.
 5. IF a Confirmation_Check returns sat, unknown, incomplete, resource_limit_exceeded, or solver_error, THEN THE Core_Analyzer SHALL assign, for that Proof_Obligation, the Obligation_Status Assumed_Necessary with Status_Reason core_not_confirmed to every Source_Element that has a Label in that Obligation_Query and is not unlabelable in that Obligation_Query, whether or not that Label is in the Initial_Core.

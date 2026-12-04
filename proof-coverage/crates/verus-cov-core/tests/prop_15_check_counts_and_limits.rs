@@ -50,17 +50,21 @@ use verus_cov_testkit::mock_solver::{Call, CallKind, QueryKey};
 // Oracle
 // ---------------------------------------------------------------------------
 
+/// Z3's largest rlimit, 2^32 - 1 (the Maximum_Resource_Limit).
+const Z3_LARGEST: u64 = 4_294_967_295;
+
 /// Requirement 7.2: max(2L, L + 100,000), none when L is absent (a limit of
-/// 0 is Z3's "unlimited", so it is absent too), saturating.
+/// 0 is Z3's "unlimited", so it is absent too), at most Z3's largest.
 fn expected_initial_limit(normal: Option<u64>) -> Option<u64> {
     let l = u128::from(normal.filter(|&l| l > 0)?);
     let limit = (2 * l).max(l + 100_000);
-    Some(u64::try_from(limit).unwrap_or(u64::MAX))
+    Some(u64::try_from(limit).unwrap_or(u64::MAX).min(Z3_LARGEST))
 }
 
 /// The glossary's limit of a Confirmation_Check and a Shrink_Check:
 /// max(Minimum_Resource_Limit, ceil(Cost_Multiplier × Baseline_Cost)), the
-/// product in double arithmetic as the report's reader recomputes it.
+/// product in double arithmetic as the report's reader recomputes it, at
+/// most Z3's largest.
 fn expected_check_limit(multiplier: f64, baseline: u64) -> u64 {
     let product = (multiplier * baseline as f64).ceil();
     let rounded = if product >= 18_446_744_073_709_551_616.0 {
@@ -68,7 +72,7 @@ fn expected_check_limit(multiplier: f64, baseline: u64) -> u64 {
     } else {
         product as u64
     };
-    rounded.max(MINIMUM_RESOURCE_LIMIT)
+    rounded.clamp(MINIMUM_RESOURCE_LIMIT, Z3_LARGEST)
 }
 
 // ---------------------------------------------------------------------------
@@ -280,10 +284,12 @@ fn cases() -> impl Strategy<Value = (ObligationSet, Oracle)> {
     })
 }
 
-/// Finite and greater than 0 (Requirement 1.11), whole and fractional.
+/// Finite and greater than 0 (Requirement 1.11), whole and fractional, and
+/// large enough for a limit past Z3's largest.
 fn cost_multiplier() -> impl Strategy<Value = f64> {
     prop_oneof![
         Just(3.0),
+        Just(2_000.0),
         Just(1.0),
         0.001f64..1.0,
         1.0f64..20.0,

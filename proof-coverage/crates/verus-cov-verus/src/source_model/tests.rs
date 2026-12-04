@@ -5,8 +5,8 @@ use super::*;
 use std::collections::BTreeMap;
 use verus_cov_model::ids::FunctionId;
 use verus_cov_model::source::{
-    AttributeOrigin, DeclarationForm, ElementKind, FunctionMode, SourceFunction, TraitDeclaration,
-    TrustedItemKind,
+    AssumeKind, AttributeOrigin, DeclarationForm, ElementKind, FunctionMode, SourceFunction,
+    TraitDeclaration, TrustedItemKind,
 };
 
 /// A crate whose files are held in memory, rooted at `/c/src/lib.rs`.
@@ -611,4 +611,72 @@ fn plain() {}",
     ] {
         assert_eq!(f(&x, path).bit_vector, expected, "{path}");
     }
+}
+
+/// The arguments of known-safe macros hold user code the expansion keeps:
+/// an assume or admit there is an assume site of the macro's statement, and
+/// an unknown macro there is uninspected (Requirements 3.5, 3.14). That code
+/// gives no elements of its own: Verus anchors it at the macro call.
+#[test]
+fn assumes_inside_known_safe_macro_arguments_are_sites() {
+    let x = verus(
+        "proof fn in_calc(x: int)
+    ensures x == x,
+{
+    calc! { (==) x; { assume(false); } x; }
+}
+fn in_invariant(credit: Tracked<OpenInvariantCredit>) {
+    open_atomic_invariant!(credit => &inv => inner => {
+        proof { assume(false); }
+        let y = 1;
+    });
+}
+proof fn in_contradiction() {
+    assert_by_contradiction!(false, { admit(); });
+}
+fn in_vec() {
+    let v = vec![{ proof { assume(false); } 1u8 }];
+}
+proof fn unknown_inside() {
+    calc! { (==) 1int; { my_assume!(); } 1int; }
+}
+proof fn clean(x: int)
+    ensures x == x,
+{
+    calc! { (==) x; { assert(x == x); } x; }
+}",
+    );
+    for (path, kind, statements) in [
+        ("crate::in_calc", AssumeKind::Assume, 1),
+        ("crate::in_invariant", AssumeKind::Assume, 1),
+        ("crate::in_contradiction", AssumeKind::Admit, 1),
+        ("crate::in_vec", AssumeKind::Assume, 1),
+    ] {
+        let g = f(&x, path);
+        let kinds: Vec<AssumeKind> = g.assume_sites.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [kind], "{path}");
+        assert_eq!(
+            g.elements.len(),
+            statements + usize::from(path == "crate::in_calc"),
+            "{path}: {:?}",
+            g.elements
+        );
+        let statement = g.elements.last().unwrap();
+        assert_eq!(
+            g.assume_sites[0].element.as_ref(),
+            Some(statement),
+            "{path}: the site belongs to the macro's statement"
+        );
+    }
+    let g = f(&x, "crate::unknown_inside");
+    assert!(g.assume_sites.is_empty());
+    let uninspected: Vec<&str> = g
+        .uninspected
+        .iter()
+        .map(|u| u.description.as_str())
+        .collect();
+    assert_eq!(uninspected, ["macro invocation my_assume!"]);
+    let g = f(&x, "crate::clean");
+    assert!(g.assume_sites.is_empty() && g.uninspected.is_empty());
+    assert_eq!(g.elements.len(), 2, "{:?}", g.elements);
 }

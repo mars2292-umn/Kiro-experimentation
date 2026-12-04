@@ -117,6 +117,7 @@ fn sidecar(m: &SourceModel) -> Sidecar {
         version: SIDECAR_VERSION,
         source: "queries-root".into(),
         bucket: "root".into(),
+        spinoff: false,
         chunks: vec![ContextChunk {
             text: context.into(),
             hypotheses: vec![

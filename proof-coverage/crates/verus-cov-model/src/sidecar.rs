@@ -55,8 +55,9 @@ use std::fmt;
 /// The version of the format below. A reader rejects any other version.
 /// Version 2 added the goals' `source_callsite` and `expansion_chain`;
 /// version 3 the functions' `outside_trait_requires`; version 4 the element
-/// kinds `body_requires` and `body_ensures`.
-pub const SIDECAR_VERSION: u32 = 4;
+/// kinds `body_requires` and `body_ensures`; version 5 the query files'
+/// `spinoff`.
+pub const SIDECAR_VERSION: u32 = 5;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
@@ -276,8 +277,15 @@ pub struct QueryFile {
     /// The file's own name without `.json`: the source of its queries'
     /// keys.
     pub source: String,
-    /// Verus's name of the bucket (the module).
+    /// Verus's name of the bucket (the module), with the spun-off query's
+    /// suffix for a spun-off file.
     pub bucket: String,
+    /// Whether the file holds one spun-off query: an assert-by or a function
+    /// that Verus checks in an AIR context of its own (`nonlinear_arith`,
+    /// `bit_vector`, `spinoff_prover`). Such a query carries its function's
+    /// `Function-Def` comment, but it is not the function's main body
+    /// query.
+    pub spinoff: bool,
     /// The text sent outside every query, one chunk per solver scope level
     /// that was open; a query's context is a prefix of some chunks.
     pub chunks: Vec<ContextChunk>,
@@ -546,6 +554,7 @@ mod tests {
             version: SIDECAR_VERSION,
             source: "queries-0".into(),
             bucket: "root".into(),
+            spinoff: false,
             chunks: vec![ContextChunk {
                 text: "(declare-const a Bool)\n(assert a)\n(assert b)\n".into(),
                 hypotheses: vec![

@@ -516,7 +516,9 @@ What to notice:
 class verified or contains_assume, not excluded, with a body and at least one
 requires clause (written, or inherited from a trait method declared in
 another crate). For each, it opens a session on `QueryRef::Precondition`:
-the function's main body query up to the negated goal, with every Label
+the function's main body query (its last `Function-Def` query outside the
+spun-off files of `nonlinear_arith` and `bit_vector` proofs) up to the
+negated goal, with every Label
 enabled in the script and none listed. It runs one `check_with_labels` with
 an empty set under the function's largest Normal_Verus_Run limit. Unsat
 gives an `unsatisfiable_preconditions` warning; sat gives satisfiable;

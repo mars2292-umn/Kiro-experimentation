@@ -5,7 +5,11 @@
 //! `macro_rules!` invocation site when the element comes from one
 //! (Requirement 17.4, D-17), otherwise its own span. A VIR element maps to
 //! the innermost SourceModel element of the same function and a compatible
-//! kind whose anchor contains the start of the VIR anchor. VIR's `let`
+//! kind whose anchor contains the start of the VIR anchor. Several elements
+//! from one macro_rules invocation share its anchor; among those, the one
+//! whose own span (inside the macro definition) contains the start of the
+//! VIR element's own span is chosen, and the first of them when none does.
+//! VIR's `let`
 //! spans cover only the pattern (Spike 1, OQ-6), which lies inside the
 //! statement, so the rule finds the statement. Elements that map to the
 //! same SourceModel element (a `proof!` wrapper and the statement it wraps)
@@ -18,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use verus_cov_model::ids::{ElementId, FunctionId};
 use verus_cov_model::sidecar::{ElementsFile, VerusSpan, VirElement, VirElementKind};
-use verus_cov_model::source::{ElementKind, SourceModel, SpanCandidates};
+use verus_cov_model::source::{ElementKind, SourceModel, SourceModelElement, SpanCandidates};
 use verus_cov_model::span::SourceSpan;
 
 /// The VIR-to-SourceModel correspondence of one run.
@@ -126,15 +130,33 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
         }
         for e in &f.elements {
             let found = vir_anchor(e, working_dir).and_then(|anchor| {
-                model
+                let around: Vec<(&SourceModelElement, &SourceSpan)> = model
                     .elements
                     .iter()
                     .filter(|m| function.is_none() || m.function == function)
                     .filter(|m| compatible(e.kind, m.kind))
                     .filter_map(|m| model_anchor(&m.span).map(|s| (m, s)))
                     .filter(|(_, s)| contains_start(s, &anchor))
-                    .min_by_key(|(_, s)| extent(s))
-                    .map(|(m, _)| m.id.clone())
+                    .collect();
+                let innermost = around.iter().map(|(_, s)| extent(s)).min()?;
+                let tied: Vec<&SourceModelElement> = around
+                    .into_iter()
+                    .filter(|(_, s)| extent(s) == innermost)
+                    .map(|(m, _)| m)
+                    .collect();
+                let own = e
+                    .span
+                    .as_deref()
+                    .and_then(VerusSpan::parse)
+                    .and_then(|s| abs_span(&s, working_dir));
+                let by_own = own.and_then(|own| {
+                    tied.iter()
+                        .filter_map(|m| m.span.span.as_ref().map(|s| (*m, s)))
+                        .filter(|(_, s)| contains_start(s, &own))
+                        .min_by_key(|(_, s)| extent(s))
+                        .map(|(m, _)| m)
+                });
+                by_own.or(tied.first().copied()).map(|m| m.id.clone())
             });
             match found {
                 Some(id) => {
@@ -175,5 +197,77 @@ mod tests {
             assert!(!compatible(VirElementKind::BodyRequires, sm), "{sm:?}");
             assert!(!compatible(VirElementKind::BodyEnsures, sm), "{sm:?}");
         }
+    }
+
+    /// Two statements from one macro_rules invocation share its anchor (the
+    /// call site); each VIR statement maps to the SourceModel statement whose
+    /// span in the macro definition holds its own, not both to the first.
+    #[test]
+    fn statements_of_one_macro_call_map_by_their_definition_spans() {
+        use verus_cov_model::sidecar::{Expansion, FunctionElements, SIDECAR_VERSION, VirElement};
+        use verus_cov_model::source::MacroInvocation;
+        let span = |l1, c1, l2, c2| SourceSpan::new("/w/lib.rs", l1, c1, l2, c2).unwrap();
+        // `macro_rules! two { () => { proof! { assert(1int < 2); lemma_f(); } } }`
+        // on line 3, invoked as `two!();` on line 7.
+        let statement = |id: &str, own: SourceSpan| SourceModelElement {
+            id: ElementId::new(id),
+            kind: ElementKind::ProofStatement,
+            function: None,
+            span: SpanCandidates {
+                span: Some(own),
+                invocation_chain: vec![MacroInvocation {
+                    macro_name: "two".into(),
+                    is_macro_rules: true,
+                    span: Some(span(7, 5, 7, 11)),
+                }],
+            },
+            in_body: false,
+        };
+        let model = SourceModel {
+            elements: vec![
+                statement("crate::uses@0001.proof", span(3, 18, 3, 34)),
+                statement("crate::uses@0002.proof", span(3, 36, 3, 45)),
+            ],
+            ..SourceModel::default()
+        };
+        let vir = |id: u64, own: &str| VirElement {
+            vir_id: id,
+            label: format!("cov%v{id}"),
+            kind: VirElementKind::StmtExpr,
+            depth: 1,
+            span: Some(own.into()),
+            source_callsite: Some("lib.rs:7:5: 7:11".into()),
+            from_expansion: true,
+            expansion_chain: vec![Expansion {
+                kind: "Macro(Bang, \"two\")".into(),
+                macro_name: Some("two".into()),
+                is_macro_rules: true,
+                call_site: Some("lib.rs:7:5: 7:11".into()),
+                def_site: Some("lib.rs:2:1: 4:2".into()),
+            }],
+        };
+        let elements = ElementsFile {
+            version: SIDECAR_VERSION,
+            crate_name: "lib".into(),
+            working_dir: "/w".into(),
+            functions: vec![FunctionElements {
+                function: "lib::uses".into(),
+                span: None,
+                elements: vec![
+                    vir(1, "lib.rs:3:18: 3:34 (#5)"),
+                    vir(2, "lib.rs:3:36: 3:45 (#5)"),
+                    // The `proof!` block around both: its own span holds
+                    // neither statement's start, so it keeps the first.
+                    vir(3, "lib.rs:3:9: 3:47 (#5)"),
+                ],
+                outside_trait_requires: None,
+            }],
+        };
+        let mapping = map_elements(&elements, &model);
+        let mapped = |l: &str| mapping.by_label.get(l).map(|e| e.as_str());
+        assert_eq!(mapped("cov%v1"), Some("crate::uses@0001.proof"));
+        assert_eq!(mapped("cov%v2"), Some("crate::uses@0002.proof"));
+        assert_eq!(mapped("cov%v3"), Some("crate::uses@0001.proof"));
+        assert!(mapping.unmapped.is_empty());
     }
 }

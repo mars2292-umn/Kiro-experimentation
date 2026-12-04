@@ -50,7 +50,8 @@ pub struct PrimaryQueries {
     enumeration: Enumeration,
     goals: BTreeMap<ObligationId, GoalAt>,
     /// Each function's main body query: its last `Function-Def` query in key
-    /// order (Spike 6).
+    /// order (Spike 6), not counting spun-off queries unless the function has
+    /// no other.
     main_queries: BTreeMap<FunctionId, (usize, usize)>,
 }
 
@@ -145,14 +146,23 @@ impl PrimaryQueries {
             }
         }
 
-        let mut main_queries = BTreeMap::new();
-        let mut keys: Vec<(&QueryKey, &(usize, usize))> = at.iter().collect();
-        keys.sort();
-        for (_, &(fi, qi)) in keys {
-            let q = &sidecar.files[fi].queries[qi];
-            if q.description == "Function-Def"
-                && let Some(f) = mapping.functions.get(&q.function)
-            {
+        // A spun-off query carries its function's `Function-Def` comment but
+        // holds an assert-by's requires, not the function's: it is the main
+        // query only of a function that has no query in its bucket's file.
+        let mut main_queries: BTreeMap<FunctionId, (usize, usize)> = BTreeMap::new();
+        for &(fi, qi) in at.values() {
+            let file = &sidecar.files[fi];
+            let q = &file.queries[qi];
+            if q.description != "Function-Def" {
+                continue;
+            }
+            let Some(f) = mapping.functions.get(&q.function) else {
+                continue;
+            };
+            let replaces = main_queries
+                .get(f)
+                .is_none_or(|&(prev, _)| !file.spinoff || sidecar.files[prev].spinoff);
+            if replaces {
                 main_queries.insert(f.clone(), (fi, qi));
             }
         }

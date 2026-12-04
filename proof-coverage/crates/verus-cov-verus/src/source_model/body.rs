@@ -102,6 +102,9 @@ pub(super) struct BodyWalker<'a> {
     file: String,
     chain: Vec<MacroInvocation>,
     ghost: bool,
+    /// Reading code in a known-safe macro's arguments: it gives no elements
+    /// of its own (see [`BodyWalker::macro_argument_blocks`]).
+    folded: bool,
     /// The element whose content is being read, and whether it is a
     /// statement (an assume site belongs to a statement).
     current: Option<(ElementId, bool)>,
@@ -127,6 +130,7 @@ impl<'a> BodyWalker<'a> {
             file: file.to_owned(),
             chain,
             ghost,
+            folded: false,
             current: None,
             out: BodyOutput::default(),
         }
@@ -157,6 +161,9 @@ impl<'a> BodyWalker<'a> {
     }
 
     fn statement(&mut self, kind: ElementKind, span: Span, f: impl FnOnce(&mut Self)) {
+        if self.folded {
+            return f(self);
+        }
         let id = self.els.add(kind, false, self.cands(span));
         self.within((id, true), f);
     }
@@ -268,6 +275,29 @@ impl<'a> BodyWalker<'a> {
         });
     }
 
+    /// The blocks in a known-safe macro's arguments: the steps of `calc!`,
+    /// the body of `open_atomic_invariant!`, the proof of
+    /// `assert_by_contradiction!`, a block expression in `vec!`. The
+    /// macro's expansion keeps them, so their assume and admit sites and the
+    /// macros they invoke count (Requirements 3.5, 3.14) and belong to the
+    /// macro's statement. They give no elements of their own: Verus anchors
+    /// their code at the macro call, where the macro's statement is.
+    fn macro_argument_blocks(&mut self, tokens: &TokenStream) {
+        let saved = std::mem::replace(&mut self.folded, true);
+        self.argument_blocks(tokens);
+        self.folded = saved;
+    }
+
+    fn argument_blocks(&mut self, tokens: &TokenStream) {
+        for tt in tokens.clone() {
+            let TokenTree::Group(g) = tt else { continue };
+            match parse_block(vs::rejoin_tokens(g.stream())) {
+                Ok(b) if g.delimiter() == Delimiter::Brace => self.block(&b),
+                _ => self.argument_blocks(&g.stream()),
+            }
+        }
+    }
+
     /// Reads tokens from a `macro_rules!` expansion: their spans lie in the
     /// definition's file, and the invocation joins the chain.
     fn in_expansion(&mut self, name: &str, at: Span, file: String, f: impl FnOnce(&mut Self)) {
@@ -320,8 +350,13 @@ impl<'a> BodyWalker<'a> {
             }
             None => {
                 let kind = self.statement_kind(PROOF_STATEMENT_MACROS.contains(&name.as_str()));
-                self.statement(kind, span, |_| {});
-                if !KNOWN_SAFE_MACROS.contains(&name.as_str()) {
+                let safe = KNOWN_SAFE_MACROS.contains(&name.as_str());
+                self.statement(kind, span, |w| {
+                    if safe {
+                        w.macro_argument_blocks(&mac.tokens);
+                    }
+                });
+                if !safe {
                     self.uninspected(&name, site);
                 }
             }
@@ -361,6 +396,10 @@ impl<'a> BodyWalker<'a> {
                     .map(|e| (ElementKind::DecreasesClause, e)),
             );
         for (kind, e) in clauses {
+            if self.folded {
+                self.visit_expr(e);
+                continue;
+            }
             let in_body = kind == ElementKind::DecreasesClause;
             let id = self.els.add(kind, in_body, self.cands(e.span()));
             self.within((id, false), |w| w.visit_expr(e));
@@ -375,6 +414,10 @@ impl<'a> BodyWalker<'a> {
     ) {
         for (spec, kind) in clauses {
             for e in spec.into_iter().flat_map(|s| s.exprs.iter()) {
+                if self.folded {
+                    self.visit_expr(e);
+                    continue;
+                }
                 let id = self.els.add(kind, true, self.cands(e.span()));
                 self.within((id, false), |w| w.visit_expr(e));
             }
@@ -537,7 +580,9 @@ impl<'ast> Visit<'ast> for BodyWalker<'_> {
                 }
             }
             Some(Expansion::NotExpandable) => self.uninspected(&name, span),
-            None if KNOWN_SAFE_MACROS.contains(&name.as_str()) => {}
+            None if KNOWN_SAFE_MACROS.contains(&name.as_str()) => {
+                self.macro_argument_blocks(&mac.tokens);
+            }
             None => self.uninspected(&name, span),
         }
     }

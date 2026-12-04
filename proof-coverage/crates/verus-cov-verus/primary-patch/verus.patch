@@ -1135,7 +1135,7 @@ index 587b473..53751d9 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index 71d4a33..613100f 100644
+index 71d4a33..f2f890b 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1015,6 +1015,7 @@ impl Verifier {
@@ -1191,7 +1191,7 @@ index 71d4a33..613100f 100644
 +                                        self.expand_flag,
 +                                        "",
 +                                    );
-+                                cov_write_queries(query_air_context, &name);
++                                cov_write_queries(query_air_context, &name, true);
 +                            }
                              if function.x.attrs.rlimit.is_some() {
                                  self.set_default_rlimit(&mut query_air_context);
@@ -1201,7 +1201,7 @@ index 71d4a33..613100f 100644
          ctx.fun = None;
  
 +        if vir::cov::enabled() {
-+            cov_write_queries(&mut air_context, &bucket_id.to_log_string());
++            cov_write_queries(&mut air_context, &bucket_id.to_log_string(), false);
 +        }
 +
          let (time_smt_init, time_smt_run) = air_context.get_time();
@@ -1220,7 +1220,7 @@ index 71d4a33..613100f 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3392,3 +3423,270 @@ impl VerifierCallbacksEraseMacro {
+@@ -3392,3 +3423,271 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1254,7 +1254,7 @@ index 71d4a33..613100f 100644
 +
 +/// Verus_Cov: write the queries recorded by one AIR context to
 +/// `$VERUS_COV_DIR/queries-<name>.json`
-+fn cov_write_queries(air_context: &mut air::context::Context, name: &str) {
++fn cov_write_queries(air_context: &mut air::context::Context, name: &str, spinoff: bool) {
 +    use verus_cov_model::sidecar as sc;
 +    let Some(out) = air_context.cov_take() else { return };
 +    let index: HashMap<usize, usize> =
@@ -1323,6 +1323,7 @@ index 71d4a33..613100f 100644
 +        version: sc::SIDECAR_VERSION,
 +        source: source.clone(),
 +        bucket: name.to_string(),
++        spinoff,
 +        chunks,
 +        queries,
 +    };

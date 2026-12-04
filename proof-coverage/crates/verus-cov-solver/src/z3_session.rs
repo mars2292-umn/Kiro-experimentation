@@ -43,6 +43,7 @@ use verus_cov_core::solver_api::{
     SolverSession,
 };
 use verus_cov_model::check::CheckResult;
+use verus_cov_model::defaults::MAXIMUM_RESOURCE_LIMIT;
 
 /// Opens one [`Z3Session`] per query, with the query text from the
 /// Verus_Driver's [`QueryAccess`].
@@ -231,7 +232,12 @@ impl Z3Session {
             Verdict::Sat => CheckResult::Sat,
             Verdict::Unsat => {
                 if core_requested {
-                    core = Some(smt::parse_core(&self.send(smt::GET_CORE)?)?);
+                    // Z3's core also lists the query's named assertions, such
+                    // as the Verus prelude's `prelude_axiom_array_index`.
+                    // They are asserted in every Check, so the enabled Labels
+                    // of the core are a core on their own.
+                    let named = smt::parse_core(&self.send(smt::GET_CORE)?)?;
+                    core = Some(named.into_iter().filter(|l| enabled.contains(l)).collect());
                 }
                 CheckResult::Unsat
             }
@@ -273,13 +279,20 @@ impl Z3Session {
             resources_consumed: 0,
             duration,
         };
-        // Z3 reads a limit of 0 as no limit; a computed limit is never 0.
-        if rlimit == Some(0) || !enabled.is_subset(&self.query.labels) {
-            self.last_failure = Some(if rlimit == Some(0) {
-                "a Resource_Limit of 0".into()
-            } else {
-                "an enabled Label the query does not declare".into()
-            });
+        // Z3 reads a limit of 0 as no limit, and takes one past 2^32 modulo
+        // 2^32; a computed limit is neither.
+        let refused = match rlimit {
+            Some(0) => Some("a Resource_Limit of 0"),
+            Some(n) if n > MAXIMUM_RESOURCE_LIMIT => {
+                Some("a Resource_Limit above Z3's largest, 4294967295")
+            }
+            _ if !enabled.is_subset(&self.query.labels) => {
+                Some("an enabled Label the query does not declare")
+            }
+            _ => None,
+        };
+        if let Some(reason) = refused {
+            self.last_failure = Some(reason.into());
             return outcome(CheckResult::SolverError, Duration::ZERO);
         }
         // A stop requested while no Check ran stops this one at once.

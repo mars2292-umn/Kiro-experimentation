@@ -141,6 +141,12 @@ pub const VERUS_EXECUTABLE: &str = "verus";
 /// measured at small baselines.
 pub const MINIMUM_RESOURCE_LIMIT: u64 = 10_000;
 
+/// The Maximum_Resource_Limit: the largest limit Z3 accepts. Z3's `rlimit`
+/// option is a 32-bit unsigned number; a larger value is not refused but
+/// taken modulo 2^32 (Z3 4.16.0), so `4294967297` stops a Check after one
+/// unit. Every computed Resource_Limit is capped here.
+pub const MAXIMUM_RESOURCE_LIMIT: u64 = u32::MAX as u64;
+
 /// The additive headroom of the Initial_Check limit (D-25).
 pub const INITIAL_CHECK_ADDED_HEADROOM: u64 = 100_000;
 
@@ -152,14 +158,15 @@ pub const INITIAL_CHECK_HEADROOM_FACTOR: u64 = 2;
 /// Normal_Verus_Run applied to the query that checks the goal.
 ///
 /// `None` in, or a limit of 0 (Z3's "unlimited"), gives `None`: the
-/// Initial_Check runs without a Resource_Limit. The arithmetic saturates at
-/// `u64::MAX`.
+/// Initial_Check runs without a Resource_Limit. The result is capped at
+/// [`MAXIMUM_RESOURCE_LIMIT`].
 pub fn initial_check_limit(normal_verus_run_limit: Option<u64>) -> Option<u64> {
     match normal_verus_run_limit {
         None | Some(0) => None,
         Some(l) => Some(
             l.saturating_mul(INITIAL_CHECK_HEADROOM_FACTOR)
-                .max(l.saturating_add(INITIAL_CHECK_ADDED_HEADROOM)),
+                .max(l.saturating_add(INITIAL_CHECK_ADDED_HEADROOM))
+                .min(MAXIMUM_RESOURCE_LIMIT),
         ),
     }
 }
@@ -171,7 +178,7 @@ pub fn initial_check_limit(normal_verus_run_limit: Option<u64>) -> Option<u64> {
 /// The product is computed in `f64` and rounded up, so a reader of the
 /// Coverage_Report can recompute every limit from the recorded Cost_Multiplier
 /// and Baseline_Cost with ordinary double arithmetic. The result is never 0
-/// and saturates at `u64::MAX`.
+/// and is capped at [`MAXIMUM_RESOURCE_LIMIT`].
 ///
 /// `cost_multiplier` must be finite and greater than 0, which the CLI
 /// guarantees (Requirement 1.11).
@@ -180,7 +187,7 @@ pub fn check_limit(cost_multiplier: f64, baseline_cost: u64) -> u64 {
     let product = (cost_multiplier * baseline_cost as f64).ceil();
     // `as` saturates for values at or above 2^64; the product is never NaN or
     // negative for a finite, positive multiplier.
-    (product as u64).max(MINIMUM_RESOURCE_LIMIT)
+    (product as u64).clamp(MINIMUM_RESOURCE_LIMIT, MAXIMUM_RESOURCE_LIMIT)
 }
 
 #[cfg(test)]
@@ -196,9 +203,18 @@ mod tests {
         assert_eq!(initial_check_limit(Some(100_000)), Some(200_000));
         // Large limits: doubling wins (Verus's default 30,000,000).
         assert_eq!(initial_check_limit(Some(30_000_000)), Some(60_000_000));
-        assert_eq!(initial_check_limit(Some(u64::MAX)), Some(u64::MAX));
-        // Never below the Normal_Verus_Run limit.
-        for l in [1, 7, 99_999, 100_001, 1 << 40] {
+        // Capped at Z3's largest limit: Verus's own limit is a u32, so
+        // doubling it can pass 2^32.
+        assert_eq!(
+            initial_check_limit(Some(3_000_000_000)),
+            Some(MAXIMUM_RESOURCE_LIMIT)
+        );
+        assert_eq!(
+            initial_check_limit(Some(u64::MAX)),
+            Some(MAXIMUM_RESOURCE_LIMIT)
+        );
+        // Never below the Normal_Verus_Run limit, which is a u32.
+        for l in [1, 7, 99_999, 100_001, 1 << 31, MAXIMUM_RESOURCE_LIMIT] {
             assert!(initial_check_limit(Some(l)).unwrap() >= l);
         }
     }
@@ -218,7 +234,13 @@ mod tests {
         assert_eq!(check_limit(2.5, 10_001), 25_003); // 25,002.5
         assert_eq!(check_limit(1.0, 123_456), 123_456);
         assert_eq!(check_limit(0.1, 1_000_000), 100_000);
-        assert_eq!(check_limit(1e300, 1), u64::MAX);
+        assert_eq!(check_limit(1e300, 1), MAXIMUM_RESOURCE_LIMIT);
+        // A product past 2^32 is capped, not wrapped by Z3.
+        assert_eq!(check_limit(1_000.0, 4_300_000), MAXIMUM_RESOURCE_LIMIT);
+        assert_eq!(
+            check_limit(1.0, MAXIMUM_RESOURCE_LIMIT),
+            MAXIMUM_RESOURCE_LIMIT
+        );
     }
 
     #[test]

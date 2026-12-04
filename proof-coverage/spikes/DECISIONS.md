@@ -421,6 +421,45 @@ The user adopted these recommendations on 2026-12-03.
   warning. With the exemption disabled, the unit test and Property 35
   failed.
 
+## Decided 2026-12-04: the first wave of the code review
+
+A review of the whole workspace found these; each now has a regression
+test, and each test failed with its fix reverted.
+
+- **Precondition_Check query.** Verus checks a `nonlinear_arith` or
+  `bit_vector` assert-by in a spun-off AIR context whose query carries the
+  function's `Function-Def` comment, and its file name sorts after the
+  bucket's. The "last `Function-Def` query" was that query, which holds the
+  assert-by's requires, not the function's, so contradictory requires went
+  unwarned. Sidecar version 5 marks spun-off files (`QueryFile::spinoff`,
+  set by the patch); a function's main query comes from a spun-off file
+  only when it has no other.
+- **Named assertions in the unsat core.** Z3's core lists `:named`
+  assertions with the assumptions; every query holds the prelude's
+  `prelude_axiom_array_index`, so a proof using it got a core outside the
+  Labels and an Initial_Check of solver_error. The session keeps only the
+  enabled Labels of the core, which is still a core, since named
+  assertions are asserted in every Check.
+- **Elements of one macro_rules expansion.** All statements of one
+  invocation share its anchor, so every VIR statement mapped to the first.
+  Among elements tied on the anchor, the one whose own span in the macro
+  definition holds the VIR element's own span start is chosen; the first,
+  as before, when none does (the `proof!` wrapper).
+- **Assumes in known-safe macro arguments.** `calc!`,
+  `open_atomic_invariant!`, `assert_by_contradiction!` and the others were
+  never looked into, so an assume in them was missed (Requirements 3.5,
+  3.14). The brace blocks of a known-safe macro's arguments are now walked
+  for assume and admit sites and macros, folded into the macro's statement:
+  they give no elements, since Verus anchors their code at the macro call.
+- **Resource_Limit past 2^32.** Z3's `rlimit` is 32-bit and takes a larger
+  value modulo 2^32 (measured: 4294967297 acts as 1). New
+  Maximum_Resource_Limit (2^32 - 1); the glossary's limit and 7.2 are capped
+  at it, and the session refuses a larger limit as solver_error.
+- **Seen, not changed.** In the fixture, the ensures clause of `macro_two`
+  has a Label in the queries of other functions of the module, so it gets
+  Obligation_Statuses there (with the old mapping too); not investigated
+  yet.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
