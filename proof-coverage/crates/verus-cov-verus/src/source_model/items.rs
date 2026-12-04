@@ -728,7 +728,7 @@ impl<'r> Walker<'r> {
             is_trait_method_declaration: false,
             implements: None,
             has_returns_clause: false,
-            has_default_ensures: false,
+            default_ensures_clauses: 0,
             elements: Vec::new(),
             assume_sites: Vec::new(),
             uninspected: Vec::new(),
@@ -793,7 +793,10 @@ impl<'r> Walker<'r> {
             is_trait_method_declaration: false,
             implements: None,
             has_returns_clause: a.returns.is_some(),
-            has_default_ensures: a.default_ensures.is_some(),
+            default_ensures_clauses: a
+                .default_ensures
+                .as_ref()
+                .map_or(0, |d| d.exprs.exprs.len()),
             elements: ids,
             assume_sites: Vec::new(),
             uninspected: Vec::new(),
@@ -945,7 +948,10 @@ impl<'r> Walker<'r> {
             is_trait_method_declaration: kind == FnKind::TraitMethod,
             implements: None,
             has_returns_clause: spec.returns.is_some(),
-            has_default_ensures: spec.default_ensures.is_some(),
+            default_ensures_clauses: spec
+                .default_ensures
+                .as_ref()
+                .map_or(0, |d| d.exprs.exprs.len()),
             elements: ids,
             assume_sites: output.assume_sites,
             uninspected: output.uninspected,

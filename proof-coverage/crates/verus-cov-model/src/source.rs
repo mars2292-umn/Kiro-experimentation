@@ -311,8 +311,11 @@ pub struct SourceFunction {
     pub implements: Option<TraitLink>,
     /// Whether the declaration has a `returns` clause (Requirement 4.6).
     pub has_returns_clause: bool,
-    /// Whether the declaration has a `default_ensures` clause (4.6).
-    pub has_default_ensures: bool,
+    /// How many of the declaration's own ensures-clause elements are
+    /// `default_ensures` clauses (Requirement 4.6): they count as ensures
+    /// clauses for the default body only, not for an implementation that
+    /// overrides it. 0 when the declaration has none.
+    pub default_ensures_clauses: usize,
     /// The function's Source_Elements, in source order.
     pub elements: Vec<ElementId>,
     pub assume_sites: Vec<AssumeSite>,
@@ -608,7 +611,7 @@ mod tests {
             is_trait_method_declaration: false,
             implements: None,
             has_returns_clause: false,
-            has_default_ensures: false,
+            default_ensures_clauses: 0,
             elements: vec![],
             assume_sites: vec![],
             uninspected: vec![],

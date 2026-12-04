@@ -487,6 +487,13 @@ fn build(seed: ModelSeed) -> SourceModel {
                 declaration,
             }
         });
+        let own_ensures = f
+            .elements
+            .iter()
+            .filter(|((kind, in_body), _)| {
+                *kind == ElementKind::EnsuresClause && !(*in_body && f.has_body)
+            })
+            .count();
         let own: Vec<(ElementId, ElementKind)> = f
             .elements
             .iter()
@@ -544,7 +551,12 @@ fn build(seed: ModelSeed) -> SourceModel {
             is_trait_method_declaration: f.trait_decl,
             implements,
             has_returns_clause: f.returns,
-            has_default_ensures: f.default_ensures,
+            // Some of the declaration's own ensures clauses, or all of one.
+            default_ensures_clauses: if f.default_ensures {
+                own_ensures.div_ceil(2)
+            } else {
+                0
+            },
             elements: own.into_iter().map(|(e, _)| e).collect(),
             assume_sites,
             uninspected,
@@ -595,7 +607,9 @@ fn build(seed: ModelSeed) -> SourceModel {
 ///   cycles;
 /// - an in-crate trait declaration names a trait method declaration;
 /// - assume sites name only statement elements of their own function;
-/// - a body span exists only for a function with a body.
+/// - a body span exists only for a function with a body;
+/// - the default_ensures clauses are among the function's own ensures
+///   clauses.
 /// - only a requires, ensures or decreases clause is marked as in the body,
 ///   and never one of a function without a body.
 pub fn source_model_is_consistent(m: &SourceModel) -> Result<(), String> {
@@ -678,6 +692,18 @@ pub fn source_model_is_consistent(m: &SourceModel) -> Result<(), String> {
         }
         if f.body_span.is_some() && !f.has_body {
             return Err(format!("{:?} has a body span but no body", f.id));
+        }
+        let own_ensures = f
+            .elements
+            .iter()
+            .filter_map(|e| m.element(e))
+            .filter(|e| e.kind == ElementKind::EnsuresClause && !e.in_body)
+            .count();
+        if f.default_ensures_clauses > own_ensures {
+            return Err(format!(
+                "{:?} has more default_ensures clauses than ensures clauses",
+                f.id
+            ));
         }
     }
     for e in &m.elements {

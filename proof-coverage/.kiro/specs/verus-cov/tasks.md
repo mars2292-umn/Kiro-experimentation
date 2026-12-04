@@ -28,7 +28,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
 ## Tasks
 
-- [ ] 1. Set up the Rust workspace and the single configuration module
+- [x] 1. Set up the Rust workspace and the single configuration module
   - [x] 1.1 Create the Cargo workspace skeleton
     - Create the root `Cargo.toml` workspace with the eight crates listed in the Overview, and `exclude` entries for `spikes/` and `tests/fixtures/`
     - Declare all dependencies up front: `serde`, `serde_json` with the `float_roundtrip` feature, so `f64` fields survive the report round trip (runtime); `jsonschema` (runtime in `verus-cov-report` for the Report_Parser, dev elsewhere); `proptest` (dev)
@@ -104,7 +104,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [x] 3. Checkpoint - Spike decisions recorded
   - Ensure all tests pass, ask the user if questions arise. Ask the user to confirm `spikes/DECISIONS.md` before tasks 21 and 22 build on it.
 
-- [ ] 4. Implement the core data model in `verus-cov-model`
+- [x] 4. Implement the core data model in `verus-cov-model`
   - [x] 4.1 Implement identifiers, Source_Span, Span_Mark, and column unit (`ids.rs`, `span.rs`)
     - `FunctionId`, `ElementId`, `ObligationId`, `CheckId` as deterministic string identifiers
     - `SourceSpan` (1-based lines and columns, exclusive end), `SpanMark`, `ColumnUnit`
@@ -141,7 +141,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Span total order with nulls last, `category_of` for every kind, enum serialization names
     - _Requirements: 2.6, 6.3, 6.4, 8.2_
 
-- [ ] 5. Implement the solver and driver abstractions and the test kit
+- [x] 5. Implement the solver and driver abstractions and the test kit
   - [x] 5.1 Define the solver and driver traits in `verus-cov-core` (`solver_api.rs`, `driver_api.rs`)
     - `Label`, `LabelSet`, `CheckOutcome`, `SolverSession` (`initial_check`, `check_with_labels`, `interrupt_handle`), `SolverProvider`, `InterruptHandle`, `QueryAccess`, `HypothesisMap`
     - `VerusDriver`, `VerusResult`, `VerifiedRun`, `RawObligation` (goal, kind hints, owning function, Goal_Element span candidates, Normal_Verus_Run resource limit)
@@ -153,7 +153,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - `MockVerusDriver`: scripted `VerusResult` values and version strings
     - _Requirements: 7.1, 8.3, 9.2, 19.1_
 
-  - [ ] 5.3 Implement the obligation and oracle generators (`gen_obligation.rs`, `gen_oracle.rs`)
+  - [x] 5.3 Implement the obligation and oracle generators (`gen_obligation.rs`, `gen_oracle.rs`)
     - G-obligation: obligations with kind, category, owning function, Label sets, unlabelable and unattributed classifications
     - G-oracle: scripted `MockSolver` instances covering `Sat`, `Unsat` with cores, `Unknown`, `ResourceLimitExceeded`, `SolverError`, and `Stopped`
     - These generators are required because the required soundness tests in tasks 8, 9, and 10 use them
@@ -176,7 +176,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 11: Labels are assigned one-per-eligible-element and are distinct within a query**
     - **Validates: Requirements 5.2, 5.4**
 
-  - [ ] 6.3 Write property test for labeling preservation
+  - [x] 6.3 Write property test for labeling preservation
     - **Property 12: Labeling preserves meaning and disabling a Label removes that element's hypotheses**
     - **Validates: Requirements 5.3, 5.5**
     - Includes the G-propquery generator and a brute-force truth-table satisfiability check for small variable counts (`gen_propquery.rs`, `sat.rs` in the test kit)
@@ -214,7 +214,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Use an injectable clock so tests run on simulated time
     - _Requirements: 9.2, 9.7, 7.10_
 
-  - [ ] 8.2 Implement the cumulative Shrinking_Pass in `crates/verus-cov-core/src/shrink.rs`
+  - [x] 8.2 Implement the cumulative Shrinking_Pass in `crates/verus-cov-core/src/shrink.rs`
     - Process Initial_Core Labels in ascending span order, then element identifier, null spans last; one Shrink_Check per Label with the Working_Core minus that Label enabled and every Label outside the Working_Core disabled, under `ceil(Cost_Multiplier × Baseline_Cost)`
     - On unsat, remove only the processed Label and record Redundant, whatever core Z3 returns; never drop other Labels on the basis of the returned core
     - Sat: Necessary. Unknown, resource_limit_exceeded, solver_error: Assumed_Necessary with that reason. Stopped or not started: budget_exhausted. Continue regardless of earlier results while the budget lasts
@@ -348,11 +348,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Trusted for assume and admit in non-excluded Contains_Assume functions and for requires and ensures of External_Body functions; Not_Verified for External_Body bodies and decreases clauses, External functions, and functions in the `ExclusionSet` (with excluded_by_arguments); Checked otherwise
     - _Requirements: 3.8, 3.9, 3.10, 3.11, 3.13_
 
-  - [ ] 14.5 Write property test for Trust_Class assignment
+  - [x] 14.5 Write property test for Trust_Class assignment
     - **Property 9: Every Source_Element gets exactly one Trust_Class**
     - **Validates: Requirements 3.8, 3.9, 3.10, 3.11, 3.13**
 
-  - [ ] 14.6 Implement the Missing_Ensures_Flag (`missing_ensures.rs`, `mapper.rs`)
+  - [x] 14.6 Implement the Missing_Ensures_Flag (`missing_ensures.rs`, `mapper.rs`)
     - no_ensures and trait_spec_unknown per Requirement 4; a Diagnostic with the trait path when a trait declaration cannot be located and is not known to be outside the Target_Crate
     - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6_
 
@@ -437,15 +437,15 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Cores and enabled Labels written as Source_Element identifier lists; deterministic unique identifiers; every array sorted by its schema sort key
     - _Requirements: 2.4, 4.3, 9.4, 16.2, 16.6, 16.7, 16.8, 16.9, 16.10, 16.13, 16.14, 19.3, 19.4, 19.8, 21.4, 21.5, 21.7, 22.2, 22.3, 22.4_
 
-  - [ ] 17.5 Write property test for field presence and null discipline
+  - [x] 17.5 Write property test for field presence and null discipline
     - **Property 37: Report field presence and null discipline per Result_Status**
     - **Validates: Requirements 16.2, 16.6, 16.7, 16.8, 16.13, 16.14**
 
-  - [ ] 17.6 Write property test for schema validity and identifier integrity
+  - [x] 17.6 Write property test for schema validity and identifier integrity
     - **Property 38: Reports validate against their schema with unique ids and resolvable references**
     - **Validates: Requirements 16.4, 16.9**
 
-  - [ ] 17.7 Write property test for array ordering
+  - [x] 17.7 Write property test for array ordering
     - **Property 39: Arrays are sorted by their documented sort key**
     - **Validates: Requirements 16.10**
 

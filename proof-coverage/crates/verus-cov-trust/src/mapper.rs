@@ -6,8 +6,8 @@
 //! notes of Requirements 3.12, 3.14 and 3.16. Task 14.4 adds the
 //! Trust_Class of every Source_Element (`TrustMap::elements`, see
 //! [`crate::trust_class`]), the only part that depends on the ExclusionSet.
-//! The Missing_Ensures_Flag (`FunctionTrust::missing_ensures` and the
-//! Requirement 4.4 note, task 14.6) is added by a later task.
+//! Task 14.6 adds the Missing_Ensures_Flag (`FunctionTrust::missing_ensures`)
+//! and the Requirement 4.4 note, see [`crate::missing_ensures`].
 //!
 //! Everything is read from the SourceModel, which the Verus_Driver builds
 //! before any Check, so the result does not depend on the Verus_Cov_Options
@@ -18,6 +18,7 @@ use crate::function_class::{
     unknown_attributes,
 };
 use crate::known_attributes::attribute_arguments;
+use crate::missing_ensures::{ModelIndex, missing_ensures, trait_not_located_note};
 use crate::trust_class::map_elements;
 use std::collections::BTreeMap;
 use verus_cov_model::ids::FunctionId;
@@ -51,13 +52,16 @@ pub fn map_functions(source: &SourceModel) -> TrustMap {
         source.functions.iter().map(|f| (&f.id, f)).collect();
     let mut contexts: BTreeMap<FunctionId, ParentContext> = BTreeMap::new();
     let mut map = TrustMap::default();
+    let index = ModelIndex::new(source);
     let mut ids: Vec<&FunctionId> = by_id.keys().copied().collect();
     ids.sort();
     for id in ids {
         let f = by_id[id];
         let ctx = context_of(f, &by_id, &mut contexts, 0);
-        let trust = function_trust(f, ctx.class);
+        let mut trust = function_trust(f, ctx.class);
+        trust.missing_ensures = missing_ensures(&index, f, ctx.class);
         map.notes.extend(notes_for(f, ctx.class));
+        map.notes.extend(trait_not_located_note(&index, f));
         map.functions.insert(f.id.clone(), trust);
     }
     map.trusted_items = source.trusted_items.clone();
@@ -226,7 +230,7 @@ mod tests {
             is_trait_method_declaration: false,
             implements: None,
             has_returns_clause: false,
-            has_default_ensures: false,
+            default_ensures_clauses: 0,
             elements: vec![],
             assume_sites: vec![],
             uninspected: vec![],
@@ -286,7 +290,16 @@ mod tests {
             t.functions[&FunctionId::new("b")].trusted_base_reasons,
             [TrustedBaseReason::ExternalBody]
         );
-        assert!(t.functions.values().all(|f| f.missing_ensures.is_none()));
+        // Exec functions with a body and no ensures clause are flagged,
+        // except the External one (Requirement 4.5).
+        let flag = |id: &str| t.functions[&FunctionId::new(id)].missing_ensures;
+        for id in ["a", "b", "c"] {
+            assert_eq!(
+                flag(id),
+                Some(verus_cov_model::source::FlagReason::NoEnsures)
+            );
+        }
+        assert_eq!(flag("d"), None);
     }
 
     #[test]
@@ -463,5 +476,38 @@ mod tests {
         assert_eq!(with.notes, without.notes);
         assert_eq!(with.trusted_items, without.trusted_items);
         assert_eq!(with, without);
+    }
+
+    #[test]
+    fn missing_ensures_flag_and_note_are_mapped() {
+        use verus_cov_model::source::{FlagReason, TraitDeclaration, TraitLink};
+        let plain = func("plain");
+        let mut spec = func("spec");
+        spec.mode = FunctionMode::Spec;
+        let mut imp = func("imp");
+        imp.implements = Some(TraitLink {
+            trait_path: "other::Tr".into(),
+            method: "m".into(),
+            declaration: TraitDeclaration::Unknown,
+        });
+        let mut ext = func("ext");
+        ext.in_verus_macro = false;
+        let t = classify(&model(vec![plain, spec, imp, ext]));
+        let flag = |f: &str| t.functions[&FunctionId::new(f)].missing_ensures;
+        assert_eq!(flag("plain"), Some(FlagReason::NoEnsures));
+        assert_eq!(flag("spec"), None);
+        assert_eq!(flag("imp"), Some(FlagReason::TraitSpecUnknown));
+        assert_eq!(
+            t.functions[&FunctionId::new("ext")].class,
+            FunctionClass::External
+        );
+        assert_eq!(flag("ext"), None);
+        let notes: Vec<&str> = t
+            .notes
+            .iter()
+            .filter(|n| n.kind == TrustNoteKind::TraitDeclarationNotLocated)
+            .map(|n| n.function.as_str())
+            .collect();
+        assert_eq!(notes, ["imp"]);
     }
 }

@@ -152,7 +152,7 @@ mod tests {
             is_trait_method_declaration: false,
             implements: None,
             has_returns_clause: false,
-            has_default_ensures: false,
+            default_ensures_clauses: 0,
             elements: vec![],
             assume_sites: vec![],
             uninspected: vec![],
