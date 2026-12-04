@@ -455,10 +455,48 @@ test, and each test failed with its fix reverted.
   value modulo 2^32 (measured: 4294967297 acts as 1). New
   Maximum_Resource_Limit (2^32 - 1); the glossary's limit and 7.2 are capped
   at it, and the session refuses a larger limit as solver_error.
-- **Seen, not changed.** In the fixture, the ensures clause of `macro_two`
-  has a Label in the queries of other functions of the module, so it gets
-  Obligation_Statuses there (with the old mapping too); not investigated
-  yet.
+- **Seen, then explained (second wave).** In the fixture, the ensures
+  clause of `macro_two` has a Label in the queries of other functions of
+  the module: its `ens%` definition is in the module's shared context, as
+  designed. It was Assumed_Necessary there only because those queries had
+  Unattributed_Hypotheses, fixed in the second wave below.
+
+## Decided 2026-12-04: the second wave of the code review
+
+- **`#[cfg]` on expression statements** removes the statement. On an
+  assignment, binary operation or cast the parser puts the attributes on
+  the left operand, and rustc refuses a false `#[cfg]` there ("removing an
+  expression is not supported in this position"), so only the statement's
+  own attributes are read.
+- **Trait paths with path arguments** (`Tr<a::B>`, `Fn(a::B) -> c::D`) are
+  stripped of their arguments before the path is split at `::`.
+- **The syn fallback** keeps the file's, modules' and impls' Verus
+  attributes, and names a trait impl's methods `<T as Tr>::m`.
+- **`#[path]` on an inline module** names the directory of its file modules,
+  as rustc reads it.
+- **Integers written `2057.0`** validate (JSON Schema counts them as
+  integers), so the Report_Parser reads them as integers (Requirement
+  16.11).
+- **Nested impls and traits** in a function body keep their own
+  attributes; the impl of the enclosing function no longer reaches them.
+- **Inner macro_rules sites** are not checked once an outer one is usable,
+  so they no longer give a discarded_span Diagnostic.
+- **A Time_Budget past the largest `Duration`** is the largest, and the
+  budget's deadline saturates, instead of a panic.
+- **The patch's `;; cov-core:` comment** is logged only for a query with
+  Labels, so a run without Verus_Cov logs what an unpatched Verus logs.
+- **A literal `true` ensures clause** makes the fallback's `ens%` matching
+  Uncertain (`SourceFunction::literal_true_ensures`): Verus drops it from
+  the definition, which shifted the match.
+- **Long report names**: the temporary file's name is cut to fit NAME_MAX.
+- **Unattributed_Hypotheses in the fixture**, three causes:
+  - AIR's array-literal axiom (`__AIR_ARRAY_QID__`) is Prelude, as
+    Requirement 5.10 already says, in the patch and the fallback.
+  - An element of another crate's macro whose spans are all outside the
+    crate (the `calc!` statement, spanned in vstd and not marked
+    macro_rules) maps at its call site in the crate (Requirement 17.5).
+  - An assert-by with no requires gets `requires true` from rust_to_vir,
+    spanned as the whole assert; the patch makes no element of it.
 
 ## Still open
 

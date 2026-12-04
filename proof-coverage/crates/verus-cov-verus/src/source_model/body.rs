@@ -202,7 +202,11 @@ impl<'a> BodyWalker<'a> {
                 }
                 self.stmt_macro(&m.mac, m.span());
             }
-            vs::Stmt::Expr(e, _) => self.stmt_expr(e),
+            vs::Stmt::Expr(e, _) => {
+                if cfg_enabled(statement_attrs(e), self.cfgs) {
+                    self.stmt_expr(e);
+                }
+            }
         }
     }
 
@@ -422,6 +426,28 @@ impl<'a> BodyWalker<'a> {
                 self.within((id, false), |w| w.visit_expr(e));
             }
         }
+    }
+}
+
+/// The attributes of an expression statement. For an assignment, binary
+/// operation or cast the parser puts them on the left operand instead, and
+/// rustc refuses a false `#[cfg]` there, so those are not looked for.
+fn statement_attrs(e: &vs::Expr) -> &[vs::Attribute] {
+    macro_rules! attrs_of {
+        ($($v:ident),* $(,)?) => {
+            match e {
+                $(vs::Expr::$v(x) => &x.attrs,)*
+                _ => &[],
+            }
+        };
+    }
+    // Braces, so rustfmt keeps the list as written.
+    attrs_of! {
+        Array, Async, Await, Block, Break, Call, Closure, Const, Continue, Field, ForLoop, Group,
+        If, Index, Infer, Let, Lit, Loop, Macro, Match, MethodCall, Paren, Path, Range, RawAddr,
+        Reference, Repeat, Return, Struct, Try, TryBlock, Tuple, Unary, Unsafe, While, Yield,
+        Assume, Assert, AssertForall, RevealHide, View, Is, IsNot, Has, HasNot, GetField, Final,
+        Matches,
     }
 }
 

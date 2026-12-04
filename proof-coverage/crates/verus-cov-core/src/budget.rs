@@ -306,7 +306,7 @@ impl TimeBudget {
         let exhausted = Arc::clone(&self.exhausted);
         let handle = handle.clone();
         let deadline = self.clock.schedule(
-            started + remaining,
+            started.saturating_add(remaining),
             Box::new(move || {
                 exhausted.store(true, Ordering::SeqCst);
                 handle.interrupt();
@@ -366,6 +366,17 @@ mod tests {
         let moved = clock.advance_until(d, || handle.is_interrupted());
         b.end_shrink_check(permit, moved);
         Some(handle.is_interrupted())
+    }
+
+    /// The largest limit, as a Time_Budget too large for a `Duration` gives,
+    /// schedules its deadline at the end of time instead of overflowing.
+    #[test]
+    fn the_largest_limit_does_not_overflow() {
+        let clock = SimulatedClock::new();
+        clock.advance(secs(5));
+        let mut b = TimeBudget::new(Duration::MAX, Arc::new(clock.clone()));
+        assert_eq!(run_check(&mut b, &clock, secs(3)), Some(false));
+        assert!(!b.is_exhausted());
     }
 
     #[test]

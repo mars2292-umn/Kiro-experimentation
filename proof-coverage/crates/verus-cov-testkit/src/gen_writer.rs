@@ -179,6 +179,7 @@ fn module_of(rust_path: &str) -> String {
 fn function(id: FunctionId, rust_path: String, span: SpanCandidates) -> SourceFunction {
     SourceFunction {
         bit_vector: false,
+        literal_true_ensures: false,
         id,
         module_path: module_of(&rust_path),
         rust_path,

@@ -1,5 +1,5 @@
 //! Unit tests on small sources held in memory. Each Verus source here
-//! verifies with the pinned Verus, except the two that say otherwise.
+//! verifies with the pinned Verus, except those that say otherwise.
 
 use super::*;
 use std::collections::BTreeMap;
@@ -679,4 +679,199 @@ proof fn clean(x: int)
     let g = f(&x, "crate::clean");
     assert!(g.assume_sites.is_empty() && g.uninspected.is_empty());
     assert_eq!(g.elements.len(), 2, "{:?}", g.elements);
+}
+
+/// `#[cfg]` on an expression statement removes the statement.
+#[test]
+fn cfg_on_expression_statements() {
+    let src = "use vstd::prelude::*;
+verus! {
+proof fn g(x: int) {
+    #[cfg(feature_x)]
+    assume(false);
+    #[cfg(not(feature_x))]
+    assert(x == x);
+    let y = 0int;
+}
+}
+";
+    // A statement's span starts at its first attribute.
+    let without = extract_with(&[("src/lib.rs", src)], &[]);
+    assert_eq!(shape(&without, "crate::g"), [(Proof, 6), (Proof, 8)]);
+    assert!(f(&without, "crate::g").assume_sites.is_empty());
+    let with = extract_with(&[("src/lib.rs", src)], &["feature_x"]);
+    assert_eq!(shape(&with, "crate::g"), [(Proof, 4), (Proof, 8)]);
+    assert_eq!(f(&with, "crate::g").assume_sites.len(), 1);
+}
+
+/// A trait path whose generic arguments are paths resolves to the trait,
+/// not to the last segment of an argument.
+#[test]
+fn trait_paths_with_path_arguments_resolve() {
+    let x = lib("use vstd::prelude::*;
+verus! {
+pub mod n { pub struct B; }
+pub mod m {
+    pub trait Tr<T> { fn go(&self); }
+}
+pub struct S;
+impl crate::m::Tr<crate::n::B> for S {
+    fn go(&self) {}
+}
+}
+// Outside verus!: Verus does not support `dyn Fn`.
+impl m::Tr<Box<dyn Fn(n::B) -> n::B>> for n::B {
+    fn go(&self) {}
+}
+");
+    for id in [
+        "crate::<S as crate::m::Tr<crate::n::B>>::go",
+        "crate::<n::B as m::Tr<Box<dyn Fn (n::B) -> n::B>>>::go",
+    ] {
+        assert_eq!(
+            f(&x, id).implements.as_ref().unwrap().declaration,
+            TraitDeclaration::InTargetCrate {
+                function: FunctionId::new("crate::m::Tr::go")
+            },
+            "{id}"
+        );
+    }
+}
+
+/// A file read item by item with upstream `syn` keeps its own, its modules'
+/// and its impls' Verus attributes, and a trait impl's methods get the
+/// `<T as Tr>` path.
+#[test]
+fn files_syn_fallback_keeps_enclosing_attributes() {
+    let x = lib("#![verifier::loop_isolation(false)]
+use vstd::prelude::*;
+#[verifier::external]
+pub mod m {
+    pub fn kw() -> u8 {
+        let ghost = 1;
+        ghost
+    }
+}
+pub struct S;
+#[verifier::external]
+impl Clone for S {
+    fn clone(&self) -> S {
+        let ghost = S;
+        ghost
+    }
+}");
+    assert_eq!(x.notes[0].kind, ExtractNoteKind::ParseFallback);
+    let paths = |id: &str| -> Vec<(String, AttributeOrigin)> {
+        f(&x, id)
+            .attributes
+            .iter()
+            .map(|a| (a.path.clone(), a.origin))
+            .collect()
+    };
+    // Enclosing attributes come outermost first, as on the verus_syn path.
+    let file = (
+        "verifier::loop_isolation".to_owned(),
+        AttributeOrigin::Module,
+    );
+    assert_eq!(
+        paths("crate::m::kw"),
+        [
+            file.clone(),
+            ("verifier::external".to_owned(), AttributeOrigin::Module)
+        ]
+    );
+    assert_eq!(
+        paths("crate::<S as Clone>::clone"),
+        [
+            file,
+            ("verifier::external".to_owned(), AttributeOrigin::Impl)
+        ]
+    );
+}
+
+/// `#[path = "p"]` on an inline module names the directory of its file
+/// modules, relative to the file's directory at the top level.
+#[test]
+fn files_path_on_an_inline_module_names_its_directory() {
+    let x = extract_with(
+        &[
+            ("src/lib.rs", "mod a;"),
+            (
+                "src/a.rs",
+                "#[path = \"p\"]
+mod inl {
+    mod deep;
+}",
+            ),
+            ("src/p/deep.rs", "pub fn in_deep() {}"),
+            ("src/a/inl/deep.rs", "pub fn wrong() {}"),
+        ],
+        &[],
+    );
+    assert_eq!(ids(&x), ["crate::a::inl::deep::in_deep"]);
+}
+
+/// An impl inside a function body adds its own attributes to its methods;
+/// the attributes of the impl the enclosing function is in do not reach
+/// them. Not checked with Verus: the two impls' attributes only need to
+/// differ.
+#[test]
+fn nested_impls_keep_their_attributes() {
+    let x = verus(
+        "#[verifier::loop_isolation(false)]
+pub mod m {
+    pub struct S;
+    #[verifier::external]
+    impl S {
+        pub fn outer() {
+            struct T;
+            #[verifier::verify]
+            impl T {
+                fn inner() {}
+            }
+            fn plain() {}
+        }
+    }
+}",
+    );
+    let paths = |id: &str| -> Vec<(String, AttributeOrigin)> {
+        f(&x, id)
+            .attributes
+            .iter()
+            .map(|a| (a.path.clone(), a.origin))
+            .collect()
+    };
+    let module = (
+        "verifier::loop_isolation".to_owned(),
+        AttributeOrigin::Module,
+    );
+    assert_eq!(
+        paths("crate::m::S::outer"),
+        [
+            module.clone(),
+            ("verifier::external".to_owned(), AttributeOrigin::Impl)
+        ]
+    );
+    assert_eq!(
+        paths("crate::m::S::outer::T::inner"),
+        [
+            module.clone(),
+            ("verifier::verify".to_owned(), AttributeOrigin::Impl)
+        ]
+    );
+    assert_eq!(paths("crate::m::S::outer::plain"), [module]);
+}
+
+/// A literal `true` ensures clause, which Verus leaves out of `ens%`, is
+/// recorded on the function.
+#[test]
+fn literal_true_ensures_clauses_are_recorded() {
+    let x = verus(
+        "proof fn t(x: int) ensures true, x == x {}
+proof fn p(x: int) ensures (true) {}
+proof fn n(x: int) ensures x == x, true || false {}",
+    );
+    assert!(f(&x, "crate::t").literal_true_ensures);
+    assert!(f(&x, "crate::p").literal_true_ensures);
+    assert!(!f(&x, "crate::n").literal_true_ensures);
 }

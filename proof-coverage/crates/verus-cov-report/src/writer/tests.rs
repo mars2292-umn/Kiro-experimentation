@@ -71,6 +71,7 @@ fn selector_for<'a>(files: impl IntoIterator<Item = &'a str>) -> SpanSelector<im
 fn function(id: &str, module: &str, span: SpanCandidates) -> SourceFunction {
     SourceFunction {
         bit_vector: false,
+        literal_true_ensures: false,
         id: fid(id),
         rust_path: format!("{module}::{id}"),
         module_path: module.into(),

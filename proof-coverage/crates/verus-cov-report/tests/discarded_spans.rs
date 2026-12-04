@@ -255,3 +255,28 @@ fn spans_outside_the_source_files_are_not_checked() {
     assert_eq!(got, SelectedSpan::UNMAPPED);
     assert!(discarded(sel.diagnostics()).is_empty());
 }
+
+/// Only the outermost usable macro_rules site is checked: an inner site
+/// inside the macro definitions is not a candidate, so a span of it that
+/// does not fit its file is not reported.
+#[test]
+fn inner_macro_rules_sites_are_not_checked() {
+    let c = Crate::new();
+    let mut sel = c.selector(ColumnUnit::UnicodeScalarValues);
+    let rules = |span: SourceSpan| MacroInvocation {
+        macro_name: "rules".into(),
+        is_macro_rules: true,
+        span: Some(span),
+    };
+    let candidates = SpanCandidates {
+        span: Some(sp("src/lib.rs", 1, 1, 1, 3)),
+        invocation_chain: vec![
+            rules(sp("src/lib.rs", 1, 1, 1, 30)),
+            rules(sp("src/lib.rs", 2, 5, 2, 6)),
+        ],
+    };
+    let got = sel.select(Subject::Element("e6"), &candidates);
+    assert_eq!(got.mark, SpanMark::MacroInvocationSite);
+    assert_eq!(got.span, Some(sp("src/lib.rs", 2, 5, 2, 6)));
+    assert!(sel.diagnostics().is_empty(), "{:?}", sel.diagnostics());
+}

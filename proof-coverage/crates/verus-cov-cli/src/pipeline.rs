@@ -466,7 +466,7 @@ impl Run<'_> {
                     function: &function,
                 },
             );
-            let budget_limit = Duration::from_secs_f64(time_budget_seconds(c.options, c.run_time));
+            let budget_limit = budget_duration(time_budget_seconds(c.options, c.run_time));
             let mut budget = TimeBudget::new(budget_limit, Arc::clone(&self.ctx.clock));
             let mut solver = tools.solver(c.versions, run.query_access.as_ref());
             let settings = AnalyzerSettings {
@@ -514,6 +514,13 @@ fn time_budget_seconds(options: &VerusCovOptions, run_time: Duration) -> f64 {
     options
         .time_budget
         .in_effect_seconds(run_time.as_secs_f64())
+}
+
+/// The Time_Budget in effect as a `Duration`: one past the largest
+/// `Duration` is the largest, so a budget of 1e30 seconds is no limit
+/// instead of a panic.
+fn budget_duration(seconds: f64) -> Duration {
+    Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX)
 }
 
 fn millis(d: Duration) -> u64 {
@@ -627,5 +634,17 @@ fn picked_span(s: SelectedSpan) -> PickedSpan {
         span: s.span,
         mark: s.mark,
         definition_span: s.definition_span,
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn a_budget_past_the_largest_duration_is_the_largest() {
+        assert_eq!(budget_duration(1.5), Duration::from_millis(1_500));
+        assert_eq!(budget_duration(1e30), Duration::MAX);
+        assert_eq!(budget_duration(f64::INFINITY), Duration::MAX);
     }
 }

@@ -469,9 +469,11 @@ What to notice:
   invocation chains. The files to read come from the dep-info file Verus
   wrote.
 - `primary/elements.rs` maps the patched Verus's VIR elements to SourceModel
-  elements by span. The patch's Labels (`cov%v<span id>`) are then renamed
-  to the core Labeler's names; a VIR element with no SourceModel counterpart
-  is unmapped and its Hypotheses become unattributed.
+  elements by span: the outermost macro_rules call site, else the element's
+  own span, else (for code of another crate's macro, such as `calc!`) its
+  call site in the crate. The patch's Labels (`cov%v<span id>`) are then
+  renamed to the core Labeler's names; a VIR element with no SourceModel
+  counterpart is unmapped and its Hypotheses become unattributed.
 
 ### 4.5 Trust_Mapper, report and solver crates in brief
 

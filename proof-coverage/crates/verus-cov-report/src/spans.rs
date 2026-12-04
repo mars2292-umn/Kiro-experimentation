@@ -275,15 +275,15 @@ impl<R: SourceReader> SpanSelector<R> {
             .and_then(|s| self.usable(subject, s));
 
         // 17.4: the outermost macro_rules invocation with a usable span. The
-        // chain runs from the innermost invocation outward.
-        let mut outermost_rules = None;
-        for inv in &candidates.invocation_chain {
-            if inv.is_macro_rules
-                && let Some(s) = inv.span.as_ref().and_then(|s| self.usable(subject, s))
-            {
-                outermost_rules = Some(s);
-            }
-        }
+        // chain runs from the innermost invocation outward, so it is read
+        // backward and stops at the first usable site: an inner site is not
+        // a candidate then, and is not checked or reported as discarded.
+        let outermost_rules = candidates
+            .invocation_chain
+            .iter()
+            .rev()
+            .filter(|inv| inv.is_macro_rules)
+            .find_map(|inv| inv.span.as_ref().and_then(|s| self.usable(subject, s)));
         if let Some(site) = outermost_rules {
             return SelectedSpan {
                 span: Some(site),

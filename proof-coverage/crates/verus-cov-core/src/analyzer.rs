@@ -994,6 +994,7 @@ mod tests {
     fn function(id: &str, elements: &[&str]) -> SourceFunction {
         SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id: FunctionId::new(id),
             rust_path: format!("crate::{id}"),
             module_path: "crate".into(),

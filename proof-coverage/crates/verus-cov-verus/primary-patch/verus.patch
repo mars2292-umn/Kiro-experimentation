@@ -282,10 +282,10 @@ index 6305861..ec644ca 100644
          self.air_final_log.log_query(&query);
 diff --git a/source/air/src/cov.rs b/source/air/src/cov.rs
 new file mode 100644
-index 0000000..a58d8c6
+index 0000000..ebc4860
 --- /dev/null
 +++ b/source/air/src/cov.rs
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,245 @@
 +//! Verus_Cov (task 22.6): attribution of the assertions of a query.
 +//!
 +//! Labels: Bool consts named `cov%v<n>` (`verus_cov_model::sidecar::vir_label`),
@@ -421,7 +421,9 @@ index 0000000..a58d8c6
 +        ExprX::Multi(crate::ast::MultiOp::And, es) => es.iter().all(prelude_form),
 +        ExprX::Bind(bind, _) => match &**bind {
 +            BindX::Quant(_, _, _, Some(qid)) => {
-+                qid.contains("nondefault_fuel") || qid.contains("%%hole%%")
++                qid.contains("nondefault_fuel")
++                    || qid.contains("%%hole%%")
++                    || **qid == crate::def::ARRAY_QID
 +            }
 +            _ => false,
 +        },
@@ -740,7 +742,7 @@ index 9085836..4beee30 100644
              let mut v = vec![];
              for stmt in stmts.iter() {
 diff --git a/source/air/src/smt_verify.rs b/source/air/src/smt_verify.rs
-index d2d9b2e..5899779 100644
+index d2d9b2e..b913a74 100644
 --- a/source/air/src/smt_verify.rs
 +++ b/source/air/src/smt_verify.rs
 @@ -95,6 +95,11 @@ fn elim_zero_args_expr(expr: &Expr) -> Expr {
@@ -933,21 +935,25 @@ index d2d9b2e..5899779 100644
                      .strip_prefix('(')
                      .expect("invalid unsat core")
                      .strip_suffix(')')
-@@ -356,6 +509,13 @@ pub(crate) fn smt_check_assertion<'ctx>(
+@@ -356,6 +509,17 @@ pub(crate) fn smt_check_assertion<'ctx>(
                      .split_terminator(' ')
                      .map(|x| Arc::new(x.to_owned()))
                      .collect();
 +                // Verus_Cov: keep the hypothesis labels out of the axiom usage info,
-+                // and record them in the SMT log
++                // and record them in the SMT log when the query has labels, so a
++                // run without Verus_Cov logs what an unpatched Verus logs
 +                let (cov_names, fun_names): (Vec<Ident>, Vec<Ident>) = all_names
 +                    .into_iter()
 +                    .partition(|x| x.starts_with(crate::def::COV_LABEL_PREFIX));
-+                let cov_strs: Vec<String> = cov_names.iter().map(|x| (**x).clone()).collect();
-+                context.smt_log.comment(&format!("cov-core: ({})", cov_strs.join(" ")));
++                if !context.cov_query_labels.is_empty() {
++                    let cov_strs: Vec<String> =
++                        cov_names.iter().map(|x| (**x).clone()).collect();
++                    context.smt_log.comment(&format!("cov-core: ({})", cov_strs.join(" ")));
++                }
                  crate::context::UsageInfo::UsedAxioms(fun_names)
              } else {
                  crate::context::UsageInfo::None
-@@ -505,6 +665,7 @@ pub(crate) fn smt_check_query<'ctx>(
+@@ -505,6 +669,7 @@ pub(crate) fn smt_check_query<'ctx>(
          context.smt_log.log_push();
          context.push_name_scope();
      }
@@ -955,7 +961,7 @@ index d2d9b2e..5899779 100644
  
      let rlimit_count_1 = if matches!(context.solver, SmtSolver::Z3) {
          let rlimit_count = match smt_get_rlimit_count(context) {
-@@ -516,6 +677,7 @@ pub(crate) fn smt_check_query<'ctx>(
+@@ -516,6 +681,7 @@ pub(crate) fn smt_check_query<'ctx>(
          None
      };
  
@@ -963,7 +969,7 @@ index d2d9b2e..5899779 100644
      // add query-local declarations
      for decl in query.local.iter() {
          if let Err(err) = crate::typecheck::add_decl(context, decl, false) {
-@@ -524,6 +686,10 @@ pub(crate) fn smt_check_query<'ctx>(
+@@ -524,6 +690,10 @@ pub(crate) fn smt_check_query<'ctx>(
          smt_add_decl(context, decl);
      }
  
@@ -974,7 +980,7 @@ index d2d9b2e..5899779 100644
      // after lowering, there should be just one assertion
      let assertion = match &*query.assertion {
          StmtX::Assert(_, _, _, expr) => expr,
-@@ -543,6 +709,8 @@ pub(crate) fn smt_check_query<'ctx>(
+@@ -543,6 +713,8 @@ pub(crate) fn smt_check_query<'ctx>(
          smt_add_decl(context, &info.decl);
      }
  
@@ -1561,10 +1567,10 @@ index 48efceb..900224e 100644
      let mut air_body: Vec<air::ast::Stmt> = Vec::new();
 diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
 new file mode 100644
-index 0000000..85881b8
+index 0000000..6c84b46
 --- /dev/null
 +++ b/source/vir/src/cov.rs
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,286 @@
 +//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
 +//! to them.
 +//!
@@ -1660,10 +1666,15 @@ index 0000000..85881b8
 +                        }
 +                    }
 +                    // the requires clauses of an assert-by proof with its own query
-+                    // (nonlinear_arith, bit_vector): the hypotheses of that query
++                    // (nonlinear_arith, bit_vector): the hypotheses of that query.
++                    // With none written, rust_to_vir puts in `true` spanned as the
++                    // whole assert: no source clause, so no element (a written
++                    // `requires true` assumes nothing either)
 +                    ExprX::AssertQuery { requires, .. } => {
 +                        for r in requires.iter() {
-+                            push(acc, "body_requires", Root::Expr(r.clone()));
++                            if !matches!(&r.x, ExprX::Const(crate::ast::Constant::Bool(true))) {
++                                push(acc, "body_requires", Root::Expr(r.clone()));
++                            }
 +                        }
 +                    }
 +                    // a closure's requires (assumed in its body) and ensures

@@ -97,12 +97,39 @@ pub fn parse_report(bytes: &[u8]) -> Result<CoverageReport, ParseError> {
             message: e.to_string(),
         });
     }
+    let mut value = value;
+    integral_floats_as_integers(&mut value);
     let report: CoverageReport =
         serde_json::from_value(value).map_err(|e| ParseError::NotDataModel {
             detail: e.to_string(),
         })?;
     check_integrity(&report).map_err(ParseError::Integrity)?;
     Ok(report)
+}
+
+/// Writes each number with a zero fractional part, such as `2057.0`, as an
+/// integer. JSON Schema counts such a number as an integer, so a report
+/// that validates may have one in an integer field, which serde would
+/// refuse (Requirement 16.11); a floating-point field reads an integer as
+/// the same value. Numbers past the 64-bit integer range stay as they are.
+fn integral_floats_as_integers(value: &mut serde_json::Value) {
+    use serde_json::Value;
+    const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
+    match value {
+        Value::Number(n) if n.is_f64() => {
+            let f = n.as_f64().unwrap_or(f64::NAN);
+            if f.fract() == 0.0 {
+                if (0.0..2.0 * TWO_POW_63).contains(&f) {
+                    *n = (f as u64).into();
+                } else if (-TWO_POW_63..0.0).contains(&f) {
+                    *n = (f as i64).into();
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(integral_floats_as_integers),
+        Value::Object(fields) => fields.values_mut().for_each(integral_floats_as_integers),
+        _ => {}
+    }
 }
 
 /// A duplicated identifier or a reference that names nothing.
@@ -458,6 +485,33 @@ mod tests {
             parse_report(&bytes(&v)),
             Err(ParseError::NotDataModel { .. })
         ));
+    }
+
+    /// JSON Schema counts `2057.0` as an integer, so a report that writes
+    /// an integer field that way validates and must parse (Requirement
+    /// 16.11).
+    #[test]
+    fn integral_floats_in_integer_fields_parse() {
+        let mut v = verified_value();
+        let span = &mut v["functions"][0]["span"];
+        let line = span["start_line"].as_u64().unwrap();
+        span["start_line"] = json!(line as f64);
+        assert!(bytes(&v).windows(2).any(|w| w == b".0"));
+        assert!(
+            schema::validator(schema::SCHEMA_VERSION)
+                .unwrap()
+                .is_valid(&v)
+        );
+        assert_eq!(parse_report(&bytes(&v)).unwrap(), fixtures::verified());
+        // Not an integer: still refused by the schema.
+        v["functions"][0]["span"]["start_line"] = json!(line as f64 + 0.5);
+        assert!(matches!(
+            parse_report(&bytes(&v)),
+            Err(ParseError::SchemaInvalid { .. })
+        ));
+        let mut n = json!([2057.0, -3.0, 0.5, 1e300, -0.0]);
+        integral_floats_as_integers(&mut n);
+        assert_eq!(n, json!([2057, -3, 0.5, 1e300, 0]));
     }
 
     #[test]

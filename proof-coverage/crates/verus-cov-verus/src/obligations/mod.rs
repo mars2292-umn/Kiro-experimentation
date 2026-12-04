@@ -507,6 +507,7 @@ mod tests {
     fn function(id: &str, rust_path: &str) -> SourceFunction {
         SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id: FunctionId::new(id),
             rust_path: rust_path.into(),
             module_path: "crate".into(),

@@ -535,6 +535,7 @@ fn build(seed: ModelSeed) -> SourceModel {
             .collect();
         functions.push(SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id: id.clone(),
             rust_path: format!("{module_path}::f{i}"),
             module_path,

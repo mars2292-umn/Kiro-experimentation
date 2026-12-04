@@ -9,7 +9,9 @@
 //! from one macro_rules invocation share its anchor; among those, the one
 //! whose own span (inside the macro definition) contains the start of the
 //! VIR element's own span is chosen, and the first of them when none does.
-//! VIR's `let`
+//! An element from another crate's macro whose span and macro_rules call
+//! sites are all outside the crate (a `calc!` statement) is placed at its
+//! call site in the crate instead (Requirement 17.5). VIR's `let`
 //! spans cover only the pattern (Spike 1, OQ-6), which lies inside the
 //! statement, so the rule finds the statement. Elements that map to the
 //! same SourceModel element (a `proof!` wrapper and the statement it wraps)
@@ -72,6 +74,18 @@ fn vir_anchor(e: &VirElement, working_dir: &Path) -> Option<SourceSpan> {
     abs_span(&VerusSpan::parse(text)?, working_dir)
 }
 
+/// The call site in the crate of an element from a macro expansion: the
+/// outermost invocation's call site, as rustc's `source_callsite` gives it.
+fn callsite_anchor(e: &VirElement, working_dir: &Path) -> Option<SourceSpan> {
+    if !e.from_expansion {
+        return None;
+    }
+    abs_span(
+        &VerusSpan::parse(e.source_callsite.as_deref()?)?,
+        working_dir,
+    )
+}
+
 fn contains_start(outer: &SourceSpan, inner: &SourceSpan) -> bool {
     outer.file() == inner.file()
         && (outer.start_line(), outer.start_col()) <= (inner.start_line(), inner.start_col())
@@ -129,7 +143,7 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
             out.functions.insert(f.function.clone(), id.clone());
         }
         for e in &f.elements {
-            let found = vir_anchor(e, working_dir).and_then(|anchor| {
+            let map_at = |anchor: SourceSpan| {
                 let around: Vec<(&SourceModelElement, &SourceSpan)> = model
                     .elements
                     .iter()
@@ -157,7 +171,13 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
                         .map(|(m, _)| m)
                 });
                 by_own.or(tied.first().copied()).map(|m| m.id.clone())
-            });
+            };
+            // An element whose own span lies outside the crate (in another
+            // crate's macro) is placed at its call site in the crate
+            // (Requirement 17.5).
+            let found = vir_anchor(e, working_dir)
+                .and_then(map_at)
+                .or_else(|| callsite_anchor(e, working_dir).and_then(map_at));
             match found {
                 Some(id) => {
                     out.by_label.insert(e.label.clone(), id);
@@ -269,5 +289,61 @@ mod tests {
         assert_eq!(mapped("cov%v2"), Some("crate::uses@0002.proof"));
         assert_eq!(mapped("cov%v3"), Some("crate::uses@0001.proof"));
         assert!(mapping.unmapped.is_empty());
+    }
+
+    /// A statement from another crate's macro (`calc!`, which the chain
+    /// does not mark macro_rules) whose own span is in that crate maps to
+    /// the statement at its call site in the crate.
+    #[test]
+    fn an_element_spanned_outside_the_crate_maps_at_its_call_site() {
+        use verus_cov_model::sidecar::{Expansion, FunctionElements, SIDECAR_VERSION, VirElement};
+        let calc = SourceModelElement {
+            id: ElementId::new("crate::f@0001.proof"),
+            kind: ElementKind::ProofStatement,
+            function: None,
+            span: SpanCandidates {
+                span: Some(SourceSpan::new("/w/src/lib.rs", 62, 5, 62, 44).unwrap()),
+                invocation_chain: vec![],
+            },
+            in_body: false,
+        };
+        let model = SourceModel {
+            elements: vec![calc],
+            ..SourceModel::default()
+        };
+        let vir = |id: u64, from_expansion: bool| VirElement {
+            vir_id: id,
+            label: format!("cov%v{id}"),
+            kind: VirElementKind::StmtExpr,
+            depth: 0,
+            span: Some("vstd/calc_macro.rs:52:9: 52:57".into()),
+            source_callsite: Some("src/lib.rs:62:5: 62:44".into()),
+            from_expansion,
+            expansion_chain: vec![Expansion {
+                kind: "Macro(Bang, \"calc\")".into(),
+                macro_name: Some("calc".into()),
+                is_macro_rules: false,
+                call_site: Some("src/lib.rs:62:5: 62:44".into()),
+                def_site: Some("vstd/calc_macro.rs:50:1: 50:18".into()),
+            }],
+        };
+        let elements = ElementsFile {
+            version: SIDECAR_VERSION,
+            crate_name: "lib".into(),
+            working_dir: "/w".into(),
+            functions: vec![FunctionElements {
+                function: "lib::f".into(),
+                span: None,
+                elements: vec![vir(1, true), vir(2, false)],
+                outside_trait_requires: None,
+            }],
+        };
+        let mapping = map_elements(&elements, &model);
+        assert_eq!(
+            mapping.by_label.get("cov%v1").map(|e| e.as_str()),
+            Some("crate::f@0001.proof")
+        );
+        // Not from an expansion: its span is its own, and nothing holds it.
+        assert_eq!(mapping.unmapped, BTreeSet::from(["cov%v2".to_owned()]));
     }
 }

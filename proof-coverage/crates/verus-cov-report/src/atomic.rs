@@ -169,15 +169,26 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ReportWriteError> {
     Ok(())
 }
 
+/// The longest file name, in bytes, the common file systems take (NAME_MAX
+/// on Linux and macOS; 255 UTF-16 units on Windows, never more bytes).
+const NAME_MAX: usize = 255;
+
 /// A new file `.<name>.verus-cov-<pid>-<n>.tmp` in `dir`, created exclusively
-/// so that no existing file is touched.
+/// so that no existing file is touched. `<name>` is cut short, at a character
+/// boundary, when the whole name would pass [`NAME_MAX`]: a report name near
+/// the limit is still writable, and only the final rename needs the name
+/// itself.
 fn create_temp(dir: &Path, name: &std::ffi::OsStr) -> io::Result<(PathBuf, File)> {
     let pid = std::process::id();
+    let name = name.to_string_lossy();
     for n in 0u32..1000 {
-        let mut tmp_name = std::ffi::OsString::from(".");
-        tmp_name.push(name);
-        tmp_name.push(format!(".verus-cov-{pid}-{n}.tmp"));
-        let tmp = dir.join(tmp_name);
+        let suffix = format!(".verus-cov-{pid}-{n}.tmp");
+        let room = NAME_MAX - 1 - suffix.len();
+        let mut cut = name.len().min(room);
+        while !name.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        let tmp = dir.join(format!(".{}{suffix}", &name[..cut]));
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(f) => return Ok((tmp, f)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -232,6 +243,26 @@ mod tests {
         assert_eq!(bytes, "{\"é\":2}".as_bytes());
         assert_ne!(&bytes[..3], b"\xEF\xBB\xBF", "no byte order mark");
         assert_eq!(entries(&t.0), ["report.json"]);
+    }
+
+    /// Report names near the file systems' limit: the temporary name is
+    /// cut short and the report is written. One of ASCII characters, which
+    /// passes the limit everywhere with the temporary suffix, and one of
+    /// two-byte characters, which passes it where the limit counts bytes
+    /// (Linux; APFS counts characters).
+    #[test]
+    fn a_name_at_the_limit_is_writable() {
+        for (tag, name) in [
+            ("long-ascii", format!("{}.json", "a".repeat(244))),
+            ("long-utf8", format!("{}.json", "\u{e9}".repeat(122))),
+        ] {
+            assert_eq!(name.len(), 249);
+            let t = TempDir::new(tag);
+            let out = t.0.join(&name);
+            write_atomic(&out, b"{}").unwrap();
+            assert_eq!(fs::read(&out).unwrap(), b"{}");
+            assert_eq!(entries(&t.0), [name]);
+        }
     }
 
     #[test]

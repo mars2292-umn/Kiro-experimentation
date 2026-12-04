@@ -364,6 +364,7 @@ mod tests {
     fn function(id: &str, module: &str, body: Option<SourceSpan>) -> SourceFunction {
         SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id: fid(id),
             rust_path: format!("{module}::{id}"),
             module_path: module.into(),

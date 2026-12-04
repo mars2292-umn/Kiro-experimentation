@@ -245,7 +245,11 @@ impl<'r> Walker<'r> {
                     &name,
                 );
                 match syn::parse_file(&text) {
-                    Ok(f) => self.fallback_items(&f.items, &c),
+                    Ok(f) => {
+                        let own = self.attributes(&vs_attrs(&f.attrs), AttributeOrigin::Module, &c);
+                        c.enclosing.extend(own);
+                        self.fallback_items(&f.items, &c);
+                    }
                     Err(e) => self.note(
                         ExtractNoteKind::ParseError,
                         format!("neither verus_syn nor syn can parse {name}: {e}"),
@@ -459,36 +463,13 @@ impl<'r> Walker<'r> {
             Some((_, items)) => {
                 self.modules
                     .insert(path.clone(), SourceModule { path, file: None });
-                c.dir = ctx.dir.join(m.ident.to_string());
+                c.dir = inline_dir(ctx, &m.ident.to_string(), &m.attrs);
                 c.inline_depth += 1;
                 self.walk_items(items, &c);
             }
             None => {
-                let path_attr = m
-                    .attrs
-                    .iter()
-                    .find(|a| a.path().is_ident("path"))
-                    .and_then(|a| match &a.meta {
-                        vs::Meta::NameValue(nv) => match &nv.value {
-                            vs::Expr::Lit(vs::ExprLit {
-                                lit: vs::Lit::Str(s),
-                                ..
-                            }) => Some(s.value()),
-                            _ => None,
-                        },
-                        _ => None,
-                    });
-                let (target, mod_rs) = match path_attr {
-                    Some(p) => {
-                        // Relative to the file's directory outside inline
-                        // modules, to the inline modules' directory inside.
-                        let base = if ctx.inline_depth == 0 {
-                            &ctx.file_dir
-                        } else {
-                            &ctx.dir
-                        };
-                        (normalize_path(Path::new(&p), base), true)
-                    }
+                let (target, mod_rs) = match path_attr(&m.attrs) {
+                    Some(p) => (normalize_path(Path::new(&p), path_base(ctx)), true),
                     None => {
                         let a = ctx.dir.join(format!("{}.rs", m.ident));
                         let b = ctx.dir.join(m.ident.to_string()).join("mod.rs");
@@ -630,10 +611,16 @@ impl<'r> Walker<'r> {
                 Err(_) => match it {
                     syn::Item::Mod(m) if cfg_enabled_syn(&m.attrs, &self.cfgs) => {
                         if let Some((_, inner)) = &m.content {
+                            let attrs = vs_attrs(&m.attrs);
                             let mut c = ctx.clone();
+                            c.enclosing.extend(self.attributes(
+                                &attrs,
+                                AttributeOrigin::Module,
+                                ctx,
+                            ));
                             c.module = format!("{}::{}", ctx.module, m.ident);
                             c.prefix.clear();
-                            c.dir = ctx.dir.join(m.ident.to_string());
+                            c.dir = inline_dir(ctx, &m.ident.to_string(), &attrs);
                             c.inline_depth += 1;
                             self.modules.insert(
                                 c.module.clone(),
@@ -660,7 +647,19 @@ impl<'r> Walker<'r> {
                         let self_ty =
                             compact(&quote::ToTokens::to_token_stream(&*i.self_ty).to_string());
                         let mut c = ctx.clone();
-                        c.prefix.push(self_ty);
+                        c.enclosing.extend(self.attributes(
+                            &vs_attrs(&i.attrs),
+                            AttributeOrigin::Impl,
+                            ctx,
+                        ));
+                        c.prefix.push(match &i.trait_ {
+                            Some((_, path, _)) => {
+                                let tr =
+                                    compact(&quote::ToTokens::to_token_stream(path).to_string());
+                                format!("<{self_ty} as {tr}>")
+                            }
+                            None => self_ty,
+                        });
                         for ii in &i.items {
                             if let syn::ImplItem::Fn(f) = ii
                                 && cfg_enabled_syn(&f.attrs, &self.cfgs)
@@ -692,16 +691,7 @@ impl<'r> Walker<'r> {
     /// A function only upstream `syn` can read: in the model with its
     /// attributes and spans, without body elements.
     fn fallback_fn(&mut self, f: &syn::ItemFn, ctx: &Ctx) {
-        let attrs: Vec<vs::Attribute> = f
-            .attrs
-            .iter()
-            .filter_map(|a| {
-                let toks = quote::ToTokens::to_token_stream(a);
-                vs::parse::Parser::parse2(vs::Attribute::parse_outer, toks)
-                    .ok()
-                    .and_then(|mut v| v.pop())
-            })
-            .collect();
+        let attrs = vs_attrs(&f.attrs);
         let mut attributes = self.attributes(&attrs, AttributeOrigin::Function, ctx);
         attributes.extend(ctx.enclosing.iter().cloned());
         let rust_path = Self::item_path(ctx, &f.sig.ident.to_string());
@@ -715,6 +705,7 @@ impl<'r> Walker<'r> {
         );
         self.functions.push(SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id,
             rust_path,
             module_path: ctx.module.clone(),
@@ -781,6 +772,7 @@ impl<'r> Walker<'r> {
         self.elements.extend(list);
         self.functions.push(SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id,
             rust_path,
             module_path: ctx.module.clone(),
@@ -869,6 +861,8 @@ impl<'r> Walker<'r> {
         fn clause(spec: Option<&vs::Specification>) -> impl Iterator<Item = &vs::Expr> {
             spec.into_iter().flat_map(|s| s.exprs.iter())
         }
+        let literal_true_ensures =
+            clause(spec.ensures.as_ref().map(|r| &r.exprs)).any(is_literal_true);
         for e in clause(spec.requires.as_ref().map(|r| &r.exprs)) {
             els.add(
                 ElementKind::RequiresClause,
@@ -917,13 +911,7 @@ impl<'r> Walker<'r> {
         self.elements.extend(list);
 
         let mut attributes = own;
-        let nested_fn = ctx.parent_function.is_some();
-        attributes.extend(
-            ctx.enclosing
-                .iter()
-                .filter(|a| !nested_fn || a.origin == AttributeOrigin::Module)
-                .cloned(),
-        );
+        attributes.extend(ctx.enclosing.iter().cloned());
         attributes.extend(output.statement_attributes);
 
         let index = self.functions.len();
@@ -942,6 +930,7 @@ impl<'r> Walker<'r> {
         }
         self.functions.push(SourceFunction {
             bit_vector,
+            literal_true_ensures,
             id: id.clone(),
             rust_path,
             module_path: ctx.module.clone(),
@@ -965,8 +954,11 @@ impl<'r> Walker<'r> {
             uninspected: output.uninspected,
         });
 
-        // Nested items are functions of their own (Requirement 3.1).
+        // Nested items are functions of their own (Requirement 3.1). They
+        // keep the modules' attributes, not those of the impl or trait the
+        // enclosing function is in; an impl or trait among them adds its own.
         let mut c = ctx.clone();
+        c.enclosing.retain(|a| a.origin == AttributeOrigin::Module);
         c.prefix.push(sig.ident.to_string());
         c.parent_function = Some(id);
         c.trait_impl = None;
@@ -984,11 +976,8 @@ impl<'r> Walker<'r> {
     /// the crate when no crate trait has that name and the walk read the
     /// whole crate; otherwise unknown.
     fn resolve(&self, link: &PendingLink) -> TraitDeclaration {
-        let segments: Vec<&str> = link
-            .trait_path
-            .split("::")
-            .map(|s| s.split('<').next().unwrap_or(s).trim())
-            .collect();
+        let bare = path_without_arguments(&link.trait_path);
+        let segments: Vec<&str> = bare.split("::").map(str::trim).collect();
         let last = *segments.last().unwrap_or(&"");
         let module_of = |segs: &[&str]| -> Option<String> {
             match segs.first() {
@@ -1119,4 +1108,96 @@ pub(super) fn macro_name(mac: &vs::Macro) -> String {
         .last()
         .map(|s| s.ident.to_string())
         .unwrap_or_default()
+}
+
+/// A path as written without its generic and parenthesized arguments, so
+/// `a::Tr<b::C>` is `a::Tr` and `Fn(x::Y) -> z::W` is `Fn`: the `::` inside
+/// the arguments are not separators of the path.
+fn path_without_arguments(path: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut chars = path.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '<' | '(' => depth += 1,
+            '>' | ')' => depth = depth.saturating_sub(1),
+            '-' if chars.peek() == Some(&'>') => {
+                if depth == 0 {
+                    break;
+                }
+                chars.next();
+            }
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Upstream `syn` attributes as `verus_syn` attributes, outer and inner.
+fn vs_attrs(attrs: &[syn::Attribute]) -> Vec<vs::Attribute> {
+    attrs
+        .iter()
+        .filter_map(|a| {
+            let toks = quote::ToTokens::to_token_stream(a);
+            let parse = match a.style {
+                syn::AttrStyle::Outer => vs::Attribute::parse_outer,
+                syn::AttrStyle::Inner(_) => vs::Attribute::parse_inner,
+            };
+            vs::parse::Parser::parse2(parse, toks)
+                .ok()
+                .and_then(|mut v| v.pop())
+        })
+        .collect()
+}
+
+/// The value of a `#[path = "..."]` attribute.
+fn path_attr(attrs: &[vs::Attribute]) -> Option<String> {
+    attrs
+        .iter()
+        .find(|a| a.path().is_ident("path"))
+        .and_then(|a| match &a.meta {
+            vs::Meta::NameValue(nv) => match &nv.value {
+                vs::Expr::Lit(vs::ExprLit {
+                    lit: vs::Lit::Str(s),
+                    ..
+                }) => Some(s.value()),
+                _ => None,
+            },
+            _ => None,
+        })
+}
+
+/// What a `#[path]` in this context is relative to: the file's directory
+/// outside inline modules, the inline modules' directory inside (rustc's
+/// module directory, without a non-mod-rs file's own name).
+fn path_base(ctx: &Ctx) -> &Path {
+    if ctx.inline_depth == 0 {
+        &ctx.file_dir
+    } else {
+        &ctx.dir
+    }
+}
+
+/// The directory of an inline module's file modules: its name under the
+/// enclosing directory, or for `#[path = "p"] mod m { .. }` the directory
+/// `p`, as rustc reads a `#[path]` on an inline module.
+fn inline_dir(ctx: &Ctx, ident: &str, attrs: &[vs::Attribute]) -> PathBuf {
+    match path_attr(attrs) {
+        Some(p) => normalize_path(Path::new(&p), path_base(ctx)),
+        None => ctx.dir.join(ident),
+    }
+}
+
+/// `true`, in parentheses or not: a clause Verus's `mk_and` leaves out.
+fn is_literal_true(e: &vs::Expr) -> bool {
+    match e {
+        vs::Expr::Lit(vs::ExprLit {
+            lit: vs::Lit::Bool(b),
+            ..
+        }) => b.value,
+        vs::Expr::Paren(p) => is_literal_true(&p.expr),
+        vs::Expr::Group(g) => is_literal_true(&g.expr),
+        _ => false,
+    }
 }

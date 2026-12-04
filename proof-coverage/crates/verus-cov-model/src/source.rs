@@ -324,6 +324,12 @@ pub struct SourceFunction {
     /// warning (Requirement 15.8).
     #[serde(default)]
     pub bit_vector: bool,
+    /// Whether one of the function's own ensures clauses is the literal
+    /// `true`. Verus leaves such a clause out of the function's `ens%`
+    /// definition, so the SMT-text fallback cannot match the definition's
+    /// conjuncts to the clauses by position.
+    #[serde(default)]
+    pub literal_true_ensures: bool,
     /// The function's Source_Elements, in source order.
     pub elements: Vec<ElementId>,
     pub assume_sites: Vec<AssumeSite>,
@@ -606,6 +612,7 @@ mod tests {
     fn source_model_lookup_after_normalize() {
         let func = |id: &str| SourceFunction {
             bit_vector: false,
+            literal_true_ensures: false,
             id: f(id),
             rust_path: format!("crate::{id}"),
             module_path: "crate".into(),

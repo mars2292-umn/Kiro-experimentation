@@ -29,6 +29,8 @@
 //!
 //! - The fuel switch (`fuel_defaults`, or a quantifier whose qid ends in
 //!   `_nondefault_fuel`) is Prelude.
+//! - AIR's axiom for an array literal (qid `__AIR_ARRAY_QID__`), which
+//!   defines a fresh function by the literal's elements, is Prelude.
 //! - The requires: when the function has R requires clauses of its own in
 //!   the SourceModel and the last R local assertions equal, in order and in
 //!   [`super::sexp::normal_form`], the conjuncts of the function's `req%`
@@ -70,10 +72,11 @@
 //! `(<= 0 r)` (a `nat` result) is ambiguous with a user clause and makes the
 //! definition Uncertain. The conjuncts are matched to the n ensures clauses
 //! only when their number is exactly n (after the invariant), or when n is 1
-//! and the definition is that one clause; a dropped `true` clause therefore
-//! never shifts the match. Functions with a `returns` clause, `default_ensures`
-//! clauses, or that implement a trait method (inherited ensures) are
-//! Uncertain.
+//! and the definition is that one clause. A dropped `true` clause would
+//! shift the match (`ensures true, a && b` gives `(and a b)`, two conjuncts
+//! for two clauses), so functions with a literal `true` ensures clause, a
+//! `returns` clause, `default_ensures` clauses, or that implement a trait
+//! method (inherited ensures) are Uncertain.
 
 use super::log::{LogFile, command_head};
 use super::query::SmtTerm;
@@ -384,9 +387,13 @@ fn ensures_definition(
 
 /// A function's own ensures clauses, when its definitions can be matched to
 /// them at all: no `returns` clause, no `default_ensures`, no inherited
-/// ensures.
+/// ensures, and no clause that is the literal `true`, which the definition
+/// leaves out.
 fn plain_ensures(model: &SourceModel, f: &SourceFunction) -> Option<Vec<ElementId>> {
-    (!f.has_returns_clause && f.default_ensures_clauses == 0 && f.implements.is_none())
+    (!f.has_returns_clause
+        && f.default_ensures_clauses == 0
+        && f.implements.is_none()
+        && !f.literal_true_ensures)
         .then(|| own_clauses(model, f, ElementKind::EnsuresClause))
 }
 
@@ -570,22 +577,31 @@ pub(crate) struct LocalQuery {
 }
 
 fn is_fuel_switch(text: &str, x: &Node) -> bool {
-    if x.atom(text) == Some("fuel_defaults") {
-        return true;
-    }
     // `(forall ((id FuelId)) (! ... :qid <fn>_nondefault_fuel ...))`
-    let Some([q, _, inner]) = x.list() else {
-        return false;
+    x.atom(text) == Some("fuel_defaults")
+        || forall_qid(text, x).is_some_and(|q| q.ends_with("_nondefault_fuel"))
+}
+
+/// The qid of a quantifier `(forall (..) (! .. :qid Q ..))`.
+fn forall_qid<'t>(text: &'t str, x: &Node) -> Option<&'t str> {
+    let [q, _, inner] = x.list()? else {
+        return None;
     };
-    q.atom(text) == Some("forall")
-        && inner.list().is_some_and(|kids| {
-            kids.windows(2).any(|w| {
-                w[0].atom(text) == Some(":qid")
-                    && w[1]
-                        .atom(text)
-                        .is_some_and(|q| q.ends_with("_nondefault_fuel"))
-            })
-        })
+    if q.atom(text) != Some("forall") {
+        return None;
+    }
+    inner
+        .list()?
+        .windows(2)
+        .find(|w| w[0].atom(text) == Some(":qid"))
+        .and_then(|w| w[1].atom(text))
+}
+
+/// AIR's axiom for an array literal, `(forall ((%%hole%%0 Poly) ..) (! ..
+/// :qid __AIR_ARRAY_QID__ ..))`: it defines the fresh function `%%array%%N`
+/// by the literal's elements and constrains nothing else.
+fn is_array_axiom(text: &str, x: &Node) -> bool {
+    forall_qid(text, x) == Some("__AIR_ARRAY_QID__")
 }
 
 /// A type constraint or bound that a user cannot write.
@@ -670,6 +686,7 @@ pub(crate) fn local_query(
                     hypothesis: term(text, x),
                 },
                 None if is_generated_constraint(text, x)
+                    || is_array_axiom(text, x)
                     || (requires_known && is_nat_bound(text, x, None)) =>
                 {
                     Assertion::Prelude(term(text, x))
@@ -785,6 +802,12 @@ mod tests {
         assert!(is_fuel_switch(f, &node(f)));
         assert!(is_fuel_switch("fuel_defaults", &node("fuel_defaults")));
         assert!(!is_fuel_switch("(> x 0)", &node("(> x 0)")));
+        let a = "(forall ((%%hole%%0 Poly)) (! (let ((%%x%% (%%array%%0 %%hole%%0))) \
+            (= (%%apply%%1 %%x%% 0) %%hole%%0)) :pattern ((%%array%%0 %%hole%%0)) \
+            :qid __AIR_ARRAY_QID__ :skolemid skolem___AIR_ARRAY_QID__))";
+        assert!(is_array_axiom(a, &node(a)));
+        assert!(!is_array_axiom(f, &node(f)));
+        assert!(!is_fuel_switch(a, &node(a)));
         for c in [
             "(uInv 8 a!)",
             "(iInv SZ a!)",
@@ -830,6 +853,7 @@ mod tests {
             }
             m.functions.push(SourceFunction {
                 bit_vector: false,
+                literal_true_ensures: false,
                 id: id.clone(),
                 rust_path: id.as_str().to_owned(),
                 module_path: "crate".into(),
@@ -907,6 +931,11 @@ mod tests {
         assert_eq!(class(&model(&[("f", 0, 0, false)]), s, only), "P");
         // A `returns` clause: not matched.
         assert_eq!(class(&model(&[("f", 0, 2, true)]), s, ENS3), "U");
+        // `ensures true, r > x && r < 9`: the same two conjuncts for two
+        // clauses, but the first clause is the dropped `true`.
+        let mut with_true = model(&[("f", 0, 2, false)]);
+        with_true.functions[0].literal_true_ensures = true;
+        assert_eq!(class(&with_true, s, ENS3), "U");
         // An unknown function of the crate.
         assert_eq!(class(&two, "Function-Specs lib::g", ENS3), "U");
         // Another crate's definitions, and every `req%`, are Prelude.
