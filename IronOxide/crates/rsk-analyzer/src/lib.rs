@@ -404,7 +404,7 @@ mod tests {
         let strict = analyze(&model, &wcet, &timing, &manifest_for(&model), names.clone(), &inputs::Options::default());
         assert_eq!(strict.exit, EXIT_REJECTED);
         assert_eq!(strict.report.result, "REJECTED");
-        let a = analyze(&model, &wcet, &timing, &manifest_for(&model), names, &inputs::Options { allow_placeholders: true, prefer_method: None });
+        let a = analyze(&model, &wcet, &timing, &manifest_for(&model), names, &inputs::Options { allow_placeholders: true, prefer_method: None, measured_on: Vec::new() });
         assert_eq!(a.exit, EXIT_PASS, "{}", report::render_text(&a.report));
         assert!(a.report.statements.iter().any(|s| s.contains("PLACEHOLDER")));
         // control (P7): R = J + C + B + O; sensor (P5) suffers interference from control.
@@ -425,7 +425,7 @@ mod tests {
         let mut manifest = manifest_for(&model);
         manifest["generated_config_checksum"] = serde_json::json!("0xdeadbeef");
         let names = Inputs { task_model: "m".into(), wcet_records: "w".into(), kernel_timing: "k".into(), build_manifest: "b".into() };
-        let a = analyze(&model, &wcet, &timing, &manifest, names, &inputs::Options { allow_placeholders: true, prefer_method: None });
+        let a = analyze(&model, &wcet, &timing, &manifest, names, &inputs::Options { allow_placeholders: true, prefer_method: None, measured_on: Vec::new() });
         assert_eq!(a.exit, EXIT_REJECTED);
         assert!(a.report.rejections.iter().any(|r| r.contains("R28.8")), "{:?}", a.report.rejections);
     }

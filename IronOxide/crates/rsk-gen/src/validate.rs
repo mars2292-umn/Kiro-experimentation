@@ -266,6 +266,15 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
             for s in &t.raises {
                 if !decl.partitions.iter().any(|q| q.signals.iter().any(|x| &x.name == s)) {
                     d.push(Diagnostic::new("R21.3", field("raises"), format!("no Partition declares a Release_Signal `{s}`")));
+                } else if !p.signals.iter().any(|x| &x.name == s) {
+                    // R10.5 (audit of 2026-12-03): the Kernel refuses a
+                    // raise of another Partition's signal, and the handle
+                    // emitted for one was the index 255.
+                    d.push(Diagnostic::new(
+                        "R10.5",
+                        field("raises"),
+                        format!("Release_Signal `{s}` belongs to another Partition; a Task raises only a signal of its own Partition `{}` (between Partitions a message releases a Task, R10.7)", p.name),
+                    ));
                 }
             }
             // Time values (R22.1).
@@ -634,7 +643,10 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 }
             }
         }
-        storage_bytes += (e.roles.len() * e.roles.len()) as u64 * e.capacity as u64 * e.payload as u64; // task 21.7
+        // Saturating (audit of 2026-12-03): values already refused above
+        // as out of range overflowed this product, and with overflow checks
+        // the Generator panicked before their diagnostics were returned.
+        storage_bytes = storage_bytes.saturating_add(((e.roles.len() * e.roles.len()) as u64).saturating_mul(e.capacity as u64).saturating_mul(e.payload as u64)); // task 21.7
     }
     // Task 21.6 (R41.3, A-P8): the gating relation over the Protocol-governed
     // Endpoints (`after` edges, from the gating Endpoint to the gated one) is
@@ -780,6 +792,12 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
         }
         if c.deadline.value == 0 {
             d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}` declares a zero deadline", c.name)));
+        } else if !matches!(to_ticks(c.deadline, tick_hz, cpu_hz, Rounding::Down), Some((v, _)) if v > 0) {
+            // Audit of 2026-12-03: the conversion was first made after
+            // validation, with `expect`: a deadline beyond the tick
+            // counter's range ended the Generator in a panic, and one
+            // below a tick became a deadline of no tick.
+            d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: the deadline must be at least one tick after conversion, and within the tick counter's range", c.name)));
         }
     }
     // Protocols (task 21.1): unique names; one bound to no Endpoint is a

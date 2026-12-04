@@ -44,7 +44,7 @@ fn names() -> Inputs {
 }
 
 fn dev() -> Options {
-    Options { allow_placeholders: true, prefer_method: None }
+    Options { allow_placeholders: true, prefer_method: None, measured_on: Vec::new() }
 }
 
 fn golden(name: &str, actual: &str) {

@@ -836,7 +836,11 @@ mod tests {
         // its Partition (a signal bound to no Task is refused, R22.5).
         let mut d = crate::tests::demo();
         d.partitions[1].signals = vec![SignalDecl { name: "tick".into() }];
-        d.partitions[0].tasks[0].raises.push("tick".into());
+        // The raiser is a Task of the signal's own Partition (R10.5; until
+        // 2026-12-03 this fixture raised it from `part0`).
+        let mut raiser = crate::tests::periodic("raiser", 40, 1, &[]);
+        raiser.raises.push("tick".into());
+        d.partitions[1].tasks.push(raiser);
         d.partitions[1].tasks[0].release = Release::Sporadic { mit: ms(40), policy: MitPolicy::Defer, source: Source::Signal("tick".into()) };
         let g = crate::generate(&d).unwrap_or_else(|e| panic!("the declaration is valid: {e:?}"));
         let text = crate::emit::system_source(&g);

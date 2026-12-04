@@ -287,7 +287,7 @@ fn manifest(model: &TaskModel) -> serde_json::Value {
 }
 
 fn dev() -> Options {
-    Options { allow_placeholders: true, prefer_method: None }
+    Options { allow_placeholders: true, prefer_method: None, measured_on: Vec::new() }
 }
 
 // ------------------------------------------------------------- R32.4

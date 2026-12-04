@@ -45,8 +45,17 @@ pub struct Row {
 }
 
 impl Row {
+    /// R35.4 (audit of 2026-12-03): a loop that ran and whose bound the
+    /// rig cannot evaluate (`symbolic`) was counted as passing, so a bound
+    /// such as `LEN` was never compared with the count. It passes only
+    /// with a recorded justification; and two loops that report under one
+    /// key (`ambiguous`) are not judged against one count.
     pub fn ok(&self) -> bool {
-        !matches!(self.verdict.as_str(), "exceeded" | "below")
+        match self.verdict.as_str() {
+            "exceeded" | "below" | "ambiguous" => false,
+            "symbolic" => self.justification.is_some(),
+            _ => true,
+        }
     }
 }
 
@@ -167,10 +176,12 @@ pub fn judge(export: &[(String, Exported)], value: &dyn Fn(&str) -> Option<u64>,
         let bound_value = l.bound.as_deref().and_then(bound_value);
         let observed = value(&key);
         let recorded = unreachable.iter().find(|u| u.key == key);
+        let shared = export.iter().filter(|(p, e)| format!("loop:{p}:{}:{}", e.function, e.label.as_deref().unwrap_or("-")) == key).count() > 1;
         let (verdict, justification) = match (observed, bound_value) {
             (None, _) => ("not observed", None),
             (Some(0), _) => ("not run", None),
-            (Some(_), None) => ("symbolic", None),
+            (Some(_), _) if shared => ("ambiguous", None),
+            (Some(_), None) => ("symbolic", recorded.map(|u| u.reason.clone())),
             (Some(o), Some(b)) if o > b => ("exceeded", None),
             (Some(o), Some(b)) if o == b => ("reached", None),
             (Some(_), Some(_)) => match recorded {
@@ -238,7 +249,24 @@ mod tests {
         let r0 = judge(&export, &|k| if k == "loop:part0:sensor:hold" { Some(0) } else { value(k) }, &unreachable, "c", "h");
         assert_eq!(r0.loops[1].verdict, "not run");
         let r3 = judge(&export, &|k| if k == "loop:part0:sensor:hold" { Some(5) } else { value(k) }, &[unreachable[0].clone(), Unreachable { key: "loop:part0:sensor:hold".into(), reason: "same".into() }], "c", "h");
+        // R35.4 (2026-12-03): the loop whose bound is not a number ran, and
+        // nothing was compared: not a pass until a justification is recorded.
+        assert!(!r3.ok());
+        assert!(!r3.loops[3].ok() && r3.loops[..3].iter().all(Row::ok));
+        let r3 = judge(
+            &export,
+            &|k| if k == "loop:part0:sensor:hold" { Some(5) } else { value(k) },
+            &[unreachable[0].clone(), Unreachable { key: "loop:part0:sensor:hold".into(), reason: "same".into() }, Unreachable { key: "loop:part2:filter:sym".into(), reason: "N is 4 in every configuration".into() }],
+            "c",
+            "h",
+        );
         assert!(r3.ok());
+        // Two loops under one key are not judged against one count.
+        let mut twice = export.clone();
+        twice.push(export[2].clone());
+        let r4 = judge(&twice, &value, &unreachable, "c", "h");
+        assert_eq!((r4.loops[2].verdict.as_str(), r4.loops[4].verdict.as_str()), ("ambiguous", "ambiguous"));
+        assert!(!r4.loops[2].ok());
         let text = r3.print();
         let back: Report = serde_json::from_str(&text).unwrap();
         assert_eq!(back, r3);

@@ -77,6 +77,32 @@ pub fn cps_text(halfword: u16) -> String {
 /// `cpsid i` (B1.4.x: 1011 0110 0111 0010).
 pub const CPSID_I: u16 = 0xB672;
 
+/// Whether the instruction writes the PC in a form the decoders give no
+/// branch for (audit of 2026-12-03): `mov pc, Rm`, `add pc, Rm`, a word
+/// load to the PC (`ldr pc, [..]`, the literal form with it) and a load
+/// multiple with the PC in its list. The decoders answer `Other` for these
+/// (a constant in r15 for the literal load), so the walk fell through, no
+/// indirect branch was counted, and the code reached only through the
+/// register was left out of the frame and the callees. The forms the
+/// decoders do read as a return (`pop {.., pc}`, `ldr pc, [sp], #imm`) are
+/// told apart by the effect, not here. A body with such an instruction has
+/// no certificate: the counterpart for register 15 of `SpUnread`.
+pub fn pc_write_unread(first: u16, second: Option<u16>) -> bool {
+    match second {
+        // mov pc, Rm: 0100 0110 1 Rm 111; add pc, Rm: 0100 0100 1 Rm 111.
+        None => first & 0xFF87 == 0x4687 || first & 0xFF87 == 0x4487,
+        Some(b) => {
+            // ldr.w Rt, [..]: 1111 1000 x101 nnnn (imm8, register, literal
+            // with U clear) and 1111 1000 1101 nnnn (imm12, literal with U
+            // set), with Rt = 15.
+            let load = (first & 0xFF70 == 0xF850 || first & 0xFF70 == 0xF8D0) && b >> 12 == 0xF;
+            // ldmia / ldmdb Rn(!), {.., pc}: 1110 100x x0W1 nnnn, bit 15 of the list.
+            let multiple = (first & 0xFFD0 == 0xE890 || first & 0xFFD0 == 0xE910) && b & 0x8000 != 0;
+            load || multiple
+        }
+    }
+}
+
 /// Whether the instruction is one that only writes a core register other
 /// than SP and PC from a register or a constant: `mov Rd, Rm` (T1, the
 /// high-register form), `movs Rd, #imm8`, `movw`, `movt`. No memory access,
@@ -405,6 +431,21 @@ impl CallGraph {
             f.dynamic_sp = crate::bound_v::dynamic_of(insns);
             f.sp_unread = crate::bound_v::unread_of(insns);
             f.uncertified = if flow.certified { None } else { Some(flow.why.clone().unwrap_or_default()) };
+            // Fail closed on a write of the PC the decoders read no branch
+            // from (2026-12-03), wherever the walk met it.
+            let half = |a: u32| -> Option<u16> {
+                let o = a.checked_sub(*address)? as usize;
+                Some(u16::from_le_bytes([*code.get(o)?, *code.get(o + 1)?]))
+            };
+            let unread: Vec<u32> = insns
+                .iter()
+                .filter(|i| !matches!(i.effect, Effect::Return))
+                .filter(|i| half(i.address).is_some_and(|w| pc_write_unread(w, if i.len == 4 { half(i.address + 2) } else { None })))
+                .map(|i| i.address)
+                .collect();
+            if let Some(at) = unread.first() {
+                f.uncertified = Some(format!("a write of the PC in a form the decoder reads no branch from, at {at:#010x} ({} such instruction(s)): where control goes from it is not known", unread.len()));
+            }
             f.direct = crate::bound_v::direct_of(insns, *address, end);
             f.direct.sort_unstable();
             f.direct.dedup();
@@ -748,6 +789,22 @@ mod tests {
         assert!(!register_move(0x4685, None), "mov sp, r0");
         assert!(!register_move(0x4687, None), "mov pc, r0");
         assert!(!register_move(0x6001, None), "str r1, [r0]");
+        // The writes of the PC the decoders read no branch from (2026-12-03).
+        assert!(pc_write_unread(0x4687, None), "mov pc, r0");
+        assert!(pc_write_unread(0x4697, None), "mov pc, r2");
+        assert!(pc_write_unread(0x4497, None), "add pc, r2");
+        assert!(pc_write_unread(0xf850, Some(0xf021)), "ldr.w pc, [r0, r1, lsl #2]");
+        assert!(pc_write_unread(0xf8d0, Some(0xf004)), "ldr.w pc, [r0, #4]");
+        assert!(pc_write_unread(0xf8df, Some(0xf008)), "ldr.w pc, [pc, #8]");
+        assert!(pc_write_unread(0xe890, Some(0x8010)), "ldmia r0 with r4 and pc");
+        assert!(pc_write_unread(0xe8b0, Some(0x8010)), "ldmia r0! with r4 and pc");
+        // Not one: a branch, a move to another register, loads to others.
+        assert!(!pc_write_unread(0x4770, None), "bx lr");
+        assert!(!pc_write_unread(0x4685, None), "mov sp, r0");
+        assert!(!pc_write_unread(0x4686, None), "mov lr, r0");
+        assert!(!pc_write_unread(0xf8d0, Some(0x1004)), "ldr.w r1, [r0, #4]");
+        assert!(!pc_write_unread(0xe890, Some(0x0010)), "ldmia r0 with r4");
+        assert!(!pc_write_unread(0xf000, Some(0xf800)), "bl");
         assert!(!register_move(0x6806, None), "ldr r6, [r0]");
         assert!(!register_move(0xf8c0, Some(0x1000)), "str.w r1, [r0]");
     }

@@ -8233,3 +8233,12 @@ find = "            let _ = k_dma_disarm(transfer.channel);\n"
 replace = ""
 expect = ["lib.rs"]
 package = "rsk"
+
+[[mutation]]
+id = "gen-raises-a-signal-of-any-partition"
+kills = "own_v::task_signals_ok, clause raises_own (R10.5; 2026-12-03): a Task whose raised signal is not among its own Partition's is refused"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if t.partition >= im.partitions.len() || !str_in(&im.partitions[t.partition].signals, &t.raises[a]) {\n"
+replace = "            if t.partition >= im.partitions.len() {\n"
+expect = ["own_v.rs"]
+package = "rsk-gen"

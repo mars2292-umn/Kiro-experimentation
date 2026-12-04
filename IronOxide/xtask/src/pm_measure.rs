@@ -497,6 +497,20 @@ pub fn analyze(ws: &Workspace, report: &mut Report) -> bool {
             _ => report.note(format!("Δ_entry stays a placeholder: {} has no record of a binary the job's manifest lists", ws.rel(&cycles))),
         }
     }
+    // R28.3 (audit of 2026-12-03): the execution times were measured on
+    // the measurement builds, whose Generated_Config is not the
+    // Flight_Build's. The Analyzer takes a record of another configuration
+    // only when that configuration is named, so it is named here, and the
+    // report's rejection would say so if a record of a third one came in.
+    let mut measured_on: Vec<String> = Vec::new();
+    for b in &hil {
+        let hash = b.get("hash").and_then(|h| h.as_str());
+        if let Some(c) = b.get("config_checksum").and_then(|c| c.as_str()) {
+            if best.iter().any(|r| Some(r.binary_hash.as_str()) == hash) && !measured_on.iter().any(|m| m == c) {
+                measured_on.push(c.to_string());
+            }
+        }
+    }
     manifest["hil_binaries"] = serde_json::Value::Array(hil);
     let out = rig_dir(&ws.root).join("task_9_8_analysis");
     let _ = std::fs::create_dir_all(&out);
@@ -520,6 +534,9 @@ pub fn analyze(ws: &Workspace, report: &mut Report) -> bool {
         .arg("--placeholders");
     for t in &timings {
         cmd = cmd.arg("--timing").arg(t);
+    }
+    for c in &measured_on {
+        cmd = cmd.arg("--measured-on").arg(c);
     }
     let cmd = cmd.arg("--wcet").arg(&wcet_merged).arg("--out").arg(&out);
     let (status, text) = match cmd.output(None) {

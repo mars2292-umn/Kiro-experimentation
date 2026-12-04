@@ -861,12 +861,20 @@ pub open spec fn signal_ok(im: ImageO, p: int, a: int) -> bool {
     &&& forall|q: int| 0 <= q < p ==> !among((#[trigger] im.partitions@[q]).signals@, s)
 }
 
+/// A signal Task `t` raises is one of its own Partition's (R10.5, R21.3;
+/// audit of 2026-12-03). The Kernel refuses a raise of another Partition's
+/// signal as an API misuse, and the emitted handle of one was the index
+/// 255, so such a declaration is refused here.
+pub open spec fn raises_own(im: ImageO, t: TaskO, s: Seq<char>) -> bool {
+    t.partition < im.partitions@.len() && among(im.partitions@[t.partition as int].signals@, s)
+}
+
 /// R21.3 on Task `i`: the signal that releases it and those it raises are
-/// declared.
+/// declared, and those it raises by its own Partition.
 pub open spec fn task_signals_ok(im: ImageO, i: int) -> bool {
     let t = im.tasks@[i];
     &&& (signal_of(t) is Some ==> declared(im, signal_of(t).unwrap()))
-    &&& forall|a: int| 0 <= a < t.raises@.len() ==> declared(im, (#[trigger] t.raises@[a])@)
+    &&& forall|a: int| 0 <= a < t.raises@.len() ==> declared(im, (#[trigger] t.raises@[a])@) && raises_own(im, t, t.raises@[a]@)
 }
 
 pub open spec fn signals_ok(im: ImageO) -> bool {
@@ -945,10 +953,15 @@ fn signals_accept(im: &ImageO) -> (r: bool)
                 i < im.tasks@.len(),
                 t == im.tasks@[i as int],
                 a <= t.raises@.len(),
-                forall|b: int| 0 <= b < a ==> declared(*im, (#[trigger] t.raises@[b])@),
+                forall|b: int| 0 <= b < a ==> declared(*im, (#[trigger] t.raises@[b])@) && raises_own(*im, *t, t.raises@[b]@),
             decreases t.raises@.len() - a,
         {
             if !is_declared(im, &t.raises[a]) {
+                assert(!task_signals_ok(*im, i as int));
+                return false;
+            }
+            if t.partition >= im.partitions.len() || !str_in(&im.partitions[t.partition].signals, &t.raises[a]) {
+                assert(!raises_own(*im, *t, t.raises@[a as int]@));
                 assert(!task_signals_ok(*im, i as int));
                 return false;
             }

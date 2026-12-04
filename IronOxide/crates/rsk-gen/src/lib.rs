@@ -193,7 +193,7 @@ pub(crate) mod tests {
         Time { value: v, unit: TimeUnit::Cycles }
     }
 
-    fn periodic(name: &str, period_ms: u64, priority: u8, resources: &[&str]) -> TaskDecl {
+    pub(crate) fn periodic(name: &str, period_ms: u64, priority: u8, resources: &[&str]) -> TaskDecl {
         TaskDecl {
             name: name.into(),
             release: Release::Periodic { period: ms(period_ms), offset: None },
@@ -301,6 +301,31 @@ pub(crate) mod tests {
         assert!(rules.contains(&("R22.1".into(), "task part0.sensor.deadline".into())), "{rules:?}");
         assert!(rules.contains(&("PR-29".into(), "peripheral part1.CMSDK_TIMER1".into())), "{rules:?}");
         assert!(rules.contains(&("R22.5".into(), "resource part1.unused".into())), "{rules:?}");
+    }
+
+    /// R10.5 (audit of 2026-12-03): a Task raises only a Release_Signal of
+    /// its own Partition. One of another Partition's was accepted, and its
+    /// handle was emitted with the index 255, which the Kernel refuses.
+    #[test]
+    fn r10_5_a_task_raises_only_a_signal_of_its_own_partition() {
+        let mut d = demo();
+        d.partitions[0].signals.push(crate::decl::SignalDecl { name: "tick".into() });
+        d.partitions[1].tasks[0].raises.push("tick".into());
+        let rules = rules_of(&d);
+        assert!(rules.contains(&("R10.5".into(), "task part1.log.raises".into())), "{rules:?}");
+    }
+
+    /// R41.4 (audit of 2026-12-03): a chain's deadline is converted when it
+    /// is validated: one below a tick or beyond the counter's range is a
+    /// diagnostic, not a deadline of no tick or a panic.
+    #[test]
+    fn r41_4_a_chains_deadline_is_at_least_a_tick_and_in_range() {
+        for deadline in [Time { value: 1, unit: TimeUnit::Ns }, Time { value: u64::MAX, unit: TimeUnit::Ms }] {
+            let mut d = demo();
+            d.chains.push(crate::decl::ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], deadline });
+            let errs = generate(&d).unwrap_err();
+            assert!(errs.iter().any(|e| e.rule == "R41.4" && e.message.contains("at least one tick")), "{errs:?}");
+        }
     }
 
     fn rules_of(d: &Declaration) -> Vec<(String, String)> {
@@ -440,7 +465,12 @@ pub(crate) mod tests {
                 d.partitions[1].peripherals.push("CMSDK_DUALTIMER".into());
             } else {
                 d.partitions[1].signals.push(SignalDecl { name: "tick".into() });
-                d.partitions[0].tasks[0].raises.push("tick".into());
+                // The raiser is a Task of the signal's own Partition
+                // (R10.5; until 2026-12-03 this fixture raised it from
+                // `part0`, which the Kernel refuses at run time).
+                let mut raiser = periodic("raiser", 40, 1, &[]);
+                raiser.raises.push("tick".into());
+                d.partitions[1].tasks.push(raiser);
             }
             d.partitions[1].tasks[0].release = Release::Sporadic { mit: ms(40), policy, source };
             d

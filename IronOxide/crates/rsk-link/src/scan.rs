@@ -340,8 +340,20 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
             violations.push(Violation { rule: "PR-18", message: format!("Kernel code `{}` (0x{:08x}) has {} indirect call site(s) (`blx Rm`); the Kernel's call graph is static (R37, PR-18)", f.name, f.address, f.indirect_sites) });
         }
     }
+    // An indirect branch (`bx Rm`) of Kernel code is one of the two stubs'
+    // exception returns or a violation (audit of 2026-12-03): until then
+    // only `blx Rm` was refused, and the note below was pushed without the
+    // test it states. An indirect tail call was resolved to candidates that
+    // leave out every address held in Kernel code or Kernel data.
+    let returns = g.exception_returns();
+    for (i, f) in g.functions.iter().enumerate() {
+        if realm[i] == Realm::Kernel && f.indirect_branches > 0 && !returns.contains(&f.name) {
+            kernel_indirect += f.indirect_branches as usize;
+            violations.push(Violation { rule: "PR-18", message: format!("Kernel code `{}` (0x{:08x}) has {} indirect branch(es) (`bx Rm`) and is not one of the exception-return stubs; the Kernel's call graph is static (R37, PR-18)", f.name, f.address, f.indirect_branches) });
+        }
+    }
     if kernel_indirect == 0 {
-        notes.push("PR-18: no indirect call site in Kernel code; the stubs' indirect branches are exception returns".to_string());
+        notes.push("PR-18: no indirect call site in Kernel code; the Kernel's indirect branches are the stubs' exception returns".to_string());
     }
 
     // --- ORQ-32: the naked stubs of the Kernel_Unsafe_Module branch to one

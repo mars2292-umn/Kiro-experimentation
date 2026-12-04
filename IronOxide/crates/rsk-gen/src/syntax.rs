@@ -251,6 +251,18 @@ fn int(a: Attr) -> syn::Result<u64> {
     }
 }
 
+/// An integer attribute whose value is kept in 32 bits (audit of
+/// 2026-12-03: these were narrowed with `as`, so a literal of 2^32 or more
+/// was taken modulo 2^32 without a word).
+fn int32(a: Attr) -> syn::Result<u32> {
+    let (name, span) = (a.name.clone(), a.span);
+    let n = int(a)?;
+    match u32::try_from(n) {
+        Ok(v) => Ok(v),
+        Err(_) => err(span, format!("`{name}` is {n}: the largest value is {}", u32::MAX)),
+    }
+}
+
 fn ident(a: Attr) -> syn::Result<(String, Span)> {
     match a.value {
         Some(Val::Ident(s, span)) => Ok((s, span)),
@@ -305,7 +317,7 @@ impl Parse for Parsed {
         let operating_duration = time(h.required("operating_duration")?)?;
         let safe_state = path(h.required("safe_state")?)?;
         let log_capacity = match h.take("log_capacity") {
-            Some(a) => int(a)? as u32,
+            Some(a) => int32(a)?,
             None => 32,
         };
         // Flush-to-zero for every Job's floating-point context (FPDSCR.FZ,
@@ -458,8 +470,8 @@ impl Parse for Parsed {
                 let attrs = parse_attrs(input)?;
                 input.parse::<Token![;]>()?;
                 let mut ea = Attrs { items: attrs, owner: name.span(), what: "an endpoint" };
-                let capacity = int(ea.required("capacity")?)? as u32;
-                let payload = int(ea.required("payload")?)? as u32;
+                let capacity = int32(ea.required("capacity")?)?;
+                let payload = int32(ea.required("payload")?)?;
                 ea.finish()?;
                 endpoints.push(EndpointDecl { name: ename, ty, protocol, roles, capacity, payload });
                 continue;
@@ -529,7 +541,7 @@ impl Parse for Parsed {
             let fault = response(pa.required("fault")?)?;
             let overrun = response(pa.required("overrun")?)?;
             let deadline_miss = response(pa.required("deadline_miss")?)?;
-            let mit_threshold = int(pa.required("mit_threshold")?)? as u32;
+            let mit_threshold = int32(pa.required("mit_threshold")?)?;
             let init_arena = match pa.take("init_arena") {
                 Some(a) => size(a)?,
                 None => 0,
@@ -1189,6 +1201,25 @@ mod tests {
         assert_eq!(g.tasks[0].budget_cycles, 2560);
         assert_eq!(g.resources[0].ceiling, 6);
         assert_eq!(g.slot_count, 3 * 3 + 2);
+    }
+
+    /// R21.1 (audit of 2026-12-03): an integer kept in 32 bits is refused
+    /// when it does not fit; it was taken modulo 2^32.
+    #[test]
+    fn an_integer_beyond_32_bits_is_refused_not_wrapped() {
+        for (find, replace) in [("mit_threshold = 10", "mit_threshold = 4294967306"), ("safe_state = app::safe;", "safe_state = app::safe, log_capacity = 4294967328;")] {
+            let src = r#"
+                target = nrf52840, operating_duration = 1.h(), safe_state = app::safe;
+                partition nav (level = A, code = 64.KiB(), ram = 16.KiB(), stack = 4.KiB(), fault = RESTART_PARTITION,
+                               overrun = RECORD_AND_CONTINUE, deadline_miss = RECORD_ONLY, mit_threshold = 10) {
+                    task control (periodic, period = 10.ms(), deadline = 10.ms(), budget = 120.us(), priority = 5);
+                }
+            "#;
+            assert!(parse_app(src.parse().unwrap()).is_ok());
+            assert_eq!(src.matches(find).count(), 1);
+            let e = parse_app(src.replacen(find, replace, 1).parse().unwrap()).err().expect("refused");
+            assert!(e.to_string().contains("the largest value is 4294967295"), "{e}");
+        }
     }
 
     /// R46.4: a Resource invariant is declared with the Resource and reaches

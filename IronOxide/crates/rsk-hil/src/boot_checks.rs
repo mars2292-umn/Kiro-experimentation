@@ -114,16 +114,26 @@ pub fn judge(case: &Case, run: &Run, counters: &[&str]) -> (bool, String) {
     let bit_ok = details.iter().any(|d| d & (1 << case.bit) != 0);
     let only_bit = details.iter().all(|d| *d & !(1 << case.bit) == 0);
     let released: Vec<String> = counters.iter().filter_map(|c| run.value(c).filter(|v| *v != 0).map(|v| format!("{c}={v}"))).collect();
+    // R12.6 (audit of 2026-12-03): a counter the report does not print was
+    // taken for a Task that did not run, so a list of counters that had
+    // drifted from the firmware's keys passed "no Task released" unread.
+    let absent: Vec<&str> = counters.iter().copied().filter(|c| run.value(c).is_none()).collect();
     let watchdog_logged = case.mutation != 10 || kinds.contains(&15);
     // Expected events: debugger (23), watchdog reset (15) for that case, boot_check (14), safe_state (18).
     let unexpected: Vec<u32> = kinds.iter().copied().filter(|k| !matches!(k, 14 | 15 | 18 | 23)).collect();
-    let ok = safe && bit_ok && only_bit && released.is_empty() && watchdog_logged && unexpected.is_empty();
+    let ok = safe && bit_ok && only_bit && released.is_empty() && absent.is_empty() && watchdog_logged && unexpected.is_empty();
     let detail = format!(
         "{}; boot_check detail {}; {}; {}{}{}",
         if safe { "safe state reached" } else { "NO SAFE STATE" },
         details.iter().map(|d| format!("{d:#x}")).collect::<Vec<_>>().join(","),
         if bit_ok { format!("bit {} recorded{}", case.bit, if only_bit { " alone" } else { " WITH OTHERS" }) } else { format!("bit {} NOT recorded", case.bit) },
-        if released.is_empty() { "no Task released".to_string() } else { format!("TASKS RAN: {}", released.join(" ")) },
+        if !absent.is_empty() {
+            format!("COUNTERS NOT IN THE REPORT: {}", absent.join(" "))
+        } else if released.is_empty() {
+            "no Task released".to_string()
+        } else {
+            format!("TASKS RAN: {}", released.join(" "))
+        },
         if watchdog_logged { "" } else { "; watchdog reset NOT logged" },
         if unexpected.is_empty() { String::new() } else { format!("; unexpected events {unexpected:?}") }
     );
@@ -208,6 +218,9 @@ mod tests {
         let ran = log.replace("control=0", "control=3");
         let (ok, d) = judge(&CASES[0], &run(&ran), &["control", "sensor"]);
         assert!(!ok && d.contains("TASKS RAN"));
+        // R12.6 (2026-12-03): a counter the report does not print is not a Task that did not run.
+        let (ok, d) = judge(&CASES[0], &run(log), &["control", "sensor", "renamed"]);
+        assert!(!ok && d.contains("COUNTERS NOT IN THE REPORT: renamed"), "{d}");
         let (ok, _) = judge(&CASES[9], &run(&log.replace("detail=256", "detail=128")), &["control"]);
         assert!(!ok, "the watchdog case wants the reset logged");
         let (ok, _) = judge(&CASES[9], &run(&log.replace("detail=256", "detail=128").replace("event=23", "event=15")), &["control"]);

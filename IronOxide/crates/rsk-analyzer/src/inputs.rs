@@ -39,6 +39,12 @@ pub struct Options {
     /// R28.7: designate a method when both exist (`measured` or `static`);
     /// `None` takes the larger value.
     pub prefer_method: Option<String>,
+    /// R28.3, R33.4 (audit of 2026-12-03): the Generated_Config checksums
+    /// of the HIL builds whose measured WCET_Records are accepted beside
+    /// those of the analysed configuration's own builds (`--measured-on`).
+    /// A measurement build of another configuration has the same item
+    /// names, so nothing else told its records from the analysed one's.
+    pub measured_on: Vec<String>,
 }
 
 /// One analysed Task with every term of R29.1 in CPU cycles.
@@ -162,6 +168,49 @@ pub fn prepare(
         icache: icache.clone(),
         checksum: manifest.get("generated_config_checksum").and_then(|c| c.as_str()).map(str::to_string),
     };
+    // Before the verified gate, three refusals it does not make (audit of
+    // 2026-12-03). Each only refuses: what passes here is judged by
+    // `front_v::screen` as before.
+    let mut early = Vec::new();
+    // R28.7: two records of one item by one method, or a symbol given
+    // twice, have no rule that says which is meant (the gate would take
+    // the first of a designated method, and compare a static bound with
+    // the first measured record only, R33.5).
+    for (i, r) in wcet.records.iter().enumerate() {
+        if wcet.records[..i].iter().any(|q| q.item == r.item && q.method == r.method) {
+            early.push(reject("R28.7", format!("WCET_Records: `{}` has two records of method `{}`; one record an item and method", r.item, r.method)));
+        }
+    }
+    for (i, q) in timing.parameters.iter().enumerate() {
+        if timing.parameters[..i].iter().any(|x| x.symbol == q.symbol) {
+            early.push(reject("R13.3", format!("Kernel_Timing_Parameter `{}` is given twice", q.symbol)));
+        }
+    }
+    // R28.3, R33.4: a measured record of a HIL build is of the analysed
+    // configuration (that build's Generated_Config checksum is the
+    // Task_Model's) or of a configuration named with `--measured-on`.
+    for r in &wcet.records {
+        if r.method != "measured" || build.hashes.contains(&r.binary_hash) {
+            continue;
+        }
+        let of = hil_binaries.iter().find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(r.binary_hash.as_str()));
+        if let Some(c) = of.and_then(|b| b.get("config_checksum")).and_then(|c| c.as_str()) {
+            if c != model.config_checksum && !options.measured_on.iter().any(|m| m == c) {
+                early.push(reject(
+                    "R28.3",
+                    format!(
+                        "WCET_Record `{}` was measured on the HIL build `{}`, whose Generated_Config checksum {c} is not the Task_Model's {} (a build of another configuration is accepted only when named: --measured-on {c})",
+                        r.item,
+                        of.and_then(|b| b.get("target")).and_then(|t| t.as_str()).unwrap_or("?"),
+                        model.config_checksum
+                    ),
+                ));
+            }
+        }
+    }
+    if !early.is_empty() {
+        return Err(early);
+    }
     let opts = front_v::Opts { allow_placeholders: options.allow_placeholders, prefer: options.prefer_method.clone() };
     let required: Vec<String> = rsk_model::wcet::KERNEL_TIMING_SYMBOLS.iter().map(|s| s.to_string()).collect();
     let hil_name = |hash: &str| hil_binaries.iter().find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(hash)).and_then(|b| b.get("target")).and_then(|t| t.as_str()).unwrap_or("?").to_string();

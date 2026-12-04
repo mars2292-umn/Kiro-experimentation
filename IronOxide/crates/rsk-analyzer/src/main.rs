@@ -69,6 +69,13 @@ fn main() -> ExitCode {
                 options.allow_placeholders = true;
             }
             "--prefer" => options.prefer_method = next(&mut i),
+            // R28.3: measured WCET_Records of a HIL build of this other
+            // configuration (its Generated_Config checksum) are accepted.
+            "--measured-on" => {
+                if let Some(c) = next(&mut i) {
+                    options.measured_on.push(c);
+                }
+            }
             "--uppaal" => run_uppaal = true,
             "--uppaal-timeout" => uppaal_timeout = next(&mut i).and_then(|s| s.parse().ok()).unwrap_or(300),
             "--uppaal-memory" => uppaal_memory = next(&mut i).and_then(|s| s.parse().ok()).unwrap_or(4096),
@@ -129,6 +136,7 @@ fn main() -> ExitCode {
         // or more) replace the placeholders of their symbols; the set keeps
         // the measurement binary's hash so that R28.3/R33.4 apply to it.
         let mut names = Vec::new();
+        let mut merged_build: Option<(u64, String)> = None;
         for path in &timing {
             let text = match read(path) {
                 Ok(t) => t,
@@ -146,6 +154,26 @@ fn main() -> ExitCode {
             };
             let taken = t.overlay(&measured);
             if !taken.is_empty() {
+                // R28.3, R33.4 (audit of 2026-12-03): the merged set keeps
+                // one hash, clock and cache setting, the last file's, so
+                // the gate sees those alone. Each file that gives a value
+                // is therefore checked here: its binary is one the
+                // Build_Manifest lists, and it agrees with the files
+                // before it on the clock and the cache.
+                let listed = ["binaries", "hil_binaries"].iter().any(|k| {
+                    manifest.get(*k).and_then(|b| b.as_array()).is_some_and(|b| b.iter().any(|b| b.get("hash").and_then(|h| h.as_str()) == Some(measured.binary_hash.as_str())))
+                });
+                if !listed {
+                    eprintln!("rsk-analyzer: rejected input: [R28.3] {}: the Kernel_Timing_Parameters' binary hash {} is not in the Build_Manifest", path.display(), measured.binary_hash);
+                    return ExitCode::from(EXIT_REJECTED);
+                }
+                if let Some((clock, cache)) = &merged_build {
+                    if *clock != measured.clock_hz || *cache != measured.icache {
+                        eprintln!("rsk-analyzer: rejected input: [R28.3] {}: measured at {} Hz with icache `{}`, the files before it at {clock} Hz with icache `{cache}`", path.display(), measured.clock_hz, measured.icache);
+                        return ExitCode::from(EXIT_REJECTED);
+                    }
+                }
+                merged_build = Some((measured.clock_hz, measured.icache.clone()));
                 t.binary_hash = measured.binary_hash.clone();
                 t.target = measured.target.clone();
                 t.clock_hz = measured.clock_hz;

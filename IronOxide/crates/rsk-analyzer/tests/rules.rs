@@ -42,7 +42,7 @@ fn names() -> Inputs {
 }
 
 fn dev() -> Options {
-    Options { allow_placeholders: true, prefer_method: None }
+    Options { allow_placeholders: true, prefer_method: None, measured_on: Vec::new() }
 }
 
 /// Runs `prepare` on the model with placeholder timing and returns the rejections.
@@ -192,7 +192,7 @@ fn r28_7_the_larger_record_is_used_unless_a_method_is_designated_and_the_record_
     let control = p.tasks.iter().find(|x| x.id == "part0.control").unwrap();
     assert_eq!(control.wcet, 22_000);
     assert!(control.wcet_provenance[0].contains("static"), "{:?}", control.wcet_provenance);
-    let p = inputs::prepare(&m, &w, &t, &manifest(&m), &Options { allow_placeholders: true, prefer_method: Some("measured".into()) }).unwrap();
+    let p = inputs::prepare(&m, &w, &t, &manifest(&m), &Options { allow_placeholders: true, prefer_method: Some("measured".into()), measured_on: Vec::new() }).unwrap();
     let control = p.tasks.iter().find(|x| x.id == "part0.control").unwrap();
     assert_eq!(control.wcet, 20_000);
     assert!(control.wcet_provenance[0].contains("measured"));
@@ -732,7 +732,8 @@ fn task_19_3_overlay_never_lowers_a_bound_but_replaces_placeholders() {
 fn task_19_1_a_measured_critical_section_record_replaces_the_placeholder_blocking_term() {
     let m = model();
     let mut manifest = manifest(&m);
-    manifest["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": "0x1"}]);
+    manifest["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": m.config_checksum}]);
+    // (The build is of the analysed configuration: since 2026-12-03 a measured record of another configuration's build is refused, R28.3.)
     let (mut w, t) = placeholders::make(&m, HASH, "off");
     let site = "part0.sensor#cs:state";
     let cs = WcetRecord {
@@ -919,4 +920,72 @@ fn r41_4_chain_bounds_follow_the_hops() {
     let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
     assert_eq!(a6.exit, EXIT_REJECTED);
     assert!(a6.report.rejections.iter().any(|r| r.contains("R41.4") && r.contains("does not connect")), "{:?}", a6.report.rejections);
+}
+
+// ---------------------------------------------- audit of 2026-12-03
+
+fn hil_manifest(m: &TaskModel, checksum: &str) -> serde_json::Value {
+    let mut manifest = manifest(m);
+    manifest["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, timing)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": checksum}]);
+    manifest
+}
+
+fn measured_entry(m: &TaskModel, item: &str, cycles: u64, observed: u64) -> WcetRecord {
+    WcetRecord {
+        item: item.into(),
+        wcet_cycles: cycles,
+        method: "measured".into(),
+        tool: "rsk-hil Budget-accounting record".into(),
+        binary_hash: "sha256:hil".into(),
+        target: "nrf52840/r0p1".into(),
+        clock_hz: m.clock.cpu_hz,
+        icache: "off".into(),
+        conditions: vec!["HIL build".into()],
+        measured: Some(rsk_model::wcet::Measured { runs: 100, max_observed: observed, margin_percent: 25, coverage_branch_percent: 0, scenarios: vec!["s".into()] }),
+    }
+}
+
+/// R28.3, R33.4: a measured WCET_Record of a HIL build of another
+/// configuration (the same item names, another Generated_Config) is
+/// refused unless that configuration is named.
+#[test]
+fn r28_3_a_measured_record_of_another_configurations_build_is_refused_unless_named() {
+    let m = model();
+    let (mut w, t) = placeholders::make(&m, HASH, "off");
+    let item = w.records[0].item.clone();
+    let set = WcetSet { schema: rsk_model::wcet::WCET_SCHEMA.into(), records: vec![measured_entry(&m, &item, 2_000, 1_600)] };
+    assert_eq!(placeholders::overlay_wcet(&mut w, &set), 1);
+    // The analysed configuration's own HIL build: accepted.
+    assert!(rejections_of(&m, &w, &t, &hil_manifest(&m, &m.config_checksum), &dev()).is_empty());
+    // Another configuration's: refused, naming the build and both checksums.
+    let other = hil_manifest(&m, "0x00000001");
+    let r = rejections_of(&m, &w, &t, &other, &dev());
+    assert_rejects(&r, "R28.3", "p1-demo (nrf52840, timing)");
+    assert_rejects(&r, "R28.3", "0x00000001");
+    // Named: accepted.
+    let named = Options { measured_on: vec!["0x00000001".into()], ..dev() };
+    assert!(rejections_of(&m, &w, &t, &other, &named).is_empty());
+}
+
+/// R28.7, R33.5: two records of one item by one method are refused (the
+/// gate would take the first of a designated method and compare a static
+/// bound with the first measured record only), and so is a
+/// Kernel_Timing_Parameter given twice.
+#[test]
+fn r28_7_two_records_of_one_item_and_method_are_refused() {
+    let m = model();
+    let (mut w, mut t) = placeholders::make(&m, HASH, "off");
+    let item = w.records[0].item.clone();
+    let manifest = hil_manifest(&m, &m.config_checksum);
+    w.records.retain(|r| r.item != item);
+    w.records.push(measured_entry(&m, &item, 2_000, 1_600));
+    assert!(rejections_of(&m, &w, &t, &manifest, &dev()).is_empty());
+    w.records.push(measured_entry(&m, &item, 2_600, 2_080));
+    let r = rejections_of(&m, &w, &t, &manifest, &dev());
+    assert_rejects(&r, "R28.7", &item);
+    w.records.pop();
+    let twice = t.parameters[0].clone();
+    t.parameters.push(twice.clone());
+    let r = rejections_of(&m, &w, &t, &manifest, &dev());
+    assert_rejects(&r, "R13.3", &twice.symbol);
 }
