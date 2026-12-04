@@ -43,6 +43,13 @@ use crate::logic::{Config, KIND_SPORADIC, MAX_PRIORITY};
 
 verus! {
 
+/// The most Partitions the linked Kernel accepts (`Bound::validate`):
+/// Kernel_Arch keeps a stack floor for 16 (`cm4::entry::MAX_FLOORS`) and
+/// the restart's zero table has 16 entries of which the first is the
+/// Kernel's (`hw::INIT_RANGES`). The Generator has the same rule.
+pub const MAX_PARTITIONS: usize = 15;
+
+
 // ------------------------------------------------------- priority encodings
 
 /// NVIC priority encoding of an rsk level: level 0 (Kernel) is 0x00; a
@@ -864,6 +871,10 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     fn validate(&self) -> (ok: bool) {
         self.cfg.validate()
             && self.cfg.slot_count as usize == NS
+            // 2026-12-04 (the audit's finding): more Partitions than the
+            // Kernel keeps stack floors and zero-table entries for passed
+            // this check and failed at the first dispatch into one of them.
+            && NP <= MAX_PARTITIONS
             && NL <= 255
             && NE > 0
             && NE < 0x4000_0000

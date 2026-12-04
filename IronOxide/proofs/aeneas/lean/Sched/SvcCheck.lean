@@ -19,7 +19,7 @@ set_option linter.internalConstructors false
 namespace rsk_kernel
 
 /-- [rsk_kernel::arch::cm4::entry::svc_check_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2879:0-2907:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3670:0-3714:1
     Visibility: public -/
 def arch.cm4.entry.svc_check_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :

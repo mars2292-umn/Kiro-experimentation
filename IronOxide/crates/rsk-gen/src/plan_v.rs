@@ -699,9 +699,17 @@ fn all_windowed_x(names: &Vec<String>, ws: &Vec<Window>) -> (ok: bool)
     true
 }
 
-/// R16.5: no window holds the byte below the RAM region (below the stack).
+/// R16.5: no window lies below the RAM region, and so below the stack
+/// (2026-12-04, with the Kernel's `PartitionLayout::wf`: until then only
+/// the byte next to the region was kept free, which covers one address and
+/// not a frame that reaches further down).
 pub open spec fn below_stack_free(p: PartitionRegions) -> bool {
-    forall|w: int| 0 <= w < p.windows@.len() ==> !holds(win_iv(#[trigger] p.windows@[w]), p.ram.base - 1)
+    forall|w: int| 0 <= w < p.windows@.len() ==> !lies_below(win_iv(#[trigger] p.windows@[w]), p.ram.base as int)
+}
+
+/// The interval ends at or before the address.
+pub open spec fn lies_below(a: Iv, x: int) -> bool {
+    a.base + span(a.k) <= x
 }
 
 /// The interval holds the address.
@@ -712,18 +720,16 @@ pub open spec fn holds(a: Iv, x: int) -> bool {
 fn below_stack_x(p: &PartitionRegions) -> (ok: bool)
     ensures ok == below_stack_free(*p),
 {
-    let below: i64 = p.ram.base as i64 - 1;
     let mut w: usize = 0;
     while w < p.windows.len()
         invariant
             w <= p.windows@.len(),
-            below == p.ram.base - 1,
-            forall|u: int| 0 <= u < w ==> !holds(win_iv(#[trigger] p.windows@[u]), p.ram.base - 1),
+            forall|u: int| 0 <= u < w ==> !lies_below(win_iv(#[trigger] p.windows@[u]), p.ram.base as int),
         decreases p.windows@.len() - w,
     {
         let x = &p.windows[w];
-        if x.base as i64 <= below && below < x.base as i64 + span_x(x.size_log2) as i64 {
-            assert(holds(win_iv(p.windows@[w as int]), p.ram.base - 1));
+        if x.base as i64 + span_x(x.size_log2) as i64 <= p.ram.base as i64 {
+            assert(lies_below(win_iv(p.windows@[w as int]), p.ram.base as int));
             return false;
         }
         w += 1;

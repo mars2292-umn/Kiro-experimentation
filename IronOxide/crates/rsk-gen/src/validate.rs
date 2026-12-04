@@ -33,6 +33,10 @@ pub const MAX_ENDPOINT_STORAGE: u64 = 8 * 1024;
 pub const PPI_TASK_OFFSETS: std::ops::Range<u32> = 0x000..0x100;
 pub const PPI_EVENT_OFFSETS: std::ops::Range<u32> = 0x100..0x200;
 
+/// The most Partitions a declaration may have: the Kernel's
+/// `arch::bound::MAX_PARTITIONS` (its stack floors and its zero table).
+pub const MAX_PARTITIONS: usize = 15;
+
 pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> {
     let mut d = Vec::new();
     let Some(target) = Target::by_name(&decl.target) else {
@@ -93,6 +97,14 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
 
     if decl.partitions.is_empty() {
         d.push(Diagnostic::new("R21.3", ItemRef::Declaration, "at least one Partition is required (PR-28)"));
+    }
+    // 2026-12-04 (the audit's finding on more than 16 Partitions): the
+    // Kernel keeps a stack floor for 16 Partitions and its restart walks a
+    // zero table of 16 entries, the first the Kernel's own, so 15 is the
+    // most a Target build can have. Until this date the limit surfaced only
+    // after linking, as the Config_Checker's zero-table diagnostic.
+    if decl.partitions.len() > MAX_PARTITIONS {
+        d.push(Diagnostic::new("R21.3", ItemRef::Declaration, format!("{} Partitions are declared; the Kernel supports at most {MAX_PARTITIONS} (`rsk_kernel::arch::bound::MAX_PARTITIONS`)", decl.partitions.len())));
     }
     let highest_level = decl.partitions.iter().map(|p| p.level.code()).min().unwrap_or(0);
     let mut partition_names = BTreeSet::new();

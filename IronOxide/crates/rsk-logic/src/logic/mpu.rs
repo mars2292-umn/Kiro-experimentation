@@ -432,6 +432,10 @@ impl PartitionLayout {
         &&& forall|w: int| 0 <= w < self.window_count ==> self.windows[w].disjoint(&self.ram) && self.windows[w].disjoint(&self.code)
         // R16.5: the word below the stack belongs to no writable interval of the Partition.
         &&& forall|w: int| 0 <= w < self.window_count ==> !self.windows[w].contains(self.ram.base as int - 1)
+        // R16.5 (2026-12-04, the audit's finding): no window lies below
+        // the RAM region, so that no address below the stack is writable,
+        // whatever the size of the frame that overflows it.
+        &&& forall|w: int| 0 <= w < self.window_count ==> self.ram.end() <= self.windows[w].base as int
         // A Partition's own windows are pairwise disjoint, so that a read-only
         // window (DD-08) is not also granted read-write by another region.
         &&& forall|v: int, w: int| 0 <= v < w < self.window_count ==> self.windows[v].disjoint(&self.windows[w])
@@ -651,6 +655,7 @@ impl<const NP: usize> Layout<NP> {
                 self.shared_code.rules_ok(), self.kernel_flash.rules_ok(), self.kernel_ram.rules_ok(), self.kernel_windows_ok(),
                 good ==> forall|i: int| 0 <= i < w ==> pl.windows[i].rules_ok() && pl.windows[i].disjoint(&pl.ram) && pl.windows[i].disjoint(&pl.code)
                     && !pl.windows[i].contains(pl.ram.base as int - 1)
+                    && pl.ram.end() <= pl.windows[i].base as int
                     && pl.windows[i].disjoint(&self.kernel_flash) && pl.windows[i].disjoint(&self.kernel_ram) && pl.windows[i].disjoint(&self.shared_code)
                     && self.apart_from_kernel_windows(&pl.windows[i]),
                 good ==> forall|i: int, j: int| 0 <= i < j < w ==> pl.windows[i].disjoint(&pl.windows[j]),
@@ -686,14 +691,19 @@ impl<const NP: usize> Layout<NP> {
                     // R16.2: the window against the Kernel peripheral intervals.
                     good = false;
                 } else {
-                    // The word below the stack: with the window disjoint from RAM, it is
-                    // inside the window only if the window ends exactly at the RAM base.
+                    // No window below the stack (R16.5; 2026-12-04: until
+                    // then only a window ending exactly at the RAM base was
+                    // refused, which kept one address below the stack and
+                    // not a frame that reaches further down): with the
+                    // window disjoint from RAM, it is below RAM exactly
+                    // when it ends at or before the RAM base.
                     let wsize = pow2_u32(win.size_log2) as u64;
-                    if (win.base as u64) + wsize == pl.ram.base as u64 {
+                    if (win.base as u64) + wsize <= pl.ram.base as u64 {
                         good = false;
                     } else {
                         proof {
                             assert(!win.contains(pl.ram.base as int - 1));
+                            assert(pl.ram.end() <= win.base as int);
                         }
                     }
                 }
@@ -1006,6 +1016,24 @@ impl<const NP: usize> Layout<NP> {
     /// Property 12 (c), R16.5: the word below a Partition's stack is granted
     /// to no writable region of its view, so a stack overflow faults before
     /// it modifies memory outside the stack region.
+    /// R16.5 (2026-12-04): no address below a Partition's RAM region, and
+    /// so below its stack, is writable in its view: a frame that overflows
+    /// the stack faults wherever below the region it writes, not only at
+    /// the address next to it.
+    pub proof fn lemma_below_stack_faults(&self, p: int, v: &View, a: int)
+        requires self.wf(), 0 <= p < NP, self.is_view_of(p, v), a < self.partitions[p].ram.base,
+        ensures !v.writable(a),
+    {
+        self.lemma_view_within_layout(p, v, a);
+        assert(self.partition_ok(p));
+        if v.writable(a) {
+            assert(!self.partitions[p].ram.contains(a));
+            let w = choose|w: int| 0 <= w < self.partitions[p].window_count && self.partitions[p].windows[w].contains(a);
+            assert(self.partitions[p].ram.end() <= self.partitions[p].windows[w].base as int);
+            assert(false);
+        }
+    }
+
     pub proof fn lemma_stack_overflow_faults(&self, p: int, v: &View)
         requires self.wf(), 0 <= p < NP, self.is_view_of(p, v),
         ensures !v.writable(self.partitions[p].ram.base as int - 1),

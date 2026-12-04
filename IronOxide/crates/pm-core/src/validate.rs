@@ -132,8 +132,8 @@ pub mod spec {
                 && (w[16]@ + w[4]@) * 1_000 <= 60_000_000 / w[2]@
                 && (w[5]@ != 1 || w[6] <= w[4]))
             && (tracks_spec(m) && m.paces == Chambers::Both ==> w[4]@ >= w[7]@ + 30)
-            && (m.adaptive ==> w[1] <= w[3])
-            && (tracks_spec(m) && m.adaptive ==> w[3] <= w[2])
+            && (m.adaptive || (tracks_spec(m) && w[20]@ == 1) ==> w[1] <= w[3])
+            && (tracks_spec(m) && (m.adaptive || w[20]@ == 1) ==> w[3] <= w[2])
             && (hysteresis_spec(m) && w[18]@ != 0 ==> w[18] <= w[1])
         }
     }
@@ -355,7 +355,12 @@ const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
         true
     };
     let offset = !m.uses_sensed_av_offset() || w[word::FIXED_AV] >= w[word::SENSED_AV_OFFSET] + 30;
-    let sensor = !m.adaptive || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));
+    // 2026-12-04 (the audit's finding): a tracking Mode with the Atrial
+    // Tachycardia Response on uses the MSR too, in ATR Fallback, where
+    // the Mode in force is VVIR (PM14.6); until this date its MSR was
+    // limited only by its range.
+    let uses_msr = m.adaptive || (m.tracks() && w[word::ATR] == 1);
+    let sensor = !uses_msr || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));
     let hysteresis = !m.uses_hysteresis() || w[word::HRL] == 0 || w[word::HRL] <= w[word::LRL];
     tracking && offset && sensor && hysteresis
 }

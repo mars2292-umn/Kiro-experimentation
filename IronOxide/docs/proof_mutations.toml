@@ -3220,8 +3220,8 @@ prover = "creusot"
 id = "pm-validate-p5-sensor-limit-dropped"
 kills = "Property P5 on `validate`, through `limits_hold`'s contract (task 19.5): with LRL ≤ MSR no longer required in the rate-adaptive Modes, the program admits a set Table 19-5 refuses"
 file = "crates/pm-core/src/validate.rs"
-find = "    let sensor = !m.adaptive || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));\n"
-replace = "    let sensor = !m.adaptive || (!m.tracks() || w[word::MSR] <= w[word::URL]);\n"
+find = "    let sensor = !uses_msr || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));\n"
+replace = "    let sensor = !uses_msr || (!m.tracks() || w[word::MSR] <= w[word::URL]);\n"
 expect = ["proof failed", "vc_limits_hold"]
 package = "pm-core-proof"
 prover = "creusot"
@@ -3230,8 +3230,8 @@ prover = "creusot"
 id = "pm-validate-p5-msr-above-url-admitted"
 kills = "Property P5 on `validate`, through `limits_hold`'s contract (the limit of 2026-11-25): with MSR ≤ URL no longer required in the rate-adaptive Modes that track, the program admits a set whose sensor rate is above the rate Property P1 holds pacing to"
 file = "crates/pm-core/src/validate.rs"
-find = "    let sensor = !m.adaptive || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));\n"
-replace = "    let sensor = !m.adaptive || w[word::LRL] <= w[word::MSR];\n"
+find = "    let sensor = !uses_msr || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));\n"
+replace = "    let sensor = !uses_msr || w[word::LRL] <= w[word::MSR];\n"
 expect = ["proof failed", "vc_limits_hold"]
 package = "pm-core-proof"
 prover = "creusot"
@@ -8517,4 +8517,31 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 find = "        let (hop, safe) = stack_violation_core(k, hw, tables, state, t);\n        let ghost hs = hw.hw();\n        hw.apply(Action::Pend(n));\n        svc_of_ended_job_core(k, hw, depth_before);"
 replace = "        let (hop, safe) = stack_violation_core(k, hw, tables, state, t);\n        let ghost hs = hw.hw();\n        hw.apply(Action::Pend(n));"
 expect = ["entry.rs", "postcondition not satisfied"]
+
+# 2026-12-04: the audit's remaining medium findings (no window below a
+# Partition's RAM, R16.5; when the supervisor call's stack check reports).
+[[mutation]]
+id = "layout-window-below-ram-only-when-adjacent"
+kills = "PartitionLayout::wf's clause that no window lies below the RAM region (R16.5, 2026-12-04): the validation that refuses only a window ending exactly at the RAM base, as it did before"
+file = "crates/rsk-logic/src/logic/mpu.rs"
+find = "                    if (win.base as u64) + wsize <= pl.ram.base as u64 {"
+replace = "                    if (win.base as u64) + wsize == pl.ram.base as u64 {"
+expect = ["mpu.rs"]
+
+[[mutation]]
+id = "plan-window-below-ram-only-when-adjacent"
+kills = "plan_v::below_stack_free (R16.5, 2026-12-04): the Generator's check that takes a window ending below the RAM base, short of it, as not below the stack"
+file = "crates/rsk-gen/src/plan_v.rs"
+find = "        if x.base as i64 + span_x(x.size_log2) as i64 <= p.ram.base as i64 {"
+replace = "        if x.base as i64 + span_x(x.size_log2) as i64 == p.ram.base as i64 {"
+expect = ["plan_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "svc-check-reports-with-no-job-executing"
+kills = "svc_check_core's contract of when it reports (2026-12-04; the shell takes its reading of the time base only then): a check that goes on to the response with no Job executing"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    if exc_return & 4 == 0 || state.current_partition == 0xFF || psp_in_stack(tables, state, psp) {\n        proof {\n            lemma_pends_none(k, tables, old(hw).hw(), hw.hw(), no_others());"
+replace = "    if exc_return & 4 == 0 || psp_in_stack(tables, state, psp) {\n        proof {\n            lemma_pends_none(k, tables, old(hw).hw(), hw.hw(), no_others());"
+expect = ["entry.rs"]
 

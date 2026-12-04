@@ -98,6 +98,13 @@ pub const PARTITION_STOP_WORK: [[u16; 4]; NP] = [
     [1, 0, 2, 4], // comms
     [1, 0, 0, 3], // diag
 ];
+/// Canonical image of `PARTITION_STOP_WORK`, for the Config_Checker (R14.10, R24.1, R26.4).
+#[used]
+#[no_mangle]
+pub static RSK_STOP_WORK_IMAGE: [u8; 24] = [0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00];
+#[used]
+#[no_mangle]
+pub static RSK_STOP_WORK_CHECKSUM: u32 = 0x9b5611f4;
 pub const NEP: usize = 5;
 const NO_ENDPOINT: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 0, payload: 0, roles: 0, tasks: [0xFF; 4], partitions: [0xFF; 4], release: [false; 4], storage: 0, validates: [[false; 4]; 4] };
 const ENDPOINT_0: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 4, payload: 120, roles: 2, tasks: [4, 3, 0xFF, 0xFF], partitions: [1, 0, 0xFF, 0xFF], release: [false, false, false, false], storage: 0, validates: [[false, false, false, false], [true, false, false, false], [false, false, false, false], [false, false, false, false]] }; // program (plain `[u32;30]`): dcm => comms.link, pg => therapy.control

@@ -483,6 +483,27 @@ fn limit_hrl_not_above_lrl() {
     assert!(refused > 1_000);
 }
 
+/// PM14.6, Table 19-5 (2026-12-04, the audit's finding): a tracking Mode
+/// with the Atrial Tachycardia Response on uses the MSR in ATR Fallback,
+/// so its MSR is held between the LRL and the URL as a rate-adaptive
+/// Mode's is; with the response off the MSR is unused and only its range
+/// binds.
+#[test]
+fn a_tracking_mode_with_atr_on_has_its_msr_between_the_lrl_and_the_url() {
+    assert_eq!(Mode::PROGRAMMABLE[1], Mode::DDD);
+    for atr in [0u32, 1] {
+        for msr in (50..=175).step_by(5) {
+            let mut w = loose(1);
+            w[word::ATR] = atr;
+            w[word::MSR] = msr;
+            let within = w[word::LRL] <= msr && msr <= w[word::URL];
+            assert_eq!(validate(&w).is_some(), atr == 0 || within, "ATR {atr}, MSR {msr}, LRL {}, URL {}", w[word::LRL], w[word::URL]);
+        }
+    }
+    let w = loose(1);
+    assert!(w[word::LRL] > 50 || w[word::URL] < 175, "the loose set leaves an MSR outside the limits to try");
+}
+
 /// Property P5 per parameter in DDD, where every limit binds: with every
 /// other word at the loose set's value, a word is accepted exactly at the
 /// values of its row that keep the limits.

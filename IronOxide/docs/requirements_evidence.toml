@@ -363,8 +363,15 @@ name = "wf"
 tool = "verus"
 body = true
 after = "impl PartitionLayout"
-says = "One Partition's layout is well formed when its code and RAM obey the region rules, the RAM is at least 256 bytes and holds the stack, it has at most MAX_WINDOWS windows, each obeying the rules, the code, the RAM and the windows are pairwise disjoint, and no window holds the word below the RAM."
-reviewed = "3edb29baf2a22407"
+says = "One Partition's layout is well formed when its code and RAM obey the region rules, the RAM is at least 256 bytes and holds the stack, it has at most MAX_WINDOWS windows, each obeying the rules, the code, the RAM and the windows are pairwise disjoint, no window holds the word below the RAM, and (since 2026-12-04) no window lies below the RAM at all."
+reviewed = "02513d670a866dc1"
+
+[[row.statement]]
+file = "crates/rsk-logic/src/logic/mpu.rs"
+name = "lemma_below_stack_faults"
+tool = "verus"
+says = "No address below a Partition's RAM, where its stack ends, is writable in that Partition's view: every such address, not only the one next to the region."
+reviewed = "550f87556437521d"
 
 [[row.statement]]
 file = "crates/rsk-logic/src/logic/mpu.rs"
@@ -485,8 +492,8 @@ reviewed = "084b35881870bb2d"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "svc_check_core"
 tool = "verus"
-says = "At a supervisor call the Kernel either changes nothing and serves the call, in which case, if the call came from a Job, the frame on the process stack lies inside the stack region of the executing Job's Partition; or it treats the stack pointer as a stack violation: the Partition's fault response is applied, the loaded view is unchanged and the pending stacking fault is discarded. So the Kernel reads a Job's frame only inside that Job's Partition's stack region."
-reviewed = "471b221598d62fea"
+says = "At a supervisor call the Kernel either changes nothing and serves the call, in which case, if the call came from a Job, the frame on the process stack lies inside the stack region of the executing Job's Partition; or it treats the stack pointer as a stack violation: the Partition's fault response is applied, the loaded view is unchanged and the pending stacking fault is discarded. So the Kernel reads a Job's frame only inside that Job's Partition's stack region. It reports exactly when the call came on the process stack with a Job executing and the pointer outside that Job's Partition's stack region (since 2026-12-04)."
+reviewed = "cc1dd54be51a4089"
 
 
 # ---------------------------------------------------------------- R17

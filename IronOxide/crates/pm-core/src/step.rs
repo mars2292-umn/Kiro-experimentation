@@ -334,7 +334,18 @@ pub fn shortest(p: Params) -> creusot_std::prelude::Int {
     use creusot_std::macros::pearlite;
     pearlite! {
         if p.mode.adaptive {
-            if p.msr@ < p.lrl@ { p.msr@ } else { p.lrl@ }
+            // 2026-12-04: with the Atrial Tachycardia Response on, the
+            // set can be in Fallback, where the floor is the shorter of
+            // the MSR and URL intervals (`escape`).
+            if p.atr {
+                if p.msr@ < p.url@ {
+                    if p.msr@ < p.lrl@ { p.msr@ } else { p.lrl@ }
+                } else {
+                    if p.url@ < p.lrl@ { p.url@ } else { p.lrl@ }
+                }
+            } else {
+                if p.msr@ < p.lrl@ { p.msr@ } else { p.lrl@ }
+            }
         } else {
             if p.url@ < p.lrl@ { p.url@ } else { p.lrl@ }
         }
@@ -379,7 +390,19 @@ fn escape(p: &Params, st: &State, at: Micros) -> u32 {
     if (p.rate_smoothing_up != 0 || p.rate_smoothing_down != 0) && st.cycle_known {
         e = smoothed(e, st.last_cycle, p.rate_smoothing_up, p.rate_smoothing_down);
     }
-    let shortest = if p.mode.adaptive { p.msr } else { p.url };
+    // PM14.6 (2026-12-04, the audit's finding): in Fallback the Mode in
+    // force is VVIR, and until this date the floor was then the MSR
+    // interval alone. A set whose MSR is below the rate Fallback began at
+    // (it begins at a tracked rate, up to the URL) dropped to the MSR at
+    // once instead of falling in a straight line to the LRL. In Fallback
+    // the floor is the shorter of the two intervals; the sensor's own rate
+    // is still held to the MSR where it is computed (`sensor_next`).
+    let in_fallback = p.atr && matches!(st.atr.phase, AtrPhase::Fallback);
+    let shortest = if p.mode.adaptive {
+        if in_fallback && p.url < p.msr { p.url } else { p.msr }
+    } else {
+        p.url
+    };
     if e < shortest {
         e = shortest;
     }

@@ -428,6 +428,27 @@ fn premature_beats_do_not_start_atr() {
     }
 }
 
+/// PM14.6 (2026-12-04, the audit's finding): Fallback begins at the tracked
+/// rate even when the MSR is below it. With the URL at 175 ppm and the MSR
+/// at its nominal 120, the first Fallback interval is near the tracked
+/// cycle, not the MSR's 500 ms, and the interval lengthens from there.
+#[test]
+fn fallback_from_a_rate_above_the_msr_is_not_cut_to_the_msr() {
+    let p = Params { url: interval_of_ppm(175), pvarp: 150_000, ..atr_set(10, 1) };
+    assert_eq!(p.msr, interval_of_ppm(120));
+    let r = run(p, 100, |_| 0, &atrial(1_000_000, 100_000_000, 300_000));
+    let fallback = r.trace.iter().find(|t| t.2 == AtrPhase::Fallback).expect("Fallback").0;
+    let before: Vec<u64> = r.paces.iter().filter(|p| p.0 == V && p.1 <= fallback).map(|p| p.1).collect();
+    let tracked = before[before.len() - 1] - before[before.len() - 2];
+    assert!(tracked < 450_000, "tracking above the MSR: {tracked}");
+    let after: Vec<u64> = r.paces.iter().filter(|p| p.0 == V && p.1 >= fallback).map(|p| p.1).collect();
+    let i: Vec<u64> = after.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(i[0] < 450_000, "the first Fallback interval is near the tracked cycle, not the MSR interval: {}", i[0]);
+    assert!(i.windows(2).all(|w| w[1] >= w[0]), "the interval only lengthens: {:?}", &i[..8]);
+    let late = after.iter().position(|t| *t > fallback + 61_000_000).expect("a Pace after the Fallback Time");
+    assert!(i[late..].iter().all(|x| *x == 1_000_000), "at the LRL after the Fallback Time");
+}
+
 #[test]
 fn the_fallback_rate_falls_in_a_straight_line_to_the_lrl() {
     let p = atr_set(10, 1);

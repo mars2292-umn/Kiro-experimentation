@@ -686,6 +686,27 @@ pub(crate) mod tests {
         assert!(errs.iter().any(|e| e.rule == "R22.5" && e.item.to_string() == "protocol Idle"), "{errs:?}");
     }
 
+    /// 2026-12-04 (the audit's finding): more Partitions than the Kernel
+    /// keeps stack floors and zero-table entries for are refused by the
+    /// Generator, whatever else such a declaration is refused for.
+    #[test]
+    fn r21_3_more_partitions_than_the_kernel_supports_are_refused() {
+        let mut d = demo();
+        let first = d.partitions[0].clone();
+        while d.partitions.len() <= crate::validate::MAX_PARTITIONS {
+            let mut p = first.clone();
+            p.name = format!("extra{}", d.partitions.len());
+            p.krate = p.name.clone();
+            p.tasks.clear();
+            p.resources.clear();
+            p.peripherals.clear();
+            d.partitions.push(p);
+        }
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R21.3" && e.message.contains("at most 15")), "{errs:?}");
+        assert!(generate(&demo()).is_ok());
+    }
+
     /// Task 21.6 (R41.3; Verification_Plan 5.15, A-P8): a Task may play roles
     /// of several Protocol-governed Endpoints; the declared gating (`after`)
     /// must name a Protocol Endpoint of the same Task and be acyclic across

@@ -1008,6 +1008,27 @@ pub fn svc_check_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
 {
     #[cfg(feature = "trace-ram")]
     let (start, seq_before) = (hw::dwt_cyccnt(), k.log_seq());
+    // The check that passes changes nothing and takes no reading: decided
+    // here as `svc_check_core` decides it (its contract says when it
+    // reports).
+    if exc_return & 4 == 0 || state.current_partition == 0xFF || entry::psp_in_stack(tables, state, psp) {
+        proof {
+            entry::lemma_pends_none(k, tables, old(hw).hw(), hw.hw(), no_others());
+        }
+        return None;
+    }
+    // R18.2 (2026-12-04, the rest of the audit's finding on a Budget event
+    // armed from a stale reading): the check that reports is an entry that
+    // can end the Job and resume the one below it, whose Budget event is
+    // then armed. Its reading of the time base is taken before its core,
+    // as every other entry's is (`entry::observe_core`).
+    let ghost k_in = *k;
+    entry::observe_core(k, hw);
+    let ghost k_obs = *k;
+    proof {
+        k_obs.lemma_observed(&k_in);
+        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
+    }
     let (hop, safe) = match entry::svc_check_core(k, hw, tables, state, psp, exc_return) {
         Some(r) => r,
         None => return None,

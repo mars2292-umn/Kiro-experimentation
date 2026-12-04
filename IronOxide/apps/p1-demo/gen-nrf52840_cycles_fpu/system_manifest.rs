@@ -101,6 +101,13 @@ pub const PARTITION_STOP_WORK: [[u16; 4]; NP] = [
     [2, 0, 0, 0], // part1
     [2, 1, 2, 0], // part2
 ];
+/// Canonical image of `PARTITION_STOP_WORK`, for the Config_Checker (R14.10, R24.1, R26.4).
+#[used]
+#[no_mangle]
+pub static RSK_STOP_WORK_IMAGE: [u8; 24] = [0x03, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00];
+#[used]
+#[no_mangle]
+pub static RSK_STOP_WORK_CHECKSUM: u32 = 0x715f93b8;
 pub const NEP: usize = 0;
 const NO_ENDPOINT: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 0, payload: 0, roles: 0, tasks: [0xFF; 4], partitions: [0xFF; 4], release: [false; 4], storage: 0, validates: [[false; 4]; 4] };
 pub const ENDPOINTS: [::rsk_kernel::arch::EndpointCfg; NEP] = [

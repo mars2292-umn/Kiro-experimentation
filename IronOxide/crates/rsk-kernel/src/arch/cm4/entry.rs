@@ -3677,6 +3677,10 @@ pub fn svc_check_core<K: KernelOps, A: KernelArch, T: Tables>(
         forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
+        // 2026-12-04: when the check reports, from what it was called with
+        // alone (the shell takes its reading of the time base only then).
+        r is Some <==> exc_return & 4 != 0 && old(state).current_partition != 0xFF
+            && !spec_psp_in_stack(tables, old(state).current_partition as int, psp as int),
         // A1 across entries (R7, 2026-11-21): the run theorem's step, for
         // the check that passes (nothing written) and the one that reports.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r is Some && r.unwrap().1),
@@ -4380,8 +4384,9 @@ fn dispatch_job_core<K: KernelOps, A: KernelArch, T: Tables>(
     let level = info.priority as usize;
     if (info.partition as usize) >= MAX_FLOORS {
         // More Partitions than `ArchState` keeps floors for: a
-        // configuration the Generator rejects; the backstop is a
-        // Kernel fault into the safe state.
+        // configuration the Generator rejects and `Bound::validate`
+        // refuses at boot (`MAX_PARTITIONS`, since 2026-12-04); the
+        // backstop is a Kernel fault into the safe state.
         k.fault(EV_HARDFAULT, true);
         let ghost ha = hw.hw();
         let safe = apply_core(k, hw, tables, state);
