@@ -1,0 +1,2973 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verus-cov.invalid/schema/coverage-report-1.0.0.schema.json",
+  "title": "Verus_Cov Coverage_Report 1.0.0",
+  "description": "A Verus_Cov Coverage_Report. Identifiers are unique within a report and every reference names an object in the same report (Requirement 16.9). x-sort-key states the order of each array; x-timing-field marks the Timing_Fields (Requirement 19.6). Identifier strings compare by byte value; enum values compare in the order this document lists them.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "The Schema_Version, MAJOR.MINOR.PATCH."
+    },
+    "result_status": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "verification_failed"
+      ],
+      "description": "The Result_Status."
+    },
+    "column_unit": {
+      "type": "string",
+      "enum": [
+        "utf8_bytes",
+        "utf16_code_units",
+        "unicode_scalar_values"
+      ],
+      "description": "The unit of every Source_Span column; a tab is one unit (Requirement 17.3)."
+    },
+    "target_crate_root": {
+      "type": "string",
+      "description": "The absolute path of the Target_Crate_Root, with '/' separators (Requirement 17.8).",
+      "minLength": 1
+    },
+    "over_approximation_notes": {
+      "$ref": "#/$defs/OverApproxNotes",
+      "description": "The fixed statements of Requirements 21.4, 21.5 and 21.7."
+    },
+    "run_metadata": {
+      "$ref": "#/$defs/RunMetadata",
+      "description": "What the run used and how long it took."
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "Every Diagnostic.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "x-sort-key": "span (file path by byte value, then start line, start column, end line and end column, with null spans last), then kind in the order of DiagnosticKind, then message by byte value"
+    },
+    "trusted_base": {
+      "$ref": "#/$defs/TrustedBaseSection",
+      "description": "The Trusted_Base_Section."
+    },
+    "functions": {
+      "type": "array",
+      "description": "Every function of the Target_Crate.",
+      "items": {
+        "$ref": "#/$defs/FunctionInfo"
+      },
+      "x-sort-key": "id"
+    },
+    "source_elements": {
+      "type": "array",
+      "description": "Every Source_Element.",
+      "items": {
+        "$ref": "#/$defs/SourceElement"
+      },
+      "x-sort-key": "id"
+    },
+    "obligations": {
+      "type": "array",
+      "description": "Every Proof_Obligation. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/ProofObligation"
+      },
+      "x-sort-key": "id"
+    },
+    "instrumentation_divergences": {
+      "type": "array",
+      "description": "Every Instrumentation_Divergence. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/InstrumentationDivergence"
+      },
+      "x-sort-key": "obligation identifier"
+    },
+    "check_records": {
+      "type": "array",
+      "description": "Every Check_Record. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/CheckRecord"
+      },
+      "x-sort-key": "id"
+    },
+    "element_statuses": {
+      "type": "array",
+      "description": "The Element_Status of each Source_Element for each Obligation_Category. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/ElementStatusEntry"
+      },
+      "x-sort-key": "element identifier, then category in the order spec, safety, unclassified"
+    },
+    "obligation_statuses": {
+      "type": "array",
+      "description": "Every Obligation_Status. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/ObligationStatusEntry"
+      },
+      "x-sort-key": "obligation identifier, then element identifier"
+    },
+    "rollups": {
+      "$ref": "#/$defs/Rollups",
+      "description": "Every Rollup. Present only when result_status is verified."
+    },
+    "vacuity_warnings": {
+      "type": "array",
+      "description": "Every Vacuity_Warning. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/VacuityWarning"
+      },
+      "x-sort-key": "kind in the order unsatisfiable_preconditions, body_independent_postcondition, then function identifier for unsatisfiable_preconditions and obligation identifier for body_independent_postcondition"
+    },
+    "precondition_satisfiability": {
+      "type": "array",
+      "description": "The Precondition_Satisfiability of each function that Requirement 14.1 selects. Present only when result_status is verified.",
+      "items": {
+        "$ref": "#/$defs/PreconditionResult"
+      },
+      "x-sort-key": "function identifier"
+    },
+    "failed_obligations": {
+      "type": "array",
+      "description": "Every Failed_Obligation once. Present only when result_status is verification_failed.",
+      "items": {
+        "$ref": "#/$defs/FailedObligation"
+      },
+      "x-sort-key": "file path by byte value, then start line, start column, end line and end column, with null spans last; null spans in the order Verus reported them (verus_order)"
+    }
+  },
+  "required": [
+    "schema_version",
+    "result_status",
+    "column_unit",
+    "target_crate_root",
+    "over_approximation_notes",
+    "run_metadata",
+    "diagnostics",
+    "trusted_base",
+    "functions",
+    "source_elements"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result_status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "result_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "obligations",
+          "instrumentation_divergences",
+          "check_records",
+          "element_statuses",
+          "obligation_statuses",
+          "rollups",
+          "vacuity_warnings",
+          "precondition_satisfiability"
+        ],
+        "not": {
+          "required": [
+            "failed_obligations"
+          ]
+        },
+        "properties": {
+          "trusted_base": {
+            "properties": {
+              "elements": {
+                "items": {
+                  "required": [
+                    "covered_obligations"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "failed_obligations"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "obligations"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "instrumentation_divergences"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "check_records"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "element_statuses"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "obligation_statuses"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "rollups"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "vacuity_warnings"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "precondition_satisfiability"
+              ]
+            }
+          }
+        ],
+        "properties": {
+          "trusted_base": {
+            "properties": {
+              "elements": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "covered_obligations"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "FunctionId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier of a function, unique within the Coverage_Report (Requirement 16.9). A reference holds the identifier of an object present in the same Coverage_Report."
+    },
+    "ElementId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier of a Source_Element, unique within the Coverage_Report (Requirement 16.9). A reference holds the identifier of an object present in the same Coverage_Report."
+    },
+    "ObligationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier of a Proof_Obligation, unique within the Coverage_Report (Requirement 16.9). A reference holds the identifier of an object present in the same Coverage_Report."
+    },
+    "CheckId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier of a Check_Record, unique within the Coverage_Report (Requirement 16.9). A reference holds the identifier of an object present in the same Coverage_Report."
+    },
+    "SourceSpan": {
+      "type": "object",
+      "description": "A source location (Requirement 17.1). Lines and columns count from 1; the start is the first character of the spanned text and the end is the position immediately after its last character. The start is not after the end in line-then-column order.",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The file path: relative to the Target_Crate_Root for files inside it, absolute otherwise, with '/' separators and no '.' or '..' components (Requirement 17.2).",
+          "minLength": 1
+        },
+        "start_line": {
+          "type": "integer",
+          "description": "The line of the first spanned character, from 1.",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "start_col": {
+          "type": "integer",
+          "description": "The column of the first spanned character, from 1, in the report's column_unit.",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "end_line": {
+          "type": "integer",
+          "description": "The line of the position after the last spanned character.",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "end_col": {
+          "type": "integer",
+          "description": "The column of the position after the last spanned character, in the report's column_unit.",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "file",
+        "start_line",
+        "start_col",
+        "end_line",
+        "end_col"
+      ],
+      "additionalProperties": false
+    },
+    "SpanMark": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "macro_invocation_site",
+        "unmapped"
+      ],
+      "description": "How the Source_Span was obtained (Requirements 17.4 to 17.6): the element's own span, the span of a macro invocation site, or no span."
+    },
+    "FunctionClass": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "external_body",
+        "external",
+        "contains_assume"
+      ],
+      "description": "The Function_Class (Requirement 3)."
+    },
+    "ElementKind": {
+      "type": "string",
+      "enum": [
+        "exec_statement",
+        "proof_statement",
+        "requires_clause",
+        "ensures_clause",
+        "loop_invariant_clause",
+        "decreases_clause"
+      ],
+      "description": "The element kind of a Source_Element (Requirement 5.9)."
+    },
+    "TrustClass": {
+      "type": "string",
+      "enum": [
+        "checked",
+        "trusted",
+        "not_verified"
+      ],
+      "description": "The Trust_Class of a Source_Element (Requirement 3.10)."
+    },
+    "TrustedItemKind": {
+      "type": "string",
+      "enum": [
+        "constant",
+        "datatype",
+        "type_specification"
+      ],
+      "description": "The kind of a Trusted_Item (Requirement 3.17)."
+    },
+    "ObligationKind": {
+      "type": "string",
+      "enum": [
+        "postcondition",
+        "assertion",
+        "loop_invariant",
+        "callee_precondition",
+        "arithmetic_overflow",
+        "division_by_zero",
+        "bounds",
+        "termination",
+        "unclassified"
+      ],
+      "description": "The Obligation_Kind (Requirement 6.2)."
+    },
+    "ObligationCategory": {
+      "type": "string",
+      "enum": [
+        "spec",
+        "safety",
+        "unclassified"
+      ],
+      "description": "The Obligation_Category (Requirements 6.3, 6.4)."
+    },
+    "CheckResult": {
+      "type": "string",
+      "enum": [
+        "unsat",
+        "sat",
+        "unknown",
+        "resource_limit_exceeded",
+        "solver_error",
+        "stopped"
+      ],
+      "description": "The result of a Check. stopped means the Check was interrupted before Z3 returned a result (Requirement 21.3)."
+    },
+    "DiagnosticKind": {
+      "type": "string",
+      "enum": [
+        "unsupported_feature",
+        "spec_alias",
+        "trait_declaration_not_located",
+        "unmapped_element",
+        "discarded_span",
+        "precondition_check_not_possible",
+        "body_independence_check_not_possible"
+      ],
+      "description": "The kind of a Diagnostic (Requirement 20.3): unsupported_feature (Requirements 3.12, 3.14, 5.6, 6.5, 11.7), spec_alias (3.16), trait_declaration_not_located (4.4), unmapped_element (17.6), discarded_span (17.9), precondition_check_not_possible (14.6), body_independence_check_not_possible (15.5, 15.6)."
+    },
+    "RecordedArgument": {
+      "description": "One command-line argument, recorded exactly: a string when the argument is valid Unicode, otherwise an object holding its bytes in lower-case hex.",
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "The argument text."
+        },
+        {
+          "type": "object",
+          "description": "An argument that is not valid UTF-8.",
+          "properties": {
+            "non_utf8_hex": {
+              "type": "string",
+              "description": "The platform's encoded bytes of the argument, two lower-case hex digits per byte.",
+              "pattern": "^([0-9a-f]{2})+$"
+            }
+          },
+          "required": [
+            "non_utf8_hex"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "TimeBudgetSetting": {
+      "description": "The Time_Budget setting (Requirement 19.3), the same in two runs with the same options. Not a Timing_Field.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A duration in seconds: the supplied option value.",
+          "properties": {
+            "kind": {
+              "const": "seconds",
+              "type": "string",
+              "description": "The form of the setting."
+            },
+            "seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The Time_Budget in seconds."
+            }
+          },
+          "required": [
+            "kind",
+            "seconds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The Default_Settings rule: a multiple of the measured wall-clock time of the Verus invocation, capped (D-2).",
+          "properties": {
+            "kind": {
+              "const": "derived_from_verus_time",
+              "type": "string",
+              "description": "The form of the setting."
+            },
+            "multiple": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The multiple of the measured Verus time."
+            },
+            "cap_seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The largest Time_Budget the rule yields, in seconds."
+            }
+          },
+          "required": [
+            "kind",
+            "multiple",
+            "cap_seconds"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RunMetadata": {
+      "type": "object",
+      "description": "What the run used and how long it took (Requirements 9.4, 19.3, 19.8, 22.2 to 22.4).",
+      "properties": {
+        "verus_version": {
+          "type": "string",
+          "description": "The Verus version used in the run."
+        },
+        "z3_version": {
+          "type": "string",
+          "description": "The version of the Z3 used in the run."
+        },
+        "verus_cov_version": {
+          "type": "string",
+          "description": "The Verus_Cov version."
+        },
+        "z3_sha256": {
+          "type": "string",
+          "description": "The SHA-256 hash of the Z3 executable used in the run, in lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "platform_os": {
+          "type": "string",
+          "description": "The operating system of the machine, such as macos or linux."
+        },
+        "platform_arch": {
+          "type": "string",
+          "description": "The processor architecture of the machine, such as aarch64 or x86_64."
+        },
+        "verus_arguments": {
+          "type": "array",
+          "description": "The user's Verus_Arguments.",
+          "items": {
+            "$ref": "#/$defs/RecordedArgument"
+          },
+          "x-sort-key": "position on the command line (not sorted)"
+        },
+        "added_verus_arguments": {
+          "type": "array",
+          "description": "The arguments Verus_Cov adds to the Verus command line, kept apart from the user's. A temporary path in them is written as <temporary path>.",
+          "items": {
+            "$ref": "#/$defs/RecordedArgument"
+          },
+          "x-sort-key": "position on the Verus command line (not sorted)"
+        },
+        "solver_seed": {
+          "type": "integer",
+          "description": "The Solver_Seed passed to Z3 for every Check (Requirement 19.1).",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "cost_multiplier": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The Cost_Multiplier in effect."
+        },
+        "shrinking_enabled": {
+          "type": "boolean",
+          "description": "Whether the Shrinking_Pass was enabled."
+        },
+        "time_budget_setting": {
+          "$ref": "#/$defs/TimeBudgetSetting",
+          "description": "The Time_Budget setting in effect, not a Timing_Field (Requirement 19.6)."
+        },
+        "time_budget_in_effect_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The Time_Budget in effect for the run, in seconds (Requirement 19.8).",
+          "x-timing-field": true
+        },
+        "time_budget_exhausted": {
+          "type": "boolean",
+          "description": "Whether the Time_Budget was exhausted."
+        },
+        "budget_exhausted_status_count": {
+          "type": "integer",
+          "description": "The number of Assumed_Necessary Obligation_Statuses with Status_Reason budget_exhausted (Requirement 9.4).",
+          "minimum": 0
+        },
+        "verus_wall_ms": {
+          "type": "integer",
+          "description": "The total wall-clock time of the Verus invocations, in milliseconds (Requirement 22.2).",
+          "minimum": 0,
+          "x-timing-field": true
+        },
+        "total_run_ms": {
+          "type": "integer",
+          "description": "The wall-clock time from CLI start until the Report_Writer began writing the report, in milliseconds (Requirement 22.2).",
+          "minimum": 0,
+          "x-timing-field": true
+        },
+        "sum_initial_ms": {
+          "type": "integer",
+          "description": "The sum of the durations of all Initial_Checks, in milliseconds; 0 when none ran (Requirements 22.3, 22.4).",
+          "minimum": 0,
+          "x-timing-field": true
+        },
+        "sum_confirmation_ms": {
+          "type": "integer",
+          "description": "The sum of the durations of all Confirmation_Checks, in milliseconds; 0 when none ran.",
+          "minimum": 0,
+          "x-timing-field": true
+        },
+        "sum_shrink_ms": {
+          "type": "integer",
+          "description": "The sum of the durations of all Shrink_Checks, in milliseconds; 0 when none ran.",
+          "minimum": 0,
+          "x-timing-field": true
+        },
+        "sum_precondition_ms": {
+          "type": "integer",
+          "description": "The sum of the durations of all Precondition_Checks, in milliseconds; 0 when none ran.",
+          "minimum": 0,
+          "x-timing-field": true
+        }
+      },
+      "required": [
+        "verus_version",
+        "z3_version",
+        "verus_cov_version",
+        "z3_sha256",
+        "platform_os",
+        "platform_arch",
+        "verus_arguments",
+        "added_verus_arguments",
+        "solver_seed",
+        "cost_multiplier",
+        "shrinking_enabled",
+        "time_budget_setting",
+        "time_budget_in_effect_seconds",
+        "time_budget_exhausted",
+        "budget_exhausted_status_count",
+        "verus_wall_ms",
+        "total_run_ms",
+        "sum_initial_ms",
+        "sum_confirmation_ms",
+        "sum_shrink_ms",
+        "sum_precondition_ms"
+      ],
+      "additionalProperties": false
+    },
+    "OverApproxNotes": {
+      "type": "object",
+      "description": "The fixed statements of Requirements 21.4, 21.5 and 21.7, the same in every report of this Schema_Version.",
+      "properties": {
+        "covered": {
+          "type": "string",
+          "const": "Covered statuses (necessary and assumed_necessary) over-approximate the Source_Elements that the proofs depend on: a Source_Element with a Covered status may not be needed by the Proof_Obligation.",
+          "description": "Covered statuses are an over-approximation (Requirement 21.4)."
+        },
+        "necessary": {
+          "type": "string",
+          "const": "A necessary status means that the Shrink_Check returned sat with the Label of that Source_Element disabled and every Label outside the Working_Core disabled; the Source_Element may not be needed when Labels outside the Working_Core are enabled.",
+          "description": "What a necessary status means (Requirement 21.5)."
+        },
+        "not_covered": {
+          "type": "string",
+          "const": "Each Not_Covered Obligation_Status (redundant or unused) is backed by a Check_Record with result unsat in which the Label of that Source_Element was disabled. The Element_Status unused with Status_Reason no_hypothesis_occurrence means that no Obligation_Query of that Obligation_Category contains a Hypothesis attributed to that Source_Element. A Source_Element has a Not_Covered Element_Status for an Obligation_Category, including unused with no_hypothesis_occurrence, only when the Initial_Check of every Proof_Obligation of that Obligation_Category returned unsat.",
+          "description": "What backs a Not_Covered status (Requirement 21.7)."
+        }
+      },
+      "required": [
+        "covered",
+        "necessary",
+        "not_covered"
+      ],
+      "additionalProperties": false
+    },
+    "Diagnostic": {
+      "type": "object",
+      "description": "A non-fatal message (Requirement 20.3).",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DiagnosticKind",
+          "description": "The kind of the Diagnostic."
+        },
+        "message": {
+          "type": "string",
+          "description": "The message.",
+          "minLength": 1
+        },
+        "span": {
+          "description": "The Source_Span of the construct that caused the Diagnostic; null when the cause has none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "message",
+        "span"
+      ],
+      "additionalProperties": false
+    },
+    "AssumingAttribute": {
+      "type": "object",
+      "description": "An attribute by which Verus assumes something about a function (Requirement 3.15).",
+      "properties": {
+        "attribute_text": {
+          "type": "string",
+          "description": "The attribute as written."
+        },
+        "span": {
+          "description": "The attribute's Source_Span; null when it has none in a Source_File.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "attribute_text",
+        "span"
+      ],
+      "additionalProperties": false
+    },
+    "UnsupportedCause": {
+      "description": "What the Trust_Mapper could not handle in a function (Requirements 3.12, 3.14).",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A Verus attribute absent from the known-attribute list (Requirement 3.12).",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown_attribute",
+              "description": "The form of the cause."
+            },
+            "attribute_text": {
+              "type": "string",
+              "description": "The attribute text."
+            },
+            "span": {
+              "description": "The attribute's Source_Span; null when it has none in a Source_File.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SourceSpan"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "attribute_text",
+            "span"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A construct whose content the Trust_Mapper could not inspect (Requirement 3.14).",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "uninspected_construct",
+              "description": "The form of the cause."
+            },
+            "description": {
+              "type": "string",
+              "description": "What the construct is."
+            },
+            "span": {
+              "description": "The construct's Source_Span; null when it has none in a Source_File.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SourceSpan"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "description",
+            "span"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "TrustedBaseReason": {
+      "description": "One reason a function is in the Trusted_Base (Requirement 13.1).",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "The function is External_Body.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "external_body",
+              "description": "The reason."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The function is External.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "external",
+              "description": "The reason."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The function is Contains_Assume.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "contains_assume",
+              "description": "The reason."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The Trust_Mapper recorded an Unsupported_Feature Diagnostic for the function.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unsupported_feature",
+              "description": "The reason."
+            },
+            "cause": {
+              "$ref": "#/$defs/UnsupportedCause",
+              "description": "What the Trust_Mapper could not handle."
+            }
+          },
+          "required": [
+            "kind",
+            "cause"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "TrustedBaseFunction": {
+      "type": "object",
+      "description": "One function of the Trusted_Base (Requirement 13.1).",
+      "properties": {
+        "function": {
+          "$ref": "#/$defs/FunctionId",
+          "description": "The function."
+        },
+        "class": {
+          "$ref": "#/$defs/FunctionClass",
+          "description": "The Function_Class."
+        },
+        "span": {
+          "description": "The function's Source_Span; null when Requirement 17 selects none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "description": "Every reason for inclusion that applies, at least one.",
+          "items": {
+            "$ref": "#/$defs/TrustedBaseReason"
+          },
+          "x-sort-key": "kind in the order external_body, external, contains_assume, unsupported_feature; unsupported_feature reasons by cause kind (unknown_attribute, uninspected_construct), then cause span (file path by byte value, then start line, start column, end line and end column, with null spans last), then attribute_text or description",
+          "minItems": 1
+        },
+        "assuming_attributes": {
+          "type": "array",
+          "description": "The attributes that made the function Contains_Assume (Requirement 3.15); empty otherwise.",
+          "items": {
+            "$ref": "#/$defs/AssumingAttribute"
+          },
+          "x-sort-key": "span (file path by byte value, then start line, start column, end line and end column, with null spans last), then attribute_text"
+        }
+      },
+      "required": [
+        "function",
+        "class",
+        "span",
+        "reasons",
+        "assuming_attributes"
+      ],
+      "additionalProperties": false
+    },
+    "TrustedItem": {
+      "type": "object",
+      "description": "A Trusted_Item (Requirement 13.6).",
+      "properties": {
+        "rust_path": {
+          "type": "string",
+          "description": "The qualified name of the item."
+        },
+        "kind": {
+          "$ref": "#/$defs/TrustedItemKind",
+          "description": "The item kind."
+        },
+        "span": {
+          "description": "The item's Source_Span; null when it has no span in a Source_File.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span_mark": {
+          "$ref": "#/$defs/SpanMark",
+          "description": "How the Source_Span was obtained."
+        }
+      },
+      "required": [
+        "rust_path",
+        "kind",
+        "span",
+        "span_mark"
+      ],
+      "additionalProperties": false
+    },
+    "TrustedElementUse": {
+      "type": "object",
+      "description": "A Proof_Obligation for which a Trusted Source_Element has a Covered Obligation_Status (Requirement 13.4).",
+      "properties": {
+        "obligation": {
+          "$ref": "#/$defs/ObligationId",
+          "description": "The Proof_Obligation."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "necessary",
+            "assumed_necessary"
+          ],
+          "description": "The Obligation_Status."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "unknown",
+            "resource_limit_exceeded",
+            "solver_error",
+            "budget_exhausted",
+            "shrinking_disabled",
+            "core_not_confirmed",
+            "instrumentation_divergence",
+            "unlabelable",
+            "unattributed_hypothesis",
+            "unsupported_feature",
+            null
+          ],
+          "description": "The Status_Reason of an Assumed_Necessary status; null for necessary."
+        }
+      },
+      "required": [
+        "obligation",
+        "status",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "necessary"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "unknown",
+                  "resource_limit_exceeded",
+                  "solver_error",
+                  "budget_exhausted",
+                  "shrinking_disabled",
+                  "core_not_confirmed",
+                  "instrumentation_divergence",
+                  "unlabelable",
+                  "unattributed_hypothesis",
+                  "unsupported_feature"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "TrustedElement": {
+      "type": "object",
+      "description": "A Source_Element with Trust_Class Trusted (Requirements 13.4, 13.6).",
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/ElementId",
+          "description": "The Source_Element."
+        },
+        "kind": {
+          "$ref": "#/$defs/ElementKind",
+          "description": "The element kind."
+        },
+        "span": {
+          "description": "The element's Source_Span; null when unmapped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owning_function": {
+          "description": "The owning function; null when unknown.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "covered_obligations": {
+          "type": "array",
+          "description": "The Proof_Obligations for which the element is necessary or assumed_necessary; empty when none. Present exactly when result_status is verified.",
+          "items": {
+            "$ref": "#/$defs/TrustedElementUse"
+          },
+          "x-sort-key": "obligation identifier"
+        }
+      },
+      "required": [
+        "element",
+        "kind",
+        "span",
+        "owning_function"
+      ],
+      "additionalProperties": false
+    },
+    "TrustedBaseCounts": {
+      "type": "object",
+      "description": "The Trusted_Base counts of one scope (Requirement 13.2).",
+      "properties": {
+        "external_body_functions": {
+          "type": "integer",
+          "description": "Functions with Function_Class External_Body.",
+          "minimum": 0
+        },
+        "external_functions": {
+          "type": "integer",
+          "description": "Functions with Function_Class External.",
+          "minimum": 0
+        },
+        "contains_assume_functions": {
+          "type": "integer",
+          "description": "Functions with Function_Class Contains_Assume.",
+          "minimum": 0
+        },
+        "unsupported_feature_functions": {
+          "type": "integer",
+          "description": "Functions in the Trusted_Base because of an Unsupported_Feature Diagnostic recorded by the Trust_Mapper.",
+          "minimum": 0
+        },
+        "trusted_base_functions": {
+          "type": "integer",
+          "description": "Distinct functions in the Trusted_Base.",
+          "minimum": 0
+        },
+        "assume_statements": {
+          "type": "integer",
+          "description": "assume statements in the bodies of Contains_Assume functions.",
+          "minimum": 0
+        },
+        "admit_statements": {
+          "type": "integer",
+          "description": "admit statements in the bodies of Contains_Assume functions.",
+          "minimum": 0
+        },
+        "trusted_elements": {
+          "type": "integer",
+          "description": "Source_Elements with Trust_Class Trusted.",
+          "minimum": 0
+        },
+        "trusted_items": {
+          "type": "integer",
+          "description": "Trusted_Items.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "external_body_functions",
+        "external_functions",
+        "contains_assume_functions",
+        "unsupported_feature_functions",
+        "trusted_base_functions",
+        "assume_statements",
+        "admit_statements",
+        "trusted_elements",
+        "trusted_items"
+      ],
+      "additionalProperties": false
+    },
+    "TrustedBaseLineCounts": {
+      "type": "object",
+      "description": "The Trusted_Base source line counts of one scope (Requirement 13.5). The lines of a body run from the line of its opening brace to the line of its closing brace; each line is counted once per scope.",
+      "properties": {
+        "external_body_lines": {
+          "type": "integer",
+          "description": "Lines in the bodies of External_Body functions.",
+          "minimum": 0
+        },
+        "external_lines": {
+          "type": "integer",
+          "description": "Lines in the bodies of External functions.",
+          "minimum": 0
+        },
+        "bodies_without_span": {
+          "type": "integer",
+          "description": "External_Body and External functions whose body has no span in a Source_File.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "external_body_lines",
+        "external_lines",
+        "bodies_without_span"
+      ],
+      "additionalProperties": false
+    },
+    "ModuleTrustedBase": {
+      "type": "object",
+      "description": "The Trusted_Base counts of one module: the functions defined directly in it.",
+      "properties": {
+        "module_path": {
+          "type": "string",
+          "description": "The Rust module path."
+        },
+        "counts": {
+          "$ref": "#/$defs/TrustedBaseCounts",
+          "description": "The Trusted_Base counts of the module."
+        },
+        "line_counts": {
+          "$ref": "#/$defs/TrustedBaseLineCounts",
+          "description": "The source line counts of the module."
+        }
+      },
+      "required": [
+        "module_path",
+        "counts",
+        "line_counts"
+      ],
+      "additionalProperties": false
+    },
+    "TrustedBaseSection": {
+      "type": "object",
+      "description": "The Trusted_Base_Section (Requirement 13.3), outside every Rollup.",
+      "properties": {
+        "functions": {
+          "type": "array",
+          "description": "Each function of the Trusted_Base once.",
+          "items": {
+            "$ref": "#/$defs/TrustedBaseFunction"
+          },
+          "x-sort-key": "function identifier"
+        },
+        "items": {
+          "type": "array",
+          "description": "Every Trusted_Item.",
+          "items": {
+            "$ref": "#/$defs/TrustedItem"
+          },
+          "x-sort-key": "rust_path, then kind in the order constant, datatype, type_specification, then span (file path by byte value, then start line, start column, end line and end column, with null spans last)"
+        },
+        "elements": {
+          "type": "array",
+          "description": "Every Source_Element with Trust_Class Trusted.",
+          "items": {
+            "$ref": "#/$defs/TrustedElement"
+          },
+          "x-sort-key": "element identifier"
+        },
+        "crate_counts": {
+          "$ref": "#/$defs/TrustedBaseCounts",
+          "description": "The Target_Crate's counts: the sums over modules (Requirement 13.7)."
+        },
+        "crate_line_counts": {
+          "$ref": "#/$defs/TrustedBaseLineCounts",
+          "description": "The Target_Crate's source line counts."
+        },
+        "modules": {
+          "type": "array",
+          "description": "One entry per module, including modules whose counts are all 0.",
+          "items": {
+            "$ref": "#/$defs/ModuleTrustedBase"
+          },
+          "x-sort-key": "module_path"
+        }
+      },
+      "required": [
+        "functions",
+        "items",
+        "elements",
+        "crate_counts",
+        "crate_line_counts",
+        "modules"
+      ],
+      "additionalProperties": false
+    },
+    "FunctionInfo": {
+      "type": "object",
+      "description": "One function of the Target_Crate (Requirement 16.6).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FunctionId",
+          "description": "The function identifier."
+        },
+        "rust_path": {
+          "type": "string",
+          "description": "The qualified Rust path."
+        },
+        "class": {
+          "$ref": "#/$defs/FunctionClass",
+          "description": "The Function_Class."
+        },
+        "span": {
+          "description": "The function's Source_Span; null when it has neither a span nor a macro invocation site in a Source_File.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span_mark": {
+          "$ref": "#/$defs/SpanMark",
+          "description": "How the Source_Span was obtained."
+        },
+        "missing_ensures": {
+          "type": "boolean",
+          "description": "The Missing_Ensures_Flag (Requirement 4)."
+        },
+        "flag_reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "no_ensures",
+            "trait_spec_unknown",
+            null
+          ],
+          "description": "The Flag_Reason; null exactly when the flag is not set."
+        }
+      },
+      "required": [
+        "id",
+        "rust_path",
+        "class",
+        "span",
+        "span_mark",
+        "missing_ensures",
+        "flag_reason"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "missing_ensures": {
+                "const": true
+              }
+            },
+            "required": [
+              "missing_ensures"
+            ]
+          },
+          "then": {
+            "properties": {
+              "flag_reason": {
+                "enum": [
+                  "no_ensures",
+                  "trait_spec_unknown"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "flag_reason": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SourceElement": {
+      "type": "object",
+      "description": "One Source_Element (Requirement 16.6).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ElementId",
+          "description": "The Source_Element identifier."
+        },
+        "kind": {
+          "$ref": "#/$defs/ElementKind",
+          "description": "The element kind."
+        },
+        "owning_function": {
+          "description": "The owning function; null when unknown (Requirement 17.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span": {
+          "description": "The Source_Span; null when unmapped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span_mark": {
+          "$ref": "#/$defs/SpanMark",
+          "description": "How the Source_Span was obtained."
+        },
+        "trust": {
+          "$ref": "#/$defs/TrustClass",
+          "description": "The Trust_Class."
+        },
+        "definition_span": {
+          "description": "For an element from a macro_rules expansion, its span inside the macro definition when that lies in a Source_File; null otherwise (Requirement 17.4).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "owning_function",
+        "span",
+        "span_mark",
+        "trust",
+        "definition_span"
+      ],
+      "additionalProperties": false
+    },
+    "ProofObligation": {
+      "type": "object",
+      "description": "One Proof_Obligation (Requirement 16.7).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ObligationId",
+          "description": "The Proof_Obligation identifier."
+        },
+        "kind": {
+          "$ref": "#/$defs/ObligationKind",
+          "description": "The Obligation_Kind."
+        },
+        "category": {
+          "$ref": "#/$defs/ObligationCategory",
+          "description": "The Obligation_Category of the kind."
+        },
+        "owning_function": {
+          "description": "The owning function; null when unknown.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal_span": {
+          "description": "The Source_Span of the Goal_Element; null when unmapped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal_span_mark": {
+          "$ref": "#/$defs/SpanMark",
+          "description": "How the goal's Source_Span was obtained."
+        },
+        "pointer_width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "enum": [
+            32,
+            64,
+            null
+          ],
+          "description": "The target pointer width for a goal that Verus checks once per width; null for a goal checked once for all widths (Requirement 6.1)."
+        },
+        "initial_check": {
+          "description": "The Initial_Check result; null when it did not run.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseline_cost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The Baseline_Cost in rlimit units; null when the Initial_Check result is not unsat.",
+          "minimum": 0
+        },
+        "initial_core": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "The Initial_Core as Source_Element identifiers; null when the Initial_Check result is not unsat.",
+          "items": {
+            "$ref": "#/$defs/ElementId"
+          },
+          "x-sort-key": "element identifier",
+          "uniqueItems": true
+        },
+        "confirmation_check": {
+          "description": "The Confirmation_Check result; null when it did not run.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "final_core": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "The Final_Core as Source_Element identifiers; null when undefined (the Confirmation_Check did not return unsat).",
+          "items": {
+            "$ref": "#/$defs/ElementId"
+          },
+          "x-sort-key": "element identifier",
+          "uniqueItems": true
+        },
+        "unattributed_hypotheses": {
+          "type": "integer",
+          "description": "The number of Unattributed_Hypotheses.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "category",
+        "owning_function",
+        "goal_span",
+        "goal_span_mark",
+        "pointer_width",
+        "initial_check",
+        "baseline_cost",
+        "initial_core",
+        "confirmation_check",
+        "final_core",
+        "unattributed_hypotheses"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "postcondition",
+                  "assertion",
+                  "loop_invariant",
+                  "callee_precondition"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "spec"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "arithmetic_overflow",
+                  "division_by_zero",
+                  "bounds",
+                  "termination"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "safety"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "unclassified"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "unclassified"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "initial_check": {
+                "const": "unsat"
+              }
+            },
+            "required": [
+              "initial_check"
+            ]
+          },
+          "then": {
+            "properties": {
+              "baseline_cost": {
+                "type": "integer"
+              },
+              "initial_core": {
+                "type": "array"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "baseline_cost": {
+                "type": "null"
+              },
+              "initial_core": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "confirmation_check": {
+                "const": "unsat"
+              }
+            },
+            "required": [
+              "confirmation_check"
+            ]
+          },
+          "then": {
+            "properties": {
+              "final_core": {
+                "type": "array"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "final_core": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "InstrumentationDivergence": {
+      "type": "object",
+      "description": "A Proof_Obligation that Verus verified but whose Initial_Check did not return unsat (Requirement 7.6).",
+      "properties": {
+        "obligation": {
+          "$ref": "#/$defs/ObligationId",
+          "description": "The Proof_Obligation."
+        },
+        "initial_check_result": {
+          "$ref": "#/$defs/CheckResult",
+          "description": "The Initial_Check result."
+        },
+        "initial_check": {
+          "$ref": "#/$defs/CheckId",
+          "description": "The Check_Record of the Initial_Check."
+        }
+      },
+      "required": [
+        "obligation",
+        "initial_check_result",
+        "initial_check"
+      ],
+      "additionalProperties": false
+    },
+    "CheckRecord": {
+      "type": "object",
+      "description": "The record of one Check (Requirements 16.7, 19.4).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CheckId",
+          "description": "The Check_Record identifier."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "initial",
+            "confirmation",
+            "shrink",
+            "precondition"
+          ],
+          "description": "The step the Check belongs to."
+        },
+        "obligation": {
+          "description": "The Proof_Obligation; null for a Precondition_Check.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObligationId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "function": {
+          "description": "The checked function of a Precondition_Check; null otherwise.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enabled_labels": {
+          "type": "array",
+          "description": "The Source_Elements whose Labels were enabled.",
+          "items": {
+            "$ref": "#/$defs/ElementId"
+          },
+          "x-sort-key": "element identifier",
+          "uniqueItems": true
+        },
+        "result": {
+          "$ref": "#/$defs/CheckResult",
+          "description": "The Check result."
+        },
+        "resource_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The Resource_Limit in rlimit units; null when the Check ran without one (Requirement 7.2).",
+          "minimum": 0
+        },
+        "resources_consumed": {
+          "type": "integer",
+          "description": "The resources consumed, in rlimit units.",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "description": "The wall-clock duration in milliseconds.",
+          "minimum": 0,
+          "x-timing-field": true
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "obligation",
+        "function",
+        "enabled_labels",
+        "result",
+        "resource_limit",
+        "resources_consumed",
+        "duration_ms"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "precondition"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "obligation": {
+                "type": "null"
+              },
+              "function": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "obligation": {
+                "type": "string"
+              },
+              "function": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ElementStatusEntry": {
+      "type": "object",
+      "description": "The Element_Status of one Source_Element for one Obligation_Category (Requirement 16.8).",
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/ElementId",
+          "description": "The Source_Element."
+        },
+        "category": {
+          "$ref": "#/$defs/ObligationCategory",
+          "description": "The Obligation_Category."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "necessary",
+            "redundant",
+            "assumed_necessary",
+            "unused",
+            "trusted",
+            "not_verified"
+          ],
+          "description": "The Element_Status."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "unknown",
+            "resource_limit_exceeded",
+            "solver_error",
+            "budget_exhausted",
+            "shrinking_disabled",
+            "core_not_confirmed",
+            "instrumentation_divergence",
+            "unlabelable",
+            "unattributed_hypothesis",
+            "unsupported_feature",
+            "no_hypothesis_occurrence",
+            "excluded_by_arguments",
+            null
+          ],
+          "description": "The Status_Reason; null when none was assigned."
+        }
+      },
+      "required": [
+        "element",
+        "category",
+        "status",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "necessary",
+                  "redundant",
+                  "trusted"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "assumed_necessary"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "unknown",
+                  "resource_limit_exceeded",
+                  "solver_error",
+                  "budget_exhausted",
+                  "shrinking_disabled",
+                  "core_not_confirmed",
+                  "instrumentation_divergence",
+                  "unlabelable",
+                  "unattributed_hypothesis",
+                  "unsupported_feature"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unused"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  null,
+                  "no_hypothesis_occurrence"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  null,
+                  "excluded_by_arguments"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ObligationStatusEntry": {
+      "type": "object",
+      "description": "The Obligation_Status of one Source_Element for one Proof_Obligation (Requirement 16.8).",
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/ElementId",
+          "description": "The Source_Element."
+        },
+        "obligation": {
+          "$ref": "#/$defs/ObligationId",
+          "description": "The Proof_Obligation."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "necessary",
+            "redundant",
+            "assumed_necessary",
+            "unused"
+          ],
+          "description": "The Obligation_Status."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "unknown",
+            "resource_limit_exceeded",
+            "solver_error",
+            "budget_exhausted",
+            "shrinking_disabled",
+            "core_not_confirmed",
+            "instrumentation_divergence",
+            "unlabelable",
+            "unattributed_hypothesis",
+            "unsupported_feature",
+            null
+          ],
+          "description": "The Status_Reason of an Assumed_Necessary status; null otherwise."
+        },
+        "supporting_check": {
+          "description": "The supporting Check_Record; null exactly for Assumed_Necessary with reason unsupported_feature, unlabelable, shrinking_disabled or budget_exhausted (Requirement 10.9). For redundant and unused it is an unsat Check of the same obligation with the element's Label disabled (Requirement 21.1).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "element",
+        "obligation",
+        "status",
+        "reason",
+        "supporting_check"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "assumed_necessary"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "unknown",
+                  "resource_limit_exceeded",
+                  "solver_error",
+                  "budget_exhausted",
+                  "shrinking_disabled",
+                  "core_not_confirmed",
+                  "instrumentation_divergence",
+                  "unlabelable",
+                  "unattributed_hypothesis",
+                  "unsupported_feature"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "unsupported_feature",
+                  "unlabelable",
+                  "shrinking_disabled",
+                  "budget_exhausted"
+                ]
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "supporting_check": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "supporting_check": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "StatusCounts": {
+      "type": "object",
+      "description": "Source_Elements per Element_Status (Requirements 12.3, 12.6).",
+      "properties": {
+        "necessary": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status necessary.",
+          "minimum": 0
+        },
+        "redundant": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status redundant.",
+          "minimum": 0
+        },
+        "assumed_necessary": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status assumed_necessary.",
+          "minimum": 0
+        },
+        "unused": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status unused.",
+          "minimum": 0
+        },
+        "trusted": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status trusted.",
+          "minimum": 0
+        },
+        "not_verified": {
+          "type": "integer",
+          "description": "Source_Elements with Element_Status not_verified.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "necessary",
+        "redundant",
+        "assumed_necessary",
+        "unused",
+        "trusted",
+        "not_verified"
+      ],
+      "additionalProperties": false
+    },
+    "SpecCategoryCounts": {
+      "type": "object",
+      "description": "The counts of Obligation_Category spec in one Rollup.",
+      "properties": {
+        "obligation_kind_counts": {
+          "type": "object",
+          "description": "Proof_Obligations of category spec per Obligation_Kind (Requirement 6.6).",
+          "properties": {
+            "postcondition": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind postcondition.",
+              "minimum": 0
+            },
+            "assertion": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind assertion.",
+              "minimum": 0
+            },
+            "loop_invariant": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind loop_invariant.",
+              "minimum": 0
+            },
+            "callee_precondition": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind callee_precondition.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "postcondition",
+            "assertion",
+            "loop_invariant",
+            "callee_precondition"
+          ],
+          "additionalProperties": false
+        },
+        "statuses": {
+          "$ref": "#/$defs/StatusCounts",
+          "description": "Source_Elements per Element_Status."
+        },
+        "assumed_reason_counts": {
+          "type": "object",
+          "description": "assumed_necessary Element_Statuses per Status_Reason, listing only reasons that occur (Requirement 12.5).",
+          "propertyNames": {
+            "enum": [
+              "unknown",
+              "resource_limit_exceeded",
+              "solver_error",
+              "budget_exhausted",
+              "shrinking_disabled",
+              "core_not_confirmed",
+              "instrumentation_divergence",
+              "unlabelable",
+              "unattributed_hypothesis",
+              "unsupported_feature"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "description": "The number of assumed_necessary Element_Statuses with this reason.",
+            "minimum": 1
+          }
+        },
+        "coverage_ratio": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Covered / (Covered + Not_Covered), excluding trusted and not_verified; null when the denominator is 0 (Requirement 12.4)."
+        }
+      },
+      "required": [
+        "obligation_kind_counts",
+        "statuses",
+        "assumed_reason_counts",
+        "coverage_ratio"
+      ],
+      "additionalProperties": false
+    },
+    "SafetyCategoryCounts": {
+      "type": "object",
+      "description": "The counts of Obligation_Category safety in one Rollup.",
+      "properties": {
+        "obligation_kind_counts": {
+          "type": "object",
+          "description": "Proof_Obligations of category safety per Obligation_Kind (Requirement 6.6).",
+          "properties": {
+            "arithmetic_overflow": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind arithmetic_overflow.",
+              "minimum": 0
+            },
+            "division_by_zero": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind division_by_zero.",
+              "minimum": 0
+            },
+            "bounds": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind bounds.",
+              "minimum": 0
+            },
+            "termination": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind termination.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "arithmetic_overflow",
+            "division_by_zero",
+            "bounds",
+            "termination"
+          ],
+          "additionalProperties": false
+        },
+        "statuses": {
+          "$ref": "#/$defs/StatusCounts",
+          "description": "Source_Elements per Element_Status."
+        },
+        "assumed_reason_counts": {
+          "type": "object",
+          "description": "assumed_necessary Element_Statuses per Status_Reason, listing only reasons that occur (Requirement 12.5).",
+          "propertyNames": {
+            "enum": [
+              "unknown",
+              "resource_limit_exceeded",
+              "solver_error",
+              "budget_exhausted",
+              "shrinking_disabled",
+              "core_not_confirmed",
+              "instrumentation_divergence",
+              "unlabelable",
+              "unattributed_hypothesis",
+              "unsupported_feature"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "description": "The number of assumed_necessary Element_Statuses with this reason.",
+            "minimum": 1
+          }
+        },
+        "coverage_ratio": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Covered / (Covered + Not_Covered), excluding trusted and not_verified; null when the denominator is 0 (Requirement 12.4)."
+        }
+      },
+      "required": [
+        "obligation_kind_counts",
+        "statuses",
+        "assumed_reason_counts",
+        "coverage_ratio"
+      ],
+      "additionalProperties": false
+    },
+    "UnclassifiedCategoryCounts": {
+      "type": "object",
+      "description": "The counts of Obligation_Category unclassified in one Rollup.",
+      "properties": {
+        "obligation_kind_counts": {
+          "type": "object",
+          "description": "Proof_Obligations of category unclassified per Obligation_Kind (Requirement 6.6).",
+          "properties": {
+            "unclassified": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind unclassified.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "unclassified"
+          ],
+          "additionalProperties": false
+        },
+        "statuses": {
+          "$ref": "#/$defs/StatusCounts",
+          "description": "Source_Elements per Element_Status."
+        },
+        "assumed_reason_counts": {
+          "type": "object",
+          "description": "assumed_necessary Element_Statuses per Status_Reason, listing only reasons that occur (Requirement 12.5).",
+          "propertyNames": {
+            "enum": [
+              "unknown",
+              "resource_limit_exceeded",
+              "solver_error",
+              "budget_exhausted",
+              "shrinking_disabled",
+              "core_not_confirmed",
+              "instrumentation_divergence",
+              "unlabelable",
+              "unattributed_hypothesis",
+              "unsupported_feature"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "description": "The number of assumed_necessary Element_Statuses with this reason.",
+            "minimum": 1
+          }
+        },
+        "coverage_ratio": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Covered / (Covered + Not_Covered), excluding trusted and not_verified; null when the denominator is 0 (Requirement 12.4)."
+        }
+      },
+      "required": [
+        "obligation_kind_counts",
+        "statuses",
+        "assumed_reason_counts",
+        "coverage_ratio"
+      ],
+      "additionalProperties": false
+    },
+    "RollupCounts": {
+      "type": "object",
+      "description": "The counts every Rollup has (Requirements 12.3, 12.5).",
+      "properties": {
+        "element_count": {
+          "type": "integer",
+          "description": "Source_Elements in the scope.",
+          "minimum": 0
+        },
+        "per_category": {
+          "type": "object",
+          "description": "The counts of each Obligation_Category.",
+          "properties": {
+            "spec": {
+              "$ref": "#/$defs/SpecCategoryCounts",
+              "description": "Spec."
+            },
+            "safety": {
+              "$ref": "#/$defs/SafetyCategoryCounts",
+              "description": "Safety."
+            },
+            "unclassified": {
+              "$ref": "#/$defs/UnclassifiedCategoryCounts",
+              "description": "Unclassified."
+            }
+          },
+          "required": [
+            "spec",
+            "safety",
+            "unclassified"
+          ],
+          "additionalProperties": false
+        },
+        "obligation_kind_counts": {
+          "type": "object",
+          "description": "Proof_Obligations owned by functions in the scope, per Obligation_Kind.",
+          "properties": {
+            "postcondition": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind postcondition.",
+              "minimum": 0
+            },
+            "assertion": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind assertion.",
+              "minimum": 0
+            },
+            "loop_invariant": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind loop_invariant.",
+              "minimum": 0
+            },
+            "callee_precondition": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind callee_precondition.",
+              "minimum": 0
+            },
+            "arithmetic_overflow": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind arithmetic_overflow.",
+              "minimum": 0
+            },
+            "division_by_zero": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind division_by_zero.",
+              "minimum": 0
+            },
+            "bounds": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind bounds.",
+              "minimum": 0
+            },
+            "termination": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind termination.",
+              "minimum": 0
+            },
+            "unclassified": {
+              "type": "integer",
+              "description": "Proof_Obligations of kind unclassified.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "postcondition",
+            "assertion",
+            "loop_invariant",
+            "callee_precondition",
+            "arithmetic_overflow",
+            "division_by_zero",
+            "bounds",
+            "termination",
+            "unclassified"
+          ],
+          "additionalProperties": false
+        },
+        "vacuity_warning_counts": {
+          "type": "object",
+          "description": "Vacuity_Warnings concerning the scope, per kind.",
+          "properties": {
+            "unsatisfiable_preconditions": {
+              "type": "integer",
+              "description": "Warnings of kind unsatisfiable_preconditions.",
+              "minimum": 0
+            },
+            "body_independent_postcondition": {
+              "type": "integer",
+              "description": "Warnings of kind body_independent_postcondition.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "unsatisfiable_preconditions",
+            "body_independent_postcondition"
+          ],
+          "additionalProperties": false
+        },
+        "missing_ensures_count": {
+          "type": "integer",
+          "description": "Functions in the scope with the Missing_Ensures_Flag.",
+          "minimum": 0
+        },
+        "unmapped_element_count": {
+          "type": "integer",
+          "description": "Source_Elements in the scope marked unmapped; macro_invocation_site does not count.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "element_count",
+        "per_category",
+        "obligation_kind_counts",
+        "vacuity_warning_counts",
+        "missing_ensures_count",
+        "unmapped_element_count"
+      ],
+      "additionalProperties": false
+    },
+    "FunctionRollup": {
+      "type": "object",
+      "description": "The Rollup of one function (Requirement 12.10).",
+      "properties": {
+        "function": {
+          "$ref": "#/$defs/FunctionId",
+          "description": "The function."
+        },
+        "rust_path": {
+          "type": "string",
+          "description": "The qualified Rust path, for display."
+        },
+        "span": {
+          "description": "The function's Source_Span, for display; null when it has none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counts": {
+          "$ref": "#/$defs/RollupCounts",
+          "description": "The counts."
+        }
+      },
+      "required": [
+        "function",
+        "rust_path",
+        "span",
+        "counts"
+      ],
+      "additionalProperties": false
+    },
+    "ModuleRollup": {
+      "type": "object",
+      "description": "The Rollup of one module: the functions defined directly in it (Requirement 12.2).",
+      "properties": {
+        "module_path": {
+          "type": "string",
+          "description": "The Rust module path."
+        },
+        "counts": {
+          "$ref": "#/$defs/RollupCounts",
+          "description": "The counts."
+        }
+      },
+      "required": [
+        "module_path",
+        "counts"
+      ],
+      "additionalProperties": false
+    },
+    "CrateRollup": {
+      "type": "object",
+      "description": "The Rollup of the Target_Crate (Requirements 12.9, 17.10, 20.4).",
+      "properties": {
+        "crate_name": {
+          "type": "string",
+          "description": "The Target_Crate name."
+        },
+        "counts": {
+          "$ref": "#/$defs/RollupCounts",
+          "description": "The counts."
+        },
+        "unknown_function_unmapped": {
+          "type": "object",
+          "description": "Unmapped Source_Elements with an unknown enclosing function per category and Element_Status: the correction term of the aggregation invariant (Requirements 12.7, 17.10).",
+          "properties": {
+            "spec": {
+              "$ref": "#/$defs/StatusCounts",
+              "description": "Category spec."
+            },
+            "safety": {
+              "$ref": "#/$defs/StatusCounts",
+              "description": "Category safety."
+            },
+            "unclassified": {
+              "$ref": "#/$defs/StatusCounts",
+              "description": "Category unclassified."
+            }
+          },
+          "required": [
+            "spec",
+            "safety",
+            "unclassified"
+          ],
+          "additionalProperties": false
+        },
+        "diagnostic_kind_counts": {
+          "type": "object",
+          "description": "Diagnostics per kind; they sum to the number of Diagnostics (Requirement 20.4).",
+          "properties": {
+            "unsupported_feature": {
+              "type": "integer",
+              "description": "Diagnostics of kind unsupported_feature.",
+              "minimum": 0
+            },
+            "spec_alias": {
+              "type": "integer",
+              "description": "Diagnostics of kind spec_alias.",
+              "minimum": 0
+            },
+            "trait_declaration_not_located": {
+              "type": "integer",
+              "description": "Diagnostics of kind trait_declaration_not_located.",
+              "minimum": 0
+            },
+            "unmapped_element": {
+              "type": "integer",
+              "description": "Diagnostics of kind unmapped_element.",
+              "minimum": 0
+            },
+            "discarded_span": {
+              "type": "integer",
+              "description": "Diagnostics of kind discarded_span.",
+              "minimum": 0
+            },
+            "precondition_check_not_possible": {
+              "type": "integer",
+              "description": "Diagnostics of kind precondition_check_not_possible.",
+              "minimum": 0
+            },
+            "body_independence_check_not_possible": {
+              "type": "integer",
+              "description": "Diagnostics of kind body_independence_check_not_possible.",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "unsupported_feature",
+            "spec_alias",
+            "trait_declaration_not_located",
+            "unmapped_element",
+            "discarded_span",
+            "precondition_check_not_possible",
+            "body_independence_check_not_possible"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "crate_name",
+        "counts",
+        "unknown_function_unmapped",
+        "diagnostic_kind_counts"
+      ],
+      "additionalProperties": false
+    },
+    "Rollups": {
+      "type": "object",
+      "description": "Every Rollup (Requirement 12.1).",
+      "properties": {
+        "functions": {
+          "type": "array",
+          "description": "One Rollup per function.",
+          "items": {
+            "$ref": "#/$defs/FunctionRollup"
+          },
+          "x-sort-key": "function identifier"
+        },
+        "modules": {
+          "type": "array",
+          "description": "One Rollup per module, including modules that define no functions.",
+          "items": {
+            "$ref": "#/$defs/ModuleRollup"
+          },
+          "x-sort-key": "module_path"
+        },
+        "target_crate": {
+          "$ref": "#/$defs/CrateRollup",
+          "description": "The Target_Crate Rollup."
+        }
+      },
+      "required": [
+        "functions",
+        "modules",
+        "target_crate"
+      ],
+      "additionalProperties": false
+    },
+    "RequiresClauseRef": {
+      "type": "object",
+      "description": "A requires clause named in a body_independent_postcondition warning (Requirement 15.4).",
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/ElementId",
+          "description": "The requires clause."
+        },
+        "span": {
+          "description": "Its Source_Span; null when unmapped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "element",
+        "span"
+      ],
+      "additionalProperties": false
+    },
+    "VacuityWarning": {
+      "description": "A Vacuity_Warning (Requirements 14.3, 15.1, 15.4).",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "The requires clauses of a function are unsatisfiable (Requirement 14.3).",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unsatisfiable_preconditions",
+              "description": "The warning kind."
+            },
+            "function": {
+              "$ref": "#/$defs/FunctionId",
+              "description": "The function."
+            },
+            "requires_spans": {
+              "type": "array",
+              "description": "The span of every requires clause of the function, written and inherited.",
+              "items": {
+                "description": "The span of one requires clause; null when it has none.",
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SourceSpan"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "x-sort-key": "file path by byte value, then start line, start column, end line and end column, with null spans last"
+            },
+            "check": {
+              "$ref": "#/$defs/CheckId",
+              "description": "The Precondition_Check that returned unsat."
+            }
+          },
+          "required": [
+            "kind",
+            "function",
+            "requires_spans",
+            "check"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A postcondition was proved without the function body (Requirement 15).",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "body_independent_postcondition",
+              "description": "The warning kind."
+            },
+            "obligation": {
+              "$ref": "#/$defs/ObligationId",
+              "description": "The Proof_Obligation."
+            },
+            "function": {
+              "description": "The owning function; null when unknown.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FunctionId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "goal_span": {
+              "description": "The Source_Span of the Goal_Element; null when unmapped.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SourceSpan"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "enum": [
+                "prelude_only",
+                "requires_only"
+              ],
+              "description": "prelude_only or requires_only (Requirements 15.2, 15.3)."
+            },
+            "requires_clauses": {
+              "type": "array",
+              "description": "The requires clauses whose Label is in the Final_Core or that are unlabelable in the query.",
+              "items": {
+                "$ref": "#/$defs/RequiresClauseRef"
+              },
+              "x-sort-key": "element identifier"
+            },
+            "check": {
+              "$ref": "#/$defs/CheckId",
+              "description": "The Confirmation_Check or Shrink_Check that returned unsat with exactly the Final_Core enabled."
+            }
+          },
+          "required": [
+            "kind",
+            "obligation",
+            "function",
+            "goal_span",
+            "detail",
+            "requires_clauses",
+            "check"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PreconditionResult": {
+      "type": "object",
+      "description": "The Precondition_Satisfiability of one function that Requirement 14.1 selects.",
+      "properties": {
+        "function": {
+          "$ref": "#/$defs/FunctionId",
+          "description": "The function."
+        },
+        "satisfiability": {
+          "type": "string",
+          "enum": [
+            "satisfiable",
+            "unsatisfiable",
+            "unknown",
+            "not_checked"
+          ],
+          "description": "The Precondition_Satisfiability."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "resource_limit_exceeded",
+            "solver_error"
+          ],
+          "description": "For unknown only: the Check result (Requirement 14.4). Absent otherwise."
+        },
+        "check": {
+          "$ref": "#/$defs/CheckId",
+          "description": "The Precondition_Check's Check_Record. Absent for not_checked."
+        }
+      },
+      "required": [
+        "function",
+        "satisfiability"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "satisfiability": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "satisfiability"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "satisfiability": {
+                "const": "not_checked"
+              }
+            },
+            "required": [
+              "satisfiability"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "check"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "check"
+            ]
+          }
+        }
+      ]
+    },
+    "FailedObligation": {
+      "type": "object",
+      "description": "A goal Verus reported as not verified (Requirement 2.3).",
+      "properties": {
+        "span": {
+          "description": "The Source_Span of the Goal_Element; null and marked unmapped when Requirement 17 yields none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span_mark": {
+          "$ref": "#/$defs/SpanMark",
+          "description": "How the Source_Span was obtained."
+        },
+        "message": {
+          "type": "string",
+          "description": "The error text Verus reported, unchanged."
+        },
+        "verus_order": {
+          "type": "integer",
+          "description": "The position, from 0, in which Verus reported the failure.",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "span",
+        "span_mark",
+        "message",
+        "verus_order"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

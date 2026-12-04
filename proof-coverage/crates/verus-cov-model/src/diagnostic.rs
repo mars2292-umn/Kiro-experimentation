@@ -2,7 +2,7 @@
 //! Requirements 16.6, 20.3, 20.4).
 
 use crate::source::TrustNoteKind;
-use crate::span::SourceSpan;
+use crate::span::{SourceSpan, cmp_spans_nulls_last};
 use serde::{Deserialize, Serialize};
 
 /// The closed list of Diagnostic kinds (Requirement 20.3). The JSON Schema
@@ -64,7 +64,10 @@ impl From<TrustNoteKind> for DiagnosticKind {
 /// (Requirement 16.14).
 ///
 /// [`Diagnostic::new`] and deserialization refuse an empty message.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+///
+/// The order is the report's sort key for Diagnostics: span with null spans
+/// last, then kind in declaration order, then message by byte value.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "DiagnosticWire")]
 pub struct Diagnostic {
     kind: DiagnosticKind,
@@ -97,6 +100,20 @@ impl Diagnostic {
 
     pub fn span(&self) -> Option<&SourceSpan> {
         self.span.as_ref()
+    }
+}
+
+impl Ord for Diagnostic {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        cmp_spans_nulls_last(self.span.as_ref(), other.span.as_ref())
+            .then(self.kind.cmp(&other.kind))
+            .then_with(|| self.message.as_bytes().cmp(other.message.as_bytes()))
+    }
+}
+
+impl PartialOrd for Diagnostic {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }
 
@@ -176,6 +193,36 @@ mod tests {
         assert!(Diagnostic::new(DiagnosticKind::SpecAlias, "", None).is_none());
         let json = r#"{"kind":"spec_alias","message":"","span":null}"#;
         assert!(serde_json::from_str::<Diagnostic>(json).is_err());
+    }
+
+    #[test]
+    fn order_is_span_with_nulls_last_then_kind_then_message() {
+        let span = |l| Some(SourceSpan::new("src/lib.rs", l, 1, l, 2).unwrap());
+        let d = |k, m: &str, s| Diagnostic::new(k, m, s).unwrap();
+        let mut v = [
+            d(DiagnosticKind::SpecAlias, "a", None),
+            d(DiagnosticKind::UnsupportedFeature, "b", None),
+            d(DiagnosticKind::SpecAlias, "z", span(2)),
+            d(DiagnosticKind::UnsupportedFeature, "b", span(2)),
+            d(DiagnosticKind::UnsupportedFeature, "a", span(2)),
+            d(DiagnosticKind::DiscardedSpan, "m", span(1)),
+        ];
+        v.sort();
+        let got: Vec<(Option<u32>, DiagnosticKind, &str)> = v
+            .iter()
+            .map(|x| (x.span().map(|s| s.start_line()), x.kind(), x.message()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (Some(1), DiagnosticKind::DiscardedSpan, "m"),
+                (Some(2), DiagnosticKind::UnsupportedFeature, "a"),
+                (Some(2), DiagnosticKind::UnsupportedFeature, "b"),
+                (Some(2), DiagnosticKind::SpecAlias, "z"),
+                (None, DiagnosticKind::UnsupportedFeature, "b"),
+                (None, DiagnosticKind::SpecAlias, "a"),
+            ]
+        );
     }
 
     #[test]

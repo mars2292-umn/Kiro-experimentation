@@ -119,7 +119,10 @@ impl TryFrom<RawSpan> for SourceSpan {
 pub enum SpanMark {
     /// The element's own span lies in a Source_File.
     Direct,
-    /// The span of the innermost macro invocation site in a Source_File.
+    /// The span of a macro invocation site in a Source_File: the outermost
+    /// macro_rules invocation for an element from a macro_rules expansion
+    /// (Requirement 17.4), otherwise the innermost invocation site
+    /// (Requirement 17.5).
     MacroInvocationSite,
     /// No span; the Source_Span is null.
     Unmapped,

@@ -13,3 +13,6 @@ verus-cov-model.workspace = true
 # use the test kit as a dev-dependency use it from integration tests only.
 verus-cov-core.workspace = true
 proptest.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

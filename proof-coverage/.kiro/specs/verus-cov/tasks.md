@@ -137,12 +137,12 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Nullable fields are exactly those of Requirement 16.14; sections that exist for one Result_Status only are omitted (`skip_serializing_if`), not null
     - _Requirements: 12.5, 12.7, 16.2, 16.6, 16.7, 16.8, 16.13, 16.14, 17.10, 19.3, 19.5, 19.8, 20.3, 20.4_
 
-  - [ ] 4.6 Write unit tests for the data model
+  - [x] 4.6 Write unit tests for the data model
     - Span total order with nulls last, `category_of` for every kind, enum serialization names
     - _Requirements: 2.6, 6.3, 6.4, 8.2_
 
 - [ ] 5. Implement the solver and driver abstractions and the test kit
-  - [ ] 5.1 Define the solver and driver traits in `verus-cov-core` (`solver_api.rs`, `driver_api.rs`)
+  - [x] 5.1 Define the solver and driver traits in `verus-cov-core` (`solver_api.rs`, `driver_api.rs`)
     - `Label`, `LabelSet`, `CheckOutcome`, `SolverSession` (`initial_check`, `check_with_labels`, `interrupt_handle`), `SolverProvider`, `InterruptHandle`, `QueryAccess`, `HypothesisMap`
     - `VerusDriver`, `VerusResult`, `VerifiedRun`, `RawObligation` (goal, kind hints, owning function, Goal_Element span candidates, Normal_Verus_Run resource limit)
     - `VerusResult::VerificationFailed` also carries the `SourceModel`, because verification_failed reports include syntax-only data (the design enum omits this)
@@ -159,7 +159,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - These generators are required because the required soundness tests in tasks 8, 9, and 10 use them
     - _Requirements: 7.5, 7.6, 8.5, 8.7, 8.8, 21.3_
 
-  - [ ] 5.4 Implement the source model and report generators (`gen_source.rs`, `gen_report.rs`)
+  - [x] 5.4 Implement the source model and report generators (`gen_source.rs`, `gen_report.rs`)
     - G-source: functions with random attributes, assume and admit at varied nesting depths, trait linkage, clauses, and spans including null and macro-origin spans
     - G-report: valid coverage data models for both Result_Status values with unique identifiers and resolvable references
     - Used by the property tests in tasks 14 to 19
@@ -330,7 +330,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 14. Implement the Trust_Mapper in `verus-cov-trust`
-  - [ ] 14.1 Implement Function_Class classification (`function_class.rs`, `known_attributes.rs`, `mapper.rs`)
+  - [x] 14.1 Implement Function_Class classification (`function_class.rs`, `known_attributes.rs`, `mapper.rs`)
     - Classify every spec, proof, and exec function, including associated functions, trait method declarations, and nested function items, from syntax and attributes only, with external and external_body inherited from enclosing modules, impl blocks, and traits
     - Search bodies for assume and admit at the nesting depths of Requirement 3.5, excluding nested function items; record each site with its enclosing function and span
     - Unknown Verus attributes (list in `known_attributes.rs`, from task 2.7) and uninspectable constructs: one Unsupported_Feature Diagnostic, add to the Trusted_Base, keep the class from inspectable statements
@@ -365,8 +365,8 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 3.12, 3.14, 4.4_
 
 - [ ] 15. Implement span selection and path normalization
-  - [ ] 15.1 Implement span selection in `crates/verus-cov-report/src/spans.rs`
-    - direct when a candidate span lies in a Source_File; otherwise the innermost macro invocation site in a Source_File, from the first character of the macro path through its closing delimiter, marked macro_invocation_site; otherwise null, unmapped, and a Diagnostic with the element identifier
+  - [x] 15.1 Implement span selection in `crates/verus-cov-report/src/spans.rs`
+    - for an element from a macro_rules expansion, the outermost macro_rules invocation site in a Source_File, marked macro_invocation_site, with the span inside the definition kept as the definition span; otherwise direct when a candidate span lies in a Source_File; otherwise the innermost macro invocation site in a Source_File, from the first character of the macro path through its closing delimiter, marked macro_invocation_site; otherwise null, unmapped, and a Diagnostic with the element identifier
     - Discard spans that name unreadable files or out-of-range lines or columns, with a Diagnostic
     - Paths relative to the Target_Crate_Root (rule from `defaults.rs`) or absolute, `/` separators, no `.` or `..`; columns converted to the column unit from `defaults.rs`; tab counts as one unit
     - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.8, 17.9_
@@ -384,7 +384,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 17.9_
 
 - [ ] 16. Implement Rollups and the Trusted_Base_Section
-  - [ ] 16.1 Implement Rollups in `crates/verus-cov-report/src/rollup.rs`
+  - [x] 16.1 Implement Rollups in `crates/verus-cov-report/src/rollup.rs`
     - One Rollup per function, per module (functions defined directly in it, including those in impl blocks and trait declarations), and one for the Target_Crate
     - Per category: six Element_Status counts, Coverage_Ratio (null when the denominator is 0), Assumed_Necessary reason counts; Obligation_Kind counts for all nine kinds; Vacuity_Warning counts; Missing_Ensures_Flag count; unmapped count excluding macro_invocation_site
     - Unmapped elements with a known function counted in that function, its module, and the crate; with an unknown function only in the crate, reported as the aggregation correction term; per-kind Diagnostic counts in the crate Rollup
@@ -407,7 +407,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 32: Coverage_Ratio is Covered over Covered-plus-Not_Covered, null when the denominator is zero**
     - **Validates: Requirements 12.3, 12.4**
 
-  - [ ] 16.6 Implement the Trusted_Base_Section in `crates/verus-cov-report/src/trusted_base.rs`
+  - [x] 16.6 Implement the Trusted_Base_Section in `crates/verus-cov-report/src/trusted_base.rs`
     - Function list with Function_Class, span, and every reason (with attribute text or construct span for Trust_Mapper Diagnostics)
     - Counts per module (direct functions only, including all-zero modules) and for the crate; body line counts from opening-brace line to closing-brace line, each line once per scope; count of bodies with no span in a Source_File
     - Trusted element list with identifier, kind, span, owning function, and, for verified runs, the Proof_Obligations where each is Necessary or Assumed_Necessary
@@ -418,12 +418,12 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 13.5, 13.7**
 
 - [ ] 17. Implement the JSON Schema, report assembly, and report writing
-  - [ ] 17.1 Write the JSON Schema document and schema registry
+  - [x] 17.1 Write the JSON Schema document and schema registry
     - `schema/coverage-report-1.0.0.schema.json`: JSON type, non-empty description, nullability (exactly the fields of Requirement 16.14), and enum values for every field; a sort key (`x-sort-key`) for every array; `x-timing-field: true` on every Timing_Field, including the Time_Budget in effect, and on no other field, so the Time_Budget setting stays unmarked; the Diagnostic kinds; the fixed over-approximation statement texts
     - `crates/verus-cov-report/src/schema.rs`: `SCHEMA_VERSION` constant and a registry from Schema_Version to embedded schema document
     - _Requirements: 16.3, 16.5, 16.14, 19.6, 19.8, 20.3, 21.4, 21.5, 21.7, 22.2, 22.3_
 
-  - [ ] 17.2 Implement Failed_Obligation listing in `crates/verus-cov-report/src/failed.rs`
+  - [x] 17.2 Implement Failed_Obligation listing in `crates/verus-cov-report/src/failed.rs`
     - One entry per Failed_Obligation with the Goal_Element span (null and unmapped when none) and the Verus message unchanged, ordered by the span order with null spans last in Verus order
     - _Requirements: 2.3, 2.4, 2.6_
 
@@ -453,7 +453,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 45: Diagnostic kind counts and timing sums are faithful aggregates**
     - **Validates: Requirements 20.4, 22.2, 22.3, 22.4**
 
-  - [ ] 17.9 Implement atomic report writing in `crates/verus-cov-report/src/atomic.rs`
+  - [x] 17.9 Implement atomic report writing in `crates/verus-cov-report/src/atomic.rs`
     - Refuse an output path that names a Source_File; serialize as UTF-8 without a byte order mark to a temporary file in the destination directory, then rename over the target; return the path and operating-system error on failure
     - _Requirements: 1.8, 1.9, 1.13, 2.8, 16.1_
 
@@ -480,7 +480,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 16.15**
 
 - [ ] 19. Implement the Terminal_Summary
-  - [ ] 19.1 Implement the Terminal_Summary in `crates/verus-cov-report/src/summary.rs`
+  - [x] 19.1 Implement the Terminal_Summary in `crates/verus-cov-report/src/summary.rs`
     - Verified runs: Result_Status, Spec and Safety Coverage_Ratios as percentages within 0.05 points (undefined when the denominator is 0), six Element_Status counts for Spec and Safety, External_Body, External, and Contains_Assume function counts, Vacuity_Warning and Diagnostic totals, Time_Budget exhaustion, report path, and the over-approximation statement
     - verification_failed runs: only the Requirement 2.5 and 2.7 content, first 10 Failed_Obligation spans with unmapped shown for nulls and a count of the rest
     - At most 20 lines; every value read from the Coverage_Report written in the same run
