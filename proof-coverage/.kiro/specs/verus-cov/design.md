@@ -9,6 +9,7 @@ This document describes:
 - how Verus_Cov integrates with Verus and Z3 to capture per-obligation queries, insert Labels, run checks under resource limits, and read unsat cores (the central technical risk, [Open Questions OQ-1 through OQ-18](#verus-and-z3-integration-research-findings));
 - the component structure matching the glossary (CLI, Trust_Mapper, Labeler, Core_Analyzer, Vacuity_Checker, Report_Writer, Report_Parser) plus the integration and solver layers;
 - the data models, including the Coverage_Report JSON;
+- a VS Code extension that highlights, from a Coverage_Report, the elements no proof needed ([Editor Extension](#editor-extension));
 - the status-assignment and shrinking algorithms;
 - determinism, error handling, the performance budget against the 10x target, and the testing strategy.
 
@@ -86,7 +87,7 @@ Both approaches share the Core_Analyzer, status logic, and Report_Writer; they d
 
 ### Scope
 
-Out of scope, per the requirements: the UI, mutation testing, exact minimal/minimum unsat-core enumeration, and IDE integration. Coverage is an over-approximation: a Covered Source_Element may not be needed; a Not_Covered result is always backed by an unsat Check with that Label disabled.
+Out of scope, per the requirements: the UI, mutation testing, exact minimal/minimum unsat-core enumeration, and IDE integration. The one exception, added on the user's word on 2026-12-04, is the [Editor Extension](#editor-extension) of Requirement 23: a separate reader of the Coverage_Report that changes nothing in the CLI or the report. Coverage is an over-approximation: a Covered Source_Element may not be needed; a Not_Covered result is always backed by an unsat Check with that Label disabled.
 
 ## Architecture
 
@@ -982,6 +983,138 @@ These validate the integration layer that PBT cannot, using a small fixture crat
 
 The Overhead_Ratio target (< 10 at Default_Settings, Requirement 22.1) is measured, not unit-tested: the documented Benchmark_Set procedure (5 measured runs per side, medians, one warm-up, alternating, idle machine; D-4) on a pinned reference machine. This is a CI performance gate, reported separately from pass/fail tests.
 
+## Editor Extension
+
+Added on the user's word on 2026-12-04. A VS Code extension highlights, in the editor, the Source_Elements that no proof needed, using the Coverage_Report of an earlier run. It only reads reports. It runs no analysis of its own, and it changes nothing in the CLI or in the report format. It implements Requirement 23; the requirements' scope statement excludes IDE integration other than this extension.
+
+### Location and stack
+
+- `editors/vscode/` in this repository, written in TypeScript and compiled with `tsc`. It has no runtime dependencies: the report is JSON and Node parses it.
+- Development dependencies: `typescript`, `@types/vscode`, `@types/node`, `mocha`, `ajv` (fixture reports are checked against the published schema), `@vscode/test-electron` (extension tests) and `@vscode/vsce` (packaging).
+- `engines.vscode` is `^1.131.0`, so the extension installs in Kiro 1.4.62 (built on VS Code 1.131.0) as well as in current VS Code (Requirement 23.20). Only APIs available in 1.131.0 are used.
+- It is not a Cargo workspace member. `cargo test` does not build it; `npm test` in `editors/vscode/` does.
+- The modules are split so that the logic can be tested without VS Code. The first four import nothing from `vscode`:
+
+| Module | Contents |
+|---|---|
+| `report.ts` | Reading a report, the version check, path resolution, the index from file to elements |
+| `columns.ts` | Converting report columns to VS Code's UTF-16 columns |
+| `classify.ts` | The colour of each element, the innermost-element segments, the per-line marks |
+| `stale.ts` | The out-of-date rule |
+| `decorations.ts` | Decoration types and applying them to editors |
+| `hover.ts` | Hover text |
+| `extension.ts` | Activation, file watchers, commands, the status bar |
+
+### Reading the report
+
+- **Finding reports.** The setting `verusCov.reportFiles` is a list of glob patterns, by default `["**/verus-cov-report.json"]`; `**/target/**` and `**/node_modules/**` are excluded. A file system watcher reloads a report when it is created, changed or deleted.
+- **Version.** A report whose `schema_version` has major version 2 is read, and unknown fields are ignored. Any other version gets one warning naming the version, and nothing from that report is shown.
+- **Failed runs.** A `verification_failed` report has no `element_statuses`. The status bar says that verification failed, and nothing is highlighted.
+- **Paths.** A span's `file` is relative to `target_crate_root` unless it is absolute (Requirement 17.2). The extension joins it to `target_crate_root`, resolves symbolic links, and compares the result with the editor document's path the same way.
+- **Several reports.** When two reports cover one file, the report file with the later modification time is used for that file.
+- **Unmapped elements.** Elements whose span is `null` are not highlighted. The status bar tooltip counts them (Requirements 23.12, 23.13).
+- **The join.** Each `element_statuses` entry of the selected Obligation_Category is joined with its `source_elements` entry by element id.
+
+### Colours
+
+The Element_Status in the selected Obligation_Category and the element kind decide the colour.
+
+| Colour | Elements | Theme colour |
+|---|---|---|
+| Red | `exec_statement` with status `unused` or `redundant`; any element with status `not_verified` | `verusCov.uncoveredBackground` |
+| Orange | status `trusted` | `verusCov.trustedBackground` |
+| Grey | any other kind (`proof_statement`, `requires_clause`, `ensures_clause`, `loop_invariant_clause`, `decreases_clause`) with status `unused` or `redundant` | `verusCov.unusedProofBackground` |
+| None | status `necessary` or `assumed_necessary` | |
+
+- **Severity order:** red, then orange, then grey. Where several elements meet in one place, the most severe colour is shown.
+- **Why red is limited to exec statements.** An unused exec statement is code that no `ensures` clause constrains, which is what "not covered" means here. Unused proof text is a deletion candidate, not uncovered code, so it is grey. `not_verified` code is never checked by Verus at all, so it is red too.
+- **Category.** The category is `spec` by default. A status bar item switches between `spec` and `safety`, and the setting `verusCov.category` holds the choice. `unclassified` is not offered.
+- **Grey switch.** The setting `verusCov.showUnusedProof` (default `true`) turns the grey highlights off.
+- **Theme colours.** The colours are contributed as theme colours with defaults for dark, light and high-contrast themes, so a theme can override them. The background colours are translucent, so the selection and syntax colours stay readable.
+
+### From span to editor range
+
+- **Own span.** Each element highlights its own span, not whole lines (decided by the user; Requirement 23.2).
+- **Columns.** `column_unit` says how the report counts columns. `columns.ts` converts them to UTF-16 code units using the text of the document's line:
+  - `unicode_scalar_values`: count code points;
+  - `utf8_bytes`: count UTF-8 bytes;
+  - `utf16_code_units`: no conversion.
+
+  A tab is one unit in every case (Requirement 17.3).
+- **Range ends.** The end of a span is exclusive (the position after the last character).
+- **Bad positions.**
+  - A column past the end of its line is clamped to the end of the line.
+  - A line past the end of the document drops the element, and the status bar tooltip counts it as out of range. This also shows that the report is out of date.
+- **Nested elements.** One element's span can contain others, for example a statement that holds an assert-by proof. Each character takes the colour of the innermost element whose span contains it: an outer element's range minus the ranges of the elements inside it. So a covered element inside an uncovered one stays unhighlighted, and an uncovered element inside a covered one is still highlighted.
+- **Equal spans.** Several elements can have the same span, for example elements from one macro call reported at its invocation site (`span_mark: "macro_invocation_site"`). They form one segment in the most severe colour, and the hover lists every one of them.
+- **Margin and scrollbar.** Every line with a highlight also gets a gutter mark and an overview ruler (scrollbar) mark in the most severe colour on that line.
+
+### Out of date
+
+The user chose to dim the highlights of a file that may have changed since the report was written, instead of adding source hashes to the report. A file's highlights are drawn with dimmed decoration types (the same colours at a lower opacity) when either of these is true:
+
+- **Unsaved changes:** the document has unsaved changes (`TextDocument.isDirty`).
+- **Saved after the run started:** the file's modification time is later than the start of the run. The report records no start time, so the start is estimated as the report file's modification time minus `run_metadata.total_run_ms`. Verus reads the sources at the start of the run, so a file saved while the run was going counts as changed.
+
+When either is true, the hover starts with a line saying the report may be older than the file. Undoing back to the saved text clears the first condition. Running verus-cov again clears both.
+
+Dimmed highlights keep their recorded positions; the extension does not try to move them to follow edits, and the dimming is what tells the reader the positions may be off.
+
+The limitation: a tool that writes a file but keeps its old modification time would go unnoticed. A hash of each source file in the report would be exact, but it needs a schema change (2.2.0), and the user chose the dimming instead.
+
+### Hover
+
+Hovering a highlighted segment shows, for each element in it:
+
+- the element kind and its owning function;
+- its status in the selected category and the `reason` if there is one;
+- a one-line meaning taken from the README's status table. For example:
+  - an unused exec statement: "No ensures clause depends on this statement";
+  - unused proof text: "No proof needed this; it may be deletable";
+  - trusted: "Assumed without proof";
+- for an element with `span_mark: "macro_invocation_site"`, the macro definition's `file:line` from `definition_span` when there is one;
+- the number of goals in the category for which the element is necessary and for which it is unused, from `obligation_statuses`.
+
+### Commands, settings and status bar
+
+**Commands:**
+
+| Command | What it does |
+|---|---|
+| `verusCov.toggle` | Show or hide all highlights. |
+| `verusCov.switchCategory` | Switch between `spec` and `safety`. |
+| `verusCov.nextUncovered`, `verusCov.previousUncovered` | Move the cursor to the next or previous red segment in the file, wrapping around. |
+| `verusCov.reload` | Read the reports again. |
+| `verusCov.run` | Open an integrated terminal and run `verusCov.command` (default `verus-cov`) with `verusCov.arguments` (a list) in `verusCov.workingDirectory` (default: the workspace folder). The file watcher picks up the new report; the extension does not read the terminal output. |
+
+**Settings:** `verusCov.reportFiles`, `verusCov.category`, `verusCov.showUnusedProof`, `verusCov.command`, `verusCov.arguments`, `verusCov.workingDirectory`.
+
+**Status bar:** for example `Verus_Cov spec: 12 uncovered`, with "(may be out of date)" added when the active file's highlights are dimmed. The tooltip gives:
+
+- the report path;
+- the counts per colour in the active file;
+- the unmapped and out-of-range counts.
+
+### Testing
+
+- **Unit tests** (mocha under plain Node) for `report.ts`, `columns.ts`, `classify.ts` and `stale.ts`:
+  - every element kind and status against the colour table;
+  - nested spans and equal spans;
+  - each `column_unit`, with `é`, a character outside the Basic Multilingual Plane (two UTF-16 code units) and a tab;
+  - clamping and out-of-range lines;
+  - the edges of the out-of-date rule;
+  - path resolution, both relative and absolute;
+  - rejected schema versions.
+- **Fixture reports:**
+  - **Source:** reports from real runs on `examples/tutorial` and `tests/fixtures/macro_spans`, committed under `editors/vscode/test/fixtures/` with copies of their source files.
+  - **No absolute path in the repository:** the absolute `target_crate_root` is replaced with a placeholder, which the tests fill in when they load the report.
+  - **Schema check:** a test validates every fixture against `crates/verus-cov-report/schema/coverage-report-2.1.0.schema.json` with ajv, so the fixtures cannot drift from the format.
+- **Extension tests** with `@vscode/test-electron`. When the environment variable `VERUS_COV_CODE` names a local VS Code executable (on this machine, the one inside `/Applications/Visual Studio Code.app`), the tests run in it; otherwise they download a VS Code build. VS Code cannot run extension tests from the command line while another instance of the same build is open, so that VS Code must be closed during the run (Kiro may stay open):
+  - open a fixture source and check the ranges and colours the extension applied. VS Code has no API that reads decorations back, so the extension exposes the ranges it computed through a command that only the tests call;
+  - check dimming after an edit and its removal after undo;
+  - check the category switch.
+- **Packaging:** `npx vsce package` builds a `.vsix` file, installed with "Extensions: Install from VSIX…". The extension is not published to the Marketplace.
+
 ## Design Decisions and Rationale
 
 The requirements leave a set of choices to the user (Decisions Needed). The design keeps every default and does not silently resolve any of them; where it must choose to be buildable, or recommends a value, it is called out here.
@@ -992,6 +1125,7 @@ The requirements leave a set of choices to the user (Decisions Needed). The desi
 - **D-9 argument separation (design choice to be buildable).** The CLI needs one concrete rule. The design uses a **`--` separator plus a reserved `--verus-cov-<name>` prefix for Verus_Cov_Options**: tokens matching the reserved prefix before `--` are options, everything after `--` is a Verus_Argument verbatim, and a Verus_Argument that looks like a reserved option can always be forced after `--`. This satisfies Requirement 1.2 (rule independent of the installed Verus, any text reachable by Verus) and is the basis of Property 1. The exact spelling remains the user's call under D-9; the property holds for whatever spelling is chosen. The implementation (task 23.1, `crates/verus-cov-cli/src/args.rs`) uses `--verus-cov-shrinking=enabled|disabled`, `--verus-cov-cost-multiplier=<n>`, `--verus-cov-time-budget=<n><s|m|h>`, `--verus-cov-seed=<n>` and `--verus-cov-output=<path>`. The first `--` is consumed and is not passed to Verus.
 - **D-10 error reporting for abnormal runs.** The design keeps the requirement's choices: verification failure dominates a report-write failure; a repeated option is a Usage_Error; an undeterminable Z3 version is Unsupported_Configuration; and Verus_Error/Unsupported_Configuration/Internal_Error write no report.
 - **D-23 schema evolution.** The design keeps Requirement 16.5 (major bump for breaking changes) and leaves the additive-change-and-reader-compatibility policy to the user; the Report_Parser is written to read at least the current Schema_Version.
+- **Editor extension (decided by the user on 2026-12-04).** Red, orange and grey as in [Colours](#colours); each element highlights its own span, not whole lines; a file that may have changed since the run has its highlights dimmed, instead of a source hash being added to the report (no schema change).
 
 ## Performance Budget Against the 10x Target
 

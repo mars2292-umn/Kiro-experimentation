@@ -15,7 +15,7 @@ Target users:
 - CI maintainers tracking coverage over time.
 - Future UI developers consuming the JSON report.
 
-Out of scope: the UI itself, mutation testing, exact minimal unsatisfiable subset enumeration, and IDE integration. For crates that fail verification, Verus_Cov reports the failure and exits non-zero instead of computing coverage.
+Out of scope: the UI itself, mutation testing, exact minimal unsatisfiable subset enumeration, and IDE integration other than the Editor_Extension (Requirement 23, added on the user's word on 2026-12-04). For crates that fail verification, Verus_Cov reports the failure and exits non-zero instead of computing coverage.
 
 Where a requirement depends on how Verus exposes its SMT queries, source mapping, or resource accounting, the requirement states the behavior Verus_Cov must have, and the unknown mechanism is listed under Open Questions. Choices that need a decision from the user are listed under Decisions Needed.
 
@@ -33,6 +33,7 @@ Where a requirement depends on how Verus exposes its SMT queries, source mapping
 - **Vacuity_Checker**: The Verus_Cov component that detects vacuous proofs and emits Vacuity_Warnings.
 - **Report_Writer**: The Verus_Cov component that writes the Coverage_Report and prints the Terminal_Summary.
 - **Report_Parser**: The Verus_Cov component that reads a Coverage_Report into the same data model that the Report_Writer serializes.
+- **Editor_Extension**: A Visual Studio Code extension that reads Coverage_Reports and highlights their Source_Elements in the editor (Requirement 23). It is not part of the Verus_Cov command-line tool, and it runs no analysis of its own.
 
 ### Inputs and settings
 
@@ -539,6 +540,44 @@ Where a requirement depends on how Verus exposes its SMT queries, source mapping
 2. THE Report_Writer SHALL record in each Coverage_Report, as Timing_Fields with a resolution of 1 millisecond or finer and in a unit stated in the JSON Schema document, the total elapsed wall-clock time of the Verus invocations that the CLI makes in the run and the elapsed wall-clock time of the whole run, measured from CLI start until the Report_Writer begins writing the Coverage_Report.
 3. THE Report_Writer SHALL record in each Coverage_Report, as Timing_Fields with a resolution of 1 millisecond or finer and in a unit stated in the JSON Schema document, the sum of the wall-clock durations in the Check_Records of all Initial_Checks, the same sum for all Confirmation_Checks, the same sum for all Shrink_Checks, and the same sum for all Precondition_Checks.
 4. IF no Check of one of the groups listed in criterion 3 ran in a run, including a run that ends with the Verification_Failure Exit_Status and a run with the Shrinking_Pass disabled, THEN THE Report_Writer SHALL record 0 as the sum for that group.
+
+### Requirement 23: Highlight coverage in the editor
+
+Added on the user's word on 2026-12-04.
+
+**User Story:** As a verification engineer, I want the code that no proof needed highlighted in my editor, so that I can see where a proof is thin while I read and edit the code, without reading the JSON report.
+
+#### Acceptance Criteria
+
+1. WHEN a workspace folder open in the editor contains a file that matches one of the Editor_Extension's report file patterns, THE Editor_Extension SHALL read that file as a Coverage_Report and highlight its Source_Elements in every open editor of a Source_File that the Coverage_Report covers.
+2. THE Editor_Extension SHALL highlight each Source_Element over its own Source_Span, not over whole lines.
+3. THE Editor_Extension SHALL choose a Source_Element's highlight from its Element_Status in the selected Obligation_Category and its element kind, exactly as follows:
+   - **red**: an exec_statement element whose Element_Status is Redundant or Unused, and any element whose Element_Status is Not_Verified;
+   - **orange**: an element whose Element_Status is Trusted;
+   - **grey**: an element of any other kind whose Element_Status is Redundant or Unused;
+   - **no highlight**: an element whose Element_Status is Necessary or Assumed_Necessary.
+4. THE Editor_Extension SHALL use the Spec Obligation_Category until the user selects another, and SHALL let the user switch the selected Obligation_Category between Spec and Safety.
+5. WHERE the user has turned off the grey highlights, THE Editor_Extension SHALL show no grey highlight.
+6. WHEN the Source_Spans of two Source_Elements nest, THE Editor_Extension SHALL give each character the highlight of the innermost Source_Element whose Source_Span contains it.
+7. WHEN several Source_Elements have the same Source_Span, THE Editor_Extension SHALL show the most severe of their highlights there. The order from most to least severe is red, orange, grey.
+8. THE Editor_Extension SHALL mark every line that holds a highlight in the editor's gutter and overview ruler, in the most severe highlight on that line.
+9. THE Editor_Extension SHALL convert each Source_Span column from the Coverage_Report's column unit to the editor's column unit, using the text of the line, and SHALL count a tab as one unit (Requirement 17.3).
+10. IF a Source_Span column lies past the end of its line, THEN THE Editor_Extension SHALL end the highlight at the end of that line.
+11. IF a Source_Span line lies past the end of the document, THEN THE Editor_Extension SHALL not highlight that Source_Element and SHALL count it as out of range.
+12. IF a Source_Element's Source_Span is null, THEN THE Editor_Extension SHALL not highlight it and SHALL count it as unmapped.
+13. THE Editor_Extension SHALL show the unmapped and out-of-range counts to the user.
+14. IF a Source_File has unsaved changes in the editor, or was last modified after the start of the run that wrote the Coverage_Report, THEN THE Editor_Extension SHALL show that file's highlights dimmed and SHALL say in their hover text that the Coverage_Report may be older than the file.
+15. WHILE a Coverage_Report's Schema_Version has a major version other than 2, THE Editor_Extension SHALL show no highlight from that Coverage_Report and SHALL show a message naming that Schema_Version.
+16. WHILE a Coverage_Report's Result_Status is verification_failed, THE Editor_Extension SHALL show no highlight from that Coverage_Report and SHALL show that verification failed.
+17. WHEN the user hovers over a highlight, THE Editor_Extension SHALL show, for each Source_Element there:
+    - its element kind;
+    - its owning function;
+    - its Element_Status in the selected Obligation_Category;
+    - its Status_Reason, if it has one;
+    - what that Element_Status means.
+18. WHEN a Coverage_Report file is created, changed, or deleted, THE Editor_Extension SHALL update the highlights from it without the user reloading the editor.
+19. THE Editor_Extension SHALL not write any Coverage_Report or Source_File.
+20. THE Editor_Extension SHALL support Visual Studio Code version 1.131.0 and later, the version on which Kiro 1.4.62 is built.
 
 ## Open Questions
 
