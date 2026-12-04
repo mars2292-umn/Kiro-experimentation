@@ -7,6 +7,7 @@ pub mod gen_propquery;
 pub mod gen_report;
 pub mod gen_rollup;
 pub mod gen_source;
+pub mod gen_status;
 pub mod gen_writer;
 pub mod mock_driver;
 pub mod mock_solver;

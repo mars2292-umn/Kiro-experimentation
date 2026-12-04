@@ -4,7 +4,9 @@
 //!
 //! Query blocks are found exactly as `obligations::smt_log` finds them: a
 //! line `(push)` and the next line `(pop)`, so the n-th block of a file is the
-//! query record with ordinal n. Inside a block only the commands before the
+//! query record with ordinal n; or, in a file with no `(push)`, the query at
+//! its top level (`smt_log::top_level_query`), which runs to the end of the
+//! file and has ordinal 0. Inside a block only the commands before the
 //! first `check-sat` are kept: what follows is Verus's re-check of a failed
 //! query (Spike 5, Decision 4).
 //!
@@ -13,6 +15,7 @@
 //! as `Prelude`, `Datatypes` or `Function-Specs lib::f`.
 
 use super::sexp::{TopLevel, top_level};
+use crate::obligations::smt_log::top_level_query;
 use std::ops::Range;
 
 /// One parsed log file. The text is kept: commands are byte ranges into it.
@@ -72,6 +75,19 @@ impl LogFile {
         let mut region = 0;
         let mut i = 0;
         let mut ordinal = 0u32;
+        let bare: Vec<&str> = lines.iter().map(|l| l.1).collect();
+        if let Some(q) = top_level_query(&bare) {
+            file.outside(&text, 0..line_start(q.start), &mut section)
+                .map_err(|e| format!("{name}: {e}"))?;
+            let commands = block_commands(&text, line_start(q.start)..text.len())
+                .map_err(|e| format!("{name}:{}: {e}", q.start + 1))?;
+            file.items.push(Item::Query(QueryBlock {
+                ordinal: 0,
+                commands,
+            }));
+            file.text = text;
+            return Ok(file);
+        }
         while i < lines.len() {
             if lines[i].1 != "(push)" {
                 i += 1;
@@ -250,6 +266,71 @@ mod tests {
         );
         assert_eq!(f.block_index(0), Some(4));
         assert_eq!(f.block_index(1), None);
+    }
+
+    const TOP_LEVEL: &str = "\
+;; MODULE 'root module'
+;; src/lib.rs:83:5: 83:11 (#0)
+
+;; query spun off because: bitvector
+
+;; Function-Def lib::low_bits
+;; src/lib.rs:83:5: 83:11 (#0)
+
+;; AIR prelude
+(declare-sort %%Function%% 0)
+
+(get-info :all-statistics)
+(declare-const x! (_ BitVec 32))
+;; bitvector assertion not satisfied
+(declare-const %%location_label%%0 Bool)
+(assert
+ (not (=>
+   %%location_label%%0
+   (bvule x! x!)
+)))
+(set-option :rlimit 30000000)
+(check-sat)
+(set-option :rlimit 0)
+(get-info :all-statistics)
+    ";
+
+    #[test]
+    fn a_query_at_the_top_level_of_its_file() {
+        let f = LogFile::parse("rootlib!low_bits._01.smt2", TOP_LEVEL.to_owned()).unwrap();
+        let Some(Item::Query(q)) = f.items.last() else {
+            panic!("{:?}", f.items)
+        };
+        assert_eq!(q.ordinal, 0);
+        let heads: Vec<&str> = q
+            .commands
+            .iter()
+            .map(|r| command_head(&f.text[r.clone()]))
+            .collect();
+        assert_eq!(
+            heads,
+            [
+                "get-info",
+                "declare-const",
+                "declare-const",
+                "assert",
+                "set-option"
+            ]
+        );
+        // The context before the query: the AIR prelude's declaration.
+        let outside: Vec<(&str, Option<&str>)> = f
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                Item::Command(c) => Some((&f.text[c.range.clone()], f.section(c.section))),
+                Item::Query(_) => None,
+            })
+            .collect();
+        assert_eq!(
+            outside,
+            [("(declare-sort %%Function%% 0)", Some("AIR prelude"))]
+        );
+        assert_eq!(f.block_index(0), Some(f.items.len() - 1));
     }
 
     #[test]

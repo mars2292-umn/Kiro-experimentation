@@ -29,6 +29,12 @@
 //! failing query) is ignored. `%%global_location_label%%` constants are not
 //! goals.
 //!
+//! A query Verus spins off into a file of its own (a bit-vector query, Spike
+//! 4) may instead sit at the top level of that file, with no `(push)` and
+//! `(pop)`: its header comment lines come first, then its context, then the
+//! query from the first `(get-info :all-statistics)` line to the end of the
+//! file. [`top_level_query`] finds it.
+//!
 //! The log carries no Goal_Element spans: every goal's span candidates are
 //! empty, so the fallback driver's Goal_Elements are unmapped (Spike 4,
 //! section 5).
@@ -90,6 +96,12 @@ pub fn parse_smt_log(source: &str, text: &str) -> Result<Vec<QueryRecord>, LogEr
         message,
     };
     let mut out = Vec::new();
+    if let Some(TopLevelQuery { header_line, start }) = top_level_query(&lines) {
+        let header = header(&lines[..header_line + 2]).expect("checked by top_level_query");
+        let record =
+            query(source, 0, header, &lines[start..], start + 1).map_err(|(l, m)| err(l, m))?;
+        return Ok(vec![record]);
+    }
     let mut i = 0;
     while i < lines.len() {
         if lines[i] != "(push)" {
@@ -113,6 +125,32 @@ pub fn parse_smt_log(source: &str, text: &str) -> Result<Vec<QueryRecord>, LogEr
         i = pop + 1;
     }
     Ok(out)
+}
+
+/// A query at the top level of a log file (module documentation): 0-based
+/// line indexes of its `;; <description> <function>` header line, which a
+/// location line follows, and of its first line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TopLevelQuery {
+    pub header_line: usize,
+    pub start: usize,
+}
+
+/// The query at the top level of a file with no `(push)` line and a
+/// `(check-sat)` line at the start of a line: it starts at the first
+/// `(get-info :all-statistics)` line after the last header (a
+/// `;; <description> <function>` line followed by a location line) before
+/// that `check-sat`. `None` for any other file.
+pub(crate) fn top_level_query(lines: &[&str]) -> Option<TopLevelQuery> {
+    if lines.contains(&"(push)") {
+        return None;
+    }
+    let check = lines.iter().position(|l| *l == "(check-sat)")?;
+    let header_line = (0..check.saturating_sub(1))
+        .rev()
+        .find(|&h| header(&lines[..h + 2]).is_some_and(|hd| hd.location.is_some()))?;
+    let start = (header_line + 2..check).find(|&j| lines[j] == "(get-info :all-statistics)")?;
+    Some(TopLevelQuery { header_line, start })
 }
 
 struct Header {
@@ -439,6 +477,65 @@ mod tests {
         assert_eq!(s.location, None);
         assert_eq!(s.rlimit, None);
         assert_eq!(s.goals.len(), 1);
+    }
+
+    const TOP_LEVEL: &str = "\
+;; MODULE 'root module'
+;; src/lib.rs:83:5: 83:11 (#0)
+
+;; query spun off because: bitvector
+
+;; Function-Def lib::low_bits
+;; src/lib.rs:83:5: 83:11 (#0)
+
+;; AIR prelude
+(declare-sort %%Function%% 0)
+
+(get-info :all-statistics)
+(declare-const x! (_ BitVec 32))
+;; bitvector assertion not satisfied
+(declare-const %%location_label%%0 Bool)
+(assert
+ (not (=>
+   %%location_label%%0
+   (bvule x! x!)
+)))
+(set-option :rlimit 30000000)
+(check-sat)
+(set-option :rlimit 0)
+(get-info :all-statistics)
+    ";
+
+    #[test]
+    fn a_query_at_the_top_level_of_its_file() {
+        let lines: Vec<&str> = TOP_LEVEL.lines().collect();
+        let q = top_level_query(&lines).unwrap();
+        assert_eq!((q.header_line, q.start), (5, 11));
+        let r = parse_smt_log("rootlib!low_bits._01.smt2", TOP_LEVEL).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].key.ordinal, 0);
+        assert_eq!(r[0].description, "Function-Def");
+        assert_eq!(r[0].function_path, "lib::low_bits");
+        assert_eq!(r[0].location.as_ref().map(|l| l.start_line), Some(83));
+        assert_eq!(r[0].rlimit, Some(30_000_000));
+        assert_eq!(r[0].goals.len(), 1);
+        assert_eq!(r[0].goals[0].note, "bitvector assertion not satisfied");
+        // A file with blocks, a header without a location (`;; AIR prelude`
+        // alone), or no check-sat has no top-level query.
+        assert_eq!(top_level_query(&["(push)", "(check-sat)", "(pop)"]), None);
+        assert_eq!(
+            top_level_query(&[
+                ";; AIR prelude",
+                "(get-info :all-statistics)",
+                "(check-sat)"
+            ]),
+            None
+        );
+        assert_eq!(
+            top_level_query(&lines[..lines.len() - 4]),
+            None,
+            "no check-sat"
+        );
     }
 
     #[test]

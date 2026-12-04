@@ -244,33 +244,33 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 21: Time-budget accounting and the stopped result**
     - **Validates: Requirements 9.1, 9.3, 9.6, 9.7, 9.8**
 
-- [ ] 9. Implement Obligation_Status assignment
+- [x] 9. Implement Obligation_Status assignment
   - [x] 9.1 Implement Obligation_Status assignment in `crates/verus-cov-core/src/obligation_status.rs`
     - Exactly one status per pair of a Proof_Obligation and a Source_Element that has a Label or is unlabelable in its query, by the first matching condition (a) to (h) of Requirement 10.2, then the Unattributed_Hypothesis replacement
     - Supporting Check_Record identifiers per Requirement 10.7 to 10.9; one Status_Reason per Assumed_Necessary status and none otherwise; same rules for Trusted and Not_Verified elements
     - Runtime guards for the unsat-backing and complete-disabling invariants that return an internal error on violation; `Stopped` never supports Redundant or Unused
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10, 21.1, 21.3, 21.6, 1.10_
 
-  - [ ] 9.2 Write property test for the unsat-backing invariant
+  - [x] 9.2 Write property test for the unsat-backing invariant
     - **Property 24: Unsat-backing invariant for Not_Covered Obligation_Statuses**
     - **Validates: Requirements 10.7, 21.1**
     - Required: soundness of Not_Covered claims (Requirement 21)
 
-  - [ ] 9.3 Write property test for the complete-disabling invariant
+  - [x] 9.3 Write property test for the complete-disabling invariant
     - **Property 25: Complete-disabling invariant**
     - **Validates: Requirements 21.3, 21.6**
     - Required: soundness of Not_Covered claims (Requirement 21)
 
-  - [ ] 9.4 Write property test for Obligation_Status totality
+  - [x] 9.4 Write property test for Obligation_Status totality
     - **Property 22: Obligation_Status totality and one reason per Assumed**
     - **Validates: Requirements 10.1, 10.6**
 
-  - [ ] 9.5 Write property test for Obligation_Status precedence
+  - [x] 9.5 Write property test for Obligation_Status precedence
     - **Property 23: Obligation_Status precedence selects the first matching condition**
     - **Validates: Requirements 10.2, 10.5, 10.10**
 
 - [ ] 10. Implement Element_Status aggregation
-  - [ ] 10.1 Implement Element_Status aggregation in `crates/verus-cov-core/src/element_status.rs`
+  - [x] 10.1 Implement Element_Status aggregation in `crates/verus-cov-core/src/element_status.rs`
     - Exactly three Element_Statuses per Source_Element; Trusted and Not_Verified (with excluded_by_arguments when set) for all three categories
     - Checked elements: first of Necessary, Assumed_Necessary, Redundant, Unused; Assumed_Necessary reason by the Requirement 11.8 precedence
     - Overrides: Requirement 11.4 (unattributed_hypothesis) applies first; Requirement 11.11 (unsupported_feature, else instrumentation_divergence) applies only when 11.4 does not, with or without Obligation_Statuses
@@ -295,13 +295,13 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 29: Trusted and Not_Verified element statuses**
     - **Validates: Requirements 11.5, 11.6**
 
-- [ ] 11. Implement the Vacuity_Checker
+- [x] 11. Implement the Vacuity_Checker
   - [x] 11.1 Implement the body-independence check in `crates/verus-cov-core/src/vacuity/body_independence.rs`
     - For postcondition obligations with a defined Final_Core: warn when the Final_Core holds only owner requires-clause Labels and the query has no Unattributed_Hypothesis and no unlabelable element other than an owner requires clause; detail prelude_only or requires_only
     - Warning contents per Requirement 15.4; Diagnostics when the check is not possible (unattributed, unlabelable, or undefined Final_Core); owner requires clauses include trait-inherited ones
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7_
 
-  - [ ] 11.2 Write property test for the body-independence predicate
+  - [x] 11.2 Write property test for the body-independence predicate
     - **Property 35: Body-independence warning matches its predicate**
     - **Validates: Requirements 15.1, 15.2, 15.3**
 
@@ -512,7 +512,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Small handwritten SMT queries: unsat with core, sat, resource limit exceeded, interrupt within 1 second, identical results for repeated Checks with the same seed; skipped when Z3 is not installed
     - _Requirements: 7.3, 8.8, 9.2, 19.1_
 
-- [ ] 22. Implement the Verus_Driver in `verus-cov-verus`
+- [x] 22. Implement the Verus_Driver in `verus-cov-verus`
   - [x] 22.1 Implement the Verus process runner in `crates/verus-cov-verus/src/runner.rs`
     - Locate Verus per `defaults.rs`; pass every Verus_Argument once, byte-identical, in order, as a separate `OsString` with no shell; append the pinned flags from `pinned.rs` and record them separately
     - Classify the outcome from `--output-json`: Verified, VerificationFailed (with Failed_Obligations, messages unchanged, span candidates, and the SourceModel), VerusError (stderr untruncated), CannotStartVerus (operating-system error); compute the `ExclusionSet` per Spike 7; measure the Verus wall time
@@ -546,7 +546,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Same `VerusDriver` and `QueryAccess` traits as the primary driver; the CLI selects the driver from `pinned.rs`
     - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7, 5.8, 5.10, 6.1_
 
-  - [ ] 22.8 Write integration tests for labeling preservation
+  - [x] 22.8 Write integration tests for labeling preservation
     - On a small fixture crate, with both drivers where available: every Initial_Check returns unsat (no Instrumentation_Divergence), and Labels returned in cores map to Source_Elements; skipped when Verus is not installed
     - _Requirements: 5.5, 7.6_
 
