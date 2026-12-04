@@ -20,6 +20,7 @@ Partitions:
   heart (crate heart_sim_part, level C): fault RESTART_PARTITION, overrun END_JOB, deadline miss RECORD_ONLY, MIT threshold 10
     code 32768 bytes at 0x00030000 (region 2^15, srd 0x00); ram 32768 bytes at 0x20008000 (region 2^15, srd 0x00); stack 4096 bytes; init arena 0 bytes
     window 0x50000000 (2^12, srd 0x00, read-write): P0
+    stop or restart work bound (R14.10): at most 1 Job(s) ended, 0 Resource(s) released, 0 EasyDMA channel(s) stopped, 0 Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart
 
 Tasks:
   heart.beat (#0, Partition heart, Priority 1, vector 36): periodic, offset 0 ticks, period 16000 ticks, deadline 16000 ticks, Budget 32000 cycles, fpu false, Resources [], state [ms: u32, next_a: u32, next_v: u32, conducted: u32, beats_a: u32, beats_v: u32, pace_seen: u32], nesting depth 0, slots release 0 deadline 1 budget 2

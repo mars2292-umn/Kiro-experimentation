@@ -241,6 +241,22 @@ pub fn system_source(g: &Generated) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    // R14.10, R24.1 (2026-12-03): the bound on the work of stopping or
+    // restarting a Partition, per Partition: what the Kernel can have to
+    // end, release, stop and re-initialize for it. A count of items, not
+    // a time: the time of this work is the measured Δ_stop and Δ_restart
+    // of the Kernel timing records, taken on the linked binary, which the
+    // Generator cannot know. The Kernel does not read this table (its
+    // loops run over the tables above, whose sizes bound them), so it is
+    // not in `CONFIG`, not under the checksum, and changes no binary.
+    let _ = writeln!(s, "/// R14.10: the bound on the work of stopping or restarting each Partition, as counts:");
+    let _ = writeln!(s, "/// `[Jobs ended at most, Resources released at most, EasyDMA channels stopped, Endpoint roles re-initialized]`.");
+    let _ = writeln!(s, "/// The Kernel's loops for this work run over the Task, Resource, EasyDMA and Endpoint tables (NT, NR, ND, NEP entries).");
+    let _ = writeln!(s, "pub const PARTITION_STOP_WORK: [[u16; 4]; NP] = [");
+    for (i, w) in stop_work(g).iter().enumerate() {
+        let _ = writeln!(s, "    [{}, {}, {}, {}], // {}", w[0], w[1], w[2], w[3], g.partitions[i].name);
+    }
+    let _ = writeln!(s, "];");
     // Endpoints (task 21.2; R40.1, DD-09): the table, the Kernel-owned
     // storage of every channel (one static in the Kernel's RAM), and the
     // table's image for the Config_Checker.
@@ -891,6 +907,23 @@ fn split_closure(closure: &str) -> Option<(String, String)> {
     Some((param.to_string(), body.to_string()))
 }
 
+/// R14.10: per Partition, the items a stop or a restart of it can act on:
+/// its Tasks (a Job of each ended at most), its Resources (each released
+/// at most), its EasyDMA channels (each stopped) and its Endpoint roles
+/// (each re-initialized). The emitted table and the summary are both
+/// written from these rows.
+fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
+    let dma = dma_rows(g);
+    g.partitions
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let roles = g.endpoints.iter().map(|e| e.roles.iter().filter(|(_, t)| g.tasks[*t].partition == i).count()).sum();
+            [p.tasks.len(), p.resources.len(), dma.iter().filter(|d| d.partition == i).count(), roles]
+        })
+        .collect()
+}
+
 /// One EasyDMA channel of the Kernel's table (DD-08): the registers by
 /// address, 0 where the peripheral has none.
 struct DmaRow {
@@ -1248,6 +1281,9 @@ pub fn summary(g: &Generated) -> String {
         for w in &r.windows {
             let _ = writeln!(s, "    window 0x{:08x} (2^{}, srd 0x{:02x}, {}): {}", w.base, w.size_log2, w.srd, if w.read_only { "read-only" } else { "read-write" }, w.peripherals.join(", "));
         }
+        // R14.10, R24.1 (2026-12-03).
+        let w = stop_work(g)[p.index];
+        let _ = writeln!(s, "    stop or restart work bound (R14.10): at most {} Job(s) ended, {} Resource(s) released, {} EasyDMA channel(s) stopped, {} Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart", w[0], w[1], w[2], w[3]);
     }
     let _ = writeln!(s);
     let _ = writeln!(s, "Tasks:");

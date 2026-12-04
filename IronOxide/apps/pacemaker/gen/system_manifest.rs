@@ -80,6 +80,12 @@ pub const SIGNALS: [::rsk_kernel::arch::SignalCfg; NSIG] = [
     ::rsk_kernel::arch::SignalCfg { partition: 0, task: 2 }, // therapy.sensed_a
     ::rsk_kernel::arch::SignalCfg { partition: 0, task: 1 }, // therapy.sensed_v
 ];
+/// R14.10: the bound on the work of stopping or restarting each Partition, as counts:
+/// `[Jobs ended at most, Resources released at most, EasyDMA channels stopped, Endpoint roles re-initialized]`.
+/// The Kernel's loops for this work run over the Task, Resource, EasyDMA and Endpoint tables (NT, NR, ND, NEP entries).
+pub const PARTITION_STOP_WORK: [[u16; 4]; NP] = [
+    [4, 1, 0, 0], // therapy
+];
 pub const NEP: usize = 0;
 const NO_ENDPOINT: ::rsk_kernel::arch::EndpointCfg = ::rsk_kernel::arch::EndpointCfg { capacity: 0, payload: 0, roles: 0, tasks: [0xFF; 4], partitions: [0xFF; 4], release: [false; 4], storage: 0, validates: [[false; 4]; 4] };
 pub const ENDPOINTS: [::rsk_kernel::arch::EndpointCfg; NEP] = [

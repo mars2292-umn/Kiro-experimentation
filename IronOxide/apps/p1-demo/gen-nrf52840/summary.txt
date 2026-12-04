@@ -20,13 +20,16 @@ Release_Signal 0 (part0.tick): releases part0.echo
 Partitions:
   part0 (crate p1_demo_part0, level A): fault RESTART_PARTITION, overrun RECORD_AND_CONTINUE, deadline miss RECORD_ONLY, MIT threshold 10
     code 32768 bytes at 0x00030000 (region 2^15, srd 0x00); ram 32768 bytes at 0x20008000 (region 2^15, srd 0x00); stack 4096 bytes; init arena 0 bytes
+    stop or restart work bound (R14.10): at most 3 Job(s) ended, 2 Resource(s) released, 0 EasyDMA channel(s) stopped, 0 Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart
   part1 (crate p1_demo_part1, level C): fault RESTART_PARTITION, overrun END_JOB, deadline miss RECORD_ONLY, MIT threshold 10
     code 32768 bytes at 0x00038000 (region 2^15, srd 0x00); ram 32768 bytes at 0x20010000 (region 2^15, srd 0x00); stack 4096 bytes; init arena 0 bytes
     window 0x40006000 (2^12, srd 0x00, read-write): GPIOTE
     window 0x50000000 (2^12, srd 0x00, read-write): P0
+    stop or restart work bound (R14.10): at most 2 Job(s) ended, 0 Resource(s) released, 0 EasyDMA channel(s) stopped, 0 Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart
   part2 (crate p1_demo_part2, level B): fault RESTART_PARTITION, overrun END_JOB, deadline miss RECORD_ONLY, MIT threshold 10
     code 32768 bytes at 0x00040000 (region 2^15, srd 0x00); ram 32768 bytes at 0x20018000 (region 2^15, srd 0x00); stack 4096 bytes; init arena 0 bytes
     window 0x40003000 (2^12, srd 0x00, read-only): SPIM0
+    stop or restart work bound (R14.10): at most 2 Job(s) ended, 1 Resource(s) released, 2 EasyDMA channel(s) stopped, 0 Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart
 
 Tasks:
   part0.control (#0, Partition part0, Priority 7, vector 36): periodic, offset 0 ticks, period 160000 ticks, deadline 160000 ticks, Budget 64000 cycles, fpu false, Resources [state, in_cs], state [count: u32, blocked: u32], nesting depth 2, slots release 0 deadline 1 budget 2

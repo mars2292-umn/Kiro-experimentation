@@ -623,6 +623,15 @@ pub(crate) mod tests {
         ] {
             assert!(s.contains(&needle), "the summary lacks `{needle}`:\n{s}");
         }
+        // R14.10, R24.1 (2026-12-03): the stop and restart work bound, in
+        // the generated source and, per Partition, in the summary. The
+        // demo's `part0` has the Tasks `control` and `sensor` and the
+        // Resource `state`.
+        assert!(out.system_source.contains("pub const PARTITION_STOP_WORK: [[u16; 4]; NP] = ["), "{}", out.system_source);
+        let p0 = &g.partitions[0];
+        assert!(out.system_source.contains(&format!("    [{}, {}, ", p0.tasks.len(), p0.resources.len())));
+        assert!(s.contains(&format!("stop or restart work bound (R14.10): at most {} Job(s) ended, {} Resource(s) released", p0.tasks.len(), p0.resources.len())), "{s}");
+        assert_eq!(s.matches("stop or restart work bound (R14.10)").count(), g.partitions.len());
         for table in ["Fixed PPI channel", "EasyDMA channel", "Release_Signal"] {
             assert!(s.contains(table), "the summary lacks the `{table}` table:\n{s}");
         }
