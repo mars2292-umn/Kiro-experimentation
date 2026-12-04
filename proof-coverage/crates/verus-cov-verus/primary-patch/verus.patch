@@ -1,0 +1,1933 @@
+diff --git a/source/Cargo.lock b/source/Cargo.lock
+index dd49483..388e0ba 100644
+--- a/source/Cargo.lock
++++ b/source/Cargo.lock
+@@ -50,6 +50,7 @@ dependencies = [
+  "serde",
+  "sise",
+  "smt-scope",
++ "verus-cov-model",
+  "win32job",
+  "yansi",
+ ]
+@@ -748,6 +749,12 @@ version = "0.1.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+ 
++[[package]]
++name = "foldhash"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
++
+ [[package]]
+ name = "foreign-types"
+ version = "0.3.2"
+@@ -957,7 +964,7 @@ version = "0.15.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+ dependencies = [
+- "foldhash",
++ "foldhash 0.1.5",
+ ]
+ 
+ [[package]]
+@@ -2343,6 +2350,7 @@ dependencies = [
+  "serde_json",
+  "sha2",
+  "sise",
++ "verus-cov-model",
+  "vir",
+  "win32job",
+ ]
+@@ -2545,10 +2553,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "serde_json"
+-version = "1.0.151"
++version = "1.0.154"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
++checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+ dependencies = [
++ "foldhash 0.2.0",
+  "indexmap 2.14.0",
+  "itoa 1.0.18",
+  "memchr",
+@@ -3246,6 +3255,14 @@ dependencies = [
+  "zip",
+ ]
+ 
++[[package]]
++name = "verus-cov-model"
++version = "0.1.0"
++dependencies = [
++ "serde",
++ "serde_json",
++]
++
+ [[package]]
+ name = "verus_builtin"
+ version = "0.0.0-2026-09-16-0054"
+diff --git a/source/air/Cargo.toml b/source/air/Cargo.toml
+index 8d63349..a264442 100644
+--- a/source/air/Cargo.toml
++++ b/source/air/Cargo.toml
+@@ -14,6 +14,9 @@ petgraph = { workspace = true }
+ serde = { workspace = true }
+ indexmap = { workspace = true }
+ yansi = { workspace = true }
++# Verus_Cov (task 22.6): the sidecar types; the path assumes the checkout is
++# proof-coverage/.tools/verus-src (crates/verus-cov-verus/primary-patch/build.sh)
++verus-cov-model = { path = "../../../../crates/verus-cov-model" }
+ 
+ [target.'cfg(windows)'.dependencies]
+ win32job = "1"
+diff --git a/source/air/src/ast.rs b/source/air/src/ast.rs
+index 0c36950..56f0db0 100644
+--- a/source/air/src/ast.rs
++++ b/source/air/src/ast.rs
+@@ -248,6 +248,11 @@ pub enum StmtX {
+     Block(Stmts),
+     // Nondeterministically choose any one Stmt in Stmts and execute it
+     Switch(Stmts),
++    // Verus_Cov: every assumption made by Stmt (assume statements and the equalities
++    // that var_to_const makes from assignments) is guarded by the Bool const Ident,
++    // unless a CovLabel nested inside Stmt guards it.  Removed by var_to_const.
++    // (a set of labels guards a hypothesis that combines several elements: all must be enabled)
++    CovLabel(Arc<Vec<Ident>>, Stmt),
+ }
+ 
+ #[derive(Debug)]
+diff --git a/source/air/src/ast_util.rs b/source/air/src/ast_util.rs
+index c53819f..717866e 100644
+--- a/source/air/src/ast_util.rs
++++ b/source/air/src/ast_util.rs
+@@ -1,3 +1,5 @@
++/// Verus_Cov: prefix of the per-Source_Element hypothesis labels
++pub const COV_LABEL_PREFIX: &str = crate::def::COV_LABEL_PREFIX;
+ use crate::ast::{
+     Axiom, BinaryOp, Bind, BindX, Binder, BinderX, Constant, Decl, DeclX, Expr, ExprX, Exprs,
+     Ident, MultiOp, Qid, Quant, Trigger, Typ, TypX, Typs, UnaryOp,
+diff --git a/source/air/src/block_to_assert.rs b/source/air/src/block_to_assert.rs
+index d6f4b89..6a5874a 100644
+--- a/source/air/src/block_to_assert.rs
++++ b/source/air/src/block_to_assert.rs
+@@ -23,6 +23,7 @@ fn stmt_to_expr(label_n: &mut u64, locals: &mut Vec<Decl>, stmt: &Stmt, pred: Ex
+         StmtX::Havoc(_) => panic!("internal error: Havoc in block_to_assert"),
+         StmtX::Assign(_, _) => panic!("internal error: Assign in block_to_assert"),
+         StmtX::Snapshot(_) => panic!("internal error: Snapshot in block_to_assert"),
++        StmtX::CovLabel(..) => panic!("internal error: CovLabel in block_to_assert"),
+         StmtX::DeadEnd(stmt) => {
+             // wp(deadend(s), P) = wp(s, true) /\ P
+             let wps = stmt_to_expr(label_n, locals, stmt, mk_true());
+diff --git a/source/air/src/closure.rs b/source/air/src/closure.rs
+index 42589ec..62cf7ed 100644
+--- a/source/air/src/closure.rs
++++ b/source/air/src/closure.rs
+@@ -815,6 +815,9 @@ fn simplify_stmt_rec(ctxt: &mut Context, state: &mut State, stmt: &Stmt) -> Stmt
+             Arc::new(StmtX::Breakable(x.clone(), simplify_stmt_rec(ctxt, state, stmt)))
+         }
+         StmtX::Break(_) => stmt.clone(),
++        StmtX::CovLabel(x, stmt) => {
++            Arc::new(StmtX::CovLabel(x.clone(), simplify_stmt_rec(ctxt, state, stmt)))
++        }
+         StmtX::Block(stmts) => Arc::new(StmtX::Block(simplify_stmts(ctxt, state, stmts))),
+         StmtX::Switch(stmts) => Arc::new(StmtX::Switch(simplify_stmts(ctxt, state, stmts))),
+     }
+diff --git a/source/air/src/context.rs b/source/air/src/context.rs
+index 6305861..ec644ca 100644
+--- a/source/air/src/context.rs
++++ b/source/air/src/context.rs
+@@ -36,6 +36,65 @@ pub(crate) struct AxiomInfo {
+     pub(crate) decl: Decl,
+ }
+ 
++/// Verus_Cov: one goal of a query, before rust_verify reads its span
++#[derive(Clone, Debug)]
++pub struct CovGoal {
++    pub label: u32,
++    pub note: String,
++    pub callee: Option<String>,
++    pub error: ArcDynMessage,
++}
++
++/// Verus_Cov: where a query starts: the frame its body goes into, and the
++/// text and assertion counts of that frame before it
++#[derive(Clone, Debug)]
++pub(crate) struct CovMark {
++    pub(crate) frame: usize,
++    pub(crate) text: usize,
++    pub(crate) hyps: usize,
++}
++
++/// Verus_Cov: a query between its start and its first check-sat
++#[derive(Clone, Debug)]
++pub(crate) struct CovPending {
++    pub(crate) mark: CovMark,
++    pub(crate) goal_offset: usize,
++    pub(crate) goals: Vec<CovGoal>,
++    pub(crate) body_hyps: Vec<crate::emitter::CovHyp>,
++}
++
++/// Verus_Cov: one query as first checked (see verus_cov_model::sidecar::SidecarQuery)
++#[derive(Clone, Debug)]
++pub struct CovQuery {
++    pub comment: String,
++    pub location: Option<String>,
++    pub rlimit: Option<u64>,
++    /// (frame id, text length, assertion count), outermost first
++    pub context: Vec<(usize, usize, usize)>,
++    pub body: String,
++    pub goal_offset: usize,
++    pub hyps: Vec<crate::emitter::CovHyp>,
++    pub goals: Vec<CovGoal>,
++}
++
++/// Verus_Cov: everything recorded for one AIR context
++#[derive(Clone, Debug, Default)]
++pub struct CovOutput {
++    /// every frame, by id
++    pub frames: Vec<crate::emitter::CovFrame>,
++    pub queries: Vec<CovQuery>,
++}
++
++/// Verus_Cov: the recording state of one AIR context
++#[derive(Clone, Debug, Default)]
++pub(crate) struct CovState {
++    pub(crate) crate_prefix: String,
++    pub(crate) section: Option<String>,
++    pub(crate) query_info: Option<(String, Option<String>)>,
++    pub(crate) pending: Option<CovPending>,
++    pub(crate) queries: Vec<CovQuery>,
++}
++
+ #[derive(Debug)]
+ pub enum UsageInfo {
+     None,
+@@ -123,6 +182,11 @@ pub struct Context {
+     pub(crate) profile_logfile_name: Option<String>,
+     pub(crate) single_check_query: bool,
+     pub(crate) usage_info_enabled: bool,
++    // Verus_Cov (task 22.6)
++    pub(crate) cov_stats: Option<crate::var_to_const::CovStats>,
++    pub(crate) cov_labels: Vec<Ident>,
++    pub(crate) cov_query_labels: Vec<Ident>,
++    pub(crate) cov: Option<CovState>,
+     pub(crate) check_valid_used: bool,
+     pub(crate) solver: SmtSolver,
+ }
+@@ -190,6 +254,10 @@ impl Context {
+             profile_logfile_name: None,
+             single_check_query: false,
+             usage_info_enabled: false,
++            cov_stats: None,
++            cov_labels: Vec::new(),
++            cov_query_labels: Vec::new(),
++            cov: None,
+             check_valid_used: false,
+             solver,
+         };
+@@ -306,6 +374,41 @@ impl Context {
+     }
+ 
+     // emit blank line into log files
++    /// Verus_Cov: record the SMT text and the attribution of the queries of
++    /// this context; `crate_name` is the name of the crate being verified
++    pub fn cov_enable(&mut self, crate_name: &str) {
++        self.smt_log.enable_cov_capture();
++        self.cov =
++            Some(CovState { crate_prefix: format!("{}::", crate_name), ..Default::default() });
++    }
++
++    /// Verus_Cov: the title of the command batch that follows
++    pub fn cov_section(&mut self, title: &str) {
++        if let Some(cov) = &mut self.cov {
++            cov.section = Some(title.to_string());
++        }
++    }
++
++    /// Verus_Cov: the comment (`<description> <function>`) and span of the
++    /// queries that follow
++    pub fn cov_query_info(&mut self, comment: &str, span: &str) {
++        if let Some(cov) = &mut self.cov {
++            cov.section = None;
++            cov.query_info = Some((comment.to_string(), Some(span.to_string())));
++        }
++    }
++
++    /// Verus_Cov: take what was recorded
++    pub fn cov_take(&mut self) -> Option<CovOutput> {
++        let cov = self.cov.as_mut()?;
++        let queries = std::mem::take(&mut cov.queries);
++        let capture = self.smt_log.cov.as_ref()?;
++        let mut frames: Vec<crate::emitter::CovFrame> = capture.closed.clone();
++        frames.extend(capture.frames.iter().cloned());
++        frames.sort_by_key(|f| f.id);
++        Some(CovOutput { frames, queries })
++    }
++
+     pub fn blank_line(&mut self) {
+         self.air_initial_log.blank_line();
+         self.air_middle_log.blank_line();
+@@ -498,7 +601,8 @@ impl Context {
+             Ok(query) => query,
+             Err(err) => return ValidityResult::TypeError(err),
+         };
+-        let (query, snapshots, local_vars) = crate::var_to_const::lower_query(&query);
++        let (query, snapshots, local_vars, cov_stats) = crate::var_to_const::lower_query(&query);
++        self.cov_stats = Some(cov_stats);
+         self.air_middle_log.log_query(&query);
+         let query = crate::block_to_assert::lower_query(message_interface, &query);
+         self.air_final_log.log_query(&query);
+diff --git a/source/air/src/cov.rs b/source/air/src/cov.rs
+new file mode 100644
+index 0000000..495f360
+--- /dev/null
++++ b/source/air/src/cov.rs
+@@ -0,0 +1,220 @@
++//! Verus_Cov (task 22.6): attribution of the assertions of a query.
++//!
++//! Labels: Bool consts named `cov%v<n>` (`verus_cov_model::sidecar::vir_label`),
++//! one per Source_Element, declared by vir. A hypothesis owned by elements is
++//! guarded as `(=> L h)` or `(=> (and L1 .. Ln) h)` (var_to_const, vir).
++//!
++//! Classification (Requirement 5.10, Spike 6): every assertion that can
++//! constrain a check is recorded as one `CovHyp`:
++//! - guarded by Labels: one Hypothesis per Label it carries (an `ens%`
++//!   definition guards each ensures clause separately);
++//! - `assume false` of control flow: ControlFlow;
++//! - unguarded and of a Prelude form (fuel, type invariants and parameter
++//!   type constraints, type-parameter bounds, closure and array axioms):
++//!   Prelude;
++//! - unguarded outside any query: by the section Verus emits it in. The
++//!   ensures definitions and broadcast lemmas of the crate's own functions are
++//!   Hypotheses by 5.10; left unguarded they are Uncertain, unless an ensures
++//!   definition holds only Prelude forms (the return type's invariant of a
++//!   function with no ensures clause). Everything else (the prelude, module
++//!   context, spec function definitions, precondition definitions, items of
++//!   other crates) is Prelude;
++//! - any other unguarded assertion: Uncertain (Requirement 5.8).
++
++use crate::ast::{BindX, Constant, Expr, ExprX};
++use crate::def::COV_LABEL_PREFIX;
++use crate::emitter::CovHyp;
++use verus_cov_model::sidecar::HypothesisClass;
++
++fn walk<'a>(expr: &'a Expr, f: &mut dyn FnMut(&'a ExprX)) {
++    f(&**expr);
++    match &**expr {
++        ExprX::Const(_) | ExprX::Var(_) | ExprX::Old(..) => {}
++        ExprX::Apply(_, es) | ExprX::Array(es) | ExprX::Multi(_, es) => {
++            for e in es.iter() {
++                walk(e, f);
++            }
++        }
++        ExprX::ApplyFun(_, e, es) => {
++            walk(e, f);
++            for e in es.iter() {
++                walk(e, f);
++            }
++        }
++        ExprX::Unary(_, e) => walk(e, f),
++        ExprX::Binary(_, a, b) => {
++            walk(a, f);
++            walk(b, f);
++        }
++        ExprX::IfElse(a, b, c) => {
++            walk(a, f);
++            walk(b, f);
++            walk(c, f);
++        }
++        ExprX::Bind(bind, e) => {
++            match &**bind {
++                BindX::Let(bs) => {
++                    for b in bs.iter() {
++                        walk(&b.a, f);
++                    }
++                }
++                BindX::Choose(_, _, _, e2) => walk(e2, f),
++                BindX::Lambda(_, _, _, _, Some(e2)) => walk(e2, f),
++                _ => {}
++            }
++            walk(e, f)
++        }
++        ExprX::LabeledAxiom(_, _, e) | ExprX::LabeledAssertion(_, _, _, e) => walk(e, f),
++    }
++}
++
++/// The Verus_Cov Labels an expression mentions, sorted, each once.
++pub(crate) fn labels_in(expr: &Expr) -> Vec<String> {
++    let mut v: Vec<String> = Vec::new();
++    walk(expr, &mut |e| {
++        if let ExprX::Var(x) = e {
++            if x.starts_with(COV_LABEL_PREFIX) {
++                v.push((**x).clone());
++            }
++        }
++    });
++    verus_cov_model::sidecar::guard_set(v)
++}
++
++/// Whether an expression applies a function whose name starts with `prefix`.
++pub(crate) fn mentions_apply(expr: &Expr, prefix: &str) -> bool {
++    let mut found = false;
++    walk(expr, &mut |e| {
++        if let ExprX::Apply(x, _) = e {
++            if x.starts_with(prefix) {
++                found = true;
++            }
++        }
++    });
++    found
++}
++
++/// The first `req%` head inside an expression: the callee of a precondition goal.
++pub(crate) fn first_req_callee(expr: &Expr) -> Option<String> {
++    let mut found: Option<String> = None;
++    walk(expr, &mut |e| {
++        if let ExprX::Apply(x, _) = e {
++            if found.is_none() && x.starts_with("req%") {
++                found = Some((**x).clone());
++            }
++        }
++    });
++    found
++}
++
++const PRELUDE_HEADS: &[&str] = &["uInv", "iInv", "has_type", "sized", "fuel_bool_default"];
++const PRELUDE_HEAD_PREFIXES: &[&str] = &["tr_bound%", "%%hole%%"];
++
++/// Whether an unguarded assumption is of a Prelude form (Requirement 5.10):
++/// fuel settings, type invariants and parameter type constraints,
++/// type-parameter bounds, and the closure and array background axioms.
++pub(crate) fn prelude_form(expr: &Expr) -> bool {
++    match &**expr {
++        ExprX::Const(Constant::Bool(true)) => true,
++        ExprX::Var(x) => &**x == "fuel_defaults",
++        ExprX::Apply(x, _) => {
++            PRELUDE_HEADS.contains(&x.as_str())
++                || PRELUDE_HEAD_PREFIXES.iter().any(|p| x.starts_with(p))
++        }
++        // `(<= 0 n)`: the constraint of a `nat` parameter (requires clauses are
++        // guarded, so an unguarded one is a type constraint)
++        ExprX::Binary(crate::ast::BinaryOp::Le, a, b) => {
++            matches!(&**a, ExprX::Const(Constant::Nat(n)) if &**n == "0")
++                && matches!(&**b, ExprX::Var(_))
++        }
++        ExprX::Multi(crate::ast::MultiOp::And, es) => es.iter().all(prelude_form),
++        ExprX::Bind(bind, _) => match &**bind {
++            BindX::Quant(_, _, _, Some(qid)) => {
++                qid.contains("nondefault_fuel") || qid.contains("%%hole%%")
++            }
++            _ => false,
++        },
++        _ => {
++            let mut hole = false;
++            walk(expr, &mut |e| {
++                if let ExprX::Apply(x, _) | ExprX::Var(x) = e {
++                    if x.starts_with("%%hole%%") {
++                        hole = true;
++                    }
++                }
++            });
++            hole
++        }
++    }
++}
++
++/// Whether an axiom `(forall .. (= (ens%f ..) body))` defines the ensures
++/// predicate by Prelude forms only (the return type's invariant of a function
++/// with no ensures clause)
++fn ens_definition_is_prelude(expr: &Expr) -> bool {
++    let mut e = expr;
++    while let ExprX::Bind(_, body) = &**e {
++        e = body;
++    }
++    match &**e {
++        ExprX::Binary(crate::ast::BinaryOp::Eq, lhs, rhs) => {
++            matches!(&**lhs, ExprX::Apply(x, _) if x.starts_with("ens%")) && prelude_form(rhs)
++        }
++        _ => false,
++    }
++}
++
++fn hyp(class: HypothesisClass, labels: Vec<String>, origin: &str) -> CovHyp {
++    CovHyp { class, labels, origin: origin.to_string() }
++}
++
++/// The records of one assumption made inside a query body (var_to_const).
++/// `guard` is the guard's Labels, empty when unguarded.
++pub(crate) fn body_assumption(expr: &Expr, guard: &[String], origin: &str) -> CovHyp {
++    if !guard.is_empty() {
++        hyp(HypothesisClass::Hypothesis, guard.to_vec(), origin)
++    } else if matches!(&**expr, ExprX::Const(Constant::Bool(false))) {
++        hyp(HypothesisClass::ControlFlow, vec![], origin)
++    } else if prelude_form(expr) {
++        hyp(HypothesisClass::Prelude, vec![], origin)
++    } else {
++        hyp(HypothesisClass::Uncertain, vec![], origin)
++    }
++}
++
++/// The records of one axiom: in a query (`section` None) or in the context
++/// section `section`; `crate_prefix` is `<crate>::`.
++pub(crate) fn axiom(expr: &Expr, section: Option<&str>, crate_prefix: &str) -> Vec<CovHyp> {
++    let labels = labels_in(expr);
++    let origin = section.unwrap_or("local-axiom");
++    if !labels.is_empty() {
++        return labels
++            .into_iter()
++            .map(|l| hyp(HypothesisClass::Hypothesis, vec![l], origin))
++            .collect();
++    }
++    let class = match section {
++        None => {
++            if prelude_form(expr) {
++                HypothesisClass::Prelude
++            } else {
++                HypothesisClass::Uncertain
++            }
++        }
++        Some(s) => {
++            let local = |kind: &str| {
++                s.strip_prefix(kind).map_or(false, |f| f.starts_with(crate_prefix))
++            };
++            if local("Broadcast ")
++                || (local("Function-Specs ")
++                    && mentions_apply(expr, "ens%")
++                    && !ens_definition_is_prelude(expr))
++            {
++                HypothesisClass::Uncertain
++            } else {
++                HypothesisClass::Prelude
++            }
++        }
++    };
++    vec![hyp(class, vec![], origin)]
++}
+diff --git a/source/air/src/def.rs b/source/air/src/def.rs
+index fac4314..b3bf3e4 100644
+--- a/source/air/src/def.rs
++++ b/source/air/src/def.rs
+@@ -3,6 +3,8 @@ use std::sync::Arc;
+ 
+ pub const PREFIX_LABEL: &str = "%%location_label%%";
+ pub const GLOBAL_PREFIX_LABEL: &str = "%%global_location_label%%";
++/// Verus_Cov: prefix of the per-Source_Element hypothesis labels
++pub const COV_LABEL_PREFIX: &str = "cov%";
+ const BREAK_LABEL: &str = "%%break_label%%";
+ pub const SWITCH_LABEL: &str = "%%switch_label%%";
+ pub const FUNCTION: &str = "%%Function%%";
+diff --git a/source/air/src/emitter.rs b/source/air/src/emitter.rs
+index 661f7ec..05f9b69 100644
+--- a/source/air/src/emitter.rs
++++ b/source/air/src/emitter.rs
+@@ -16,6 +16,64 @@ pub(crate) struct Emitter {
+     log: Option<Box<dyn std::io::Write>>,
+     /// string of space characters representing current indentation level
+     current_indent: String,
++    /// Verus_Cov: the SMT text sent to the solver, per scope level
++    pub(crate) cov: Option<CovCapture>,
++}
++
++/// Verus_Cov: one assertion's attribution (see verus_cov_model::sidecar::Hypothesis)
++#[derive(Clone, Debug)]
++pub struct CovHyp {
++    pub class: verus_cov_model::sidecar::HypothesisClass,
++    pub labels: Vec<String>,
++    pub origin: String,
++}
++
++/// Verus_Cov: the text sent at one solver scope level (push/pop), with the
++/// attribution of the assertions in it
++#[derive(Clone, Debug, Default)]
++pub struct CovFrame {
++    pub id: usize,
++    pub text: String,
++    pub hyps: Vec<CovHyp>,
++}
++
++/// Verus_Cov: everything sent to the solver except commands that make it
++/// answer (check-sat, get-info, get-model, eval, ...), push/pop (which open
++/// and close frames) and rlimit settings, so that a query's text can be
++/// replayed in a fresh solver context
++#[derive(Clone, Debug)]
++pub struct CovCapture {
++    pub frames: Vec<CovFrame>,
++    pub closed: Vec<CovFrame>,
++    next_id: usize,
++}
++
++impl CovCapture {
++    fn new() -> Self {
++        CovCapture { frames: vec![CovFrame::default()], closed: Vec::new(), next_id: 1 }
++    }
++
++    pub fn top(&mut self) -> &mut CovFrame {
++        self.frames.last_mut().expect("Verus_Cov: no capture frame")
++    }
++
++    fn keep(node: &Node) -> bool {
++        match node {
++            Node::List(items) => match items.first() {
++                Some(Node::Atom(head)) => match head.as_str() {
++                    "set-option" => !matches!(
++                        items.get(1),
++                        Some(Node::Atom(o)) if o == ":rlimit" || o == ":rlimit-per"
++                    ),
++                    "declare-sort" | "declare-fun" | "declare-const" | "declare-datatypes"
++                    | "define-fun" | "define-sort" | "assert" | "set-logic" => true,
++                    _ => false,
++                },
++                _ => false,
++            },
++            Node::Atom(_) => false,
++        }
++    }
+ }
+ 
+ impl Emitter {
+@@ -33,9 +91,15 @@ impl Emitter {
+             pipe_buffer,
+             log: writer,
+             current_indent: "".to_string(),
++            cov: None,
+         }
+     }
+ 
++    /// Verus_Cov: start capturing the text sent to the solver
++    pub fn enable_cov_capture(&mut self) {
++        self.cov = Some(CovCapture::new());
++    }
++
+     pub fn set_log(&mut self, writer: Option<Box<dyn std::io::Write>>) {
+         self.log = writer;
+     }
+@@ -78,6 +142,14 @@ impl Emitter {
+     }
+ 
+     pub fn log_node(&mut self, node: &Node) {
++        if let Some(cov) = &mut self.cov {
++            if CovCapture::keep(node) {
++                let text = self.node_writer.node_to_string_indent(&"".to_string(), &node);
++                let frame = cov.top();
++                frame.text.push_str(&text);
++                frame.text.push('\n');
++            }
++        }
+         if let Some(w) = &mut self.pipe_buffer {
+             writeln!(w, "{}", self.node_writer.node_to_string_indent(&self.current_indent, &node))
+                 .unwrap();
+@@ -112,6 +184,11 @@ impl Emitter {
+     }
+ 
+     pub fn log_push(&mut self) {
++        if let Some(cov) = &mut self.cov {
++            let id = cov.next_id;
++            cov.next_id += 1;
++            cov.frames.push(CovFrame { id, text: String::new(), hyps: Vec::new() });
++        }
+         if !self.is_none() {
+             self.log_node(&nodes!(push));
+             self.indent();
+@@ -119,6 +196,12 @@ impl Emitter {
+     }
+ 
+     pub fn log_pop(&mut self) {
++        if let Some(cov) = &mut self.cov {
++            if cov.frames.len() > 1 {
++                let frame = cov.frames.pop().unwrap();
++                cov.closed.push(frame);
++            }
++        }
+         if !self.is_none() {
+             self.unindent();
+             self.log_node(&nodes!(pop));
+@@ -150,6 +233,17 @@ impl Emitter {
+         }
+     }
+ 
++    /// Verus_Cov: (check-sat-assuming (l1 ... ln))
++    pub fn log_check_sat_assuming(&mut self, labels: &[crate::ast::Ident]) {
++        if !self.is_none() {
++            let ls: Vec<Node> = labels.iter().map(|l| Node::Atom((**l).clone())).collect();
++            self.log_node(&Node::List(vec![
++                Node::Atom("check-sat-assuming".to_string()),
++                Node::List(ls),
++            ]));
++        }
++    }
++
+     pub fn log_word(&mut self, s: &str) {
+         if !self.is_none() {
+             self.log_node(&Node::List(vec![Node::Atom(s.to_string())]));
+diff --git a/source/air/src/focus.rs b/source/air/src/focus.rs
+index 9d577bf..4347e4d 100644
+--- a/source/air/src/focus.rs
++++ b/source/air/src/focus.rs
+@@ -50,6 +50,10 @@ pub fn focus_stmt_on_assert_id(stmt: &Stmt, assert_id: &AssertId) -> (Stmt, bool
+             (Arc::new(StmtX::Breakable(ident.clone(), stmt)), found)
+         }
+         StmtX::Break(_) => (stmt.clone(), false),
++        StmtX::CovLabel(l, s) => {
++            let (s, found) = focus_stmt_on_assert_id(s, assert_id);
++            (Arc::new(StmtX::CovLabel(l.clone(), s)), found)
++        }
+         StmtX::Block(stmts) => {
+             let mut v = vec![];
+             for stmt in stmts.iter() {
+diff --git a/source/air/src/lib.rs b/source/air/src/lib.rs
+index 8e63f9f..c498038 100644
+--- a/source/air/src/lib.rs
++++ b/source/air/src/lib.rs
+@@ -16,6 +16,7 @@ pub mod printer;
+ 
+ mod block_to_assert;
+ mod closure;
++mod cov;
+ mod def;
+ mod smt_verify;
+ mod tests;
+diff --git a/source/air/src/printer.rs b/source/air/src/printer.rs
+index 0b57229..6d445e4 100644
+--- a/source/air/src/printer.rs
++++ b/source/air/src/printer.rs
+@@ -566,6 +566,10 @@ impl Printer {
+             StmtX::DeadEnd(s) => nodes!(deadend {self.stmt_to_node(s)}),
+             StmtX::Breakable(x, s) => nodes!(breakable {str_to_node(x)} {self.stmt_to_node(s)}),
+             StmtX::Break(x) => nodes!(break { str_to_node(x) }),
++            StmtX::CovLabel(xs, s) => {
++                let ls: Vec<Node> = xs.iter().map(|x| str_to_node(x)).collect();
++                nodes!(cov_label {Node::List(ls)} {self.stmt_to_node(s)})
++            }
+             StmtX::Block(stmts) | StmtX::Switch(stmts) => {
+                 let mut nodes = Vec::new();
+                 let s = match &**stmt {
+diff --git a/source/air/src/remove_asserts.rs b/source/air/src/remove_asserts.rs
+index 9085836..4beee30 100644
+--- a/source/air/src/remove_asserts.rs
++++ b/source/air/src/remove_asserts.rs
+@@ -17,6 +17,7 @@ pub fn remove_asserts(stmt: &Stmt) -> Stmt {
+             Arc::new(StmtX::Breakable(ident.clone(), stmt))
+         }
+         StmtX::Break(_) => stmt.clone(),
++        StmtX::CovLabel(l, s) => Arc::new(StmtX::CovLabel(l.clone(), remove_asserts(s))),
+         StmtX::Block(stmts) => {
+             let mut v = vec![];
+             for stmt in stmts.iter() {
+diff --git a/source/air/src/smt_verify.rs b/source/air/src/smt_verify.rs
+index d2d9b2e..5899779 100644
+--- a/source/air/src/smt_verify.rs
++++ b/source/air/src/smt_verify.rs
+@@ -95,6 +95,11 @@ fn elim_zero_args_expr(expr: &Expr) -> Expr {
+ pub(crate) fn smt_add_decl<'ctx>(context: &mut Context, decl: &Decl) {
+     match &**decl {
+         DeclX::Sort(_) | DeclX::Datatypes(_) | DeclX::Const(_, _) | DeclX::Fun(_, _, _) => {
++            if let DeclX::Const(x, _) = &**decl {
++                if x.starts_with(crate::def::COV_LABEL_PREFIX) {
++                    context.cov_labels.push(x.clone());
++                }
++            }
+             context.smt_log.log_decl(decl);
+         }
+         DeclX::Var(_, _) => {}
+@@ -111,11 +116,149 @@ pub(crate) fn smt_add_decl<'ctx>(context: &mut Context, decl: &Decl) {
+                     .expect("internal error: duplicate assert_info");
+                 smt_add_decl(context, &info.decl);
+             }
++            cov_record_axiom(context, &expr);
+             context.smt_log.log_assert(named, &labeled_expr);
+         }
+     }
+ }
+ 
++/// Verus_Cov: classify an axiom into the current capture frame
++fn cov_record_axiom(context: &mut Context, expr: &Expr) {
++    let Some(cov) = &context.cov else { return };
++    let section = if cov.pending.is_some() {
++        None
++    } else {
++        Some(cov.section.clone().unwrap_or_else(|| "context".to_string()))
++    };
++    let hyps = crate::cov::axiom(expr, section.as_deref(), &cov.crate_prefix);
++    if let Some(capture) = &mut context.smt_log.cov {
++        capture.top().hyps.extend(hyps);
++    }
++}
++
++/// Verus_Cov: the start of a query's body
++fn cov_begin_query(context: &mut Context) {
++    let Some(capture) = &mut context.smt_log.cov else { return };
++    let frame = capture.frames.len() - 1;
++    let top = capture.top();
++    let mark = crate::context::CovMark { frame, text: top.text.len(), hyps: top.hyps.len() };
++    if let Some(cov) = &mut context.cov {
++        cov.pending = Some(crate::context::CovPending {
++            mark,
++            goal_offset: 0,
++            goals: Vec::new(),
++            body_hyps: Vec::new(),
++        });
++    }
++}
++
++/// Verus_Cov: the query's text so far, from its start
++fn cov_body(context: &Context) -> Option<String> {
++    let pending = context.cov.as_ref()?.pending.as_ref()?;
++    let capture = context.smt_log.cov.as_ref()?;
++    let mut body = String::new();
++    for (i, f) in capture.frames.iter().enumerate().skip(pending.mark.frame) {
++        let from = if i == pending.mark.frame { pending.mark.text } else { 0 };
++        body.push_str(&f.text[from..]);
++    }
++    Some(body)
++}
++
++/// Verus_Cov: the goals and the start of the negated goal's assertion
++fn cov_goals(context: &mut Context, infos: &Vec<AssertionInfo>, assertion: &Expr) {
++    if context.cov.is_none() {
++        return;
++    }
++    let offset = cov_body(context).map_or(0, |b| b.len());
++    let mut callees: HashMap<Ident, String> = HashMap::new();
++    cov_goal_callees(assertion, &mut callees);
++    let goals: Vec<crate::context::CovGoal> = infos
++        .iter()
++        .map(|info| crate::context::CovGoal {
++            label: info.label[PREFIX_LABEL.len()..].parse().expect("Verus_Cov: goal label"),
++            note: context.message_interface.get_note(&info.error).to_string(),
++            callee: callees.get(&info.label).cloned(),
++            error: info.error.clone(),
++        })
++        .collect();
++    let body_hyps = context.cov_stats.take().map(|s| s.hyps).unwrap_or_default();
++    if let Some(pending) = context.cov.as_mut().and_then(|c| c.pending.as_mut()) {
++        pending.goal_offset = offset;
++        pending.goals = goals;
++        pending.body_hyps = body_hyps;
++    }
++}
++
++/// Verus_Cov: for each `(=> %%location_label%%N goal)`, the first `req%` head in goal
++fn cov_goal_callees(expr: &Expr, out: &mut HashMap<Ident, String>) {
++    match &**expr {
++        ExprX::Binary(BinaryOp::Implies, lhs, rhs) => {
++            if let ExprX::Var(l) = &**lhs {
++                if l.starts_with(PREFIX_LABEL) {
++                    if let Some(c) = crate::cov::first_req_callee(rhs) {
++                        out.entry(l.clone()).or_insert(c);
++                    }
++                }
++            }
++            cov_goal_callees(rhs, out);
++        }
++        ExprX::Binary(_, a, b) => {
++            cov_goal_callees(a, out);
++            cov_goal_callees(b, out);
++        }
++        ExprX::Multi(_, es) | ExprX::Apply(_, es) => {
++            for e in es.iter() {
++                cov_goal_callees(e, out);
++            }
++        }
++        ExprX::Unary(_, e) | ExprX::Bind(_, e) => cov_goal_callees(e, out),
++        ExprX::IfElse(a, b, c) => {
++            cov_goal_callees(a, out);
++            cov_goal_callees(b, out);
++            cov_goal_callees(c, out);
++        }
++        _ => {}
++    }
++}
++
++/// Verus_Cov: the query as sent to its first check-sat
++fn cov_end_query(context: &mut Context) {
++    let Some(body) = cov_body(context) else { return };
++    let rlimit = if matches!(context.solver, SmtSolver::Z3) && context.rlimit != 0 {
++        Some(context.rlimit as u64)
++    } else {
++        None
++    };
++    let Some(capture) = &context.smt_log.cov else { return };
++    let cov = context.cov.as_mut().unwrap();
++    let pending = cov.pending.take().unwrap();
++    let mut ctx: Vec<(usize, usize, usize)> = capture.frames[..pending.mark.frame]
++        .iter()
++        .map(|f| (f.id, f.text.len(), f.hyps.len()))
++        .collect();
++    let marked = &capture.frames[pending.mark.frame];
++    if pending.mark.text > 0 || pending.mark.hyps > 0 {
++        ctx.push((marked.id, pending.mark.text, pending.mark.hyps));
++    }
++    let mut hyps: Vec<crate::emitter::CovHyp> = Vec::new();
++    for (i, f) in capture.frames.iter().enumerate().skip(pending.mark.frame) {
++        let from = if i == pending.mark.frame { pending.mark.hyps } else { 0 };
++        hyps.extend(f.hyps[from..].iter().cloned());
++    }
++    hyps.extend(pending.body_hyps);
++    let (comment, location) = cov.query_info.clone().unwrap_or_default();
++    cov.queries.push(crate::context::CovQuery {
++        comment,
++        location,
++        rlimit,
++        context: ctx,
++        body,
++        goal_offset: pending.goal_offset,
++        hyps,
++        goals: pending.goals,
++    });
++}
++
+ impl SmtSolver {
+     /// The `(get-info :reason-unknown)` responses that mean "the solver hit its
+     /// resource/time budget".  These vary across Z3 versions.
+@@ -217,7 +360,17 @@ pub(crate) fn smt_check_assertion<'ctx>(
+         context.set_solver_option_u32("rlimit", context.rlimit, false);
+     }
+ 
+-    context.smt_log.log_word("check-sat");
++    if context.cov.as_ref().map_or(false, |c| c.pending.is_some()) {
++        cov_end_query(context);
++    }
++    if context.cov_query_labels.is_empty() {
++        context.smt_log.log_word("check-sat");
++    } else {
++        // Verus_Cov: every label enabled, as an assumption, so that the
++        // logged query can be replayed with any subset of the labels
++        let labels = context.cov_query_labels.clone();
++        context.smt_log.log_check_sat_assuming(&labels);
++    }
+ 
+     // Run SMT solver
+     let smt_run_start_time = std::time::Instant::now();
+@@ -348,7 +501,7 @@ pub(crate) fn smt_check_assertion<'ctx>(
+                     smt_output.next().expect("expected one line in the unsat core output");
+                 assert!(smt_output.next().is_none());
+ 
+-                let fun_names: Vec<Ident> = unsat_core_str
++                let all_names: Vec<Ident> = unsat_core_str
+                     .strip_prefix('(')
+                     .expect("invalid unsat core")
+                     .strip_suffix(')')
+@@ -356,6 +509,13 @@ pub(crate) fn smt_check_assertion<'ctx>(
+                     .split_terminator(' ')
+                     .map(|x| Arc::new(x.to_owned()))
+                     .collect();
++                // Verus_Cov: keep the hypothesis labels out of the axiom usage info,
++                // and record them in the SMT log
++                let (cov_names, fun_names): (Vec<Ident>, Vec<Ident>) = all_names
++                    .into_iter()
++                    .partition(|x| x.starts_with(crate::def::COV_LABEL_PREFIX));
++                let cov_strs: Vec<String> = cov_names.iter().map(|x| (**x).clone()).collect();
++                context.smt_log.comment(&format!("cov-core: ({})", cov_strs.join(" ")));
+                 crate::context::UsageInfo::UsedAxioms(fun_names)
+             } else {
+                 crate::context::UsageInfo::None
+@@ -505,6 +665,7 @@ pub(crate) fn smt_check_query<'ctx>(
+         context.smt_log.log_push();
+         context.push_name_scope();
+     }
++    cov_begin_query(context);
+ 
+     let rlimit_count_1 = if matches!(context.solver, SmtSolver::Z3) {
+         let rlimit_count = match smt_get_rlimit_count(context) {
+@@ -516,6 +677,7 @@ pub(crate) fn smt_check_query<'ctx>(
+         None
+     };
+ 
++    let n_global_cov_labels = context.cov_labels.len();
+     // add query-local declarations
+     for decl in query.local.iter() {
+         if let Err(err) = crate::typecheck::add_decl(context, decl, false) {
+@@ -524,6 +686,10 @@ pub(crate) fn smt_check_query<'ctx>(
+         smt_add_decl(context, decl);
+     }
+ 
++    // Verus_Cov: labels in scope for this query = global labels + query-local labels
++    context.cov_query_labels = context.cov_labels.clone();
++    context.cov_labels.truncate(n_global_cov_labels);
++
+     // after lowering, there should be just one assertion
+     let assertion = match &*query.assertion {
+         StmtX::Assert(_, _, _, expr) => expr,
+@@ -543,6 +709,8 @@ pub(crate) fn smt_check_query<'ctx>(
+         smt_add_decl(context, &info.decl);
+     }
+ 
++    cov_goals(context, &infos, &labeled_assertion);
++
+     // check assertion
+     let not_expr = Arc::new(ExprX::Unary(UnaryOp::Not, labeled_assertion));
+     context.smt_log.log_assert(&None, &not_expr);
+diff --git a/source/air/src/typecheck.rs b/source/air/src/typecheck.rs
+index 77ed049..571a10c 100644
+--- a/source/air/src/typecheck.rs
++++ b/source/air/src/typecheck.rs
+@@ -826,6 +826,7 @@ fn check_stmt(typing: &mut Typing, stmt: &Stmt) -> Result<(), TypeError> {
+             Ok(())
+         }
+         StmtX::DeadEnd(s) => check_stmt(typing, s),
++        StmtX::CovLabel(_, s) => check_stmt(typing, s),
+         StmtX::Block(stmts) => {
+             for s in stmts.iter() {
+                 check_stmt(typing, s)?;
+diff --git a/source/air/src/var_to_const.rs b/source/air/src/var_to_const.rs
+index b0a11d1..a4017ac 100644
+--- a/source/air/src/var_to_const.rs
++++ b/source/air/src/var_to_const.rs
+@@ -101,6 +101,7 @@ fn update_breaks_to_versions(
+             // The only assumptions that matter are the reachable ones we introduce here.
+         }
+         StmtX::Break(_) => stmt.clone(),
++        StmtX::CovLabel(..) => panic!("internal error: CovLabel after var_to_const"),
+         StmtX::Block(ss) => {
+             let mut stmts: Vec<Stmt> = Vec::new();
+             for s in ss.iter() {
+@@ -123,6 +124,43 @@ struct LowerStmtState {
+     break_versions: HashMap<Ident, Vec<IndexMap<Ident, u32>>>,
+     version_decls: HashSet<Ident>,
+     all_snapshots: Snapshots,
++    // Verus_Cov: innermost enclosing CovLabel, and the body's assumptions
++    cov_label: Option<Arc<Vec<Ident>>>,
++    cov_stats: CovStats,
++}
++
++/// Verus_Cov: the attribution of the assumptions of one query body (read by
++/// smt_verify for the sidecar)
++#[derive(Clone, Debug, Default)]
++pub struct CovStats {
++    pub hyps: Vec<crate::emitter::CovHyp>,
++}
++
++/// Verus_Cov: guard an assumption with the Labels of the innermost CovLabel.
++/// The guard is `(=> L h)`, or `(=> (and L1 .. Ln) h)` with the Labels in
++/// `verus_cov_model::sidecar::guard_set` order: the guard rule of the core
++/// Labeler (verus-cov-core labeler.rs).  `assume false` stays unguarded: it
++/// encodes control flow (after return, break, continue, the end of a
++/// non-isolated loop body), and AIR folds the code after it away; a user's
++/// assume(false) was already turned into `assume (not L)` by vir.
++fn cov_guard(state: &mut LowerStmtState, expr: &Expr, origin: &str) -> Expr {
++    let is_false = matches!(&**expr, ExprX::Const(crate::ast::Constant::Bool(false)));
++    let guard: Vec<String> = match (&state.cov_label, is_false) {
++        (Some(ls), false) => verus_cov_model::sidecar::guard_set(ls.iter().map(|l| l.as_str())),
++        _ => Vec::new(),
++    };
++    state.cov_stats.hyps.push(crate::cov::body_assumption(expr, &guard, origin));
++    if guard.is_empty() {
++        return expr.clone();
++    }
++    let vars: Vec<Expr> =
++        guard.iter().map(|l| Arc::new(ExprX::Var(Arc::new(l.clone())))).collect();
++    let lhs = if vars.len() == 1 {
++        vars[0].clone()
++    } else {
++        Arc::new(ExprX::Multi(crate::ast::MultiOp::And, Arc::new(vars)))
++    };
++    Arc::new(ExprX::Binary(BinaryOp::Implies, lhs, expr.clone()))
+ }
+ 
+ fn lower_stmt(
+@@ -136,7 +174,14 @@ fn lower_stmt(
+         lower_expr_visitor(versions, snapshots, e)
+     });
+     match &*stmt {
+-        StmtX::Assume(_) | StmtX::Assert(..) => stmt,
++        StmtX::Assume(e) => Arc::new(StmtX::Assume(cov_guard(state, e, "assume"))),
++        StmtX::Assert(..) => stmt,
++        StmtX::CovLabel(l, s) => {
++            let saved = state.cov_label.replace(l.clone());
++            let s = lower_stmt(state, versions, snapshots, types, s);
++            state.cov_label = saved;
++            s
++        }
+         StmtX::Havoc(x) | StmtX::Assign(x, _) => {
+             let n = find_version(&versions, x);
+             let typ = types[x].clone();
+@@ -151,7 +196,7 @@ fn lower_stmt(
+                 StmtX::Assign(_, e) => {
+                     let expr1 = Arc::new(ExprX::Var(x));
+                     let expr = Arc::new(ExprX::Binary(BinaryOp::Eq, expr1, e.clone()));
+-                    Arc::new(StmtX::Assume(expr))
++                    Arc::new(StmtX::Assume(cov_guard(state, &expr, "assign")))
+                 }
+                 _ => Arc::new(StmtX::Block(Arc::new(vec![]))),
+             }
+@@ -219,7 +264,7 @@ fn lower_stmt(
+     }
+ }
+ 
+-pub(crate) fn lower_query(query: &Query) -> (Query, Snapshots, Vec<Decl>) {
++pub(crate) fn lower_query(query: &Query) -> (Query, Snapshots, Vec<Decl>, CovStats) {
+     let QueryX { local, assertion } = &**query;
+     let mut decls: Vec<Decl> = Vec::new();
+     let mut versions: IndexMap<Ident, u32> = IndexMap::new();
+@@ -251,8 +296,16 @@ pub(crate) fn lower_query(query: &Query) -> (Query, Snapshots, Vec<Decl>) {
+             local_vars.push(decl.clone());
+         }
+     }
+-    let mut state = LowerStmtState { decls, break_versions, version_decls, all_snapshots };
++    let cov_stats = CovStats::default();
++    let mut state = LowerStmtState {
++        decls,
++        break_versions,
++        version_decls,
++        all_snapshots,
++        cov_label: None,
++        cov_stats,
++    };
+     let assertion = lower_stmt(&mut state, &mut versions, &mut snapshots, &types, assertion);
+     let local = Arc::new(state.decls);
+-    (Arc::new(QueryX { local, assertion }), state.all_snapshots, local_vars)
++    (Arc::new(QueryX { local, assertion }), state.all_snapshots, local_vars, state.cov_stats)
+ }
+diff --git a/source/air/src/visitor.rs b/source/air/src/visitor.rs
+index 8725e14..fe1b3ac 100644
+--- a/source/air/src/visitor.rs
++++ b/source/air/src/visitor.rs
+@@ -144,6 +144,7 @@ pub(crate) fn map_stmt_expr_visitor<F: FnMut(&Expr) -> Expr>(stmt: &Stmt, f: &mu
+         StmtX::DeadEnd(_) => stmt.clone(),
+         StmtX::Breakable(..) => stmt.clone(),
+         StmtX::Break(_) => stmt.clone(),
++        StmtX::CovLabel(..) => stmt.clone(),
+         StmtX::Block(_) => stmt.clone(),
+         StmtX::Switch(_) => stmt.clone(),
+     }
+diff --git a/source/rust_verify/Cargo.toml b/source/rust_verify/Cargo.toml
+index 587b473..53751d9 100644
+--- a/source/rust_verify/Cargo.toml
++++ b/source/rust_verify/Cargo.toml
+@@ -25,6 +25,8 @@ serde = { workspace = true }
+ sha2 = { workspace = true }
+ sise = { workspace = true }
+ vir = { workspace = true }
++# Verus_Cov (task 22.6): the sidecar types (see air/Cargo.toml)
++verus-cov-model = { path = "../../../../crates/verus-cov-model" }
+ 
+ [target.'cfg(windows)'.dependencies]
+ win32job = "1"
+diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
+index 71d4a33..974663d 100644
+--- a/source/rust_verify/src/verifier.rs
++++ b/source/rust_verify/src/verifier.rs
+@@ -1015,6 +1015,7 @@ impl Verifier {
+         air_context: &mut air::context::Context,
+         batch: &CommandBatch,
+     ) {
++        air_context.cov_section(&batch.title);
+         if batch.commands.len() > 0 {
+             air_context.blank_line();
+             air_context.comment(&batch.title);
+@@ -1086,6 +1087,7 @@ impl Verifier {
+         let CommandsWithContextX { context, commands, prover_choice, skip_recommends: _ } =
+             &*commands_with_context;
+         let context = context.with_desc_prefix(desc_prefix);
++        air_context.cov_query_info(comment, &context.span.as_string);
+         if commands.len() > 0 {
+             air_context.blank_line();
+             air_context.comment(comment);
+@@ -1158,6 +1160,10 @@ impl Verifier {
+     ) -> Result<air::context::Context, VirErr> {
+         let mut air_context =
+             air::context::Context::new(message_interface.clone(), self.args.solver);
++        if vir::cov::enabled() {
++            air_context
++                .cov_enable(&vir::def::krate_to_string_ignore_stable_id(&ctx.global.crate_name));
++        }
+         air_context.set_ignore_unexpected_smt(self.args.ignore_unexpected_smt);
+         air_context.set_debug(self.args.debugger);
+         if let Some(profile_file_name) = profile_file_name {
+@@ -1234,7 +1240,7 @@ impl Verifier {
+             air_context.set_solver_option(&option, &value);
+         }
+         if !bitvector {
+-            if self.args.axiom_usage_info {
++            if self.args.axiom_usage_info || vir::cov::enabled() {
+                 air_context.enable_usage_info();
+             }
+             self.run_command_batch(
+@@ -1660,6 +1666,21 @@ impl Verifier {
+                                     (*spunoff_rlimit_count).1 += run;
+                                 }
+                             }
++                            if do_spinoff && vir::cov::enabled() {
++                                // named as the SMT log names the spun-off query's file
++                                let name = bucket_id.to_log_string()
++                                    + &Self::log_file_name_suffix(
++                                        function_opgen.ctx(),
++                                        is_recommend,
++                                        Some((
++                                            &(function.x.name).path,
++                                            spinoff_context_counter - 1,
++                                        )),
++                                        self.expand_flag,
++                                        "",
++                                    );
++                                cov_write_queries(query_air_context, &name);
++                            }
+                             if function.x.attrs.rlimit.is_some() {
+                                 self.set_default_rlimit(&mut query_air_context);
+                             }
+@@ -1893,6 +1914,10 @@ impl Verifier {
+ 
+         ctx.fun = None;
+ 
++        if vir::cov::enabled() {
++            cov_write_queries(&mut air_context, &bucket_id.to_log_string());
++        }
++
+         let (time_smt_init, time_smt_run) = air_context.get_time();
+         let rlimit_count = air_context.get_rlimit_count();
+ 
+@@ -2057,6 +2082,12 @@ impl Verifier {
+         vir::recursive_types::check_traits(&krate, &global_ctx)?;
+         let krate = vir::ast_simplify::simplify_krate(&mut global_ctx, &krate)?;
+ 
++        // Verus_Cov: write the Source_Elements of the local crate with their spans
++        // and macro expansion chains (needs the rustc thread for the SyntaxContext)
++        if vir::cov::enabled() {
++            cov_write_elements(&krate, compiler.sess.source_map(), &global_ctx);
++        }
++
+         if self.args.log_all || self.args.log_args.log_vir_simple {
+             let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
+             vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
+@@ -3392,3 +3423,195 @@ impl VerifierCallbacksEraseMacro {
+         }
+     }
+ }
++
++/// Verus_Cov: the sidecar directory (task 22.6)
++fn cov_dir() -> std::path::PathBuf {
++    assert_eq!(vir::cov::verus_cov_model_dir_env(), verus_cov_model::sidecar::SIDECAR_DIR_ENV);
++    assert_eq!(
++        vir::cov::label_of(7).as_str(),
++        verus_cov_model::sidecar::vir_label(7).as_str(),
++        "vir and verus-cov-model name the Labels differently"
++    );
++    std::path::PathBuf::from(
++        std::env::var_os(verus_cov_model::sidecar::SIDECAR_DIR_ENV).expect("VERUS_COV_DIR"),
++    )
++}
++
++fn cov_write_json<T: serde::Serialize>(file: &str, value: &T) {
++    let path = cov_dir().join(file);
++    let text = serde_json::to_string(value).expect("Verus_Cov: sidecar serialization");
++    std::fs::write(&path, text)
++        .unwrap_or_else(|e| panic!("Verus_Cov: cannot write {}: {}", path.display(), e));
++}
++
++/// Verus_Cov: a file name made of `name`'s letters, digits, `.`, `_` and `-`
++fn cov_file_safe(name: &str) -> String {
++    name.chars()
++        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '_' })
++        .collect()
++}
++
++/// Verus_Cov: write the queries recorded by one AIR context to
++/// `$VERUS_COV_DIR/queries-<name>.json`
++fn cov_write_queries(air_context: &mut air::context::Context, name: &str) {
++    use verus_cov_model::sidecar as sc;
++    let Some(out) = air_context.cov_take() else { return };
++    let index: HashMap<usize, usize> =
++        out.frames.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
++    let hyp = |h: &air::emitter::CovHyp| sc::Hypothesis {
++        class: h.class,
++        labels: h.labels.clone(),
++        origin: h.origin.clone(),
++    };
++    let source = format!("{}{}", sc::QUERY_FILE_PREFIX, cov_file_safe(name));
++    let chunks = out
++        .frames
++        .iter()
++        .map(|f| sc::ContextChunk { text: f.text.clone(), hypotheses: f.hyps.iter().map(hyp).collect() })
++        .collect();
++    let queries = out
++        .queries
++        .iter()
++        .enumerate()
++        .map(|(n, q)| {
++            let (description, function) = match q.comment.split_once(' ') {
++                Some((d, f)) => (d.to_string(), f.to_string()),
++                None => (q.comment.clone(), String::new()),
++            };
++            sc::SidecarQuery {
++                ordinal: n as u32,
++                description,
++                function,
++                location: q.location.clone(),
++                rlimit: q.rlimit,
++                context: q
++                    .context
++                    .iter()
++                    .map(|(id, text_len, hypotheses)| sc::ChunkPrefix {
++                        chunk: index[id],
++                        text_len: *text_len,
++                        hypotheses: *hypotheses,
++                    })
++                    .collect(),
++                body: q.body.clone(),
++                goal_offset: q.goal_offset,
++                hypotheses: q.hyps.iter().map(hyp).collect(),
++                goals: q
++                    .goals
++                    .iter()
++                    .map(|g| {
++                        let message: Option<&vir::messages::MessageX> = g.error.downcast_ref();
++                        sc::SidecarGoal {
++                            label: g.label,
++                            note: g.note.clone(),
++                            callee: g.callee.clone(),
++                            span: message
++                                .and_then(|m| m.spans.first())
++                                .map(|s| s.as_string.clone()),
++                            pointer_width: None,
++                        }
++                    })
++                    .collect(),
++                unlabelable: Vec::new(),
++            }
++        })
++        .collect();
++    let file = sc::QueryFile {
++        version: sc::SIDECAR_VERSION,
++        source: source.clone(),
++        bucket: name.to_string(),
++        chunks,
++        queries,
++    };
++    cov_write_json(&format!("{}.json", source), &file);
++}
++
++/// Verus_Cov: the Source_Elements of every function of the local crate, in
++/// `$VERUS_COV_DIR/elements.json`
++fn cov_write_elements(
++    krate: &vir::ast::Krate,
++    source_map: &SourceMap,
++    global_ctx: &vir::context::GlobalCtx,
++) {
++    use verus_cov_model::sidecar as sc;
++    let text = |sp: rustc_span::Span| source_map.span_to_diagnostic_string(sp);
++    let mut functions = Vec::new();
++    for function in krate.functions.iter() {
++        if function.x.name.path.krate != global_ctx.crate_name
++            || function.x.body.is_none()
++                && function.x.require.is_empty()
++                && function.x.ensure.0.is_empty()
++        {
++            continue;
++        }
++        let mut elements = Vec::new();
++        for (el, depth) in vir::cov::element_depths(function) {
++            let kind = match el.kind {
++                "requires" => sc::VirElementKind::Requires,
++                "ensures" => sc::VirElementKind::Ensures,
++                "ensures_default" => sc::VirElementKind::EnsuresDefault,
++                "decreases" => sc::VirElementKind::Decreases,
++                "stmt_decl" => sc::VirElementKind::StmtDecl,
++                "stmt_expr" => sc::VirElementKind::StmtExpr,
++                "stmt_expr_assume" => sc::VirElementKind::StmtExprAssume,
++                "tail" => sc::VirElementKind::Tail,
++                "invariant" => sc::VirElementKind::Invariant,
++                "loop_decreases" => sc::VirElementKind::LoopDecreases,
++                other => panic!("Verus_Cov: unknown element kind {}", other),
++            };
++            let (span, callsite, from_expansion, chain) = match from_raw_span(&el.span.raw_span) {
++                None => (None, None, false, vec![]),
++                Some(sp) => {
++                    let mut chain = Vec::new();
++                    let mut cur = sp;
++                    while cur.from_expansion() && chain.len() < 32 {
++                        let expn = cur.ctxt().outer_expn_data();
++                        // a bang macro defined in this crate is a declarative macro
++                        // (macro_rules!): procedural macros live in other crates
++                        let (macro_name, is_macro_rules) = match expn.kind {
++                            rustc_span::hygiene::ExpnKind::Macro(kind, name) => (
++                                Some(name.to_string()),
++                                kind == rustc_span::hygiene::MacroKind::Bang
++                                    && expn.macro_def_id.map_or(false, |d| d.is_local()),
++                            ),
++                            _ => (None, false),
++                        };
++                        chain.push(sc::Expansion {
++                            kind: format!("{:?}", expn.kind),
++                            macro_name,
++                            is_macro_rules,
++                            call_site: Some(text(expn.call_site)),
++                            def_site: Some(text(expn.def_site)),
++                        });
++                        cur = expn.call_site;
++                    }
++                    (Some(text(sp)), Some(text(sp.source_callsite())), sp.from_expansion(), chain)
++                }
++            };
++            elements.push(sc::VirElement {
++                vir_id: el.id,
++                label: vir::cov::label_of(el.id).to_string(),
++                kind,
++                depth: depth as u32,
++                span,
++                source_callsite: callsite,
++                from_expansion,
++                expansion_chain: chain,
++            });
++        }
++        functions.push(sc::FunctionElements {
++            function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
++            span: Some(function.span.as_string.clone()),
++            elements,
++        });
++    }
++    let file = sc::ElementsFile {
++        version: sc::SIDECAR_VERSION,
++        crate_name: vir::def::krate_to_string_ignore_stable_id(&global_ctx.crate_name),
++        working_dir: std::env::current_dir()
++            .map(|d| d.display().to_string())
++            .unwrap_or_default(),
++        functions,
++    };
++    cov_write_json(sc::ELEMENTS_FILE, &file);
++}
+diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
+new file mode 100644
+index 0000000..9b16420
+--- /dev/null
++++ b/source/vir/src/cov.rs
+@@ -0,0 +1,224 @@
++//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
++//! to them.
++//!
++//! A Source_Element is identified by the `Span::id` of its VIR node (rust_verify gives
++//! every VIR node span a fresh id, and lowering to SST copies spans, so the id survives).
++//! Elements: each requires clause, each ensures clause, each statement of every block,
++//! each block tail expression, each loop invariant clause and each loop decreases expression.
++//! A span id is owned by the innermost element whose VIR subtree contains a node with
++//! that id.
++//!
++//! Enabled when the environment variable VERUS_COV_DIR (the sidecar directory) is set.
++
++use crate::ast::{Expr, ExprX, Function, Stmt, StmtX};
++use crate::ast_visitor::VisitorScopeMap;
++use crate::messages::Span;
++use std::collections::HashMap;
++use std::sync::Arc;
++
++pub fn enabled() -> bool {
++    std::env::var_os(verus_cov_model_dir_env()).is_some()
++}
++
++/// The sidecar directory variable (`verus_cov_model::sidecar::SIDECAR_DIR_ENV`;
++/// vir does not depend on verus-cov-model, rust_verify checks the two agree)
++pub const fn verus_cov_model_dir_env() -> &'static str {
++    "VERUS_COV_DIR"
++}
++
++#[derive(Clone, Debug)]
++pub enum Root {
++    Expr(Expr),
++    Stmt(Stmt),
++}
++
++#[derive(Clone, Debug)]
++pub struct CovElement {
++    pub id: u64,
++    pub kind: &'static str,
++    pub span: Span,
++    pub root: Root,
++}
++
++/// The Label of the element with span id `id`: `cov%v<id>`
++/// (`verus_cov_model::sidecar::vir_label`; rust_verify checks the two agree)
++pub fn label_of(id: u64) -> air::ast::Ident {
++    Arc::new(format!("{}v{}", air::ast_util::COV_LABEL_PREFIX, id))
++}
++
++fn push(out: &mut Vec<CovElement>, kind: &'static str, root: Root) {
++    let span = match &root {
++        Root::Expr(e) => e.span.clone(),
++        Root::Stmt(s) => s.span.clone(),
++    };
++    if span.id == 0 || out.iter().any(|e| e.id == span.id) {
++        return;
++    }
++    out.push(CovElement { id: span.id, kind, span, root });
++}
++
++/// Elements in pre-order (an element comes before the elements nested inside it).
++pub fn function_elements(f: &Function) -> Vec<CovElement> {
++    let mut out: Vec<CovElement> = Vec::new();
++    for e in f.x.require.iter() {
++        push(&mut out, "requires", Root::Expr(e.clone()));
++    }
++    for e in f.x.ensure.0.iter() {
++        push(&mut out, "ensures", Root::Expr(e.clone()));
++    }
++    for e in f.x.ensure.1.iter() {
++        push(&mut out, "ensures_default", Root::Expr(e.clone()));
++    }
++    for e in f.x.decrease.iter() {
++        push(&mut out, "decreases", Root::Expr(e.clone()));
++    }
++    if let Some(body) = &f.x.body {
++        let mut acc: Vec<CovElement> = Vec::new();
++        let _ = crate::ast_visitor::ast_visitor_check::<(), _, _, _, _, _, _>(
++            body,
++            &mut acc,
++            &mut |acc: &mut Vec<CovElement>, _: &VisitorScopeMap, e: &Expr| {
++                match &e.x {
++                    ExprX::Block(_, Some(tail)) => {
++                        push(acc, "tail", Root::Expr(tail.clone()));
++                    }
++                    ExprX::Loop { invs, decrease, .. } => {
++                        for inv in invs.iter() {
++                            push(acc, "invariant", Root::Expr(inv.inv.clone()));
++                        }
++                        for d in decrease.iter() {
++                            push(acc, "loop_decreases", Root::Expr(d.clone()));
++                        }
++                    }
++                    _ => {}
++                }
++                Ok(())
++            },
++            &mut |acc: &mut Vec<CovElement>, _: &VisitorScopeMap, s: &Stmt| {
++                let kind = match &s.x {
++                    StmtX::Expr(e)
++                        if matches!(&e.x, ExprX::AssertAssume { is_assume: true, .. }) =>
++                    {
++                        "stmt_expr_assume"
++                    }
++                    StmtX::Expr(_) => "stmt_expr",
++                    StmtX::Decl { .. } => "stmt_decl",
++                };
++                push(acc, kind, Root::Stmt(s.clone()));
++                Ok(())
++            },
++            &mut |_, _, _| Ok(()),
++            &mut |_, _, _, _| Ok(()),
++            &mut |_, _, _| Ok(()),
++        );
++        // The visitor visits a node before its children, but visits a Block's tail
++        // when it visits the Block, i.e. before the Block's statements; sort by
++        // nesting so that every element precedes the elements inside it.
++        // Nesting is decided by subtree containment of ids below.
++        for el in acc {
++            if !out.iter().any(|e| e.id == el.id) {
++                out.push(el);
++            }
++        }
++    }
++    out
++}
++
++fn subtree_ids(root: &Root) -> Vec<u64> {
++    let expr = match root {
++        Root::Expr(e) => e.clone(),
++        Root::Stmt(s) => crate::ast::SpannedTyped::new(
++            &s.span,
++            &crate::ast_util::unit_typ(),
++            ExprX::Block(Arc::new(vec![s.clone()]), None),
++        ),
++    };
++    let mut ids: Vec<u64> = Vec::new();
++    let _ = crate::ast_visitor::ast_visitor_check::<(), _, _, _, _, _, _>(
++        &expr,
++        &mut ids,
++        &mut |ids: &mut Vec<u64>, _: &VisitorScopeMap, e: &Expr| {
++            ids.push(e.span.id);
++            Ok(())
++        },
++        &mut |ids: &mut Vec<u64>, _: &VisitorScopeMap, s: &Stmt| {
++            ids.push(s.span.id);
++            Ok(())
++        },
++        &mut |ids: &mut Vec<u64>, _: &VisitorScopeMap, p: &crate::ast::Pattern| {
++            ids.push(p.span.id);
++            Ok(())
++        },
++        &mut |_, _, _, _| Ok(()),
++        &mut |ids: &mut Vec<u64>, _: &VisitorScopeMap, p: &crate::ast::Place| {
++            ids.push(p.span.id);
++            Ok(())
++        },
++    );
++    ids
++}
++
++/// span id -> owning element id (innermost element)
++pub fn owner_map(f: &Function) -> HashMap<u64, u64> {
++    let elems = function_elements(f);
++    let subtrees: Vec<Vec<u64>> = elems.iter().map(|e| subtree_ids(&e.root)).collect();
++    // depth of an element = number of other elements whose subtree contains its id
++    let mut depth: Vec<usize> = vec![0; elems.len()];
++    for (i, e) in elems.iter().enumerate() {
++        for (j, ids) in subtrees.iter().enumerate() {
++            if i != j && ids.contains(&e.id) {
++                depth[i] += 1;
++            }
++        }
++    }
++    let mut order: Vec<usize> = (0..elems.len()).collect();
++    order.sort_by_key(|i| depth[*i]);
++    let mut map: HashMap<u64, u64> = HashMap::new();
++    for i in order {
++        for id in subtrees[i].iter() {
++            if *id != 0 {
++                map.insert(*id, elems[i].id);
++            }
++        }
++        map.insert(elems[i].id, elems[i].id);
++    }
++    map
++}
++
++/// Elements of `f` that some SST span id lies in, plus elements that share nothing:
++/// for the sidecar, one line per element.
++pub fn element_depths(f: &Function) -> Vec<(CovElement, usize)> {
++    let elems = function_elements(f);
++    let subtrees: Vec<Vec<u64>> = elems.iter().map(|e| subtree_ids(&e.root)).collect();
++    let mut out = Vec::new();
++    for (i, e) in elems.iter().enumerate() {
++        let mut d = 0;
++        for (j, ids) in subtrees.iter().enumerate() {
++            if i != j && ids.contains(&e.id) {
++                d += 1;
++            }
++        }
++        out.push((e.clone(), d));
++    }
++    out
++}
++
++/// Elements of all SST sub-expression span ids of `exp`, for the "one hypothesis combines
++/// several elements" count.
++pub fn exp_owners(owner: &HashMap<u64, u64>, exp: &crate::sst::Exp) -> Vec<u64> {
++    let mut found: Vec<u64> = Vec::new();
++    crate::sst_visitor::exp_visitor_check::<(), _>(
++        exp,
++        &mut air::scope_map::ScopeMap::new(),
++        &mut |e: &crate::sst::Exp, _| {
++            if let Some(o) = owner.get(&e.span.id) {
++                if !found.contains(o) {
++                    found.push(*o);
++                }
++            }
++            Ok(())
++        },
++    )
++    .ok();
++    found
++}
+diff --git a/source/vir/src/lib.rs b/source/vir/src/lib.rs
+index 836848b..f5c528c 100644
+--- a/source/vir/src/lib.rs
++++ b/source/vir/src/lib.rs
+@@ -73,6 +73,7 @@ pub mod sst_to_air_func;
+ pub mod sst_util;
+ mod sst_vars;
+ mod sst_visitor;
++pub mod cov;
+ pub mod traits;
+ mod triggers;
+ mod triggers_auto;
+diff --git a/source/vir/src/sst_to_air.rs b/source/vir/src/sst_to_air.rs
+index 5edb6ba..1fe52fd 100644
+--- a/source/vir/src/sst_to_air.rs
++++ b/source/vir/src/sst_to_air.rs
+@@ -1651,6 +1651,10 @@ struct State {
+     post_condition_info: PostConditionInfo,
+     loop_infos: Vec<LoopInfo>,
+     static_prelude: Vec<Stmt>,
++    /// Verus_Cov: span id -> owning Source_Element id, and the stack of
++    /// elements whose CovLabel encloses the current position
++    cov_owner: Arc<HashMap<u64, u64>>,
++    cov_stack: Vec<u64>,
+ }
+ 
+ impl State {
+@@ -1890,7 +1894,76 @@ fn call_args_to_air(
+     Ok(())
+ }
+ 
++/// Verus_Cov: the elements whose VIR nodes appear in the expressions of a
++/// hypothesis-producing SST statement
++fn cov_hyp_owners(state: &State, stm: &Stm) -> Option<(&'static str, Vec<u64>)> {
++    if state.cov_owner.is_empty() {
++        return None;
++    }
++    let (kind, exps): (&str, Vec<crate::sst::Exp>) = match &stm.x {
++        StmX::Assume(e) => ("assume", vec![e.clone()]),
++        // is_init assignments are lowered through an Assume (counted there)
++        StmX::Assign { lhs, rhs } if !lhs.is_init => ("assign", vec![rhs.clone()]),
++        StmX::Call { args, .. } => ("call", args.iter().cloned().collect()),
++        _ => return None,
++    };
++    let mut owners: Vec<u64> = Vec::new();
++    for e in exps.iter() {
++        for o in crate::cov::exp_owners(&state.cov_owner, e) {
++            if !owners.contains(&o) {
++                owners.push(o);
++            }
++        }
++    }
++    Some((kind, owners))
++}
++
++/// Verus_Cov: lower one SST statement.  If its span belongs to a Source_Element
++/// other than the enclosing one, wrap the result in a CovLabel for that element; if it
++/// is a hypothesis whose expressions also come from other elements, wrap it in a
++/// CovLabel for all of them (attribution rule: statement owner plus expression owners).
+ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, VirErr> {
++    let elem = state.cov_owner.get(&stm.span.id).copied();
++    let pushed = match elem {
++        Some(e) if state.cov_stack.last() != Some(&e) => {
++            state.cov_stack.push(e);
++            true
++        }
++        _ => false,
++    };
++    let mut set: Vec<u64> = state.cov_stack.last().copied().into_iter().collect();
++    let mut extra = false;
++    if let Some((kind, owners)) = cov_hyp_owners(state, stm) {
++        for o in owners.iter() {
++            if !set.contains(o) {
++                set.push(*o);
++                extra = true;
++            }
++        }
++        let _ = kind;
++    }
++    let r = stm_to_stmts_inner(ctx, state, stm);
++    if pushed {
++        state.cov_stack.pop();
++    }
++    let r = r?;
++    if (pushed || extra) && !set.is_empty() {
++        let labels: Vec<air::ast::Ident> = set.iter().map(|e| crate::cov::label_of(*e)).collect();
++        Ok(vec![Arc::new(StmtX::CovLabel(Arc::new(labels), one_stmt(r)))])
++    } else {
++        Ok(r)
++    }
++}
++
++/// Verus_Cov: guard an assumption with the label of the element that owns `span`
++fn cov_wrap_span(state: &State, span: &Span, stmt: Stmt) -> Stmt {
++    match state.cov_owner.get(&span.id) {
++        Some(e) => Arc::new(StmtX::CovLabel(Arc::new(vec![crate::cov::label_of(*e)]), stmt)),
++        None => stmt,
++    }
++}
++
++fn stm_to_stmts_inner(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, VirErr> {
+     let typ_to_ids = |typ| typ_to_ids(ctx, typ);
+     let expr_ctxt = &ExprCtxt::new();
+     let result = match &stm.x {
+@@ -2160,8 +2233,10 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+                     let ret_exp: &Arc<SpannedTyped<ExpX>> =
+                         ret_exp.as_ref().expect("if dest is provided, expr must be provided");
+ 
++                    // Verus_Cov: use the returned expression's span, so that the
++                    // equation for the return value belongs to the tail expression
+                     let mut stmts =
+-                        stm_to_stmts(ctx, state, &assume_var(&stm.span, &dest_id, ret_exp))?;
++                        stm_to_stmts(ctx, state, &assume_var(&ret_exp.span, &dest_id, ret_exp))?;
+ 
+                     // if return value exists, check if we need to emit additional assumes for nested opaque types
+                     let ret_op = ctx
+@@ -2265,6 +2340,15 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+ 
+             state.push_scope();
+             let proof_stmts: Vec<Stmt> = stm_to_stmts(ctx, state, body)?;
++            // Verus_Cov: the assumptions of the separate assert-by query (its
++            // requires) belong to the enclosing element (the assert-by statement)
++            let proof_stmts: Vec<Stmt> = match state.cov_stack.last() {
++                Some(e) => vec![Arc::new(StmtX::CovLabel(
++                    Arc::new(vec![crate::cov::label_of(*e)]),
++                    one_stmt(proof_stmts),
++                ))],
++                None => proof_stmts,
++            };
+             state.pop_scope();
+             let mut air_body: Vec<Stmt> = Vec::new();
+             air_body.append(&mut proof_stmts.clone());
+@@ -2318,7 +2402,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+             if ctx.debug {
+                 state.map_span(&stm, SpanKind::Full);
+             }
+-            vec![Arc::new(StmtX::Assume(exp_to_expr(ctx, &expr, expr_ctxt)?))]
++            let e = exp_to_expr(ctx, &expr, expr_ctxt)?;
++            // Verus_Cov: AIR leaves `assume false` unguarded (it also encodes control
++            // flow); a user's assume(false) or admit() is a hypothesis, so it becomes
++            // `assume (not L)` for its element L
++            let e = match (&*e, state.cov_stack.last()) {
++                (air::ast::ExprX::Const(air::ast::Constant::Bool(false)), Some(el)) => {
++                    air::ast_util::mk_not(&air::ast_util::ident_var(&crate::cov::label_of(*el)))
++                }
++                _ => e,
++            };
++            vec![Arc::new(StmtX::Assume(e))]
+         }
+         StmX::Assign { lhs: Dest { dest, is_init: true }, rhs } => {
+             let x = loc_is_var(dest).expect("is_init assign dest must be a variable");
+@@ -2824,8 +2918,9 @@ fn loop_to_stmts(
+ 
+     // Assume invariants for the beginning of the loop body.
+     // (These need to go after the above Havoc statements.)
+-    for (_, inv, _, _) in invs_entry.iter() {
+-        air_body.push(Arc::new(StmtX::Assume(inv.clone())));
++    for (inv_span, inv, _, _) in invs_entry.iter() {
++        let s = Arc::new(StmtX::Assume(inv.clone()));
++        air_body.push(cov_wrap_span(state, inv_span, s));
+     }
+     for dec in decrease_init.iter() {
+         air_body.append(&mut stm_to_stmts(ctx, state, dec)?);
+@@ -2910,6 +3005,14 @@ fn loop_to_stmts(
+     };
+     if loop_isolation {
+         let assertion = assertion.clone();
++        // Verus_Cov: the loop-level assumptions of the loop-body query (condition,
++        // type invariants of havocked variables) belong to the loop statement
++        let assertion = match state.cov_stack.last() {
++            Some(e) => {
++                Arc::new(StmtX::CovLabel(Arc::new(vec![crate::cov::label_of(*e)]), assertion))
++            }
++            None => assertion,
++        };
+         let query = Arc::new(QueryX { local: Arc::new(local), assertion });
+         let loop_cmd_context = CommandsWithContextX::new(
+             ctx.fun.as_ref().expect("asserts are expected to be in a function").current_fun.clone(),
+@@ -2942,9 +3045,9 @@ fn loop_to_stmts(
+     if loop_isolation {
+         stmts.push(Arc::new(StmtX::Snapshot(snapshot_ident(SNAPSHOT_LOOP))));
+         modified_vars.emit_havocs(ctx, SNAPSHOT_LOOP, &mut stmts);
+-        for (_, inv, _, _) in invs_exit.iter() {
++        for (inv_span, inv, _, _) in invs_exit.iter() {
+             let inv_stmt = StmtX::Assume(inv.clone());
+-            stmts.push(Arc::new(inv_stmt));
++            stmts.push(cov_wrap_span(state, inv_span, Arc::new(inv_stmt)));
+         }
+     }
+     if let Some(cond_stmts) = &cond_stmts {
+@@ -3176,9 +3279,35 @@ pub(crate) fn body_stm_to_air(
+         local_shared.push(Arc::new(DeclX::Axiom(air::ast::Axiom { named: None, expr: e })));
+     }
+ 
++    // Verus_Cov: the function's elements and one label const per element
++    // (ensures labels are global, declared with the ens% axiom)
++    let cov_owner: HashMap<u64, u64> = match (&ctx.fun, crate::cov::enabled()) {
++        (Some(f), true) if f.current_fun.path.krate == ctx.global.crate_name => {
++            match ctx.func_map.get(&f.current_fun) {
++                Some(function) => {
++                    let elems = crate::cov::function_elements(function);
++                    for el in elems.iter() {
++                        if el.kind != "ensures" && el.kind != "ensures_default" {
++                            local_shared.push(Arc::new(DeclX::Const(
++                                crate::cov::label_of(el.id),
++                                bool_typ(),
++                            )));
++                        }
++                    }
++                    crate::cov::owner_map(function)
++                }
++                None => HashMap::new(),
++            }
++        }
++        _ => HashMap::new(),
++    };
++    let cov_owner = Arc::new(cov_owner);
++
+     let mut local = local_shared.clone();
+ 
+     let mut state = State {
++        cov_owner: cov_owner.clone(),
++        cov_stack: Vec::new(),
+         local_shared,
+         local_decls_decreases_init: local_decls_decreases_init.clone(),
+         commands: Vec::new(),
+@@ -3227,6 +3356,11 @@ pub(crate) fn body_stm_to_air(
+     for req in reqs.iter() {
+         let expr_ctxt = &ExprCtxt::new_mode(ExprMode::BodyPre);
+         let e = exp_to_expr(ctx, &req, expr_ctxt)?;
++        // Verus_Cov: guard each requires clause with its element's label
++        let e = match cov_owner.get(&req.span.id) {
++            Some(el) => mk_implies(&ident_var(&crate::cov::label_of(*el)), &e),
++            None => e,
++        };
+         local.push(mk_unnamed_axiom(e));
+     }
+ 
+diff --git a/source/vir/src/sst_to_air_func.rs b/source/vir/src/sst_to_air_func.rs
+index fa291ec..8f53d1f 100644
+--- a/source/vir/src/sst_to_air_func.rs
++++ b/source/vir/src/sst_to_air_func.rs
+@@ -428,7 +428,16 @@ fn req_ens_to_air(
+     is_trait_default_ensures: bool,
+     inherit_from: Option<(bool, Ident, Typs)>,
+     filter: Option<Ident>,
++    cov_fun: Option<&crate::ast::Fun>,
+ ) -> Result<bool, VirErr> {
++    // Verus_Cov: owner map of the function whose ensures clauses these are
++    let cov_owner: Option<std::collections::HashMap<u64, u64>> = match cov_fun {
++        Some(f) if crate::cov::enabled() && f.path.krate == ctx.global.crate_name => {
++            ctx.func_map.get(f).map(|function| crate::cov::owner_map(function))
++        }
++        _ => None,
++    };
++    let mut cov_declared: Vec<air::ast::Ident> = Vec::new();
+     let specs: Vec<(bool, crate::sst::Exp)> = regular_specs
+         .iter()
+         .map(|e| (false, e.clone()))
+@@ -507,6 +516,19 @@ fn req_ens_to_air(
+             } else {
+                 Arc::new(ExprX::LabeledAxiom(labels, filter.clone(), expr))
+             };
++            // Verus_Cov: guard each ensures clause with a global label
++            let labeled_expr = match cov_owner.as_ref().and_then(|m| m.get(&exp.span.id)) {
++                Some(el) => {
++                    let label = crate::cov::label_of(*el);
++                    if !cov_declared.contains(&label) {
++                        cov_declared.push(label.clone());
++                        let decl = Arc::new(DeclX::Const(label.clone(), bool_typ()));
++                        commands.push(Arc::new(CommandX::Global(decl)));
++                    }
++                    air::ast_util::mk_implies(&air::ast_util::ident_var(&label), &labeled_expr)
++                }
++                None => labeled_expr,
++            };
+             exprs.push(labeled_expr);
+         }
+         let body = mk_and(&exprs);
+@@ -672,6 +694,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+             false,
+             None,
+             Some(fun_to_air_ident(&ctx.name_ctxt, &function.x.name)),
++            None,
+         )?;
+     }
+ 
+@@ -695,7 +718,8 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+                 false,
+                 None,
+                 None,
+-            );
++            None,
++        );
+         }
+     }
+ 
+@@ -717,6 +741,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+             false,
+             None,
+             None,
++            None,
+         );
+     }
+ 
+@@ -770,6 +795,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+             is_trait_default,
+             inherit_fn_ens,
+             None,
++            Some(&function.x.name),
+         )?
+     };
+     ctx.funcs_with_ensure_predicate.insert(function.x.name.clone(), has_ens_pred);

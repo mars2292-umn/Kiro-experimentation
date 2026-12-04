@@ -977,6 +977,7 @@ dependencies = [
  "proptest",
  "verus-cov-model",
  "verus-cov-testkit",
+ "verus-cov-verus",
 ]
 
 [[package]]

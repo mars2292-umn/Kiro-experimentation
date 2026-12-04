@@ -18,8 +18,10 @@ use verus_cov_model::obligation::ObligationKind;
 pub enum IntegrationApproach {
     /// A patched build of that Verus commit writes the sidecar (primary).
     PatchedVerus,
-    /// SMT-text capture with `--log smt` (fallback; every hypothesis is
-    /// unattributed at 426d8b0, so it is documented but not selected).
+    /// SMT-text capture with `--log smt` (fallback, `fallback::FallbackDriver`):
+    /// requires and ensures axioms are attributed from the log text, but no
+    /// Hypothesis inside a body is, so most obligations stay
+    /// Assumed_Necessary; documented but not selected at 426d8b0.
     SmtTextCapture,
 }
 

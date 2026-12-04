@@ -1,0 +1,43 @@
+# The patched Verus of the primary Verus_Driver (task 22.6)
+
+`verus.patch` applies to Verus commit
+`426d8b01e7ffb910a36c15e1f870ff985bb61eef` (the version pinned in
+`src/pinned.rs`); `build.sh` fetches that commit into `.tools/verus-src`,
+applies the patch, builds it with the commit's own toolchain and installs the
+release files in `.tools/verus-cov-patched/`. `.tools/env.sh` then sets
+`VERUS_COV_PATCHED_VERUS`.
+
+The directory sits in `crates/verus-cov-verus` because the patch and the
+driver that reads its output (`src/primary/`) change together; it holds no
+Cargo package, is not a workspace member, and nothing in the workspace links
+Verus. The patched Verus depends on `crates/verus-cov-model` by path for the
+sidecar types (`verus_cov_model::sidecar`).
+
+## What the patch does
+
+It extends Spike 1's prototype (`spikes/01-hypothesis-labeling/verus.patch`).
+Everything is off unless `VERUS_COV_DIR` names the sidecar directory; with it
+unset the SMT sent to Z3 is byte-identical to the release's.
+
+- **vir** (`vir/src/cov.rs`, `sst_to_air.rs`, `sst_to_air_func.rs`): the
+  Source_Elements of each function from VIR, one Bool Label `cov%v<span id>`
+  each; every SST statement is wrapped in a `CovLabel` of its owning elements
+  (the statement's owner plus the owners of the hypothesis's expressions);
+  requires axioms and local callees' ensures inside `ens%` are guarded; a
+  user's `assume(false)` becomes `assume (not L)`.
+- **air** (`var_to_const.rs`, `cov.rs`, `emitter.rs`, `smt_verify.rs`,
+  `context.rs`): each assumption inside a `CovLabel` becomes `(=> L h)` or
+  `(=> (and L1 .. Ln) h)` with the Labels in `sidecar::guard_set` order, the
+  core Labeler's guard rule (`tests/primary_guard_rule.rs` compares the two).
+  Every assertion is classified (Prelude by Requirement 5.10, control flow,
+  Hypothesis with its Labels, or Uncertain). The text sent to Z3 is captured
+  per solver scope, and each query is recorded at its first `check-sat` with
+  its goals (label, note, callee, span) and `rlimit`.
+- **rust_verify** (`verifier.rs`): enables the recording per AIR context,
+  passes the section and query names, and writes `elements.json` (elements
+  with spans, `source_callsite` and expansion chains) and one
+  `queries-<bucket>.json` per AIR context (spun-off queries get their own
+  file, named as the SMT log names them).
+
+Verus built from the patched tree reports its version with a `.dirty`
+suffix; the commit it reports is the pinned one.

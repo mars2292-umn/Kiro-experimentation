@@ -238,6 +238,12 @@ impl Z3Session {
             // Z3's answer to the SIGINT; its reason may read like a hit
             // limit (`canceled`), so it is not asked for.
             Verdict::Unknown if stop_requested => CheckResult::Stopped,
+            // A limit used up is exceeded whatever the reason says: Z3 4.16
+            // reports `(incomplete quantifiers)` when the limit runs out in
+            // its final check.
+            Verdict::Unknown if rlimit.is_some_and(|limit| consumed >= limit) => {
+                CheckResult::ResourceLimitExceeded
+            }
             Verdict::Unknown => {
                 smt::classify_reason(&smt::parse_reason(&self.send(smt::GET_REASON)?)?)
             }

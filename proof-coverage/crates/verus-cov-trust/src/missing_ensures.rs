@@ -153,16 +153,20 @@ pub fn trait_not_located_note(index: &ModelIndex<'_>, f: &SourceFunction) -> Opt
     })
 }
 
-/// The span of a function for a note: its own span, or else the innermost
-/// macro invocation site that has one. The Report_Writer normalizes it.
+/// The span of a function for a note, chosen in the order of Requirements
+/// 17.4 and 17.5: the outermost macro_rules invocation site that has a span,
+/// else the function's own span, else the innermost invocation site that has
+/// one. The chain runs from the innermost invocation outward. The
+/// Report_Writer normalizes the result.
 fn function_span(f: &SourceFunction) -> Option<SourceSpan> {
-    f.span.span.clone().or_else(|| {
-        f.span
-            .invocation_chain
-            .iter()
-            .rev()
-            .find_map(|m| m.span.clone())
-    })
+    let chain = &f.span.invocation_chain;
+    chain
+        .iter()
+        .rev()
+        .filter(|m| m.is_macro_rules)
+        .find_map(|m| m.span.clone())
+        .or_else(|| f.span.span.clone())
+        .or_else(|| chain.iter().find_map(|m| m.span.clone()))
 }
 
 #[cfg(test)]

@@ -1,0 +1,241 @@
+//! The primary Verus_Driver on the real patched Verus (task 22.6).
+//!
+//! Runs only when `VERUS_COV_PATCHED_VERUS` names the patched Verus that
+//! `crates/verus-cov-verus/primary-patch/build.sh` installs (`.tools/env.sh`
+//! sets it) and a Z3 is found (`VERUS_Z3_PATH`, else the `z3` beside the
+//! patched Verus); otherwise each test prints why it skipped and passes.
+//!
+//! On the Spike 4 crate (`tests/data/obligations/lib.rs`) and the Spike 1
+//! crate (`tests/data/primary/labeling.rs`) it checks that:
+//! - every Proof_Obligation of task 22.5's enumeration has a labeled query
+//!   and a well-formed attribution;
+//! - every Label maps to a Source_Element of task 22.4's SourceModel;
+//! - every obligation's Initial_Check on real Z3 is unsat, with a core of
+//!   its Labels (no Instrumentation_Divergence, Requirements 5.5, 7.6);
+//! - each function's Precondition_Check query is accepted by Z3;
+//! - on the Spike 4 crate, the obligations are those task 22.5 enumerates
+//!   from the release Verus's SMT log of the same crate.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use verus_cov_core::driver_api::{DriverConfig, VerifiedRun, VerusDriver, VerusResult};
+use verus_cov_core::labeler::label_for;
+use verus_cov_core::solver_api::{QueryError, QueryRef, SolverProvider};
+use verus_cov_model::check::CheckResult;
+use verus_cov_model::defaults::initial_check_limit;
+use verus_cov_model::sidecar::VirElement;
+use verus_cov_solver::z3_session::Z3Provider;
+use verus_cov_verus::obligations::{enumerate, smt_log};
+use verus_cov_verus::primary::{
+    PrimaryDriver, PrimaryQueries, read_sidecar, run_patched, sidecar_dir,
+};
+use verus_cov_verus::runner::CaptureDir;
+use verus_cov_verus::source_model::{ExtractConfig, FsReader};
+
+fn data(rel: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(rel)
+}
+
+/// The patched Verus and the Z3 to give it, or why the test skips.
+fn tools() -> Result<(PathBuf, PathBuf), String> {
+    let verus = std::env::var_os("VERUS_COV_PATCHED_VERUS")
+        .map(PathBuf::from)
+        .ok_or("VERUS_COV_PATCHED_VERUS is not set (source .tools/env.sh after build.sh)")?;
+    if !verus.is_file() {
+        return Err(format!("{} does not exist", verus.display()));
+    }
+    let z3 = std::env::var_os("VERUS_Z3_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| verus.with_file_name("z3"));
+    if !z3.is_file() {
+        return Err(format!("no Z3 at {}", z3.display()));
+    }
+    Ok((verus, z3))
+}
+
+fn run(verus: &Path, z3: &Path, crate_root: &Path) -> VerifiedRun {
+    let driver = PrimaryDriver {
+        verus: verus.to_owned(),
+        extract: ExtractConfig::new(crate_root),
+    };
+    let args: Vec<OsString> = vec![crate_root.into(), "--crate-type=lib".into()];
+    match driver.run(
+        &args,
+        &DriverConfig {
+            z3_path: z3.to_owned(),
+        },
+    ) {
+        VerusResult::Verified(v) => v,
+        other => panic!("{}: expected Verified, got {other:?}", crate_root.display()),
+    }
+}
+
+/// The checks every crate gets; returns the obligation identifiers.
+fn check_run(run: &VerifiedRun, z3: &Path, name: &str) -> BTreeSet<String> {
+    assert!(!run.obligations.is_empty(), "{name}: no obligations");
+    let access = &*run.query_access;
+    let mut provider = Z3Provider::new(z3, access);
+    let mut labeled_elements = BTreeSet::new();
+    for ob in &run.obligations {
+        let id = ob.id.as_str();
+        // A labeled query and a well-formed attribution.
+        let map = access
+            .hypotheses(&ob.id)
+            .unwrap_or_else(|e| panic!("{name} {id}: {e}"));
+        assert!(map.is_well_formed(), "{name} {id}");
+        let q = access
+            .query(QueryRef::Obligation(&ob.id))
+            .unwrap_or_else(|e| panic!("{name} {id}: {e}"));
+        let want: BTreeSet<_> = map.labels.values().cloned().collect();
+        assert_eq!(q.labels, want, "{name} {id}: script Labels");
+        assert!(
+            !q.script.contains("cov%v"),
+            "{name} {id}: a patch Label left"
+        );
+        // Labels name SourceModel elements.
+        for (e, l) in &map.labels {
+            assert!(
+                run.source_model.element(e).is_some(),
+                "{name} {id}: Label {} of an element not in the SourceModel",
+                l.as_str()
+            );
+            assert_eq!(l, &label_for(e));
+            labeled_elements.insert(e.clone());
+        }
+        // The Initial_Check on real Z3: unsat, core within the Labels.
+        let mut session = provider
+            .open(QueryRef::Obligation(&ob.id))
+            .unwrap_or_else(|e| panic!("{name} {id}: {e}"));
+        let out = session.initial_check(initial_check_limit(ob.normal_rlimit), 0);
+        assert_eq!(
+            out.result,
+            CheckResult::Unsat,
+            "{name} {id}: Instrumentation_Divergence"
+        );
+        let core = out.core.expect("a core");
+        assert!(
+            core.is_subset(&q.labels),
+            "{name} {id}: core outside the Labels"
+        );
+    }
+    assert!(!labeled_elements.is_empty(), "{name}: nothing labeled");
+    // The Precondition_Check queries: built from the main body query, and
+    // Z3 accepts them (unknown is the usual verdict, Spike 6). A function
+    // with no Function-Def query (a spec function's termination query only)
+    // has none (Requirement 14.6).
+    let mut preconditions = 0;
+    for (f, limit) in &run.function_rlimits {
+        let has_body_query = run.obligations.iter().any(|o| {
+            o.owning_function.as_ref() == Some(f) && o.id.as_str().contains("/Function-Def/")
+        });
+        match provider.open(QueryRef::Precondition(f)) {
+            Ok(mut s) => {
+                let out = s.check_with_labels(&Default::default(), Some(*limit), 0);
+                assert_ne!(
+                    out.result,
+                    CheckResult::SolverError,
+                    "{name} precondition {f:?}"
+                );
+                preconditions += 1;
+            }
+            Err(QueryError::Unavailable { .. }) if !has_body_query => {}
+            Err(e) => panic!("{name} precondition {f:?}: {e}"),
+        }
+    }
+    assert!(preconditions > 0, "{name}: no Precondition_Check query");
+    let unattributed: Vec<usize> = run
+        .obligations
+        .iter()
+        .map(|o| access.hypotheses(&o.id).unwrap().unattributed_hypotheses)
+        .collect();
+    eprintln!(
+        "{name}: Unattributed_Hypotheses per obligation: max {}, total {}",
+        unattributed.iter().max().unwrap_or(&0),
+        unattributed.iter().sum::<usize>()
+    );
+    eprintln!(
+        "{name}: {} obligations, {} labeled elements, all Initial_Checks unsat",
+        run.obligations.len(),
+        labeled_elements.len()
+    );
+    run.obligations
+        .iter()
+        .map(|o| o.id.as_str().to_owned())
+        .collect()
+}
+
+/// Prints the VIR elements that map to no SourceModel element, and checks
+/// that each of them is accounted for: mapped or listed as unmapped.
+fn mapping_report(verus: &Path, z3: &Path, root: &Path, name: &str) {
+    let capture = CaptureDir::new().unwrap();
+    let args: Vec<OsString> = vec![root.into(), "--crate-type=lib".into()];
+    let run = run_patched(verus, &args, z3, capture);
+    let sidecar = read_sidecar(&sidecar_dir(&run.capture)).unwrap();
+    let mut config = ExtractConfig::new(root);
+    config.dep_info_files = None;
+    let model = verus_cov_verus::source_model::extract(&config, &FsReader).model;
+    let q = PrimaryQueries::new(sidecar.clone(), &model).unwrap();
+    let all: Vec<&VirElement> = sidecar
+        .elements
+        .functions
+        .iter()
+        .flat_map(|f| f.elements.iter())
+        .collect();
+    let map = q.mapping();
+    for e in &all {
+        assert!(map.by_label.contains_key(&e.label) != map.unmapped.contains(&e.label));
+    }
+    eprintln!(
+        "{name}: {} VIR elements, {} mapped to {} SourceModel elements, {} unmapped",
+        all.len(),
+        map.by_label.len(),
+        map.by_label.values().collect::<BTreeSet<_>>().len(),
+        map.unmapped.len()
+    );
+    for e in all.iter().filter(|e| map.unmapped.contains(&e.label)) {
+        eprintln!(
+            "  unmapped {:?} {:?} chain {}",
+            e.kind,
+            e.span,
+            e.expansion_chain.len()
+        );
+    }
+}
+
+#[test]
+fn spike4_crate_every_obligation_labeled_and_unsat() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = data("obligations/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let ids = check_run(&run, &z3, "spike4");
+    mapping_report(&verus, &z3, &root, "spike4");
+    // The same obligations task 22.5 enumerates from the release's log.
+    let records = smt_log::parse_log_dir(&data("obligations/log")).unwrap();
+    let from_log: BTreeSet<String> = enumerate(&records, &|_| None)
+        .unwrap()
+        .obligations
+        .iter()
+        .map(|o| o.id.as_str().to_owned())
+        .collect();
+    assert_eq!(ids, from_log);
+    // Every function of the crate resolves, so every obligation has an owner.
+    assert!(run.obligations.iter().all(|o| o.owning_function.is_some()));
+}
+
+#[test]
+fn spike1_crate_every_obligation_labeled_and_unsat() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = data("primary/labeling.rs");
+    let run = run(&verus, &z3, &root);
+    check_run(&run, &z3, "spike1");
+    mapping_report(&verus, &z3, &root, "spike1");
+}

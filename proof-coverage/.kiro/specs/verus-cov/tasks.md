@@ -207,7 +207,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 16: Non-unsat Initial or Confirmation checks suppress shrinking with the right reason**
     - **Validates: Requirements 7.5, 7.6, 7.8, 7.9**
 
-- [ ] 8. Implement the Shrinking_Pass and the Time_Budget
+- [x] 8. Implement the Shrinking_Pass and the Time_Budget
   - [x] 8.1 Implement Time_Budget accounting in `crates/verus-cov-core/src/budget.rs`
     - Sum of Shrink_Check durations across the run, counting the elapsed time of the Shrink_Check in progress; Initial_Check, Confirmation_Check, and Precondition_Check time excluded
     - On exhaustion, trigger the `InterruptHandle` of the in-flight Shrink_Check so it returns `Stopped` within the stop latency from `defaults.rs`; refuse to start further Shrink_Checks
@@ -240,12 +240,12 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 18: Labels are processed in span order, at most once each, only within the Initial_Core**
     - **Validates: Requirements 8.2, 8.13, 8.14**
 
-  - [ ] 8.7 Write property test for Time_Budget accounting
+  - [x] 8.7 Write property test for Time_Budget accounting
     - **Property 21: Time-budget accounting and the stopped result**
     - **Validates: Requirements 9.1, 9.3, 9.6, 9.7, 9.8**
 
 - [ ] 9. Implement Obligation_Status assignment
-  - [ ] 9.1 Implement Obligation_Status assignment in `crates/verus-cov-core/src/obligation_status.rs`
+  - [x] 9.1 Implement Obligation_Status assignment in `crates/verus-cov-core/src/obligation_status.rs`
     - Exactly one status per pair of a Proof_Obligation and a Source_Element that has a Label or is unlabelable in its query, by the first matching condition (a) to (h) of Requirement 10.2, then the Unattributed_Hypothesis replacement
     - Supporting Check_Record identifiers per Requirement 10.7 to 10.9; one Status_Reason per Assumed_Necessary status and none otherwise; same rules for Trusted and Not_Verified elements
     - Runtime guards for the unsat-backing and complete-disabling invariants that return an internal error on violation; `Stopped` never supports Redundant or Unused
@@ -296,7 +296,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 11.5, 11.6**
 
 - [ ] 11. Implement the Vacuity_Checker
-  - [ ] 11.1 Implement the body-independence check in `crates/verus-cov-core/src/vacuity/body_independence.rs`
+  - [x] 11.1 Implement the body-independence check in `crates/verus-cov-core/src/vacuity/body_independence.rs`
     - For postcondition obligations with a defined Final_Core: warn when the Final_Core holds only owner requires-clause Labels and the query has no Unattributed_Hypothesis and no unlabelable element other than an owner requires clause; detail prelude_only or requires_only
     - Warning contents per Requirement 15.4; Diagnostics when the check is not possible (unattributed, unlabelable, or undefined Final_Core); owner requires clauses include trait-inherited ones
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7_
@@ -329,7 +329,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [ ] 13. Checkpoint - Core algorithms pass against the mock solver
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 14. Implement the Trust_Mapper in `verus-cov-trust`
+- [x] 14. Implement the Trust_Mapper in `verus-cov-trust`
   - [x] 14.1 Implement Function_Class classification (`function_class.rs`, `known_attributes.rs`, `mapper.rs`)
     - Classify every spec, proof, and exec function, including associated functions, trait method declarations, and nested function items, from syntax and attributes only, with external and external_body inherited from enclosing modules, impl blocks, and traits
     - Search bodies for assume and admit at the nesting depths of Requirement 3.5, excluding nested function items; record each site with its enclosing function and span
@@ -356,11 +356,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - no_ensures and trait_spec_unknown per Requirement 4; a Diagnostic with the trait path when a trait declaration cannot be located and is not known to be outside the Target_Crate
     - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6_
 
-  - [ ] 14.7 Write property test for the Missing_Ensures_Flag
+  - [x] 14.7 Write property test for the Missing_Ensures_Flag
     - **Property 10: Missing_Ensures_Flag follows the ensures/trait rule**
     - **Validates: Requirements 4.1, 4.2, 4.5**
 
-  - [ ] 14.8 Write unit tests for Trust_Mapper Diagnostics
+  - [x] 14.8 Write unit tests for Trust_Mapper Diagnostics
     - Unknown attribute on function, module, impl, and statement; uninspectable macro invocation; unlocatable trait declaration
     - _Requirements: 3.12, 3.14, 4.4_
 
@@ -497,7 +497,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [ ] 20. Checkpoint - Trust_Mapper and report layer pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 21. Implement the Solver_Driver in `verus-cov-solver`
+- [x] 21. Implement the Solver_Driver in `verus-cov-solver`
   - [x] 21.1 Implement the Z3 session in `crates/verus-cov-solver/src/z3_session.rs`
     - Drive a Z3 process over SMT-LIB2: `:produce-unsat-cores`, `smt.random_seed` and `sat.random_seed` set to the Solver_Seed, each Check in its own push/pop scope or fresh context (per task 2.8), `check-sat-assuming` over the enabled Labels, `get-unsat-core`
     - Per-Check Resource_Limit and resources consumed from the `rlimit-count` statistic using the mechanism from Spike 2, both in rlimit units; minimum limit from `defaults.rs` when set
@@ -508,7 +508,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - `InterruptHandle` that stops an in-flight Check within the stop latency (Z3 interrupt, or kill and restart the process), returns `Stopped`, and leaves the session usable for later Initial_Checks and Confirmation_Checks
     - _Requirements: 9.2, 21.3_
 
-  - [ ] 21.3 Write integration tests against a real Z3
+  - [x] 21.3 Write integration tests against a real Z3
     - Small handwritten SMT queries: unsat with core, sat, resource limit exceeded, interrupt within 1 second, identical results for repeated Checks with the same seed; skipped when Z3 is not installed
     - _Requirements: 7.3, 8.8, 9.2, 19.1_
 
@@ -535,13 +535,13 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Enumerate per-goal obligations from goal labels and `AssertIdKind` and SST ids; derive kind hints, including overflow versus bounds, by the rules from Spike 4; owning function, Goal_Element span candidates, and the Normal_Verus_Run limit per query; apply the repeated-goal rule from Spike 5
     - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.7, 6.8, 6.10, 7.2_
 
-  - [ ] 22.6 Implement the primary driver in `crates/verus-cov-verus/src/primary/`
+  - [x] 22.6 Implement the primary driver in `crates/verus-cov-verus/src/primary/`
     - Define the sidecar format as serde types in `crates/verus-cov-model/src/sidecar.rs`; the patched Verus depends on `verus-cov-model` by path and is built with the pinned Verus revision's own toolchain as a separate executable, never linked into the workspace
     - Patch and build script for the pinned Verus revision: coverage observer and AIR-level hook that guard each Source_Element's Hypotheses through the `Labeler` from task 6.1, record unlabelable elements and Unattributed_Hypotheses, apply the Prelude rule from Spike 6, and emit per-function labeled SMT-LIB, the Label-to-element map, and the goal-label map as a sidecar
     - Run the patched Verus as a child process and read its sidecar; `QueryAccess` that opens a Solver_Driver session per obligation with the other goal labels disabled, and builds Precondition_Check queries from requires clauses, parameter type constraints, and the Prelude
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.10, 6.1, 14.1, 14.6_
 
-  - [ ] 22.7 Implement the fallback driver in `crates/verus-cov-verus/src/fallback/`
+  - [x] 22.7 Implement the fallback driver in `crates/verus-cov-verus/src/fallback/`
     - Run Verus with `--log smt`, parse the emitted SMT-LIB per query, attribute assertions to Source_Elements from query comments and the AIR log, insert guards by text rewriting through the same `Labeler`, and count every unattributable Hypothesis as an Unattributed_Hypothesis
     - Same `VerusDriver` and `QueryAccess` traits as the primary driver; the CLI selects the driver from `pinned.rs`
     - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7, 5.8, 5.10, 6.1_

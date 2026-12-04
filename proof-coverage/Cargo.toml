@@ -11,8 +11,10 @@ members = [
     "crates/verus-cov-testkit",
 ]
 # Spike reproducers, Verus fixture crates and the overhead harness are built
-# on their own (fixtures with Verus), never as part of this workspace.
-exclude = ["spikes", "tests/fixtures", "bench"]
+# on their own (fixtures with Verus), never as part of this workspace; so is
+# the patched Verus checkout in .tools/verus-src (task 22.6), whose vargo
+# crate would otherwise find this workspace above it.
+exclude = ["spikes", "tests/fixtures", "bench", ".tools"]
 
 [workspace.package]
 version = "0.1.0"

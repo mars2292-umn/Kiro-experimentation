@@ -223,7 +223,7 @@ trait SolverSession {
 }
 ```
 
-- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished by Z3's `(get-info :reason-unknown)`. `"canceled"`, `"max. resource limit exceeded"`, and `"unknown"` (the set Verus accepts) mean `ResourceLimitExceeded`. An `"(incomplete …)"` reason means `Unknown`. `Stopped` is a Verus_Cov-side stop, never a Z3 verdict (Requirement 21.3).
+- `Unknown`, `ResourceLimitExceeded`, and `SolverError` are distinguished by Z3's `(get-info :reason-unknown)`. `"canceled"`, `"max. resource limit exceeded"`, and `"unknown"` (the set Verus accepts) mean `ResourceLimitExceeded`. An `"(incomplete …)"` reason means `Unknown`, except when the Check had a Resource_Limit and `rlimit-count` rose by at least that limit: then it is `ResourceLimitExceeded`, because Z3 4.16 reports `(incomplete quantifiers)` when the limit runs out during its final check (found by the real-Z3 tests of task 21.3). `Stopped` is a Verus_Cov-side stop, never a Z3 verdict (Requirement 21.3).
 - The Resource_Limit is sent as `(set-option :rlimit N)` immediately before `check-sat-assuming`, and `(set-option :rlimit 0)` immediately after Z3 answers, so no limit is in force during `push`, `pop`, or `assert` (Spike 2). N counts from the start of the command, not from the session total. A computed limit is never 0, which Z3 reads as unlimited: the Minimum_Resource_Limit guarantees this, and "no limit" is `None`.
 - Consumption is the difference of two `rlimit-count` readings taken immediately before and after `check-sat-assuming`. The Baseline_Cost is the labeled per-goal Initial_Check's consumption (Requirement 7.3), never the unlabeled Verus query's. A Check that hits its limit has consumed exactly the limit.
 
