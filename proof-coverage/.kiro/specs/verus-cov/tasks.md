@@ -550,7 +550,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - On a small fixture crate, with both drivers where available: every Initial_Check returns unsat (no Instrumentation_Divergence), and Labels returned in cores map to Source_Elements; skipped when Verus is not installed
     - _Requirements: 5.5, 7.6_
 
-- [ ] 23. Implement the CLI and wire the pipeline
+- [x] 23. Implement the CLI and wire the pipeline
   - [x] 23.1 Implement argument separation and option validation in `crates/verus-cov-cli/src/args.rs`
     - `split_arguments` by the D-9 rule from `defaults.rs`: tokens before `--` with the reserved prefix are Verus_Cov_Options, every other token and every token after `--` is a Verus_Argument, byte-identical and in order
     - Report every unrecognized option, missing value, duplicate, and out-of-range value with the accepted values; fill absent options from the Default_Settings; parse the duration format
@@ -580,15 +580,15 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Inject `VerusDriver` and `SolverProvider` so tests run with the mocks from task 5.2
     - _Requirements: 1.5, 1.6, 1.8, 1.9, 1.10, 1.12, 1.13, 2.1, 2.2, 2.8, 18.1, 18.6, 19.3, 20.7, 22.2_
 
-  - [ ] 23.7 Write property test for the Success exit status
+  - [x] 23.7 Write property test for the Success exit status
     - **Property 4: A verified, written run yields Success regardless of report contents**
     - **Validates: Requirements 1.6**
 
-  - [ ] 23.8 Write property test for seeds and determinism
+  - [x] 23.8 Write property test for seeds and determinism
     - **Property 44: One seed to every Check, and deterministic reports modulo timing**
     - **Validates: Requirements 19.1, 19.5, 19.6**
 
-  - [ ] 23.9 Write unit tests for CLI outcomes
+  - [x] 23.9 Write unit tests for CLI outcomes
     - Default fill-in, the malformed-option table, untruncated Verus stderr, no Check after a verification failure, no summary for error statuses, unchanged report file on Unsupported_Configuration
     - _Requirements: 1.3, 1.4, 1.5, 2.2, 18.6, 20.7_
 
@@ -596,7 +596,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 25. Write integration tests on Verus fixture crates
-  - [ ] 25.1 Implement the integration harness and a smoke test
+  - [x] 25.1 Implement the integration harness and a smoke test
     - Harness in `crates/verus-cov-cli/tests/integration/` that builds the `verus-cov` binary, runs it on a fixture crate in `tests/fixtures/`, and runs only when `VERUS_COV_INTEGRATION=1` and Verus is installed
     - Fixture `tests/fixtures/verified_basic/` and a smoke test: exit code 0, schema-valid verified report, Report_Parser reads it
     - _Requirements: 1.6, 16.4, 16.11_
