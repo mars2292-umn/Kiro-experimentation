@@ -25,6 +25,7 @@ use verus_cov_core::solver_api::{QueryError, QueryRef, SolverProvider};
 use verus_cov_model::check::CheckResult;
 use verus_cov_model::defaults::initial_check_limit;
 use verus_cov_model::sidecar::VirElement;
+use verus_cov_model::source::SourceModel;
 use verus_cov_solver::z3_session::Z3Provider;
 use verus_cov_verus::obligations::{enumerate, smt_log};
 use verus_cov_verus::primary::{
@@ -217,7 +218,7 @@ fn spike4_crate_every_obligation_labeled_and_unsat() {
     mapping_report(&verus, &z3, &root, "spike4");
     // The same obligations task 22.5 enumerates from the release's log.
     let records = smt_log::parse_log_dir(&data("obligations/log")).unwrap();
-    let from_log: BTreeSet<String> = enumerate(&records, &|_| None)
+    let from_log: BTreeSet<String> = enumerate(&records, &|_| None, &SourceModel::default())
         .unwrap()
         .obligations
         .iter()

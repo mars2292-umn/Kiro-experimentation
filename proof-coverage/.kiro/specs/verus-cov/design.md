@@ -68,7 +68,7 @@ Z3 implements `(check-sat-assuming (l1 l2 …))` with Boolean literals and `(get
 - **F2** holds, and is incomplete. Verus sends `(set-option :rlimit N)` immediately before each `check-sat` and `(set-option :rlimit 0)` immediately after it, so the limit is per query. `#[verifier::rlimit(x)]` overrides it for every query of a function, and a limit left set also cancels `push` (Spike 2).
 - **F3** holds only for an identical command sequence. In one session a Check's `rlimit-count` delta depends on the Checks before it (Spikes 2 and 3). Verus reports totals per function, and per-query values appear only in `--log smt-transcript`. Cross-machine stability is still unverified (OQ-8).
 - **F5**: the wp encoding holds, but a function can have several queries: loop bodies, nonlinear and bit-vector spinoffs, termination checks, and one query per target pointer width for architecture-dependent `bit_vector` goals (Spikes 1 and 5). Verus has no `confirm_label` routine. It disables other goals by asserting `(not %%location_label%%k)` inside the query's scope (Spike 4).
-- **F6 and F7 are false at this commit.** There is no `AssertIdKind`, no observer framework, and no `SpanResolver`: `AssertId` is `Arc<Vec<u64>>` (Spike 1). A goal's kind comes from the error note written before its label plus the callee, by the classifier table of Spike 4.
+- **F6 and F7 are false at this commit.** There is no `AssertIdKind`, no observer framework, and no `SpanResolver`: `AssertId` is `Arc<Vec<u64>>` (Spike 1). A goal's kind comes from the error note written before its label plus the callee, by the classifier table of Spike 4; a bit-vector note is a postcondition when the owning function is checked in bit-vector mode (Requirement 6.10).
 - **F8**: hypotheses are attributed through VIR span ids. Every VIR node has an id, SST keeps it, and the patch carries the owning Source_Elements down to `var_to_const` (Spike 1).
 - **F9**: Verus has no switch for pruning, and its thread count changes neither query text nor rlimit counts. Verus_Cov adds no thread, spinoff, or multiple-errors flags (Spike 5).
 - **F10** holds only in part. `--output-json` does not by itself tell a verification failure from a Verus error: its summary is unreliable for filtered runs. Result classification uses the exit code, `--output-json`, and `--error-format=json` together (Spike 4).
@@ -299,7 +299,7 @@ trait VacuityChecker {
 ```
 
 - Precondition_Check query asserts only the function's requires clauses (written and trait-inherited), the parameter type constraints, and the Prelude (Requirement 14.1); it runs outside the Time_Budget under the function's largest normal resource limit (Requirement 14.2).
-- Body-independence is a pure function of the Final_Core and the Obligation_Query's labelability (Requirement 15), so it is unit-testable.
+- Body-independence is a pure function of the Final_Core and the Obligation_Query's labelability (Requirement 15), so it is unit-testable. A function that Verus checks in bit-vector mode (`SourceFunction::bit_vector`) is exempt: Verus never uses its body (Requirement 15.8).
 
 ### Report_Writer
 
@@ -859,9 +859,9 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 35: Body-independence warning matches its predicate
 
-*For all* postcondition obligations with a defined Final_Core, a body_independent_postcondition warning is emitted exactly when the Final_Core contains no Label other than owner requires-clause Labels and the query has no Unattributed_Hypothesis and no unlabelable element other than an owner requires clause; the detail is prelude_only when the Final_Core is empty and no owner requires clause is unlabelable, and requires_only otherwise.
+*For all* postcondition obligations with a defined Final_Core whose owning function is not checked in bit-vector mode, a body_independent_postcondition warning is emitted exactly when the Final_Core contains no Label other than owner requires-clause Labels and the query has no Unattributed_Hypothesis and no unlabelable element other than an owner requires clause; the detail is prelude_only when the Final_Core is empty and no owner requires clause is unlabelable, and requires_only otherwise. A postcondition owned by a bit-vector function gets neither a warning nor a Diagnostic.
 
-**Validates: Requirements 15.1, 15.2, 15.3**
+**Validates: Requirements 15.1, 15.2, 15.3, 15.8**
 
 ### Property 36: Report round-trip
 

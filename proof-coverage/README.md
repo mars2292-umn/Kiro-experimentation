@@ -315,7 +315,9 @@ the ratio is `null` (the summary prints "undefined").
   any part of the function body. `detail` is `requires_only` (it follows from
   the `requires`) or `prelude_only` (it follows from types and library facts
   alone, with no `requires` needed). Expected for many lemmas; suspicious
-  for exec functions.
+  for exec functions. Proof functions checked `by (bit_vector)` never get
+  it: Verus proves them from their `requires` alone and ignores their body
+  by design.
 - **`missing_ensures`** (on an entry of `functions`): an exec function with a
   body and no `ensures`. The reason is `no_ensures`, or `trait_spec_unknown`
   when it implements a trait method declared outside the crate.

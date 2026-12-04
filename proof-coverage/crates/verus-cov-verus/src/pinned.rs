@@ -375,7 +375,9 @@ pub const GOAL_NOTE_RULES: &[GoalNoteRule] = &[
         ObligationKind::Postcondition,
     ),
     // 8: `bitvector assertion not satisfied` carries
-    // ` (with arch-size set to N bits)` in a per-width query.
+    // ` (with arch-size set to N bits)` in a per-width query. In a function
+    // checked in bit-vector mode it is a postcondition instead
+    // ([`classify_goal`], Requirement 6.10).
     rule(
         NoteMatch::Exact("assertion failed"),
         ObligationKind::Assertion,
@@ -385,7 +387,7 @@ pub const GOAL_NOTE_RULES: &[GoalNoteRule] = &[
         ObligationKind::Assertion,
     ),
     rule(
-        NoteMatch::Prefix("bitvector assertion not satisfied"),
+        NoteMatch::Prefix(BIT_VECTOR_NOTE),
         ObligationKind::Assertion,
     ),
     // 9: "before loop" and "end of body" are two Proof_Obligations.
@@ -424,12 +426,31 @@ const fn rule(note: NoteMatch, kind: ObligationKind) -> GoalNoteRule {
     GoalNoteRule { note, kind }
 }
 
+/// The note of a bit-vector query's goal, with or without the per-width
+/// suffix.
+pub const BIT_VECTOR_NOTE: &str = "bitvector assertion not satisfied";
+
 /// The Obligation_Kind of a goal, from its note and, for a callee
 /// precondition, its callee (Spike 4, Decision 1, first match wins).
 ///
+/// `in_bit_vector_function` is whether the owning function is checked in
+/// bit-vector mode (`SourceFunction::bit_vector`). Verus gives the goals of
+/// such a function, which are its ensures clauses, the same note as the
+/// goal of a `bit_vector` assert-by, so the note alone cannot tell them
+/// apart: there the note gives a postcondition, elsewhere an assertion
+/// (Requirement 6.10). An owning function that does not resolve counts as
+/// not in bit-vector mode.
+///
 /// A note the table does not list gives `Unclassified`; the caller records
 /// the Requirement 6.5 Diagnostic.
-pub fn classify_goal(note: &str, callee: Option<&str>) -> ObligationKind {
+pub fn classify_goal(
+    note: &str,
+    callee: Option<&str>,
+    in_bit_vector_function: bool,
+) -> ObligationKind {
+    if in_bit_vector_function && note.starts_with(BIT_VECTOR_NOTE) {
+        return ObligationKind::Postcondition;
+    }
     if note == PRECONDITION_NOTE {
         // Rules 1 to 3.
         return match callee {
@@ -823,7 +844,11 @@ mod tests {
             ("", None, K::Unclassified),
         ];
         for (note, callee, kind) in cases {
-            assert_eq!(classify_goal(note, *callee), *kind, "{note} / {callee:?}");
+            assert_eq!(
+                classify_goal(note, *callee, false),
+                *kind,
+                "{note} / {callee:?}"
+            );
         }
     }
 
@@ -964,7 +989,11 @@ mod tests {
                     format!("{p} (type invariant is checked at end of call to `f`)")
                 }
             };
-            assert_eq!(classify_goal(&sample, None), K::Unclassified, "{sample}");
+            assert_eq!(
+                classify_goal(&sample, None, false),
+                K::Unclassified,
+                "{sample}"
+            );
             assert!(is_goal_note(&sample), "{sample}");
             assert!(
                 !sample.contains("  "),
@@ -978,5 +1007,31 @@ mod tests {
             "Function-Def crate::f: Resource limit (rlimit) exceeded"
         ));
         assert!(!is_goal_note(""));
+    }
+
+    /// Only a bit-vector note changes with the owning function's bit-vector
+    /// mode (Requirement 6.10): there it is a postcondition, with or without
+    /// the per-width suffix; every other note is classified as before.
+    #[test]
+    fn bit_vector_mode_makes_bit_vector_goals_postconditions() {
+        for note in [
+            BIT_VECTOR_NOTE.to_owned(),
+            format!("{BIT_VECTOR_NOTE} (with arch-size set to 32 bits)"),
+        ] {
+            assert_eq!(classify_goal(&note, None, true), K::Postcondition);
+            assert_eq!(classify_goal(&note, None, false), K::Assertion);
+        }
+        for (note, callee, kind) in [
+            ("assertion failed", None, K::Assertion),
+            (
+                "possible arithmetic underflow/overflow",
+                None,
+                K::ArithmeticOverflow,
+            ),
+            (PRECONDITION_NOTE, Some("lib::g"), K::CalleePrecondition),
+            ("an unlisted note", None, K::Unclassified),
+        ] {
+            assert_eq!(classify_goal(note, callee, true), kind, "{note}");
+        }
     }
 }

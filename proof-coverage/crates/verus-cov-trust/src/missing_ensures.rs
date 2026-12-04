@@ -178,6 +178,7 @@ mod tests {
 
     fn func(id: &str) -> SourceFunction {
         SourceFunction {
+            bit_vector: false,
             id: FunctionId::new(id),
             rust_path: format!("crate::{id}"),
             module_path: "crate".into(),

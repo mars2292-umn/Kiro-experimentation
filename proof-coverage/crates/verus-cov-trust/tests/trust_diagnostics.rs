@@ -45,6 +45,7 @@ fn id(s: &str) -> FunctionId {
 /// statement, and no attributes.
 fn func(name: &str, line: u32) -> SourceFunction {
     SourceFunction {
+        bit_vector: false,
         id: id(name),
         rust_path: format!("crate::{name}"),
         module_path: "crate".into(),

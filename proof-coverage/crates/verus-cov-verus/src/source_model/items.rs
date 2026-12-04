@@ -714,6 +714,7 @@ impl<'r> Walker<'r> {
             &ctx.file,
         );
         self.functions.push(SourceFunction {
+            bit_vector: false,
             id,
             rust_path,
             module_path: ctx.module.clone(),
@@ -779,6 +780,7 @@ impl<'r> Walker<'r> {
         let (ids, list) = els.finish();
         self.elements.extend(list);
         self.functions.push(SourceFunction {
+            bit_vector: false,
             id,
             rust_path,
             module_path: ctx.module.clone(),
@@ -858,6 +860,11 @@ impl<'r> Walker<'r> {
             DeclarationForm::FnItem
         };
 
+        // Bit-vector mode (Requirements 6.10, 15.8): `by (bit_vector)` in the
+        // signature, or the attribute.
+        let bit_vector = spec.prover.as_ref().is_some_and(|p| p.id == "bit_vector")
+            || has("verifier::bit_vector");
+
         let mut els = FnElements::new(id.clone());
         fn clause(spec: Option<&vs::Specification>) -> impl Iterator<Item = &vs::Expr> {
             spec.into_iter().flat_map(|s| s.exprs.iter())
@@ -934,6 +941,7 @@ impl<'r> Walker<'r> {
                 .insert(sig.ident.to_string(), id.clone());
         }
         self.functions.push(SourceFunction {
+            bit_vector,
             id: id.clone(),
             rust_path,
             module_path: ctx.module.clone(),

@@ -1,10 +1,15 @@
-//! The body-independence check (task 11.1; Requirements 15.1 to 15.7).
+//! The body-independence check (task 11.1; Requirements 15.1 to 15.8).
 //!
 //! A postcondition whose Final_Core holds no Label but those of the owning
 //! function's requires clauses is proved without any part of the function
 //! body: the ensures clause says nothing about what the code does. The check
 //! is a pure function of the Final_Core and the Obligation_Query's
 //! labelability; it runs no solver Check and changes no status.
+//!
+//! A function that Verus checks in bit-vector mode is exempt (Requirement
+//! 15.8): Verus proves its ensures clauses from its requires clauses alone
+//! and never uses its body, so the warning would hold of every such
+//! function and say nothing.
 
 use crate::driver_api::HypothesisMap;
 use std::collections::BTreeSet;
@@ -73,8 +78,9 @@ impl fmt::Display for BodyIndependenceError {
 impl std::error::Error for BodyIndependenceError {}
 
 /// Inspect every postcondition obligation's Final_Core (Requirements 15.1 to
-/// 15.7). Each postcondition gets at most one warning or one Diagnostic:
+/// 15.8). Each postcondition gets at most one warning or one Diagnostic:
 ///
+/// - owned by a function checked in bit-vector mode: nothing (15.8);
 /// - no Final_Core: a Diagnostic (15.6);
 /// - an Unattributed_Hypothesis, or an unlabelable Source_Element other than
 ///   an owner requires clause, in the query: a Diagnostic (15.5), whatever
@@ -90,6 +96,15 @@ pub fn check_body_independence(
     for p in postconditions {
         let ob = p.obligation;
         if ob.kind != ObligationKind::Postcondition {
+            continue;
+        }
+        // Requirement 15.8: the body of a bit-vector function is not used.
+        if ob
+            .owning_function
+            .as_ref()
+            .and_then(|f| input.source.function(f))
+            .is_some_and(|f| f.bit_vector)
+        {
             continue;
         }
         let not_possible = |reason: String| {
@@ -260,6 +275,7 @@ mod tests {
 
     fn function(id: &str, elements: &[&str]) -> SourceFunction {
         SourceFunction {
+            bit_vector: false,
             id: fid(id),
             rust_path: format!("crate::{id}"),
             module_path: "crate".into(),
@@ -297,6 +313,7 @@ mod tests {
     /// - `g`: no requires of its own; implements `t_m`, declared in the crate
     ///   with requires `tr`; body statement `gs`.
     /// - `h`: implements a trait outside the crate; body statement `hs`.
+    /// - `bv`: checked in bit-vector mode; requires `br`, ensures `be`.
     fn model() -> SourceModel {
         let mut g = function("g", &["gs"]);
         g.implements = Some(TraitLink {
@@ -315,8 +332,16 @@ mod tests {
         let mut t_m = function("t_m", &["tr"]);
         t_m.has_body = false;
         t_m.is_trait_method_declaration = true;
+        let mut bv = function("bv", &["br", "be"]);
+        bv.bit_vector = true;
         let mut m = SourceModel {
-            functions: vec![function("f", &["r1", "r2", "e1", "s1", "cr"]), g, h, t_m],
+            functions: vec![
+                function("f", &["r1", "r2", "e1", "s1", "cr"]),
+                g,
+                h,
+                t_m,
+                bv,
+            ],
             elements: vec![
                 element("r2", ElementKind::RequiresClause, "f"),
                 element("r1", ElementKind::RequiresClause, "f"),
@@ -329,6 +354,8 @@ mod tests {
                 element("gs", ElementKind::ExecStatement, "g"),
                 element("hs", ElementKind::ExecStatement, "h"),
                 element("tr", ElementKind::RequiresClause, "t_m"),
+                element("br", ElementKind::RequiresClause, "bv"),
+                element("be", ElementKind::EnsuresClause, "bv"),
             ],
             ..Default::default()
         };
@@ -704,5 +731,25 @@ mod tests {
             unreachable!()
         };
         assert_eq!(check, &cid("o1.confirm"));
+    }
+
+    /// Requirement 15.8: a postcondition of a function checked in bit-vector
+    /// mode gets neither a warning nor a Diagnostic, whether its Final_Core
+    /// holds only its requires clause, is empty, or is undefined, and
+    /// whatever its query's attribution. The same Final_Core in an ordinary
+    /// function still gives the warning.
+    #[test]
+    fn bit_vector_functions_are_exempt() {
+        for (core, unlabelable, unattributed) in [
+            (Some(&["br"][..]), &[][..], 0),
+            (Some(&[][..]), &[][..], 0),
+            (None, &[][..], 0),
+            (Some(&["br"][..]), &["be"][..], 2),
+        ] {
+            let out = run(case(Some("bv"), core, unlabelable, unattributed));
+            assert_eq!(out, BodyIndependenceOutcome::default(), "{core:?}");
+        }
+        let out = run(case(Some("f"), Some(&["r1"]), &[], 0));
+        assert_eq!(out.warnings.len(), 1);
     }
 }

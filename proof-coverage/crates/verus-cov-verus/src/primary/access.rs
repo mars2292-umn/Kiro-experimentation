@@ -108,7 +108,8 @@ impl PrimaryQueries {
         }
         let functions = mapping.functions.clone();
         let resolve = |q: &QueryRecord| functions.get(&q.function_path).cloned();
-        let enumeration = enumerate(&records, &resolve).map_err(PrimaryError::Enumeration)?;
+        let enumeration =
+            enumerate(&records, &resolve, model).map_err(PrimaryError::Enumeration)?;
 
         // The counted queries, in key order, each giving its goals' obligations
         // in label order (`enumerate`'s order).

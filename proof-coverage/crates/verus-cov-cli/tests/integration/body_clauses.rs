@@ -19,7 +19,7 @@ use crate::harness::{Fixture, require_tools};
 use verus_cov_model::check::{CheckKind, CheckResult};
 use verus_cov_model::ids::ElementId;
 use verus_cov_model::obligation::{ObligationCategory, ObligationKind};
-use verus_cov_model::report::CoverageReport;
+use verus_cov_model::report::{CoverageReport, VacuityWarning};
 use verus_cov_model::source::ElementKind;
 use verus_cov_model::status::{ElementStatus, ObligationStatus};
 
@@ -48,9 +48,8 @@ fn necessary_for(report: &CoverageReport, e: &ElementId) -> Vec<ObligationKind> 
 
 /// Each marked requires clause is Necessary for the goal of the query it
 /// belongs to: the nonlinear and the bit-vector assertions and the
-/// bit-vector proof function's ensures clause (Spec; Verus reports the
-/// latter as a bit-vector assertion), and the overflow check in the closure
-/// body (Safety). No query has an Unattributed_Hypothesis, the bit-vector
+/// bit-vector proof function's postcondition (Spec), and the overflow check
+/// in the closure body (Safety). No query has an Unattributed_Hypothesis, the bit-vector
 /// queries' included.
 #[test]
 fn body_requires_clauses_are_necessary() {
@@ -71,7 +70,7 @@ fn body_requires_clauses_are_necessary() {
         ),
         (
             "// BV_FN_NEEDED",
-            ObligationKind::Assertion,
+            ObligationKind::Postcondition,
             ObligationCategory::Spec,
         ),
         (
@@ -184,5 +183,73 @@ fn the_nonlinear_assert_does_not_cover_its_own_goal() {
         let core = o.final_core.as_ref().expect("a defined Final_Core");
         assert!(!core.contains(statement), "{}: {core:?}", o.id);
         assert!(core.contains(&needed), "{}: {core:?}", o.id);
+    }
+}
+
+/// A proof function checked `by (bit_vector)`: Verus gives its goal the
+/// same note as a `bit_vector` assert-by's, but its goal is its ensures
+/// clause, so it is a postcondition (Requirement 6.10); the assert-by's goal
+/// in `bv_mask` stays an assertion. The function's body is not used, so its
+/// postcondition gets no body-independence warning and no Diagnostic
+/// (Requirement 15.8), although its Final_Core holds only its requires
+/// clause.
+#[test]
+fn a_bit_vector_function_has_postconditions_and_no_body_warning() {
+    let tools = require_tools!();
+    let fixture = Fixture::copy("body_clauses");
+    let report = run(&fixture, &tools);
+    let owned_by = |f: &str| {
+        report
+            .obligations
+            .iter()
+            .flatten()
+            .filter(|o| o.owning_function.as_ref().map(|x| x.as_str()) == Some(f))
+            .collect::<Vec<_>>()
+    };
+
+    let lemma = owned_by("crate::bv_lemma");
+    assert!(!lemma.is_empty(), "bv_lemma has no obligation");
+    let needed = element_on_line(
+        &report,
+        marker_line(&fixture, "// BV_FN_NEEDED"),
+        ElementKind::RequiresClause,
+    );
+    for o in &lemma {
+        assert_eq!(o.kind, ObligationKind::Postcondition, "{}", o.id);
+        assert_eq!(
+            o.final_core.as_deref(),
+            Some(&[needed.clone()][..]),
+            "{}",
+            o.id
+        );
+    }
+    let bv_line = marker_line(&fixture, "// BV_ASSERT");
+    let assert_by: Vec<_> = owned_by("crate::bv_mask")
+        .into_iter()
+        .filter(|o| {
+            o.goal_span
+                .as_ref()
+                .is_some_and(|s| s.start_line() == bv_line)
+        })
+        .collect();
+    assert!(
+        !assert_by.is_empty(),
+        "no goal on line {bv_line} of bv_mask"
+    );
+    for o in assert_by {
+        assert_eq!(o.kind, ObligationKind::Assertion, "{}", o.id);
+    }
+
+    for w in report.vacuity_warnings.iter().flatten() {
+        if let VacuityWarning::BodyIndependentPostcondition { function, .. } = w {
+            assert_ne!(
+                function.as_ref().map(|f| f.as_str()),
+                Some("crate::bv_lemma"),
+                "{w:?}"
+            );
+        }
+    }
+    for d in &report.diagnostics {
+        assert!(!d.message().contains("bv_lemma"), "{d:?}");
     }
 }

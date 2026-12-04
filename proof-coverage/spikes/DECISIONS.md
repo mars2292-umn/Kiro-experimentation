@@ -389,11 +389,37 @@ The user adopted these recommendations on 2026-12-03.
   hypothesis, and the nonlinear assert's own goal does not have the assert
   in its Final_Core. A patch mutant without the new elements was built and
   failed all three tests; the real build was restored.
-- **Seen, not changed.** Verus reports the ensures goal of a proof function
-  checked `by (bit_vector)` as "bitvector assertion not satisfied", so the
-  goal is classified as an assertion, not a postcondition, and gets no
-  body-independence check (Requirement 15). Both are Spec, so coverage is
-  unaffected.
+- **Seen, then changed** (next entry). Verus reports the ensures goal of a
+  proof function checked `by (bit_vector)` as "bitvector assertion not
+  satisfied", so the goal was classified as an assertion, not a
+  postcondition, and got no body-independence check (Requirement 15).
+
+## Decided 2026-12-04: bit-vector functions' goals and the body exemption
+
+- **Classification.** A goal's note alone cannot tell a `bit_vector`
+  assert-by's goal from the ensures goal of a proof function checked
+  `by (bit_vector)` (or `#[verifier::bit_vector]`): Verus gives both
+  "bitvector assertion not satisfied". The SourceModel now records
+  `SourceFunction::bit_vector` from the signature's `by (bit_vector)` or the
+  attribute, `obligations::enumerate` takes the model, and
+  `pinned::classify_goal` takes whether the owning function is in
+  bit-vector mode: there a bit-vector note gives postcondition, elsewhere
+  assertion as before. An owner that does not resolve counts as not in
+  bit-vector mode. Requirement 6.10 is amended to allow this.
+- **Exemption.** Verus proves such a function's ensures clauses from its
+  requires clauses alone, in one bit-vector query, and never uses its
+  body. Classified as postconditions, they would get a requires_only or
+  prelude_only body-independence warning every time, which says nothing.
+  New Requirement 15.8: no warning and no Diagnostic for a postcondition
+  owned by a bit-vector function. A `by (nonlinear_arith)` function is not
+  exempt: its body is part of its query.
+- **Tests.** Unit tests for the source model flag, the classifier, the
+  enumeration and the check; Property 35's generator now makes a quarter of
+  its functions bit-vector functions and its oracle expects nothing for
+  their postconditions; the `body_clauses` integration test checks the
+  lemma's postcondition, the assert-by's assertion and the absence of a
+  warning. With the exemption disabled, the unit test and Property 35
+  failed.
 
 ## Still open
 

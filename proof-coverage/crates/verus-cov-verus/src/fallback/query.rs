@@ -206,7 +206,7 @@ impl FallbackCapture {
         }
         let resolver = PathResolver::new(&model, crate_name);
         let enumeration =
-            enumerate(&records, &|q| resolver.resolve(q)).map_err(|e| e.to_string())?;
+            enumerate(&records, &|q| resolver.resolve(q), &model).map_err(|e| e.to_string())?;
         let obligations = locate(&records, &enumeration)?;
 
         let mut function_rlimits: BTreeMap<FunctionId, u64> = BTreeMap::new();

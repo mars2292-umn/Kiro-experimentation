@@ -6,8 +6,9 @@
 // the query has no Unattributed_Hypothesis and no unlabelable element other
 // than an owner requires clause; the detail is prelude_only when the
 // Final_Core is empty and no owner requires clause is unlabelable, and
-// requires_only otherwise.
-// Validates: Requirements 15.1, 15.2, 15.3
+// requires_only otherwise. A postcondition of a function checked in
+// bit-vector mode gets neither a warning nor a Diagnostic.
+// Validates: Requirements 15.1, 15.2, 15.3, 15.8
 //
 // The oracle reads Requirement 15 directly and shares no code with
 // `vacuity/body_independence.rs`. It finds the owner's requires clauses by
@@ -54,6 +55,8 @@ struct FnParams {
     /// 0..=3 none, 4..=5 an in-crate declaration, 6 a missing in-crate
     /// declaration, 7 outside the crate, 8 unknown.
     link: u8,
+    /// Checked in bit-vector mode (15.8).
+    bit_vector: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -88,6 +91,7 @@ fn span(line: u32) -> SourceSpan {
 
 fn function(id: &str, elements: Vec<ElementId>) -> SourceFunction {
     SourceFunction {
+        bit_vector: false,
         id: FunctionId::new(id),
         rust_path: format!("crate::{id}"),
         module_path: "crate".into(),
@@ -187,6 +191,7 @@ fn build(
             ],
         );
         let mut f = function(&id, els);
+        f.bit_vector = p.bit_vector;
         let declaration = match p.link {
             4 | 5 if !decls.is_empty() => Some(TraitDeclaration::InTargetCrate {
                 function: FunctionId::new(format!("d{}", p.link as usize % decls.len())),
@@ -335,15 +340,24 @@ fn build(
 }
 
 fn fn_params() -> impl Strategy<Value = FnParams> {
-    (0usize..=3, 0usize..=2, 0usize..=2, 0usize..=2, 0u8..=8).prop_map(
-        |(requires, body_requires, ensures, statements, link)| FnParams {
-            requires,
-            body_requires,
-            ensures,
-            statements,
-            link,
-        },
+    (
+        0usize..=3,
+        0usize..=2,
+        0usize..=2,
+        0usize..=2,
+        0u8..=8,
+        0u8..4,
     )
+        .prop_map(
+            |(requires, body_requires, ensures, statements, link, bv)| FnParams {
+                requires,
+                body_requires,
+                ensures,
+                statements,
+                link,
+                bit_vector: bv == 0,
+            },
+        )
 }
 
 fn ob_params() -> impl Strategy<Value = ObParams> {
@@ -397,7 +411,8 @@ fn case() -> impl Strategy<Value = Case> {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Expect {
-    /// Not a postcondition: neither a warning nor a Diagnostic.
+    /// Not a postcondition, or one of a function checked in bit-vector mode
+    /// (15.8): neither a warning nor a Diagnostic.
     Skip,
     /// 15.6.
     Undefined,
@@ -440,9 +455,16 @@ fn owner_requires(m: &SourceModel, owner: Option<&FunctionId>) -> BTreeSet<Eleme
         .collect()
 }
 
+/// Whether the obligation's owner is checked in bit-vector mode (15.8).
+fn exempt(m: &SourceModel, o: &ProofObligation) -> bool {
+    m.functions
+        .iter()
+        .any(|f| Some(&f.id) == o.owning_function.as_ref() && f.bit_vector)
+}
+
 fn expect(m: &SourceModel, ob: &Ob) -> Expect {
     let o = &ob.obligation;
-    if o.kind != ObligationKind::Postcondition {
+    if o.kind != ObligationKind::Postcondition || exempt(m, o) {
         return Expect::Skip;
     }
     let Some(core) = &o.final_core else {
@@ -491,12 +513,14 @@ fn run(c: &Case) -> Result<BodyIndependenceOutcome, BodyIndependenceError> {
 }
 
 /// Postconditions with a Final_Core but no Check behind it: the input is
-/// inconsistent and the check must refuse it.
+/// inconsistent and the check must refuse it. An exempt postcondition is
+/// not inspected, so it is not refused.
 fn missing_checks(c: &Case) -> BTreeSet<ObligationId> {
     c.obs
         .iter()
         .filter(|o| {
             o.obligation.kind == ObligationKind::Postcondition
+                && !exempt(&c.model, &o.obligation)
                 && o.obligation.final_core.is_some()
                 && o.check.is_none()
         })

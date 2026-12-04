@@ -572,3 +572,43 @@ fn dep_info_is_parsed_and_becomes_the_source_file_set() {
         .unwrap();
     assert_eq!(a.file, None, "a module file must be a Source_File");
 }
+
+/// A function checked in bit-vector mode, by the signature's `by
+/// (bit_vector)` or by the attribute, is marked; a `by (nonlinear_arith)`
+/// function, a function with a `bit_vector` assert-by in its body and a
+/// plain function are not (Requirements 6.10, 15.8).
+#[test]
+fn bit_vector_mode_is_recorded() {
+    let x = verus(
+        "proof fn by_sig(x: u32)
+    by (bit_vector)
+    requires x < 16,
+    ensures x & 15 == x,
+{}
+#[verifier::bit_vector]
+proof fn by_attr(x: u32)
+    requires x < 16,
+    ensures x & 15 == x,
+{}
+proof fn nonlinear(v: u32)
+    by (nonlinear_arith)
+    requires v < 10,
+    ensures v * v < 100,
+{}
+proof fn inner(x: u32)
+    requires x < 16,
+{
+    assert(x & 15 == x) by (bit_vector) requires x < 16;
+}
+fn plain() {}",
+    );
+    for (path, expected) in [
+        ("crate::by_sig", true),
+        ("crate::by_attr", true),
+        ("crate::nonlinear", false),
+        ("crate::inner", false),
+        ("crate::plain", false),
+    ] {
+        assert_eq!(f(&x, path).bit_vector, expected, "{path}");
+    }
+}

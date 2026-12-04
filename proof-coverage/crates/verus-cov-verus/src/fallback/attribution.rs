@@ -829,6 +829,7 @@ mod tests {
                 }
             }
             m.functions.push(SourceFunction {
+                bit_vector: false,
                 id: id.clone(),
                 rust_path: id.as_str().to_owned(),
                 module_path: "crate".into(),

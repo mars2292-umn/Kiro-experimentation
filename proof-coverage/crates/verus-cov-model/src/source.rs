@@ -316,6 +316,14 @@ pub struct SourceFunction {
     /// clauses for the default body only, not for an implementation that
     /// overrides it. 0 when the declaration has none.
     pub default_ensures_clauses: usize,
+    /// Whether Verus checks the function in bit-vector mode (`by
+    /// (bit_vector)` in the signature, or `#[verifier::bit_vector]`): one
+    /// bit-vector query whose hypotheses are the requires clauses and whose
+    /// goals are the ensures clauses, with the body not used. Its goals are
+    /// postconditions (Requirement 6.10) and it gets no body-independence
+    /// warning (Requirement 15.8).
+    #[serde(default)]
+    pub bit_vector: bool,
     /// The function's Source_Elements, in source order.
     pub elements: Vec<ElementId>,
     pub assume_sites: Vec<AssumeSite>,
@@ -597,6 +605,7 @@ mod tests {
     #[test]
     fn source_model_lookup_after_normalize() {
         let func = |id: &str| SourceFunction {
+            bit_vector: false,
             id: f(id),
             rust_path: format!("crate::{id}"),
             module_path: "crate".into(),

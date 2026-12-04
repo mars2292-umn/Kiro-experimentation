@@ -44,6 +44,7 @@ const CRATE_NAME: &str = "demo";
 /// Rollup or the Trusted_Base_Section does not read.
 pub fn plain_source_function(id: &FunctionId, module_path: &str) -> SourceFunction {
     SourceFunction {
+        bit_vector: false,
         id: id.clone(),
         rust_path: format!("{module_path}::{}", id.as_str()),
         module_path: module_path.to_owned(),

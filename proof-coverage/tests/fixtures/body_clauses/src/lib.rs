@@ -34,7 +34,7 @@ pub proof fn bv_mask(x: u32)
     ensures
         x & 15 == x,
 {
-    assert(x & 15 == x) by (bit_vector)
+    assert(x & 15 == x) by (bit_vector)  // BV_ASSERT
         requires
             x < 16,  // BV_NEEDED
     ;

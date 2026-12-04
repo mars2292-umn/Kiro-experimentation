@@ -21,9 +21,10 @@
 //! - A goal checked once per pointer width is one obligation per width
 //!   query, with the width from the goal or its note (6.1; Spike 5,
 //!   Decision 5, Option A).
-//! - The kind is `pinned::classify_goal` of the note and the callee, first
-//!   match deciding, index callees as bounds (6.2, 6.3, 6.10); an unlisted
-//!   note gives unclassified, and the core records the 6.5 Diagnostic.
+//! - The kind is `pinned::classify_goal` of the note, the callee and whether
+//!   the owning function is checked in bit-vector mode, first match
+//!   deciding, index callees as bounds (6.2, 6.3, 6.10); an unlisted note
+//!   gives unclassified, and the core records the 6.5 Diagnostic.
 //! - The owning function is the function of the query, which for a callee
 //!   precondition is the caller (6.7), as the caller's resolver maps it to a
 //!   [`FunctionId`]; `None` when it cannot.
@@ -162,10 +163,12 @@ impl std::error::Error for EnumerationError {}
 ///
 /// `resolve` maps a query to its owning function's identifier, `None` when
 /// it cannot (the obligation is then kept with no owner); see
-/// [`PathResolver`].
+/// [`PathResolver`]. `model` tells which functions are checked in
+/// bit-vector mode, for the classification.
 pub fn enumerate(
     queries: &[QueryRecord],
     resolve: &dyn Fn(&QueryRecord) -> Option<FunctionId>,
+    model: &SourceModel,
 ) -> Result<Enumeration, EnumerationError> {
     // Key order; a stable sort keeps the first record of a repeated key
     // first.
@@ -208,6 +211,10 @@ pub fn enumerate(
             });
         }
         let owner = resolve(q);
+        let bit_vector = owner
+            .as_ref()
+            .and_then(|f| model.function(f))
+            .is_some_and(|f| f.bit_vector);
         for g in goals {
             out.obligations.push(RawObligation {
                 id: ObligationId::new(format!(
@@ -216,7 +223,7 @@ pub fn enumerate(
                 )),
                 goal_note: g.note.clone(),
                 callee: g.callee.clone(),
-                kind: pinned::classify_goal(&g.note, g.callee.as_deref()),
+                kind: pinned::classify_goal(&g.note, g.callee.as_deref(), bit_vector),
                 owning_function: owner.clone(),
                 goal_span: g.span.clone(),
                 pointer_width: g
@@ -337,7 +344,7 @@ mod tests {
                 goal(4, "an unknown note", None),
             ],
         );
-        let e = enumerate(&[q], &none).unwrap();
+        let e = enumerate(&[q], &none, &SourceModel::default()).unwrap();
         assert_eq!(
             ids(&e),
             [
@@ -377,7 +384,7 @@ mod tests {
             query("a", 2, "Function-Def-Profile-Rerun", "lib::f", g()),
             query("a", 3, "Spec-Termination", "lib::f", g()),
         ];
-        let e = enumerate(&qs, &none).unwrap();
+        let e = enumerate(&qs, &none, &SourceModel::default()).unwrap();
         assert_eq!(ids(&e), ["lib::f/Spec-Termination/0/0"]);
         assert_eq!(e.skipped.len(), 3);
         assert!(
@@ -400,7 +407,7 @@ mod tests {
         recheck
             .goals
             .push(goal(1, "postcondition not satisfied", None));
-        let e = enumerate(&[first, recheck], &none).unwrap();
+        let e = enumerate(&[first, recheck], &none, &SourceModel::default()).unwrap();
         assert_eq!(ids(&e), ["lib::f/Function-Def/0/0"]);
         assert_eq!(e.skipped[0].reason, SkipReason::Repeated);
     }
@@ -416,7 +423,7 @@ mod tests {
             query("root.smt2", 3, "Function-Def", "lib::f", g()),
             query("root.smt2", 4, "Function-Def", "lib::h", g()),
         ];
-        let e = enumerate(&qs, &none).unwrap();
+        let e = enumerate(&qs, &none, &SourceModel::default()).unwrap();
         assert_eq!(
             ids(&e),
             [
@@ -429,7 +436,10 @@ mod tests {
         // The same records in another order give the same identifiers.
         let mut rev = qs.to_vec();
         rev.reverse();
-        assert_eq!(ids(&enumerate(&rev, &none).unwrap()), ids(&e));
+        assert_eq!(
+            ids(&enumerate(&rev, &none, &SourceModel::default()).unwrap()),
+            ids(&e)
+        );
     }
 
     #[test]
@@ -462,7 +472,7 @@ mod tests {
                 }],
             ),
         ];
-        let e = enumerate(&qs, &none).unwrap();
+        let e = enumerate(&qs, &none, &SourceModel::default()).unwrap();
         let widths: Vec<Option<u8>> = e.obligations.iter().map(|o| o.pointer_width).collect();
         assert_eq!(widths, [Some(32), Some(64), Some(64)]);
         assert!(
@@ -484,18 +494,19 @@ mod tests {
             ],
         );
         assert!(matches!(
-            enumerate(&[q], &none),
+            enumerate(&[q], &none, &SourceModel::default()),
             Err(EnumerationError::DuplicateLabel { label: 0, .. })
         ));
         let q = query("a", 0, "", "lib::f", vec![]);
         assert!(matches!(
-            enumerate(&[q], &none),
+            enumerate(&[q], &none, &SourceModel::default()),
             Err(EnumerationError::UnnamedQuery { .. })
         ));
     }
 
     fn function(id: &str, rust_path: &str) -> SourceFunction {
         SourceFunction {
+            bit_vector: false,
             id: FunctionId::new(id),
             rust_path: rust_path.into(),
             module_path: "crate".into(),
@@ -546,10 +557,74 @@ mod tests {
             "lib::m::g",
             vec![goal(0, "assertion failed", None)],
         );
-        let e = enumerate(&[q], &|q| r.resolve(q)).unwrap();
+        let e = enumerate(&[q], &|q| r.resolve(q), &model).unwrap();
         assert_eq!(
             e.obligations[0].owning_function,
             Some(FunctionId::new("crate::m::g"))
+        );
+    }
+
+    /// A bit-vector goal is a postcondition in a function checked in
+    /// bit-vector mode and an assertion anywhere else, including when the
+    /// owning function does not resolve (Requirement 6.10).
+    #[test]
+    fn bit_vector_goals_follow_the_owning_function() {
+        let model = SourceModel {
+            // sorted by identifier, as the model keeps them
+            functions: vec![
+                function("crate::f", "crate::f"),
+                SourceFunction {
+                    bit_vector: true,
+                    ..function("crate::lemma", "crate::lemma")
+                },
+            ],
+            ..Default::default()
+        };
+        let r = PathResolver::new(&model, "lib");
+        let note = pinned::BIT_VECTOR_NOTE;
+        let wide = format!("{note} (with arch-size set to 64 bits)");
+        let qs = vec![
+            query(
+                "a",
+                0,
+                "Function-Def",
+                "lib::lemma",
+                vec![goal(0, note, None)],
+            ),
+            query(
+                "a",
+                1,
+                "Function-Def",
+                "lib::lemma",
+                vec![goal(0, &wide, None)],
+            ),
+            query("a", 2, "Function-Def", "lib::f", vec![goal(0, note, None)]),
+            query(
+                "a",
+                3,
+                "Function-Def",
+                "lib::other",
+                vec![goal(0, note, None)],
+            ),
+            query(
+                "a",
+                4,
+                "Function-Def",
+                "lib::lemma",
+                vec![goal(0, "assertion failed", None)],
+            ),
+        ];
+        let e = enumerate(&qs, &|q| r.resolve(q), &model).unwrap();
+        let kinds: Vec<K> = e.obligations.iter().map(|o| o.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                K::Postcondition,
+                K::Postcondition,
+                K::Assertion,
+                K::Assertion,
+                K::Assertion
+            ]
         );
     }
 }

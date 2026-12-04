@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use verus_cov_model::obligation::ObligationKind;
+use verus_cov_model::source::SourceModel;
 use verus_cov_verus::obligations::smt_log::parse_log_dir;
 use verus_cov_verus::obligations::{Enumeration, PathResolver, QueryRecord, enumerate};
 use verus_cov_verus::source_model::{ExtractConfig, FsReader, extract};
@@ -19,7 +20,8 @@ fn data_dir() -> PathBuf {
 
 fn checked_in() -> (Vec<QueryRecord>, Enumeration) {
     let queries = parse_log_dir(&data_dir().join("log")).expect("checked-in log parses");
-    let enumeration = enumerate(&queries, &|_| None).expect("checked-in log enumerates");
+    let enumeration =
+        enumerate(&queries, &|_| None, &SourceModel::default()).expect("checked-in log enumerates");
     (queries, enumeration)
 }
 
@@ -211,7 +213,7 @@ fn spike4_log_owners_resolve_against_the_source_model() {
             q.function_path
         );
     }
-    let e = enumerate(&queries, &|q| resolver.resolve(q)).unwrap();
+    let e = enumerate(&queries, &|q| resolver.resolve(q), &extraction.model).unwrap();
     for o in &e.obligations {
         let owner = o.owning_function.as_ref().expect("owner");
         let path = o.id.as_str().split('/').next().unwrap();
@@ -249,7 +251,7 @@ fn live_verus_log_enumerates_like_the_checked_in_capture() {
     );
 
     let live = parse_log_dir(&log).expect("live log parses");
-    let live_e = enumerate(&live, &|_| None).expect("live log enumerates");
+    let live_e = enumerate(&live, &|_| None, &SourceModel::default()).expect("live log enumerates");
     let (_, saved_e) = checked_in();
     assert_eq!(rows(&live_e), rows(&saved_e));
     assert_eq!(live_e.skipped.len(), saved_e.skipped.len());
