@@ -32,17 +32,23 @@ open = "An invariant of states the Kernel reaches, established by `bound_init_bx
 [[structure]]
 name = "CI"
 file = "Sched/TotalResp.lean"
-open = "It holds of a configuration the validation accepts (`cfgw_ci`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_CI"
+witness_file = "Tab/Qemu/Validate.lean"
+on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated to `true` (`validate_config`)"
 
 [[structure]]
 name = "CT"
 file = "Sched/TotalTime.lean"
-open = "It holds of a configuration the validation accepts (`validate_ok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_CT"
+witness_file = "Tab/Qemu/Validate.lean"
+on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated to `true` (`validate_config`)"
 
 [[structure]]
 name = "CfgW"
 file = "Sched/Boot.lean"
-open = "It holds of a configuration the validation accepts (`validate_ok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_CfgW"
+witness_file = "Tab/Qemu/Validate.lean"
+on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated to `true` (`validate_config`)"
 
 [[structure]]
 name = "CopyLeaf"
@@ -71,42 +77,42 @@ open = "`flow_ok_sound` gives it for a body the Link_Checker's flow check accept
 [[structure]]
 name = "Follows"
 file = "Sched/EntryRun.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsDefer"
 file = "Sched/NvicDefer.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsHw"
 file = "Sched/NvicPending.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsLate"
 file = "Sched/NvicLate.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsNone"
 file = "Sched/NvicPending.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsRest"
 file = "Sched/EntryRun.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsSel"
 file = "Sched/NvicRun.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "FollowsWin"
 file = "Sched/NvicLate.lean"
-open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration. Looked for on 2026-12-04 and not found, with a reason no I can exist where a Task may lock a Resource: the `lock` field asks the run to follow every lock the Kernel grants from every state of I, the Kernel grants a lock whenever the Resource is free (`svc_lock`: no count), and the run's lock transition needs the Job's remaining lock count `rl` above 0, which starts at the Task's site count and only falls within a Job; after that many lock and unlock pairs of one Job the next granted lock has no transition. The same holds of `unlock` (`ru`). An argument, not a Lean proof; see the Verification_Plan's passage of that date."
 
 [[structure]]
 name = "GhostT"

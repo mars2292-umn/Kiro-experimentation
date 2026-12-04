@@ -610,7 +610,7 @@ fn boot_info_reports_debugger_and_watchdog() {
     assert!((info & hw::BOOT_INFO_WATCHDOG_RESET != 0) == (reasons & 1 == 0 && reasons & 2 != 0));
     // R16.5 (2026-12-03): a lockup reset, ignored beside RESETPIN like the watchdog's.
     assert!((info & hw::BOOT_INFO_LOCKUP_RESET != 0) == (reasons & 1 == 0 && reasons & 8 != 0));
-    assert!(info & !3 == 0);
+    assert!(info & !(hw::BOOT_INFO_DEBUGGER | hw::BOOT_INFO_WATCHDOG_RESET | hw::BOOT_INFO_LOCKUP_RESET) == 0);
     assert!(sim::write_count() - before == (reasons != 0) as u32);
 }
 

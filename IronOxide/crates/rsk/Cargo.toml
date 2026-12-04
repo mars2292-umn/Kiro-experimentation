@@ -30,6 +30,8 @@ quiet = []
 # HIL builds: the Hardware_Model differential tests' Task-side probes and
 # the isolation suite's access matrix (tasks 3.3 and 7.4).
 hw-dt = ["rsk-kernel/hw-dt"]
+# HIL builds of the cycle-attribution test (task 7.5): `spin_even`.
+spin-even = ["rsk-kernel/spin-even"]
 
 # `cfg(creusot)` is set by the App_Prover's compiler (task 17.1): the glue
 # the Generator emits is excluded under it.

@@ -108,11 +108,16 @@ pub fn task_model(g: &Generated) -> Value {
                 .with("derived", vec!["ceiling".to_string()])
         })
         .collect();
+    // R14.10, R24.1 (2026-12-04): the stop and restart bound of each
+    // Partition, which the Config_Checker recomputes from the model's own
+    // Tasks, Resources, windows and Endpoint roles.
+    let work = crate::emit::stop_work(g);
     let partitions: Vec<Value> = g
         .partitions
         .iter()
         .map(|p| {
             let regions = &g.plan.partitions[p.index];
+            let w = work[p.index];
             Value::obj()
                 .with("id", p.name.as_str())
                 .with("crate", p.krate.as_str())
@@ -121,6 +126,15 @@ pub fn task_model(g: &Generated) -> Value {
                 .with("overrun", p.overrun.name())
                 .with("deadline_miss", p.deadline_miss.name())
                 .with("mit_threshold", p.mit_threshold)
+                .with(
+                    "stop_work",
+                    Value::obj()
+                        .with("tasks", w[0] as u64)
+                        .with("resources", w[1] as u64)
+                        .with("dma_channels", w[2] as u64)
+                        .with("endpoint_roles", w[3] as u64)
+                        .with("derived", true),
+                )
                 .with(
                     "regions",
                     Value::obj()

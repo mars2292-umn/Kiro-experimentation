@@ -109,9 +109,9 @@ validation = "The HIL response suite's restart cases read the Partition's counte
 id = "KS-10"
 name = "stubs_host::{svc_raise, svc_dma, svc_dma_write, svc_send, svc_recv, svc_violation}"
 replaces = "the SVC wrappers of stubs.rs for the signal, EasyDMA and Endpoint services (Target assembly)"
-behaviour = "svc_raise returns true; svc_dma and svc_dma_write return true; svc_send is always taken; svc_recv always finds the channel empty; svc_violation does nothing."
-hardware_rule = "None: host doubles so that the `rsk` API compiles and tests on the host."
-harnesses = []
+behaviour = "svc_raise returns true; svc_dma and svc_dma_write return true; svc_send is always taken; svc_recv always finds the channel empty; svc_violation does nothing. Since 2026-12-04 svc_dma_write also applies the write when a harness has set the cell DMA_APPLY: the register at the offset in the window the harness named (DMA_WINDOW) takes the value, and a write of a value that is not 0 to the register a harness named (DMA_REACT_ON) is followed by the value it named (DMA_REACT_VALUE), when that is not 0, in a second register (DMA_REACT_TO), which is otherwise left as it is: a STOP task and the STOPPED event after it; the peripheral sets an event and clears none."
+hardware_rule = "None for the calls' replies (host doubles so that the `rsk` API compiles and tests on the host). For the applied write: the Kernel's register-write service writes the register (`dma_write_core`, proven); that a STOP task is followed by the STOPPED event is the vendor's (SPIM), and the harnesses take the event's value after the task as any value."
+harnesses = ["bytes_are_out_of_reach_while_a_transfer_is_outstanding", "any_operation_from_any_state_keeps_the_bytes_out_of_reach"]
 validated = "n/a"
 validation = "The real assembly is exercised by the QEMU demo and the HIL suites and reviewed."
 

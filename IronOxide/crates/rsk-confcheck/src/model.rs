@@ -40,6 +40,10 @@ pub struct Partition {
     pub windows: Vec<Window>,
     pub tasks: Vec<String>,
     pub resources: Vec<String>,
+    /// R14.10 (2026-12-04): the stop and restart bound as the model states
+    /// it: Jobs ended, Resources released, EasyDMA channels stopped,
+    /// Endpoint roles re-initialized.
+    pub stop_work: [u64; 4],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,6 +227,11 @@ impl Model {
                 windows,
                 tasks: strings_of(p, "tasks", &pat)?,
                 resources: strings_of(p, "resources", &pat)?,
+                stop_work: {
+                    let w = field(p, "stop_work", &pat)?;
+                    let wat = format!("{pat}.stop_work");
+                    [u64_of(w, "tasks", &wat)?, u64_of(w, "resources", &wat)?, u64_of(w, "dma_channels", &wat)?, u64_of(w, "endpoint_roles", &wat)?]
+                },
             });
         }
         // Endpoints (task 21.2): absent from older models, an empty list then.

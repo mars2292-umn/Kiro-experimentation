@@ -2245,6 +2245,16 @@ pub fn spin<const N: u32>() {
     }
 }
 
+/// The cycle-attribution test's spin (task 7.5, R18.1; feature
+/// `spin-even`, HIL builds only): `N` iterations that cost the same cycles
+/// wherever the Partition's code is placed, which `spin` does not promise
+/// (`rsk_kernel::arch::cm4::unsafe_module::spin_even`).
+#[cfg(feature = "spin-even")]
+#[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+pub fn spin_even<const N: u32>() {
+    rsk_kernel::arch::cm4::unsafe_module::spin_even(N);
+}
+
 /// The HIL differential tests' Task-side probes (task 3.3, R49.3;
 /// feature `hw-dt`, HIL builds only): the register patterns a Job keeps
 /// across preemptions (HW-06, HW-10, R7.5), the FPSCR a Job starts with
@@ -2529,14 +2539,32 @@ pub mod matrix {
 /// `reclaim` that found the peripheral not enabled or reporting STOPPED.
 /// The supervisor calls and the registers are the host doubles
 /// (`docs/kani_stubs.toml`): a request is always accepted.
+///
+/// Since 2026-12-04 the register-write double applies the write (KS-10),
+/// and the harnesses state the peripheral's one reaction: after the STOP
+/// task its STOPPED event reads any value (`after`). The STOPPED event is
+/// still set to any value before each operation, so a reading taken
+/// before the stop, or one of an event the stop did not clear first, would
+/// release a buffer whose peripheral has not answered this stop: the
+/// harnesses now judge a release by `after`, not by the value before.
 #[cfg(kani)]
 mod dma_kani {
     use super::*;
 
     const WINDOW: u32 = 0x4000_3000;
 
+    /// The double applies register writes to the peripheral at `window`,
+    /// whose STOPPED event reads `after` once the STOP task was written.
+    fn peripheral(window: u32, after: u32) {
+        mmio::write(stubs::DMA_APPLY, 1);
+        mmio::write(stubs::DMA_WINDOW, window);
+        mmio::write(stubs::DMA_REACT_ON, spim::TASKS_STOP);
+        mmio::write(stubs::DMA_REACT_TO, spim::EVENTS_STOPPED);
+        mmio::write(stubs::DMA_REACT_VALUE, after);
+    }
+
     #[kani::proof]
-    #[kani::unwind(12)]
+    #[kani::unwind(16)]
     fn bytes_are_out_of_reach_while_a_transfer_is_outstanding() {
         let channel = DmaChannel::generated(0, WINDOW);
         let mut buf: DmaBuf<2> = DmaBuf::new();
@@ -2549,6 +2577,9 @@ mod dma_kani {
             let stopped: bool = kani::any();
             mmio::write(WINDOW + spim::ENABLE, if enabled { spim::ENABLED } else { 0 });
             mmio::write(WINDOW + spim::EVENTS_STOPPED, stopped as u32);
+            // The peripheral's answer to a stop requested in this step.
+            let after: bool = kani::any();
+            peripheral(WINDOW, after as u32);
             let op: u8 = kani::any();
             kani::assume(op < 4);
             if op == 0 {
@@ -2568,11 +2599,11 @@ mod dma_kani {
                 if let Some(t) = held.take() {
                     match buf.reclaim(t) {
                         Ok(()) => {
-                            assert!(outstanding && (!enabled || stopped));
+                            assert!(outstanding && (!enabled || after));
                             outstanding = false;
                         }
                         Err(DmaReclaimError::NotStopped(t)) => {
-                            assert!(enabled && !stopped);
+                            assert!(enabled && !after);
                             held.put(Some(t));
                         }
                         Err(DmaReclaimError::NotThisBuffer(_)) => assert!(false),
@@ -2618,7 +2649,9 @@ mod dma_kani {
     /// written), the wait for STOPPED is two reads, and that a peripheral
     /// reporting STOPPED has stopped is the vendor's.
     #[kani::proof]
-    #[kani::unwind(4)]
+    // 16 since 2026-12-04 (4 before): the register table's scan covers the
+    // cells of the applying double and the registers the stop writes.
+    #[kani::unwind(16)]
     fn any_operation_from_any_state_keeps_the_bytes_out_of_reach() {
         let channel = DmaChannel::generated(kani::any(), WINDOW);
         let mut buf: DmaBuf<2> = DmaBuf { lent: kani::any(), bytes: kani::any() };
@@ -2636,7 +2669,10 @@ mod dma_kani {
         let event: u32 = kani::any();
         mmio::write(tw + spim::ENABLE, enable);
         mmio::write(tw + spim::EVENTS_STOPPED, event);
-        let at_rest = enable != spim::ENABLED || event != 0;
+        // The peripheral's answer to a stop requested by the operation.
+        let after: u32 = kani::any();
+        peripheral(tw, after);
+        let at_rest = enable != spim::ENABLED || after != 0;
         let op: u8 = kani::any();
         kani::assume(op < 5);
         if op == 0 {

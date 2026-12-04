@@ -390,7 +390,7 @@ pub fn log(mut cx: rsk_ctx::Log) {
     // other Task; the 3 ms wall-clock wait below is skipped.
     #[cfg(feature = "cycles")]
     {
-        rsk::spin::<8_000>();
+        rsk::spin_even::<24_000>();
         cx.count.with(|c| *c = c.saturating_add(1));
         rsk::debug(&[b'C']);
         return;

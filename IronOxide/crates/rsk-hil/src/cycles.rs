@@ -213,7 +213,7 @@ pub fn render(rig: &Rig, inputs: &Inputs<'_>, out: &Outcome, binary: &str) -> St
     let mut s = String::new();
     let _ = writeln!(s, "# HIL cycle attribution: the Budget accounting against the DWT (task 7.5, R18.1, ASM-06)\n");
     let _ = writeln!(s, "Verdict: **{}**\n", if out.ok() { "pass" } else { "FAIL" });
-    let _ = writeln!(s, "Target {}; binary {binary} (the cycle configuration `{}`: control and {} execute the same {}-iteration spin per Job).\n", rig.target.serial, if inputs.low == LOW { "nrf52840_cycles" } else { "nrf52840_cycles_fpu" }, if inputs.low == LOW { "log" } else { "filter (the FPU Task)" }, 8_000);
+    let _ = writeln!(s, "Target {}; binary {binary} (the cycle configuration `{}`: control and {} execute the same {}-iteration placement-independent spin per Job).\n", rig.target.serial, if inputs.low == LOW { "nrf52840_cycles" } else { "nrf52840_cycles_fpu" }, if inputs.low == LOW { "log" } else { "filter (the FPU Task)" }, 24_000);
     let _ = writeln!(s, "## Steps\n\n| Step | Result | Detail |\n|---|---|---|");
     for st in &out.steps {
         let _ = writeln!(s, "| {} | {} | {} |", st.name, if st.ok { "pass" } else { "FAIL" }, st.detail.replace('|', "\\|"));

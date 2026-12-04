@@ -175,6 +175,9 @@ pub struct ExProfile(tm::Profile);
 pub struct ExClock(tm::Clock);
 
 #[verifier::external_type_specification]
+pub struct ExStopWork(tm::StopWork);
+
+#[verifier::external_type_specification]
 pub struct ExPartition(tm::Partition);
 
 #[verifier::external_type_specification]

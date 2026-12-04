@@ -258,6 +258,25 @@ pub struct DriverState {
 /// the order of P6 is checked by the compiler (task 12.4).
 struct Free(Chamber);
 
+/// For the App_Prover: the driver's three flags of every Chamber are as
+/// they were (what a reading of the counter or a register write leaves).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn flags_kept(a: DriverState, b: DriverState) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { b.armed == a.armed && b.forced == a.forced && b.owed == a.owed }
+}
+
+/// For the App_Prover: a report of Chamber `i` is still to come: a Pace
+/// is armed or its pulse forced (`Hw::fired` reports it), or a pulse ended
+/// by software is owed (`Hw::owed`).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn report_to_come(d: DriverState, i: creusot_std::prelude::Int) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { d.armed@[i] || d.forced@[i] || d.owed@[i]@ != 0 }
+}
+
 /// [`Hw`] over a [`Board`].
 pub struct Driver<B: Board> {
     pub board: B,
@@ -286,6 +305,7 @@ impl<B: Board> Driver<B> {
     /// since the last reading. The counter wraps every 71.6 minutes and is
     /// read at least every period of `control`, so the advance is the
     /// difference modulo 2^32.
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn present(&mut self) -> Count {
         let c = self.board.now();
@@ -314,6 +334,7 @@ impl<B: Board> Driver<B> {
     /// whether a Pace had fired before that (its event flag is set).
     /// Returns the witness that the Chamber is free (disarmed and nothing
     /// fired), or `None`.
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn disarm_and_check(&mut self, c: Chamber) -> Option<Free> {
         let far = self.present().minus(FAR);
@@ -331,6 +352,7 @@ impl<B: Board> Driver<B> {
     /// its event flag read clear just before, and none twice on one check.
     /// The stale end flag is cleared first (no pulse is in progress, so a
     /// set flag is the end compare of a withdrawn Pace coming past).
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn write_end(&mut self, free: Free, end: Count) {
         let Free(c) = free;
@@ -380,6 +402,13 @@ impl<B: Board> Hw for Driver<B> {
         self.state.now
     }
 
+    // 2026-12-04 (the audit's finding on an unconfirmed Chamber): whatever
+    // the answer, a report of the Chamber is still to come when the call
+    // returns. Until this date a `TooLate` answered on a start flag found
+    // set with no Pace armed by the driver left no flag set, and the state
+    // could hold the Chamber unconfirmed with nothing in the driver that
+    // stood for the report.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((c == Chamber::A ==> report_to_come((^self).state, 0)) && (c == Chamber::V ==> report_to_come((^self).state, 1))))]
     #[inline(always)]
     fn arm(&mut self, c: Chamber, start: Micros, width: u32) -> Armed {
         let i = c.index();
@@ -399,8 +428,13 @@ impl<B: Board> Hw for Driver<B> {
                 Some(free) => free,
                 // Before this Job, or as it began; or, in a later round,
                 // the start of the round before, delivered with its own
-                // end in force.
-                None => return Armed::TooLate,
+                // end in force. A start has fired: its report is to come
+                // (`fired`, at its end), whether or not this driver armed
+                // it, and the flag says so.
+                None => {
+                    self.state.armed[i] = true;
+                    return Armed::TooLate;
+                }
             };
             // The start is disarmed and nothing has fired: the end may be
             // written, and then the start.
@@ -422,7 +456,10 @@ impl<B: Board> Hw for Driver<B> {
         // No round was in time. The last start may fire all the same.
         let free = match self.disarm_and_check(c) {
             Some(free) => free,
-            None => return Armed::TooLate,
+            None => {
+                self.state.armed[i] = true;
+                return Armed::TooLate;
+            }
         };
         let now = self.present();
         let end = now.plus(self.lead).plus(width);

@@ -411,6 +411,27 @@ fn moving_and_withdrawing_swept_across_a_pending_pace() {
     }
 }
 
+/// 2026-12-04: a `TooLate` answer leaves a report to come in the driver's
+/// flags, also when the start that had fired was armed by nothing the
+/// driver remembers (its flags as a restarted Partition has them: zero).
+#[test]
+fn a_too_late_answer_leaves_a_report_to_come() {
+    let mut d = driver(7, QUIET);
+    d.board.advance(100);
+    let a = present(&d).plus(1_000);
+    assert!(matches!(d.arm(Chamber::A, a, 400), Armed::Ok { .. }));
+    d.board.advance(1_100);
+    // The pulse is high; the driver's memory of the arming is gone.
+    d.state.armed[0] = false;
+    assert_eq!(d.arm(Chamber::A, a.plus(50_000), 400), Armed::TooLate);
+    assert!(d.state.armed[0] || d.state.forced[0] || d.state.owed[0] != 0);
+    d.board.advance(1_000);
+    // The report comes at the pulse's end and clears the flag.
+    assert_eq!(d.fired().fired, [true, false]);
+    assert!(!d.state.armed[0]);
+    assert!(matches!(d.arm(Chamber::A, a.plus(50_000), 400), Armed::Ok { .. }));
+}
+
 /// A Chamber's start flag is cleared, and its Pace reported, only when its
 /// pulse has ended; the other Chamber's pulse in progress is left alone.
 #[test]

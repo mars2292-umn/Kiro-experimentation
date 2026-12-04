@@ -503,6 +503,16 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
     let params = *state.params();
     let was = before(state, instant(&e));
     let (next, arming) = step(&params, state, e);
+    // Hints (2026-12-04): Properties P8 and P2 of the step's result named
+    // before the loop, and what the loop's invariants give of them after it,
+    // so that the postconditions do not have to be found through the whole body
+    // within the solvers' time limit (cvc5 and cvc4 alone, the sweep
+    // configuration).
+    #[cfg(creusot)]
+    {
+        rsk::creusot_std::macros::proof_assert!(!(state.pvarp_extended && state.pvarp_extended_last_cycle) ==> !(next.pvarp_extended && next.pvarp_extended_last_cycle));
+        rsk::creusot_std::macros::proof_assert!(match e { Event::Tick { .. } => pending_p2(next), Event::Command(pm_core::Command::PaceNow) => true, Event::Command(_) => pending_p2(*state) ==> pending_p2(next), _ => true });
+    }
     *state = next;
     let pvc = matches!(arming.markers.augmentation, Some((Marker::Pvc, _)));
     let mut augmentation = augmentation(was.phase, state, pvc);
@@ -561,6 +571,11 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
             augmentation = aug::NONE;
         }
         k += 1;
+    }
+    #[cfg(creusot)]
+    {
+        rsk::creusot_std::macros::proof_assert!(state.pvarp_extended == next.pvarp_extended && state.pvarp_extended_last_cycle == next.pvarp_extended_last_cycle);
+        rsk::creusot_std::macros::proof_assert!(pending_p2(next) ==> pending_p2(*state));
     }
     cycle(marks, &was, state);
 }

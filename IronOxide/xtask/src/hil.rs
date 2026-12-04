@@ -99,6 +99,49 @@ pub const RECORD_VARIANTS: &[(&str, &str)] = &[("nrf52840_cycles", "cycles"), ("
 /// in percent (Verification_Plan 11.5; ORQ-13).
 pub const MARGIN_PERCENT: u64 = 25;
 
+/// The margin of the two stress configurations (the user's decision of
+/// 2026-12-04, Verification_Plan 11.5): at 25 % their measured terms put
+/// Σ E_j/T_j at 101 % once the second-entry term was added, so the Analyzer
+/// computed no WCRT for the rig's step to hold the observed responses
+/// against. Every other configuration keeps `MARGIN_PERCENT`.
+pub const STRESS_MARGIN_PERCENT: u64 = 15;
+
+/// The margin `m` of R34.6 for a measurement configuration.
+pub fn margin_percent(variant: &str) -> u64 {
+    match variant {
+        "nrf52840_stress" | "nrf52840_stress_short" => STRESS_MARGIN_PERCENT,
+        _ => MARGIN_PERCENT,
+    }
+}
+
+/// A kept Kernel_Timing_Parameter record restated at `margin`: every
+/// measured parameter whose bound is its own observed maximum with another
+/// margin gets the bound of that maximum with this one, so that folding a
+/// new run into a record written before the configuration's margin changed
+/// does not keep the old margin's bounds.
+pub fn rebase_timing(kept: &mut rsk_model::KernelTiming, margin: u64) {
+    for p in kept.parameters.iter_mut() {
+        if let Some(m) = p.measured.as_mut() {
+            if m.margin_percent != margin && p.cycles == rsk_hil::kernel_timing::bound(m.max_observed, m.margin_percent) {
+                p.cycles = rsk_hil::kernel_timing::bound(m.max_observed, margin);
+                m.margin_percent = margin;
+            }
+        }
+    }
+}
+
+/// `rebase_timing` for a kept set of WCET_Records.
+pub fn rebase_wcet(kept: &mut rsk_model::WcetSet, margin: u64) {
+    for r in kept.records.iter_mut() {
+        if let Some(m) = r.measured.as_mut() {
+            if m.margin_percent != margin && r.wcet_cycles == rsk_hil::kernel_timing::bound(m.max_observed, m.margin_percent) {
+                r.wcet_cycles = rsk_hil::kernel_timing::bound(m.max_observed, margin);
+                m.margin_percent = margin;
+            }
+        }
+    }
+}
+
 /// The committed Kernel_Timing_Parameter record of a measurement
 /// configuration (`docs/hil/kernel_timing_<variant>.json`).
 pub fn timing_record_path(root: &Path, variant: &str) -> PathBuf {

@@ -149,6 +149,19 @@ pub struct RegionSizes {
     pub init_arena: u64,
 }
 
+/// The bound of a Partition's stop or restart (R14.10): at most this many
+/// Jobs ended, Resources released, EasyDMA channels stopped and Endpoint
+/// roles re-initialized.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StopWork {
+    pub tasks: u32,
+    pub resources: u32,
+    pub dma_channels: u32,
+    pub endpoint_roles: u32,
+    pub derived: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Partition {
@@ -160,6 +173,9 @@ pub struct Partition {
     pub overrun: String,
     pub deadline_miss: String,
     pub mit_threshold: u32,
+    /// R14.10, R24.1 (2026-12-04): the items a stop or a restart of the
+    /// Partition can act on.
+    pub stop_work: StopWork,
     pub regions: RegionSizes,
     pub peripherals: Vec<String>,
     pub mpu: PartitionMpu,

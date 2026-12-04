@@ -39,9 +39,39 @@ pub fn svc_dma_disarm(i: u8) -> bool {
     true
 }
 
+/// The register-write double applies the write when this cell is not 0
+/// (2026-12-04, KS-10; R17.5): a harness sets it and names the window of
+/// the channel's peripheral in `DMA_WINDOW`.
+pub const DMA_APPLY: u32 = 0xFFFF_FFC0;
+/// The window the double takes as the channel's peripheral's.
+pub const DMA_WINDOW: u32 = 0xFFFF_FFC4;
+/// One reaction of the peripheral, for a harness to state: after a write
+/// of a value that is not 0 to the register at offset `DMA_REACT_ON`, the
+/// register at offset `DMA_REACT_TO` is set to `DMA_REACT_VALUE` when
+/// that is not 0, and left as it is otherwise (a STOP task and the STOPPED
+/// event that follows it, or does not; the peripheral clears no event).
+pub const DMA_REACT_ON: u32 = 0xFFFF_FFC8;
+pub const DMA_REACT_TO: u32 = 0xFFFF_FFCC;
+pub const DMA_REACT_VALUE: u32 = 0xFFFF_FFD0;
+
 pub fn svc_dma_write(i: u8, offset: u32, value: u32) -> bool {
     sim::partition_write(0xFFFF_FFF8, 0x8000_0000 | i as u32);
     sim::partition_write(0xFFFF_FFFC, offset.wrapping_add(value));
+    // What the Kernel's service does for a channel of the Partition: the
+    // register is written. Until 2026-12-04 the double recorded its
+    // arguments only, so a clear of an event had no effect in a harness
+    // and a reading from before the clear was as good as one after it.
+    if sim::partition_read(DMA_APPLY) != 0 {
+        let window = sim::partition_read(DMA_WINDOW);
+        sim::partition_write(window.wrapping_add(offset), value);
+        // The peripheral sets an event and never clears one: a value of 0
+        // leaves the register as it is (an event from before stays set
+        // unless the Partition cleared it).
+        let reaction = sim::partition_read(DMA_REACT_VALUE);
+        if value != 0 && reaction != 0 && offset == sim::partition_read(DMA_REACT_ON) {
+            sim::partition_write(window.wrapping_add(sim::partition_read(DMA_REACT_TO)), reaction);
+        }
+    }
     true
 }
 

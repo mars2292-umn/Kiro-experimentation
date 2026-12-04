@@ -155,7 +155,7 @@ pub fn items(root: &Path, manifest: &serde_json::Value) -> Vec<RigItem> {
         let stale_note = format!("stale (R33.4): the record is of {}, which is not a binary of this Build_Manifest; measure again on this revision's HIL build", timing.binary_hash);
         let measured: Vec<String> = timing.parameters.iter().filter(|p| p.method == "measured").map(|p| format!("{} {}", p.symbol, p.cycles)).collect();
         let mut notes = vec![
-            format!("measured maxima with the rig's margin of {} % (R34.6), in cycles: {}", crate::hil::MARGIN_PERCENT, measured.join(", ")),
+            format!("measured maxima with the rig's margin of {} % (R34.6), in cycles: {}", crate::hil::margin_percent(variant), measured.join(", ")),
             "a measured maximum is not a static bound (ORQ-13); the criteria listed are those whose parameters are all measured values of this record".to_string(),
         ];
         // PAR-02 (2026-11-21): which entries of this record and of the

@@ -241,8 +241,17 @@ pub open spec fn lower_tasks(tasks: Seq<TaskIn>, i: int, n: int) -> int
 /// account of a Release of its Priority or a higher one (Lean:
 /// `Sched/LateCount.lean`, one window; `Sched/LateWindow.lean`, one window
 /// per Release).
+///
+/// 2026-12-04 (the queued term): and one Δ_dispatch more for the Job's own
+/// dispatch vector taken a second time with nothing to dispatch: a Kernel
+/// entry nested in the stub's window pends the vector again before the
+/// stub's core dispatches the Job (or the stub re-pends it over an owed
+/// unwind), and the vector's second entry finds the Job dispatched and
+/// returns. At most one per dispatch, by the argument of the
+/// Verification_Plan (run level: `Sched/Stale.lean`, `repend`; not proven
+/// on the machine).
 pub open spec fn spec_od(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_fpu: bool) -> int {
-    spec_o(tasks[i], p, sites, any_fpu) + p.dispatch as int * lower_tasks(tasks, i, tasks.len() as int)
+    spec_o(tasks[i], p, sites, any_fpu) + p.dispatch as int * (lower_tasks(tasks, i, tasks.len() as int) + 1)
 }
 
 /// O_j as a Job of Task `j` costs the Tasks below it (the O of E_j):
@@ -251,8 +260,10 @@ pub open spec fn spec_od(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_
 /// a window, one window per Release); the deferred vectors of the Tasks
 /// below Task `j` delay Task `j`'s own Job and are in its `spec_od`, and a
 /// Task below meets them in its own window and counts them in its own.
+/// Since 2026-12-04 also the second entry of the Job's own vector
+/// (`spec_od`): one Δ_dispatch more, whether or not a lower Task exists.
 pub open spec fn spec_oe(tasks: Seq<TaskIn>, j: int, p: Params, sites: int, any_fpu: bool) -> int {
-    spec_o(tasks[j], p, sites, any_fpu) + (if lower_tasks(tasks, j, tasks.len() as int) == 0 { 0 } else { p.dispatch as int })
+    spec_o(tasks[j], p, sites, any_fpu) + (if lower_tasks(tasks, j, tasks.len() as int) == 0 { 0 } else { p.dispatch as int }) + p.dispatch as int
 }
 
 /// E_j of R29.4.
@@ -685,7 +696,7 @@ pub proof fn lemma_od_ge_o(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, an
     ensures spec_o(tasks[i], p, sites, any_fpu) <= spec_od(tasks, i, p, sites, any_fpu),
 {
     lemma_lower_tasks_bounds(tasks, i, tasks.len() as int);
-    assert(p.dispatch as int * lower_tasks(tasks, i, tasks.len() as int) >= 0) by (nonlinear_arith)
+    assert(p.dispatch as int * (lower_tasks(tasks, i, tasks.len() as int) + 1) >= 0) by (nonlinear_arith)
         requires p.dispatch >= 0, lower_tasks(tasks, i, tasks.len() as int) >= 0;
 }
 
@@ -767,7 +778,7 @@ pub proof fn lemma_od_oe_monotone(a: Seq<TaskIn>, b: Seq<TaskIn>, i: int, p: Par
     lemma_lower_tasks_same(a, b, i, n);
     lemma_lower_tasks_bounds(a, i, n);
     let l = lower_tasks(a, i, n);
-    assert(p.dispatch as int * l <= q.dispatch as int * l) by (nonlinear_arith)
+    assert(p.dispatch as int * (l + 1) <= q.dispatch as int * (l + 1)) by (nonlinear_arith)
         requires p.dispatch <= q.dispatch, l >= 0;
 }
 
@@ -883,14 +894,27 @@ pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bo
                 return None;
             }
         };
-        // The deferred dispatch vectors of the Tasks below (`spec_od`).
-        let deferred = match mul(p.dispatch, lower) {
+        // The deferred dispatch vectors of the Tasks below and the second
+        // entry of the Job's own vector (`spec_od`). `lower` is at most the
+        // number of Tasks, so the sum fits.
+        let below = match mul(p.dispatch, lower) {
             Some(v) => v,
             None => {
+                assert(p.dispatch as int * (lower as int + 1) == p.dispatch as int * lower as int + p.dispatch as int) by (nonlinear_arith);
                 assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
                 return None;
             }
         };
+        let deferred = match add(below, p.dispatch) {
+            Some(v) => v,
+            None => {
+                assert(p.dispatch as int * (lower as int + 1) == p.dispatch as int * lower as int + p.dispatch as int) by (nonlinear_arith);
+                assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
+                return None;
+            }
+        };
+        assert(deferred as int == p.dispatch as int * (lower as int + 1)) by (nonlinear_arith)
+            requires deferred as int == p.dispatch as int * lower as int + p.dispatch as int;
         let o = match add(o0, deferred) {
             Some(v) => v,
             None => {
@@ -900,9 +924,9 @@ pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bo
         };
         // As an interferer a Job carries its own deferral only (`spec_oe`),
         // which is at most `o`.
-        assert(deferred as int >= (if lower == 0 { 0 } else { p.dispatch as int })) by (nonlinear_arith)
-            requires deferred as int == p.dispatch as int * lower as int, lower >= 0, p.dispatch >= 0;
-        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };
+        assert(deferred as int >= (if lower == 0 { 0 } else { p.dispatch as int }) + p.dispatch as int) by (nonlinear_arith)
+            requires deferred as int == p.dispatch as int * (lower as int + 1), lower >= 0, p.dispatch >= 0;
+        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };
         let e = match interference_bound(t, p, stats.longest, oe) {
             Some(v) => v,
             None => {

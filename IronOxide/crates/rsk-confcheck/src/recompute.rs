@@ -271,6 +271,34 @@ pub fn check_ppi_binary(table: &[[u32; 3]], image: &[u8], symbol: Option<&[u8]>,
     Some(head)
 }
 
+/// The EasyDMA channels of a peripheral in the Kernel's table (DD-08): the
+/// pointer and count register pairs the Kernel mediates, each stopped on
+/// a stop of the owning Partition. This tool's own table (R26.1).
+pub fn dma_channels(target: &str, peripheral: &str) -> u64 {
+    match (target, peripheral) {
+        ("nrf52840" | "nrf52840_coverage", "SPIM0" | "SPIM1") => 2,
+        ("qemu-mps2-an386", "CMSDK_GPIO0") => 1,
+        _ => 0,
+    }
+}
+
+/// R14.10, R24.1 (2026-12-04): the stop and restart bound of Partition
+/// `p`, recomputed from the model's own lists: the Tasks and Resources
+/// that name it, the EasyDMA channels of its windows' peripherals, and the
+/// Endpoint roles bound to its Tasks.
+pub fn stop_work(m: &Model, p: &crate::model::Partition) -> [u64; 4] {
+    let tasks = m.tasks.iter().filter(|t| t.partition == p.id).count() as u64;
+    let resources = m.resources.iter().filter(|r| r.partition == p.id).count() as u64;
+    let dma = p.windows.iter().flat_map(|w| w.peripherals.iter()).map(|x| dma_channels(&m.target, x)).sum();
+    let roles = m
+        .endpoints
+        .iter()
+        .flat_map(|e| e.roles.iter())
+        .filter(|(task, _)| m.tasks.iter().any(|t| &t.id == task && t.partition == p.id))
+        .count() as u64;
+    [tasks, resources, dma, roles]
+}
+
 /// The EasyDMA-capable peripherals of each Target (DD-08): their windows
 /// are read-only to the owning Partition.
 pub fn easy_dma(target: &str) -> &'static [&'static str] {
@@ -393,6 +421,15 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
     for t in &m.tasks {
         out.require(format!("{}.deadline_ticks", t.id), t.deadline_ticks > 0 && t.deadline_ticks <= t.period_ticks, format!("1 to {}", t.period_ticks), t.deadline_ticks);
         out.require(format!("{}.budget_cycles", t.id), t.budget_cycles > 0, "> 0", t.budget_cycles);
+    }
+    // R14.10, R24.1 (2026-12-04): the stop and restart bound of each
+    // Partition is the one its own Tasks, Resources, windows and Endpoint
+    // roles give.
+    for p in &m.partitions {
+        let w = stop_work(m, p);
+        for (k, name) in ["tasks", "resources", "dma_channels", "endpoint_roles"].iter().enumerate() {
+            out.mismatch(format!("{}.stop_work.{name}", p.id), w[k], p.stop_work[k]);
+        }
     }
     // Kernel-owned peripherals (R15.6) and single ownership (PR-28).
     let owned_by_kernel = kernel_owned(&m.target);
@@ -916,6 +953,30 @@ mod tests {
         check_model(&demo(), &mut out);
         assert!(out.discrepancies.is_empty(), "{:?}", out.discrepancies);
         assert!(out.checked > 40);
+    }
+
+    /// R14.10, R24.1 (2026-12-04): a stop and restart bound that is not the
+    /// one the model's own Tasks, Resources, windows and Endpoint roles give
+    /// is a discrepancy, each count by its name.
+    #[test]
+    fn r14_10_a_stop_work_count_that_is_not_the_models_is_reported() {
+        let mut m = demo();
+        let truth = m.partitions[0].stop_work;
+        assert_eq!(truth, stop_work(&m, &m.partitions[0]));
+        assert!(truth[0] > 0 && truth[3] > 0, "{truth:?}");
+        for (k, name) in ["tasks", "resources", "dma_channels", "endpoint_roles"].iter().enumerate() {
+            m.partitions[0].stop_work = truth;
+            m.partitions[0].stop_work[k] += 1;
+            let mut out = Outcome::default();
+            check_model(&m, &mut out);
+            let item = format!("{}.stop_work.{name}", m.partitions[0].id);
+            assert!(out.discrepancies.iter().any(|d| d.item == item), "{:?}", out.discrepancies);
+            assert_eq!(out.discrepancies.len(), 1, "{:?}", out.discrepancies);
+        }
+        // The QEMU Target's EasyDMA stand-in has one channel.
+        assert_eq!(dma_channels("qemu-mps2-an386", "CMSDK_GPIO0"), 1);
+        assert_eq!(dma_channels("nrf52840", "SPIM0"), 2);
+        assert_eq!(dma_channels("nrf52840", "UARTE0"), 0);
     }
 
     /// docs/pacemaker PM33.6: the Task_Model of a declaration whose

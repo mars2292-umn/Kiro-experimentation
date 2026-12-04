@@ -133,6 +133,13 @@
       "overrun": "RESTART_PARTITION",
       "deadline_miss": "RESTART_PARTITION",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 4,
+        "resources": 1,
+        "dma_channels": 0,
+        "endpoint_roles": 3,
+        "derived": true
+      },
       "regions": {
         "code": 65536,
         "ram": 32768,
@@ -227,6 +234,13 @@
       "overrun": "END_JOB",
       "deadline_miss": "RECORD_ONLY",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 1,
+        "resources": 0,
+        "dma_channels": 2,
+        "endpoint_roles": 4,
+        "derived": true
+      },
       "regions": {
         "code": 16384,
         "ram": 8192,
@@ -276,6 +290,13 @@
       "overrun": "END_JOB",
       "deadline_miss": "RECORD_ONLY",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 1,
+        "resources": 0,
+        "dma_channels": 0,
+        "endpoint_roles": 3,
+        "derived": true
+      },
       "regions": {
         "code": 16384,
         "ram": 16384,

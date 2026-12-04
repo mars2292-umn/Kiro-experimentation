@@ -912,7 +912,7 @@ fn split_closure(closure: &str) -> Option<(String, String)> {
 /// at most), its EasyDMA channels (each stopped) and its Endpoint roles
 /// (each re-initialized). The emitted table and the summary are both
 /// written from these rows.
-fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
+pub(crate) fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
     let dma = dma_rows(g);
     g.partitions
         .iter()

@@ -50,15 +50,26 @@ pub const ENTRY_PARAMETERS: &[(&str, &[usize], &str)] = &[
     ("delta_svc", &[6], "the now SVC, the service with the least work (the Rust half)"),
     ("delta_dma_write", &[8], "one EasyDMA request SVC, validation and the register writes (the Rust half)"),
     ("delta_hm", &[9], "one fault entry applying the Partition's fault response (the Rust half)"),
-    ("delta_restart", &[11], "an entry that restarted a Partition (the Rust half, whole)"),
-    ("delta_stop", &[12], "an entry that stopped a Partition (the Rust half, whole)"),
-    ("delta_enforce", &[13], "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole)"),
+    // 2026-12-04: each of the three responses that end a Job carries the
+    // stale supervisor call that may follow it (kind 18: the call of a Job
+    // ended during the call's exception entry, at most one per ended Job;
+    // 0 in a run that met none).
+    ("delta_restart", &[11], "an entry that restarted a Partition (the Rust half, whole), and the stale supervisor call of a Job it ended"),
+    ("delta_stop", &[12], "an entry that stopped a Partition (the Rust half, whole), and the stale supervisor call of a Job it ended"),
+    ("delta_enforce", &[13], "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole), and the stale supervisor call of the Job it ended"),
+    ("delta_stale", &[18], "one stale supervisor call: the call of a Job that a Kernel-level entry ended during the call's exception entry, served as nothing (the Rust half; exported for review, charged inside Δ_restart, Δ_stop and Δ_enforce)"),
     ("delta_view", &[15], "one MPU view load inside a dispatch (its own cycles; inside Δ_dispatch, exported for review, R13.6)"),
     // Task 21.5 (R40.2, R39.3): the Endpoint operations, the Rust halves of
     // the send and receive SVCs over the configuration's payload sizes.
     ("delta_send", &[16], "one Endpoint send SVC: the checks, the slot, the word copy into the channel, and the arrival release when declared (the Rust half)"),
     ("delta_recv", &[17], "one Endpoint receive SVC: the checks, the oldest slot, and the word copy into the Partition (the Rust half)"),
 ];
+
+/// The entry kind of a stale supervisor call (the Kernel's `ENTRY_STALE`).
+pub const STALE_KIND: usize = 18;
+/// The parameters that carry a stale supervisor call's maximum: the
+/// responses that end a Job (at most one stale call per ended Job).
+pub const WITH_STALE: &[&str] = &["delta_restart", "delta_stop", "delta_enforce"];
 
 /// The parameters of `ENTRY_PARAMETERS` the record `st` measured, and
 /// L_kernel: the longest Kernel entry of any kind (every entry runs with
@@ -113,19 +124,27 @@ pub fn entry_parameters_with(st: &crate::stats::Stats, scenario: &str, margin_pe
             measured: Some(Measured { runs, max_observed: max, margin_percent, coverage_branch_percent: 0, scenarios: vec![scenario.to_string()] }),
         });
     }
+    // The stale supervisor call, where the run met one (2026-12-04): its
+    // maximum is added to each response that ends a Job.
+    let stale = st.entries.get(STALE_KIND).filter(|e| e.count > 0).map(|e| e.max_cycles as u64).unwrap_or(0);
     for (symbol, kinds, what) in ENTRY_PARAMETERS {
         let parts: Vec<&crate::stats::EntryStats> = kinds.iter().filter_map(|k| st.entries.get(*k)).collect();
         if parts.is_empty() || parts.iter().any(|e| e.count == 0) {
             continue;
         }
-        let max: u64 = parts.iter().map(|e| e.max_cycles as u64).sum();
+        let carried = if WITH_STALE.contains(symbol) { stale } else { 0 };
+        let max: u64 = parts.iter().map(|e| e.max_cycles as u64).sum::<u64>() + carried;
         let runs = parts.iter().map(|e| e.count as u64).min().unwrap_or(0);
         out.push(KernelTimingParameter {
             symbol: symbol.to_string(),
             cycles: bound(max, margin_percent),
             method: "measured".into(),
             tool: TOOL.into(),
-            conditions: vec![format!("{what}, the Kernel's entry record (task 19.3)"), instrumented.clone()],
+            conditions: if carried > 0 {
+                vec![format!("{what}, the Kernel's entry record (task 19.3)"), format!("with the stale supervisor call that may follow the Job's end: {carried} cycles, the longest the run met (at most one per ended Job)"), instrumented.clone()]
+            } else {
+                vec![format!("{what}, the Kernel's entry record (task 19.3)"), instrumented.clone()]
+            },
             measured: Some(Measured { runs, max_observed: max, margin_percent, coverage_branch_percent: 0, scenarios: vec![scenario.to_string()] }),
         });
     }
@@ -338,6 +357,23 @@ mod tests {
     }
 
     use super::*;
+
+    /// 2026-12-04: a stale supervisor call's longest entry is carried by
+    /// each response that ends a Job, and by no other parameter; a run that
+    /// met none measures the responses as before.
+    #[test]
+    fn a_stale_supervisor_call_is_carried_by_the_responses_that_end_a_job() {
+        use crate::stats::{EntryStats, Stats, ENTRY_KINDS};
+        let mut st = Stats { entries: vec![EntryStats::default(); ENTRY_KINDS], ..Stats::default() };
+        for k in [0usize, 11, 12, 13] {
+            st.entries[k] = EntryStats { count: 2, max_cycles: 1_000 + k as u32, sum_cycles: 2_000 };
+        }
+        let of = |st: &Stats, sym: &str| entry_parameters(st, "s", 0, None, None).into_iter().find(|p| p.symbol == sym).map(|p| p.cycles);
+        assert_eq!((of(&st, "delta_dispatch"), of(&st, "delta_restart"), of(&st, "delta_stop"), of(&st, "delta_enforce"), of(&st, "delta_stale")), (Some(1_000), Some(1_011), Some(1_012), Some(1_013), None));
+        st.entries[STALE_KIND] = EntryStats { count: 1, max_cycles: 400, sum_cycles: 400 };
+        assert_eq!((of(&st, "delta_dispatch"), of(&st, "delta_restart"), of(&st, "delta_stop"), of(&st, "delta_enforce"), of(&st, "delta_stale")), (Some(1_000), Some(1_411), Some(1_412), Some(1_413), Some(400)));
+        assert_eq!(crate::stats::ENTRY_NAMES[STALE_KIND], "stale");
+    }
 
     fn timing(hash: &str, runs: u64, max: u64) -> KernelTiming {
         KernelTiming {

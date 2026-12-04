@@ -14,7 +14,7 @@ response = []
 # The isolation suite (task 7.4): the access matrix and the DMA cases.
 isolation = ["rsk/hw-dt"]
 # The cycle-attribution test (task 7.5, R18.1): a fixed-iteration spin per Job.
-cycles = []
+cycles = ["rsk/spin-even"]
 stress = []
 # The measurement configurations (task 19.2, R34.9, R35.4): the loop report.
 measure = []

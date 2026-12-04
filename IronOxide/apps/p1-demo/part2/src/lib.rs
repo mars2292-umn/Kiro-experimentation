@@ -648,7 +648,7 @@ pub fn filter(mut cx: rsk_ctx::Filter) {
     // every other Task; the rest of the body is skipped as `log`'s is.
     #[cfg(feature = "cycles")]
     {
-        rsk::spin::<8_000>();
+        rsk::spin_even::<24_000>();
         cx.count.with(|c| *c = c.saturating_add(1));
         rsk::debug(&[b'F']);
         return;

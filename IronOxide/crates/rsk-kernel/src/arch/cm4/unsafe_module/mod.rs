@@ -36,6 +36,42 @@ pub mod kani;
 #[cfg(feature = "hw-dt")]
 pub mod dt;
 
+/// The cycle-attribution test's busy loop (feature `spin-even`, HIL builds
+/// only; task 7.5, R18.1): `n` iterations of a two-instruction loop placed
+/// on a 4-byte boundary, so that one iteration costs the same cycles
+/// wherever the linker puts the caller. The test compares the Kernel's
+/// account of the same spin in two Tasks of two Partitions; with the loop
+/// compiled from Rust the two copies' cost depended on their addresses
+/// (the campaign of 2026-12-04: the same four instructions took 5.5 cycles
+/// an iteration at 0x30110 and 10.6 at 0x3805e), which the test read as a
+/// difference in the accounts. No memory access, no stack, r0-r3 and the
+/// flags only. Never in a Flight_Build.
+#[cfg(feature = "spin-even")]
+#[inline(always)]
+pub fn spin_even(n: u32) {
+    if n == 0 {
+        return;
+    }
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        // SAFETY (UJ-066): a counted loop over one scratch register: no
+        // memory access, no stack use, no branch out of the block, and the
+        // count is positive, so the loop ends after `n` iterations. HIL
+        // builds only.
+        unsafe {
+            core::arch::asm!(".balign 4", "2:", "subs {c}, #1", "bne 2b", c = inout(reg) n => _, options(nomem, nostack));
+        }
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    {
+        let mut i = 0u32;
+        while i < n {
+            core::hint::black_box(i);
+            i = i.wrapping_add(1);
+        }
+    }
+}
+
 /// The boot-check suite's mutation word (feature `boot-mutation`, HIL
 /// builds only; task 7.2, R12.6): a word of RAM outside every region of
 /// the memory map (the top of the nRF52840's 256 KiB, above the 128 KiB
@@ -348,7 +384,7 @@ const STATS_CS_OPEN: usize = STATS_CS + STATS_TASKS * STATS_RES * 2;
 /// test as the preempted Job's excess over the interruptions counted per
 /// Task at word 48 of its record).
 #[cfg(feature = "trace-ram")]
-pub const ENTRY_KINDS: usize = 18;
+pub const ENTRY_KINDS: usize = 19;
 #[cfg(feature = "trace-ram")]
 const STATS_ENTRY: usize = STATS_CS_OPEN + STATS_TASKS * STATS_RES;
 #[cfg(feature = "trace-ram")]
@@ -391,6 +427,12 @@ pub const ENTRY_VIEW: u8 = 15;
 pub const ENTRY_SEND: u8 = 16;
 #[cfg(feature = "trace-ram")]
 pub const ENTRY_RECV: u8 = 17;
+/// A supervisor call of a Job that a Kernel-level entry ended during the
+/// call's exception entry (`entry::SVC_STALE`): served as nothing. Recorded
+/// since 2026-12-04 (until then the trace build skipped it): at most one
+/// per ended Job, and its cost is the resumed context's.
+#[cfg(feature = "trace-ram")]
+pub const ENTRY_STALE: u8 = 18;
 /// The compare-arm record (HW-12, ASM-19; 2026-11-18), after the ring:
 /// `left, pended, margin_min, below_4, below_8, below_16, 0, 0`. Of the
 /// compares the time-base driver wrote, `left` were left to the hardware

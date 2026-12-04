@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_response",
-  "binary_hash": "sha256:a19fa6b8307499b838b9c6e0e84335c17d10fe43960fe0b2be26582e0cd74842",
+  "binary_hash": "sha256:2706ec63b7ccd46a592537b2803bf6b494f1613dd35eee12648ebf7603596ba4",
   "threshold_percent": 50,
   "items": [
     {
@@ -337,9 +337,9 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17hf3d8111d599fb308E",
         "_ZN13p1_demo_part213plain_request17hb9c1c113f94cc549E",
+        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h308bac291ad5ce19E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h4a8b02643afed165E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h7b37991d3196f8d7E",
-        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17he390132305bd4113E",
         "_ZN13p1_demo_part25Stats6record17hfc9f8c782df13a1bE",
         "_ZN13p1_demo_part26filter17h1b7a9e1dd7baa40bE",
         "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h2a9dda3828c15964E",
@@ -367,9 +367,9 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17hf3d8111d599fb308E",
         "_ZN13p1_demo_part213plain_request17hb9c1c113f94cc549E",
+        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h308bac291ad5ce19E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h4a8b02643afed165E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h7b37991d3196f8d7E",
-        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17he390132305bd4113E",
         "_ZN13p1_demo_part25Stats6record17hfc9f8c782df13a1bE",
         "_ZN13p1_demo_part26filter17h1b7a9e1dd7baa40bE",
         "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h2a9dda3828c15964E",
@@ -397,9 +397,9 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17hf3d8111d599fb308E",
         "_ZN13p1_demo_part213plain_request17hb9c1c113f94cc549E",
+        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h308bac291ad5ce19E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h4a8b02643afed165E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h7b37991d3196f8d7E",
-        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17he390132305bd4113E",
         "_ZN13p1_demo_part25Stats6record17hfc9f8c782df13a1bE",
         "_ZN13p1_demo_part26inject5fault17hfc52a95b779b184fE",
         "_ZN13p1_demo_part26inject6window17hc8d465696adf6ca2E",
@@ -427,9 +427,9 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17hf3d8111d599fb308E",
         "_ZN13p1_demo_part213plain_request17hb9c1c113f94cc549E",
+        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h308bac291ad5ce19E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h4a8b02643afed165E",
         "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17h7b37991d3196f8d7E",
-        "_ZN13p1_demo_part213plain_request28_$u7b$$u7b$closure$u7d$$u7d$17he390132305bd4113E",
         "_ZN13p1_demo_part25Stats6record17hfc9f8c782df13a1bE",
         "_ZN13p1_demo_part26inject5fault17hfc52a95b779b184fE",
         "_ZN13p1_demo_part26inject6window17hc8d465696adf6ca2E",
@@ -471,25 +471,25 @@
     {
       "name": "p1_demo_part2::plain_request::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
-    },
-    {
-      "name": "p1_demo_part2::plain_request::{closure}",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
-      "branches": 0,
-      "covered": 0,
-      "uncovered": []
-    },
-    {
-      "name": "p1_demo_part2::plain_request::{closure}",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
       "branches": 2,
       "covered": 1,
       "uncovered": [
         "74:16 false"
       ]
+    },
+    {
+      "name": "p1_demo_part2::plain_request::{closure}",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "p1_demo_part2::plain_request::{closure}",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
     },
     {
       "name": "p1_demo_part2::Stats::record",

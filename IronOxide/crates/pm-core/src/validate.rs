@@ -34,6 +34,17 @@ pub mod spec {
     use creusot_std::macros::{logic, pearlite};
     use creusot_std::model::View;
 
+    /// A rate not above another has an interval not below the other's
+    /// (60,000,000 µs over the rate, rounded down).
+    #[logic]
+    #[creusot_std::macros::ensures(0 < a && a <= b ==> 60_000_000 / b <= 60_000_000 / a)]
+    pub fn interval_anti(a: creusot_std::logic::Int, b: creusot_std::logic::Int) {}
+
+    /// The interval of a rate of at most 175 ppm is at least 342,857 µs.
+    #[logic]
+    #[creusot_std::macros::ensures(0 < a && a <= 175 ==> 60_000_000 / a >= 342_857)]
+    pub fn interval_floor(a: creusot_std::logic::Int) {}
+
     #[logic(open)]
     pub fn stepped(v: u32, lo: u32, hi: u32, step: u32) -> bool {
         pearlite! { lo <= v && v <= hi && (v@ - lo@) % step@ == 0 }
@@ -439,24 +450,14 @@ pub fn validate(words: &[u32]) -> Option<Params> {
     #[cfg(creusot)]
     {
         creusot_std::macros::proof_assert!(w@[1]@ <= 175 && 342_857 * w@[1]@ <= 60_000_000);
-        creusot_std::macros::proof_assert!(60_000_000 / w@[1]@ >= 342_857);
+        // A rate not above another has an interval not below the other's:
+        // `spec::interval_anti`, proven on its own (in this function's
+        // context the division steps met the solvers' one-second limit
+        // under cvc5 and cvc4, the campaign of 2026-12-04).
+        creusot_std::macros::proof_assert!(spec::interval_floor(w@[1]@); 60_000_000 / w@[1]@ >= 342_857);
         creusot_std::macros::proof_assert!(w@[4]@ * 1_000 <= 300_000);
-        creusot_std::macros::proof_assert!((60_000_000 / w@[2]@) >= 0 && (60_000_000 / w@[2]@) * w@[2]@ <= 60_000_000);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * (w@[2]@ - w@[1]@) >= 0);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ <= (60_000_000 / w@[2]@) * w@[2]@);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ <= 60_000_000);
-        creusot_std::macros::proof_assert!(60_000_000 < ((60_000_000 / w@[1]@) + 1) * w@[1]@);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ < ((60_000_000 / w@[1]@) + 1) * w@[1]@);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) < (60_000_000 / w@[1]@) + 1);
-        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[1]@));
-        creusot_std::macros::proof_assert!((60_000_000 / w@[2]@) >= 0 && (60_000_000 / w@[2]@) * w@[2]@ <= 60_000_000);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * (w@[2]@ - w@[3]@) >= 0);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ <= (60_000_000 / w@[2]@) * w@[2]@);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ <= 60_000_000);
-        creusot_std::macros::proof_assert!(60_000_000 < ((60_000_000 / w@[3]@) + 1) * w@[3]@);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ < ((60_000_000 / w@[3]@) + 1) * w@[3]@);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) < (60_000_000 / w@[3]@) + 1);
-        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[3]@));
+        creusot_std::macros::proof_assert!(spec::interval_anti(w@[1]@, w@[2]@); w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[1]@));
+        creusot_std::macros::proof_assert!(spec::interval_anti(w@[3]@, w@[2]@); w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[3]@));
         creusot_std::macros::proof_assert!(spec::limits(mode, w@));
         creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) ==> w@[1]@ <= w@[2]@);
         creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) && mode.adaptive ==> w@[3]@ <= w@[2]@);

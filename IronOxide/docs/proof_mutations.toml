@@ -5796,8 +5796,8 @@ prover = "creusot"
 id = "pm-therapy-event-breaks-the-timing-invariant"
 kills = "the declared invariant of the Resource `timing` (kept_p8, 2026-11-29; Property P8 through the lock): a function given the state that leaves the PVARP extended in two cycles running is rejected"
 file = "apps/pacemaker/therapy/src/lib.rs"
-find = "    let (next, arming) = step(&params, state, e);\n    *state = next;\n"
-replace = "    let (next, arming) = step(&params, state, e);\n    *state = next;\n    state.pvarp_extended = true;\n    state.pvarp_extended_last_cycle = true;\n"
+find = "    *state = next;\n    let pvc = matches!(arming.markers.augmentation, Some((Marker::Pvc, _)));\n"
+replace = "    *state = next;\n    state.pvarp_extended = true;\n    state.pvarp_extended_last_cycle = true;\n    let pvc = matches!(arming.markers.augmentation, Some((Marker::Pvc, _)));\n"
 expect = ["proof failed", "vc_event"]
 package = "pacemaker-therapy-proof"
 prover = "creusot"
@@ -7492,8 +7492,8 @@ package = "rsk-analyzer"
 id = "analyzer-interferer-deferral-dropped"
 kills = "derive_all (2026-12-02, R29.4): the O of E_j holds the Job's own deferred dispatch vector when a lower Task exists (`spec_oe`)"
 file = "crates/rsk-analyzer/src/terms.rs"
-find = "        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };"
-replace = "        let oe: u64 = if lower == 0 { o0 } else { o0 };"
+find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
+replace = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch };"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
 
@@ -7501,8 +7501,8 @@ package = "rsk-analyzer"
 id = "analyzer-interferer-deferral-without-lower"
 kills = "derive_all (2026-12-02, R29.4): the lowest Task's E_j holds no deferral"
 file = "crates/rsk-analyzer/src/terms.rs"
-find = "        let oe: u64 = if lower == 0 { o0 } else { o0 + p.dispatch };"
-replace = "        let oe: u64 = if lower == 1 { o0 } else { o0 + p.dispatch };"
+find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
+replace = "        let oe: u64 = if lower == 1 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
 
@@ -7546,8 +7546,8 @@ prover = "lean"
 id = "lean-rta-base-without-deferrals"
 kills = "derive_all_body_spec (2026-12-02): O_i holds Δ_dispatch for each lower-Priority Task"
 file = "proofs/aeneas/lean/Rta/Derive.lean"
-find = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti\n"
-replace = "  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti - 1)\n"
+find = "  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti + 1)\n"
+replace = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti\n"
 expect = ["Rta/Derive.lean"]
 prover = "lean"
 
@@ -8474,3 +8474,35 @@ replace = "        p.lrl = match st.battery_in_force {"
 expect = ["proof failed", "vc_in_force"]
 package = "pm-core-proof"
 prover = "creusot"
+
+# 2026-12-04, later: the TooLate flag, the stale-event double, the second-entry term.
+[[mutation]]
+id = "pm-hw-too-late-leaves-no-flag"
+kills = "Driver::arm's contract (pm-hw, 2026-12-04): whatever the answer, a report of the Chamber is still to come in the driver's flags; a `TooLate` on a start flag found set that sets no flag fails it"
+file = "crates/pm-hw/src/lib.rs"
+find = "                None => {\n                    self.state.armed[i] = true;\n                    return Armed::TooLate;\n                }\n            };\n            // The start is disarmed"
+replace = "                None => {\n                    return Armed::TooLate;\n                }\n            };\n            // The start is disarmed"
+expect = ["proof failed", "vc_arm"]
+package = "pm-hw-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "kani-dma-stop-without-the-clear"
+kills = "any_operation_from_any_state_keeps_the_bytes_out_of_reach with the applying double (KS-10, 2026-12-04; R17.5): a stop that does not clear the STOPPED event releases a buffer on an event from before the stop"
+file = "crates/rsk/src/lib.rs"
+find = "        let (_, t2) = k_dma_write(self.channel, spim::EVENTS_STOPPED, 0, t1);\n"
+replace = "        let t2 = t1;\n"
+expect = ["VERIFICATION:- FAILED"]
+package = "rsk"
+prover = "kani"
+harness = "any_operation_from_any_state_keeps_the_bytes_out_of_reach"
+
+[[mutation]]
+id = "analyzer-own-second-entry-dropped"
+kills = "derive_all (2026-12-04, R29.3): O_i holds one \u0394_dispatch for the second entry of the Job's own dispatch vector (`spec_od`)"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        let deferred = match add(below, p.dispatch) {"
+replace = "        let deferred = match add(below, 0) {"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+

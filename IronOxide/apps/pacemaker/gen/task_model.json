@@ -107,6 +107,13 @@
       "overrun": "RESTART_PARTITION",
       "deadline_miss": "RESTART_PARTITION",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 4,
+        "resources": 1,
+        "dma_channels": 0,
+        "endpoint_roles": 0,
+        "derived": true
+      },
       "regions": {
         "code": 65536,
         "ram": 32768,

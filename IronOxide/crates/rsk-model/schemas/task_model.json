@@ -128,7 +128,7 @@
     "response": { "enum": ["END_JOB", "RESTART_PARTITION", "STOP_PARTITION", "SAFE_STATE", "RECORD_ONLY", "RECORD_AND_CONTINUE"] },
     "partition": {
       "type": "object", "additionalProperties": false,
-      "required": ["id", "crate", "level", "fault", "overrun", "deadline_miss", "mit_threshold", "regions", "peripherals", "mpu", "tasks", "resources", "signals"],
+      "required": ["id", "crate", "level", "fault", "overrun", "deadline_miss", "mit_threshold", "regions", "peripherals", "mpu", "tasks", "resources", "signals", "stop_work"],
       "properties": {
         "id": { "type": "string" },
         "crate": { "type": "string" },
@@ -137,6 +137,16 @@
         "overrun": { "$ref": "#/$defs/response" },
         "deadline_miss": { "$ref": "#/$defs/response" },
         "mit_threshold": { "type": "integer", "minimum": 0 },
+        "stop_work": {
+          "type": "object", "additionalProperties": false, "required": ["tasks", "resources", "dma_channels", "endpoint_roles", "derived"],
+          "properties": {
+            "tasks": { "type": "integer", "minimum": 0 },
+            "resources": { "type": "integer", "minimum": 0 },
+            "dma_channels": { "type": "integer", "minimum": 0 },
+            "endpoint_roles": { "type": "integer", "minimum": 0 },
+            "derived": { "const": true }
+          }
+        },
         "regions": {
           "type": "object", "additionalProperties": false, "required": ["code", "ram", "stack", "init_arena"],
           "properties": {

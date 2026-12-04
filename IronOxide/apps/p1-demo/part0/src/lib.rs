@@ -74,9 +74,13 @@ fn matrix_step(index: &mut rsk::PerTask<'_, u32>, survived: &mut rsk::PerTask<'_
 }
 
 /// The cycle-attribution test's spin (task 7.5, R18.1): the same constant
-/// in `control` and `log`, so that their executions compare.
+/// in `control` and `log`, so that their executions compare. 24,000
+/// iterations of `rsk::spin_even` (3.5 cycles each on the board, 2026-12-04)
+/// are the 84,000 cycles the 8,000 iterations of `rsk::spin` took where the
+/// linker had put `log`'s copy: the Jobs keep their length, so `log` is
+/// preempted as often and a Job's band stays narrow beside its mean.
 #[cfg(feature = "cycles")]
-pub const CYCLES_SPIN: u32 = 8_000;
+pub const CYCLES_SPIN: u32 = 24_000;
 
 /// Task `control`: reads the state under the lock, counts, and raises
 /// `tick` on every third Job (R10.5; every 30 ms, so every raise is
@@ -252,7 +256,7 @@ pub fn control(mut cx: rsk_ctx::Control) {
     }
     #[cfg(feature = "cycles")]
     {
-        rsk::spin::<CYCLES_SPIN>();
+        rsk::spin_even::<CYCLES_SPIN>();
         cx.count.set(cx.count.get().saturating_add(1));
         let _ = &mut cx.in_cs;
         let _ = &mut cx.state;

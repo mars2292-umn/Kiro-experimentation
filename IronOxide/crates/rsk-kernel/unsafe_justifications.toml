@@ -465,3 +465,12 @@ id = "UJ-063"
 summary = "all_bytes_zero: the bytes of a Partition static's initial value read at compile time (ResourceCell::for_static, R14.5)"
 kind = "kani"
 link = "uj_063_all_bytes_zero_reads_exactly_the_value"
+
+[[justification]]
+id = "UJ-066"
+flight_build = false
+summary = "spin_even: the cycle-attribution test's busy loop, two instructions on a 4-byte boundary (feature spin-even, HIL builds only; task 7.5)"
+kind = "review"
+why_no_machine_check = "A counted loop over one scratch register written in assembly so that its cost per iteration does not depend on where the linker places it: no memory access, no stack use, no branch out of the block; the count is positive on entry, so it ends after that many iterations. Called by the cycle configurations' Tasks in Thread mode, unprivileged. Never in a Flight_Build."
+reviewed_by = "rsk kernel review (task 7.5, the campaign of 2026-12-04)"
+reviewed_on = "2026-12-04"

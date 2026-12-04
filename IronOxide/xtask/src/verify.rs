@@ -2569,7 +2569,7 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
             "measured J_rel and Δ_irq from {} (the rig's runs on the HIL build {} of this manifest, margin {} %, R34.6) over nominal placeholders for the other Kernel_Timing_Parameters, with {wcet_used} (a placeholder WCET is the Task's Budget): {}",
             ws.rel(record),
             hash,
-            crate::hil::MARGIN_PERCENT,
+            crate::hil::margin_percent(variant),
             match status {
                 0 => "schedulable".to_string(),
                 1 if protected_schedulable => format!("the protected Partition's Tasks schedulable, the lower-criticality Tasks not, the fault-injection configuration's documented property (R18.7, 11.14): {}", unschedulable.join(" | ")),

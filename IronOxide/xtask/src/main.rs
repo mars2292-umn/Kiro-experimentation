@@ -872,11 +872,15 @@ fn release_timing_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::confi
     let task_model = std::fs::read_to_string(&model).ok().and_then(|t| rsk_model::read_task_model(&t).ok());
     let target_name = task_model.as_ref().map(|m| format!("{}/{}", m.target, m.core_revision)).unwrap_or_else(|| "nrf52840/?".to_string());
     let binding = rsk_hil::kernel_timing::Binding { binary_hash: &target.binary.hash, target: &target_name, icache: "off", configuration: variant };
-    match rsk_hil::kernel_timing::record(&inputs, &out, &binding, xtask::hil::MARGIN_PERCENT) {
+    let margin = xtask::hil::margin_percent(variant);
+    match rsk_hil::kernel_timing::record(&inputs, &out, &binding, margin) {
         Some(new) => {
             let _ = std::fs::write(work.join("kernel_timing.json"), rsk_model::print(&new));
             let path = xtask::hil::timing_record_path(&ws.root, variant);
-            let kept = std::fs::read_to_string(&path).ok().and_then(|t| rsk_model::read_kernel_timing(&t).ok());
+            let mut kept = std::fs::read_to_string(&path).ok().and_then(|t| rsk_model::read_kernel_timing(&t).ok());
+            if let Some(k) = kept.as_mut() {
+                xtask::hil::rebase_timing(k, margin);
+            }
             let (folded, replaced) = rsk_hil::kernel_timing::fold(kept, new);
             match std::fs::write(&path, rsk_model::print(&folded)) {
                 Ok(()) => {
@@ -885,7 +889,7 @@ fn release_timing_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::confi
                         "Kernel_Timing_Parameters {} {} (margin {} %, R34.6): {}",
                         if replaced { "written to" } else { "folded into" },
                         ws.rel(&path),
-                        xtask::hil::MARGIN_PERCENT,
+                        margin,
                         what.join("; ")
                     ));
                 }
@@ -896,11 +900,14 @@ fn release_timing_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::confi
     }
     // Task 19.1: the WCET_Records of the run (Task entries from the Budget
     // accounting, Critical_Section sites), folded into the committed set.
-    match task_model.as_ref().and_then(|m| rsk_hil::wcet_records::record(&inputs, &out, m, &binding, xtask::hil::MARGIN_PERCENT)) {
+    match task_model.as_ref().and_then(|m| rsk_hil::wcet_records::record(&inputs, &out, m, &binding, margin)) {
         Some(new) => {
             let _ = std::fs::write(work.join("wcet.json"), rsk_model::print(&new));
             let path = xtask::hil::wcet_record_path(&ws.root, variant);
-            let kept = std::fs::read_to_string(&path).ok().and_then(|t| rsk_model::read_wcet_set(&t).ok());
+            let mut kept = std::fs::read_to_string(&path).ok().and_then(|t| rsk_model::read_wcet_set(&t).ok());
+            if let Some(k) = kept.as_mut() {
+                xtask::hil::rebase_wcet(k, margin);
+            }
             let (folded, replaced) = rsk_hil::wcet_records::fold(kept, new);
             match std::fs::write(&path, rsk_model::print(&folded)) {
                 Ok(()) => {
@@ -910,7 +917,7 @@ fn release_timing_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::confi
                         if replaced { "written to" } else { "folded into" },
                         ws.rel(&path),
                         folded.records.len(),
-                        xtask::hil::MARGIN_PERCENT,
+                        margin,
                         what.join("; ")
                     ));
                 }

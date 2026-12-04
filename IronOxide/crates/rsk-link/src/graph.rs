@@ -105,7 +105,7 @@ pub fn pc_write_unread(first: u16, second: Option<u16>) -> bool {
 
 /// Whether the instruction is one that only writes a core register other
 /// than SP and PC from a register or a constant: `mov Rd, Rm` (T1, the
-/// high-register form), `movs Rd, #imm8`, `movw`, `movt`. No memory access,
+/// high-register form), `movs Rd, #imm8`, `mov.w Rd, #const`, `movw`, `movt`. No memory access,
 /// no branch, no flag a later instruction of the prologue depends on.
 pub fn register_move(first: u16, second: Option<u16>) -> bool {
     match second {
@@ -118,7 +118,9 @@ pub fn register_move(first: u16, second: Option<u16>) -> bool {
         }
         Some(w2) => {
             let rd = (w2 >> 8) & 0xF;
-            (first & 0xFBF0 == 0xF240 || first & 0xFBF0 == 0xF2C0) && w2 & 0x8000 == 0 && rd != 13 && rd != 15
+            // `mov.w Rd, #const` (T2, the modified immediate; 2026-12-04:
+            // `mov.w lr, #0` in the rig builds' `Reset`), `movw`, `movt`.
+            (first & 0xFBEF == 0xF04F || first & 0xFBF0 == 0xF240 || first & 0xFBF0 == 0xF2C0) && w2 & 0x8000 == 0 && rd != 13 && rd != 15
         }
     }
 }
@@ -786,6 +788,9 @@ mod tests {
         assert_eq!(first_unmasked(&[], 0x100, &words), None);
         // The moves that are allowed, and those that are not.
         assert!(register_move(0x466f, None) && register_move(0x2100, None) && register_move(0xf64d, Some(0x1070)) && register_move(0xf2c0, Some(0x0000)));
+        assert!(register_move(0xf04f, Some(0x0e00)), "mov.w lr, #0");
+        assert!(!register_move(0xf04f, Some(0x0d00)) && !register_move(0xf04f, Some(0x0f00)), "mov.w sp/pc, #0");
+        assert!(!register_move(0xf06f, Some(0x0e00)) && !register_move(0xf04e, Some(0x0e00)), "mvn lr, #0; orr lr, lr, #0");
         assert!(!register_move(0x4685, None), "mov sp, r0");
         assert!(!register_move(0x4687, None), "mov pc, r0");
         assert!(!register_move(0x6001, None), "str r1, [r0]");

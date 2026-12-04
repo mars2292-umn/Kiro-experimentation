@@ -377,25 +377,29 @@ def lowerTasks (tasks : List terms.TaskIn) (ti : terms.TaskIn) : Nat :=
   (tasks.filter (fun t => decide (t.priority.val < ti.priority.val))).length
 
 /-- `O_i` with the deferred dispatch vectors: `specO` and `Δ_dispatch` for
-each Task of a lower Priority (`terms::spec_od`). -/
+each Task of a lower Priority, and (since 2026-12-04) one more for the
+Job's own dispatch vector taken a second time (`terms::spec_od`). -/
 def specOd (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params) (sites : Nat)
     (any_fpu : Bool) : Nat :=
-  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti
+  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti + 1)
 
-/-- `O_j` as a Job costs the Tasks below it: `specO` and one `Δ_dispatch`
-when a Task of a lower Priority exists (`terms::spec_oe`). -/
+/-- `O_j` as a Job costs the Tasks below it: `specO`, one `Δ_dispatch`
+when a Task of a lower Priority exists, and (since 2026-12-04) one more
+for its own vector's second entry (`terms::spec_oe`). -/
 def specOe (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params) (sites : Nat)
     (any_fpu : Bool) : Nat :=
   specO ti p sites any_fpu + (if lowerTasks tasks ti = 0 then 0 else p.dispatch.val)
+    + p.dispatch.val
 
 theorem specO_le_specOe (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params)
-    (sites : Nat) (any_fpu : Bool) : specO ti p sites any_fpu ≤ specOe tasks ti p sites any_fpu :=
-  Nat.le_add_right _ _
+    (sites : Nat) (any_fpu : Bool) : specO ti p sites any_fpu ≤ specOe tasks ti p sites any_fpu := by
+  unfold specOe; omega
 
 theorem specOe_le_specOd (tasks : List terms.TaskIn) (ti : terms.TaskIn) (p : terms.Params)
     (sites : Nat) (any_fpu : Bool) :
     specOe tasks ti p sites any_fpu ≤ specOd tasks ti p sites any_fpu := by
   unfold specOe specOd
+  rw [Nat.mul_succ]
   split
   · omega
   · rename_i h
@@ -502,6 +506,12 @@ theorem derive_all_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc
     | some v0 =>
       simp only []
       have hv0 := ho v0 rfl
+      step as ⟨ ob, hob ⟩
+      cases ob with
+      | none => simp
+      | some vb =>
+      simp only []
+      have hvb := hob vb rfl
       step as ⟨ od, hod ⟩
       cases od with
       | none => simp
@@ -515,25 +525,29 @@ theorem derive_all_body_spec (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc
       simp only []
       have hvs := hoo v rfl
       have hv : v.val = specOd tasks.val t p stats.count.val any_fpu := by
-        unfold specOd; rw [hvs, hv0, hvd, hlower]
-      have hoe : (if lower = 0#u64 then ok v0 else v0 + p.dispatch)
+        unfold specOd; rw [hvs, hv0, hvd, hvb, hlower, Nat.mul_succ]
+      have hm : v.val ≤ U64.max := by scalar_tac
+      rw [hvs, hvd, hvb] at hm
+      have hoe : (if lower = 0#u64 then v0 + p.dispatch
+          else do
+            let i2 ← v0 + p.dispatch
+            i2 + p.dispatch)
           ⦃ oe => oe.val = specOe tasks.val t p stats.count.val any_fpu ⦄ := by
         unfold specOe
         by_cases hl0 : lower = 0#u64
         · rw [if_pos hl0]
-          simp only [WP.spec_ok]
+          have hfit : v0.val + p.dispatch.val ≤ U64.max := by omega
+          step as ⟨ oe, hoev ⟩
           have : lowerTasks tasks.val t = 0 := by rw [← hlower, hl0]; rfl
-          rw [if_pos this, hv0]; rfl
+          rw [if_pos this, hoev, hv0]; omega
         · rw [if_neg hl0]
           have hl1 : 1 ≤ lower.val := by scalar_tac
-          have hfit : v0.val + p.dispatch.val ≤ U64.max := by
-            have : p.dispatch.val * 1 ≤ p.dispatch.val * lower.val := Nat.mul_le_mul_left _ hl1
-            have hm : v.val ≤ U64.max := by scalar_tac
-            rw [hvs, hvd] at hm
-            omega
+          have h1 : p.dispatch.val * 1 ≤ p.dispatch.val * lower.val := Nat.mul_le_mul_left _ hl1
+          have hfit : v0.val + p.dispatch.val + p.dispatch.val ≤ U64.max := by omega
+          step as ⟨ i2, hi2v ⟩
           step as ⟨ oe, hoev ⟩
           have : lowerTasks tasks.val t ≠ 0 := by rw [← hlower]; omega
-          rw [if_neg this, hoev, hv0]
+          rw [if_neg this, hoev, hi2v, hv0]
       step with hoe as ⟨ oe, hoev ⟩
       step with interference_bound_spec as ⟨ o1, ho1 ⟩
       cases o1 with

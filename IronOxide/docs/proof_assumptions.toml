@@ -695,6 +695,13 @@ evidence = "The type is transparent to Verus (its definition is read, not assume
 file = "crates/rsk-analyzer/src/copy_v.rs"
 construct = "#[verifier::external_type_specification]"
 item = ""
+why = "ExStopWork: `rsk_model::task_model::StopWork` (2026-12-04), a field of `Partition`, declared so that `Partition` can be; a structure of integers defined in `rsk-model`. No axiom about its values."
+evidence = "The type is transparent to Verus (its definition is read, not assumed); no function of the module reads it."
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
 why = "ExPartition: `rsk_model::task_model::Partition`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
 
@@ -1521,6 +1528,13 @@ construct = "#[creusot_std::macros::trusted]"
 item = "debug"
 why = "App_Prover (Creusot): the body reads or writes the Kernel's cell, raw memory, a register or ends in a supervisor call, none of which Creusot models; the contract is trusted and restates what the Partition API promises of the function."
 evidence = "The function is in the crate Verus verifies against `svc_abi` (where it is proven or has its own registered construct); the HIL isolation and response suites exercise the API on the board; docs/proofs_and_assumptions.md sections 8 and 9. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "spin_even"
+why = "App_Prover (Creusot): the cycle-attribution test's busy loop (feature `spin-even`, HIL builds only; 2026-12-04), whose body is a counted assembly loop in the Kernel_Unsafe_Module that Creusot does not model. No contract: nothing is promised of it but that it returns."
+evidence = "Never in a Flight_Build (the feature is enabled only by the Partition crates' `cycles` feature); the loop is UJ-066 of crates/rsk-kernel/unsafe_justifications.toml; the rig's cycle-attribution runs execute it (docs/hil/cycles_nrf52840_cycles.md)."
 
 [[assumption]]
 file = "crates/rsk/src/lib.rs"

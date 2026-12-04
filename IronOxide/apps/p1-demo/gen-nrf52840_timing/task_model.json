@@ -133,6 +133,13 @@
       "overrun": "RECORD_AND_CONTINUE",
       "deadline_miss": "RECORD_ONLY",
       "mit_threshold": 1000,
+      "stop_work": {
+        "tasks": 3,
+        "resources": 2,
+        "dma_channels": 0,
+        "endpoint_roles": 0,
+        "derived": true
+      },
       "regions": {
         "code": 32768,
         "ram": 32768,
@@ -177,6 +184,13 @@
       "overrun": "END_JOB",
       "deadline_miss": "RECORD_ONLY",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 2,
+        "resources": 0,
+        "dma_channels": 0,
+        "endpoint_roles": 0,
+        "derived": true
+      },
       "regions": {
         "code": 32768,
         "ram": 32768,
@@ -237,6 +251,13 @@
       "overrun": "END_JOB",
       "deadline_miss": "RECORD_ONLY",
       "mit_threshold": 10,
+      "stop_work": {
+        "tasks": 2,
+        "resources": 1,
+        "dma_channels": 2,
+        "endpoint_roles": 0,
+        "derived": true
+      },
       "regions": {
         "code": 32768,
         "ram": 32768,

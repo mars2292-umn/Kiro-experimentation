@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_timing_short",
-  "binary_hash": "sha256:1b37d6e81132439fc519465a47315aa31bdf39e18fab95f1aff785bf7c86ce82",
+  "binary_hash": "sha256:8bd6cc433f25853ffd8cdd82def261f76d47599490e163cc4d07cdc3b901c6e2",
   "threshold_percent": 50,
   "items": [
     {
@@ -143,7 +143,7 @@
       "covered": 13,
       "percent": 92,
       "uncovered": [
-        "p1_demo_part1::log: 424:72 false"
+        "p1_demo_part1::log: 444:72 false"
       ]
     },
     {
@@ -166,9 +166,9 @@
       "functions": [
         "_ZN13p1_demo_part212traffic_step17h8e8b9dfbcb11f9abE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h062d75b4fa652170E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h602121565a802abaE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h70bd872edbe231daE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h19fad3e1485f052aE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h864303426c084155E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8e9d61e90c508e3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hcaef77922e55b2b5E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfa58590c3962e2b3E",
         "_ZN13p1_demo_part25Stats6record17h66a50adf12ea603cE",
@@ -199,9 +199,9 @@
       "functions": [
         "_ZN13p1_demo_part212traffic_step17h8e8b9dfbcb11f9abE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h062d75b4fa652170E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h602121565a802abaE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h70bd872edbe231daE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h19fad3e1485f052aE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h864303426c084155E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8e9d61e90c508e3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hcaef77922e55b2b5E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfa58590c3962e2b3E",
         "_ZN13p1_demo_part25Stats6record17h66a50adf12ea603cE",
@@ -232,9 +232,9 @@
       "functions": [
         "_ZN13p1_demo_part212traffic_step17h8e8b9dfbcb11f9abE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h062d75b4fa652170E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h602121565a802abaE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h70bd872edbe231daE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h19fad3e1485f052aE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h864303426c084155E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8e9d61e90c508e3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hcaef77922e55b2b5E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfa58590c3962e2b3E",
         "_ZN13p1_demo_part25Stats6record17h66a50adf12ea603cE",
@@ -266,9 +266,9 @@
       "functions": [
         "_ZN13p1_demo_part212traffic_step17h8e8b9dfbcb11f9abE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h062d75b4fa652170E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h602121565a802abaE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h70bd872edbe231daE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h19fad3e1485f052aE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h864303426c084155E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8e9d61e90c508e3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hcaef77922e55b2b5E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfa58590c3962e2b3E",
         "_ZN13p1_demo_part25Stats6record17h66a50adf12ea603cE",
@@ -497,7 +497,7 @@
       "branches": 6,
       "covered": 5,
       "uncovered": [
-        "424:72 false"
+        "444:72 false"
       ]
     },
     {

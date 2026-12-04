@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_stress_short",
-  "binary_hash": "sha256:56cea57a3cfc9ccb59135e5ccd746d19649a97b1d0ff6d129e2a9f3beee02b28",
+  "binary_hash": "sha256:c94825eb3af0f138e7f514a9674fd771ed7ec5b599d620fbfa501bdac77f128f",
   "threshold_percent": 50,
   "items": [
     {
@@ -136,8 +136,8 @@
       "covered": 20,
       "percent": 90,
       "uncovered": [
-        "p1_demo_part1::log::{closure}: 415:38 true",
-        "p1_demo_part1::log::{closure}: 415:38 false"
+        "p1_demo_part1::log::{closure}: 435:38 true",
+        "p1_demo_part1::log::{closure}: 435:38 false"
       ]
     },
     {
@@ -161,12 +161,12 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
         "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h41a3957b209d3c3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfc33972bfd34a44eE",
         "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
         "_ZN13p1_demo_part26filter17h2f7b8acd418aca15E",
         "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h423459c677c0ad66E",
@@ -180,8 +180,8 @@
         "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 26,
-      "covered": 17,
-      "percent": 65,
+      "covered": 19,
+      "percent": 73,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -189,9 +189,7 @@
         "p1_demo_part2::traffic_step: 196:12 true",
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
-        "p1_demo_part2::Stats::record: 423:12 false",
-        "p1_demo_part2::filter::{closure}: 534:67 false",
-        "p1_demo_part2::inject::spin_ms: 38:84 false"
+        "p1_demo_part2::Stats::record: 423:12 false"
       ]
     },
     {
@@ -199,12 +197,12 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
         "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h41a3957b209d3c3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfc33972bfd34a44eE",
         "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
         "_ZN13p1_demo_part26filter17h2f7b8acd418aca15E",
         "_ZN13p1_demo_part26filter28_$u7b$$u7b$closure$u7d$$u7d$17h423459c677c0ad66E",
@@ -218,8 +216,8 @@
         "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 26,
-      "covered": 17,
-      "percent": 65,
+      "covered": 19,
+      "percent": 73,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -227,9 +225,7 @@
         "p1_demo_part2::traffic_step: 196:12 true",
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
-        "p1_demo_part2::Stats::record: 423:12 false",
-        "p1_demo_part2::filter::{closure}: 534:67 false",
-        "p1_demo_part2::inject::spin_ms: 38:84 false"
+        "p1_demo_part2::Stats::record: 423:12 false"
       ]
     },
     {
@@ -237,12 +233,12 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
         "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h41a3957b209d3c3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfc33972bfd34a44eE",
         "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
         "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
         "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
@@ -255,8 +251,8 @@
         "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 24,
-      "covered": 14,
-      "percent": 58,
+      "covered": 15,
+      "percent": 62,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -265,7 +261,6 @@
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
         "p1_demo_part2::Stats::record: 423:12 false",
-        "p1_demo_part2::inject::spin_ms: 38:84 false",
         "p1_demo_part2::sampler::{closure}: 699:34 true",
         "p1_demo_part2::sampler::{closure}: 699:34 false"
       ]
@@ -275,12 +270,12 @@
       "functions": [
         "_ZN13p1_demo_part210rsk_target2ms17h6a59adcc7d31e8a5E",
         "_ZN13p1_demo_part212traffic_step17h975bff8f8f2b3e3bE",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h0d59f58305c29629E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h1356e9c50dc8cb50E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h361a08c8e32311bfE",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h41a3957b209d3c3dE",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h59b3a30052a4f6d7E",
         "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h63a20717875d4034E",
-        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17h8796477d12a79095E",
+        "_ZN13p1_demo_part212traffic_step28_$u7b$$u7b$closure$u7d$$u7d$17hfc33972bfd34a44eE",
         "_ZN13p1_demo_part25Stats6record17h36a8064e808a2c85E",
         "_ZN13p1_demo_part26inject7spin_ms17h9ef2f1a2a4cff0d7E",
         "_ZN13p1_demo_part27lowpass17hf2cd752e3977096eE",
@@ -293,8 +288,8 @@
         "_ZN13p1_demo_part25Stats3new17h7e4b4bda81379840E"
       ],
       "branches": 24,
-      "covered": 14,
-      "percent": 58,
+      "covered": 15,
+      "percent": 62,
       "uncovered": [
         "p1_demo_part2::traffic_step: 184:8 true",
         "p1_demo_part2::traffic_step: 186:12 true",
@@ -303,7 +298,6 @@
         "p1_demo_part2::traffic_step: 219:20 false",
         "p1_demo_part2::traffic_step::{closure}: 210:16 false",
         "p1_demo_part2::Stats::record: 423:12 false",
-        "p1_demo_part2::inject::spin_ms: 38:84 false",
         "p1_demo_part2::sampler::{closure}: 699:34 true",
         "p1_demo_part2::sampler::{closure}: 699:34 false"
       ]
@@ -415,10 +409,8 @@
       "name": "p1_demo_part2::filter::{closure}",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
       "branches": 6,
-      "covered": 5,
-      "uncovered": [
-        "534:67 false"
-      ]
+      "covered": 6,
+      "uncovered": []
     },
     {
       "name": "p1_demo_part2::filter::{closure}::{closure}",
@@ -431,10 +423,8 @@
       "name": "p1_demo_part2::inject::spin_ms",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/part2/src/lib.rs",
       "branches": 4,
-      "covered": 3,
-      "uncovered": [
-        "38:84 false"
-      ]
+      "covered": 4,
+      "uncovered": []
     },
     {
       "name": "p1_demo_part2::lowpass",
@@ -564,8 +554,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "415:38 true",
-        "415:38 false"
+        "435:38 true",
+        "435:38 false"
       ]
     },
     {

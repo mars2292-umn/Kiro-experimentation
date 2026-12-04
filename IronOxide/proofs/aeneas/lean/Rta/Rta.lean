@@ -29,7 +29,7 @@ structure rta.Term where
   bound : Std.U64
 
 /-- [rsk_analyzer::rta::Outcome]
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 125:0-132:1
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 301:0-308:1
     Visibility: public -/
 @[discriminant isize]
 inductive rta.Outcome where
@@ -38,7 +38,7 @@ inductive rta.Outcome where
 | Overflow : rta.Outcome
 
 /-- [rsk_analyzer::rta::ceil_div_exec]:
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 135:0-143:1 -/
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 311:0-319:1 -/
 def rta.ceil_div_exec
   (a : Std.U64) (t : Std.U64) : Result (Option Std.U64) := do
   let i ← t - 1#u64
@@ -50,7 +50,7 @@ def rta.ceil_div_exec
        ok (some i3)
 
 /-- [rsk_analyzer::rta::interference_exec]:
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 147:0-187:1 -/
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 323:0-363:1 -/
 def rta.interference_exec
   (terms : alloc.vec.Vec rta.Term) («from» : Std.Usize) (w : Std.U64) :
   Result (Option Std.U64)
@@ -92,7 +92,7 @@ def rta.interference_exec
 partial_fixpoint
 
 /-- [rsk_analyzer::rta::fixpoint]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 215:4-249:5
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 391:4-425:5
     Visibility: public -/
 @[rust_loop_body]
 def rta.fixpoint_loop.body
@@ -118,7 +118,7 @@ def rta.fixpoint_loop.body
         else ok (cont next)
 
 /-- [rsk_analyzer::rta::fixpoint]: loop 0:
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 215:4-249:5
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 391:4-425:5
     Visibility: public -/
 @[rust_loop]
 def rta.fixpoint_loop
@@ -131,7 +131,7 @@ def rta.fixpoint_loop
     w
 
 /-- [rsk_analyzer::rta::fixpoint]:
-    Source: 'crates/rsk-analyzer/src/rta.rs', lines 191:0-250:1
+    Source: 'crates/rsk-analyzer/src/rta.rs', lines 367:0-426:1
     Visibility: public -/
 def rta.fixpoint
   (base : Std.U64) (terms : alloc.vec.Vec rta.Term) (jitter : Std.U64)
@@ -207,7 +207,7 @@ structure terms.Derived where
   j : Std.U64
 
 /-- [rsk_analyzer::terms::add]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 404:0-410:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 415:0-421:1 -/
 def terms.add (a : Std.U64) (b : Std.U64) : Result (Option Std.U64) := do
   let i ← core.num.U64.MAX - b
   if a > i
@@ -216,7 +216,7 @@ def terms.add (a : Std.U64) (b : Std.U64) : Result (Option Std.U64) := do
        ok (some i1)
 
 /-- [rsk_analyzer::terms::mul]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 413:0-423:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 424:0-434:1 -/
 def terms.mul (a : Std.U64) (b : Std.U64) : Result (Option Std.U64) := do
   let i ← lift (UScalar.cast .U128 a)
   let i1 ← lift (UScalar.cast .U128 b)
@@ -228,14 +228,14 @@ def terms.mul (a : Std.U64) (b : Std.U64) : Result (Option Std.U64) := do
        ok (some i3)
 
 /-- [rsk_analyzer::terms::SiteStats]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 427:0-430:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 438:0-441:1
     Visibility: public -/
 structure terms.SiteStats where
   count : Std.U64
   longest : Std.U64
 
 /-- [rsk_analyzer::terms::site_stats]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 440:4-458:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 451:4-469:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.site_stats_loop.body
@@ -266,7 +266,7 @@ def terms.site_stats_loop.body
   else ok (done (count, longest))
 
 /-- [rsk_analyzer::terms::site_stats]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 440:4-458:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 451:4-469:5
     Visibility: public -/
 @[rust_loop]
 def terms.site_stats_loop
@@ -280,7 +280,7 @@ def terms.site_stats_loop
     (count, longest, k)
 
 /-- [rsk_analyzer::terms::site_stats]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 432:0-460:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 443:0-471:1
     Visibility: public -/
 def terms.site_stats
   (sites : alloc.vec.Vec terms.Site) (t : Std.Usize) :
@@ -290,7 +290,7 @@ def terms.site_stats
   ok { count, longest }
 
 /-- [rsk_analyzer::terms::overrun_extra_of]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 464:0-481:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 475:0-492:1 -/
 def terms.overrun_extra_of
   (t : terms.TaskIn) (p : terms.Params) (counted : Std.U64) :
   Result (Option Std.U64)
@@ -309,7 +309,7 @@ def terms.overrun_extra_of
   else ok (some 0#u64)
 
 /-- [rsk_analyzer::terms::overhead]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 485:0-539:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 496:0-550:1
     Visibility: public -/
 def terms.overhead
   (t : terms.TaskIn) (p : terms.Params) (sites : Std.U64) (any_fpu : Bool) :
@@ -833,7 +833,7 @@ def terms.overhead
                                           | some _ => ok o17
 
 /-- [rsk_analyzer::terms::interference_bound]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 587:0-600:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 598:0-611:1
     Visibility: public -/
 def terms.interference_bound
   (t : terms.TaskIn) (p : terms.Params) (longest_cs : Std.U64) (o : Std.U64) :
@@ -856,14 +856,14 @@ def terms.interference_bound
   else terms.add t.budget o
 
 /-- [rsk_analyzer::terms::Blocking]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 604:0-607:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 615:0-618:1
     Visibility: public -/
 structure terms.Blocking where
   b : Std.U64
   site : Option Std.Usize
 
 /-- [rsk_analyzer::terms::blocking]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 626:4-671:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 637:4-682:1
     Visibility: public -/
 @[rust_loop_body]
 def terms.blocking_loop.body
@@ -934,7 +934,7 @@ def terms.blocking_loop.body
   else ok (done (some { b, site }))
 
 /-- [rsk_analyzer::terms::blocking]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 626:4-671:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 637:4-682:1
     Visibility: public -/
 @[rust_loop]
 def terms.blocking_loop
@@ -949,7 +949,7 @@ def terms.blocking_loop
     (b, site, k)
 
 /-- [rsk_analyzer::terms::blocking]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 609:0-671:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 620:0-682:1
     Visibility: public -/
 def terms.blocking
   (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Vec terms.Site)
@@ -968,7 +968,7 @@ def terms.blocking
   terms.blocking_loop tasks sites p.detect p.enforce ti b none 0#usize
 
 /-- [rsk_analyzer::terms::lower_of]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 699:4-711:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 849:4-861:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.lower_of_loop.body
@@ -994,7 +994,7 @@ def terms.lower_of_loop.body
   else ok (done count)
 
 /-- [rsk_analyzer::terms::lower_of]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 699:4-711:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 849:4-861:5
     Visibility: public -/
 @[rust_loop]
 def terms.lower_of_loop
@@ -1007,7 +1007,7 @@ def terms.lower_of_loop
     (count, k)
 
 /-- [rsk_analyzer::terms::lower_of]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 693:0-713:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 843:0-863:1
     Visibility: public -/
 @[reducible]
 def terms.lower_of
@@ -1015,7 +1015,7 @@ def terms.lower_of
   terms.lower_of_loop tasks i 0#u64 0#usize
 
 /-- [rsk_analyzer::terms::derive_all]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 726:4-787:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 876:4-950:1
     Visibility: public -/
 @[rust_loop_body]
 def terms.derive_all_loop.body
@@ -1041,38 +1041,45 @@ def terms.derive_all_loop.body
       match o1 with
       | none => ok (done none)
       | some v1 =>
-        let o2 ← terms.add v v1
+        let o2 ← terms.add v1 p.dispatch
         match o2 with
         | none => ok (done none)
         | some v2 =>
-          let oe ← if lower = 0#u64
-                     then ok v
-                     else v + p.dispatch
-          let o3 ← terms.interference_bound t p stats.longest oe
+          let o3 ← terms.add v v2
           match o3 with
           | none => ok (done none)
           | some v3 =>
-            let o4 ← terms.blocking tasks sites i p
+            let oe ←
+              if lower = 0#u64
+              then v + p.dispatch
+              else do
+                   let i2 ← v + p.dispatch
+                   i2 + p.dispatch
+            let o4 ← terms.interference_bound t p stats.longest oe
             match o4 with
             | none => ok (done none)
             | some v4 =>
-              let out1 ←
-                alloc.vec.Vec.push out
-                  ({
-                     sites := stats.count,
-                     longest_cs := stats.longest,
-                     o := v2,
-                     e := v3,
-                     b := v4.b,
-                     b_site := v4.site,
-                     j := p.j_rel
-                   } : terms.Derived)
-              let i2 ← i + 1#usize
-              ok (cont (out1, i2))
+              let o5 ← terms.blocking tasks sites i p
+              match o5 with
+              | none => ok (done none)
+              | some v5 =>
+                let out1 ←
+                  alloc.vec.Vec.push out
+                    ({
+                       sites := stats.count,
+                       longest_cs := stats.longest,
+                       o := v3,
+                       e := v4,
+                       b := v5.b,
+                       b_site := v5.site,
+                       j := p.j_rel
+                     } : terms.Derived)
+                let i2 ← i + 1#usize
+                ok (cont (out1, i2))
   else ok (done (some out))
 
 /-- [rsk_analyzer::terms::derive_all]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 726:4-787:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 876:4-950:1
     Visibility: public -/
 @[rust_loop]
 def terms.derive_all_loop
@@ -1087,7 +1094,7 @@ def terms.derive_all_loop
     (out, i)
 
 /-- [rsk_analyzer::terms::derive_all]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 717:0-787:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 867:0-950:1
     Visibility: public -/
 @[reducible]
 def terms.derive_all
@@ -1099,7 +1106,7 @@ def terms.derive_all
     0#usize
 
 /-- [rsk_analyzer::terms::Interferer]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 965:0-972:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1128:0-1135:1
     Visibility: public -/
 structure terms.Interferer where
   priority : Std.U8
@@ -1110,27 +1117,27 @@ structure terms.Interferer where
   events : Std.U64
 
 /-- [rsk_analyzer::terms::TERM_JOBS]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 975:0-975:28
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1138:0-1138:28
     Visibility: public -/
 @[global_simps, irreducible] def terms.TERM_JOBS : Std.U8 := 0#u8
 
 /-- [rsk_analyzer::terms::TERM_INTAKE]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 977:0-977:30
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1140:0-1140:30
     Visibility: public -/
 @[global_simps, irreducible] def terms.TERM_INTAKE : Std.U8 := 1#u8
 
 /-- [rsk_analyzer::terms::TERM_EVENTS]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 979:0-979:30
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1142:0-1142:30
     Visibility: public -/
 @[global_simps, irreducible] def terms.TERM_EVENTS : Std.U8 := 2#u8
 
 /-- [rsk_analyzer::terms::TERM_HOUSEKEEPING]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 981:0-981:36
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1144:0-1144:36
     Visibility: public -/
 @[global_simps, irreducible] def terms.TERM_HOUSEKEEPING : Std.U8 := 3#u8
 
 /-- [rsk_analyzer::terms::TermOf]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 986:0-990:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1149:0-1153:1
     Visibility: public -/
 structure terms.TermOf where
   task : Std.Usize
@@ -1138,7 +1145,7 @@ structure terms.TermOf where
   term : rta.Term
 
 /-- [rsk_analyzer::terms::terms_for]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1070:4-1095:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1233:4-1258:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.terms_for_loop.body
@@ -1205,7 +1212,7 @@ def terms.terms_for_loop.body
   else ok (done out)
 
 /-- [rsk_analyzer::terms::terms_for]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1070:4-1095:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1233:4-1258:5
     Visibility: public -/
 @[rust_loop]
 def terms.terms_for_loop
@@ -1218,7 +1225,7 @@ def terms.terms_for_loop
     (out, ti, j)
 
 /-- [rsk_analyzer::terms::terms_for]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1058:0-1099:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1221:0-1262:1
     Visibility: public -/
 def terms.terms_for
   (tasks : alloc.vec.Vec terms.Interferer) (i : Std.Usize) (hk : rta.Term) :
@@ -1235,7 +1242,7 @@ def terms.terms_for
     terms.TermOf)
 
 /-- [rsk_analyzer::terms::Verdict]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1110:0-1115:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1273:0-1278:1
     Visibility: public -/
 structure terms.Verdict where
   w : Std.U64
@@ -1244,7 +1251,7 @@ structure terms.Verdict where
   overflow : Bool
 
 /-- [rsk_analyzer::terms::response_of]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1152:4-1162:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1315:4-1325:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.response_of_loop.body
@@ -1265,7 +1272,7 @@ def terms.response_of_loop.body
   else ok (done plain_terms)
 
 /-- [rsk_analyzer::terms::response_of]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1152:4-1162:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1315:4-1325:5
     Visibility: public -/
 @[rust_loop]
 def terms.response_of_loop
@@ -1279,7 +1286,7 @@ def terms.response_of_loop
     (plain_terms, k)
 
 /-- [rsk_analyzer::terms::response_of]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1132:0-1191:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1295:0-1354:1
     Visibility: public -/
 def terms.response_of
   (tasks : alloc.vec.Vec terms.Interferer) (i : Std.Usize) (c : Std.U64)
@@ -1343,14 +1350,14 @@ def terms.response_of
            }, own_terms)
 
 /-- [rsk_analyzer::terms::Window]
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1195:0-1198:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1358:0-1361:1
     Visibility: public -/
 structure terms.Window where
   period : Std.U64
   deadline : Std.U64
 
 /-- [rsk_analyzer::terms::lower_event_count]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1247:0-1252:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1648:0-1653:1 -/
 def terms.lower_event_count
   (t : terms.TaskIn) (quiet : Bool) : Result Std.U64 := do
   let base ←
@@ -1364,7 +1371,7 @@ def terms.lower_event_count
   else base + 1#u64
 
 /-- [rsk_analyzer::terms::analyse_pass]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1269:4-1298:5 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1670:4-1699:5 -/
 @[rust_loop_body]
 def terms.analyse_pass_loop0.body
   (tasks : alloc.vec.Vec terms.TaskIn) (p : terms.Params)
@@ -1410,7 +1417,7 @@ def terms.analyse_pass_loop0.body
   else ok (done (p, its))
 
 /-- [rsk_analyzer::terms::analyse_pass]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1269:4-1298:5 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1670:4-1699:5 -/
 @[rust_loop]
 def terms.analyse_pass_loop0
   (tasks : alloc.vec.Vec terms.TaskIn) (p : terms.Params)
@@ -1425,7 +1432,7 @@ def terms.analyse_pass_loop0
     (its, j)
 
 /-- [rsk_analyzer::terms::analyse_pass]: loop body 1:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1308:4-1330:5 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1709:4-1731:5 -/
 @[rust_loop_body]
 def terms.analyse_pass_loop1.body
   (tasks : alloc.vec.Vec terms.TaskIn) (p : terms.Params)
@@ -1462,7 +1469,7 @@ def terms.analyse_pass_loop1.body
   else ok (done (verdicts, all_terms))
 
 /-- [rsk_analyzer::terms::analyse_pass]: loop 1:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1308:4-1330:5 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1709:4-1731:5 -/
 @[rust_loop]
 def terms.analyse_pass_loop1
   (tasks : alloc.vec.Vec terms.TaskIn) (p : terms.Params)
@@ -1480,7 +1487,7 @@ def terms.analyse_pass_loop1
     (verdicts, all_terms, i)
 
 /-- [rsk_analyzer::terms::analyse_pass]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1257:0-1332:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1658:0-1733:1 -/
 def terms.analyse_pass
   (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Vec terms.Site)
   (p : terms.Params) (any_fpu : Bool) (windows : alloc.vec.Vec terms.Window)
@@ -1496,7 +1503,7 @@ def terms.analyse_pass
     terms.Verdict) (alloc.vec.Vec.new (alloc.vec.Vec terms.TermOf)) 0#usize
 
 /-- [rsk_analyzer::terms::analyse_all]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1370:4-1376:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1771:4-1777:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.analyse_all_loop0.body
@@ -1511,7 +1518,7 @@ def terms.analyse_all_loop0.body
   else ok (done quiet)
 
 /-- [rsk_analyzer::terms::analyse_all]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1370:4-1376:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1771:4-1777:5
     Visibility: public -/
 @[rust_loop]
 def terms.analyse_all_loop0
@@ -1523,7 +1530,7 @@ def terms.analyse_all_loop0
     (quiet, j)
 
 /-- [rsk_analyzer::terms::analyse_all]: loop body 2:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1393:8-1403:9
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1794:8-1804:9
     Visibility: public -/
 @[rust_loop_body]
 def terms.analyse_all_loop1_loop0.body
@@ -1549,7 +1556,7 @@ def terms.analyse_all_loop1_loop0.body
   else ok (done (next, same))
 
 /-- [rsk_analyzer::terms::analyse_all]: loop 2:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1393:8-1403:9
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1794:8-1804:9
     Visibility: public -/
 @[rust_loop]
 def terms.analyse_all_loop1_loop0
@@ -1564,7 +1571,7 @@ def terms.analyse_all_loop1_loop0
     (next, same, k)
 
 /-- [rsk_analyzer::terms::analyse_all]: loop body 3:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1411:8-1420:9
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1812:8-1821:9
     Visibility: public -/
 @[rust_loop_body]
 def terms.analyse_all_loop1_loop1.body
@@ -1592,7 +1599,7 @@ def terms.analyse_all_loop1_loop1.body
   else ok (done ok1)
 
 /-- [rsk_analyzer::terms::analyse_all]: loop 3:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1411:8-1420:9
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1812:8-1821:9
     Visibility: public -/
 @[rust_loop]
 def terms.analyse_all_loop1_loop1
@@ -1605,7 +1612,7 @@ def terms.analyse_all_loop1_loop1
     (ok1, m)
 
 /-- [rsk_analyzer::terms::analyse_all]: loop body 1:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1379:4-1428:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1780:4-1829:5
     Visibility: public -/
 @[rust_loop_body]
 def terms.analyse_all_loop1.body
@@ -1637,7 +1644,7 @@ def terms.analyse_all_loop1.body
   else ok (done (quiet, verdicts, all_terms))
 
 /-- [rsk_analyzer::terms::analyse_all]: loop 1:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1379:4-1428:5
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1780:4-1829:5
     Visibility: public -/
 @[rust_loop]
 def terms.analyse_all_loop1
@@ -1656,7 +1663,7 @@ def terms.analyse_all_loop1
     (quiet, verdicts, all_terms, pass)
 
 /-- [rsk_analyzer::terms::analyse_all]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1351:0-1430:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1752:0-1831:1
     Visibility: public -/
 def terms.analyse_all
   (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Vec terms.Site)
@@ -1679,7 +1686,7 @@ def terms.analyse_all
     ok (some (d, verdicts1, all_terms1, quiet1))
 
 /-- [rsk_analyzer::terms::first_late_window]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1536:4-1546:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1937:4-1947:1 -/
 @[rust_loop_body]
 def terms.first_late_window_loop.body
   (windows : alloc.vec.Vec terms.Window) (j : Std.Usize) :
@@ -1698,7 +1705,7 @@ def terms.first_late_window_loop.body
   else ok (done none)
 
 /-- [rsk_analyzer::terms::first_late_window]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1536:4-1546:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1937:4-1947:1 -/
 @[rust_loop]
 def terms.first_late_window_loop
   (windows : alloc.vec.Vec terms.Window) (j : Std.Usize) :
@@ -1709,14 +1716,14 @@ def terms.first_late_window_loop
     j
 
 /-- [rsk_analyzer::terms::first_late_window]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1530:0-1546:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1931:0-1947:1 -/
 @[reducible]
 def terms.first_late_window
   (windows : alloc.vec.Vec terms.Window) : Result (Option Std.Usize) := do
   terms.first_late_window_loop windows 0#usize
 
 /-- [rsk_analyzer::terms::first_unfit_task]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1516:4-1526:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1917:4-1927:1 -/
 @[rust_loop_body]
 def terms.first_unfit_task_loop.body
   (tasks : alloc.vec.Vec terms.TaskIn) (i : Std.Usize) :
@@ -1738,7 +1745,7 @@ def terms.first_unfit_task_loop.body
   else ok (done none)
 
 /-- [rsk_analyzer::terms::first_unfit_task]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1516:4-1526:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1917:4-1927:1 -/
 @[rust_loop]
 def terms.first_unfit_task_loop
   (tasks : alloc.vec.Vec terms.TaskIn) (i : Std.Usize) :
@@ -1749,14 +1756,14 @@ def terms.first_unfit_task_loop
     i
 
 /-- [rsk_analyzer::terms::first_unfit_task]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1510:0-1526:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1911:0-1927:1 -/
 @[reducible]
 def terms.first_unfit_task
   (tasks : alloc.vec.Vec terms.TaskIn) : Result (Option Std.Usize) := do
   terms.first_unfit_task_loop tasks 0#usize
 
 /-- [rsk_analyzer::terms::first_stray_site]: loop body 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1496:4-1506:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1897:4-1907:1 -/
 @[rust_loop_body]
 def terms.first_stray_site_loop.body
   (sites : alloc.vec.Vec terms.Site) (n : Std.Usize) (k : Std.Usize) :
@@ -1775,7 +1782,7 @@ def terms.first_stray_site_loop.body
   else ok (done none)
 
 /-- [rsk_analyzer::terms::first_stray_site]: loop 0:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1496:4-1506:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1897:4-1907:1 -/
 @[rust_loop]
 def terms.first_stray_site_loop
   (sites : alloc.vec.Vec terms.Site) (n : Std.Usize) (k : Std.Usize) :
@@ -1786,7 +1793,7 @@ def terms.first_stray_site_loop
     k
 
 /-- [rsk_analyzer::terms::first_stray_site]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1490:0-1506:1 -/
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1891:0-1907:1 -/
 @[reducible]
 def terms.first_stray_site
   (sites : alloc.vec.Vec terms.Site) (n : Std.Usize) :
@@ -1795,7 +1802,7 @@ def terms.first_stray_site
   terms.first_stray_site_loop sites n 0#usize
 
 /-- [rsk_analyzer::terms::check_inputs]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1457:0-1484:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1858:0-1885:1
     Visibility: public -/
 def terms.check_inputs
   (tasks : alloc.vec.Vec terms.TaskIn) (sites : alloc.vec.Vec terms.Site)
@@ -1822,13 +1829,13 @@ def terms.check_inputs
   | some k => ok (some (1#u8, k))
 
 /-- [rsk_analyzer::terms::check_params]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1560:0-1564:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1961:0-1965:1
     Visibility: public -/
 def terms.check_params (p : terms.Params) : Result Bool := do
   ok (p.dispatch <= p.l_kernel)
 
 /-- [rsk_analyzer::terms::endpoint_sites]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1576:0-1580:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1977:0-1981:1
     Visibility: public -/
 def terms.endpoint_sites
   (task : Std.Usize) (p : terms.Params) :
@@ -1838,7 +1845,7 @@ def terms.endpoint_sites
     { task, ceiling := core.num.U8.MAX, wcet := p.recv, endpoint := true })
 
 /-- [rsk_analyzer::terms::endpoint_cost_add]:
-    Source: 'crates/rsk-analyzer/src/terms.rs', lines 1605:0-1616:1
+    Source: 'crates/rsk-analyzer/src/terms.rs', lines 2006:0-2017:1
     Visibility: public -/
 def terms.endpoint_cost_add
   (acc : Std.U64) (ops : Std.U64) (p : terms.Params) :

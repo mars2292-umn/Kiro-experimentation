@@ -1141,9 +1141,10 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
             entry::SVC_VIOLATION => unsafe_module::ENTRY_RAISE,
             _ => unsafe_module::ENTRY_PANIC,
         };
-        if !stale {
-            span_what = entry_record(k, kind, start, seq_before);
-        }
+        // A stale call is an entry kind of its own (2026-12-04): it served
+        // nothing, and its cycles are those of an entry that finds nothing
+        // to do, charged with the response that ended the Job.
+        span_what = entry_record(k, if stale { unsafe_module::ENTRY_STALE } else { kind }, start, seq_before);
     }
     #[cfg(feature = "trace-ram")]
     if let Some((t, due)) = ending {
@@ -1175,7 +1176,7 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         env.enter_safe_state();
     }
     #[cfg(feature = "trace-ram")]
-    span_close(k, tables, if stale { unsafe_module::ENTRY_PANIC } else { unsafe_module::ENTRY_JOB_END }, hop != 0, span_what);
+    span_close(k, tables, if stale { unsafe_module::ENTRY_STALE } else { unsafe_module::ENTRY_JOB_END }, hop != 0, span_what);
     pins_running(k.top());
     hop
 }
