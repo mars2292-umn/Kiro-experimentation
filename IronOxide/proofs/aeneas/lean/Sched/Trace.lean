@@ -261,6 +261,14 @@ theorem btimer_event_tr {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64} 
   have h := ok_inj h; subst h
   exact ⟨rfl, ktimer_event_tr hk⟩
 
+/-- The entry's observation of the time base (2026-12-03) is the run's
+`observed`. -/
+theorem bobserve_tr {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b') :
+    Tr b b' := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  exact ⟨hc, .single (.observed _ _ _ hk)⟩
+
 theorem bfault_tr {b b' : arch.bound.Bound NT NR NP NL NS NE} {kind : U8} {kn : Bool}
     (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault b kind kn = ok b') :
     Tr b b' := by
@@ -417,6 +425,12 @@ theorem bound_kopst_tr (hb : IsBoundT ki) (b0 : arch.bound.Bound NT NR NP NL NS 
     have e : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event k now rc = ok r := by
       rw [← hb.timer_event]; exact hr
     exact (WP.spec_ok _).mpr ⟨hp, hk.2.trans (btimer_event_tr e)⟩
+  observe := fun k now hk => by
+    obtain ⟨r, hr, hp⟩ := spec_returns (KOpsT.observe (self := bound_kopst hb) k now hk.1)
+    rw [hr]
+    have e : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe k now = ok r := by
+      rw [← hb.observe]; exact hr
+    exact (WP.spec_ok _).mpr ⟨hp, hk.2.trans (bobserve_tr e)⟩
   fault := fun k kind kn hk => by
     obtain ⟨r, hr, hp⟩ := spec_returns (KOpsT.fault (self := bound_kopst hb) k kind kn hk.1)
     rw [hr]
@@ -535,7 +549,7 @@ theorem epilogue_core_trace [HwT ai] [TabT ti NT.val NP.val] (hb : IsBoundT ki)
   rw [h] at s
   exact ((WP.spec_ok _).mp s).2
 
-/-- **The five entry cores together** (`CoreRet`, `Sched/Entries.lean`):
+/-- **The five entry cores and the entry's observation together** (`CoreRet`, `Sched/Entries.lean`):
 whichever returned `b'` when called on `b`, `Tr b b'`. `hcp`: an interrupt
 entry is taken with the Partition taken as executing 255 or one of the
 layout's. -/
@@ -548,12 +562,14 @@ theorem coreret_trace [HwT ai] [TabT ti NT.val NP.val] (hb : IsBoundT ki)
       state.current_partition = 255#u8 ∨ state.current_partition.val < NP.val)
     (h : CoreRet ki ai ti b b') : Tr b b' := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h⟩ |
-    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩
+    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
   · exact svc_core_trace (ai := ai) (ti := ti) hb hk h
   · exact irq_entry_core_trace (ai := ai) (ti := ti) hb hk (hcp _ _ _ _ _ _ _ _ _ _ h) h
   · exact start_core_trace (ai := ai) (ti := ti) hb hk h
   · exact fault_core_trace (ai := ai) (ti := ti) hb hk h
   · exact epilogue_core_trace (ai := ai) (ti := ti) hb hk h
+  · obtain ⟨_, _, ho⟩ := observe_core_k hb.observe h
+    exact bobserve_tr ho
 
 /-- **An entry of the cut run** (`EntryOf`): the Kernel state it leaves is
 reached from the one it found by a sequence of the run's functions, and

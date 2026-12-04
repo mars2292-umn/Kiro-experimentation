@@ -395,4 +395,53 @@ theorem observe_quieted {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   unfold logic.kernel.Kernel.observe at h
   frame_ok h
 
+/-! ## The entry's observation of the time base (2026-12-03)
+
+`entry::observe_core`, the first step of every entry: the time base is
+read and `KernelOps::observe` called with the reading. On the linked
+Kernel that is `Kernel::observe` with the reading, cut to the operating
+duration; the configuration, the layout and the views are kept. -/
+
+section observe_core
+variable {b b' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE}
+
+theorem bobserve_k {now : U64}
+    (h : _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b') :
+    b'.cfg = b.cfg ∧ b'.layout = b.layout ∧ b'.views = b.views ∧
+    ∃ now1 : U64, now1.val ≤ now.val ∧ now1.val ≤ b.cfg.operating_duration.val ∧
+      logic.kernel.Kernel.observe b.kernel b.cfg now1 = ok b'.kernel := by
+  unfold _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨now1, hn, k, hk, h⟩ := h
+  have h := ok_inj h; subst h
+  refine ⟨rfl, rfl, rfl, now1, ?_, ?_, hk⟩
+  · split at hn
+    · have e := ok_inj hn; subst e; scalar_tac
+    · have e := ok_inj hn; subst e; exact Nat.le_refl _
+  · split at hn
+    · have e := ok_inj hn; subst e; exact Nat.le_refl _
+    · have e := ok_inj hn; subst e; scalar_tac
+
+/-- `observe_core` of the linked Kernel: one reading of the hardware's
+`now`, handed to the linked `observe`. -/
+theorem observe_core_k {A : Type _} {ai : _root_.rsk_kernel.arch.cm4.entry.KernelArch A}
+    {ki : _root_.rsk_kernel.arch.bound.KernelOps (_root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE)}
+    (ho : ki.observe = _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe) {hw : A}
+    (h : _root_.rsk_kernel.arch.cm4.entry.observe_core ki ai b hw = ok b') :
+    ∃ t, ai.now hw = ok t ∧ _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b t = ok b' := by
+  unfold _root_.rsk_kernel.arch.cm4.entry.observe_core at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨t, ht, h⟩ := h
+  rw [ho] at h
+  exact ⟨t, ht, h⟩
+
+/-- The observation keeps a quieted Kernel quieted. -/
+theorem bobserve_quieted {now : U64}
+    (h : _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b')
+    (hq : Quieted b.cfg b.kernel) : Quieted b'.cfg b'.kernel := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  rw [hc]; exact observe_quieted hk hq
+
+end observe_core
+
 end P18

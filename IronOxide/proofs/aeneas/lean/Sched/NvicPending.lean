@@ -226,6 +226,13 @@ inductive MStep (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (he : arch.cm4.entry.epilogue_core ki ai ti σ.b σ.hw tables state n
         = ok ((plan, safe), b', hw', st')) :
       MStep ki ai ti tables hv pv group σ ⟨b', hw', safe⟩
+  -- 2026-12-03: the entry's observation of the time base, the step each
+  -- entry shell takes before its core (`observe_core`). The hardware's
+  -- state is as it was.
+  | obs (σ : MS NT NR NP NL NS NE A) (hs : σ.safe = false)
+      (b' : arch.bound.Bound NT NR NP NL NS NE)
+      (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b') :
+      MStep ki ai ti tables hv pv group σ ⟨b', σ.hw, false⟩
 
 /-- The states an execution of the machine reaches from `σ1`. -/
 inductive ExecP (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
@@ -451,6 +458,47 @@ theorem inv_none {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
   rw [hn] at ht
   cases ok_inj ht
 
+/-- The observation leaves the safe-state flag. -/
+theorem observe_safe {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+    {cfg : logic.Config NT NR NP} {now : U64}
+    (h : logic.kernel.Kernel.observe k cfg now = ok k') : k'.safe_state = k.safe_state := by
+  unfold logic.kernel.Kernel.observe at h
+  split at h <;> (cases ok_inj h; rfl)
+
+/-- The observation leaves the BASEPRI value the Kernel's state calls for. -/
+theorem bobserve_bpB {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b') :
+    bpB b' = bpB b := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  have hs := observe_sched hk
+  have e : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.basepri_now b'
+      = arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.basepri_now b := by
+    unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.basepri_now
+      arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.top_priority
+      arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.ceiling
+    rw [hc, hs]
+  unfold bpB
+  rw [e]
+
+/-- **The observation keeps the invariant**: the hardware is as it was, and
+of the Kernel only the reading changed. -/
+theorem obs_inv {σ : MS NT NR NP NL NS NE A} {b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (hi : Inv ti tables hv pv vector σ)
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe σ.b now = ok b') :
+    Inv ti tables hv pv vector ⟨b', σ.hw, false⟩ := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  have hs := observe_sched hk
+  refine ⟨?_, hi.en, ?_, ?_, fun t ht => ?_⟩
+  · show (hv σ.hw).basepri = bpB b'
+    rw [bobserve_bpB h]; exact hi.a1
+  · show b'.kernel.safe_state = false
+    rw [observe_safe hk]; exact hi.ns
+  · show b'.kernel.started = true
+    rw [observe_sk hk]; exact hi.st
+  · dsimp only at ht ⊢
+    rw [hs, hc] at ht
+    exact hi.sel t ht
+
 set_option maxHeartbeats 1600000 in
 /-- **Every step keeps the invariant.** `st` and `st'` are states of the
 run with the scheduler states of the two machine states. -/
@@ -464,6 +512,9 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
     (hs' : σ'.safe = false) : Inv ti tables hv pv vector σ' := by
   have : KBp ki bpB := bound_kbp hb
   cases h with
+  | obs hs b' he =>
+    obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
+    exact obs_inv hi ho
   | env hw1 hs he =>
     have := inv_same hi he.2 (he.1.trans hi.a1)
     cases σ
@@ -511,8 +562,8 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
     have ha := (epilogue_core_a1 (hv := hv) (bp := bpB) he).1 rfl
     have hstd : b'.kernel.started = true :=
       coreret_started (ai := ai) (ti := ti) hb
-        (Or.inr (Or.inr (Or.inr (Or.inr
-          ⟨σ.hw, hw', tables, state, st2, n, (plan, false), he⟩)))) hi.st
+        (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+          ⟨σ.hw, hw', tables, state, st2, n, (plan, false), he⟩))))) hi.st
     have hen : ∀ n, DV ti tables n → (pv hw').en n = true :=
       fun n hn => (hp.1 n hn).2 (hi.en n hn)
     rcases hp.2 with e | ⟨sf, hla, hsf⟩
@@ -845,14 +896,16 @@ theorem mstep_coreret {σ σ' : MS NT NR NP NL NS NE A}
     σ'.b = σ.b ∨ CoreRet ki ai ti σ.b σ'.b := by
   cases h with
   | env hw1 hs he => exact Or.inl rfl
+  | obs hs b' he =>
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨σ.hw, he⟩)))))
   | svc hs hq state st2 frame frame' number r safe b' hw' he =>
     exact Or.inr (Or.inl ⟨σ.hw, hw', tables, state, st2, frame, frame', number, (r, safe), he⟩)
   | fault hs state st2 kind ink r safe b' hw' he =>
     exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
       ⟨σ.hw, hw', tables, state, st2, kind, ink, (r, safe), he⟩))))
   | epi hs state st2 n plan safe b' hw' he =>
-    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-      ⟨σ.hw, hw', tables, state, st2, n, (plan, safe), he⟩))))
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+      ⟨σ.hw, hw', tables, state, st2, n, (plan, safe), he⟩)))))
   | irq hs n hn0 hsel hw1 ht state st2 ipsr psp control er plan safe b' hw' hip her he =>
     exact Or.inr (Or.inr (Or.inl
       ⟨hw1, hw', tables, state, st2, ipsr, psp, control, er, (plan, safe), he⟩))
@@ -874,6 +927,10 @@ theorem mstep_follows [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
   subst hc
   cases h with
   | env hw1 hs he => exact ⟨rfl, hk ▸ Fol.here hI⟩
+  | obs hs b' he =>
+    obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
+    obtain ⟨hcf, _, _, n1, _, _, hko⟩ := bobserve_k ho
+    exact ⟨hcf, F.toFollowsNone.observe x n1 b'.kernel hI (by rw [hk]; exact hko)⟩
   | svc hs hqq state st2 frame frame' number r safe b' hw' he =>
     have hn := none_of_quiet hNT w hws rfl hl hvo hi hqq
     exact en_follows_svc hb F.toFollowsNone ((svc_core_sh ki ai ti he).mono (by decide)) hI hk hq hn
@@ -964,13 +1021,16 @@ theorem execp_execn [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → P
     have w : Wf σ1.b.cfg P x.st := reach_wf (ksim hNT hx)
     cases hs with
     | env hw1 hs he => exact ih
+    | obs hs b' he =>
+      exact .other _ _ ih (Or.inr (Or.inr (Or.inr (Or.inr ⟨σ.hw, he⟩))))
     | svc hs hq state st2 frame frame' number r safe b' hw' he =>
       exact .other _ _ ih (Or.inl ⟨σ.hw, hw', tables, state, st2, frame, frame', number, _, he⟩)
     | fault hs state st2 kind ink r safe b' hw' he =>
       exact .other _ _ ih (Or.inr (Or.inr (Or.inl
         ⟨σ.hw, hw', tables, state, st2, kind, ink, _, he⟩)))
     | epi hs state st2 n plan safe b' hw' he =>
-      exact .other _ _ ih (Or.inr (Or.inr (Or.inr ⟨σ.hw, hw', tables, state, st2, n, _, he⟩)))
+      exact .other _ _ ih (Or.inr (Or.inr (Or.inr (Or.inl
+        ⟨σ.hw, hw', tables, state, st2, n, _, he⟩))))
     | irq hs n hn0 hsel hw1 ht state st2 ipsr psp control er plan safe b' hw' hip her he =>
       refine .irq _ _ ih hw1 hw' state st2 ipsr psp control er _ he (fun t _ _ => ?_)
       rw [hip]

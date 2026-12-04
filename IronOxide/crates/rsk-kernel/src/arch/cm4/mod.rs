@@ -780,7 +780,10 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         old(state).pending_unwind != 0 ==> final(state).pending_unwind == old(state).pending_unwind || final(state).pending_unwind == 0,
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
         match spec_binding_of(tables, (ipsr & 0x1FF) as int) {
-            Binding::Intake { task, partition } => intake_entry(old(k), final(k), task as int, partition as int,
+            // Restated 2026-12-03: of the state the entry's observation
+            // of the time base left (`observe_core`), where it was of the
+            // state the entry found.
+            Binding::Intake { task, partition } => exists|m: K| #[trigger] m.spec_observed(old(k)) && intake_entry(&m, final(k), task as int, partition as int,
                 intake_stack_violation(tables, *old(state), psp, exc_return)),
             _ => true,
         },
@@ -798,6 +801,16 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
     let (seq_before, top_before) = (k.log_seq(), k.top());
     #[cfg(feature = "trace-ram")]
     let mut span_what = 0u32;
+    // 2026-12-03 (R18.2): the entry's reading of the time base, before
+    // its core (`entry::observe_core`): a Budget event armed in this
+    // entry is armed from this reading.
+    let ghost k_in = *k;
+    entry::observe_core(k, hw);
+    let ghost k_obs = *k;
+    proof {
+        k_obs.lemma_observed(&k_in);
+        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
+    }
     let (plan, safe) = entry::irq_entry_core(k, hw, tables, state, ipsr, psp, control, exc_return);
     #[cfg(feature = "trace-ram")]
     {
@@ -1033,7 +1046,9 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         mask_untouched(old(hw).hw(), final(hw).hw()),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
         number != SVC_JOB_END ==> final(state).last_switch == old(state).last_switch,
-        svc_abi::svc_served(old(k), tables, *old(state), old(hw).hw(), number, old(frame)[0], old(frame)[1], old(frame)[2], final(frame)[0]),
+        // Restated 2026-12-03: of the state the entry's observation of
+        // the time base left (`observe_core`).
+        exists|m: K| #[trigger] m.spec_observed(old(k)) && svc_abi::svc_served(&m, tables, *old(state), old(hw).hw(), number, old(frame)[0], old(frame)[1], old(frame)[2], final(frame)[0]),
         number == SVC_NOW ==> svc_abi::now_served(final(hw), final(frame)[0], final(frame)[1]),
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
 {
@@ -1067,6 +1082,16 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
     let (start, seq_before) = (hw::dwt_cyccnt(), k.log_seq());
     #[cfg(feature = "trace-ram")]
     let mut span_what = unsafe_module::ENTRY_PANIC as u32;
+    // 2026-12-03 (R18.2): the entry's reading of the time base, before
+    // its core (`entry::observe_core`): a Budget event armed in this
+    // entry is armed from this reading.
+    let ghost k_in = *k;
+    entry::observe_core(k, hw);
+    let ghost k_obs = *k;
+    proof {
+        k_obs.lemma_observed(&k_in);
+        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
+    }
     let (hop, safe) = entry::svc_core(k, hw, tables, state, frame, number);
     #[cfg(feature = "trace-ram")]
     {
@@ -1177,6 +1202,16 @@ pub fn epilogue_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
     unsafe_module::span_enter();
     #[cfg(feature = "trace-ram")]
     let (start, seq_before) = (hw::dwt_cyccnt(), k.log_seq());
+    // 2026-12-03 (R18.2): the entry's reading of the time base, before
+    // its core (`entry::observe_core`): a Budget event armed in this
+    // entry is armed from this reading.
+    let ghost k_in = *k;
+    entry::observe_core(k, hw);
+    let ghost k_obs = *k;
+    proof {
+        k_obs.lemma_observed(&k_in);
+        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, (n & 0x1FF) as int);
+    }
     let (r, safe) = entry::epilogue_core(k, hw, tables, state, n);
     #[cfg(feature = "trace-ram")]
     let span_what = entry_record(k, unsafe_module::ENTRY_EPILOGUE, start, seq_before);
@@ -1219,7 +1254,9 @@ pub fn fault_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         !in_kernel && kind != EV_HARDFAULT && old(k).spec_depth() != 0,
         final(hw).hw().view == old(hw).hw().view,
         final(k).spec_depth() < old(k).spec_depth() ==> final(hw).svc_dropped(),
-        fault_entry(old(k), final(k), kind, in_kernel),
+        // Restated 2026-12-03: of the state the entry's observation of
+        // the time base left (`observe_core`).
+        exists|m: K| #[trigger] m.spec_observed(old(k)) && fault_entry(&m, final(k), kind, in_kernel),
         final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed,
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
 {
@@ -1228,6 +1265,16 @@ pub fn fault_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
     unsafe_module::span_enter();
     #[cfg(feature = "trace-ram")]
     let (start, seq_before) = (hw::dwt_cyccnt(), k.log_seq());
+    // 2026-12-03 (R18.2): the entry's reading of the time base, before
+    // its core (`entry::observe_core`): a Budget event armed in this
+    // entry is armed from this reading.
+    let ghost k_in = *k;
+    entry::observe_core(k, hw);
+    let ghost k_obs = *k;
+    proof {
+        k_obs.lemma_observed(&k_in);
+        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
+    }
     let (hop, safe) = entry::fault_core(k, hw, tables, state, kind, in_kernel);
     #[cfg(feature = "trace-ram")]
     let span_what = entry_record(k, unsafe_module::ENTRY_FAULT, start, seq_before);

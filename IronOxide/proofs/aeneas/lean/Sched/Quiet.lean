@@ -271,6 +271,7 @@ structure QBound (ki : _root_.rsk_kernel.arch.bound.KernelOps (_root_.rsk_kernel
   take_reinit : ki.take_reinit = _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.take_reinit
   dispatch : ki.dispatch = _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.dispatch
   svc_lock : ki.svc_lock = _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_lock
+  observe : ki.observe = _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe
 
 section linked
 variable {A T : Type _}

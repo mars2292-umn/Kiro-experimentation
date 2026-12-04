@@ -167,15 +167,18 @@ def CoreRetO (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
   (∃ (hw hw' : A) (tables : T) (state st' : arch.cm4.plan.ArchState)
       (n : U32), ∃ r,
     arch.cm4.entry.epilogue_core ki ai ti b hw tables state n
-      = ok (r, b', hw', st'))
+      = ok (r, b', hw', st')) ∨
+  -- 2026-12-03: the entry's observation of the time base (`observe_core`).
+  (∃ (hw : A), arch.cm4.entry.observe_core ki ai b hw = ok b')
 
 theorem CoreRetO.coreret {b b' : arch.bound.Bound NT NR NP NL NS NE}
     (h : CoreRetO ki ai ti b b') : CoreRet ki ai ti b b' := by
-  rcases h with h | h | h | h
+  rcases h with h | h | h | h | h
   · exact Or.inl h
   · exact Or.inr (Or.inr (Or.inl h))
   · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
 
 /-- The boundaries of an execution whose interrupt entries carry the
 Hardware_Model's statement: each interrupt entry that comes from thread
@@ -250,15 +253,22 @@ theorem execn_kreach {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
   | other b b' _ he ih =>
     obtain ⟨c, q, x, hx, hk, hi⟩ := ih
     have q' := coreret_quieted ki ai ti (isboundt_qbound hb) he.coreret q
-    have hen : En ki ENTRY0 b b' := by
-      rcases he with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ |
-        ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩
-      · exact (svc_core_sh ki ai ti h).mono (by decide)
-      · exact (start_core_sh ki ai ti h).mono (by decide)
-      · exact (fault_core_sh ki ai ti h).mono (by decide)
-      · exact (epilogue_core_sh ki ai ti h).mono (by decide)
     have F' : FollowsRest I b.cfg P := c ▸ F.toFollowsRest
-    obtain ⟨c', y, hs, hyk, hy⟩ := en_follows_rest hb F' hen true hi hk (fun _ => q)
+    have five : En ki ENTRY0 b b' → b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel :=
+      fun hen => en_follows_rest hb F' hen true hi hk (fun _ => q)
+    have hfol : b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel := by
+      rcases he with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ |
+        ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
+      · exact five ((svc_core_sh ki ai ti h).mono (by decide))
+      · exact five ((start_core_sh ki ai ti h).mono (by decide))
+      · exact five ((fault_core_sh ki ai ti h).mono (by decide))
+      · exact five ((epilogue_core_sh ki ai ti h).mono (by decide))
+      · -- The entry's observation of the time base (2026-12-03): the run's
+        -- `observed`.
+        obtain ⟨_, _, hob⟩ := observe_core_k hb.observe h
+        obtain ⟨hc, _, _, n1, _, _, hko⟩ := bobserve_k hob
+        exact ⟨hc, F'.observe x n1 b'.kernel hi (by rw [hk]; exact hko)⟩
+    obtain ⟨c', y, hs, hyk, hy⟩ := hfol
     rw [c] at hs
     exact ⟨c'.trans c, q', y, hs.reach hx, hyk, hy⟩
   | irq b b' _ hw hw' state st' ipsr psp control er r he hn ih =>

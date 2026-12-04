@@ -8263,3 +8263,33 @@ find = "            let mut k: usize = i + 1;\n            while k < secs.len()"
 replace = "            let mut k: usize = i + 2;\n            while k < secs.len()"
 expect = ["reader_v.rs"]
 package = "rsk-elf"
+
+# 2026-12-03: the entry's observation of the time base (R18.2; the audit's
+# finding on the Budget event armed from a stale reading).
+[[mutation]]
+id = "observe-core-hands-instant-zero"
+kills = "observe_core's contract (arch/cm4/entry.rs, 2026-12-03; R18.2): the Kernel's reading is brought up to a value the time base returned in this entry; with instant 0 handed over the reading stays where it was"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let now = hw.now();\n    k.observe(now);\n"
+replace = "    let now = hw.now();\n    k.observe(0);\n"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "bound-observe-does-nothing"
+kills = "KernelOps::observe's contract on the linked Kernel (arch/bound.rs, 2026-12-03; R18.2): the reading is at least the instant handed over, or the end of the Operating_Duration"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "        self.kernel.observe(&self.cfg, now);\n    }\n\n    open spec fn spec_observed"
+replace = "        let _ = now;\n    }\n\n    open spec fn spec_observed"
+expect = ["bound.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "fault-shell-does-not-observe"
+kills = "fault_shell's contract (arch/cm4/mod.rs, 2026-12-03; R18.2): the fault is served on the state an observation of the time base left; without the call no such state is known"
+file = "crates/rsk-kernel/src/arch/cm4/mod.rs"
+find = "    entry::observe_core(k, hw);\n    let ghost k_obs = *k;\n    proof {\n        k_obs.lemma_observed(&k_in);\n        entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);\n    }\n    let (hop, safe) = entry::fault_core("
+replace = "    let ghost k_obs = *k;\n    let (hop, safe) = entry::fault_core("
+expect = ["mod.rs"]
+package = "rsk-kernel"
+

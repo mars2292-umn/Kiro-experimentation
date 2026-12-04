@@ -870,6 +870,20 @@ def BXH (cfg0 : logic.Config NT NR NP) (b : arch.bound.Bound NT NR NP NL NS NE) 
 
 variable {ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)}
 
+/-- The entry's observation of the time base (2026-12-03) keeps `HI`: the
+slots are as they were and the reading is not earlier. -/
+theorem bobserve_hi {cfg0 : logic.Config NT NR NP} {b b' : arch.bound.Bound NT NR NP NL NS NE}
+    {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b')
+    (hi : HI cfg0 b) : HI cfg0 b' := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  obtain ⟨e, h2⟩ := hi
+  refine ⟨hc.trans e, fun hs => ?_⟩
+  have hst : b.kernel.started = true := by
+    rw [observe_sk hk] at hs; exact hs
+  rw [← e]
+  exact (e ▸ h2 hst).keep (observe_hs hk) (observe_now_le hk)
+
 /-- The assumption class of the entry cores, for the Kernel that is linked,
 with `HI` in the invariant. -/
 theorem bound_kopst_hk (hb : IsBoundT ki) {cfg0 : logic.Config NT NR NP} (hW : CfgW cfg0)
@@ -935,6 +949,12 @@ theorem bound_kopst_hk (hb : IsBoundT ki) {cfg0 : logic.Config NT NR NP} (hW : C
     have e : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event k now rc = ok r := by
       rw [← hb.timer_event]; exact hr
     exact (WP.spec_ok _).mpr ⟨hp, btimer_event_hi hW hR hk.2 e⟩
+  observe := fun k now hk => by
+    obtain ⟨r, hr, hp⟩ := spec_returns (KOpsT.observe (self := bound_kopst hb) k now hk.1)
+    rw [hr]
+    have e : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe k now = ok r := by
+      rw [← hb.observe]; exact hr
+    exact (WP.spec_ok _).mpr ⟨hp, bobserve_hi e hk.2⟩
   fault := fun k kind kn hk => by
     obtain ⟨r, hr, hp⟩ := spec_returns (KOpsT.fault (self := bound_kopst hb) k kind kn hk.1)
     rw [hr]
@@ -1067,12 +1087,17 @@ theorem coreret_hk [HwT ai] [TabT ti NT.val NP.val] (hb : IsBoundT ki)
       state.current_partition = 255#u8 ∨ state.current_partition.val < NP.val)
     (h : CoreRet ki ai ti b b') : BX b' ∧ HI b.cfg b' := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h⟩ |
-    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩
+    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
   · exact svc_core_hk (ai := ai) (ti := ti) hb hk hW hR hi h
   · exact irq_entry_core_hk (ai := ai) (ti := ti) hb hk hW hR hi (hcp _ _ _ _ _ _ _ _ _ _ h) h
   · exact start_core_hk (ai := ai) (ti := ti) hb hk hW hR hi h
   · exact fault_core_hk (ai := ai) (ti := ti) hb hk hW hR hi h
   · exact epilogue_core_hk (ai := ai) (ti := ti) hb hk hW hR hi h
+  · obtain ⟨t, _, ho⟩ := observe_core_k hb.observe h
+    obtain ⟨r, hr, hp⟩ := spec_returns (bobserve_x b t hk)
+    rw [ho] at hr
+    cases ok_inj hr
+    exact ⟨hp, bobserve_hi ho hi⟩
 
 /-- **The spacing of two readings, from `HK`.** After an entry that left
 `HK`, if the true instant `prev` of the last reading is not before the

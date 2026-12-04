@@ -888,7 +888,7 @@ def rsk_logic.logic.kernel.Kernel.record_event
     0#u32
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::observe]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1827:4-1827:65
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1838:4-1838:65
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::observe]
     Visibility: public -/
 @[rust_fun
@@ -949,7 +949,7 @@ def rsk_logic.logic.time.SLOT_RELEASE : Std.U8 := 1#u8
 def rsk_logic.logic.KIND_PERIODIC : Std.U8 := 0#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::start]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1872:8-1904:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1885:8-1917:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::start]
     Visibility: public -/
 @[rust_loop_body, rust_fun
@@ -983,7 +983,7 @@ def rsk_logic.logic.kernel.Kernel.start_loop.body
   else ok (done (self, cfg))
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::start]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1872:8-1904:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1885:8-1917:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::start]
     Visibility: public -/
 @[rust_loop, rust_fun
@@ -1002,7 +1002,7 @@ def rsk_logic.logic.kernel.Kernel.start_loop
     (self, t)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::start]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1857:4-1857:53
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1870:4-1870:53
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::start]
     Visibility: public -/
 @[rust_fun
@@ -1112,7 +1112,7 @@ def rsk_logic.logic.sched.Sched.start
 def rsk_logic.logic.time.SLOT_BUDGET : Std.U8 := 4#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::arm_budget]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2038:4-2038:61
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2051:4-2051:61
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::arm_budget] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::arm_budget"]
@@ -1142,7 +1142,7 @@ def rsk_logic.logic.kernel.Kernel.arm_budget
   ok { self with slots := s }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::dispatch]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1948:4-1948:86
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 1961:4-1961:86
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::dispatch]
     Visibility: public -/
 @[rust_fun
@@ -1391,7 +1391,7 @@ def rsk_logic.logic.time.Timing.try_unmask
 def rsk_logic.logic.time.SLOT_UNMASK : Std.U8 := 7#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::unmask_instant]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2194:4-2194:73
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2207:4-2207:73
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::unmask_instant] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::unmask_instant"]
@@ -1409,7 +1409,7 @@ def rsk_logic.logic.kernel.Kernel.unmask_instant
   else ok «end»
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::end_mit_window]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2210:4-2210:65
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2223:4-2223:65
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_mit_window] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_mit_window"]
@@ -1442,7 +1442,7 @@ def rsk_logic.logic.kernel.Kernel.end_mit_window
     else ok { self with timing := t1 }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::job_return]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2075:4-2075:79
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2088:4-2088:79
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::job_return]
     Visibility: public -/
 @[rust_fun
@@ -1507,7 +1507,7 @@ def rsk_logic.logic.kernel.Kernel.job_return
   else ok self2
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::top_holds_nothing_exec]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2179:8-2188:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2192:8-2201:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec] -/
 @[rust_loop_body, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec"]
@@ -1530,7 +1530,7 @@ def rsk_logic.logic.kernel.Kernel.top_holds_nothing_exec_loop.body
   else ok (done all)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::top_holds_nothing_exec]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2179:8-2188:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2192:8-2201:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec] -/
 @[rust_loop, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec"]
@@ -1548,7 +1548,7 @@ def rsk_logic.logic.kernel.Kernel.top_holds_nothing_exec_loop
     (e, all)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::top_holds_nothing_exec]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2173:4-2173:48
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2186:4-2186:48
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec] -/
 @[reducible, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::top_holds_nothing_exec"]
@@ -1654,7 +1654,7 @@ def rsk_logic.logic.sched.Sched.lock
   else ok (false, self)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::svc_lock]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2259:4-2259:76
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2272:4-2272:76
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::svc_lock]
     Visibility: public -/
 @[rust_fun
@@ -1715,7 +1715,7 @@ def rsk_logic.logic.sched.Sched.unlock
         ok (true, { self with ceiling := i3, lock_len := n })
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::svc_unlock]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2303:4-2303:78
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2316:4-2316:78
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::svc_unlock]
     Visibility: public -/
 @[rust_fun
@@ -1830,7 +1830,7 @@ def rsk_logic.logic.sched.Sched.clear_release
 def rsk_logic.logic.log.EV_SAFE_STATE : Std.U8 := 18#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3998:8-4011:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4011:8-4024:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state]
     Visibility: public -/
 @[rust_loop_body, rust_fun
@@ -1851,7 +1851,7 @@ def rsk_logic.logic.kernel.Kernel.enter_safe_state_loop.body
   else ok (done s)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3998:8-4011:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4011:8-4024:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state]
     Visibility: public -/
 @[rust_loop, rust_fun
@@ -1868,7 +1868,7 @@ def rsk_logic.logic.kernel.Kernel.enter_safe_state_loop
     (s, t)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3981:4-3981:64
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3994:4-3994:64
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state]
     Visibility: public -/
 @[rust_fun
@@ -1906,7 +1906,7 @@ def rsk_logic.logic.log.EV_PARTITION_STOP : Std.U8 := 17#u8
 def rsk_logic.logic.MIT_DEFER : Std.U8 := 0#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::clear_partition_releases]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3779:8-3855:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3792:8-3868:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases] -/
 @[rust_loop_body, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases"]
@@ -1977,7 +1977,7 @@ def rsk_logic.logic.kernel.Kernel.clear_partition_releases_loop.body
   else ok (done self)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::clear_partition_releases]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3779:8-3855:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3792:8-3868:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases] -/
 @[rust_loop, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases"]
@@ -1996,7 +1996,7 @@ def rsk_logic.logic.kernel.Kernel.clear_partition_releases_loop
     (self, t)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::clear_partition_releases]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3761:4-3761:83
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3774:4-3774:83
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::clear_partition_releases"]
@@ -2032,7 +2032,7 @@ def rsk_logic.logic.sched.Sched.kill
   ok { self with job := a }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::kill_at]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3650:4-3650:61
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3663:4-3663:61
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_at] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_at"]
@@ -2048,7 +2048,7 @@ def rsk_logic.logic.kernel.Kernel.kill_at
   ok { self with sched := s }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::kill_partition_jobs]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3718:8-3742:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3731:8-3755:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs] -/
 @[rust_loop_body, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs"]
@@ -2092,7 +2092,7 @@ def rsk_logic.logic.kernel.Kernel.kill_partition_jobs_loop.body
       self.safe_state, self.started, self.now, self.history))
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::kill_partition_jobs]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3718:8-3742:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3731:8-3755:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs] -/
 @[rust_loop, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs"]
@@ -2117,7 +2117,7 @@ def rsk_logic.logic.kernel.Kernel.kill_partition_jobs_loop
     (self, i)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::kill_partition_jobs]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3704:4-3704:78
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3717:4-3717:78
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::kill_partition_jobs"]
@@ -2161,7 +2161,7 @@ def rsk_logic.logic.kernel.Kernel.kill_partition_jobs
     }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::end_top_release]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3509:4-3509:59
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3522:4-3522:59
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_top_release] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_top_release"]
@@ -2203,7 +2203,7 @@ def rsk_logic.logic.kernel.Kernel.end_top_release
   else ok self1
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::end_top]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3561:4-3561:51
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3574:4-3574:51
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_top] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_top"]
@@ -2225,7 +2225,7 @@ def rsk_logic.logic.kernel.Kernel.end_top
   else ok self1
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::end_partition_jobs]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3862:4-3862:77
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3875:4-3875:77
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_partition_jobs] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::end_partition_jobs"]
@@ -2255,7 +2255,7 @@ def rsk_logic.logic.kernel.Kernel.end_partition_jobs
   rsk_logic.logic.kernel.Kernel.clear_partition_releases self2 cfg1 partition
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::stop_partition]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3950:4-3950:84
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3963:4-3963:84
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::stop_partition] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::stop_partition"]
@@ -2286,7 +2286,7 @@ def rsk_logic.logic.kernel.Kernel.stop_partition
 def rsk_logic.logic.log.EV_PARTITION_RESTART : Std.U8 := 16#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::restart_partition]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3907:4-3907:87
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3920:4-3920:87
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::restart_partition] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::restart_partition"]
@@ -2311,7 +2311,7 @@ def rsk_logic.logic.kernel.Kernel.restart_partition
   ok { self2 with mit_violations := a, reinit_partition := a1 }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::apply_response]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3417:4-3417:105
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3430:4-3430:105
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::apply_response] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::apply_response"]
@@ -2373,7 +2373,7 @@ def rsk_logic.logic.kernel.Kernel.apply_response
           else rsk_logic.logic.kernel.Kernel.enter_safe_state self cfg
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::deadline_miss]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3204:4-3204:74
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3217:4-3217:74
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::deadline_miss] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::deadline_miss"]
@@ -2596,7 +2596,7 @@ def rsk_logic.logic.sched.Sched.make_pending
 def rsk_logic.logic.log.EV_MIT_VIOLATION : Std.U8 := 9#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::mit_violation]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2616:4-2616:93
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2629:4-2629:93
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::mit_violation] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::mit_violation"]
@@ -2631,7 +2631,7 @@ def rsk_logic.logic.kernel.Kernel.mit_violation
        ok { self1 with mit_violations := a }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::intake_release]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2445:4-2445:111
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2458:4-2458:111
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::intake_release] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::intake_release"]
@@ -2726,7 +2726,7 @@ def rsk_logic.logic.kernel.Kernel.intake_release
     else ok self1
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::intake]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2379:4-2379:107
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2392:4-2392:107
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::intake]
     Visibility: public -/
 @[rust_fun
@@ -2789,7 +2789,7 @@ def rsk_logic.logic.log.EV_OPERATING_END : Std.U8 := 10#u8
 def rsk_logic.logic.log.EV_OVERRUN : Std.U8 := 6#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::budget_event]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3244:4-3244:73
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3257:4-3257:73
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::budget_event] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::budget_event"]
@@ -2856,7 +2856,7 @@ def rsk_logic.logic.time.Timing.deferred_due_clamped
   ok { self with has_last := a2, last_due := a, due := a1 }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::deferred_release]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3114:4-3114:77
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3127:4-3127:77
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::deferred_release] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::deferred_release"]
@@ -2967,7 +2967,7 @@ def rsk_logic.logic.time.Timing.advance_periodic
 def rsk_logic.logic.log.EV_RELEASE_OVERLAP : Std.U8 := 8#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::periodic_release]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2993:4-2993:77
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3006:4-3006:77
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::periodic_release] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::periodic_release"]
@@ -3048,7 +3048,7 @@ def rsk_logic.logic.kernel.Kernel.periodic_release
       ok { self1 with timing := t1, slots := s }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::serve_slot]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2900:4-2900:64
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2913:4-2913:64
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::serve_slot] -/
 @[rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::serve_slot"]
@@ -3120,7 +3120,7 @@ def rsk_logic.logic.kernel.Kernel.serve_slot
         ok { self with slots := s }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::timer_event]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2747:8-2776:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2760:8-2789:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::timer_event]
     Visibility: public -/
 @[rust_loop_body, rust_fun
@@ -3153,7 +3153,7 @@ def rsk_logic.logic.kernel.Kernel.timer_event_loop0.body
   else ok (done (self, cfg))
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::timer_event]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2747:8-2776:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2760:8-2789:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::timer_event]
     Visibility: public -/
 @[rust_loop, rust_fun
@@ -3172,7 +3172,7 @@ def rsk_logic.logic.kernel.Kernel.timer_event_loop0
     (self, t)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::timer_event]: loop body 1:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2778:8-2855:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2791:8-2868:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::timer_event]
     Visibility: public -/
 @[rust_loop_body, rust_fun
@@ -3199,7 +3199,7 @@ def rsk_logic.logic.kernel.Kernel.timer_event_loop1.body
   else ok (done self)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::timer_event]: loop 1:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2778:8-2855:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2791:8-2868:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::timer_event]
     Visibility: public -/
 @[rust_loop, rust_fun
@@ -3217,7 +3217,7 @@ def rsk_logic.logic.kernel.Kernel.timer_event_loop1
     (self, i)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::timer_event]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2683:4-2683:90
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 2696:4-2696:90
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::timer_event]
     Visibility: public -/
 @[rust_fun
@@ -3248,7 +3248,7 @@ def rsk_logic.logic.kernel.Kernel.timer_event
     rsk_logic.logic.kernel.Kernel.timer_event_loop1 self2 cfg1 0#usize
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::fault]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3335:4-3335:77
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3348:4-3348:77
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::fault]
     Visibility: public -/
 @[rust_fun
@@ -3288,7 +3288,7 @@ def rsk_logic.logic.kernel.Kernel.fault
         pc.fault_response kind t
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::fault_of]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3390:4-3390:73
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 3403:4-3403:73
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::fault_of]
     Visibility: public -/
 @[rust_fun
@@ -3327,7 +3327,7 @@ def rsk_logic.logic.log.EV_DEBUGGER : Std.U8 := 23#u8
 def rsk_logic.logic.log.EV_WATCHDOG_RESET : Std.U8 := 15#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::boot_info]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4023:4-4023:95
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4036:4-4036:95
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::boot_info]
     Visibility: public -/
 @[rust_fun
@@ -3360,7 +3360,7 @@ def rsk_logic.logic.kernel.Kernel.boot_info
 def rsk_logic.logic.log.EV_BOOT_CHECK : Std.U8 := 14#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::boot_check_failed]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4038:4-4038:78
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4051:4-4051:78
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::boot_check_failed]
     Visibility: public -/
 @[rust_fun
@@ -3378,7 +3378,7 @@ def rsk_logic.logic.kernel.Kernel.boot_check_failed
   rsk_logic.logic.kernel.Kernel.enter_safe_state self1 cfg
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::ack_reinit]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4050:4-4050:73
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4063:4-4063:73
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::ack_reinit]
     Visibility: public -/
 @[rust_fun
@@ -3395,7 +3395,7 @@ def rsk_logic.logic.kernel.Kernel.ack_reinit
   ok { self with reinit_partition := a }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::ack_stop_dma]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4062:4-4062:75
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4075:4-4075:75
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::ack_stop_dma]
     Visibility: public -/
 @[rust_fun
@@ -3513,7 +3513,7 @@ def rsk_logic.logic.sched.Sched.select
     else ok none
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::select]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4077:4-4077:70
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4090:4-4090:70
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::select]
     Visibility: public -/
 @[rust_fun
@@ -3533,7 +3533,7 @@ def rsk_logic.logic.kernel.Kernel.select
     else ok none
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::settle]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4165:4-4165:80
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4178:4-4178:80
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::settle]
     Visibility: public -/
 @[rust_fun
@@ -6156,7 +6156,7 @@ structure arch.bound.Bound (NT : Std.Usize) (NR : Std.Usize) (NP : Std.Usize)
   views : Array rsk_logic.logic.mpu.View NP
 
 /-- Trait declaration: [rsk_kernel::arch::bound::KernelOps]
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 314:0-674:1
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 314:0-718:1
     Visibility: public -/
 structure arch.bound.KernelOps (Self : Type _) where
   task_count : Self → Result Std.Usize
@@ -6213,10 +6213,11 @@ structure arch.bound.KernelOps (Self : Type _) where
   in_ro_window : Self → Std.U8 → Std.U32 → Result Bool
   message_permitted : Self → Std.U8 → Std.U32 → Std.U32 → Result Bool
   record_event : Self → Std.U8 → Std.U8 → Result Self
+  observe : Self → Std.U64 → Result Self
   fault_of : Self → Std.U8 → Std.U8 → Result Self
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::task_count]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 779:4-781:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 823:4-825:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.task_count
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6226,7 +6227,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.task_count
   ok NT
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::partition_count]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 783:4-785:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 827:4-829:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_count
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6236,7 +6237,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_count
   ok NP
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::config_checksum]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 795:4-797:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 839:4-841:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.config_checksum
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6246,7 +6247,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.config_checksum
   arch.bound.config_crc self.cfg
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::layout_checksum]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 799:4-801:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 843:4-845:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.layout_checksum
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6256,7 +6257,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.layout_checksum
   arch.bound.layout_crc self.layout
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::validate]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 803:4-810:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 847:4-854:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.validate
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6282,7 +6283,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.validate
   else ok false
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::init]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 817:8-829:9
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 861:8-873:9
     Visibility: public -/
 @[rust_loop_body]
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init_loop.body
@@ -6300,7 +6301,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init_loop.body
   else ok (done a)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::init]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 817:8-829:9
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 861:8-873:9
     Visibility: public -/
 @[rust_loop]
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init_loop
@@ -6315,7 +6316,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init_loop
     (a, p)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::init]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 812:4-830:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 856:4-874:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6329,7 +6330,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init
   ok { self with kernel := k, views := a }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::start]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 832:4-836:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 876:4-880:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.start
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6343,7 +6344,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.start
     ok { self with kernel := k }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::started]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 838:4-840:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 882:4-884:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.started
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6353,7 +6354,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.started
   ok self.kernel.started
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::safe_state]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 846:4-848:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 890:4-892:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.safe_state
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6363,7 +6364,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.safe_state
   ok self.kernel.safe_state
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::job_info]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 850:4-860:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 894:4-904:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.job_info
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6386,7 +6387,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.job_info
   else ok { task := t, partition := 0#u8, priority := 0#u8, fpu := false }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::depth]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 862:4-864:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 906:4-908:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.depth
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6396,7 +6397,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.depth
   ok self.kernel.sched.depth
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::top]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 900:4-906:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 944:4-950:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.top
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6411,7 +6412,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.top
     ok (some i1)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::top_priority]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 908:4-915:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 952:4-959:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.top_priority
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6428,7 +6429,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.top_priority
     ok tc.priority
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::stack_at]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 917:4-922:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 961:4-966:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.stack_at
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6441,7 +6442,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.stack_at
   else ok 0#u8
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::is_killed]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 924:4-926:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 968:4-970:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.is_killed
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6458,7 +6459,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.is_killed
   else ok false
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::eligible]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 928:4-938:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 972:4-982:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.eligible
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6495,7 +6496,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.eligible
     else ok false
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::dispatch]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 940:4-951:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 984:4-995:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.dispatch
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6519,7 +6520,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.dispatch
   ok { self with kernel := k1 }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::job_return]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 953:4-957:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 997:4-1001:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.job_return
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6536,7 +6537,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.job_return
   else ok self
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::svc_lock]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 974:4-991:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1018:4-1035:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_lock
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6556,7 +6557,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_lock
       ok (ok1, { self with kernel := k })
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::svc_unlock]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 993:4-998:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1037:4-1042:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_unlock
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6572,7 +6573,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.svc_unlock
     ok (b, { self with kernel := k })
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::ceiling]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1000:4-1002:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1044:4-1046:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.ceiling
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6582,7 +6583,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.ceiling
   ok self.kernel.sched.ceiling
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::basepri_now]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1004:4-1011:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1048:4-1055:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.basepri_now
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6595,7 +6596,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.basepri_now
   arch.bound.basepri_for i i1
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::select]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1013:4-1015:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1057:4-1059:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.select
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6605,7 +6606,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.select
   rsk_logic.logic.kernel.Kernel.select self.kernel self.cfg
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::settle]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1032:4-1034:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1076:4-1078:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.settle
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6616,7 +6617,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.settle
   ok (p, { self with kernel := k })
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::intake]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1047:4-1056:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1091:4-1100:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6651,7 +6652,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake
   else ok self
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::timer_event]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1058:4-1061:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1102:4-1105:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6669,7 +6670,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event
   ok { self with kernel := k }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::fault]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1067:4-1069:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1111:4-1113:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6682,7 +6683,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault
   ok { self with kernel := k }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::next_compare]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1071:4-1076:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1115:4-1120:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.next_compare
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6697,7 +6698,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.next_compare
     ok (some s.at)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::source_masked]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1086:4-1088:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1130:4-1132:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.source_masked
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6713,7 +6714,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.source_masked
   else ok false
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::partition_view]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1090:4-1093:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1134:4-1137:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_view
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6728,7 +6729,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_view
   Array.index_usize self.views i1
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::take_reinit]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1095:4-1104:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1139:4-1148:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.take_reinit
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6749,7 +6750,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.take_reinit
     else ok (v, self)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::take_stop_dma]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1106:4-1115:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1150:4-1159:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.take_stop_dma
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6771,7 +6772,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.take_stop_dma
     else ok (v, self)
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::boot_failed]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1149:4-1151:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1193:4-1195:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.boot_failed
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6784,7 +6785,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.boot_failed
   ok { self with kernel := k }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::boot_info]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1153:4-1155:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1197:4-1199:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.boot_info
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6798,7 +6799,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.boot_info
   ok { self with kernel := k }
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::partition_stopped]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1157:4-1159:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1201:4-1203:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_stopped
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6814,7 +6815,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_stopped
   else ok true
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::dma_permitted]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1161:4-1169:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1205:4-1213:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.dma_permitted
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6831,7 +6832,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.dma_permitted
     rsk_logic.logic.mpu.PartitionLayout.dma_permitted_exec pl ptr len
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::in_ro_window]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1171:4-1179:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1215:4-1223:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.in_ro_window
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6848,7 +6849,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.in_ro_window
     rsk_logic.logic.mpu.PartitionLayout.in_ro_window_exec pl a
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::message_permitted]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1181:4-1189:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1225:4-1233:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.message_permitted
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6865,7 +6866,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.message_permitted
     rsk_logic.logic.mpu.PartitionLayout.message_permitted_exec pl ptr len
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::record_event]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1191:4-1195:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1235:4-1239:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.record_event
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6882,7 +6883,7 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.record_event
   else ok self
 
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::fault_of]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1197:4-1201:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1241:4-1245:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault_of
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -6898,8 +6899,24 @@ def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault_of
     ok { self with kernel := k }
   else ok self
 
+/-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelOps for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::observe]:
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1247:4-1250:5
+    Visibility: public -/
+def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe
+  {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
+  Std.Usize} {NE : Std.Usize} (self : arch.bound.Bound NT NR NP NL NS NE)
+  (now : Std.U64) :
+  Result (arch.bound.Bound NT NR NP NL NS NE)
+  := do
+  let now1 ←
+    if now > self.cfg.operating_duration
+    then ok self.cfg.operating_duration
+    else ok now
+  let k ← rsk_logic.logic.kernel.Kernel.observe self.kernel self.cfg now1
+  ok { self with kernel := k }
+
 /-- [rsk_kernel::arch::bound::{impl rsk_kernel::arch::bound::KernelLast for rsk_kernel::arch::bound::Bound<NT, NR, NP, NL, NS, NE>}::last_resort]:
-    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1228:4-1231:5
+    Source: 'crates/rsk-kernel/src/arch/bound.rs', lines 1293:4-1296:5
     Visibility: public -/
 def arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelLast.last_resort
   {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
@@ -7355,6 +7372,17 @@ def arch.cm4.entry.charge_point
   let elapsed ← lift (core.num.U32.wrapping_sub now state.last_switch)
   ok (elapsed, { state with last_switch := now })
 
+/-- [rsk_kernel::arch::cm4::entry::observe_core]:
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 861:0-870:1
+    Visibility: public -/
+def arch.cm4.entry.observe_core
+  {K : Type _} {A : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
+  (KernelArchInst : arch.cm4.entry.KernelArch A) (k : K) (hw : A) :
+  Result K
+  := do
+  let now ← KernelArchInst.now hw
+  boundKernelOpsInst.observe k now
+
 /-- [rsk_kernel::arch::cm4::plan::compare_target]:
     Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 409:0-417:1
     Visibility: public -/
@@ -7372,7 +7400,7 @@ def arch.cm4.plan.compare_target
 def arch.cm4.plan.MAX_INSTANT : Std.U64 := 4611686018427387904#u64
 
 /-- [rsk_kernel::arch::cm4::entry::arm_compare]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 851:0-861:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 876:0-886:1 -/
 def arch.cm4.entry.arm_compare
   {A : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A) (hw : A)
   («at» : Std.U64) :
@@ -7386,7 +7414,7 @@ def arch.cm4.entry.arm_compare
   KernelArchInst.apply hw (arch.cm4.entry.Action.ArmCompare target)
 
 /-- [rsk_kernel::arch::cm4::entry::rearm_compare]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 867:0-877:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 892:0-902:1 -/
 def arch.cm4.entry.rearm_compare
   {A : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A) (hw : A)
   («at» : Std.U64) :
@@ -7414,7 +7442,7 @@ def arch.cm4.plan.MAX_ENDPOINTS : Std.Usize := 8#usize
 @[global_simps, irreducible] def arch.cm4.plan.MAX_ROLES : Std.Usize := 4#usize
 
 /-- [rsk_kernel::arch::cm4::entry::clear_channels]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1976:4-1989:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2001:4-2014:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.clear_channels_loop.body
   (i : Std.Usize) (base : Std.Usize) (state : arch.cm4.plan.ArchState)
@@ -7434,7 +7462,7 @@ def arch.cm4.entry.clear_channels_loop.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::clear_channels]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1976:4-1989:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2001:4-2014:5 -/
 @[rust_loop]
 def arch.cm4.entry.clear_channels_loop
   (i : Std.Usize) (state : arch.cm4.plan.ArchState) (base : Std.Usize)
@@ -7447,7 +7475,7 @@ def arch.cm4.entry.clear_channels_loop
     (state, c)
 
 /-- [rsk_kernel::arch::cm4::entry::clear_channels]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1957:0-1990:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1982:0-2015:1 -/
 def arch.cm4.entry.clear_channels
   (state : arch.cm4.plan.ArchState) (e : Std.Usize) :
   Result arch.cm4.plan.ArchState
@@ -7457,7 +7485,7 @@ def arch.cm4.entry.clear_channels
   arch.cm4.entry.clear_channels_loop i state base 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::partition_in]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1939:4-1948:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1964:4-1973:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.partition_in_loop.body
   (cfg : arch.cm4.plan.EndpointCfg) (p : Std.U8) (i : Std.Usize) (found : Bool)
@@ -7481,7 +7509,7 @@ def arch.cm4.entry.partition_in_loop.body
   else ok (done found)
 
 /-- [rsk_kernel::arch::cm4::entry::partition_in]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1939:4-1948:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1964:4-1973:5 -/
 @[rust_loop]
 def arch.cm4.entry.partition_in_loop
   (cfg : arch.cm4.plan.EndpointCfg) (p : Std.U8) (i : Std.Usize) (found : Bool)
@@ -7493,21 +7521,21 @@ def arch.cm4.entry.partition_in_loop
     (i, found)
 
 /-- [rsk_kernel::arch::cm4::entry::partition_in]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1934:0-1950:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1959:0-1975:1 -/
 @[reducible]
 def arch.cm4.entry.partition_in
   (cfg : arch.cm4.plan.EndpointCfg) (p : Std.U8) : Result Bool := do
   arch.cm4.entry.partition_in_loop cfg p 0#usize false
 
 /-- [rsk_kernel::arch::cm4::entry::role_slot]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1896:0-1903:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1921:0-1928:1 -/
 def arch.cm4.entry.role_slot
   (e : Std.Usize) (r : Std.Usize) : Result Std.Usize := do
   let i ← e * arch.cm4.plan.MAX_ROLES
   i + r
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2106:12-2120:13 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2131:12-2145:13 -/
 @[rust_loop_body]
 def arch.cm4.entry.endpoint_reinit_loop0_loop0.body
   (p : Std.U8) (e : Std.Usize) (cfg : arch.cm4.plan.EndpointCfg)
@@ -7535,7 +7563,7 @@ def arch.cm4.entry.endpoint_reinit_loop0_loop0.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2106:12-2120:13 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2131:12-2145:13 -/
 @[rust_loop]
 def arch.cm4.entry.endpoint_reinit_loop0_loop0
   (state : arch.cm4.plan.ArchState) (p : Std.U8) (e : Std.Usize)
@@ -7548,7 +7576,7 @@ def arch.cm4.entry.endpoint_reinit_loop0_loop0
     (state, r)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2082:4-2136:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2107:4-2161:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.endpoint_reinit_loop0.body
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T) (p : Std.U8)
@@ -7575,7 +7603,7 @@ def arch.cm4.entry.endpoint_reinit_loop0.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2082:4-2136:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2107:4-2161:5 -/
 @[rust_loop]
 def arch.cm4.entry.endpoint_reinit_loop0
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -7589,7 +7617,7 @@ def arch.cm4.entry.endpoint_reinit_loop0
     (state, e)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2068:0-2137:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2093:0-2162:1 -/
 def arch.cm4.entry.endpoint_reinit
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
   (state : arch.cm4.plan.ArchState) (p : Std.U8) :
@@ -7599,7 +7627,7 @@ def arch.cm4.entry.endpoint_reinit
   arch.cm4.entry.endpoint_reinit_loop0 TablesInst tables state p n 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::dma_stop_partition]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1520:4-1538:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1545:4-1563:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.dma_stop_partition_loop.body
   {A : Type _} {T : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -7635,7 +7663,7 @@ def arch.cm4.entry.dma_stop_partition_loop.body
   else ok (done hw)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_stop_partition]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1520:4-1538:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1545:4-1563:5 -/
 @[rust_loop]
 def arch.cm4.entry.dma_stop_partition_loop
   {A : Type _} {T : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -7649,7 +7677,7 @@ def arch.cm4.entry.dma_stop_partition_loop
     (hw, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_stop_partition]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1511:0-1539:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1536:0-1564:1 -/
 def arch.cm4.entry.dma_stop_partition
   {A : Type _} {T : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A)
   (TablesInst : arch.cm4.entry.Tables T) (hw : A) (tables : T) (p : Std.U8) :
@@ -7660,7 +7688,7 @@ def arch.cm4.entry.dma_stop_partition
     n 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::apply_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 964:4-1014:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 989:4-1039:5
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.apply_core_loop0.body
@@ -7698,7 +7726,7 @@ def arch.cm4.entry.apply_core_loop0.body
   else ok (done hw)
 
 /-- [rsk_kernel::arch::cm4::entry::apply_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 964:4-1014:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 989:4-1039:5
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.apply_core_loop0
@@ -7714,7 +7742,7 @@ def arch.cm4.entry.apply_core_loop0
     (hw, t)
 
 /-- [rsk_kernel::arch::cm4::entry::apply_core]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1018:4-1052:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1043:4-1077:5
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.apply_core_loop1.body
@@ -7756,7 +7784,7 @@ def arch.cm4.entry.apply_core_loop1.body
   else ok (done (k, hw, state))
 
 /-- [rsk_kernel::arch::cm4::entry::apply_core]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1018:4-1052:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1043:4-1077:5
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.apply_core_loop1
@@ -7772,7 +7800,7 @@ def arch.cm4.entry.apply_core_loop1
     (k, hw, state, p)
 
 /-- [rsk_kernel::arch::cm4::entry::apply_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 890:0-1093:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 915:0-1118:1
     Visibility: public -/
 def arch.cm4.entry.apply_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -7822,7 +7850,7 @@ def arch.cm4.entry.apply_core
   else ok (safe, k2, hw5, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::vectors_ok]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1102:4-1134:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1127:4-1159:1 -/
 @[rust_loop_body]
 def arch.cm4.entry.vectors_ok_loop.body
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -7863,7 +7891,7 @@ def arch.cm4.entry.vectors_ok_loop.body
   else ok (done true)
 
 /-- [rsk_kernel::arch::cm4::entry::vectors_ok]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1102:4-1134:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1127:4-1159:1 -/
 @[rust_loop]
 def arch.cm4.entry.vectors_ok_loop
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -7875,7 +7903,7 @@ def arch.cm4.entry.vectors_ok_loop
     t
 
 /-- [rsk_kernel::arch::cm4::entry::vectors_ok]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1096:0-1134:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1121:0-1159:1 -/
 def arch.cm4.entry.vectors_ok
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
   (TablesInst : arch.cm4.entry.Tables T) (k : K) (tables : T) :
@@ -7885,7 +7913,7 @@ def arch.cm4.entry.vectors_ok
   arch.cm4.entry.vectors_ok_loop TablesInst tables n 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::boot_vectors]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1316:4-1354:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1341:4-1379:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.boot_vectors_loop.body
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -7925,7 +7953,7 @@ def arch.cm4.entry.boot_vectors_loop.body
   else ok (done hw)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_vectors]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1316:4-1354:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1341:4-1379:5 -/
 @[rust_loop]
 def arch.cm4.entry.boot_vectors_loop
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -7940,7 +7968,7 @@ def arch.cm4.entry.boot_vectors_loop
     (hw, n)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_vectors]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1302:0-1355:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1327:0-1380:1 -/
 def arch.cm4.entry.boot_vectors
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -7960,7 +7988,7 @@ def arch.cm4.ghostv.ghost_seq_empty
   verus_builtin.Ghost.assume_new (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_boot]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1576:4-1587:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1601:4-1612:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.dma_boot_loop.body
   {A : Type _} {T : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -7986,7 +8014,7 @@ def arch.cm4.entry.dma_boot_loop.body
   else ok (done hw)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_boot]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1576:4-1587:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1601:4-1612:5 -/
 @[rust_loop]
 def arch.cm4.entry.dma_boot_loop
   {A : Type _} {T : Type _} (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8000,7 +8028,7 @@ def arch.cm4.entry.dma_boot_loop
     (hw, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_boot]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1571:0-1588:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1596:0-1613:1 -/
 def arch.cm4.entry.dma_boot
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8011,7 +8039,7 @@ def arch.cm4.entry.dma_boot
   arch.cm4.entry.dma_boot_loop KernelArchInst TablesInst hw tables n 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::dma_windows_ok]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1553:4-1567:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1578:4-1592:1 -/
 @[rust_loop_body]
 def arch.cm4.entry.dma_windows_ok_loop.body
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
@@ -8038,7 +8066,7 @@ def arch.cm4.entry.dma_windows_ok_loop.body
   else ok (done true)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_windows_ok]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1553:4-1567:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1578:4-1592:1 -/
 @[rust_loop]
 def arch.cm4.entry.dma_windows_ok_loop
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
@@ -8052,7 +8080,7 @@ def arch.cm4.entry.dma_windows_ok_loop
     i
 
 /-- [rsk_kernel::arch::cm4::entry::dma_windows_ok]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1548:0-1567:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1573:0-1592:1 -/
 def arch.cm4.entry.dma_windows_ok
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
   (TablesInst : arch.cm4.entry.Tables T) (k : K) (tables : T) :
@@ -8063,7 +8091,7 @@ def arch.cm4.entry.dma_windows_ok
     0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::boot_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1403:4-1411:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1428:4-1436:5
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.boot_core_loop0.body
@@ -8080,7 +8108,7 @@ def arch.cm4.entry.boot_core_loop0.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1403:4-1411:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1428:4-1436:5
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.boot_core_loop0
@@ -8092,7 +8120,7 @@ def arch.cm4.entry.boot_core_loop0
     (state, l)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_core]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1474:4-1480:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1499:4-1505:5
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.boot_core_loop1.body
@@ -8114,7 +8142,7 @@ def arch.cm4.entry.boot_core_loop1.body
   else ok (done a)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_core]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1474:4-1480:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1499:4-1505:5
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.boot_core_loop1
@@ -8128,7 +8156,7 @@ def arch.cm4.entry.boot_core_loop1
     (a, p)
 
 /-- [rsk_kernel::arch::cm4::entry::boot_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1368:0-1498:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1393:0-1523:1
     Visibility: public -/
 def arch.cm4.entry.boot_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -8274,7 +8302,7 @@ def arch.cm4.entry.boot_core
     ok (false, k, hw2, state)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_request_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1612:0-1655:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1637:0-1680:1 -/
 def arch.cm4.entry.dma_request_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8310,7 +8338,7 @@ def arch.cm4.entry.dma_request_core
     ok (accepted, k1, hw)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_disarm_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1672:0-1712:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1697:0-1737:1 -/
 def arch.cm4.entry.dma_disarm_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8344,7 +8372,7 @@ def arch.cm4.entry.dma_disarm_core
     ok (accepted, k1, hw)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_write_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1785:8-1801:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1810:8-1826:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dma_write_core_loop.body
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -8380,7 +8408,7 @@ def arch.cm4.entry.dma_write_core_loop.body
   else ok (done mediated)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_write_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1785:8-1801:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1810:8-1826:9 -/
 @[rust_loop]
 def arch.cm4.entry.dma_write_core_loop
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -8394,7 +8422,7 @@ def arch.cm4.entry.dma_write_core_loop
     (mediated, j)
 
 /-- [rsk_kernel::arch::cm4::entry::dma_write_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1746:0-1813:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1771:0-1838:1 -/
 def arch.cm4.entry.dma_write_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8454,7 +8482,7 @@ def arch.cm4.entry.dma_write_core
     ok (false, k1, hw)
 
 /-- [rsk_kernel::arch::cm4::entry::raise_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1820:0-1868:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1845:0-1893:1 -/
 def arch.cm4.entry.raise_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8497,7 +8525,7 @@ def arch.cm4.entry.raise_core
     ok (accepted, k1, hw)
 
 /-- [rsk_kernel::arch::cm4::entry::channel_index]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1884:0-1893:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 1909:0-1918:1 -/
 def arch.cm4.entry.channel_index
   (e : Std.Usize) («from» : Std.Usize) («to» : Std.Usize) :
   Result Std.Usize
@@ -8509,7 +8537,7 @@ def arch.cm4.entry.channel_index
   i3 + «to»
 
 /-- [rsk_kernel::arch::cm4::entry::channel_push]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2154:0-2174:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2179:0-2199:1 -/
 def arch.cm4.entry.channel_push
   (state : arch.cm4.plan.ArchState) (ch : Std.Usize) (cap : Std.U8) :
   Result ((Option Std.U8) × arch.cm4.plan.ArchState)
@@ -8532,7 +8560,7 @@ def arch.cm4.entry.channel_push
     ok (o, { state with fifos := a1 })
 
 /-- [rsk_kernel::arch::cm4::entry::channel_pop]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2181:0-2210:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2206:0-2235:1 -/
 def arch.cm4.entry.channel_pop
   (state : arch.cm4.plan.ArchState) (ch : Std.Usize) (cap : Std.U8) :
   Result ((Option Std.U8) × arch.cm4.plan.ArchState)
@@ -8555,7 +8583,7 @@ def arch.cm4.entry.channel_pop
     ok (slot, { state with fifos := a1 })
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit_one]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2243:4-2257:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2268:4-2282:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.endpoint_reinit_one_loop0.body
   (i : Std.Usize) (base : Std.Usize) (state : arch.cm4.plan.ArchState)
@@ -8575,7 +8603,7 @@ def arch.cm4.entry.endpoint_reinit_one_loop0.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit_one]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2243:4-2257:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2268:4-2282:5 -/
 @[rust_loop]
 def arch.cm4.entry.endpoint_reinit_one_loop0
   (i : Std.Usize) (state : arch.cm4.plan.ArchState) (base : Std.Usize)
@@ -8588,7 +8616,7 @@ def arch.cm4.entry.endpoint_reinit_one_loop0
     (state, c)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit_one]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2260:4-2274:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2285:4-2299:5 -/
 @[rust_loop_body]
 def arch.cm4.entry.endpoint_reinit_one_loop1.body
   (rbase : Std.Usize) (state : arch.cm4.plan.ArchState) (r : Std.Usize) :
@@ -8604,7 +8632,7 @@ def arch.cm4.entry.endpoint_reinit_one_loop1.body
   else ok (done state)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit_one]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2260:4-2274:5 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2285:4-2299:5 -/
 @[rust_loop]
 def arch.cm4.entry.endpoint_reinit_one_loop1
   (state : arch.cm4.plan.ArchState) (rbase : Std.Usize) (r : Std.Usize) :
@@ -8616,7 +8644,7 @@ def arch.cm4.entry.endpoint_reinit_one_loop1
     (state, r)
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_reinit_one]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2220:0-2275:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2245:0-2300:1 -/
 def arch.cm4.entry.endpoint_reinit_one
   (state : arch.cm4.plan.ArchState) (e : Std.Usize) :
   Result arch.cm4.plan.ArchState
@@ -8628,7 +8656,7 @@ def arch.cm4.entry.endpoint_reinit_one
   arch.cm4.entry.endpoint_reinit_one_loop1 state1 rbase 0#usize
 
 /-- [rsk_kernel::arch::cm4::entry::rejection_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2356:0-2377:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2381:0-2402:1 -/
 def arch.cm4.entry.rejection_core
   {K : Type _} (boundKernelOpsInst : arch.bound.KernelOps K) (k : K)
   (state : arch.cm4.plan.ArchState) (cfg : arch.cm4.plan.EndpointCfg)
@@ -8658,7 +8686,7 @@ def arch.cm4.entry.rejection_core
     ok (k1, state)
 
 /-- [rsk_kernel::arch::cm4::entry::violation_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2287:0-2336:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2312:0-2361:1 -/
 def arch.cm4.entry.violation_core
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
   (TablesInst : arch.cm4.entry.Tables T) (k : K) (tables : T)
@@ -8817,7 +8845,7 @@ def arch.cm4.entry.violation_core
                             state cfg e role «from»
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_args]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2385:0-2426:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2410:0-2451:1 -/
 def arch.cm4.entry.endpoint_args
   {K : Type _} {T : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
   (TablesInst : arch.cm4.entry.Tables T) (k : K) (tables : T) (arg : Std.U32)
@@ -8904,7 +8932,7 @@ def arch.cm4.entry.endpoint_args
                     else ok none
 
 /-- [rsk_kernel::arch::cm4::entry::copy_in_checked]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2440:0-2450:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2465:0-2475:1 -/
 def arch.cm4.entry.copy_in_checked
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8916,7 +8944,7 @@ def arch.cm4.entry.copy_in_checked
   KernelArchInst.copy_in hw dst src len
 
 /-- [rsk_kernel::arch::cm4::entry::copy_out_checked]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2455:0-2467:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2480:0-2492:1 -/
 def arch.cm4.entry.copy_out_checked
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -8928,7 +8956,7 @@ def arch.cm4.entry.copy_out_checked
   KernelArchInst.copy_out hw dst src len
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_slot]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2504:0-2536:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2529:0-2561:1 -/
 def arch.cm4.entry.endpoint_slot
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
   (cfg : arch.cm4.plan.EndpointCfg) (d : Std.Usize) (slot : Std.U8) :
@@ -8971,7 +8999,7 @@ def arch.cm4.ghostv.ghost_partition
   verus_builtin.Ghost.assume_new verus_builtin.int
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_send_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2694:0-2863:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2719:0-2888:1 -/
 def arch.cm4.entry.endpoint_send_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9048,7 +9076,7 @@ def arch.cm4.ghostv.ghost_int
   verus_builtin.Ghost.assume_new verus_builtin.int
 
 /-- [rsk_kernel::arch::cm4::entry::endpoint_recv_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2869:0-2960:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2894:0-2985:1 -/
 def arch.cm4.entry.endpoint_recv_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9113,7 +9141,7 @@ def arch.cm4.entry.endpoint_recv_core
           ok ((arch.cm4.entry.ENDPOINT_OK, g1), k, hw1, state2)
 
 /-- [rsk_kernel::arch::cm4::entry::start_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2965:0-3000:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 2990:0-3025:1
     Visibility: public -/
 def arch.cm4.entry.start_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -9156,7 +9184,7 @@ def arch.cm4.plan.frame_in_stack
   else ok false
 
 /-- [rsk_kernel::arch::cm4::entry::psp_in_stack]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3015:0-3024:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3040:0-3049:1
     Visibility: public -/
 def arch.cm4.entry.psp_in_stack
   {T : Type _} (TablesInst : arch.cm4.entry.Tables T) (tables : T)
@@ -9171,7 +9199,7 @@ def arch.cm4.entry.psp_in_stack
     arch.cm4.plan.frame_in_stack psp i i1
 
 /-- [rsk_kernel::arch::cm4::entry::svc_of_ended_job_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3042:0-3054:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3067:0-3079:1
     Visibility: public -/
 def arch.cm4.entry.svc_of_ended_job_core
   {K : Type _} {A : Type _} (boundKernelOpsInst : arch.bound.KernelOps K)
@@ -9234,7 +9262,7 @@ def arch.cm4.plan.top_active
   arch.cm4.plan.top_active_loop levels 0#usize 1#usize
 
 /-- [rsk_kernel::arch::cm4::entry::end_plan_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3630:0-3652:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3668:0-3690:1 -/
 def arch.cm4.entry.end_plan_core
   {K : Type _} (boundKernelOpsInst : arch.bound.KernelOps K) (k : K)
   (state : arch.cm4.plan.ArchState) (depth_before : Std.Usize)
@@ -9251,7 +9279,7 @@ def arch.cm4.entry.end_plan_core
   else ok 0#u32
 
 /-- [rsk_kernel::arch::cm4::entry::stack_violation_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3129:0-3163:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3154:0-3188:1
     Visibility: public -/
 def arch.cm4.entry.stack_violation_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -9316,7 +9344,7 @@ def arch.cm4.ghostv.ghost_seq_push_u8
   verus_builtin.Ghost.assume_new (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_job_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3660:0-3832:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3698:0-3870:1 -/
 def arch.cm4.entry.dispatch_job_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9450,7 +9478,7 @@ def arch.cm4.entry.dispatch_job_core
           })
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop0.body
   (a : Array Std.U16 8#usize) (n : Std.U16) (slot : Std.Usize) (i : Std.Usize)
@@ -9475,7 +9503,7 @@ def arch.cm4.entry.dispatch_vector_core_loop0.body
   else ok (done slot)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop0
   (a : Array Std.U16 8#usize) (n : Std.U16) (slot : Std.Usize) (i : Std.Usize)
@@ -9488,7 +9516,7 @@ def arch.cm4.entry.dispatch_vector_core_loop0
     (slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop1.body
   (n : Std.U16) (state : arch.cm4.plan.ArchState) (slot : Std.Usize)
@@ -9516,7 +9544,7 @@ def arch.cm4.entry.dispatch_vector_core_loop1.body
   else ok (done (state, slot))
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 1:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop1
   (state : arch.cm4.plan.ArchState) (n : Std.U16) (slot : Std.Usize)
@@ -9529,7 +9557,7 @@ def arch.cm4.entry.dispatch_vector_core_loop1
     (state, slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop body 2:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop_body]
 def arch.cm4.entry.dispatch_vector_core_loop2.body
   (n : Std.U16) (state : arch.cm4.plan.ArchState) (slot : Std.Usize)
@@ -9557,7 +9585,7 @@ def arch.cm4.entry.dispatch_vector_core_loop2.body
   else ok (done (state, slot))
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]: loop 2:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3921:8-3929:9 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3959:8-3967:9 -/
 @[rust_loop]
 def arch.cm4.entry.dispatch_vector_core_loop2
   (state : arch.cm4.plan.ArchState) (n : Std.U16) (slot : Std.Usize)
@@ -9570,7 +9598,7 @@ def arch.cm4.entry.dispatch_vector_core_loop2
     (state, slot, i)
 
 /-- [rsk_kernel::arch::cm4::entry::dispatch_vector_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3840:0-3984:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 3878:0-4022:1 -/
 def arch.cm4.entry.dispatch_vector_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9938,7 +9966,7 @@ def arch.cm4.entry.dispatch_vector_core
             hw, state)
 
 /-- [rsk_kernel::arch::cm4::entry::intake_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4023:0-4086:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4061:0-4124:1 -/
 def arch.cm4.entry.intake_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -9985,7 +10013,7 @@ def arch.cm4.entry.intake_core
   ok ((hop, safe), k3, hw4, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::unbound_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4091:0-4131:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4129:0-4169:1 -/
 def arch.cm4.entry.unbound_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -10010,7 +10038,7 @@ def arch.cm4.entry.unbound_core
   ok ((hop, safe), k2, hw3, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::timer_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4334:0-4382:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4372:0-4420:1
     Visibility: public -/
 def arch.cm4.entry.timer_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10044,7 +10072,7 @@ def arch.cm4.entry.timer_core
   ok ((hop, safe), k2, hw5, state2)
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]: loop body 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4213:8-4233:9
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4251:8-4271:9
     Visibility: public -/
 @[rust_loop_body]
 def arch.cm4.entry.irq_entry_core_loop.body
@@ -10068,7 +10096,7 @@ def arch.cm4.entry.irq_entry_core_loop.body
   else ok (done (hw, state))
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]: loop 0:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4213:8-4233:9
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4251:8-4271:9
     Visibility: public -/
 @[rust_loop]
 def arch.cm4.entry.irq_entry_core_loop
@@ -10082,7 +10110,7 @@ def arch.cm4.entry.irq_entry_core_loop
     (hw, state, i)
 
 /-- [rsk_kernel::arch::cm4::entry::irq_entry_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4139:0-4325:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4177:0-4363:1
     Visibility: public -/
 def arch.cm4.entry.irq_entry_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10308,7 +10336,7 @@ def arch.cm4.entry.irq_entry_core
     else ok (r, k1, hw2, state1)
 
 /-- [rsk_kernel::arch::cm4::entry::svc_service_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4389:0-4577:1 -/
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4427:0-4615:1 -/
 def arch.cm4.entry.svc_service_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
   arch.bound.KernelOps K) (KernelArchInst : arch.cm4.entry.KernelArch A)
@@ -10550,7 +10578,7 @@ def arch.cm4.entry.svc_service_core
                 ok ((hop, safe), k2, hw1, state1, frame)
 
 /-- [rsk_kernel::arch::cm4::entry::svc_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4587:0-4671:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4625:0-4709:1
     Visibility: public -/
 def arch.cm4.entry.svc_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10619,7 +10647,7 @@ def arch.cm4.ghostv.ghost_seq_drop_last
   verus_builtin.Ghost.assume_new (vstd.seq.Seq verus_builtin.int)
 
 /-- [rsk_kernel::arch::cm4::entry::epilogue_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4687:0-4902:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4725:0-4940:1
     Visibility: public -/
 def arch.cm4.entry.epilogue_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :
@@ -10939,7 +10967,7 @@ def arch.cm4.ghostv.no_job_in_progress
   ok (i = 0#usize)
 
 /-- [rsk_kernel::arch::cm4::entry::fault_core]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4918:0-4994:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/entry.rs', lines 4956:0-5032:1
     Visibility: public -/
 def arch.cm4.entry.fault_core
   {K : Type _} {A : Type _} {T : Type _} (boundKernelOpsInst :

@@ -3083,3 +3083,24 @@ On the user's word ("complete the six tool refusals plus the two document findin
 
 **Checked.** Verus: `rsk-elf` 64 verified. Tests of `rsk-elf`, `rsk-link`, `rsk-confcheck`, `rsk-hil`, `rsk-gen`, `rsk-lint`, `rsk-protocol`; the static checks and the register checks. Not run: the verification job, Kani, Creusot, `lake build`, the mutation tool, the rig.
 
+### The Budget event armed from a stale reading: every entry observes the time base first (2026-12-03)
+
+On the user's word ("fix the budget timer reading from the stale clock"). The audit's finding: `Kernel::arm_budget` arms the event at the Kernel's reading of the time base plus the Job's remaining Budget, and only `intake` and `timer_event` moved that reading. A Job dispatched, or resumed at the end of a preempting Job or after a fault response, in any other entry had its event armed from the reading of the last intake or timer entry: early by the time since then. Early only; the cost was one more timer entry inside the Job.
+
+**The change.** A new operation of the interface, `KernelOps::observe(now)` (the logic's `Kernel::observe`, which existed and is proven, with the reading cut to the Operating_Duration), and a new core `entry::observe_core`: one reading of the time base, handed to `observe`. The four entry shells that run a core on a started Kernel (`irq_entry_shell`, `svc_shell`, `epilogue_shell`, `fault_shell`) call it before their core. The cores themselves are unchanged, so every statement about a core stands as it was. The Kernel source and every flight binary change.
+
+**Statements restated (three, in the shells).** `irq_entry_shell`'s `intake_entry`, `svc_shell`'s `svc_served` and `fault_shell`'s `fault_entry` were stated of the Kernel state the entry found; they are now stated of the state its observation left: `exists m, m.spec_observed(old(k)) && ...(&m, ...)`. `spec_observed` says the state is the old one but for the reading, which is not earlier; `lemma_observed` gives that every accessor of the interface reads the same. No statement was removed, and the shells' other clauses hold verbatim (the lemma carries them across the observation).
+
+**Statements added.** `Kernel::observe` ensures `observed_from` (nothing but the reading changes); `KernelOps::observe` ensures the reading is at least the instant handed over or the end of the Operating_Duration; `observe_core` ensures the Kernel's reading is brought up to a value the time base returned in this entry; `lemma_arch_inv_observed`. Verus: `rsk-logic` 352 verified, `rsk-kernel` 451, `rsk` 73, no error. Three mutants rejected by hand and registered (the core hands instant 0; the linked `observe` does nothing; a shell without the call).
+
+**Lean.** `Sched/Kernel.lean` regenerated (the start set gains `observe` and `observe_core`); the build passed on it before any proof was touched, so every theorem about the cores stands. The observation is then added to the models, so that they still describe what runs:
+- the entries of the Kernel-level run: `CoreRet` and `CoreRetO` gain `observe_core` as a sixth and fifth kind, and the seven theorems over them have its case (`coreret_quieted`, `coreret_ksh` with the path `[.timer]` added to `ENTRY`, `coreret_now`, `coreret_hk`, `coreret_trace`, `coreret_started`, the execution of `Sched/NvicRun.lean`): it is the run's existing transition `observed`;
+- the machine: `MStep` gains the step `obs` (the hardware as it was), with its cases in `mstep_inv` (`obs_inv`), `mstep_coreret`, `mstep_follows`, `mstep_follows_w` and `execp_execn`;
+- the four machines with the late-arrival window (`MStepL`, `MStepD`, `MStepS`, `MStepC`) gain `wobs`, the observation inside a window, with `obs_invw` and its cases.
+- `IsBoundT`, `QBound` and `KOpsT` gain the field for the new operation; `observe_core_t`: the new core returns and keeps the Kernel's invariant.
+The Property 18 theorems keep their statements; their machines admit one more kind of step. `lake build`: 3,768 jobs, no error; the headline theorem's axioms are the three as before. No Lean mutant was run for the new cases.
+
+**Tested.** `crates/rsk-loom/tests/budget_event_reading.rs`: the audit's case on the host, at the Kernel's functions: with the observation the resumed Job's event is at the instant its Budget runs out, without it 30 ticks early. The host model machine (`rsk-loom`) observes at its dispatch and Job-end steps; its loom and shuttle runs pass. The QEMU demo passes on the changed flight image.
+
+**Not covered, and stale.** The stack check of a supervisor call (`svc_check_shell`) has no observation: a Job resumed by a fault response in that entry is still armed from the older reading. Every timing record of the rig (WCET, release timing, the Kernel's parameters) was measured before the added reading and call; none was re-measured, and the Analyzer's results rest on them. Not run: the verification job, Kani, Creusot, the mutation tool, the rig.
+

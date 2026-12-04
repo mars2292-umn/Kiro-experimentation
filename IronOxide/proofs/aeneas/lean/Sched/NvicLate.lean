@@ -378,6 +378,10 @@ theorem mstep_follows_w [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE �
   subst hc
   cases h with
   | env hw1 hs he => exact ⟨rfl, hk ▸ Fol.here hI⟩
+  | obs hs b' he =>
+    obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
+    obtain ⟨hcf, _, _, n1, _, _, hko⟩ := bobserve_k ho
+    exact ⟨hcf, F.toFollowsNone.observe x n1 b'.kernel hI (by rw [hk]; exact hko)⟩
   | svc hs hqq state st2 frame frame' number r safe b' hw' he =>
     have hn := none_of_quiet hNT w hws rfl hl hvo hi hqq
     exact en_follows_svc hb F.toFollowsNone ((svc_core_sh ki ai ti he).mono (by decide)) hI hk hq hn
@@ -453,6 +457,12 @@ inductive MStepL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
         = ok ((plan, safe), b', hw', a')) :
       MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', hw', safe⟩, none, a'⟩
+  -- 2026-12-03: the entry's observation of the time base (`observe_core`),
+  -- taken by the shell of an entry inside the window before its core.
+  | wobs (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (b' : arch.bound.Bound NT NR NP NL NS NE)
+      (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b') :
+      MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', σ.hw, false⟩, some n, a⟩
 
 /-- The states an execution of that machine reaches from `σ1`. -/
 inductive ExecL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
@@ -503,6 +513,26 @@ theorem invw_take {σ : MS NT NR NP NL NS NE A} (hi : Inv ti tables hv pv vector
   by_cases e : v.val = n
   · exact Or.inr (Or.inr e)
   · exact Or.inl ((ht.2 v.val ⟨v, t, rfl, hv2⟩).1 e hv3)
+
+/-- **The entry's observation keeps the window's invariant** (2026-12-03):
+the hardware is as it was, and of the Kernel only the reading changed. -/
+theorem obs_invw {σ : MS NT NR NP NL NS NE A} {a : arch.cm4.plan.ArchState} {n : Nat}
+    {b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (hW : InvW ti tables hv pv vector σ a n)
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe σ.b now = ok b') :
+    InvW ti tables hv pv vector ⟨b', σ.hw, false⟩ a n := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  have hs := observe_sched hk
+  refine ⟨?_, hW.n0, ?_, ?_, hW.en, fun t ht => ?_⟩
+  · show (hv σ.hw).basepri = bpB b'
+    rw [bobserve_bpB h]; exact hW.a1
+  · show b'.kernel.safe_state = false
+    rw [observe_safe hk]; exact hW.ns
+  · show b'.kernel.started = true
+    rw [observe_sk hk]; exact hW.st
+  · dsimp only at ht ⊢
+    rw [hs, hc] at ht
+    exact hW.sel t ht
 
 /-- A fault attributed to the Kernel leaves it in the safe state. -/
 theorem fault_kernel_safe {cfg : logic.Config NT NR NP}
@@ -832,6 +862,19 @@ theorem execl_klreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
         KLReach.step _ _ hr1 (KLStep.take y1 t.val hks (hk1 ▸ htk) (hk1 ▸ hmax))
       exact ⟨c, q, ⟨y1, some t.val⟩, hr2, hk1.trans hk, hi1', (fun hn => by cases hn),
         (fun n' hn' => by cases hn'; exact ⟨m, t, hmn, hbnd, rfl, fun _ => invw_take hi ht hn0⟩)⟩
+    | wobs σ n a hsf b' he =>
+      obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+      dsimp only at hlate c q hk hW
+      subst hlate
+      obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
+      obtain ⟨hcf, _, _, n1, _, _, hko⟩ := bobserve_k ho
+      have Fw : FollowsWin I σ.b.cfg P := c ▸ FL.win
+      obtain ⟨y', hsteps, hyk, hy'⟩ := Fw.observe x n1 b'.kernel hix (by rw [hk]; exact hko)
+      rw [c] at hsteps
+      exact ⟨hcf.trans c, bobserve_quieted ho q, ⟨y', some t.val⟩, hsteps.klreach hy, hyk, hy',
+        (fun hn => by cases hn), (fun n' hn' => by
+          cases hn'
+          exact ⟨m, t, hmn, hbnd, rfl, fun _ => obs_invw (hW hsf) ho⟩)⟩
     | wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw' ht hm0 her he =>
       obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
       dsimp only at hlate c q hk hW

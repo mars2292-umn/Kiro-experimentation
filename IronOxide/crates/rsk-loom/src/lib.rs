@@ -392,6 +392,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
             let depth = s.depth;
             let top_before = self.top();
             let preempted = if depth > 0 { self.step_cycles } else { 0 };
+            // The entry's reading of the time base (`entry::observe_core`, 2026-12-03).
+            self.kernel.observe(&self.cfg, self.now.min(self.cfg.operating_duration));
             self.kernel.dispatch(&self.cfg, t, preempted);
             self.stats.dispatches += 1;
             if top_before.is_some() {
@@ -475,6 +477,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
                 break;
             }
             let depth_before = self.kernel.sched.depth;
+            // The entry's reading of the time base (`entry::observe_core`, 2026-12-03).
+            self.kernel.observe(&self.cfg, self.now.min(self.cfg.operating_duration));
             self.kernel.job_return(&self.cfg, 0);
             self.stats.kills += 1;
             let s = &self.kernel.sched;
@@ -529,6 +533,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NS: usize> Machine
             }
             Step::Return => {
                 let depth_before = self.kernel.sched.depth;
+                // The entry's reading of the time base (`entry::observe_core`, 2026-12-03).
+                self.kernel.observe(&self.cfg, self.now.min(self.cfg.operating_duration));
                 self.kernel.job_return(&self.cfg, self.step_cycles);
                 self.stats.returns += 1;
                 let s = &self.kernel.sched;

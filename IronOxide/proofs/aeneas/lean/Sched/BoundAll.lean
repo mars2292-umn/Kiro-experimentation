@@ -204,6 +204,38 @@ theorem btimer_event_x (b : arch.bound.Bound NT NR NP NL NS NE) (now : U64) (rc 
     arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event b now rc ⦃ r => BX r ⦄ :=
   bx_spec (fun x => x) hb (btimer_event_total b now rc hb.bt) (fun _ h => btimer_event_kp hb.rc h)
 
+/-! The entry's observation of the time base (2026-12-03). -/
+
+theorem bobserve_okb {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b')
+    (ho : okB b) : okB b' := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  have hs := observe_sched hk
+  unfold okB kvB at *
+  simp only [hc, hs]
+  exact ho
+
+theorem bobserve_total {b : arch.bound.Bound NT NR NP NL NS NE} (now : U64) (hb : BT b) :
+    arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now ⦃ b' => BT b' ⦄ :=
+  bt_spec (fun x => x) hb (by
+    have hod := hb.ct.od
+    unfold arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe
+    refine WP.spec_bind (Pₘ := fun n : U64 => n.val ≤ 4611686018427387904) ?_ (fun n hn => ?_)
+    · split
+      · exact (WP.spec_ok _).mpr (by omega)
+      · exact (WP.spec_ok _).mpr (by scalar_tac)
+    · refine WP.spec_bind (observe_kt (k := b.kernel) (cfg := b.cfg) n hb.kt hn) (fun k hk => ?_)
+      exact (WP.spec_ok _).mpr ⟨hk.1, rfl⟩) (fun _ h => bobserve_okb h hb.ok)
+
+theorem bobserve_kp {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b') : KP b b' := by
+  obtain ⟨hc, hl, _, n1, _, _, hk⟩ := bobserve_k h
+  exact ⟨hl, hc, observe_cl hk⟩
+
+theorem bobserve_x (b : arch.bound.Bound NT NR NP NL NS NE) (now : U64) (hb : BX b) :
+    arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now ⦃ r => BX r ⦄ :=
+  bx_spec (fun x => x) hb (bobserve_total now hb.bt) (fun _ h => bobserve_kp h)
+
 set_option maxHeartbeats 8000000 in
 theorem bfault_kp {b b' : arch.bound.Bound NT NR NP NL NS NE} {kind : U8} {kn : Bool} (hrc : RC b.cfg)
     (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault b kind kn = ok b') : KP b b' := by
@@ -567,6 +599,7 @@ structure IsBoundT (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS N
   boot_info : ki.boot_info = arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.boot_info
   validate : ki.validate = arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.validate
   init : ki.init = arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.init
+  observe : ki.observe = arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe
 
 /-- **Every method the entry cores call returns on the Kernel that is
 linked, from a state satisfying `BX`, and the ones that change it keep
@@ -603,6 +636,7 @@ theorem bound_kopst {ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS 
   settle := fun k hk => by rw [hb.settle]; exact bsettle_sel k hk
   intake := fun k t p now o hk => by rw [hb.intake]; exact bintake_x k t p now o hk
   timer_event := fun k now rc hk => by rw [hb.timer_event]; exact btimer_event_x k now rc hk
+  observe := fun k now hk => by rw [hb.observe]; exact bobserve_x k now hk
   fault := fun k kind kn hk => by rw [hb.fault]; exact bfault_x k kind kn hk
   fault_of := fun k kind t hk => by rw [hb.fault_of]; exact bfault_of_x k kind t hk
   record_event := fun k kind t hk => by rw [hb.record_event]; exact brecord_event_x k kind t hk

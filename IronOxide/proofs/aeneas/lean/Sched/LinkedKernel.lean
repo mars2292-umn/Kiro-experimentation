@@ -66,6 +66,7 @@ def linked (ki0 : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)) :
     settle := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.settle,
     intake := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake,
     timer_event := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.timer_event,
+    observe := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe,
     fault := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault,
     fault_of := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.fault_of,
     record_event := arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.record_event,
@@ -114,6 +115,7 @@ theorem linked_isboundt (ki0 : arch.bound.KernelOps (arch.bound.Bound NT NR NP N
   boot_info := rfl
   validate := rfl
   init := rfl
+  observe := rfl
 
 theorem linked_isbound (ki0 : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)) :
     IsBound (linked ki0) where

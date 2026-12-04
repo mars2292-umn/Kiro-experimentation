@@ -632,7 +632,10 @@ end follows
 def ENTRY : List (List Lbl) :=
   [[], [.apply], [.fault, .apply], [.intake, .apply], [.record, .apply], [.fault_of, .apply],
    [.ret, .apply], [.ret, .apply, .fault, .apply], [.lock], [.unlock, .apply], [.dispatch],
-   [.dispatch, .fault, .apply], [.fault, .intake, .apply], [.timer, .apply], [.start, .apply]]
+   [.dispatch, .fault, .apply], [.fault, .intake, .apply], [.timer, .apply], [.start, .apply],
+   -- 2026-12-03: the entry's observation of the time base (`observe_core`),
+   -- which is `Kernel::observe` alone: the first function of `.timer`.
+   [.timer]]
 
 /-- **Whichever entry core returned `b'` when called on `b`, it called the
 interface's methods along one of the paths of `ENTRY`.** For any
@@ -664,18 +667,38 @@ theorem coreret_en {K : Type} {ki : arch.bound.KernelOps K} {b b' : K}
   · exact (fault_core_sh ki ai ti h).mono (by decide)
   · exact (epilogue_core_sh ki ai ti h).mono (by decide)
 
+/-- The entry's observation of the time base (`observe_core`, 2026-12-03),
+as the Kernel's functions: `Kernel::observe` alone, the first function of
+the path item `.timer`. -/
+theorem bobserve_ksh {b b' : arch.bound.Bound NT NR NP NL NS NE} {now : U64}
+    (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.observe b now = ok b') :
+    b'.cfg = b.cfg ∧ KSh b.cfg [Lbl.timer] b.kernel b'.kernel := by
+  obtain ⟨hc, _, _, n1, _, _, hk⟩ := bobserve_k h
+  exact ⟨hc, .cons _ _ _ _ _ ⟨n1, b'.kernel, hk, Or.inl rfl⟩ (.nil _)⟩
+
 /-- **An entry of the linked Kernel, as the Kernel's functions**: the
 configuration is kept, and the Kernel's state is reached along one of the
 paths of `ENTRY`, each method being the functions `KW` gives it. -/
 theorem coreret_ksh (hb : IsBoundT ki) {b b' : arch.bound.Bound NT NR NP NL NS NE}
     (h : CoreRet ki ai ti b b') :
     b'.cfg = b.cfg ∧ ∃ ls, ls ∈ ENTRY ∧ KSh b.cfg ls b.kernel b'.kernel := by
-  obtain ⟨ls, hm, hs⟩ := coreret_en (ai := ai) (ti := ti) h
-  obtain ⟨c, d⟩ := sh_ksh hb hs
-  exact ⟨c, ls, hm, d⟩
+  have five : ∀ h5, b'.cfg = b.cfg ∧ ∃ ls, ls ∈ ENTRY ∧ KSh b.cfg ls b.kernel b'.kernel :=
+    fun h5 => by
+      obtain ⟨ls, hm, hs⟩ := coreret_en (ai := ai) (ti := ti) h5
+      obtain ⟨c, d⟩ := sh_ksh hb hs
+      exact ⟨c, ls, hm, d⟩
+  rcases h with h | h | h | h | h | ⟨_, h⟩
+  · exact five (Or.inl h)
+  · exact five (Or.inr (Or.inl h))
+  · exact five (Or.inr (Or.inr (Or.inl h)))
+  · exact five (Or.inr (Or.inr (Or.inr (Or.inl h))))
+  · exact five (Or.inr (Or.inr (Or.inr (Or.inr h))))
+  · obtain ⟨_, _, ho⟩ := observe_core_k hb.observe h
+    obtain ⟨c, d⟩ := bobserve_ksh ho
+    exact ⟨c, [.timer], by decide, d⟩
 
 theorem isboundt_qbound (hb : IsBoundT ki) : QBound ki :=
-  ⟨hb.settle, hb.take_stop_dma, hb.take_reinit, hb.dispatch, hb.svc_lock⟩
+  ⟨hb.settle, hb.take_stop_dma, hb.take_reinit, hb.dispatch, hb.svc_lock, hb.observe⟩
 
 /-- **The run follows an entry.** From a state of the run whose Kernel
 state is the one the entry found, quieted, the run reaches a state whose

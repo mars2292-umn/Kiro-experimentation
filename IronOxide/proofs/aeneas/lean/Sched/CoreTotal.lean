@@ -195,6 +195,7 @@ class KOpsT (ki : arch.bound.KernelOps K) (okT : outParam (K → Prop)) (TN TP :
   take_stop_dma : ∀ (k : K) (p : U8), okT k → ki.take_stop_dma k p ⦃ r => okT r.2 ⦄
   boot_failed : ∀ (k : K) (f : U32), okT k → ki.boot_failed k f ⦃ r => okT r ⦄
   boot_info : ∀ (k : K) (x y : Bool), okT k → ki.boot_info k x y ⦃ r => okT r ⦄
+  observe : ∀ (k : K) (now : U64), okT k → ki.observe k now ⦃ r => okT r ⦄
   validate : ∀ (k : K), ki.validate k ⦃ b => ki.validate k = ok b ⦄
 
 /-- `init` returns once `validate` accepted the tables, and establishes
@@ -359,6 +360,15 @@ theorem wd_hz : arch.cm4.entry.WATCHDOG_HZ = 32768#u64 := by
   unfold arch.cm4.plan.compare_target
   simp only [min_cmp]
   ctac
+
+-- FN arch.cm4.entry.observe_core
+/-- The entry's observation of the time base returns and keeps the
+Kernel's invariant (2026-12-03). -/
+@[step] theorem observe_core_t [HwT ai] [KOpsT ki okT TN TP] (k : K) (hw : A) (hk : okT k) :
+    arch.cm4.entry.observe_core ki ai k hw ⦃ r => okT r ⦄ := by
+  unfold arch.cm4.entry.observe_core
+  refine WP.spec_bind (HwT.now (ai := ai) hw) (fun now _ => ?_)
+  exact KOpsT.observe (ki := ki) k now hk
 
 -- FN arch.cm4.entry.arm_compare
 @[step] theorem arm_compare_t [HwT ai] (hw : A) («at» : Std.U64) :

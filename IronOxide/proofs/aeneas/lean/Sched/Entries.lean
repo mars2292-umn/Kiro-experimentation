@@ -62,7 +62,8 @@ variable {A T : Type _}
   (ki : _root_.rsk_kernel.arch.bound.KernelOps (_root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE))
   (ai : _root_.rsk_kernel.arch.cm4.entry.KernelArch A) (ti : _root_.rsk_kernel.arch.cm4.entry.Tables T)
 
-/-- One of the five entry cores, called on `b`, returned `b'`. -/
+/-- One of the five entry cores, or the observation of the time base that
+precedes each (`observe_core`, 2026-12-03), called on `b`, returned `b'`. -/
 def CoreRet (b b' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE) : Prop :=
   (∃ (hw hw' : A) (tables : T) (state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState)
       (frame frame' : Array U32 8#usize) (number : U8), ∃ r,
@@ -81,7 +82,10 @@ def CoreRet (b b' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE) : Prop
   (∃ (hw hw' : A) (tables : T) (state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState)
       (n : U32), ∃ r,
     _root_.rsk_kernel.arch.cm4.entry.epilogue_core ki ai ti b hw tables state n
-      = ok (r, b', hw', st'))
+      = ok (r, b', hw', st')) ∨
+  -- 2026-12-03: the entry's observation of the time base, the step each
+  -- entry shell takes before its core (`observe_core`).
+  (∃ (hw : A), _root_.rsk_kernel.arch.cm4.entry.observe_core ki ai b hw = ok b')
 
 /-- **Every entry core of the linked Kernel returns a quieted Kernel when
 it was given one** (`Sched/Quiet.lean`, the five cores together). -/
@@ -89,12 +93,14 @@ theorem coreret_quieted (hb : QBound ki)
     {b b' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE}
     (h : CoreRet ki ai ti b b') (hq : BQ b) : BQ b' := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h⟩ |
-    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩
+    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
   · exact svc_core_quieted ki ai ti hb h hq
   · exact irq_entry_core_quieted ki ai ti hb h hq
   · exact start_core_quieted ki ai ti hb h hq
   · exact fault_core_quieted ki ai ti hb h hq
   · exact epilogue_core_quieted ki ai ti hb h hq
+  · obtain ⟨_, _, ho⟩ := observe_core_k hb.observe h
+    exact bobserve_quieted ho hq
 
 /-- The Kernel state `k'` is what an entry core of the linked Kernel
 returned when called on `k`, with the configuration `cfg` before and

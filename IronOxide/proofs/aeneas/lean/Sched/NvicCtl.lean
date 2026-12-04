@@ -240,6 +240,12 @@ inductive MStepC (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
         = ok ((plan, safe), b', hw', a')) :
       MStepC ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', hw', safe⟩, none, a'⟩
+  -- 2026-12-03: the entry's observation of the time base (`observe_core`),
+  -- taken by the shell of an entry inside the window before its core.
+  | wobs (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (b' : arch.bound.Bound NT NR NP NL NS NE)
+      (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b') :
+      MStepC ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', σ.hw, false⟩, some n, a⟩
 
 /-- The states an execution of that machine reaches from `σ1`. -/
 inductive ExecC (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
@@ -267,6 +273,7 @@ theorem execc_execs {σ1 : MS NT NR NP NL NS NE A} {τ : MSL NT NR NP NL NS NE A
       exact .step _ _ ih (.wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw'
         (takectl_takehw ht) hm0 her he (fun m _ hm => by rw [takectl_en ht] at hm; exact hm)
         {group n} primask (Finset.mem_singleton_self _) hsel)
+    | wobs σ n a hsf b' he => exact .step _ _ ih (.wobs σ n a hsf b' he)
     | wcore σ n a a' hsf hw1 ipsr psp control er plan safe b' hw' hev hip her he =>
       exact .step _ _ ih (.wcore σ n a a' hsf hw1 ipsr psp control er plan safe b' hw' hev hip
         her he)

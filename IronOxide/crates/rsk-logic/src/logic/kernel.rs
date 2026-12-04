@@ -1823,10 +1823,23 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         self.push_event(cfg, kind, t, cfg.tasks[t as usize].partition, 1u64 << 14, 0);
     }
 
+    /// `self` is `old` but for the reading of the time base, which is not
+    /// earlier (2026-12-03): what an observation leaves of the Kernel.
+    pub open spec fn observed_from(&self, old: &Self) -> bool {
+        &&& self.now >= old.now
+        &&& self.sched == old.sched && self.timing == old.timing && self.slots == old.slots
+        &&& self.budget == old.budget && self.log == old.log && self.stopped == old.stopped
+        &&& self.mit_violations == old.mit_violations && self.reinit_partition == old.reinit_partition
+        &&& self.stop_dma == old.stop_dma && self.safe_state == old.safe_state && self.started == old.started
+        &&& self.history@ == old.history@
+    }
+
     /// Advances the observed instant (monotone; Kernel_Arch reads the time base).
     pub fn observe(&mut self, cfg: &Config<NT, NR, NP>, now: u64)
         requires old(self).inv(cfg), now <= cfg.operating_duration,
         ensures final(self).deadline_kept(old(self), cfg), final(self).stack_prefix_of(old(self)),
+            // 2026-12-03: nothing but the reading changes.
+            final(self).observed_from(old(self)),
             final(self).inv(cfg), final(self).history_extends(old(self)), final(self).history@ == old(self).history@,
             final(self).now == (if now > old(self).now { now } else { old(self).now }),
             final(self).sched == old(self).sched, final(self).timing == old(self).timing, final(self).slots == old(self).slots,

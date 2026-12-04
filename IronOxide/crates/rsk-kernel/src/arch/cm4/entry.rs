@@ -844,6 +844,31 @@ fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> u32
     elapsed
 }
 
+/// The first step of every Kernel entry but the time base's own and the
+/// start (2026-12-03): the time base is read and the reading handed to the
+/// Kernel (`KernelOps::observe`), before the entry's core runs.
+///
+/// The Budget event of a Job is armed at the Kernel's reading plus the
+/// Job's remaining Budget (`Kernel::arm_budget`). A dispatch, a Job's end,
+/// a fault response that resumes a preempted Job and `settle` all arm it,
+/// and none of them read the time: the reading was that of the last
+/// intake or time-base entry, so the event came early by the time since
+/// then (the audit of 2026-12-03 reproduced 30 ticks after a 30-tick
+/// preemption). Early only: the Job was charged what it used, and the
+/// early event cost one more timer entry inside the Job.
+///
+/// Nothing else of the Kernel or of the hardware changes.
+pub fn observe_core<K: KernelOps, A: KernelArch>(k: &mut K, hw: &A)
+    requires old(k).inv(),
+    ensures final(k).inv(), final(k).spec_observed(old(k)),
+        // The Kernel's reading is brought up to a value the time base
+        // returned in this entry (or to the end of the Operating_Duration).
+        exists|t: u64| #[trigger] hw.clock_reading(t) && (final(k).spec_reading() >= t || final(k).spec_reading() == final(k).spec_duration()),
+{
+    let now = hw.now();
+    k.observe(now);
+}
+
 /// Arms the time-base compare for `at`, never closer than
 /// `MIN_COMPARE_DISTANCE` ticks (HW-12, `compare_target`). The time base
 /// counts from instant 0 and the operating duration is below 2^62 (R9.5),
@@ -3265,6 +3290,19 @@ pub open spec fn arch_inv<K: KernelOps>(k: &K, state: ArchState, hop: int) -> bo
     &&& hop != 0 ==> m > d && hop == top_exc(state)
     &&& hop == 0 ==> (m > d <==> state.pending_unwind != 0)
     &&& state.pending_unwind != 0 ==> m > d && state.pending_unwind as int == top_exc(state)
+}
+
+/// An observation of the time base (`observe_core`) keeps the entry cores'
+/// invariant: it reads nothing the observation changes.
+pub proof fn lemma_arch_inv_observed<K: KernelOps>(k0: &K, k1: &K, state: ArchState, hop: int)
+    requires k1.spec_observed(k0), arch_inv(k0, state, hop),
+    ensures arch_inv(k1, state, hop),
+{
+    k1.lemma_observed(k0);
+    reveal(chain_ok);
+    assert forall|i: int| 0 <= i < state.chain@.len() implies #[trigger] link_ok(k1, state, i) by {
+        assert(link_ok(k0, state, i));
+    }
 }
 
 /// The level records and the ghost chain of `a` are those of `b` (the owed

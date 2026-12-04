@@ -663,6 +663,50 @@ pub trait KernelOps: Sized {
                 ==> final(self).spec_last_event() == (kind as int, t as int, old(self).spec_part()[t as int]),
             final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
             && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i));
+    /// R18.2 (2026-12-03, the audit's finding on the Budget event): the
+    /// Kernel's reading of the time base is brought up to `now`, a value
+    /// Kernel_Arch has just read. The Budget event of a Job is armed from
+    /// this reading; until this operation only an intake and the time
+    /// base's own entry moved it, so that a Job dispatched or resumed in
+    /// any other entry had its event armed early by the time since the
+    /// last of those. Every entry now begins with it
+    /// (`entry::observe_core`). Nothing else of the Kernel changes
+    /// (`spec_observed`, `lemma_observed`).
+    fn observe(&mut self, now: u64)
+        requires old(self).inv(),
+        ensures final(self).inv(), final(self).spec_observed(old(self)),
+            // The reading is brought up to `now`, or to the end of the
+            // Operating_Duration when `now` is beyond it.
+            final(self).spec_reading() >= now || final(self).spec_reading() == final(self).spec_duration();
+    /// `self` is `old` after an observation of the time base.
+    spec fn spec_observed(&self, old: &Self) -> bool;
+    /// The Kernel's reading of the time base, and the Operating_Duration.
+    spec fn spec_reading(&self) -> u64;
+    spec fn spec_duration(&self) -> u64;
+    /// What an observation leaves: everything the interface's other
+    /// statements read.
+    proof fn lemma_observed(&self, old: &Self)
+        requires self.spec_observed(old),
+        ensures
+            self.spec_depth() == old.spec_depth(),
+            forall|i: int| self.spec_stack(i) == old.spec_stack(i),
+            self.spec_prio() == old.spec_prio(), self.spec_part() == old.spec_part(), self.spec_fpu() == old.spec_fpu(),
+            self.task_count_spec() == old.task_count_spec(), self.partition_count_spec() == old.partition_count_spec(),
+            self.valid() == old.valid(),
+            self.top_level() == old.top_level(), self.ceiling_level() == old.ceiling_level(),
+            forall|t: int| self.task_eligible(t) == old.task_eligible(t),
+            forall|t: int| self.spec_selected(t) == old.spec_selected(t),
+            self.spec_safe() == old.spec_safe(),
+            forall|r: int| self.spec_lock_grants(r) == old.spec_lock_grants(r),
+            forall|r: int| self.spec_unlock_grants(r) == old.spec_unlock_grants(r),
+            self.spec_dispatch_guard() == old.spec_dispatch_guard(),
+            self.spec_deadline_owned() == old.spec_deadline_owned(),
+            forall|t: int| self.spec_source_masked(t) == old.spec_source_masked(t),
+            forall|p: int| self.spec_partition_stopped(p) == old.spec_partition_stopped(p),
+            forall|p: int, ptr: int, len: int| self.dma_permitted_spec(p, ptr, len) == old.dma_permitted_spec(p, ptr, len),
+            forall|p: int, a: int| self.ro_window_spec(p, a) == old.ro_window_spec(p, a),
+            forall|p: int, ptr: int, len: int| self.message_permitted_spec(p, ptr, len) == old.message_permitted_spec(p, ptr, len),
+            self.spec_last_event() == old.spec_last_event();
     /// R42.4 (task 21.4): a fault of Task `t`'s Partition raised by another
     /// Partition's Job (a rejected message): the event against `t` and
     /// `t`'s Partition's fault response.
@@ -1198,6 +1242,27 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         if (t as usize) < NT {
             self.kernel.fault_of(&self.cfg, kind, t);
         }
+    }
+
+    fn observe(&mut self, now: u64) {
+        let now = if now > self.cfg.operating_duration { self.cfg.operating_duration } else { now };
+        self.kernel.observe(&self.cfg, now);
+    }
+
+    open spec fn spec_observed(&self, old: &Self) -> bool {
+        &&& self.cfg == old.cfg && self.layout == old.layout && self.views == old.views
+        &&& self.kernel.observed_from(&old.kernel)
+    }
+
+    proof fn lemma_observed(&self, old: &Self) {
+    }
+
+    open spec fn spec_reading(&self) -> u64 {
+        self.kernel.now
+    }
+
+    open spec fn spec_duration(&self) -> u64 {
+        self.cfg.operating_duration
     }
 }
 

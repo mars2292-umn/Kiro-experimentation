@@ -508,12 +508,19 @@ it. -/
 theorem coreret_now (hb : IsBoundT ki) (hM : ∀ hw t, ai.now hw = ok t → t.val ≤ M)
     (h : CoreRet ki ai ti b b') (hn : b.kernel.now.val ≤ M) : b'.kernel.now.val ≤ M := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h⟩ |
-    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩
+    ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
   · exact shm_now hb (svc_core_m ki ai ti hM h) hn
   · exact shm_now hb (irq_entry_core_m ki ai ti hM h) hn
   · exact shm_now hb ((start_core_sh ki ai ti h).toM rfl) hn
   · exact shm_now hb ((fault_core_sh ki ai ti h).toM rfl) hn
   · exact shm_now hb ((epilogue_core_sh ki ai ti h).toM rfl) hn
+  · -- The entry's observation (2026-12-03): the reading handed over is one
+    -- the hardware's `now` returned, cut to the operating duration.
+    obtain ⟨t, ht, ho⟩ := observe_core_k hb.observe h
+    obtain ⟨_, _, _, n1, hle, _, hk⟩ := bobserve_k ho
+    have h1 := observe_now hk
+    have h2 := hM _ _ ht
+    omega
 
 /-- **The next reading against the largest reading so far, from `HK`.**
 After an entry that left `HK` (`coreret_hk`) with the Kernel's reading at

@@ -135,6 +135,12 @@ inductive MStepD (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
         = ok ((plan, safe), b', hw', a')) :
       MStepD ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', hw', safe⟩, none, a'⟩
+  -- 2026-12-03: the entry's observation of the time base (`observe_core`),
+  -- taken by the shell of an entry inside the window before its core.
+  | wobs (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (b' : arch.bound.Bound NT NR NP NL NS NE)
+      (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b') :
+      MStepD ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', σ.hw, false⟩, some n, a⟩
 
 /-- The states an execution of that machine reaches from `σ1`. -/
 inductive ExecD (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
@@ -215,6 +221,22 @@ theorem execd_kdreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE →
           cases hn'
           exact ⟨m, t, hmn, hbnd, rfl, (fun _ => invw_take hi ht hn0),
             (fun u hu => absurd hu (Finset.notMem_empty u))⟩)⟩
+    | wobs σ n a hsf b' he =>
+      obtain ⟨m, t, hmn, hbnd, hlate, hW, hD⟩ := hsome n rfl
+      dsimp only at hlate c q hk hW hD
+      subst hlate
+      obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
+      obtain ⟨hcf, _, _, n1, _, _, hko⟩ := bobserve_k ho
+      have Fw : FollowsWin I σ.b.cfg P := c ▸ FD.late.win
+      obtain ⟨y', hsteps, hyk, hy'⟩ := Fw.observe x n1 b'.kernel hix (by rw [hk]; exact hko)
+      rw [c] at hsteps
+      exact ⟨hcf.trans c, bobserve_quieted ho q, ⟨y', some t.val, dset⟩, hsteps.kdreach hy, hyk,
+        hy', (fun hn => by cases hn), (fun n' hn' => by
+          cases hn'
+          exact ⟨m, t, hmn, hbnd, rfl, (fun _ => obs_invw (hW hsf) ho),
+            (fun u hu => by
+              obtain ⟨v, u8, e1, e2, e3⟩ := hD u hu
+              exact ⟨v, u8, e1, e2, fun _ => e3 hsf⟩)⟩)⟩
     | wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw' ht hm0 her he hen' hne habove =>
       obtain ⟨m, t, hmn, hbnd, hlate, hW, hD⟩ := hsome n rfl
       dsimp only at hlate c q hk hW hD
