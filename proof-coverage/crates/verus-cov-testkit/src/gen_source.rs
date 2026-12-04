@@ -252,20 +252,24 @@ struct FnSeed {
     implements: Option<(u8, Index)>,
     returns: bool,
     default_ensures: bool,
-    elements: Vec<(ElementKind, CandidatesSeed)>,
+    elements: Vec<((ElementKind, bool), CandidatesSeed)>,
     assumes: Vec<AssumeSeed>,
     uninspected: Vec<(bool, Option<SpanSeed>)>,
 }
 
-fn element_kind() -> impl Strategy<Value = ElementKind> {
+/// An element kind, and for a decreases clause whether it is a loop's. A
+/// loop's clause in a function without a body is built as the function's
+/// own.
+fn element_kind() -> impl Strategy<Value = (ElementKind, bool)> {
     prop::sample::select(vec![
-        ElementKind::ExecStatement,
-        ElementKind::ExecStatement,
-        ElementKind::ProofStatement,
-        ElementKind::RequiresClause,
-        ElementKind::EnsuresClause,
-        ElementKind::LoopInvariantClause,
-        ElementKind::DecreasesClause,
+        (ElementKind::ExecStatement, false),
+        (ElementKind::ExecStatement, false),
+        (ElementKind::ProofStatement, false),
+        (ElementKind::RequiresClause, false),
+        (ElementKind::EnsuresClause, false),
+        (ElementKind::LoopInvariantClause, false),
+        (ElementKind::DecreasesClause, false),
+        (ElementKind::DecreasesClause, true),
     ])
 }
 
@@ -337,7 +341,7 @@ fn fn_seed(max_elements: usize) -> impl Strategy<Value = FnSeed> {
 struct ModelSeed {
     submodules: Vec<Option<Index>>,
     functions: Vec<FnSeed>,
-    unowned: Vec<(ElementKind, CandidatesSeed)>,
+    unowned: Vec<((ElementKind, bool), CandidatesSeed)>,
     items: Vec<(TrustedItemKind, Index, CandidatesSeed)>,
 }
 
@@ -415,7 +419,7 @@ fn build(seed: ModelSeed) -> SourceModel {
     let mut functions: Vec<SourceFunction> = Vec::new();
     let mut elements: Vec<SourceModelElement> = Vec::new();
     let mut next_element = 0usize;
-    let mut new_element = |kind, function: Option<FunctionId>, span: SpanCandidates| {
+    let mut new_element = |kind, of_loop, function: Option<FunctionId>, span: SpanCandidates| {
         let id = ElementId::new(format!("e{next_element}"));
         next_element += 1;
         elements.push(SourceModelElement {
@@ -423,6 +427,7 @@ fn build(seed: ModelSeed) -> SourceModel {
             kind,
             function,
             span,
+            of_loop,
         });
         id
     };
@@ -482,9 +487,10 @@ fn build(seed: ModelSeed) -> SourceModel {
         let own: Vec<(ElementId, ElementKind)> = f
             .elements
             .iter()
-            .map(|(kind, span)| {
+            .map(|((kind, of_loop), span)| {
+                let of_loop = *of_loop && f.has_body;
                 (
-                    new_element(*kind, Some(id.clone()), span.build(&span_files)),
+                    new_element(*kind, of_loop, Some(id.clone()), span.build(&span_files)),
                     *kind,
                 )
             })
@@ -541,8 +547,8 @@ fn build(seed: ModelSeed) -> SourceModel {
             uninspected,
         });
     }
-    for (kind, span) in &seed.unowned {
-        new_element(*kind, None, span.build(&span_files));
+    for ((kind, of_loop), span) in &seed.unowned {
+        new_element(*kind, *of_loop, None, span.build(&span_files));
     }
     let trusted_items = seed
         .items
@@ -587,6 +593,8 @@ fn build(seed: ModelSeed) -> SourceModel {
 /// - an in-crate trait declaration names a trait method declaration;
 /// - assume sites name only statement elements of their own function;
 /// - a body span exists only for a function with a body.
+/// - only a decreases clause is marked as a loop's, and never one of a
+///   function without a body.
 pub fn source_model_is_consistent(m: &SourceModel) -> Result<(), String> {
     fn sorted_unique<T, K: Ord>(
         items: &[T],
@@ -672,6 +680,18 @@ pub fn source_model_is_consistent(m: &SourceModel) -> Result<(), String> {
     for e in &m.elements {
         if e.function.is_some() != listed.contains(&e.id) {
             return Err(format!("{:?} ownership and listing disagree", e.id));
+        }
+        if e.of_loop && e.kind != ElementKind::DecreasesClause {
+            return Err(format!("{:?} is a loop's but not a decreases clause", e.id));
+        }
+        if e.of_loop
+            && let Some(f) = e.function.as_ref().and_then(|f| m.function(f))
+            && !f.has_body
+        {
+            return Err(format!(
+                "{:?} is a loop's in {:?}, which has no body",
+                e.id, f.id
+            ));
         }
     }
     for item in &m.trusted_items {
@@ -765,7 +785,11 @@ mod tests {
                     seen.insert("span outside the crate");
                 }
                 if e.kind == ElementKind::DecreasesClause {
-                    seen.insert("decreases clause");
+                    seen.insert(if e.of_loop {
+                        "loop decreases clause"
+                    } else {
+                        "function decreases clause"
+                    });
                 }
             }
             if m.modules.iter().any(|x| x.path.matches("::").count() >= 2) {
@@ -791,7 +815,8 @@ mod tests {
             "macro_rules chain",
             "other macro chain",
             "span outside the crate",
-            "decreases clause",
+            "function decreases clause",
+            "loop decreases clause",
             "nested module",
         ] {
             assert!(seen.contains(case), "never generated: {case}");

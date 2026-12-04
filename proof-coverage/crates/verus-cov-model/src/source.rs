@@ -327,6 +327,13 @@ pub struct SourceModelElement {
     /// The Enclosing_Function, or `None` when it is unknown.
     pub function: Option<FunctionId>,
     pub span: SpanCandidates,
+    /// Whether a decreases clause belongs to a loop rather than to the
+    /// function: a loop's decreases clause is a Body_Element and the
+    /// function's own is not (glossary Body_Element). The syntax walk knows
+    /// which it parsed; the report's element kind is decreases clause either
+    /// way (Requirement 5.9). False for every other kind.
+    #[serde(default)]
+    pub of_loop: bool,
 }
 
 /// A Trusted_Item as the syntax walk found it.

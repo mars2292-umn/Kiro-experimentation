@@ -113,7 +113,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
   - [x] 4.2 Implement source structure and trust types (`source.rs`)
     - `FunctionClass`, `ElementKind` (including `DecreasesClause`), `TrustClass`, `FlagReason`, `FunctionInfo`, `SourceElement` (with its definition span), `TrustedItemKind`, `TrustedItem`
-    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites (from syntax and from the Verus front end), trait linkage, requires, ensures, loop invariant, and decreases clauses, span candidates with macro invocation chains, Trusted_Items, and the set of Source_Files
+    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites (from syntax and from the Verus front end), trait linkage, requires, ensures, loop invariant, and decreases clauses (each decreases clause marked as the function's own or a loop's), span candidates with macro invocation chains, Trusted_Items, and the set of Source_Files
     - `TrustMap` as plain data (Function_Classes, Trust_Classes, Missing_Ensures_Flags, Trusted_Base reasons, Diagnostics), so the trust and report crates depend only on the model
     - `ExclusionSet`: the functions that the Verus_Arguments exclude from verification
     - _Requirements: 3.1, 3.10, 4.3, 5.1, 5.9, 13.1_

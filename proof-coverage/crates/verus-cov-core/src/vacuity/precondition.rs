@@ -349,6 +349,7 @@ mod tests {
             kind,
             function: Some(fid(f)),
             span: SpanCandidates::default(),
+            of_loop: false,
         }
     }
 

@@ -29,55 +29,21 @@ use verus_cov_model::source::{
     ElementKind, ElementTrust, ExclusionSet, FunctionClass, FunctionTrust, SourceFunction,
     SourceModel, SourceModelElement, TrustClass,
 };
-use verus_cov_model::span::SourceSpan;
 
-/// Whether `element`, an element of `function`, is a Body_Element: inside
-/// the body, which includes loop invariant and loop decreases clauses, and
-/// not one of the function's own requires, ensures or decreases clauses.
+/// Whether `element` is a Body_Element of its function: inside the body,
+/// which includes loop invariant and loop decreases clauses, and not one of
+/// the function's own requires, ensures or decreases clauses.
 ///
 /// Statements and loop invariants are always in the body, and requires and
-/// ensures clauses never are. The SourceModel does not say whether a
-/// decreases clause belongs to the function or to a loop, so it is read from
-/// the spans: a decreases clause of a function with no body is the
-/// function's own; one with a span (or a macro invocation site) inside the
-/// body span is a loop's; one with spans all outside the body span is the
-/// function's own. When either side has no span the clause counts as a
-/// Body_Element, which for an External_Body function gives Not_Verified
-/// rather than claim a Check that may not happen.
-pub fn is_body_element(element: &SourceModelElement, function: &SourceFunction) -> bool {
+/// ensures clauses never are. A decreases clause is a Body_Element exactly
+/// when the syntax walk recorded it as a loop's.
+pub fn is_body_element(element: &SourceModelElement) -> bool {
     match element.kind {
         ElementKind::ExecStatement | ElementKind::ProofStatement => true,
         ElementKind::LoopInvariantClause => true,
         ElementKind::RequiresClause | ElementKind::EnsuresClause => false,
-        ElementKind::DecreasesClause => {
-            if !function.has_body {
-                return false;
-            }
-            let Some(body) = &function.body_span else {
-                return true;
-            };
-            let mut spans = element.span.span.iter().chain(
-                element
-                    .span
-                    .invocation_chain
-                    .iter()
-                    .filter_map(|m| m.span.as_ref()),
-            );
-            let mut any = false;
-            let inside = spans.any(|s| {
-                any = true;
-                encloses(body, s)
-            });
-            inside || !any
-        }
+        ElementKind::DecreasesClause => element.of_loop,
     }
-}
-
-/// Whether `inner` lies within `outer`, in the same file.
-fn encloses(outer: &SourceSpan, inner: &SourceSpan) -> bool {
-    outer.file() == inner.file()
-        && (outer.start_line(), outer.start_col()) <= (inner.start_line(), inner.start_col())
-        && (inner.end_line(), inner.end_col()) <= (outer.end_line(), outer.end_col())
 }
 
 /// The Enclosing_Function of an element as the Trust_Class rules see it.
@@ -111,7 +77,7 @@ pub fn element_trust(element: &SourceModelElement, owner: Option<Owner<'_>>) -> 
         FunctionClass::External => class(TrustClass::NotVerified),
         FunctionClass::ExternalBody => match element.kind {
             ElementKind::RequiresClause | ElementKind::EnsuresClause => class(TrustClass::Trusted),
-            _ if is_body_element(element, owner.function) => class(TrustClass::NotVerified),
+            _ if is_body_element(element) => class(TrustClass::NotVerified),
             _ => class(TrustClass::Checked),
         },
         FunctionClass::Verified | FunctionClass::ContainsAssume if owner.excluded => ElementTrust {
@@ -157,9 +123,10 @@ mod tests {
     use super::*;
     use crate::mapper::{SyntaxTrustMapper, TrustMapper};
     use verus_cov_model::source::{
-        AssumeKind, AssumeSite, AttributeOrigin, DeclarationForm, FunctionMode, MacroInvocation,
-        SiteSource, SourceAttribute, SpanCandidates,
+        AssumeKind, AssumeSite, AttributeOrigin, DeclarationForm, FunctionMode, SiteSource,
+        SourceAttribute, SpanCandidates,
     };
+    use verus_cov_model::span::SourceSpan;
 
     fn span(l1: u32, c1: u32, l2: u32, c2: u32) -> SourceSpan {
         SourceSpan::new("src/lib.rs", l1, c1, l2, c2).unwrap()
@@ -207,12 +174,13 @@ mod tests {
                 span: at,
                 invocation_chain: vec![],
             },
+            of_loop: false,
         }
     }
 
     /// A model of `functions` with one element of each kind per function,
-    /// plus an assume statement `<f>_assume` in each; decreases clauses are
-    /// the function's own (spans before the body).
+    /// plus an assume statement `<f>_assume` in each: `<f>_dec` is the
+    /// function's own decreases clause and `<f>_loopdec` a loop's.
     fn model(mut functions: Vec<SourceFunction>) -> SourceModel {
         use ElementKind as K;
         let mut elements = Vec::new();
@@ -229,7 +197,8 @@ mod tests {
                 ("assume", K::ProofStatement, span(15, 1, 15, 9)),
             ];
             for (name, kind, at) in own {
-                let e = el(&format!("{id}_{name}"), kind, &id, Some(at));
+                let mut e = el(&format!("{id}_{name}"), kind, &id, Some(at));
+                e.of_loop = name == "loopdec";
                 f.elements.push(e.id.clone());
                 elements.push(e);
             }
@@ -345,6 +314,7 @@ mod tests {
             kind: ElementKind::ExecStatement,
             function: None,
             span: SpanCandidates::default(),
+            of_loop: false,
         });
         m.elements
             .push(el("ghost", ElementKind::ProofStatement, "missing", None));
@@ -387,42 +357,22 @@ mod tests {
     }
 
     #[test]
-    fn decreases_clause_placement() {
-        let f = func("f");
-        let dec = |at: Option<SourceSpan>, chain: Vec<Option<SourceSpan>>| SourceModelElement {
-            id: ElementId::new("d"),
-            kind: ElementKind::DecreasesClause,
-            function: Some(FunctionId::new("f")),
-            span: SpanCandidates {
-                span: at,
-                invocation_chain: chain
-                    .into_iter()
-                    .map(|s| MacroInvocation {
-                        macro_name: "m".into(),
-                        is_macro_rules: true,
-                        span: s,
-                    })
-                    .collect(),
-            },
+    fn decreases_clause_placement_is_the_recorded_one() {
+        // The span is not consulted: a loop's clause written before the body
+        // (say, by a macro) is still a Body_Element, and the function's own
+        // clause is not one whatever its span.
+        let dec = |of_loop, at| {
+            let mut d = el("d", ElementKind::DecreasesClause, "f", at);
+            d.of_loop = of_loop;
+            d
         };
-        assert!(is_body_element(&dec(Some(span(12, 3, 12, 9)), vec![]), &f));
-        assert!(!is_body_element(&dec(Some(span(8, 3, 8, 9)), vec![]), &f));
-        // A span elsewhere but an invocation site inside the body.
-        let inside = Some(span(15, 1, 15, 4));
-        assert!(is_body_element(
-            &dec(Some(span(1, 1, 1, 4)), vec![inside]),
-            &f
-        ));
-        // No span at all: counted as a Body_Element.
-        assert!(is_body_element(&dec(None, vec![None]), &f));
-        // A span in another file is not inside the body.
-        let other = SourceSpan::new("src/other.rs", 12, 1, 12, 4).unwrap();
-        assert!(!is_body_element(&dec(Some(other), vec![]), &f));
-        // No body span: counted as a Body_Element; no body: the function's own.
-        let mut g = func("f");
-        g.body_span = None;
-        assert!(is_body_element(&dec(Some(span(8, 3, 8, 9)), vec![]), &g));
-        g.has_body = false;
-        assert!(!is_body_element(&dec(None, vec![]), &g));
+        for at in [None, Some(span(1, 1, 1, 4)), Some(span(12, 3, 12, 9))] {
+            assert!(is_body_element(&dec(true, at.clone())));
+            assert!(!is_body_element(&dec(false, at)));
+        }
+        let mut inv = el("i", ElementKind::LoopInvariantClause, "f", None);
+        assert!(is_body_element(&inv));
+        inv.kind = ElementKind::RequiresClause;
+        assert!(!is_body_element(&inv));
     }
 }
