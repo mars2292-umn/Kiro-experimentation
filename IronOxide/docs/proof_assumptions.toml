@@ -233,7 +233,7 @@ evidence = "The stub's justification identifier and its few lines in crates/rsk-
 file = "crates/rsk/src/lib.rs"
 construct = "#[verifier::external_body]"
 item = "k_dma_write"
-why = "The stub is inline assembly (one `svc` instruction with the registers named in its operands), which Verus cannot model. Specification: supervisor call 6 with bit 31 and the channel in R0, the register's offset in R1 and the value in R2; `true` when the reply word is 0 (stubs::svc_dma_write, UJ-035b)."
+why = "The stub is inline assembly (one `svc` instruction with the registers named in its operands), which Verus cannot model. Specification: supervisor call 6 with bit 31 and the channel in R0, the register's offset in R1 and the value in R2; `true` when the reply word is 0 (stubs::svc_dma_write, UJ-035b). Since 2026-12-04 the specification also records the call: the ghost record of calls it is given (`Trace`) gains this write as its newest entry and stays a record of calls made in order (`performed`). The record has no run-time form; the clause says that the stub was called when the function was, after the calls recorded before it."
 evidence = "The stub's justification identifier and its few lines in crates/rsk-kernel/src/arch/cm4/unsafe_module/stubs.rs, read against this specification; the Kernel's side of the call is proven (`svc_served` of `svc_core`, rsk-kernel), the handler's stub in Lean (Sched/StubPaths.lean, the svc paths); the demo configurations' runs under QEMU and on the rig exercise each call."
 
 [[assumption]]
@@ -268,7 +268,7 @@ evidence = "The stub's justification identifier and its few lines in crates/rsk-
 file = "crates/rsk/src/lib.rs"
 construct = "#[verifier::external_body]"
 item = "k_read"
-why = "One volatile read of a peripheral register (rsk::mmio::read, hw::peripheral_read), which Verus cannot model. Specification: an uninterpreted fact that a read of that address returned that value (`reg_ret`); nothing is said of what the register holds at any other time."
+why = "One volatile read of a peripheral register (rsk::mmio::read, hw::peripheral_read), which Verus cannot model. Specification: an uninterpreted fact that a read of that address returned that value (`reg_ret`); nothing is said of what the register holds at any other time. Since 2026-12-04 the specification also records the read in the ghost record of calls it is given (`Trace`), as its newest entry, as `k_dma_write` does."
 evidence = "hw::peripheral_read is one read_volatile; the MPU view confines the address to the Partition's peripheral windows (R16.2, the isolation suite). The specification is used only as the evidence `DmaBuf::reclaim` releases a buffer on (`stop_evidence`)."
 
 [[assumption]]
@@ -284,6 +284,20 @@ construct = "#[verifier::external_body]"
 item = ""
 why = "LockHeld: a ghost value with no run-time form and no body (the evidence of one lock call's answer). Opaque so that no verified code can construct one: only `k_lock`'s trusted specification hands one out, and `k_unlock`'s takes it. It adds no fact about any program value."
 evidence = "Reading: the type is constructed nowhere in the crate (`Tracked::assume_new` occurs once, in `k_lock`); mutant rsk-lock-unlocks-before-the-closure shows that the proof of `Shared::lock` depends on it."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[verifier::external_body]"
+item = ""
+why = "Trace: a ghost value with no run-time form and no body (the record of the library's register writes and reads since a `trace_start`, 2026-12-04). Opaque so that no verified code can construct or alter one: only `trace_start` hands one out, empty, and only the trusted specifications of `k_dma_write` and `k_read` append to it. It adds no fact about any program value."
+evidence = "Reading: the type is constructed nowhere in the crate but by `trace_start`; mutants rsk-stop-clears-the-stopped-event-last and rsk-reclaim-polls-before-the-stop show that the proofs of `request_stop` and `DmaBuf::reclaim` depend on the order the record gives."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[verifier::external_body]"
+item = "trace_start"
+why = "A function with no effect: it hands out an empty `Trace` (a value of no size, made by `Tracked::assume_new`) and states `performed` of the empty sequence (no calls were made, in order). The record is ghost; the statement says nothing of the program."
+evidence = "Reading: the two ensures clauses name only the new record and the empty sequence. `performed` is uninterpreted and is extended only by the call specifications of `k_dma_write` and `k_read`."
 
 [[assumption]]
 file = "crates/rsk/src/lib.rs"
@@ -1171,6 +1185,13 @@ construct = "#[creusot_std::macros::trusted]"
 item = "k_dma"
 why = "App_Prover (Creusot): the function issues a supervisor call, of which Creusot has no model; its contract is the trusted call specification (what the Kernel's handler returns for the request)."
 evidence = "The same function's contract is stated in Verus against `svc_abi` (`svc_served` is proven of the Kernel's handler); the exception entry, the stub's machine code and the return are composed in Lean with the Rust half a premise (proofs/aeneas/lean/Sched/SvcCall.lean, `svc_call_machine`); docs/proofs_and_assumptions.md section 8. Registered by class on 2026-12-03, not read one by one."
+
+[[assumption]]
+file = "crates/rsk/src/lib.rs"
+construct = "#[creusot_std::macros::trusted]"
+item = "trace_start"
+why = "App_Prover (Creusot): the function makes a ghost value of Verus (`Tracked::assume_new`), of which Creusot has no model; it has no effect and no contract in Creusot."
+evidence = "Reading: the body is the one expression, and the value has no size. The function's statement is in Verus (the entry of `trace_start` above)."
 
 [[assumption]]
 file = "crates/rsk/src/lib.rs"

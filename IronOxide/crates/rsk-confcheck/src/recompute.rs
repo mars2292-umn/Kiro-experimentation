@@ -859,6 +859,16 @@ pub fn check_storage_placement(layout: &LayoutImg, table: &[image::EndpointCfg],
         "word-aligned, every Endpoint's slots inside it, apart from every Partition's RAM",
         "not so (the items that follow name the part)",
     );
+    // 2026-12-03: no two Endpoints share a byte of the storage (verified:
+    // `image_v::storage_apart_ok`). Until this date each Endpoint's range
+    // and the total were bounded, and that the ranges are apart rested on
+    // the two running sums (the Generator's and this tool's).
+    out.require(
+        "Endpoint storage ranges (R39.2)",
+        crate::image_v::storage_apart_ok(&table.to_vec()),
+        "no two Endpoints' slots share a byte",
+        "two Endpoints' ranges overlap",
+    );
     out.require("ENDPOINT_STORAGE address % 4", base % 4 == 0, 0, base % 4);
     // 2026-11-22: inside the Kernel's RAM interval, which no Partition's
     // MPU view lets a Job write (the premise of the Kernel's statement that

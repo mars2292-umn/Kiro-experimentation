@@ -981,14 +981,15 @@ const fn depleted(m: Mode) -> Mode {
 
 /// The Mode of the Magnet State over `m` (PM8.1): the Chambers `m` paces,
 /// paced asynchronously; nothing where `m` paces nothing.
+// 2026-12-03 (the audit's item on PM8.1): the Mode of the Magnet State
+// senses nothing, responds to nothing and is not rate-adaptive.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.senses == crate::mode::Chambers::None && result.response == crate::mode::Response::None && !result.adaptive))]
 #[inline(always)]
 const fn asynchronous(m: Mode) -> Mode {
-    match m.paces {
-        crate::mode::Chambers::A => Mode::AOO,
-        crate::mode::Chambers::V => Mode::VOO,
-        crate::mode::Chambers::Both => Mode::DOO,
-        crate::mode::Chambers::None => Mode::OFF,
-    }
+    // AOO, VOO, DOO or OFF by the Chambers paced, written by its fields
+    // (2026-12-03) so that the App_Prover reads the contract above off it:
+    // the named constants are opaque to it.
+    Mode { paces: m.paces, senses: crate::mode::Chambers::None, response: crate::mode::Response::None, adaptive: false }
 }
 
 /// The parameter set in force in the state `st`: the State's own set
@@ -999,6 +1000,15 @@ const fn asynchronous(m: Mode) -> Mode {
 // magnet changes it (2026-11-29, for Property P1 across a step of the
 // threshold test).
 #[cfg_attr(creusot, creusot_std::macros::ensures(result.url == own_of(*st).url))]
+// PM8.1, PM8.2 (2026-12-03, the audit's item): in the Magnet State the set
+// in force has none of the rate behaviour (`plain`), so its escape interval
+// is its LRL interval (`escape`'s first contract), and that interval is the
+// magnet's: 100, 90 or 85 pulses per minute by the battery level.
+#[cfg_attr(creusot, creusot_std::macros::ensures(st.therapy == Therapy::Magnet ==> plain(result)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(st.therapy == Therapy::Magnet ==>
+    result.lrl@ == (if st.battery_in_force == Battery::Bol { 600_000 } else { if st.battery_in_force == Battery::Ern { 666_666 } else { 705_882 } })))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(st.therapy == Therapy::Magnet ==>
+    result.mode.senses == crate::mode::Chambers::None && result.mode.response == crate::mode::Response::None))]
 #[inline(always)]
 fn in_force(st: &State) -> Params {
     let mut p = *st.own();

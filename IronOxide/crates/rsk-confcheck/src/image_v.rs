@@ -1475,6 +1475,79 @@ fn endpoint_in_storage_ok(e: &EndpointCfg, total: u32) -> (r: bool)
     e.storage % 4 == 0 && e.storage as u64 + bytes <= total as u64
 }
 
+/// The bytes of an Endpoint's slots: `roles * roles` channels of
+/// `capacity` slots of `payload` bytes.
+pub open spec fn endpoint_bytes(e: EndpointV) -> int {
+    (e.roles as int * e.roles as int) * e.capacity as int * e.payload as int
+}
+
+/// 2026-12-03 (the audit's finding: nothing said two Endpoints' storage
+/// ranges are apart; `storage_placed` bounds each one and the total): no
+/// two Endpoints of the decoded table share a byte of the storage.
+pub open spec fn storage_apart(endpoints: Seq<EndpointV>) -> bool {
+    forall|a: int, b: int| 0 <= a < b < endpoints.len() ==> {
+        let (x, y) = (#[trigger] endpoints[a], #[trigger] endpoints[b]);
+        x.storage as int + endpoint_bytes(x) <= y.storage as int || y.storage as int + endpoint_bytes(y) <= x.storage as int
+    }
+}
+
+fn endpoint_bytes_x(e: &EndpointCfg) -> (r: u64)
+    ensures r as int == endpoint_bytes(e@), r <= 255 * 255 * 255 * 65535,
+{
+    let n = e.roles as u64;
+    let cap = e.capacity as u64;
+    let pl = e.payload as u64;
+    assert(n * n <= 255 * 255) by (nonlinear_arith)
+        requires n <= 255;
+    let channels: u64 = n * n;
+    assert(channels * cap <= 255 * 255 * 255) by (nonlinear_arith)
+        requires channels <= 255 * 255, cap <= 255;
+    let slots: u64 = channels * cap;
+    assert(slots * pl <= 255 * 255 * 255 * 65535) by (nonlinear_arith)
+        requires slots <= 255 * 255 * 255, pl <= 65535;
+    slots * pl
+}
+
+/// `true` only when `storage_apart` holds of the decoded Endpoint table.
+pub fn storage_apart_ok(endpoints: &Vec<EndpointCfg>) -> (r: bool)
+    ensures r ==> storage_apart(endpoints_view(endpoints@)),
+{
+    let n = endpoints.len();
+    let mut a: usize = 0;
+    while a < n
+        invariant
+            a <= n, n == endpoints@.len(),
+            forall|i: int, j: int| 0 <= i < a && i < j < n ==> {
+                let (x, y) = (#[trigger] endpoints_view(endpoints@)[i], #[trigger] endpoints_view(endpoints@)[j]);
+                x.storage as int + endpoint_bytes(x) <= y.storage as int || y.storage as int + endpoint_bytes(y) <= x.storage as int
+            },
+        decreases n - a,
+    {
+        let xa = endpoints[a].storage as u64;
+        let ba = endpoint_bytes_x(&endpoints[a]);
+        let mut b: usize = a + 1;
+        while b < n
+            invariant
+                a < b <= n, n == endpoints@.len(),
+                xa == endpoints@[a as int].storage, ba as int == endpoint_bytes(endpoints@[a as int]@), ba <= 255 * 255 * 255 * 65535,
+                forall|j: int| a < j < b ==> {
+                    let (x, y) = (endpoints_view(endpoints@)[a as int], #[trigger] endpoints_view(endpoints@)[j]);
+                    x.storage as int + endpoint_bytes(x) <= y.storage as int || y.storage as int + endpoint_bytes(y) <= x.storage as int
+                },
+            decreases n - b,
+        {
+            let xb = endpoints[b].storage as u64;
+            let bb = endpoint_bytes_x(&endpoints[b]);
+            if !(xa + ba <= xb || xb + bb <= xa) {
+                return false;
+            }
+            b += 1;
+        }
+        a += 1;
+    }
+    true
+}
+
 fn ram_apart_ok(ram: &IntervalImg, base: u32, total: u32) -> (r: bool)
     ensures r ==> ram_apart(*ram, base as int, total as int),
 {

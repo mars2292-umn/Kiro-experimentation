@@ -923,6 +923,197 @@ pub fn certify(s: &System, list: &Vec<Config>) -> (r: bool)
     }
 }
 
+// ------------------------------- orphan messages, unexpected receptions --
+
+/// No orphan message (R38.5): a role that has finished has every inbound
+/// channel empty (a message there would never be received).
+pub open spec fn orphan_free(s: System, c: Cfg) -> bool {
+    forall|r: int, p: int| 0 <= r < s.roles && 0 <= p < s.roles && terminal(s, c, r)
+        ==> (#[trigger] c.chans[chan_from(s.roles as int, p, r)]).len() == 0
+}
+
+/// The channel from role `p` to role `r`.
+pub open spec fn chan_from(n: int, p: int, r: int) -> int {
+    p * n + r
+}
+
+/// No unexpected reception (R38.6): where a role's state has a receive
+/// from a peer and that peer's channel holds a message, one of the
+/// state's receives from that peer takes the oldest message.
+pub open spec fn reception_free(s: System, c: Cfg) -> bool {
+    forall|i: int| 0 <= i < s.trans@.len() && !(#[trigger] s.trans@[i]).send && at(c, s.trans@[i])
+        && 0 <= chan_of(s.roles as int, s.trans@[i]) < c.chans.len()
+        && c.chans[chan_of(s.roles as int, s.trans@[i])].len() > 0
+        ==> takes_oldest(s, c, i)
+}
+
+/// A receive of the role of operation `i`, from the same peer, is enabled.
+pub open spec fn takes_oldest(s: System, c: Cfg, i: int) -> bool {
+    exists|j: int| 0 <= j < s.trans@.len() && !(#[trigger] s.trans@[j]).send && s.trans@[j].role == s.trans@[i].role
+        && s.trans@[j].peer == s.trans@[i].peer && enabled(s.roles as int, c, s.trans@[j])
+}
+
+/// Every listed configuration has no orphan message and no unexpected
+/// reception.
+pub open spec fn clean_list(s: System, list: Seq<Cfg>) -> bool {
+    forall|i: int| 0 <= i < list.len() ==> orphan_free(s, #[trigger] list[i]) && reception_free(s, list[i])
+}
+
+/// R38.5 and R38.6 for every run of an Endpoint whose list is a
+/// certificate with these two clauses: no reachable configuration has a
+/// message in a channel to a role that has finished, and none has a role
+/// awaiting a peer whose oldest message no receive of its state takes.
+pub proof fn theorem_clean(s: System, list: Seq<Cfg>)
+    requires
+        certificate(s, list),
+        clean_list(s, list),
+    ensures
+        forall|c: Cfg| reachable(s, c) ==> orphan_free(s, c) && reception_free(s, c),
+{
+    assert forall|c: Cfg| reachable(s, c) implies orphan_free(s, c) && reception_free(s, c) by {
+        let path = choose|path: Seq<Cfg>| #[trigger] run(s, path) && path.last() == c;
+        lemma_run_in_list(s, list, path);
+    }
+}
+
+/// Decides `orphan_free` of a well-formed configuration in the direction
+/// the checker uses.
+fn no_orphan(s: &System, c: &Config) -> (b: bool)
+    requires
+        wf_sys(*s),
+        wf_cfg(s.roles as int, cfg(*c)),
+    ensures
+        b ==> orphan_free(*s, cfg(*c)),
+{
+    let mut r = 0;
+    while r < s.roles
+        invariant
+            r <= s.roles,
+            wf_sys(*s),
+            wf_cfg(s.roles as int, cfg(*c)),
+            forall|a: int, p: int| 0 <= a < r && 0 <= p < s.roles && terminal(*s, cfg(*c), a)
+                ==> (#[trigger] cfg(*c).chans[chan_from(s.roles as int, p, a)]).len() == 0,
+        decreases s.roles - r,
+    {
+        if is_terminal(s, c, r) {
+            let mut p = 0;
+            while p < s.roles
+                invariant
+                    p <= s.roles,
+                    r < s.roles,
+                    wf_sys(*s),
+                    wf_cfg(s.roles as int, cfg(*c)),
+                    forall|q: int| 0 <= q < p ==> (#[trigger] cfg(*c).chans[chan_from(s.roles as int, q, r as int)]).len() == 0,
+                decreases s.roles - p,
+            {
+                proof {
+                    lemma_small_product(s.roles as int, s.roles as int);
+                    lemma_chan_in_range(s.roles as int, p as int, r as int);
+                }
+                let q: &Vec<u32> = &c.chans[p * s.roles + r];
+                if q.len() > 0 {
+                    return false;
+                }
+                assert(cfg(*c).chans[chan_from(s.roles as int, p as int, r as int)].len() == 0);
+                p += 1;
+            }
+        }
+        r += 1;
+    }
+    true
+}
+
+/// Decides `reception_free` of a well-formed configuration in the
+/// direction the checker uses.
+fn no_unexpected(s: &System, c: &Config) -> (b: bool)
+    requires
+        wf_sys(*s),
+        wf_cfg(s.roles as int, cfg(*c)),
+    ensures
+        b ==> reception_free(*s, cfg(*c)),
+{
+    let mut i = 0;
+    while i < s.trans.len()
+        invariant
+            i <= s.trans.len(),
+            wf_sys(*s),
+            wf_cfg(s.roles as int, cfg(*c)),
+            forall|a: int| 0 <= a < i && !(#[trigger] s.trans@[a]).send && at(cfg(*c), s.trans@[a])
+                && 0 <= chan_of(s.roles as int, s.trans@[a]) < cfg(*c).chans.len()
+                && cfg(*c).chans[chan_of(s.roles as int, s.trans@[a])].len() > 0
+                ==> takes_oldest(*s, cfg(*c), a),
+        decreases s.trans.len() - i,
+    {
+        let t = s.trans[i];
+        if !t.send && t.role < c.states.len() && c.states[t.role] == t.from {
+            let ch = chan_index(s, t);
+            let q: &Vec<u32> = &c.chans[ch];
+            if q.len() > 0 {
+                let mut found = false;
+                let mut j = 0;
+                while j < s.trans.len()
+                    invariant
+                        j <= s.trans.len(),
+                        i < s.trans.len(),
+                        wf_sys(*s),
+                        wf_cfg(s.roles as int, cfg(*c)),
+                        t == s.trans@[i as int],
+                        found ==> takes_oldest(*s, cfg(*c), i as int),
+                    decreases s.trans.len() - j,
+                {
+                    let u = s.trans[j];
+                    if !u.send && u.role == t.role && u.peer == t.peer && is_enabled(s, c, j) {
+                        found = true;
+                        assert(!s.trans@[j as int].send && s.trans@[j as int].role == s.trans@[i as int].role
+                            && s.trans@[j as int].peer == s.trans@[i as int].peer
+                            && enabled(s.roles as int, cfg(*c), s.trans@[j as int]));
+                    }
+                    j += 1;
+                }
+                if !found {
+                    return false;
+                }
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Checks the two clauses over a list: `true` only when no listed
+/// configuration has an orphan message or an unexpected reception, so
+/// that, the list being a certificate (`certify`), no reachable
+/// configuration has one (`theorem_clean`).
+pub fn certify_clean(s: &System, list: &Vec<Config>) -> (r: bool)
+    requires
+        wf_sys(*s),
+    ensures
+        r ==> clean_list(*s, cfgs(*list)),
+        r && certificate(*s, cfgs(*list)) ==> forall|c: Cfg| reachable(*s, c) ==> orphan_free(*s, c) && reception_free(*s, c),
+{
+    let mut i = 0;
+    while i < list.len()
+        invariant
+            i <= list.len(),
+            wf_sys(*s),
+            forall|a: int| 0 <= a < i ==> orphan_free(*s, #[trigger] cfgs(*list)[a]) && reception_free(*s, cfgs(*list)[a]),
+        decreases list.len() - i,
+    {
+        let c = &list[i];
+        assert(cfgs(*list)[i as int] == cfg(*c));
+        if !wf_config(s, c) || !no_orphan(s, c) || !no_unexpected(s, c) {
+            return false;
+        }
+        i += 1;
+    }
+    proof {
+        if certificate(*s, cfgs(*list)) {
+            theorem_clean(*s, cfgs(*list));
+        }
+    }
+    true
+}
+
 // ------------------------------------------- the verified exploration --
 
 /// The most configurations the exploration visits before refusing.
@@ -1175,6 +1366,37 @@ mod tests {
     /// R41.3: two roles that each await the other's first message, with
     /// nothing in transit, are a waiting set; the initial configuration
     /// alone is a closed list (no operation is enabled) and is refused.
+    #[test]
+    fn r38_5_a_message_for_a_finished_role_is_refused() {
+        // Role 0 sends once and ends; role 1 has no operation at all. The
+        // list is a certificate (no waiting set), with an orphan in it.
+        let s = System { roles: 2, capacity: 1, trans: vec![t(0, 0, true, 1, 7, 1)] };
+        let list = vec![cfg_of(&[0, 0], &[&[], &[], &[], &[]]), cfg_of(&[1, 0], &[&[], &[7], &[], &[]])];
+        assert!(certify(&s, &list));
+        assert!(!certify_clean(&s, &list));
+        // With the receive, both checks accept.
+        let s2 = System { roles: 2, capacity: 1, trans: vec![t(0, 0, true, 1, 7, 1), t(1, 0, false, 0, 7, 1)] };
+        let list2 = vec![
+            cfg_of(&[0, 0], &[&[], &[], &[], &[]]),
+            cfg_of(&[1, 0], &[&[], &[7], &[], &[]]),
+            cfg_of(&[1, 1], &[&[], &[], &[], &[]]),
+        ];
+        assert!(certify(&s2, &list2));
+        assert!(certify_clean(&s2, &list2));
+    }
+
+    #[test]
+    fn r38_6_an_oldest_message_no_receive_takes_is_refused() {
+        // Role 0 sends label 7 or label 8; role 1 receives only 7, and
+        // after it has nothing left. The configuration with 8 in transit
+        // has a role awaiting its peer with a message it cannot take.
+        let s = System { roles: 2, capacity: 1, trans: vec![t(0, 0, true, 1, 7, 1), t(0, 0, true, 1, 8, 1), t(1, 0, false, 0, 7, 1)] };
+        let stuck = vec![cfg_of(&[1, 0], &[&[], &[8], &[], &[]])];
+        assert!(!certify_clean(&s, &stuck));
+        let fine = vec![cfg_of(&[1, 0], &[&[], &[7], &[], &[]])];
+        assert!(certify_clean(&s, &fine));
+    }
+
     #[test]
     fn r41_3_two_roles_awaiting_each_other_are_refused() {
         let trans = vec![t(0, 0, false, 1, 0, 1), t(1, 0, false, 0, 1, 1)];

@@ -175,6 +175,13 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
         if !progress::certify(&sys, &list) {
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
         }
+        // The certificate's two further clauses (2026-12-04,
+        // `progress::theorem_clean`): no reachable configuration has a
+        // message for a role that has finished, and none an oldest message
+        // no receive of the awaiting role's state takes.
+        if !progress::certify_clean(&sys, &list) {
+            return Err(ProtocolError { rule: "R38.5", message: "a reachable configuration of the automaton has an orphan message (a message for a role that has finished) or an unexpected reception (an oldest message no receive of the role's state takes)".into() });
+        }
     }
     if roles.len() >= 3 {
         // The multiparty theorem's hypothesis (multiparty.rs,
@@ -209,6 +216,13 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
         }
         if !progress::certify(&sys, &list) {
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
+        }
+        // The certificate's two further clauses (2026-12-04,
+        // `progress::theorem_clean`): no reachable configuration has a
+        // message for a role that has finished, and none an oldest message
+        // no receive of the awaiting role's state takes.
+        if !progress::certify_clean(&sys, &list) {
+            return Err(ProtocolError { rule: "R38.5", message: "a reachable configuration of the automaton has an orphan message (a message for a role that has finished) or an unexpected reception (an oldest message no receive of the role's state takes)".into() });
         }
     }
     let k = exploration.channels.iter().map(|c| c.k).max().unwrap_or(0);

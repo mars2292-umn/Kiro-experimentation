@@ -345,12 +345,16 @@ fn k_dma_disarm(i: u8) -> (ok: bool)
 #[inline(always)]
 #[verifier::external_body]
 #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-fn k_dma_write(i: u8, offset: u32, value: u32) -> (ok: bool)
-    ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(i), offset, value, out) && ok == (out == 0),
+fn k_dma_write(i: u8, offset: u32, value: u32, tr: Tracked<Trace>) -> (r: (bool, Tracked<Trace>))
+    requires performed(tr@.calls()),
+    ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(i), offset, value, out) && r.0 == (out == 0),
+        // 2026-12-04: the call is the record's newest.
+        r.1@.calls() == tr@.calls().push(Call::Write { channel: i, offset, value }),
+        performed(r.1@.calls()),
     opens_invariants none
     no_unwind
 {
-    stubs::svc_dma_write(i, offset, value)
+    (stubs::svc_dma_write(i, offset, value), tr)
 }
 
 #[inline(always)]
@@ -393,13 +397,61 @@ fn k_violation(arg: u32)
 /// Uninterpreted: the one fact the library has of a register it read.
 pub uninterp spec fn reg_ret(addr: u32, value: u32) -> bool;
 
+/// One call of the library, as a [`Trace`] records it (2026-12-04): a
+/// register write through the Kernel (the EasyDMA supervisor call in its
+/// register-write form) or a register read.
+pub ghost enum Call {
+    Write { channel: u8, offset: u32, value: u32 },
+    Read { addr: u32, value: u32 },
+}
+
+/// This Job made these calls, in this order. Uninterpreted: only the
+/// trusted specifications of `trace_start`, `k_dma_write` and `k_read`
+/// establish it, of a trace that starts empty and gains each call as it
+/// is made (R17.5: the audit's finding that `stop_issued` and
+/// `stop_evidence` had no order).
+pub uninterp spec fn performed(calls: Seq<Call>) -> bool;
+
+/// The record of the calls made since a `trace_start`, a ghost value with
+/// no run-time form. As `LockHeld`: no verified code can make one or
+/// change one; the trusted call specifications below append to it.
+#[verifier::external_body]
+pub tracked struct Trace {
+    _private: (),
+}
+
+impl Trace {
+    /// The calls made, oldest first.
+    pub uninterp spec fn calls(&self) -> Seq<Call>;
+}
+
+/// A new record: no call made yet. Trusted: the record is a ghost value
+/// with no run-time form, and that no calls were made, in order, says
+/// nothing of the program. The record is handed from call to call by
+/// value (a value of no size), so that the App_Prover's build of this
+/// crate sees plain moves.
 #[inline(always)]
 #[verifier::external_body]
 #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-fn k_read(addr: u32) -> (value: u32)
-    ensures reg_ret(addr, value),
+fn trace_start() -> (t: Tracked<Trace>)
+    ensures t@.calls() == Seq::<Call>::empty(), performed(t@.calls()),
+    opens_invariants none
+    no_unwind
 {
-    mmio::read(addr)
+    Tracked::assume_new()
+}
+
+#[inline(always)]
+#[verifier::external_body]
+#[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
+fn k_read(addr: u32, tr: Tracked<Trace>) -> (r: (u32, Tracked<Trace>))
+    requires performed(tr@.calls()),
+    ensures reg_ret(addr, r.0),
+        // 2026-12-04: the read is the record's newest.
+        r.1@.calls() == tr@.calls().push(Call::Read { addr, value: r.0 }),
+        performed(r.1@.calls()),
+{
+    (mmio::read(addr), tr)
 }
 
 } // verus!
@@ -1603,14 +1655,23 @@ impl<const N: usize> DmaBuf<N> {
             // R17.5 (audit of 2026-12-03): a buffer is released only after
             // the disarm of its channel was issued.
             r is Ok ==> disarm_issued(transfer.channel_spec()),
+            // 2026-12-04 (the audit's finding on the order): the buffer is
+            // released only on evidence read after the stop's four writes,
+            // which were made in their order: the shortcuts off, the
+            // STOPPED event cleared, the END event cleared, the STOP task.
+            r is Ok ==> stopped_in_order(transfer.channel_spec(), transfer.window_spec()),
     {
         if self.lent == 0 || transfer.buffer != self.address() {
             return Err(DmaReclaimError::NotThisBuffer(transfer));
         }
         let mut transfer = transfer;
-        transfer.request_stop();
+        let trace = transfer.request_stop(trace_start());
         transfer.stop_requested = true;
-        if transfer.stopped() {
+        let (stopped, _trace) = transfer.stopped(trace);
+        proof {
+            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);
+        }
+        if stopped {
             // The channel's address and length are cleared before the
             // bytes are reachable again: a transfer started on the channel
             // afterwards moves nothing (R17.5).
@@ -1781,6 +1842,57 @@ pub open spec fn disarm_issued(channel: u8) -> bool {
 
 /// The stop of a transfer on `channel` was requested (see the comment
 /// before [`disarm_issued`]).
+/// The four writes of a stop, in their order: the shortcuts off (an
+/// END_START shortcut would start the next transfer at this one's end),
+/// the STOPPED event of an earlier stop cleared, the END event cleared,
+/// then the STOP task.
+pub open spec fn stop_calls(channel: u8) -> Seq<Call> {
+    seq![
+        Call::Write { channel, offset: spim::SHORTS, value: 0 },
+        Call::Write { channel, offset: spim::EVENTS_STOPPED, value: 0 },
+        Call::Write { channel, offset: spim::EVENTS_END, value: 0 },
+        Call::Write { channel, offset: spim::TASKS_STOP, value: 1 },
+    ]
+}
+
+/// A read that shows the peripheral of `window` at rest: not enabled, or
+/// its STOPPED event set (`stop_evidence`, as one recorded call).
+pub open spec fn rest_read(c: Call, window: u32) -> bool {
+    c matches Call::Read { addr, value } && (
+        (addr == vstd::wrapping::u32_specs::wrapping_add(window, spim::ENABLE) && value != spim::ENABLED)
+        || (addr == vstd::wrapping::u32_specs::wrapping_add(window, spim::EVENTS_STOPPED) && value != 0))
+}
+
+/// R17.5 with its order (2026-12-04): this Job made a sequence of calls
+/// that begins with the stop's four writes for `channel`, in their order,
+/// and has after them a read that shows the peripheral of `window` at
+/// rest. So the STOPPED reading that releases a buffer is not one from
+/// before the event was cleared, and not one from before the STOP task.
+/// (Whether the Kernel accepted each write is not in the statement: the
+/// body does not read the replies.)
+pub open spec fn stopped_in_order(channel: u8, window: u32) -> bool {
+    exists|calls: Seq<Call>| #[trigger] performed(calls) && stop_then_rest(calls, channel, window)
+}
+
+pub open spec fn stop_then_rest(calls: Seq<Call>, channel: u8, window: u32) -> bool {
+    &&& calls.len() > 4
+    &&& calls.take(4) == stop_calls(channel)
+    &&& exists|k: int| 4 <= k < calls.len() && rest_read(#[trigger] calls[k], window)
+}
+
+proof fn lemma_stopped_in_order(calls: Seq<Call>, channel: u8, window: u32, stopped: bool)
+    requires
+        performed(calls),
+        calls.len() >= 4,
+        calls.take(4) == stop_calls(channel),
+        stopped ==> exists|k: int| 4 <= k < calls.len() && rest_read(#[trigger] calls[k], window),
+    ensures stopped ==> stopped_in_order(channel, window),
+{
+    if stopped {
+        assert(stop_then_rest(calls, channel, window));
+    }
+}
+
 pub open spec fn stop_issued(channel: u8) -> bool {
     &&& exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), spim::SHORTS, 0, out)
     &&& exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), spim::EVENTS_STOPPED, 0, out)
@@ -1827,17 +1939,25 @@ impl DmaTransfer {
     /// ([`dma_write`]), which refuses a channel that is not the
     /// Partition's.
     // Proven (2026-11-26): the four register writes were issued for the
-    // transfer's channel (`stop_issued`). Their order is the body's; the
-    // statement has no order.
-    fn request_stop(&self)
+    // transfer's channel (`stop_issued`). Since 2026-12-04 with their
+    // order: the record of calls gains exactly these four, in this order
+    // (`stop_calls`).
+    fn request_stop(&self, tr: Tracked<Trace>) -> (out: Tracked<Trace>)
+        requires performed(tr@.calls()),
         ensures stop_issued(self.channel),
+            out@.calls() == tr@.calls() + stop_calls(self.channel),
+            performed(out@.calls()),
         opens_invariants none
         no_unwind
     {
-        let _ = k_dma_write(self.channel, spim::SHORTS, 0);
-        let _ = k_dma_write(self.channel, spim::EVENTS_STOPPED, 0);
-        let _ = k_dma_write(self.channel, spim::EVENTS_END, 0);
-        let _ = k_dma_write(self.channel, spim::TASKS_STOP, 1);
+        let (_, t1) = k_dma_write(self.channel, spim::SHORTS, 0, tr);
+        let (_, t2) = k_dma_write(self.channel, spim::EVENTS_STOPPED, 0, t1);
+        let (_, t3) = k_dma_write(self.channel, spim::EVENTS_END, 0, t2);
+        let (_, t4) = k_dma_write(self.channel, spim::TASKS_STOP, 1, t3);
+        proof {
+            assert(t4@.calls() =~= tr@.calls() + stop_calls(self.channel));
+        }
+        t4
     }
 
     /// Whether the peripheral reports that it has stopped, read at most
@@ -1846,25 +1966,56 @@ impl DmaTransfer {
     /// counts as stopped at once.
     // Proven (2026-11-26): at most `DMA_STOP_POLLS` reads of the event
     // (PR-16), and `true` only on the evidence of a read (`stop_evidence`).
-    fn stopped(&self) -> (stopped: bool)
-        ensures stopped ==> stop_evidence(self.window),
+    // Since 2026-12-04: the record of calls keeps what it had and gains
+    // reads only, and a `true` is on a read among those gained
+    // (`rest_read`): the evidence is read after everything the record held
+    // at the call.
+    fn stopped(&self, tr: Tracked<Trace>) -> (r: (bool, Tracked<Trace>))
+        requires performed(tr@.calls()),
+        ensures r.0 ==> stop_evidence(self.window),
+            performed(r.1@.calls()),
+            tr@.calls().len() <= r.1@.calls().len(),
+            r.1@.calls().take(tr@.calls().len() as int) == tr@.calls(),
+            r.0 ==> exists|k: int| tr@.calls().len() <= k < r.1@.calls().len() && rest_read(#[trigger] r.1@.calls()[k], self.window),
     {
+        let ghost before = tr@.calls();
         let event = self.window.wrapping_add(spim::EVENTS_STOPPED);
-        let enabled = k_read(self.window.wrapping_add(spim::ENABLE)) == spim::ENABLED;
+        let (enable, t0) = k_read(self.window.wrapping_add(spim::ENABLE), tr);
+        let enabled = enable == spim::ENABLED;
         let mut i = 0u32;
         let mut stopped = !enabled;
+        let mut now = t0;
+        proof {
+            assert(now@.calls().take(before.len() as int) =~= before);
+            if stopped {
+                assert(rest_read(now@.calls()[before.len() as int], self.window));
+            }
+        }
         while i < DMA_STOP_POLLS && !stopped
             invariant
                 i <= DMA_STOP_POLLS,
                 event == vstd::wrapping::u32_specs::wrapping_add(self.window, spim::EVENTS_STOPPED),
                 stopped ==> stop_evidence(self.window),
+                performed(now@.calls()),
+                before.len() <= now@.calls().len(),
+                now@.calls().take(before.len() as int) == before,
+                stopped ==> exists|k: int| before.len() <= k < now@.calls().len() && rest_read(#[trigger] now@.calls()[k], self.window),
             decreases DMA_STOP_POLLS - i,
         {
-            stopped = k_read(event) != 0;
+            let ghost mid = now@.calls();
+            let (value, next) = k_read(event, now);
+            now = next;
+            stopped = value != 0;
+            proof {
+                assert(now@.calls().take(before.len() as int) =~= mid.take(before.len() as int));
+                if stopped {
+                    assert(rest_read(now@.calls()[mid.len() as int], self.window));
+                }
+            }
             assert(i + 1 <= u32::MAX);
             i = i.wrapping_add(1);
         }
-        stopped
+        (stopped, now)
     }
 
     /// Ends the transfer without its buffer at hand: requests the stop and
@@ -1875,12 +2026,19 @@ impl DmaTransfer {
         ensures
             stopped ==> stop_evidence(self.window_spec()),
             stop_issued(self.channel_spec()),
+            // 2026-12-04: the evidence was read after the stop's four
+            // writes, which were made in their order.
+            stopped ==> stopped_in_order(self.channel_spec(), self.window_spec()),
     {
         // `self` rebound: Verus does not take a `mut self` parameter.
         let mut transfer = self;
-        transfer.request_stop();
+        let trace = transfer.request_stop(trace_start());
         transfer.stop_requested = true;
-        transfer.stopped()
+        let (stopped, _trace) = transfer.stopped(trace);
+        proof {
+            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);
+        }
+        stopped
     }
 }
 
@@ -1894,7 +2052,7 @@ impl Drop for DmaTransfer {
         no_unwind
     {
         if !self.stop_requested {
-            self.request_stop();
+            let _ = self.request_stop(trace_start());
         }
     }
 }
@@ -1919,7 +2077,7 @@ impl Drop for DmaTransfer {
 pub fn dma_write(channel: u8, offset: u32, value: u32) -> (ok: bool)
     ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), offset, value, out) && ok == (out == 0),
 {
-    k_dma_write(channel, offset, value)
+    k_dma_write(channel, offset, value, trace_start()).0
 }
 
 } // verus!

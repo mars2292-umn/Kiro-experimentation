@@ -145,7 +145,7 @@ In rough order of what each would buy. None is started.
 5. **`RSpec` and `RSpecP` for the methods that are register drivers**; the timer compare and MPU view joined to the register model.
 6. **A8** (vectors never disabled after boot) and **A12** (ascending vector order) as proven clauses (done 2026-12-02; the join of A12 to `Nv.VectorsOk` is not).
 7. **Frame statements for the Endpoint flags and channels** across the other entry cores; the `config_crc` and `layout_crc` field order (done 2026-12-02). Later that day: `ExtendT`, `ppi_checksum`, and the join of the Config_Checker's two storage checks to the Kernel's premises (A14) are done; the Generator's encoders are not.
-8. **`url_floor` and `av_fits`** from the PACEMAKER's command validation.
+8. **`url_floor` and `av_fits`** from the PACEMAKER's command validation (done 2026-12-04: `validate` states `av_fits` of every admitted set and `url_floor` of every admitted set of a Mode that tracks; in the other Modes `url_floor` stays a supposition).
 9. **`ENDPOINTS` as an axiom** in the generated tables' translation: find out why, and remove it if it is only an untranslated constant.
 
 What cannot be proved away with these tools: the compiler (G1), the provers (G2), the translation (G3), the chip (G4), the instruction semantics without a reference model (G6), every time bound (G7), single volatile accesses and single instructions, third-party parsers, and the model's statements about the Applications' arrivals and execution (`Follows`).

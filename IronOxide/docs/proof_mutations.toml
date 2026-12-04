@@ -2412,8 +2412,8 @@ harness = "any_operation_from_any_state_keeps_the_bytes_out_of_reach"
 id = "kani-dma-reclaim-without-the-stop"
 kills = "any_operation_from_any_state_keeps_the_bytes_out_of_reach (R17.5; 2026-11-21): `reclaim` releases the buffer only when the transfer's peripheral is not enabled or reports STOPPED"
 file = "crates/rsk/src/lib.rs"
-find = "        if transfer.stopped() {\n"
-replace = "        if transfer.stopped() || true {\n"
+find = "        if stopped {\n            // The channel's address"
+replace = "        if stopped || true {\n            // The channel's address"
 expect = ["VERIFICATION:- FAILED"]
 package = "rsk"
 prover = "kani"
@@ -3846,8 +3846,8 @@ package = "rsk"
 id = "rsk-reclaim-without-the-stop"
 kills = "DmaBuf::reclaim (rsk, 2026-11-26; R17.5): the buffer stops being lent only on the evidence that its peripheral is not enabled or reported STOPPED (stop_evidence)"
 file = "crates/rsk/src/lib.rs"
-find = "        if transfer.stopped() {\n"
-replace = "        if transfer.stopped() || transfer.stop_requested {\n"
+find = "        if stopped {\n            // The channel's address"
+replace = "        if stopped || transfer.stop_requested {\n            // The channel's address"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -3864,7 +3864,7 @@ package = "rsk"
 id = "rsk-register-write-issued-as-a-transfer-request"
 kills = "dma_write (rsk, 2026-11-26; DD-08, R17.3): the call carries the register-write form of the channel (bit 31, svc_abi::dma_write_word); without it the Kernel reads a transfer request over the offset as a buffer address"
 file = "crates/rsk/src/lib.rs"
-find = "    ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), offset, value, out) && ok == (out == 0),\n{\n    k_dma_write(channel, offset, value)\n"
+find = "    ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), offset, value, out) && ok == (out == 0),\n{\n    k_dma_write(channel, offset, value, trace_start()).0\n"
 replace = "    ensures exists|out: u32| #[trigger] svc_ret(SVC_DMA, dma_write_word(channel), offset, value, out) && ok == (out == 0),\n{\n    k_dma(channel, offset, value)\n"
 expect = ["lib.rs"]
 package = "rsk"
@@ -4293,8 +4293,8 @@ package = "rsk"
 id = "rsk-dropped-transfer-not-stopped"
 kills = "Drop for DmaTransfer (rsk, 2026-11-26; stop_issued): a transfer dropped with its stop not requested has it requested by the drop; with the test inverted a transfer no Task holds runs on"
 file = "crates/rsk/src/lib.rs"
-find = "        if !self.stop_requested {\n            self.request_stop();\n"
-replace = "        if self.stop_requested {\n            self.request_stop();\n"
+find = "        if !self.stop_requested {\n            let _ = self.request_stop(trace_start());\n"
+replace = "        if self.stop_requested {\n            let _ = self.request_stop(trace_start());\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -4302,8 +4302,8 @@ package = "rsk"
 id = "rsk-stop-request-without-the-stop-task"
 kills = "DmaTransfer::request_stop (rsk, 2026-11-26; stop_issued): the four register writes, the last the STOP task; without it the events are cleared and the transfer runs on"
 file = "crates/rsk/src/lib.rs"
-find = "        let _ = k_dma_write(self.channel, spim::TASKS_STOP, 1);\n"
-replace = ""
+find = "        let (_, t4) = k_dma_write(self.channel, spim::TASKS_STOP, 1, t3);\n"
+replace = "        let t4 = t3;\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -8346,3 +8346,131 @@ replace = ""
 expect = ["derives_v.rs"]
 package = "rsk-gen"
 
+# 2026-12-04: the first group of the audit's provable items (Verus, Creusot).
+[[mutation]]
+id = "endpoint-recv-pops-with-another-capacity"
+kills = "the Endpoint channels' index invariant `fifos_wf` (arch/cm4/entry.rs, 2026-12-04): after a receive the channel's index state is well formed for its own Endpoint's capacity"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    let slot = match channel_pop(state, ch, cfg.capacity) {"
+replace = "    let slot = match channel_pop(state, ch, 255) {"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "dma-stop-skips-the-second-stop-register"
+kills = "dma_stop_partition's contract, `stop_seq` (arch/cm4/entry.rs, 2026-12-04; R17.6): stopping a Partition's transfers applies a stop request on each stop register of each of its channels, in table order"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "                hw.apply(Action::DmaStop(d.stops[1]));\n"
+replace = ""
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "apply-takes-the-stop-mark-without-stopping"
+kills = "apply_core's contract, `reinit_segs` (arch/cm4/entry.rs, 2026-12-04; R17.6, R14.10): a Partition whose stop mark was taken has its transfers stopped, before its re-initialization"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        if b {\n            dma_stop_partition(hw, tables, p as u8);\n"
+replace = "        if b {\n"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "unwind-restores-the-preempted-stack-pointer-as-floor"
+kills = "the Partition stack floors' invariant `floors_at` (arch/cm4/entry.rs, 2026-12-04; R16.5, R7.5): an unwind restores the floor its dispatch found, which lies inside the Partition's stack region with a frame's room below it"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        state.floor[rec.partition as usize] = rec.floor_before;"
+replace = "        state.floor[rec.partition as usize] = rec.psp;"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "dispatch-takes-an-unchecked-stack-pointer-as-floor"
+kills = "dispatch_job_core's precondition (arch/cm4/entry.rs, 2026-12-04; R16.5): the preempted Job's stack pointer becomes its Partition's floor only after the check that it lies in the Partition's stack region"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        if !psp_in_stack(tables, state, psp) {\n            true\n        } else {\n            let info = k.job_info(t);"
+replace = "        if false {\n            true\n        } else {\n            let info = k.job_info(t);"
+expect = ["entry.rs", "precondition not satisfied"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "confcheck-endpoint-ranges-not-compared"
+kills = "storage_apart_ok's contract, `storage_apart` (rsk-confcheck image_v.rs, 2026-12-04; R39.2): no two Endpoints of the decoded table share a byte of the storage"
+file = "crates/rsk-confcheck/src/image_v.rs"
+find = "            if !(xa + ba <= xb || xb + bb <= xa) {\n                return false;\n            }\n"
+replace = ""
+expect = ["image_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "certify-clean-accepts-one-orphan"
+kills = "no_orphan's contract, `orphan_free` (rsk-protocol progress.rs, 2026-12-04; R38.5): a role that has finished has every inbound channel empty"
+file = "crates/rsk-protocol/src/progress.rs"
+find = "                if q.len() > 0 {\n                    return false;\n                }\n                assert(cfg(*c).chans[chan_from("
+replace = "                if q.len() > 1 {\n                    return false;\n                }\n                assert(cfg(*c).chans[chan_from("
+expect = ["progress.rs"]
+package = "rsk-protocol"
+
+[[mutation]]
+id = "certify-clean-accepts-an-unexpected-reception"
+kills = "no_unexpected's contract, `reception_free` (rsk-protocol progress.rs, 2026-12-04; R38.6): where a role's state has a receive from a peer whose channel holds a message, a receive of that state takes the oldest"
+file = "crates/rsk-protocol/src/progress.rs"
+find = "                if !found {\n                    return false;\n                }\n"
+replace = ""
+expect = ["progress.rs"]
+package = "rsk-protocol"
+
+[[mutation]]
+id = "analyzer-monotone-without-the-budgets"
+kills = "lemma_derived_monotone and its lemmas, `task_le` (rsk-analyzer terms.rs, 2026-12-04; R32.2): the derived terms are monotone in the Budgets; with the Budgets not compared E_i and the base are not"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "    &&& a.budget <= b.budget && a.endpoint_cost <= b.endpoint_cost\n"
+replace = "    &&& a.endpoint_cost <= b.endpoint_cost\n"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "analyzer-monotone-without-the-quiet-flags"
+kills = "lemma_verdict_monotone, `analyses_le` (rsk-analyzer terms.rs, 2026-12-04; R32.2): the smaller analysis charges no deadline event the larger does not; without that its event terms are not bounded by the larger's"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "    &&& forall|j: int| 0 <= j < a.len() ==> (#[trigger] qb[j] ==> qa[j])\n"
+replace = ""
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "rsk-stop-clears-the-stopped-event-last"
+kills = "request_stop's contract, `stop_calls` (rsk, 2026-12-04; R17.5): the STOPPED event is cleared before the STOP task, so the reading that releases a buffer is not of an earlier stop"
+file = "crates/rsk/src/lib.rs"
+find = "        let (_, t2) = k_dma_write(self.channel, spim::EVENTS_STOPPED, 0, t1);\n        let (_, t3) = k_dma_write(self.channel, spim::EVENTS_END, 0, t2);\n        let (_, t4) = k_dma_write(self.channel, spim::TASKS_STOP, 1, t3);\n"
+replace = "        let (_, t2) = k_dma_write(self.channel, spim::EVENTS_END, 0, t1);\n        let (_, t3) = k_dma_write(self.channel, spim::TASKS_STOP, 1, t2);\n        let (_, t4) = k_dma_write(self.channel, spim::EVENTS_STOPPED, 0, t3);\n"
+expect = ["lib.rs"]
+package = "rsk"
+
+[[mutation]]
+id = "rsk-reclaim-polls-before-the-stop"
+kills = "DmaBuf::reclaim's contract, `stopped_in_order` (rsk, 2026-12-04; R17.5): the evidence that releases the buffer is read after the stop's four writes"
+file = "crates/rsk/src/lib.rs"
+find = "        let trace = transfer.request_stop(trace_start());\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n        proof {\n            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);\n        }\n        if stopped {"
+replace = "        let (stopped, trace) = transfer.stopped(trace_start());\n        let _trace = transfer.request_stop(trace);\n        transfer.stop_requested = true;\n        proof {\n            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);\n        }\n        if stopped {"
+expect = ["lib.rs"]
+package = "rsk"
+
+[[mutation]]
+id = "pm-validate-admits-a-tracking-set-with-lrl-above-url"
+kills = "validate's contract (pm-core validate.rs, 2026-12-04; P1's supposition): an admitted set of a Mode that tracks satisfies `url_floor`; with the LRL \u2264 URL limit dropped from the code and the specification it does not"
+file = "crates/pm-core/src/validate.rs"
+find = "w[word::LRL] <= w[word::URL]\n            && w[word::VRP] * 1_000 < url_interval"
+replace = "w[word::VRP] * 1_000 < url_interval"
+expect = ["proof failed", "vc_validate"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-magnet-keeps-the-programmed-mode"
+kills = "in_force's contract (pm-core step.rs, 2026-12-04; the Magnet State): the Mode in force senses nothing and responds to nothing, at the battery's magnet rate, with none of the rate behaviour"
+file = "crates/pm-core/src/step.rs"
+find = "        p.mode = asynchronous(p.mode);\n        p.lrl = match st.battery_in_force {"
+replace = "        p.lrl = match st.battery_in_force {"
+expect = ["proof failed", "vc_in_force"]
+package = "pm-core-proof"
+prover = "creusot"

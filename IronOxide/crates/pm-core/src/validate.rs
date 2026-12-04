@@ -358,6 +358,30 @@ const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
 /// Contract (task 12.3), Property P5: a parameter set is returned exactly
 /// for the admitted sequences ([`spec::admitted`]).
 #[cfg_attr(creusot, creusot_std::macros::ensures((result != None) == spec::admitted(words@)))]
+// The values of the set returned, for the rates and delays the two
+// suppositions below are about: the Mode the code names, each rate's
+// interval, the delay in microseconds.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => p.mode == Mode::PROGRAMMABLE@[words@[0]@]
+        && p.lrl@ == 60_000_000 / words@[1]@
+        && p.url@ == 60_000_000 / words@[2]@
+        && p.msr@ == 60_000_000 / words@[3]@
+        && p.fixed_av@ == words@[4]@ * 1_000
+        && (if words@[18]@ == 0 { p.hrl@ == 0 } else { p.hrl@ == 60_000_000 / words@[18]@ }),
+    None => true,
+}))]
+// What Properties P1 and P2 suppose of a parameter set holds of every
+// admitted one: the Fixed AV Delay fits the longest escape interval
+// (`av_fits`), and in a Mode that tracks the URL interval is not longer
+// than any escape interval (`url_floor`).
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::step::av_fits(p),
+    None => true,
+}))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::mode::tracks_spec(p.mode) ==> crate::step::url_floor(p),
+    None => true,
+}))]
 #[inline(always)]
 #[must_use]
 pub fn validate(words: &[u32]) -> Option<Params> {
@@ -409,7 +433,42 @@ pub fn validate(words: &[u32]) -> Option<Params> {
     // loses nothing: an amplitude is at most 70, a sensitivity 1,000, a
     // smoothing 25, a duration 2,000, a factor 16. An HRL that is on is a
     // rate of at least 30 ppm.
-    Some(Params {
+    // Hints for the two suppositions: an LRL interval is at least 342,857
+    // µs (175 ppm), which no Fixed AV Delay exceeds; a rate not above
+    // another has an interval not below the other's.
+    #[cfg(creusot)]
+    {
+        creusot_std::macros::proof_assert!(w@[1]@ <= 175 && 342_857 * w@[1]@ <= 60_000_000);
+        creusot_std::macros::proof_assert!(60_000_000 / w@[1]@ >= 342_857);
+        creusot_std::macros::proof_assert!(w@[4]@ * 1_000 <= 300_000);
+        creusot_std::macros::proof_assert!((60_000_000 / w@[2]@) >= 0 && (60_000_000 / w@[2]@) * w@[2]@ <= 60_000_000);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * (w@[2]@ - w@[1]@) >= 0);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ <= (60_000_000 / w@[2]@) * w@[2]@);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ <= 60_000_000);
+        creusot_std::macros::proof_assert!(60_000_000 < ((60_000_000 / w@[1]@) + 1) * w@[1]@);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[1]@ < ((60_000_000 / w@[1]@) + 1) * w@[1]@);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) < (60_000_000 / w@[1]@) + 1);
+        creusot_std::macros::proof_assert!(w@[1]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[1]@));
+        creusot_std::macros::proof_assert!((60_000_000 / w@[2]@) >= 0 && (60_000_000 / w@[2]@) * w@[2]@ <= 60_000_000);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * (w@[2]@ - w@[3]@) >= 0);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ <= (60_000_000 / w@[2]@) * w@[2]@);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ <= 60_000_000);
+        creusot_std::macros::proof_assert!(60_000_000 < ((60_000_000 / w@[3]@) + 1) * w@[3]@);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) * w@[3]@ < ((60_000_000 / w@[3]@) + 1) * w@[3]@);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) < (60_000_000 / w@[3]@) + 1);
+        creusot_std::macros::proof_assert!(w@[3]@ <= w@[2]@ ==> (60_000_000 / w@[2]@) <= (60_000_000 / w@[3]@));
+        creusot_std::macros::proof_assert!(spec::limits(mode, w@));
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) ==> w@[1]@ <= w@[2]@);
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) && mode.adaptive ==> w@[3]@ <= w@[2]@);
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) ==> 60_000_000 / w@[2]@ <= 60_000_000 / w@[1]@);
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) && mode.adaptive ==> 60_000_000 / w@[2]@ <= 60_000_000 / w@[3]@);
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(mode) ==> 60_000_000 / w@[2]@ <= (if mode.adaptive {
+            if 60_000_000 / w@[3]@ < 60_000_000 / w@[1]@ { 60_000_000 / w@[3]@ } else { 60_000_000 / w@[1]@ }
+        } else {
+            if 60_000_000 / w@[2]@ < 60_000_000 / w@[1]@ { 60_000_000 / w@[2]@ } else { 60_000_000 / w@[1]@ }
+        }));
+    }
+    let set = Params {
         mode,
         lrl: interval_of_ppm(w[word::LRL]),
         url: interval_of_ppm(w[word::URL]),
@@ -437,5 +496,12 @@ pub fn validate(words: &[u32]) -> Option<Params> {
         response_factor: w[word::RESPONSE_FACTOR] as u8,
         recovery_time: w[word::RECOVERY_TIME] * 60_000_000,
         reserved: [0; 2],
-    })
+    };
+    #[cfg(creusot)]
+    {
+        creusot_std::macros::proof_assert!(set.mode == mode && set.url@ == 60_000_000 / w@[2]@ && set.lrl@ == 60_000_000 / w@[1]@ && set.msr@ == 60_000_000 / w@[3]@);
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(set.mode) ==> set.url@ <= crate::step::shortest(set));
+        creusot_std::macros::proof_assert!(crate::mode::tracks_spec(set.mode) ==> crate::step::url_floor(set));
+    }
+    Some(set)
 }

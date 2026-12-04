@@ -357,7 +357,11 @@ pub trait KernelOps: Sized {
         ensures n as int == self.task_count_spec(), n <= 255;
     fn partition_count(&self) -> (n: usize)
         requires self.inv(),
-        ensures n <= 255;
+        ensures n <= 255, n as int == self.partition_count_spec();
+    /// The number of Partitions is the configuration's, the same for every
+    /// value of the Kernel.
+    proof fn lemma_partition_count(&self, other: &Self)
+        ensures self.partition_count_spec() == other.partition_count_spec();
     /// Boot validation of the tables (R12.1, R12.3).
     fn validate(&self) -> (ok: bool)
         ensures ok ==> self.valid();
@@ -838,6 +842,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     fn partition_count(&self) -> (n: usize) {
         NP
     }
+
+    proof fn lemma_partition_count(&self, other: &Self) {}
 
     #[cfg(feature = "boot-mutation")]
     #[verifier::external_body]

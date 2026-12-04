@@ -231,6 +231,72 @@ pub proof fn lemma_not_schedulable_stays(base: int, terms: Seq<Term>, base2: int
     lemma_fixpoint_monotone(base, terms, base2, terms2, w, x);
 }
 
+/// One term's interference at iterate `w`.
+pub open spec fn term_cost(t: Term, w: int) -> int {
+    ceil_div(w + t.jitter as int, t.period as int) * (t.bound as int)
+}
+
+/// The interference of a list with one more term at its end.
+pub proof fn lemma_interference_push(ts: Seq<Term>, t: Term, w: int)
+    ensures interference(ts.push(t), w) == interference(ts, w) + term_cost(t, w),
+    decreases ts.len(),
+{
+    if ts.len() == 0 {
+        assert(ts.push(t).skip(1) =~= Seq::<Term>::empty());
+        assert(ts.push(t)[0] == t);
+        assert(interference(ts.push(t).skip(1), w) == 0);
+    } else {
+        assert(ts.push(t).skip(1) =~= ts.skip(1).push(t));
+        assert(ts.push(t)[0] == ts[0]);
+        lemma_interference_push(ts.skip(1), t, w);
+    }
+}
+
+/// A term with no larger jitter and bound and no shorter period costs no
+/// more; a term costs nothing negative.
+pub proof fn lemma_term_cost_le(a: Term, b: Term, w: int)
+    requires a.jitter <= b.jitter, a.period >= b.period, b.period > 0, a.bound <= b.bound, w >= 0,
+    ensures 0 <= term_cost(a, w) <= term_cost(b, w),
+{
+    lemma_ceil_div_monotone(w + a.jitter as int, w + b.jitter as int, a.period as int);
+    lemma_ceil_div_period(w + b.jitter as int, a.period as int, b.period as int);
+    lemma_ceil_div_nonneg(w + a.jitter as int, a.period as int);
+    let ca = ceil_div(w + a.jitter as int, a.period as int);
+    let cb = ceil_div(w + b.jitter as int, b.period as int);
+    assert(ca * (a.bound as int) <= cb * (b.bound as int)) by (nonlinear_arith)
+        requires 0 <= ca <= cb, 0 <= a.bound as int <= b.bound as int;
+    assert(ca * (a.bound as int) >= 0) by (nonlinear_arith)
+        requires 0 <= ca, 0 <= a.bound as int;
+}
+
+pub proof fn lemma_terms_ok_push(ts: Seq<Term>, t: Term)
+    requires terms_ok(ts), t.period > 0,
+    ensures terms_ok(ts.push(t)),
+{
+    assert forall|i: int| 0 <= i < ts.push(t).len() implies #[trigger] ts.push(t)[i].period > 0 by {
+        if i < ts.len() {
+            assert(ts.push(t)[i] == ts[i]);
+        }
+    }
+}
+
+/// **R32.2, by the interference at one point.** As
+/// `lemma_fixpoint_monotone`, for two term lists that need not have the
+/// same shape: it is enough that the smaller recurrence's interference at
+/// the larger one's fixed point `x` is no larger. A fixed point of the
+/// smaller recurrence then lies at or below `x`.
+pub proof fn lemma_fixpoint_at_most(base: int, terms: Seq<Term>, base2: int, terms2: Seq<Term>, x: int) -> (f: int)
+    requires
+        terms_ok(terms), terms_ok(terms2), 0 <= base <= base2,
+        x >= 0, is_fixpoint(base2, terms2, x),
+        interference(terms, x) <= interference(terms2, x),
+    ensures 0 <= f <= x, is_fixpoint(base, terms, f),
+{
+    lemma_interference_nonneg(terms, base);
+    lemma_interference_nonneg(terms2, x);
+    lemma_fixpoint_below(base, terms, base, x)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// The least fixed point `w` (the response time is `jitter + w`).

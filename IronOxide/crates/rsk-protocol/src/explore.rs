@@ -250,6 +250,9 @@ fn certify(names: &[&str], closed: &[Local], seen: &BTreeSet<Config>, capacity: 
         list.push(progress::Config { states: cs, chans: qs });
     }
     if progress::certify(&system, &list) {
+        if !progress::certify_clean(&system, &list) {
+            return Err(ProtocolError { rule: "R38.5", message: format!("a configuration among the {} explored has an orphan message (a message for a role that has finished) or an unexpected reception (an oldest message no receive of the role's state takes)", seen.len()) });
+        }
         Ok(())
     } else {
         Err(ProtocolError { rule: "R41.3", message: format!("the deadlock-freedom certificate is refused over {} configuration(s): a reachable configuration has roles each awaiting a message only another of them can send, or a channel over the capacity, or the exploration is not closed under the roles' operations", seen.len()) })

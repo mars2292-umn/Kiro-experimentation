@@ -689,6 +689,145 @@ pub proof fn lemma_od_ge_o(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, an
         requires p.dispatch >= 0, lower_tasks(tasks, i, tasks.len() as int) >= 0;
 }
 
+// ------------------------------------------- R32.2: monotone derivation --
+//
+// 2026-12-04 (the audit's finding on R32.2, the second half): the terms
+// `derive_all` computes are monotone in the Budgets and in the
+// Kernel_Timing_Parameters. With `rta::lemma_fixpoint_monotone` (the
+// recurrence is monotone in its base and its terms) this covers the base
+// `C_i + B_i + O_i` and every `E_j`.
+
+/// `p` is at most `q`, parameter by parameter (the housekeeping period no
+/// shorter).
+pub open spec fn params_le(p: Params, q: Params) -> bool {
+    &&& p.release <= q.release && p.dispatch <= q.dispatch && p.complete <= q.complete && p.wake <= q.wake
+    &&& p.timer <= q.timer && p.fp_save <= q.fp_save && p.fp_restore <= q.fp_restore
+    &&& p.lock_in <= q.lock_in && p.lock_out <= q.lock_out && p.detect <= q.detect && p.enforce <= q.enforce
+    &&& p.hm <= q.hm && p.irq <= q.irq && p.stamp <= q.stamp && p.entry <= q.entry
+    &&& p.l_kernel <= q.l_kernel && p.j_rel <= q.j_rel && p.restart <= q.restart && p.stop <= q.stop
+    &&& p.send <= q.send && p.recv <= q.recv && p.hk_period >= q.hk_period
+}
+
+/// The same Task with a Budget and an Endpoint cost that are no larger.
+pub open spec fn task_le(a: TaskIn, b: TaskIn) -> bool {
+    &&& a.priority == b.priority && a.partition == b.partition && a.stops_overruns == b.stops_overruns
+    &&& a.periodic == b.periodic && a.defer == b.defer
+    &&& a.budget <= b.budget && a.endpoint_cost <= b.endpoint_cost
+}
+
+/// The same Task set with Budgets and Endpoint costs that are no larger.
+pub open spec fn tasks_le(a: Seq<TaskIn>, b: Seq<TaskIn>) -> bool {
+    &&& a.len() == b.len()
+    &&& forall|i: int| 0 <= i < a.len() ==> task_le(#[trigger] a[i], b[i])
+}
+
+/// O_i (without the deferred vectors) is monotone. The one term that is
+/// not a sum, `overrun_extra`, falls as Δ_timer, Δ_complete and Δ_hm rise,
+/// by no more than their own rise: with them it is the larger of
+/// Δ_timer + Δ_complete + Δ_hm and Δ_detect + Δ_enforce.
+pub proof fn lemma_o_monotone(a: TaskIn, b: TaskIn, p: Params, q: Params, sites: int, any_fpu: bool)
+    requires task_le(a, b), params_le(p, q), sites >= 0,
+    ensures spec_o(a, p, sites, any_fpu) <= spec_o(b, q, sites, any_fpu),
+{
+    let ev = timed_events(a);
+    assert(timed_events(b) == ev);
+    assert(p.timer as int * (ev - 1) <= q.timer as int * (ev - 1)) by (nonlinear_arith)
+        requires p.timer <= q.timer, ev >= 1;
+    assert(p.timer as int * ev == p.timer as int * (ev - 1) + p.timer as int) by (nonlinear_arith);
+    assert(q.timer as int * ev == q.timer as int * (ev - 1) + q.timer as int) by (nonlinear_arith);
+    assert((p.lock_in as int + p.lock_out as int) * sites <= (q.lock_in as int + q.lock_out as int) * sites) by (nonlinear_arith)
+        requires p.lock_in <= q.lock_in, p.lock_out <= q.lock_out, sites >= 0;
+    // The Budget event, the Job end, the response and the excess, together.
+    assert(p.timer as int + p.complete as int + p.hm as int + overrun_extra(a, p)
+        <= q.timer as int + q.complete as int + q.hm as int + overrun_extra(b, q));
+}
+
+/// L_i reads the Priorities only.
+pub proof fn lemma_lower_tasks_same(a: Seq<TaskIn>, b: Seq<TaskIn>, i: int, n: int)
+    requires tasks_le(a, b), 0 <= i < a.len(), 0 <= n <= a.len(),
+    ensures lower_tasks(a, i, n) == lower_tasks(b, i, n),
+    decreases n,
+{
+    if n > 0 {
+        lemma_lower_tasks_same(a, b, i, n - 1);
+        assert(task_le(a[n - 1], b[n - 1]) && task_le(a[i], b[i]));
+    }
+}
+
+/// O_i with the deferred vectors, and the O of E_i, are monotone.
+pub proof fn lemma_od_oe_monotone(a: Seq<TaskIn>, b: Seq<TaskIn>, i: int, p: Params, q: Params, sites: int, any_fpu: bool)
+    requires tasks_le(a, b), params_le(p, q), 0 <= i < a.len(), sites >= 0,
+    ensures
+        spec_od(a, i, p, sites, any_fpu) <= spec_od(b, i, q, sites, any_fpu),
+        spec_oe(a, i, p, sites, any_fpu) <= spec_oe(b, i, q, sites, any_fpu),
+{
+    let n = a.len() as int;
+    assert(task_le(a[i], b[i]));
+    lemma_o_monotone(a[i], b[i], p, q, sites, any_fpu);
+    lemma_lower_tasks_same(a, b, i, n);
+    lemma_lower_tasks_bounds(a, i, n);
+    let l = lower_tasks(a, i, n);
+    assert(p.dispatch as int * l <= q.dispatch as int * l) by (nonlinear_arith)
+        requires p.dispatch <= q.dispatch, l >= 0;
+}
+
+/// E_i is monotone in the Budget, the parameters and its O.
+pub proof fn lemma_e_monotone(a: TaskIn, b: TaskIn, p: Params, q: Params, longest: int, o: int, o2: int)
+    requires task_le(a, b), params_le(p, q), o <= o2,
+    ensures spec_e(a, p, longest, o) <= spec_e(b, q, longest, o2),
+{
+}
+
+/// B_i over a prefix of the sites is monotone: the sites that block are
+/// the same (Priorities and Ceilings), and each one's cost is no larger.
+pub proof fn lemma_max_candidate_le(a: Seq<TaskIn>, b: Seq<TaskIn>, sites: Seq<Site>, i: int, p: Params, q: Params, n: int)
+    requires tasks_le(a, b), params_le(p, q), sites_ok(a, sites), 0 <= i < a.len(), 0 <= n <= sites.len(),
+    ensures max_candidate(a, sites, i, p, n) <= max_candidate(b, sites, i, q, n),
+    decreases n,
+{
+    if n > 0 {
+        lemma_max_candidate_le(a, b, sites, i, p, q, n - 1);
+        let l = sites[n - 1].task as int;
+        assert(task_le(a[l], b[l]) && task_le(a[i], b[i]));
+        assert(blocks(a, sites, i, n - 1) == blocks(b, sites, i, n - 1));
+        assert(candidate(a, sites, i, n - 1, p) <= candidate(b, sites, i, n - 1, q));
+    }
+}
+
+/// **R32.2 for the derived terms.** For the same Tasks and sites with
+/// Budgets, Endpoint costs and Kernel_Timing_Parameters that are no
+/// larger, no term of a Task is larger: O_i, E_i, B_i, J_i, and the base
+/// `C_i + B_i + O_i` of its recurrence. The site count and the longest
+/// site are the same.
+pub proof fn lemma_derived_monotone(a: Seq<TaskIn>, b: Seq<TaskIn>, sites: Seq<Site>, p: Params, q: Params, any_fpu: bool, i: int, d: Derived, e: Derived)
+    requires
+        tasks_le(a, b), params_le(p, q), sites_ok(a, sites), 0 <= i < a.len(),
+        derived_ok(a, sites, p, any_fpu, i, d),
+        derived_ok(b, sites, q, any_fpu, i, e),
+    ensures
+        d.sites == e.sites, d.longest_cs == e.longest_cs,
+        d.o <= e.o, d.e <= e.e, d.b <= e.b, d.j <= e.j,
+        a[i].budget as int + d.b as int + d.o as int <= b[i].budget as int + e.b as int + e.o as int,
+{
+    let n = sites.len() as int;
+    let sc = site_count(sites, i, n);
+    lemma_site_count_nonneg(sites, i, n);
+    lemma_od_oe_monotone(a, b, i, p, q, sc, any_fpu);
+    assert(task_le(a[i], b[i]));
+    lemma_e_monotone(a[i], b[i], p, q, longest_cs(sites, i, n), spec_oe(a, i, p, sc, any_fpu), spec_oe(b, i, q, sc, any_fpu));
+    lemma_max_candidate_le(a, b, sites, i, p, q, n);
+}
+
+proof fn lemma_site_count_nonneg(sites: Seq<Site>, t: int, n: int)
+    requires n >= 0,
+    ensures site_count(sites, t, n) >= 0,
+    decreases n,
+{
+    if n > 0 {
+        lemma_site_count_nonneg(sites, t, n - 1);
+    }
+}
+
 /// L_i: the number of Tasks of a Priority below Task `i`'s.
 pub fn lower_of(tasks: &Vec<TaskIn>, i: usize) -> (r: u64)
     requires i < tasks.len(),
@@ -1241,6 +1380,244 @@ pub open spec fn verdict_ok(tasks: Seq<TaskIn>, sites: Seq<Site>, p: Params, any
             && v.r as int == p.j_rel as int + v.w as int
             && v.r <= windows[i].deadline
     &&& !v.schedulable && !v.overflow ==> !meets_deadline(base, plain(ts), p.j_rel as int, windows[i].deadline as int)
+}
+
+// ------------------------------------- R32.2: monotone response times --
+//
+// 2026-12-04: the derivation's monotonicity (`lemma_derived_monotone`)
+// carried through the recurrence's term list to the verdict. The two term
+// lists need not have the same shape (a term with no cost is left out,
+// `push_lower`), so they are compared by their interference.
+
+/// The same interferer with no larger jitter, bound, intake and event
+/// cost, and no longer period.
+pub open spec fn interferer_le(a: Interferer, b: Interferer) -> bool {
+    &&& a.priority == b.priority
+    &&& a.jitter <= b.jitter && a.period >= b.period && b.period > 0
+    &&& a.bound <= b.bound && a.intake <= b.intake && a.events <= b.events
+}
+
+pub open spec fn interferers_le(a: Seq<Interferer>, b: Seq<Interferer>) -> bool {
+    &&& a.len() == b.len()
+    &&& forall|j: int| 0 <= j < a.len() ==> interferer_le(#[trigger] a[j], b[j])
+}
+
+proof fn lemma_plain_push(ts: Seq<TermOf>, t: TermOf)
+    ensures plain(ts.push(t)) == plain(ts).push(t.term),
+{
+    assert(plain(ts.push(t)) =~= plain(ts).push(t.term));
+}
+
+/// One more term on each list, the smaller list's no costlier.
+proof fn lemma_push_both(pa: Seq<TermOf>, pb: Seq<TermOf>, ta: TermOf, tb: TermOf, w: int)
+    requires
+        crate::rta::terms_ok(plain(pa)), crate::rta::terms_ok(plain(pb)),
+        crate::rta::interference(plain(pa), w) <= crate::rta::interference(plain(pb), w),
+        ta.term.jitter <= tb.term.jitter, ta.term.period >= tb.term.period, tb.term.period > 0, ta.term.bound <= tb.term.bound,
+        w >= 0,
+    ensures
+        crate::rta::terms_ok(plain(pa.push(ta))), crate::rta::terms_ok(plain(pb.push(tb))),
+        crate::rta::interference(plain(pa.push(ta)), w) <= crate::rta::interference(plain(pb.push(tb)), w),
+{
+    lemma_plain_push(pa, ta);
+    lemma_plain_push(pb, tb);
+    crate::rta::lemma_interference_push(plain(pa), ta.term, w);
+    crate::rta::lemma_interference_push(plain(pb), tb.term, w);
+    crate::rta::lemma_term_cost_le(ta.term, tb.term, w);
+    crate::rta::lemma_terms_ok_push(plain(pa), ta.term);
+    crate::rta::lemma_terms_ok_push(plain(pb), tb.term);
+}
+
+/// One more term on the larger list only.
+proof fn lemma_push_right(pa: Seq<TermOf>, pb: Seq<TermOf>, tb: TermOf, w: int)
+    requires
+        crate::rta::terms_ok(plain(pb)),
+        crate::rta::interference(plain(pa), w) <= crate::rta::interference(plain(pb), w),
+        tb.term.period > 0, w >= 0,
+    ensures
+        crate::rta::terms_ok(plain(pb.push(tb))),
+        crate::rta::interference(plain(pa), w) <= crate::rta::interference(plain(pb.push(tb)), w),
+{
+    lemma_plain_push(pb, tb);
+    crate::rta::lemma_interference_push(plain(pb), tb.term, w);
+    crate::rta::lemma_term_cost_le(tb.term, tb.term, w);
+    crate::rta::lemma_terms_ok_push(plain(pb), tb.term);
+}
+
+/// The terms a lower Task adds: fewer or cheaper on the smaller list.
+proof fn lemma_push_lower_le(pa: Seq<TermOf>, pb: Seq<TermOf>, j: int, ta: Interferer, tb: Interferer, w: int)
+    requires
+        crate::rta::terms_ok(plain(pa)), crate::rta::terms_ok(plain(pb)),
+        crate::rta::interference(plain(pa), w) <= crate::rta::interference(plain(pb), w),
+        interferer_le(ta, tb), w >= 0,
+    ensures
+        crate::rta::terms_ok(plain(push_lower(pa, j, ta))), crate::rta::terms_ok(plain(push_lower(pb, j, tb))),
+        crate::rta::interference(plain(push_lower(pa, j, ta)), w) <= crate::rta::interference(plain(push_lower(pb, j, tb)), w),
+{
+    let a1 = if ta.intake > 0 { pa.push(term_of_intake(j, ta)) } else { pa };
+    let b1 = if tb.intake > 0 { pb.push(term_of_intake(j, tb)) } else { pb };
+    if ta.intake > 0 {
+        lemma_push_both(pa, pb, term_of_intake(j, ta), term_of_intake(j, tb), w);
+    } else if tb.intake > 0 {
+        lemma_push_right(pa, pb, term_of_intake(j, tb), w);
+    }
+    if ta.events > 0 {
+        lemma_push_both(a1, b1, term_of_events(j, ta), term_of_events(j, tb), w);
+    } else if tb.events > 0 {
+        lemma_push_right(a1, b1, term_of_events(j, tb), w);
+    }
+}
+
+/// The terms of Task `i` over the first `n` Tasks: the smaller set's
+/// interfere no more.
+proof fn lemma_spec_terms_le(a: Seq<Interferer>, b: Seq<Interferer>, i: int, n: int, w: int)
+    requires interferers_le(a, b), 0 <= i < a.len(), 0 <= n <= a.len(), w >= 0,
+    ensures
+        crate::rta::terms_ok(plain(spec_terms(a, i, n))), crate::rta::terms_ok(plain(spec_terms(b, i, n))),
+        crate::rta::interference(plain(spec_terms(a, i, n)), w) <= crate::rta::interference(plain(spec_terms(b, i, n)), w),
+    decreases n,
+{
+    if n <= 0 {
+        assert(plain(spec_terms(a, i, n)) =~= Seq::<Term>::empty());
+        assert(plain(spec_terms(b, i, n)) =~= Seq::<Term>::empty());
+    } else {
+        lemma_spec_terms_le(a, b, i, n - 1, w);
+        let j = n - 1;
+        let pa = spec_terms(a, i, n - 1);
+        let pb = spec_terms(b, i, n - 1);
+        assert(interferer_le(a[j], b[j]) && interferer_le(a[i], b[i]));
+        if j == i {
+        } else if a[j].priority >= a[i].priority {
+            lemma_push_both(pa, pb, term_of_jobs(j, a[j]), term_of_jobs(j, b[j]), w);
+        } else {
+            lemma_push_lower_le(pa, pb, j, a[j], b[j], w);
+        }
+    }
+}
+
+/// The whole term list of Task `i`, the housekeeping term included.
+pub proof fn lemma_all_terms_le(a: Seq<Interferer>, b: Seq<Interferer>, i: int, hka: Term, hkb: Term, w: int)
+    requires
+        interferers_le(a, b), 0 <= i < a.len(), w >= 0,
+        hka.jitter <= hkb.jitter, hka.period >= hkb.period, hkb.period > 0, hka.bound <= hkb.bound,
+    ensures
+        crate::rta::terms_ok(plain(spec_all_terms(a, i, hka))), crate::rta::terms_ok(plain(spec_all_terms(b, i, hkb))),
+        crate::rta::interference(plain(spec_all_terms(a, i, hka)), w) <= crate::rta::interference(plain(spec_all_terms(b, i, hkb)), w),
+{
+    let n = a.len() as int;
+    lemma_spec_terms_le(a, b, i, n, w);
+    lemma_push_both(spec_terms(a, i, n), spec_terms(b, i, n), term_of_hk(n, hka), term_of_hk(n, hkb), w);
+}
+
+/// O is not negative.
+proof fn lemma_oe_nonneg(tasks: Seq<TaskIn>, j: int, p: Params, sites: int, any_fpu: bool)
+    requires sites >= 0,
+    ensures spec_oe(tasks, j, p, sites, any_fpu) >= 0, spec_o(tasks[j], p, sites, any_fpu) >= 0,
+{
+    let ev = timed_events(tasks[j]);
+    assert(p.timer as int * ev >= 0) by (nonlinear_arith) requires p.timer >= 0, ev >= 0;
+    assert((p.lock_in as int + p.lock_out as int) * sites >= 0) by (nonlinear_arith)
+        requires p.lock_in >= 0, p.lock_out >= 0, sites >= 0;
+}
+
+/// What the comparison supposes of two analyses beside `tasks_le` and
+/// `params_le`: the same number of windows as Tasks, no period of the
+/// smaller shorter than the larger's (which is positive), every deadline
+/// event the smaller charges charged by the larger too (`quiet`), and the
+/// terms within `u64` in both (as `derive_all` found).
+pub open spec fn analyses_le(a: Seq<TaskIn>, b: Seq<TaskIn>, sites: Seq<Site>, p: Params, q: Params, any_fpu: bool,
+    wa: Seq<Window>, wb: Seq<Window>, qa: Seq<bool>, qb: Seq<bool>) -> bool
+{
+    &&& tasks_le(a, b) && params_le(p, q) && sites_ok(a, sites)
+    &&& wa.len() == a.len() && wb.len() == a.len() && qa.len() == a.len() && qb.len() == a.len()
+    &&& forall|j: int| 0 <= j < a.len() ==> (#[trigger] wa[j]).period >= wb[j].period && wb[j].period > 0
+    &&& forall|j: int| 0 <= j < a.len() ==> (#[trigger] qb[j] ==> qa[j])
+    &&& forall|j: int| #![trigger terms_fit(a, sites, p, any_fpu, j)] 0 <= j < a.len() ==> terms_fit(a, sites, p, any_fpu, j) && terms_fit(b, sites, q, any_fpu, j)
+    &&& q.timer as int * 3 <= u64_max()
+}
+
+/// The interferers of the smaller analysis are no larger.
+pub proof fn lemma_interferers_le(a: Seq<TaskIn>, b: Seq<TaskIn>, sites: Seq<Site>, p: Params, q: Params, any_fpu: bool,
+    wa: Seq<Window>, wb: Seq<Window>, qa: Seq<bool>, qb: Seq<bool>)
+    requires analyses_le(a, b, sites, p, q, any_fpu, wa, wb, qa, qb),
+    ensures interferers_le(spec_interferers(a, sites, p, any_fpu, wa, qa), spec_interferers(b, sites, q, any_fpu, wb, qb)),
+{
+    let ia = spec_interferers(a, sites, p, any_fpu, wa, qa);
+    let ib = spec_interferers(b, sites, q, any_fpu, wb, qb);
+    let n = sites.len() as int;
+    assert(ia.len() == a.len() && ib.len() == a.len());
+    assert forall|j: int| 0 <= j < ia.len() implies interferer_le(#[trigger] ia[j], ib[j]) by {
+        assert(0 <= j < a.len());
+        let sc = site_count(sites, j, n);
+        lemma_site_count_nonneg(sites, j, n);
+        assert(task_le(a[j], b[j]));
+        assert(terms_fit(a, sites, p, any_fpu, j));
+        assert(terms_fit(b, sites, q, any_fpu, j));
+        lemma_od_oe_monotone(a, b, j, p, q, sc, any_fpu);
+        lemma_oe_nonneg(a, j, p, sc, any_fpu);
+        lemma_oe_nonneg(b, j, q, sc, any_fpu);
+        let lc = longest_cs(sites, j, n);
+        lemma_longest_nonneg(sites, j, n);
+        lemma_e_monotone(a[j], b[j], p, q, lc, spec_oe(a, j, p, sc, any_fpu), spec_oe(b, j, q, sc, any_fpu));
+        let ea = lower_events(a[j], !qa[j]);
+        let eb = lower_events(b[j], !qb[j]);
+        assert(0 <= ea <= eb <= 3);
+        assert(0 <= p.timer as int * ea <= q.timer as int * eb <= q.timer as int * 3) by (nonlinear_arith)
+            requires 0 <= ea <= eb <= 3, 0 <= p.timer as int <= q.timer as int;
+        assert(ia[j] == spec_interferer(a, sites, p, any_fpu, wa, qa, j));
+        assert(ib[j] == spec_interferer(b, sites, q, any_fpu, wb, qb, j));
+    }
+}
+
+proof fn lemma_longest_nonneg(sites: Seq<Site>, t: int, n: int)
+    requires n >= 0,
+    ensures longest_cs(sites, t, n) >= 0,
+    decreases n,
+{
+    if n > 0 {
+        lemma_longest_nonneg(sites, t, n - 1);
+    }
+}
+
+/// **R32.2 for the verdicts.** Two analyses of the same Tasks and sites,
+/// the first with Budgets, Endpoint costs and Kernel_Timing_Parameters
+/// that are no larger and periods that are no shorter (`analyses_le`):
+/// when both find Task `i` schedulable, the first's fixed point and
+/// response time are no larger; and when the first finds it not
+/// schedulable (without an overflow) against a deadline that is no
+/// shorter, the second does not find it schedulable.
+pub proof fn lemma_verdict_monotone(a: Seq<TaskIn>, b: Seq<TaskIn>, sites: Seq<Site>, p: Params, q: Params, any_fpu: bool,
+    wa: Seq<Window>, wb: Seq<Window>, qa: Seq<bool>, qb: Seq<bool>, i: int, va: Verdict, ta: Seq<TermOf>, vb: Verdict, tb: Seq<TermOf>)
+    requires
+        analyses_le(a, b, sites, p, q, any_fpu, wa, wb, qa, qb), 0 <= i < a.len(),
+        verdict_ok(a, sites, p, any_fpu, wa, qa, i, va, ta),
+        verdict_ok(b, sites, q, any_fpu, wb, qb, i, vb, tb),
+    ensures
+        va.schedulable && vb.schedulable ==> va.w <= vb.w && va.r <= vb.r,
+        !va.schedulable && !va.overflow && wa[i].deadline >= wb[i].deadline ==> !vb.schedulable,
+{
+    if vb.schedulable {
+        let ia = spec_interferers(a, sites, p, any_fpu, wa, qa);
+        let ib = spec_interferers(b, sites, q, any_fpu, wb, qb);
+        let n = sites.len() as int;
+        let sc = site_count(sites, i, n);
+        let x = vb.w as int;
+        lemma_interferers_le(a, b, sites, p, q, any_fpu, wa, wb, qa, qb);
+        lemma_all_terms_le(ia, ib, i, spec_hk(p), spec_hk(q), x);
+        lemma_site_count_nonneg(sites, i, n);
+        lemma_od_oe_monotone(a, b, i, p, q, sc, any_fpu);
+        lemma_max_candidate_le(a, b, sites, i, p, q, n);
+        lemma_max_candidate_floor(a, sites, i, p, n);
+        lemma_oe_nonneg(a, i, p, sc, any_fpu);
+        lemma_od_ge_o(a, i, p, sc, any_fpu);
+        assert(task_le(a[i], b[i]));
+        let base_a = a[i].budget as int + spec_b(a, sites, i, p) + spec_od(a, i, p, sc, any_fpu);
+        let base_b = b[i].budget as int + spec_b(b, sites, i, q) + spec_od(b, i, q, sc, any_fpu);
+        let f = crate::rta::lemma_fixpoint_at_most(base_a, plain(ta), base_b, plain(tb), x);
+        if !va.schedulable && !va.overflow && wa[i].deadline >= wb[i].deadline {
+            assert(meets_deadline(base_a, plain(ta), p.j_rel as int, wa[i].deadline as int));
+        }
+    }
 }
 
 /// `lower_events` of a Task, its deadline event left out when `quiet`.

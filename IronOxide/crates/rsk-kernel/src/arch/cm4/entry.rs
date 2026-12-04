@@ -337,7 +337,19 @@ pub struct HwModel {
     /// EasyDMA register-write service, in order (R17.3; 2026-11-16): the
     /// register's address and the value of each `Action::DmaWrite`.
     pub dma_writes: Seq<(int, int)>,
+    /// R17.6 (2026-12-03, the audit's finding: the stop of a Partition's
+    /// EasyDMA transfers had no statement, the three actions were no-ops
+    /// of the model): every shortcut clear, every stop request and every
+    /// re-initialization of a Partition's image the Kernel has applied, in
+    /// order, as (`stop_shorts`, register), (`stop_request`, register) or
+    /// (`stop_reinit`, Partition).
+    pub stops: Seq<(int, int)>,
 }
+
+/// The kinds of `HwModel::stops`.
+pub open spec fn stop_shorts() -> int { 0 }
+pub open spec fn stop_request() -> int { 1 }
+pub open spec fn stop_reinit() -> int { 2 }
 
 /// The model's step for one action.
 pub open spec fn step(h: HwModel, a: Action) -> HwModel {
@@ -367,12 +379,12 @@ pub open spec fn step(h: HwModel, a: Action) -> HwModel {
         Action::ClearFaultStatus => h,
         Action::ClearPending(n) => HwModel { pending: h.pending.remove(n as int), ..h },
         Action::DmaProgram(ptr_reg, ptr, cnt_reg, len) => HwModel { dma: h.dma.push((ptr_reg as int, ptr as int, cnt_reg as int, len as int)), ..h },
-        Action::DmaStop(_) => h,
+        Action::DmaStop(reg) => HwModel { stops: h.stops.push((stop_request(), reg as int)), ..h },
         Action::DmaListOff(_) => h,
-        Action::DmaShortsOff(_) => h,
+        Action::DmaShortsOff(reg) => HwModel { stops: h.stops.push((stop_shorts(), reg as int)), ..h },
         Action::DmaWrite(reg, value) => HwModel { dma_writes: h.dma_writes.push((reg as int, value as int)), ..h },
         Action::PpiDisableAll => h,
-        Action::ReinitPartition(_) => h,
+        Action::ReinitPartition(p) => HwModel { stops: h.stops.push((stop_reinit(), p as int)), ..h },
         Action::Copy(_, _, _) => h,
         Action::WatchdogStart(_) => HwModel { watchdog_running: true, ..h },
         Action::WatchdogFeed => HwModel { watchdog_fed: true, ..h },
@@ -846,7 +858,11 @@ pub open spec fn booted(h: HwModel) -> bool {
 /// Cycles consumed by the executing context since the last switch
 /// (HW-13), updating the switch point.
 fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> u32
-    ensures super::plan::arch_frame(*final(state), *old(state)),
+    ensures
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
+        super::plan::arch_frame(*final(state), *old(state)),
 {
     let now = hw.cycles();
     let elapsed = now.wrapping_sub(state.last_switch);
@@ -889,6 +905,7 @@ fn arm_compare<A: KernelArch>(hw: &mut A, at: u64)
         final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
         final(hw).hw().compare.is_some(),
+        final(hw).hw().stops == old(hw).hw().stops,
 {
     let now = hw.now();
     let target = if now <= MAX_INSTANT { compare_target(now, at) } else { at };
@@ -905,6 +922,7 @@ fn rearm_compare<A: KernelArch>(hw: &mut A, at: u64)
         final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
         final(hw).hw().compare.is_some(),
+        final(hw).hw().stops == old(hw).hw().stops,
 {
     let now = hw.now();
     let target = if at <= now || now > MAX_INSTANT { at } else { compare_target(now, at) };
@@ -924,7 +942,20 @@ fn rearm_compare<A: KernelArch>(hw: &mut A, at: u64)
 #[verifier::spinoff_prover]
 pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (safe: bool)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // R17.6 (2026-12-03): what the entry applies to stop transfers and
+        // re-initialize images is, Partition after Partition, the stop of
+        // every channel of a Partition whose stop mark was taken, followed
+        // by its re-initialization when that mark was taken: a Partition's
+        // image is never re-initialized before its transfers are stopped
+        // in the same entry.
+        // (`n`: the Partitions the entry went through, the Kernel's count.)
+        exists|stopped: Seq<bool>, reinit: Seq<bool>, n: int|
+            final(hw).hw().stops == old(hw).hw().stops + #[trigger] reinit_segs(tables, stopped, reinit, n),
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).task_count_spec() == old(k).task_count_spec(),
         // A4 and A13 (`vectors_applied`).
         vectors_applied(old(k), tables, old(hw).hw(), final(hw).hw()),
@@ -1003,6 +1034,7 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             tables_wf(tables, k1.task_count_spec()),
             hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
             forall|v: int| #[trigger] hw.hw().pending.contains(v) ==> h1.pending.contains(v),
+            hw.hw().stops == old(hw).hw().stops,
             forall|u: int| 0 <= u < t ==> #[trigger] intake_done(&k1, tables, hw.hw(), u),
             sel.is_some() ==> (sel.unwrap() as int) < k1.task_count_spec() && dv == spec_dispatch_vector_of(tables, sel.unwrap() as int)
                 && hw.hw().pending.contains(dv),
@@ -1050,8 +1082,13 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
     let ghost h2 = hw.hw();
     let np = k.partition_count();
     let mut p: usize = 0;
+    let ghost mut stopped: Seq<bool> = Seq::empty();
+    let ghost mut reinit: Seq<bool> = Seq::empty();
+    assert(h2.stops + reinit_segs(tables, stopped, reinit, 0) =~= h2.stops);
     while p < np
         invariant
+            p <= np, stopped.len() == p, reinit.len() == p,
+            hw.hw().stops == h2.stops + reinit_segs(tables, stopped, reinit, p as int),
             state.last_switch == old(state).last_switch,
             k.inv(), np <= 255, old(k).spec_deadline_owned() ==> k.spec_deadline_owned(),
             k.top_level() == k1.top_level(), k.ceiling_level() == k1.ceiling_level(),
@@ -1063,6 +1100,8 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             k.spec_safe() == k1.spec_safe(),
             forall|t: int| #[trigger] k.spec_selected(t) == k1.spec_selected(t),
             super::plan::arch_frame(*state, *old(state)),
+            fifos_kept(*old(state), *state),
+            floors_kept(*old(state), *state),
             hw.hw().pending == h2.pending, hw.hw().enabled == h2.enabled,
             hw.hw().basepri == h1.basepri, hw.hw().view == h1.view, hw.hw().primask == h1.primask && hw.hw().primask_cleared == h1.primask_cleared && hw.hw().watchdog_fed == h1.watchdog_fed && hw.hw().kernel_exceptions_level0 == h1.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h1.prigroup_all_preempt,
         decreases np - p,
@@ -1072,16 +1111,32 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         // image (R14.5: every static of the Partition back to its initial
         // value; task 7.5 found the request acknowledged and nothing done,
         // so that a restarted Partition kept its state).
-        if k.take_stop_dma(p as u8) {
+        let ghost hp = hw.hw();
+        let ghost (stopped0, reinit0) = (stopped, reinit);
+        let b = k.take_stop_dma(p as u8);
+        if b {
             dma_stop_partition(hw, tables, p as u8);
             // R14.10 (tasks 21.2 and 21.4): the Partition's Endpoint roles
             // are re-initialized with it, on a stop as on a restart (the
             // DMA stop marks both): both channels of each of its Endpoints
             // are emptied and the other Partition's role is told (R42.3).
+            let ghost s_r = *state;
             endpoint_reinit(tables, state, p as u8);
+            proof {
+                lemma_fifos_kept_trans(*old(state), s_r, *state);
+            }
         }
-        if k.take_reinit(p as u8) {
+        let b1 = k.take_reinit(p as u8);
+        if b1 {
             hw.apply(Action::ReinitPartition(p as u8));
+        }
+        proof {
+            stopped = stopped0.push(b);
+            reinit = reinit0.push(b1);
+            lemma_segs_prefix(tables, stopped0, reinit0, stopped, reinit, p as int);
+            assert(hw.hw().stops =~= hp.stops + reinit_seg(tables, p as int, b, b1));
+            assert((h2.stops + reinit_segs(tables, stopped0, reinit0, p as int)) + reinit_seg(tables, p as int, b, b1)
+                =~= h2.stops + reinit_segs(tables, stopped, reinit, p as int + 1));
         }
         p += 1;
     }
@@ -1090,6 +1145,8 @@ pub fn apply_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         hw.apply(Action::SetBasepri(0));
     }
     proof {
+        assert(h2.stops == old(hw).hw().stops);
+        assert(hw.hw().stops == old(hw).hw().stops + reinit_segs(tables, stopped, reinit, np as int));
         assert(hw.hw().pending == h2.pending && hw.hw().enabled == h2.enabled);
         assert forall|u: int| 0 <= u < k1.task_count_spec() implies #[trigger] intake_done(&k1, tables, hw.hw(), u) by {
             assert(intake_done(&k1, tables, h2, u));
@@ -1401,10 +1458,18 @@ fn boot_vectors<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, table
 // unrelated changes; alone it passes inside the default resource limit.
 // Raised from the default on 2026-12-03: with the lockup-reset check (one
 // more failure bit) the proof no longer fits the default limit.
+// Raised again on 2026-12-04 (100 to 200) with the stack floors' clause.
 #[verifier::spinoff_prover]
-#[verifier::rlimit(100)]
+#[verifier::rlimit(200)]
 pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (ok: bool)
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the boot leaves the Endpoint channels' index states.
+        final(state).fifos == old(state).fifos,
+        // 2026-12-04: a boot that passes leaves the Partition stack floors
+        // at the tops of their regions and no record of a Job in progress
+        // (`floors_at`), for a configuration whose regions are ordered.
+        ok && stacks_ordered(tables, final(k).partition_count_spec()) ==> floors_at(tables, *final(state), final(k).partition_count_spec()),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         ok ==> final(k).inv(),
         // The deadline slots' statement starts here (`Kernel::new` arms none).
         ok ==> final(k).spec_deadline_owned(),
@@ -1465,6 +1530,9 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     state.chain = ghost_seq_empty();
     state.chain_levels = ghost_seq_empty();
     let ghost sb = *state;
+    proof {
+        lemma_levels_idle(state.levels);
+    }
     k.init();
     // The debug state and the reset reason go to the log first (ORQ-30,
     // ORQ-31); a watchdog reset is then treated as a failed check.
@@ -1539,13 +1607,26 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     let ghost hl = hw.hw();
     let np = k.partition_count();
     let mut p: usize = 0;
+    proof {
+        lemma_floors_top_zero(tables, state.floor);
+    }
     while p < np && p < MAX_FLOORS
         invariant p <= MAX_FLOORS, super::plan::arch_frame(*state, sb),
+            floors_top(tables, state.floor, p as int),
         decreases MAX_FLOORS - p,
     {
+        let ghost f0 = state.floor;
         state.floor[p] = tables.stack_top(p as u8);
+        let ghost f1 = state.floor;
+        proof {
+            lemma_floors_top_step(tables, f0, f1, p as int);
+        }
         p += 1;
     }
+    proof {
+        lemma_boot_floors(tables, *state, np as int, p as int);
+    }
+    let ghost fl = *state;
     hw.apply(Action::MpuEnableBackground);
     // The watchdog starts before the time base, so no window exists in
     // which the handler could stop unwatched (ORQ-31).
@@ -1555,6 +1636,7 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     state.booted = true;
     hw.apply(Action::Trace(TR_BOOTED, 1));
     proof {
+        lemma_boot_floors_kept(tables, fl, *state, np as int, k.partition_count_spec());
         k.lemma_stack_rising();
         lemma_fresh(k, *state);
         assert(hw.hw().priority == hl.priority && hw.hw().enabled == hl.enabled);
@@ -1563,6 +1645,62 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
         }
     }
     true
+}
+
+/// R17.6: what stopping one EasyDMA channel applies, in order: its
+/// shortcuts cleared when it has a shortcut register, then a stop request
+/// on each stop register it has.
+pub open spec fn stop_one(d: DmaCfg) -> Seq<(int, int)> {
+    (if d.shorts != 0 { seq![(stop_shorts(), d.shorts as int)] } else { Seq::empty() })
+        + (if d.stops[0] != 0 { seq![(stop_request(), d.stops[0] as int)] } else { Seq::empty() })
+        + (if d.stops[1] != 0 { seq![(stop_request(), d.stops[1] as int)] } else { Seq::empty() })
+}
+
+/// R17.6: what stopping Partition `p`'s transfers applies over the first
+/// `n` channels of the table: `stop_one` of each channel of `p`, in table
+/// order, and nothing for a channel of another Partition.
+pub open spec fn stop_seq<T: Tables>(tables: &T, p: int, n: int) -> Seq<(int, int)>
+    decreases n,
+{
+    if n <= 0 {
+        Seq::empty()
+    } else {
+        let d = spec_dma_of(tables, n - 1);
+        stop_seq(tables, p, n - 1) + (if d.partition as int == p { stop_one(d) } else { Seq::empty() })
+    }
+}
+
+/// R17.6: what `apply_core` applies for Partition `p`: when its stop mark
+/// was taken, the stop of every one of its channels (`stop_seq`); then,
+/// when its re-initialization mark was taken, the re-initialization of
+/// its image. The stops come first.
+pub open spec fn reinit_seg<T: Tables>(tables: &T, p: int, stopped: bool, reinit: bool) -> Seq<(int, int)> {
+    (if stopped { stop_seq(tables, p, spec_dma_count_of(tables)) } else { Seq::empty() })
+        + (if reinit { seq![(stop_reinit(), p)] } else { Seq::empty() })
+}
+
+/// `reinit_seg` of the first `n` Partitions, in order.
+pub open spec fn reinit_segs<T: Tables>(tables: &T, stopped: Seq<bool>, reinit: Seq<bool>, n: int) -> Seq<(int, int)>
+    decreases n,
+{
+    if n <= 0 {
+        Seq::empty()
+    } else {
+        reinit_segs(tables, stopped, reinit, n - 1) + reinit_seg(tables, n - 1, stopped[n - 1], reinit[n - 1])
+    }
+}
+
+/// `reinit_segs` reads only the first `n` marks.
+pub proof fn lemma_segs_prefix<T: Tables>(tables: &T, a: Seq<bool>, b: Seq<bool>, a2: Seq<bool>, b2: Seq<bool>, n: int)
+    requires
+        0 <= n <= a.len(), n <= b.len(), n <= a2.len(), n <= b2.len(),
+        forall|i: int| 0 <= i < n ==> a[i] == a2[i] && b[i] == b2[i],
+    ensures reinit_segs(tables, a, b, n) == reinit_segs(tables, a2, b2, n),
+    decreases n,
+{
+    if n > 0 {
+        lemma_segs_prefix(tables, a, b, a2, b2, n - 1);
+    }
 }
 
 /// Triggers the stop tasks of every EasyDMA channel of Partition `p`
@@ -1576,8 +1714,12 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
 // record of programmed transfers in the shared context the loop passed the
 // default resource limit; alone it does not).
 #[verifier::spinoff_prover]
+#[verifier::rlimit(100)]
 fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
     ensures
+        // R17.6 (2026-12-03): every channel of the Partition is stopped,
+        // and no other.
+        final(hw).hw().stops == old(hw).hw().stops + stop_seq(tables, p as int, spec_dma_count_of(tables)),
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
         final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
@@ -1588,21 +1730,50 @@ fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
     while i < n
         invariant hw.hw().basepri == h0.basepri, hw.hw().view == h0.view, hw.hw().primask == h0.primask && hw.hw().primask_cleared == h0.primask_cleared && hw.hw().watchdog_fed == h0.watchdog_fed && hw.hw().kernel_exceptions_level0 == h0.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h0.prigroup_all_preempt,
             hw.hw().pending == h0.pending, hw.hw().enabled == h0.enabled,
+            i <= n, n as int == spec_dma_count_of(tables),
+            hw.hw().stops == h0.stops + stop_seq(tables, p as int, i as int),
         decreases n - i,
     {
         let d = tables.dma(i);
+        let ghost hi = hw.hw();
+        let ghost before = stop_seq(tables, p as int, i as int);
+        let ghost mut added: Seq<(int, int)> = Seq::empty();
         if d.partition == p {
             if d.shorts != 0 {
                 hw.apply(Action::DmaShortsOff(d.shorts));
+                proof {
+                    added = added.push((stop_shorts(), d.shorts as int));
+                }
             }
+            assert(hw.hw().stops =~= hi.stops + added);
             if d.stops[0] != 0 {
                 hw.apply(Action::DmaStop(d.stops[0]));
+                proof {
+                    added = added.push((stop_request(), d.stops[0] as int));
+                }
             }
+            assert(hw.hw().stops =~= hi.stops + added);
             if d.stops[1] != 0 {
                 hw.apply(Action::DmaStop(d.stops[1]));
+                proof {
+                    added = added.push((stop_request(), d.stops[1] as int));
+                }
             }
+            assert(hw.hw().stops =~= hi.stops + added);
+            assert(added =~= stop_one(d));
+        }
+        proof {
+            assert(d == spec_dma_of(tables, i as int));
+            let step = if d.partition as int == p as int { stop_one(d) } else { Seq::<(int, int)>::empty() };
+            assert(added =~= step);
+            assert(stop_seq(tables, p as int, i as int + 1) == before + step);
+            assert(hw.hw().stops =~= hi.stops + step);
+            assert((h0.stops + before) + step =~= h0.stops + (before + step));
         }
         i += 1;
+    }
+    proof {
+        assert(h0.stops + stop_seq(tables, p as int, 0) =~= h0.stops);
     }
 }
 
@@ -2054,7 +2225,11 @@ fn partition_in(cfg: &EndpointCfg, p: u8) -> (r: bool)
 #[verifier::spinoff_prover]
 fn clear_channels(state: &mut ArchState, e: usize)
     requires e < MAX_ENDPOINTS,
-    ensures super::plan::arch_frame(*final(state), *old(state)),
+    ensures
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
+        super::plan::arch_frame(*final(state), *old(state)),
         // A-P6 (audit finding 14): every channel of the Endpoint is empty and
         // its delivery latch clear; nothing else changes.
         endpoint_cleared(*final(state), e as int),
@@ -2164,7 +2339,11 @@ proof fn lemma_reinit_round<T: Tables>(tables: &T, before: ArchState, s_e: ArchS
 // unrelated changes; alone it passes inside the default resource limit.
 #[verifier::spinoff_prover]
 fn endpoint_reinit<T: Tables>(tables: &T, state: &mut ArchState, p: u8)
-    ensures super::plan::arch_frame(*final(state), *old(state)),
+    ensures
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
+        super::plan::arch_frame(*final(state), *old(state)),
         // A-P6 for a Partition's stop or restart (audit finding 14): every
         // Endpoint with a role of the Partition has its channels emptied,
         // its latches cleared, and its other Partitions' roles told; no
@@ -2184,6 +2363,8 @@ fn endpoint_reinit<T: Tables>(tables: &T, state: &mut ArchState, p: u8)
             forall|f: int| 0 <= f < e ==> #[trigger] reinit_done(tables, *state, before, f, p as int),
             forall|i: int| e as int * 16 <= i < MAX_CHANNELS
                 ==> (#[trigger] state.fifos[i]) == before.fifos[i] && state.delivered[i] == before.delivered[i],
+            fifos_kept(before, *state),
+            floors_kept(before, *state),
         decreases MAX_ENDPOINTS - e,
     {
         let ghost s_e = *state;
@@ -2229,9 +2410,186 @@ fn endpoint_reinit<T: Tables>(tables: &T, state: &mut ArchState, p: u8)
         proof {
             assert(MAX_CHANNELS == 128 && MAX_ROLE_SLOTS == 32) by (compute);
             lemma_reinit_round(tables, before, s_e, *state, e as int, p as int);
+            lemma_fifos_kept_trans(before, s_e, *state);
         }
         e += 1;
     }
+}
+
+/// 2026-12-03 (the audit's finding: the channels' index state had no
+/// invariant across entries, so every statement of a send or a receive
+/// was over `channel_before`, which is the empty channel when the state
+/// fails its check, and the reset of such a state was not shown dead).
+/// Every channel of an Endpoint of the tables has an index state that is
+/// well-formed for that Endpoint's capacity, or is empty.
+pub open spec fn fifos_wf<T: Tables>(tables: &T, s: ArchState) -> bool {
+    forall|c: int| 0 <= c < MAX_CHANNELS ==> fifo_ok(tables, #[trigger] s.fifos[c], c)
+}
+
+/// One channel of `fifos_wf`.
+pub open spec fn fifo_ok<T: Tables>(tables: &T, f: crate::logic::endpoint::Fifo, c: int) -> bool {
+    f == crate::logic::endpoint::Fifo::empty_spec() || f.wf(spec_endpoint_of(tables, c / 16).capacity as int)
+}
+
+/// Every channel's index state is as it was, or empty: what every entry
+/// that neither sends nor receives leaves (a re-initialization empties).
+pub open spec fn fifos_kept(a: ArchState, b: ArchState) -> bool {
+    forall|c: int| 0 <= c < MAX_CHANNELS ==> (#[trigger] b.fifos[c]) == a.fifos[c] || b.fifos[c] == crate::logic::endpoint::Fifo::empty_spec()
+}
+
+/// The Partition stack floors (R16.5, R7.5; the audit of 2026-12-03): the
+/// floor of each of the first `np` Partitions lies inside that Partition's
+/// stack region, and the floor a record of a Job in progress will restore
+/// (`floor_before`, the floor its dispatch found) lies inside the region
+/// of the Job's Partition with room for the frame that dispatch wrote
+/// below it. So the floor an unwind restores is inside the region, and so
+/// is every floor a later dispatch plans a frame under.
+///
+/// What it does not say: that the floor is the lowest live stack pointer
+/// of the Partition. A dispatch takes the preempted Job's stack pointer as
+/// the floor after checking only that it lies in the region
+/// (`psp_in_stack`); a Job that moves its stack pointer above the frames of
+/// the Jobs it preempted, in its own Partition, is not excluded by the
+/// records (a Partition is not protected from itself).
+pub open spec fn floors_at<T: Tables>(tables: &T, s: ArchState, np: int) -> bool {
+    &&& forall|p: int| 0 <= p < np && p < MAX_FLOORS ==> floor_in(tables, p, #[trigger] s.floor[p] as int)
+    &&& forall|l: int| 0 <= l < 8 ==> record_floor_ok(tables, #[trigger] s.levels[l])
+}
+
+/// `v` lies in the stack region of Partition `p`, its top included (an
+/// empty stack).
+pub open spec fn floor_in<T: Tables>(tables: &T, p: int, v: int) -> bool {
+    spec_stack_bottom_of(tables, p) <= v <= spec_stack_top_of(tables, p)
+}
+
+/// The record of a Job in progress holds a floor inside its Partition's
+/// stack region, with a frame's room below it.
+pub open spec fn record_floor_ok<T: Tables>(tables: &T, r: LevelRecord) -> bool {
+    r.active && (r.partition as int) < MAX_FLOORS ==> {
+        &&& spec_stack_bottom_of(tables, r.partition as int) + super::plan::FRAME_BYTES <= r.floor_before
+        &&& r.floor_before as int <= spec_stack_top_of(tables, r.partition as int)
+    }
+}
+
+/// The floors and the level records are as they were.
+pub open spec fn floors_kept(a: ArchState, b: ArchState) -> bool {
+    b.floor == a.floor && b.levels == a.levels
+}
+
+/// Each of the first `np` Partitions' stack regions has its bottom at or
+/// below its top (the Config_Checker's placement check).
+pub open spec fn stacks_ordered<T: Tables>(tables: &T, np: int) -> bool {
+    forall|p: int| 0 <= p < np && p < MAX_FLOORS ==> #[trigger] spec_stack_bottom_of(tables, p) <= spec_stack_top_of(tables, p)
+}
+
+/// `floors_at` reads the floors and the level records only.
+pub proof fn lemma_floors_frame<T: Tables>(tables: &T, a: ArchState, b: ArchState)
+    requires floors_kept(a, b),
+    ensures forall|np: int| #[trigger] floors_at(tables, a, np) ==> floors_at(tables, b, np),
+{
+}
+
+/// No level record is of a Job in progress (opaque for the boot's proof).
+#[verifier::opaque]
+pub open spec fn levels_idle(levels: [LevelRecord; 8]) -> bool {
+    forall|l: int| 0 <= l < 8 ==> !(#[trigger] levels[l]).active
+}
+
+pub proof fn lemma_levels_idle(levels: [LevelRecord; 8])
+    requires forall|l: int| 0 <= l < 8 ==> !(#[trigger] levels[l]).active,
+    ensures levels_idle(levels),
+{
+    reveal(levels_idle);
+}
+
+/// The first `n` floors are the tops of their Partitions' stack regions
+/// (opaque for the boot's proof).
+#[verifier::opaque]
+pub open spec fn floors_top<T: Tables>(tables: &T, f: [u32; 16], n: int) -> bool {
+    forall|q: int| 0 <= q < n && q < MAX_FLOORS ==> (#[trigger] f[q]) as int == spec_stack_top_of(tables, q)
+}
+
+pub proof fn lemma_floors_top_zero<T: Tables>(tables: &T, f: [u32; 16])
+    ensures floors_top(tables, f, 0),
+{
+    reveal(floors_top);
+}
+
+pub proof fn lemma_floors_top_step<T: Tables>(tables: &T, f0: [u32; 16], f1: [u32; 16], p: int)
+    requires
+        floors_top(tables, f0, p),
+        0 <= p < MAX_FLOORS,
+        f1[p] as int == spec_stack_top_of(tables, p),
+        forall|q: int| 0 <= q < MAX_FLOORS && q != p ==> (#[trigger] f1[q]) == f0[q],
+    ensures floors_top(tables, f1, p + 1),
+{
+    reveal(floors_top);
+    assert forall|q: int| 0 <= q < p + 1 && q < MAX_FLOORS implies (#[trigger] f1[q]) as int == spec_stack_top_of(tables, q) by {
+        if q < p {
+            assert(f0[q] as int == spec_stack_top_of(tables, q));
+        }
+    }
+}
+
+/// What the boot leaves is `floors_at`, kept opaque for the boot's own
+/// proof (`boot_floors`).
+pub proof fn lemma_boot_floors<T: Tables>(tables: &T, s: ArchState, np: int, p: int)
+    requires
+        floors_top(tables, s.floor, p),
+        p >= np || p >= MAX_FLOORS,
+        levels_idle(s.levels),
+    ensures boot_floors(tables, s, np),
+{
+    reveal(boot_floors);
+    reveal(floors_top);
+    reveal(levels_idle);
+    assert forall|q: int| 0 <= q < np && q < MAX_FLOORS && stacks_ordered(tables, np) implies floor_in(tables, q, #[trigger] s.floor[q] as int) by {
+        assert(s.floor[q] as int == spec_stack_top_of(tables, q));
+        assert(spec_stack_bottom_of(tables, q) <= spec_stack_top_of(tables, q));
+    }
+}
+
+/// `floors_at` of a configuration whose stack regions are ordered.
+#[verifier::opaque]
+pub open spec fn boot_floors<T: Tables>(tables: &T, s: ArchState, np: int) -> bool {
+    stacks_ordered(tables, np) ==> floors_at(tables, s, np)
+}
+
+/// `boot_floors` reads the floors and the level records only.
+pub proof fn lemma_boot_floors_kept<T: Tables>(tables: &T, a: ArchState, b: ArchState, np: int, nq: int)
+    requires boot_floors(tables, a, np), floors_kept(a, b), np == nq,
+    ensures stacks_ordered(tables, nq) ==> floors_at(tables, b, nq),
+{
+    reveal(boot_floors);
+}
+
+/// The state at reset (`ArchState::new`: every channel empty) has
+/// `fifos_wf`, for any tables.
+pub proof fn lemma_new_fifos_wf<T: Tables>(tables: &T, s: ArchState)
+    requires forall|i: int| 0 <= i < MAX_CHANNELS ==> (#[trigger] s.fifos[i]).head == 0 && s.fifos[i].count == 0,
+    ensures fifos_wf(tables, s),
+{
+    assert forall|c: int| 0 <= c < MAX_CHANNELS implies fifo_ok(tables, #[trigger] s.fifos[c], c) by {
+        assert(s.fifos[c] == crate::logic::endpoint::Fifo::empty_spec());
+    }
+}
+
+pub proof fn lemma_fifos_kept_trans(a: ArchState, b: ArchState, c: ArchState)
+    requires fifos_kept(a, b), fifos_kept(b, c),
+    ensures fifos_kept(a, c),
+{
+    assert forall|i: int| 0 <= i < MAX_CHANNELS implies (#[trigger] c.fifos[i]) == a.fifos[i] || c.fifos[i] == crate::logic::endpoint::Fifo::empty_spec() by {
+        assert(b.fifos[i] == a.fifos[i] || b.fifos[i] == crate::logic::endpoint::Fifo::empty_spec());
+    }
+}
+
+/// With `fifos_wf`, the channel an operation finds is the channel in
+/// memory: `channel_before` changes nothing, and the reset of a state
+/// that fails its check is not taken.
+pub proof fn lemma_channel_before_wf<T: Tables>(tables: &T, s: ArchState, c: int)
+    requires fifos_wf(tables, s), 0 <= c < MAX_CHANNELS,
+    ensures channel_before(s.fifos[c], spec_endpoint_of(tables, c / 16).capacity as int) == s.fifos[c],
+{
 }
 
 /// The channel a send or receive operates on, as the specification of
@@ -2263,6 +2621,7 @@ fn channel_push(state: &mut ArchState, ch: usize, cap: u8) -> (slot: Option<u8>)
         final(state).peer_changed == old(state).peer_changed,
         super::plan::arch_frame(*final(state), *old(state)),
         // HW-13 (2026-11-15): the charge point of the executing Job's cycle segment is not moved.
+        floors_kept(*old(state), *final(state)),
         final(state).last_switch == old(state).last_switch,
 {
     if !state.fifos[ch].is_wf(cap) {
@@ -2290,6 +2649,7 @@ fn channel_pop(state: &mut ArchState, ch: usize, cap: u8) -> (slot: Option<u8>)
         final(state).peer_changed == old(state).peer_changed,
         super::plan::arch_frame(*final(state), *old(state)),
         // HW-13 (2026-11-15): the charge point of the executing Job's cycle segment is not moved.
+        floors_kept(*old(state), *final(state)),
         final(state).last_switch == old(state).last_switch,
 {
     if !state.fifos[ch].is_wf(cap) {
@@ -2318,6 +2678,9 @@ fn channel_pop(state: &mut ArchState, ch: usize, cap: u8) -> (slot: Option<u8>)
 fn endpoint_reinit_one(state: &mut ArchState, e: usize)
     requires e < MAX_ENDPOINTS,
     ensures
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
         // The Endpoint's channels (indices `e * 16 .. (e + 1) * 16`) are
         // empty, its roles' flags set, everything else unchanged.
         forall|i: int| e as int * (MAX_ROLES * MAX_ROLES) as int <= i < (e as int + 1) * (MAX_ROLES * MAX_ROLES) as int ==> #[trigger] final(state).fifos[i] == crate::logic::endpoint::Fifo::empty_spec(),
@@ -2384,7 +2747,11 @@ fn endpoint_reinit_one(state: &mut ArchState, e: usize)
 /// or an unknown form, is API misuse of the caller.
 fn violation_core<K: KernelOps, T: Tables>(k: &mut K, tables: &T, state: &mut ArchState, arg: u32)
     requires old(k).inv(),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
         // HW-13 (2026-11-15): the charge point of the executing Job's cycle segment is not moved.
         final(state).last_switch == old(state).last_switch,
         // What is recorded for the report word (2026-11-26, `svc_abi`).
@@ -2453,7 +2820,11 @@ pub open spec fn spec_rejection_permitted(cfg: EndpointCfg, state: ArchState, e:
 /// could impose a higher one's fault response with one call.
 fn rejection_core<K: KernelOps>(k: &mut K, state: &mut ArchState, cfg: &EndpointCfg, e: usize, role: usize, from: usize)
     requires old(k).inv(), e < MAX_ENDPOINTS, role < MAX_ROLES, from < MAX_ROLES,
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
+    ensures
+        // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
+        fifos_kept(*old(state), *final(state)),
+        floors_kept(*old(state), *final(state)),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
         !spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==> *final(state) == *old(state),
         spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==>
             forall|i: int| e as int * (MAX_ROLES * MAX_ROLES) as int <= i < (e as int + 1) * (MAX_ROLES * MAX_ROLES) as int ==> !(#[trigger] final(state).delivered[i]),
@@ -2588,6 +2959,120 @@ proof fn lemma_slot_addr_distinct(base: int, cfg: EndpointCfg, d: int, s1: int, 
 {
     assert((d * cfg.capacity as int + s1) * cfg.payload as int != (d * cfg.capacity as int + s2) * cfg.payload as int) by (nonlinear_arith)
         requires cfg.payload >= 1, s1 != s2;
+}
+
+/// The bytes of an Endpoint's slots: all `roles * roles` channels of
+/// `capacity` slots of `payload` bytes (`endpoint_placed`).
+pub open spec fn endpoint_span(cfg: EndpointCfg) -> int {
+    (cfg.roles as int * cfg.roles as int) * cfg.capacity as int * cfg.payload as int
+}
+
+/// 2026-12-04 (the audit's finding: nothing said two Endpoints' storage
+/// ranges are apart): no two Endpoints of the tables share a byte of the
+/// storage. As `storage_placed`, a fact of the linked configuration that
+/// no Kernel code tests: the Config_Checker establishes it of each binary
+/// (`image_v::storage_apart_ok`), and the Generator lays the ranges out
+/// as a running sum (`derives_v::lemma_storage_disjoint`).
+pub open spec fn storage_apart<T: Tables>(tables: &T) -> bool {
+    forall|a: int, b: int| 0 <= a < spec_endpoint_count_of(tables) && 0 <= b < spec_endpoint_count_of(tables) && a != b
+        ==> ranges_apart(#[trigger] spec_endpoint_of(tables, a), #[trigger] spec_endpoint_of(tables, b))
+}
+
+pub open spec fn ranges_apart(x: EndpointCfg, y: EndpointCfg) -> bool {
+    x.storage as int + endpoint_span(x) <= y.storage as int || y.storage as int + endpoint_span(y) <= x.storage as int
+}
+
+/// A slot of a channel of an Endpoint lies inside the Endpoint's range.
+pub proof fn lemma_slot_in_span(base: int, cfg: EndpointCfg, d: int, slot: int)
+    requires 0 <= d < cfg.roles as int * cfg.roles as int, 0 <= slot < cfg.capacity,
+    ensures
+        base + cfg.storage as int <= slot_addr(base, cfg, d, slot),
+        slot_addr(base, cfg, d, slot) + cfg.payload as int <= base + cfg.storage as int + endpoint_span(cfg),
+{
+    let n = cfg.roles as int * cfg.roles as int;
+    let c = cfg.capacity as int;
+    let w = cfg.payload as int;
+    assert(d * c + slot + 1 <= n * c) by (nonlinear_arith)
+        requires 0 <= d < n, 0 <= slot < c;
+    assert(d * c + slot >= 0) by (nonlinear_arith)
+        requires 0 <= d, 0 <= slot, c >= 0;
+    assert((d * c + slot) * w >= 0) by (nonlinear_arith)
+        requires d * c + slot >= 0, w >= 0;
+    assert((d * c + slot) * w + w <= (n * c) * w) by (nonlinear_arith)
+        requires d * c + slot + 1 <= n * c, w >= 0;
+    assert((n * c) * w == n * c * w);
+}
+
+/// Slots of two Endpoints whose ranges are apart share no byte.
+pub proof fn lemma_slots_apart(base: int, x: EndpointCfg, d1: int, s1: int, y: EndpointCfg, d2: int, s2: int)
+    requires
+        ranges_apart(x, y),
+        0 <= d1 < x.roles as int * x.roles as int, 0 <= s1 < x.capacity,
+        0 <= d2 < y.roles as int * y.roles as int, 0 <= s2 < y.capacity,
+    ensures
+        slot_addr(base, x, d1, s1) + x.payload as int <= slot_addr(base, y, d2, s2)
+            || slot_addr(base, y, d2, s2) + y.payload as int <= slot_addr(base, x, d1, s1),
+{
+    lemma_slot_in_span(base, x, d1, s1);
+    lemma_slot_in_span(base, y, d2, s2);
+}
+
+/// Two slots of one Endpoint, of different channels or different slot
+/// numbers, share no byte.
+pub proof fn lemma_slots_apart_within(base: int, cfg: EndpointCfg, d1: int, s1: int, d2: int, s2: int)
+    requires
+        0 <= d1, 0 <= s1 < cfg.capacity, 0 <= d2, 0 <= s2 < cfg.capacity,
+        d1 != d2 || s1 != s2,
+    ensures
+        slot_addr(base, cfg, d1, s1) + cfg.payload as int <= slot_addr(base, cfg, d2, s2)
+            || slot_addr(base, cfg, d2, s2) + cfg.payload as int <= slot_addr(base, cfg, d1, s1),
+{
+    let c = cfg.capacity as int;
+    let w = cfg.payload as int;
+    let i = d1 * c + s1;
+    let j = d2 * c + s2;
+    if d1 < d2 {
+        assert(d2 * c >= d1 * c + c) by (nonlinear_arith) requires d1 + 1 <= d2, c >= 0;
+    } else if d2 < d1 {
+        assert(d1 * c >= d2 * c + c) by (nonlinear_arith) requires d2 + 1 <= d1, c >= 0;
+    }
+    assert(i != j);
+    if i < j {
+        assert(i * w + w <= j * w) by (nonlinear_arith) requires i + 1 <= j, w >= 0;
+    } else {
+        assert(j * w + w <= i * w) by (nonlinear_arith) requires j + 1 <= i, w >= 0;
+    }
+}
+
+/// **A message stored through one channel leaves every other channel's
+/// messages** (R39.2, R16.1): a store into slot `s1` of channel `d1` of
+/// Endpoint `x` leaves the labels in transit on channel `d2` of Endpoint
+/// `y` as they were, when the two Endpoints' ranges are apart, or when
+/// they are one Endpoint and the channels differ.
+pub proof fn lemma_store_keeps_other_channel(h0: HwModel, h1: HwModel, base: int, x: EndpointCfg, d1: int, s1: int, v: int,
+    y: EndpointCfg, d2: int, f: crate::logic::endpoint::Fifo)
+    requires
+        h1.store == h0.store.insert(slot_addr(base, x, d1, s1), v),
+        0 <= d1 < x.roles as int * x.roles as int, 0 <= s1 < x.capacity,
+        0 <= d2 < y.roles as int * y.roles as int, f.wf(y.capacity as int),
+        x.payload >= 1, y.payload >= 1,
+        ranges_apart(x, y) || (x == y && d1 != d2),
+    ensures channel_labels(h1, base, y, d2, f) == channel_labels(h0, base, y, d2, f),
+{
+    let cap = y.capacity as int;
+    assert forall|i: int| 0 <= i < f.view(cap).len() implies
+        h1.store[slot_addr(base, y, d2, #[trigger] f.view(cap)[i])] == h0.store[slot_addr(base, y, d2, f.view(cap)[i])] by {
+        let s2 = f.view(cap)[i];
+        assert(0 <= s2 < cap) by {
+            assert(s2 == (f.head as int + i) % cap);
+        }
+        if ranges_apart(x, y) {
+            lemma_slots_apart(base, x, d1, s1, y, d2, s2);
+        } else {
+            lemma_slots_apart_within(base, x, d1, s1, d2, s2);
+        }
+    }
+    assert(channel_labels(h1, base, y, d2, f) =~= channel_labels(h0, base, y, d2, f));
 }
 
 /// The next free slot of a channel is none of the occupied ones.
@@ -2796,7 +3281,11 @@ pub open spec fn send_offender<K: KernelOps>(k0: &K, receiver: int) -> int {
 
 fn endpoint_send_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, arg: u32, ptr: u32, len: u32) -> (code: u32)
     requires old(k).inv(),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
         // 2026-11-26: the service pends no vector.
         final(hw).hw().pending == old(hw).hw().pending,
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
@@ -2971,7 +3460,11 @@ fn endpoint_send_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
 #[verifier::spinoff_prover]
 fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, arg: u32, ptr: u32, len: u32) -> (r: (u32, Ghost<int>))
     requires old(k).inv(),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(), super::plan::arch_frame(*final(state), *old(state)), crate::arch::bound::stack_prefix(final(k), old(k)),
         // 2026-11-26: the service pends no vector.
         final(hw).hw().pending == old(hw).hw().pending,
         // A receive that is not refused leaves the Kernel's stack as it was.
@@ -3067,7 +3560,11 @@ fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
 /// shell then enters `System::safe_state` with PRIMASK still set).
 pub fn start_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (safe: bool)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(), final(k).task_count_spec() == old(k).task_count_spec(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), safe),
@@ -3170,7 +3667,11 @@ pub fn svc_check_core<K: KernelOps, A: KernelArch, T: Tables>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, psp: u32, exc_return: u32,
 ) -> (r: Option<(ReturnPlan, bool)>)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step, for
         // the check that passes (nothing written) and the one that reports.
@@ -3231,7 +3732,11 @@ pub fn fault_frame_readable<T: Tables>(tables: &T, state: &ArchState, cfsr: u32,
 /// response ended. Nothing is read or written through the pointer.
 pub fn stack_violation_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(), final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending.
         final(k).spec_dispatch_guard(),
         !r.1 ==> basepri_matches(final(k), final(hw)),
@@ -3780,7 +4285,16 @@ fn dispatch_job_core<K: KernelOps, A: KernelArch, T: Tables>(
     requires
         old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0), old(state).pending_unwind == 0,
         n != 0, n <= 0x1FF, (t as int) < old(k).task_count_spec(),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+        // 2026-12-04: the caller has checked the preempted Job's stack
+        // pointer (`dispatch_vector_core`), which this dispatch takes as
+        // its Partition's floor.
+        old(state).current_partition != 0xFF && (exc_return & 0xC) == 0xC
+            ==> spec_psp_in_stack(tables, old(state).current_partition as int, psp as int),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending.
         final(k).spec_dispatch_guard(),
@@ -3958,7 +4472,11 @@ fn dispatch_vector_core<K: KernelOps, A: KernelArch, T: Tables>(
     n: u16, t: u8, psp: u32, control: u32, exc_return: u32,
 ) -> (r: (DispatchPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0), view_matches(*old(state), old(hw)), n <= 0x1FF,
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending (kept by an entry that changes nothing).
         old(k).spec_dispatch_guard() ==> final(k).spec_dispatch_guard(),
@@ -4166,7 +4684,11 @@ fn intake_core<K: KernelOps, A: KernelArch, T: Tables>(
     n: u16, task: u8, partition: u8, psp: u32, exc_return: u32,
 ) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending.
         final(k).spec_dispatch_guard(),
@@ -4231,7 +4753,11 @@ fn intake_core<K: KernelOps, A: KernelArch, T: Tables>(
 #[inline(always)]
 fn unbound_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, n: u16) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending.
         final(k).spec_dispatch_guard(),
@@ -4276,13 +4802,20 @@ fn unbound_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, t
 // Checked in a solver instance of its own (2026-11-13): in the context
 // shared with the functions before it the proof was not stable against
 // unrelated changes; alone it passes inside the default resource limit.
+// 2026-12-04: with the stack floors' clause (`floors_at`) the proof no
+// longer fits the default limit.
+#[verifier::rlimit(60)]
 #[verifier::spinoff_prover]
 pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState,
     ipsr: u32, psp: u32, control: u32, exc_return: u32,
 ) -> (r: (DispatchPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0), view_matches(*old(state), old(hw)),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r.1),
@@ -4355,6 +4888,7 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
             invariant
                 k.inv(), i <= 8, old(k).spec_deadline_owned() ==> k.spec_deadline_owned(),
                 super::plan::arch_frame(*state, s0),
+                floors_kept(s0, *state),
                 hw.hw().basepri == h0.basepri, hw.hw().view == h0.view, hw.hw().primask == h0.primask && hw.hw().primask_cleared == h0.primask_cleared && hw.hw().watchdog_fed == h0.watchdog_fed && hw.hw().kernel_exceptions_level0 == h0.kernel_exceptions_level0 && hw.hw().prigroup_all_preempt == h0.prigroup_all_preempt,
                 forall|j: int| i <= j < 8 ==> state.deferred[j] == s0.deferred[j],
                 forall|v: int| #[trigger] hw.hw().pending.contains(v) ==> h0.pending.contains(v) || deferred_vector(s0, v),
@@ -4372,6 +4906,9 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
             }
             i += 1;
         }
+    }
+    proof {
+        lemma_floors_frame(tables, s0, *state);
     }
     let ghost hp = hw.hw();
     let ghost others = irq_others(tables, s0, n as int, exc_return);
@@ -4474,7 +5011,11 @@ pub fn irq_entry_core<K: KernelOps, A: KernelArch, T: Tables>(
 #[inline(never)]
 pub fn timer_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r.1),
@@ -4532,7 +5073,11 @@ fn svc_service_core<K: KernelOps, A: KernelArch, T: Tables>(
 ) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
         number != SVC_LOCK && number != SVC_UNLOCK,
-    ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // 2026-11-15: no Budget event is left armed with a dispatch pending (kept by an entry that changes nothing).
         old(k).spec_dispatch_guard() ==> final(k).spec_dispatch_guard(),
@@ -4729,7 +5274,11 @@ pub fn svc_core<K: KernelOps, A: KernelArch, T: Tables>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, frame: &mut [u32; 8], number: u8,
 ) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r.1),
@@ -4834,7 +5383,11 @@ pub fn epilogue_core<K: KernelOps, A: KernelArch, T: Tables>(
         // number, with the invariant in the form that plan left.
         (n & 0x1FF) != 0, arch_inv(old(k), *old(state), (n & 0x1FF) as int),
         view_matches(*old(state), old(hw)),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r.1),
@@ -5060,7 +5613,11 @@ pub fn fault_core<K: KernelOps, A: KernelArch, T: Tables>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, kind: u8, in_kernel: bool,
 ) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
-    ensures slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
+    ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
+        fifos_wf(tables, *old(state)) ==> fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] floors_at(tables, *old(state), np) ==> floors_at(tables, *final(state), np),
+        slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         // A1 across entries (R7, 2026-11-21): the run theorem's step.
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), r.1),

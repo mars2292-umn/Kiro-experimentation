@@ -478,6 +478,11 @@ verus! {
 #[inline(always)]
 pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, env: &E) -> (ok: bool)
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        // 2026-12-04: a boot that passes leaves the Partition stack floors
+        // inside their regions and no record of a Job in progress.
+        ok && entry::stacks_ordered(tables, final(k).partition_count_spec()) ==> entry::floors_at(tables, *final(state), final(k).partition_count_spec()),
         ok ==> final(k).inv(),
         ok ==> final(k).spec_deadline_owned(),
         ok ==> booted(final(hw).hw()),
@@ -493,6 +498,7 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
         final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
     let mut ok = entry::boot_core(k, hw, tables, state);
+    let ghost kb = *k;
     // docs/pacemaker PM33.3, PM33.4: the declared PPI channels, written once
     // here, after the boot checks (which read the enable register as zero)
     // and before any Task is released, and only if the configuration
@@ -504,6 +510,9 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
         ok = false;
     }
     mirror_events(k);
+    proof {
+        k.lemma_partition_count(&kb);
+    }
     ok
 }
 
@@ -533,6 +542,13 @@ pub fn boot_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K
 #[inline(always)]
 pub fn reset_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, env: &E)
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        // 2026-12-04: the reset path leaves the Partition stack floors inside
+        // their regions and no record of a Job in progress but those the
+        // start's dispatch writes (`entry::floors_at`), for a configuration
+        // whose stack regions are ordered.
+        entry::stacks_ordered(tables, final(k).partition_count_spec()) ==> entry::floors_at(tables, *final(state), final(k).partition_count_spec()),
         final(k).inv(),
         tables_wf(tables, final(k).task_count_spec()),
         arch_inv(final(k), *final(state), 0),
@@ -550,7 +566,11 @@ pub fn reset_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut 
     proof {
         assert(boot_masked(old(hw).hw(), hw.hw()));
     }
+    let ghost kb = *k;
     start_shell(k, hw, tables, state, env);
+    proof {
+        k.lemma_partition_count(&kb);
+    }
 }
 
 /// The hardware `h` on the reset path, which began at `h0`: PRIMASK is set
@@ -691,6 +711,9 @@ verus! {
 pub fn start_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, env: &E)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(), final(k).task_count_spec() == old(k).task_count_spec(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
@@ -765,6 +788,9 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
 ) -> (plan: DispatchPlan)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0), view_matches(*old(state), old(hw)),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
@@ -965,6 +991,9 @@ pub fn svc_check_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
 ) -> (r: Option<ReturnPlan>)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
@@ -1035,6 +1064,9 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
 ) -> (hop: ReturnPlan)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
@@ -1179,6 +1211,9 @@ pub fn epilogue_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         (n & 0x1FF) != 0, arch_inv(old(k), *old(state), (n & 0x1FF) as int),
         view_matches(*old(state), old(hw)),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
@@ -1245,6 +1280,9 @@ pub fn fault_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
 ) -> (hop: ReturnPlan)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
     ensures
+        // 2026-12-03: the Endpoint channels' index states stay well-formed.
+        entry::fifos_wf(tables, *old(state)) ==> entry::fifos_wf(tables, *final(state)),
+        forall|np: int| #[trigger] entry::floors_at(tables, *old(state), np) ==> entry::floors_at(tables, *final(state), np),
         slots_step(old(k), final(k)), old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         final(k).inv(),
         a1_step(old(k), old(hw).hw(), final(k), final(hw).hw(), false),
