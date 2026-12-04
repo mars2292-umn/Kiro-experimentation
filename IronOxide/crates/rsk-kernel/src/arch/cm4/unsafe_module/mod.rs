@@ -86,6 +86,32 @@ pub fn spin_even(n: u32) {
 #[cfg(feature = "boot-mutation")]
 pub const BOOT_MUTATION_ADDR: u32 = 0x2003_FFF0;
 
+/// The boot-check suite's main-stack case (feature `boot-mutation`, HIL
+/// builds only; R16.5, the audit's finding on a main-stack overflow,
+/// 2026-12-04): the main stack pointer is put eight bytes above the bottom
+/// of the Kernel's RAM, where the Kernel's main stack ends (the stack lies
+/// below the Kernel's statics since 2026-12-03), and eight registers are
+/// pushed. The push goes below RAM: the stack overflow the layout is meant
+/// to turn into a fault, with no static of the Kernel written. Never
+/// returns: the fault's own stacking fails below RAM too, and the core
+/// locks up. Never in a Flight_Build.
+#[cfg(feature = "boot-mutation")]
+pub fn overflow_main_stack(kram_base: u32) -> ! {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    // SAFETY (UJ-067): the boot-check suite's deliberate overflow of the
+    // main stack, in Thread mode before any check; nothing follows it
+    // (the push faults and the core locks up, or the loop holds). HIL
+    // builds only.
+    unsafe {
+        core::arch::asm!("msr MSP, {0}", "push {{r0-r7}}", "2:", "b 2b", in(reg) kram_base.wrapping_add(8), options(noreturn));
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    {
+        let _ = kram_base;
+        loop {}
+    }
+}
+
 /// The mutation the rig requested for this boot.
 #[cfg(feature = "boot-mutation")]
 pub fn boot_mutation() -> u32 {

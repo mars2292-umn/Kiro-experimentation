@@ -2,7 +2,7 @@
 
 Verdict: **pass**
 
-Target 1366:1060:001050217737; binary sha256:4ee7afb97e85c9e61f5787889d86f88b46382545ebd731d51c9e4a7d51e1ddac (the HIL build with the `boot-mutation` feature; one run per case, the mutation word written over the probe before each).
+Target 1366:1060:001050217737; binary sha256:25ab3773bd9de06f8c330cf25ed91c00954c70db2e9c8759befb69f0dda0a329 (the HIL build with the `boot-mutation` feature; one run per case, the mutation word written over the probe before each).
 
 ## Cases
 
@@ -17,8 +17,10 @@ Target 1366:1060:001050217737; binary sha256:4ee7afb97e85c9e61f5787889d86f88b463
 | case 7 (R12.3): the CONFIG table corrupted in memory (a Task's Budget changed) | pass | safe state reached; boot_check detail 0x20; bit 5 recorded alone; no Task released |
 | case 8 (R12.3): the recorded LAYOUT checksum differs from the tables' | pass | safe state reached; boot_check detail 0x2000; bit 13 recorded alone; no Task released |
 | case 9 (R12.2): the recorded interrupt-line count (600) exceeds what the Kernel can serve | pass | safe state reached; boot_check detail 0x40; bit 6 recorded alone; no Task released |
+| case 11 (R12.1): lazy floating-point stacking switched on after the boot wrote the context-preservation settings (R11.2, DD-04) | pass | safe state reached; boot_check detail 0x20000; bit 17 recorded alone; no Task released |
+| case 12 (R16.5): the main stack overflows below the Kernel's RAM before the checks: the push is a BusFault below the bottom of RAM that escalates to a HardFault, and nothing is reported (the lockup reset that follows without a debugger, and its boot record, are not observable with the probe attached) (R16.5) | pass | the core stopped in a HardFault escalated from a BusFault; the fault's address 0x1fffffe8 is below the bottom of RAM; nothing reported (no check ran, no Task ran) |
 | case 10 (R12.2): the watchdog started with a 50 ms reload and never fed: the reset lands inside the run and the next boot fails the watchdog check (ORQ-31) | pass | safe state reached; boot_check detail 0x80; bit 7 recorded alone; no Task released |
-| no mutation: the build boots and runs (RSK-OK) | pass | RSK-OK after 12.0 s |
+| no mutation: the build boots and runs (RSK-OK) | pass | RSK-OK after 11.7 s |
 
 ## Target consoles
 
@@ -61,22 +63,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.82s
+     Finished in 8.45s
 Error: Application exit
 ```
 
@@ -119,22 +121,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.84s
+     Finished in 8.58s
 Error: Application exit
 ```
 
@@ -177,22 +179,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.83s
+     Finished in 8.57s
 Error: Application exit
 ```
 
@@ -235,22 +237,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.81s
+     Finished in 8.76s
 Error: Application exit
 ```
 
@@ -293,22 +295,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.80s
+     Finished in 8.75s
 Error: Application exit
 ```
 
@@ -351,22 +353,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.86s
+     Finished in 8.72s
 Error: Application exit
 ```
 
@@ -409,22 +411,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.81s
+     Finished in 8.56s
 Error: Application exit
 ```
 
@@ -467,22 +469,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.84s
+     Finished in 8.50s
 Error: Application exit
 ```
 
@@ -525,23 +527,102 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.77s
+     Finished in 8.66s
 Error: Application exit
+```
+
+### mutation 11
+
+```
+
+RSK-SAFE-STATE
+control=0
+sensor=0
+log=0
+pulse=0
+echo=0
+blocked_releases=0
+filter=0
+filter_state_bits=0
+sampler=0
+dma_ok=0
+first_memmanage_cfsr=0
+first_memmanage_mmfar=0
+events=3
+event=23
+  task=255
+  at_ms=0
+  detail=1
+  prs_lo=0
+  prs_hi=0
+event=14
+  task=255
+  at_ms=0
+  detail=131072
+  prs_lo=0
+  prs_hi=0
+event=18
+  task=255
+  at_ms=0
+  detail=0
+  prs_lo=0
+  prs_hi=0
+RSK-FAIL
+Firmware exited with: Application exit (Unknown exit code 1)
+Core 0
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
+    Frame 2: safe_state @ 0x10f28
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
+    Frame 7: Reset @ 0x0
+     Finished in 8.56s
+Error: Application exit
+```
+
+### mutation 12
+
+```
+Firmware exited unexpectedly: Multiple
+Core 0
+    Frame 0: rsk_default_entry @ 0xc94a
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:244:1
+    Frame 1: HardFault <Cause: Escalated BusFault <Cause: Derived fault on exception entry at location: 0x1fffffe8>> @ 0x482a
+    Frame 2: overflow_main_stack @ 0x482a inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs:106:9
+    Frame 3: boot_mutation<rsk_system::Sys> @ 0x4826 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:463:27
+    Frame 4: reset<rsk_system::Sys> @ 0x389a
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:477:5
+    Frame 5: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
+    Frame 6: Reset @ 0x0
+     Finished in 8.76s
+Error: Multiple
 ```
 
 ### mutation 10
@@ -589,22 +670,22 @@ event=18
 RSK-FAIL
 Firmware exited with: Application exit (Unknown exit code 1)
 Core 0
-    Frame 0: semihosting_exit @ 0xabc
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1451:17
-    Frame 1: report_and_exit @ 0x10408
+    Frame 0: semihosting_exit @ 0xb16
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs:1470:17
+    Frame 1: report_and_exit @ 0x10a38
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/system/src/lib.rs:587:5
-    Frame 2: safe_state @ 0x108f8
+    Frame 2: safe_state @ 0x10f28
         /Users/mars2292/repos/Kiro-experimentation/IronOxide/apps/p1-demo/decl/src/nrf52840.rs:9:1
-    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x42ea inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:323:9
-    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x42e8 inline
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:468:13
-    Frame 5: reset<rsk_system::Sys> @ 0x369a
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:405:5
-    Frame 6: Reset @ 0x21f0
-        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:168:5
+    Frame 3: enter_boot_safe_state<rsk_system::Sys> @ 0x4570 inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:396:9
+    Frame 4: reset_shell<rsk_kernel::arch::bound::Bound<7, 3, 3, 6, 23, 32>, rsk_kernel::arch::cm4::entry::Cm4Hw, rsk_kernel::arch::cm4::SysTables<rsk_system::Sys>, rsk_kernel::arch::cm4::SysEnv<rsk_system::Sys>> @ 0x456e inline
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:576:13
+    Frame 5: reset<rsk_system::Sys> @ 0x38f2
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/mod.rs:478:5
+    Frame 6: Reset @ 0x223c
+        /Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs:176:5
     Frame 7: Reset @ 0x0
-     Finished in 8.70s
+     Finished in 8.54s
 Error: Application exit
 ```
 
@@ -646,7 +727,7 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.80s
+     Finished in 8.72s
 ```
 
 ## Commands
@@ -668,6 +749,10 @@ Firmware exited successfully
     probe-rs write --chip nRF52840_xxAA --probe 1366:1060:001050217737 b32 0x2003fff0 0x8
     probe-rs run --chip nRF52840_xxAA --probe 1366:1060:001050217737 --disable-progressbars --catch-hardfault /Users/mars2292/repos/Kiro-experimentation/IronOxide/target/xtask-hil/boot-checks/thumbv7em-none-eabihf/release/p1-demo
     probe-rs write --chip nRF52840_xxAA --probe 1366:1060:001050217737 b32 0x2003fff0 0x9
+    probe-rs run --chip nRF52840_xxAA --probe 1366:1060:001050217737 --disable-progressbars --catch-hardfault /Users/mars2292/repos/Kiro-experimentation/IronOxide/target/xtask-hil/boot-checks/thumbv7em-none-eabihf/release/p1-demo
+    probe-rs write --chip nRF52840_xxAA --probe 1366:1060:001050217737 b32 0x2003fff0 0xb
+    probe-rs run --chip nRF52840_xxAA --probe 1366:1060:001050217737 --disable-progressbars --catch-hardfault /Users/mars2292/repos/Kiro-experimentation/IronOxide/target/xtask-hil/boot-checks/thumbv7em-none-eabihf/release/p1-demo
+    probe-rs write --chip nRF52840_xxAA --probe 1366:1060:001050217737 b32 0x2003fff0 0xc
     probe-rs run --chip nRF52840_xxAA --probe 1366:1060:001050217737 --disable-progressbars --catch-hardfault /Users/mars2292/repos/Kiro-experimentation/IronOxide/target/xtask-hil/boot-checks/thumbv7em-none-eabihf/release/p1-demo
     probe-rs write --chip nRF52840_xxAA --probe 1366:1060:001050217737 b32 0x2003fff0 0xa
     probe-rs run --chip nRF52840_xxAA --probe 1366:1060:001050217737 --disable-progressbars --catch-hardfault --no-catch-reset /Users/mars2292/repos/Kiro-experimentation/IronOxide/target/xtask-hil/boot-checks/thumbv7em-none-eabihf/release/p1-demo

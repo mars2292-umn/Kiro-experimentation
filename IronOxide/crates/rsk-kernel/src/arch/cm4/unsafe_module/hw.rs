@@ -948,6 +948,13 @@ pub fn boot_checks(expect: &BootExpect) -> u32 {
     // back after `boot_core` wrote them (its first action): automatic state
     // preservation on (ASPEN, bit 31), lazy stacking off (LSPEN, bit 30;
     // DD-04, erratum 776924). Until this date nothing read them.
+    // The boot-check suite's case for this check (2026-12-04): lazy
+    // stacking switched on after `boot_core` wrote the settings, as a
+    // write the boot did not make would leave it.
+    #[cfg(feature = "boot-mutation")]
+    if super::boot_mutation() == crate::arch::cm4::MUT_FPCCR {
+        mmio_write(addr::FPCCR, mmio_read(addr::FPCCR) | (1 << 30));
+    }
     if expect.fpu_needed && (mmio_read(addr::FPCCR) >> 30) != 0b10 {
         failed |= 1 << 17;
     }

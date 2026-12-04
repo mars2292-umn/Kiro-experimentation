@@ -23,12 +23,14 @@ holds from every state of the linked Kernel:
   a reading later than the Kernel's instant the entry changes the Kernel's
   state (`bobserve_now`), so the run's state is not the first one.
 
-What it is not: an execution in which a Job is released, dispatched or
-enters a Critical_Section. Those entries change the scheduler state, and
-the run follows them only by transitions with premises on its accounts
-and on time (an arrival awaiting its entry, the execution left); a witness
-with one needs an entry core evaluated on a generated configuration with
-the model's parameters chosen for it. Handwritten; no `sorry`. -/
+What it is not: an execution of the entry cores in which a Job is
+released, dispatched or enters a Critical_Section. Those entries change
+the scheduler state, and the run follows them only by transitions with
+premises on its accounts and on time (an arrival awaiting its entry, the
+execution left). `Sched/WitnessRelease.lean` (the same day) gives an
+execution with a Release and a dispatch at the level of the Kernel's
+functions; one of the entry cores on the register model needs a core
+evaluated on a generated configuration. Handwritten; no `sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

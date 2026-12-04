@@ -55,6 +55,8 @@ pub const CASES: &[Case] = &[
     Case { mutation: 7, bit: 5, what: "the CONFIG table corrupted in memory (a Task's Budget changed)", requirement: "R12.3" },
     Case { mutation: 8, bit: 13, what: "the recorded LAYOUT checksum differs from the tables'", requirement: "R12.3" },
     Case { mutation: 9, bit: 6, what: "the recorded interrupt-line count (600) exceeds what the Kernel can serve", requirement: "R12.2" },
+    Case { mutation: 11, bit: 17, what: "lazy floating-point stacking switched on after the boot wrote the context-preservation settings (R11.2, DD-04)", requirement: "R12.1" },
+    Case { mutation: 12, bit: 255, what: "the main stack overflows below the Kernel's RAM before the checks: the push is a BusFault below the bottom of RAM that escalates to a HardFault, and nothing is reported (the lockup reset that follows without a debugger, and its boot record, are not observable with the probe attached) (R16.5)", requirement: "R16.5" },
     Case { mutation: 10, bit: 7, what: "the watchdog started with a 50 ms reload and never fed: the reset lands inside the run and the next boot fails the watchdog check (ORQ-31)", requirement: "R12.2" },
 ];
 
@@ -104,10 +106,36 @@ pub fn event_kinds(log: &str) -> Vec<u32> {
     log.lines().filter_map(|l| l.trim().strip_prefix("event=")).filter_map(|v| v.trim().parse().ok()).collect()
 }
 
+/// The main-stack case (R16.5, 2026-12-04): its "bit" is no check's.
+pub const MAIN_STACK_CASE: u32 = 12;
+
+/// Judges the main-stack case from the probe's account of the stop: the
+/// core stopped in a HardFault escalated from a BusFault, the fault's
+/// address is below the bottom of RAM (0x2000_0000: the stack ran off the
+/// Kernel's RAM, it did not write a static), and the firmware reported
+/// nothing (no safe state, no result line: no check and no Task ran).
+pub fn judge_main_stack(run: &Run) -> (bool, String) {
+    let fault = run.log.contains("HardFault") && run.log.contains("BusFault");
+    let below = run.log.split("location: 0x").skip(1).filter_map(|t| u32::from_str_radix(t.chars().take_while(|c| c.is_ascii_hexdigit()).collect::<String>().as_str(), 16).ok()).collect::<Vec<u32>>();
+    let below_ram = !below.is_empty() && below.iter().all(|a| *a < 0x2000_0000 && *a >= 0x1FFF_FF00);
+    let silent = !run.log.contains("RSK-");
+    let ok = fault && below_ram && silent;
+    let detail = format!(
+        "{}; {}; {}",
+        if fault { "the core stopped in a HardFault escalated from a BusFault" } else { "NO ESCALATED BUS FAULT" },
+        if below_ram { format!("the fault's address {} is below the bottom of RAM", below.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(",")) } else { format!("FAULT ADDRESS NOT JUST BELOW RAM: {below:x?}") },
+        if silent { "nothing reported (no check ran, no Task ran)" } else { "THE FIRMWARE REPORTED" }
+    );
+    (ok, detail)
+}
+
 /// Judges one case from the report: the safe state reached, the failed
 /// check's bit recorded (and, for the watchdog case, the reset logged),
 /// every counter 0, no other event but the boot information.
 pub fn judge(case: &Case, run: &Run, counters: &[&str]) -> (bool, String) {
+    if case.mutation == MAIN_STACK_CASE {
+        return judge_main_stack(run);
+    }
     let details = boot_check_details(&run.log);
     let kinds = event_kinds(&run.log);
     let safe = run.log.contains("RSK-SAFE-STATE");
@@ -211,6 +239,13 @@ mod tests {
     #[test]
     fn a_failed_check_alone_with_no_task_released_passes() {
         let log = "RSK-SAFE-STATE\ncontrol=0\nsensor=0\nevents=3\nevent=23\n  task=255\n  at_ms=0\n  detail=0\nevent=14\n  task=255\n  at_ms=0\n  detail=256\nevent=18\n  task=255\n  at_ms=0\n  detail=0\nRSK-FAIL\n";
+        // The main-stack case: judged from the probe's account of the stop.
+        let stop = "Firmware exited unexpectedly: Multiple\n    Frame 1: HardFault <Cause: Escalated BusFault <Cause: Derived fault on exception entry at location: 0x1fffffe8>> @ 0x482a\n";
+        let case = CASES.iter().find(|c| c.mutation == MAIN_STACK_CASE).expect("the case");
+        assert!(judge(case, &run(stop), &["control"]).0);
+        assert!(!judge(case, &run(&stop.replace("0x1fffffe8", "0x20000010")), &["control"]).0, "a fault inside RAM is not this case");
+        assert!(!judge(case, &run(&format!("{stop}RSK-SAFE-STATE\n")), &["control"]).0, "a report is not this case");
+        assert!(!judge(case, &run("RSK-OK\n"), &["control"]).0);
         let (ok, d) = judge(&CASES[0], &run(log), &["control", "sensor"]);
         assert!(ok, "{d}");
         let (ok, _) = judge(&CASES[1], &run(log), &["control", "sensor"]);
@@ -221,9 +256,9 @@ mod tests {
         // R12.6 (2026-12-03): a counter the report does not print is not a Task that did not run.
         let (ok, d) = judge(&CASES[0], &run(log), &["control", "sensor", "renamed"]);
         assert!(!ok && d.contains("COUNTERS NOT IN THE REPORT: renamed"), "{d}");
-        let (ok, _) = judge(&CASES[9], &run(&log.replace("detail=256", "detail=128")), &["control"]);
+        let (ok, _) = judge(&CASES[11], &run(&log.replace("detail=256", "detail=128")), &["control"]);
         assert!(!ok, "the watchdog case wants the reset logged");
-        let (ok, _) = judge(&CASES[9], &run(&log.replace("detail=256", "detail=128").replace("event=23", "event=15")), &["control"]);
+        let (ok, _) = judge(&CASES[11], &run(&log.replace("detail=256", "detail=128").replace("event=23", "event=15")), &["control"]);
         assert!(ok);
     }
 }

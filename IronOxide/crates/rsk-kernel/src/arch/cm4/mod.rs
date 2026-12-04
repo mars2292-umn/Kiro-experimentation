@@ -60,6 +60,8 @@
 #![deny(unsafe_code)]
 
 pub mod apply;
+#[cfg(test)]
+mod chain_test;
 pub mod drivers;
 pub mod entry;
 pub mod ghostv;
@@ -433,6 +435,16 @@ pub const MUT_LAYOUT_CHECKSUM: u32 = 8;
 pub const MUT_IRQ_COUNT: u32 = 9;
 #[cfg(feature = "boot-mutation")]
 pub const MUT_WATCHDOG: u32 = 10;
+/// The floating-point context-preservation settings changed after the boot
+/// wrote them (lazy stacking on): the read-back check of R12.1 fails
+/// (2026-12-04).
+#[cfg(feature = "boot-mutation")]
+pub const MUT_FPCCR: u32 = 11;
+/// The main stack overflowed below the Kernel's RAM before the checks
+/// (2026-12-04): the push faults and the core locks up; nothing is
+/// reported and no static of the Kernel is written.
+#[cfg(feature = "boot-mutation")]
+pub const MUT_MAIN_STACK: u32 = 12;
 
 /// Applies the mutations that act before the checks: the register states
 /// and the table corruption.
@@ -449,6 +461,8 @@ fn boot_mutation<S: System>(k: &mut S::K) {
             hw::mmio_write(unsafe_module::hw::addr::NRF_ICACHECNF, 1);
         }
         MUT_CONFIG_TABLE => k.corrupt_config_for_test(),
+        // 2026-12-04: the main stack overflows below the Kernel's RAM.
+        MUT_MAIN_STACK => unsafe_module::overflow_main_stack(0x2000_0000),
         _ => {}
     }
 }

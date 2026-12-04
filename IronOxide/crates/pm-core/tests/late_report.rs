@@ -1,0 +1,119 @@
+//! A Paced report that arrives late (the audit's medium finding 44,
+//! 2026-12-04): what `step` does when the report of a Pace that has fired
+//! is given only after later events.
+//!
+//! The statement the finding asked for, "a Chamber the state holds
+//! unconfirmed has a Pace armed or forced in the driver", is false of
+//! `step` by itself, and the second test here is the sequence that shows
+//! it (it is ignored: it fails, and is kept as the reproduction of an open
+//! finding). In a Mode that paces both Chambers the atrial Pace is made
+//! pending by the ventricular one. A ventricular Pace accounted at a tick,
+//! before its report, makes the atrial Pace pending with nothing armed for
+//! it (the report arms it: "the atrial Pace it made pending was armed by
+//! nothing yet", `step`). If a second event later than that atrial instant
+//! comes before the ventricular report, the atrial Pace is accounted as
+//! delivered, though no compare was armed for it; the atrium is then
+//! unconfirmed with no report to come, the ventricular report does not arm
+//! an unconfirmed Chamber, and no atrial Pace is armed again. It takes a
+//! ventricular report later than the ventriculoatrial interval (850 ms
+//! with the nominal set), which the Application excludes by the `pace`
+//! Task's Deadline and not by anything in `step`.
+#![forbid(unsafe_code)]
+
+use pm_core::*;
+
+fn tick(now: u64) -> Event {
+    Event::Tick { now: Micros(now), activity: 0, magnet: false, battery: Battery::Bol, link_up: false }
+}
+
+/// The compares as the instructions of `step` leave them: the instant
+/// armed for each Chamber, if any.
+type Compares = [Option<u64>; 2];
+
+fn apply(s: &mut State, drv: &mut Compares, e: Event) {
+    let p = *s.params();
+    let (next, arming) = step(&p, s, e);
+    *s = next;
+    for (k, x) in [arming.atrial, arming.ventricular].into_iter().enumerate() {
+        match x {
+            Pace::At { at, .. } => drv[k] = Some(at.0),
+            Pace::Withdraw => drv[k] = None,
+            Pace::Keep => {}
+        }
+    }
+}
+
+fn chamber(k: usize) -> Chamber {
+    if k == 0 { Chamber::A } else { Chamber::V }
+}
+
+/// DDD with the nominal set, paced from a first tick; the report of the
+/// first Pace of Chamber `held` after one second is kept back until two
+/// ticks have passed, the second later than the Pace the held one makes
+/// pending in the other Chamber; then five seconds with every compare
+/// reported at its instant and a tick every 20 ms. Returns the Paces armed
+/// and fired in those five seconds (atrial, ventricular) and the state.
+fn run(held: usize) -> (u32, u32, State) {
+    let p = Params { mode: Mode::DDD, ..Params::NOMINAL };
+    let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
+    let mut drv: Compares = [None, None];
+    apply(&mut s, &mut drv, tick(0));
+    let mut fired = None;
+    for _ in 0..20 {
+        let (t, k) = (0..2).filter_map(|k| drv[k].map(|t| (t, k))).min().expect("a compare is armed");
+        drv[k] = None;
+        if k == held && t > 1_000_000 {
+            fired = Some(t);
+            break;
+        }
+        apply(&mut s, &mut drv, Event::Paced { chamber: chamber(k), at: Micros(t) });
+    }
+    let fired = fired.expect("the held Chamber paced");
+    apply(&mut s, &mut drv, tick(fired + 10_000));
+    assert!(s.chamber[held].unconfirmed, "the tick accounts the Pace that fired");
+    let other = s.chamber[1 - held].pending;
+    assert!(other.armed);
+    apply(&mut s, &mut drv, tick(other.at.0 + 10_000));
+    apply(&mut s, &mut drv, Event::Paced { chamber: chamber(held), at: Micros(fired) });
+    let mut next_tick = other.at.0 + 20_000;
+    let end = next_tick + 5_000_000;
+    let mut paces = [0u32; 2];
+    loop {
+        match (0..2).filter_map(|k| drv[k].map(|t| (t, k))).min() {
+            Some((t, k)) if t <= next_tick => {
+                drv[k] = None;
+                paces[k] += 1;
+                apply(&mut s, &mut drv, Event::Paced { chamber: chamber(k), at: Micros(t) });
+            }
+            _ => {
+                if next_tick > end {
+                    break;
+                }
+                apply(&mut s, &mut drv, tick(next_tick));
+                next_tick += 20_000;
+            }
+        }
+    }
+    (paces[0], paces[1], s)
+}
+
+/// A late atrial report: both Chambers go on pacing (the ventricular
+/// compare stays armed through it).
+#[test]
+fn pacing_goes_on_after_a_late_atrial_report() {
+    let (a, v, s) = run(0);
+    assert!(a >= 4 && v >= 4, "atrial {a}, ventricular {v}");
+    assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
+}
+
+/// A late ventricular report: the open finding. As `step` stands the
+/// atrium is left unconfirmed with no compare armed and is not paced again
+/// (0 atrial Paces in the five seconds, 2026-12-04); this test states what
+/// should hold and fails until `step` is changed.
+#[test]
+#[ignore = "open finding of 2026-12-04: fails as `step` stands"]
+fn pacing_goes_on_after_a_late_ventricular_report() {
+    let (a, v, s) = run(1);
+    assert!(a >= 4 && v >= 4, "atrial {a}, ventricular {v}");
+    assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
+}

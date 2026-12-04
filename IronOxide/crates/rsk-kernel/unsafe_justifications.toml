@@ -474,3 +474,12 @@ kind = "review"
 why_no_machine_check = "A counted loop over one scratch register written in assembly so that its cost per iteration does not depend on where the linker places it: no memory access, no stack use, no branch out of the block; the count is positive on entry, so it ends after that many iterations. Called by the cycle configurations' Tasks in Thread mode, unprivileged. Never in a Flight_Build."
 reviewed_by = "rsk kernel review (task 7.5, the campaign of 2026-12-04)"
 reviewed_on = "2026-12-04"
+
+[[justification]]
+id = "UJ-067"
+flight_build = false
+summary = "overflow_main_stack: the boot-check suite's main-stack case, the stack pointer put at the bottom of the Kernel's RAM and eight registers pushed (feature boot-mutation, HIL builds only; R16.5)"
+kind = "review"
+why_no_machine_check = "A deliberate overflow of the main stack in Thread mode before any check: the push goes below RAM and faults, the fault's stacking fails below RAM too and the core locks up; the function does not return and nothing follows it. Written in assembly because it sets the stack pointer. Never in a Flight_Build."
+reviewed_by = "rsk kernel review (the audit's main-stack finding, 2026-12-04)"
+reviewed_on = "2026-12-04"
