@@ -3,10 +3,11 @@
 //!
 //! Task 14.1 fills, for every function, the Function_Class, the Trusted_Base
 //! reasons and the attributes of Requirement 3.15; the Trusted_Items; and the
-//! notes of Requirements 3.12, 3.14 and 3.16. The Trust_Classes of the
-//! Source_Elements (`TrustMap::elements`, task 14.4) and the
-//! Missing_Ensures_Flag (`FunctionTrust::missing_ensures` and the
-//! Requirement 4.4 note, task 14.6) are added by later tasks.
+//! notes of Requirements 3.12, 3.14 and 3.16. Task 14.4 adds the
+//! Trust_Class of every Source_Element (`TrustMap::elements`, see
+//! [`crate::trust_class`]), the only part that depends on the ExclusionSet.
+//! The Missing_Ensures_Flag (`FunctionTrust::missing_ensures` and the
+//! Requirement 4.4 note, task 14.6) is added by a later task.
 //!
 //! Everything is read from the SourceModel, which the Verus_Driver builds
 //! before any Check, so the result does not depend on the Verus_Cov_Options
@@ -17,6 +18,7 @@ use crate::function_class::{
     unknown_attributes,
 };
 use crate::known_attributes::attribute_arguments;
+use crate::trust_class::map_elements;
 use std::collections::BTreeMap;
 use verus_cov_model::ids::FunctionId;
 use verus_cov_model::source::{
@@ -35,10 +37,11 @@ pub struct SyntaxTrustMapper;
 
 impl TrustMapper for SyntaxTrustMapper {
     fn classify(&self, source: &SourceModel, exclusions: &ExclusionSet) -> TrustMap {
-        // The ExclusionSet decides Trust_Classes (Requirement 3.11, task
-        // 14.4), never a Function_Class.
-        let _ = exclusions;
-        map_functions(source)
+        // The ExclusionSet decides Trust_Classes (Requirement 3.11), never a
+        // Function_Class: the functions are classified without it.
+        let mut map = map_functions(source);
+        map.elements = map_elements(source, &map.functions, exclusions);
+        map
     }
 }
 
@@ -283,7 +286,6 @@ mod tests {
             t.functions[&FunctionId::new("b")].trusted_base_reasons,
             [TrustedBaseReason::ExternalBody]
         );
-        assert!(t.elements.is_empty(), "Trust_Classes are task 14.4");
         assert!(t.functions.values().all(|f| f.missing_ensures.is_none()));
     }
 
@@ -451,11 +453,15 @@ mod tests {
 
     #[test]
     fn result_does_not_depend_on_exclusions() {
+        // Only the Trust_Classes of the elements read the ExclusionSet
+        // (Requirement 3.11); this model has no elements.
         let m = model(vec![func("a"), func("b")]);
         let excluded: ExclusionSet = [FunctionId::new("a")].into_iter().collect();
-        assert_eq!(
-            SyntaxTrustMapper.classify(&m, &excluded),
-            SyntaxTrustMapper.classify(&m, &ExclusionSet::new())
-        );
+        let with = SyntaxTrustMapper.classify(&m, &excluded);
+        let without = SyntaxTrustMapper.classify(&m, &ExclusionSet::new());
+        assert_eq!(with.functions, without.functions);
+        assert_eq!(with.notes, without.notes);
+        assert_eq!(with.trusted_items, without.trusted_items);
+        assert_eq!(with, without);
     }
 }

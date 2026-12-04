@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9f14123cfe820d445e8d1011473969adf43e7f000c1e82a9eb61ffdcd3a1a8f0 # shrinks to path = ".", base = "/src/src", choice = ParentOfBase, elsewhere = "/"
+cc df93a2c2927aded8698f66b0e9629bbcb016fee92bc2ae7910cb6ed722529bd5 # shrinks to base = "/数据", choice = Base, elsewhere = "/", files = [("lib.rs", "\n\n\naa")], input_unit = Utf8Bytes, seeds = [(None, [(false, Some((0, false, (4, 1), (4, 1))))])]

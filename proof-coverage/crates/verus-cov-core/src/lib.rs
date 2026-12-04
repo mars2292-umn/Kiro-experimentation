@@ -3,6 +3,7 @@
 
 pub mod analyzer;
 pub mod budget;
+pub mod check_ids;
 pub mod checks;
 pub mod driver_api;
 pub mod element_status;

@@ -148,7 +148,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - `VerusResult::VerificationFailed` also carries the `SourceModel`, because verification_failed reports include syntax-only data (the design enum omits this)
     - _Requirements: 2.3, 5.3, 5.4, 7.2, 16.6, 19.1_
 
-  - [ ] 5.2 Implement the mock solver and mock Verus driver in `verus-cov-testkit` (`mock_solver.rs`, `mock_driver.rs`)
+  - [x] 5.2 Implement the mock solver and mock Verus driver in `verus-cov-testkit` (`mock_solver.rs`, `mock_driver.rs`)
     - `MockSolver`: a scripted map from enabled Label set to `CheckOutcome` (result, core, resources, duration), recording every call with its seed, Resource_Limit, and enabled Labels; simulated durations and interrupts so the Time_Budget can be tested without wall-clock time
     - `MockVerusDriver`: scripted `VerusResult` values and version strings
     - _Requirements: 7.1, 8.3, 9.2, 19.1_
@@ -166,7 +166,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 3.1, 16.9, 16.12_
 
 - [ ] 6. Implement the Labeler contract
-  - [ ] 6.1 Implement the pure Labeler in `crates/verus-cov-core/src/labeler.rs`
+  - [x] 6.1 Implement the pure Labeler in `crates/verus-cov-core/src/labeler.rs`
     - Generic over the hypothesis representation (a `HypothesisRepr` trait with a `guard(label, hyp)` operation), so the same logic serves AIR expressions, SMT text, and propositional formulas in tests
     - One distinct Label per Source_Element that has an attributed Hypothesis and is not unlabelable; guard every Hypothesis attributed to a labeled element; leave the Prelude, the negated goal, and Hypotheses attributed to no labeled element unguarded
     - Mark elements unlabelable with one Unsupported_Feature Diagnostic per element and obligation; record Unattributed_Hypotheses; treat assertions of uncertain Prelude membership as Hypotheses
@@ -182,7 +182,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Includes the G-propquery generator and a brute-force truth-table satisfiability check for small variable counts (`gen_propquery.rs`, `sat.rs` in the test kit)
 
 - [ ] 7. Implement obligation identification and the Initial_Check and Confirmation_Check
-  - [ ] 7.1 Implement obligation identification and classification in `crates/verus-cov-core/src/obligations.rs`
+  - [x] 7.1 Implement obligation identification and classification in `crates/verus-cov-core/src/obligations.rs`
     - One Proof_Obligation per `RawObligation` of a function not in the `ExclusionSet`, counting goals separately when one Z3 query checks several
     - Exactly one Obligation_Kind; unclassified with an Unsupported_Feature Diagnostic when the kind hints match no kind or several; category from `category_of`
     - Owning function is the calling function for callee_precondition; Goal_Element per kind
@@ -192,7 +192,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 13: Obligation identification is a bijection onto non-excluded goals, each with one kind and the category of that kind**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.4**
 
-  - [ ] 7.3 Implement the Initial_Check and Confirmation_Check in `crates/verus-cov-core/src/checks.rs`
+  - [x] 7.3 Implement the Initial_Check and Confirmation_Check in `crates/verus-cov-core/src/checks.rs`
     - Initial_Check with all Labels enabled and core requested, under the Normal_Verus_Run limit of that query (no limit when Verus had none); record the Initial_Core (possibly empty) and the Baseline_Cost
     - Confirmation_Check with only Initial_Core Labels under `ceil(Cost_Multiplier × Baseline_Cost)`, including empty and full cores
     - Non-unsat Initial_Check: record an Instrumentation_Divergence and skip the Confirmation_Check and Shrinking_Pass. Non-unsat Confirmation_Check: skip shrinking and leave the Final_Core undefined
@@ -208,7 +208,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 7.5, 7.6, 7.8, 7.9**
 
 - [ ] 8. Implement the Shrinking_Pass and the Time_Budget
-  - [ ] 8.1 Implement Time_Budget accounting in `crates/verus-cov-core/src/budget.rs`
+  - [x] 8.1 Implement Time_Budget accounting in `crates/verus-cov-core/src/budget.rs`
     - Sum of Shrink_Check durations across the run, counting the elapsed time of the Shrink_Check in progress; Initial_Check, Confirmation_Check, and Precondition_Check time excluded
     - On exhaustion, trigger the `InterruptHandle` of the in-flight Shrink_Check so it returns `Stopped` within the stop latency from `defaults.rs`; refuse to start further Shrink_Checks
     - Use an injectable clock so tests run on simulated time
@@ -305,7 +305,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 35: Body-independence warning matches its predicate**
     - **Validates: Requirements 15.1, 15.2, 15.3**
 
-  - [ ] 11.3 Implement Precondition_Checks in `crates/verus-cov-core/src/vacuity/precondition.rs`
+  - [x] 11.3 Implement Precondition_Checks in `crates/verus-cov-core/src/vacuity/precondition.rs`
     - Select Verified and Contains_Assume functions that Verus verifies in the run and that have at least one written or trait-inherited requires clause; one Precondition_Check each through `QueryAccess` and `SolverProvider`
     - Resource limit is the largest Normal_Verus_Run limit of any query of that function; runs regardless of the Time_Budget
     - Map unsat, sat, unknown-type results, and query-construction failure to Precondition_Satisfiability, warnings, and Diagnostics; one Check_Record naming the function; no status changes
@@ -336,15 +336,15 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Unknown Verus attributes (list in `known_attributes.rs`, from task 2.7) and uninspectable constructs: one Unsupported_Feature Diagnostic, add to the Trusted_Base, keep the class from inspectable statements
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.12, 3.14, 3.15, 3.16, 3.17_
 
-  - [ ] 14.2 Write property test for Function_Class independence
+  - [x] 14.2 Write property test for Function_Class independence
     - **Property 7: Every function gets exactly one Function_Class, independent of options and checks**
     - **Validates: Requirements 3.1, 3.2**
 
-  - [ ] 14.3 Write property test for the Function_Class rule
+  - [x] 14.3 Write property test for the Function_Class rule
     - **Property 8: Function_Class matches the syntactic rule**
     - **Validates: Requirements 3.3, 3.4, 3.5, 3.6**
 
-  - [ ] 14.4 Implement Trust_Class assignment (`trust_class.rs`, `mapper.rs`)
+  - [x] 14.4 Implement Trust_Class assignment (`trust_class.rs`, `mapper.rs`)
     - Trusted for assume and admit in non-excluded Contains_Assume functions and for requires and ensures of External_Body functions; Not_Verified for External_Body bodies, External functions, and functions in the `ExclusionSet` (with excluded_by_arguments); Checked otherwise
     - _Requirements: 3.8, 3.9, 3.10, 3.11, 3.13_
 
@@ -371,7 +371,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Paths relative to the Target_Crate_Root (rule from `defaults.rs`) or absolute, `/` separators, no `.` or `..`; columns converted to the column unit from `defaults.rs`; tab counts as one unit
     - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.8, 17.9_
 
-  - [ ] 15.2 Write property test for span well-formedness
+  - [x] 15.2 Write property test for span well-formedness
     - **Property 41: Span well-formedness and path normalization**
     - **Validates: Requirements 17.1, 17.2**
 
