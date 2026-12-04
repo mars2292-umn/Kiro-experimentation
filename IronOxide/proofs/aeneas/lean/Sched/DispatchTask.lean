@@ -60,7 +60,7 @@ taken from thread mode (bit 3 set). -/
 theorem dispatch_vector_core_task {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {n : U16} {t : U8} {psp control er : U32} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.dispatch_vector_core ki ai ti k hw tables state n t psp control er = ok (r, k', hw', st')) :
-    En ki [[], [.fault, .apply]] k k' ∨ ((er &&& 8#u32) ≠ 0#u32 ∧ Disp ki t k k') := by
+    En ki [[], [.fault, .apply], [.fault_of, .apply]] k k' ∨ ((er &&& 8#u32) ≠ 0#u32 ∧ Disp ki t k k') := by
   unfold _root_.rsk_kernel.arch.cm4.entry.dispatch_vector_core at h
   simp only [_root_.rsk_kernel.arch.cm4.entry.WINDOW_DEFER, ↓reduceIte] at h
   peel h
@@ -77,7 +77,7 @@ the exception number it read**, and it dispatches only from thread mode. -/
 theorem irq_entry_core_task {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {ipsr psp control er : U32} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.irq_entry_core ki ai ti k hw tables state ipsr psp control er = ok (r, k', hw', st')) :
-    En ki [[], [.fault, .apply], [.intake, .apply], [.fault, .intake, .apply], [.timer, .apply]] k k' ∨
+    En ki [[], [.fault, .apply], [.fault_of, .apply], [.intake, .apply], [.fault, .intake, .apply], [.timer, .apply]] k k' ∨
     ∃ t : U8, ti.binding tables (vecOf ipsr) = ok (_root_.rsk_kernel.arch.cm4.entry.Binding.Dispatch t) ∧
       (er &&& 8#u32) ≠ 0#u32 ∧ Disp ki t k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.irq_entry_core at h

@@ -76,6 +76,17 @@ pub fn ppi_symbol(elf_bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
     elf.read_at(sym.address(), sym.size as usize).map(Some).map_err(|e| format!("binary: RSK_PPI: {e}"))
 }
 
+/// Locates and reads `RSK_STOP_WORK_IMAGE` and `RSK_STOP_WORK_CHECKSUM`
+/// (R14.10, R24.1; 2026-12-04): the stop and restart counts the binary
+/// records. `None` only when the binary has no such symbol.
+pub fn extract_stop_work(elf_bytes: &[u8]) -> Result<Option<Image>, String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    if elf.symbol_named("RSK_STOP_WORK_IMAGE", true).map_err(|e| format!("binary: {e}"))?.is_none() {
+        return Ok(None);
+    }
+    extract_named(elf_bytes, "RSK_STOP_WORK_IMAGE", "RSK_STOP_WORK_CHECKSUM").map(Some)
+}
+
 /// Locates and reads `RSK_ENDPOINT_IMAGE` and `RSK_ENDPOINT_CHECKSUM`
 /// (task 21.2), absent from binaries built before Endpoints existed.
 pub fn extract_endpoints(elf_bytes: &[u8]) -> Result<Option<Image>, String> {

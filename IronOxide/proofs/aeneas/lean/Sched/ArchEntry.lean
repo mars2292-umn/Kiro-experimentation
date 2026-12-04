@@ -43,8 +43,8 @@ theorem start_core_kr [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T} {b 
 kr_reg start_core_kr
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_both {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) :
+theorem stack_violation_core_both {ofj : U8} {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) :
     Frame s' s ∧ ∀ (kv : K → Arch.KV) (okK : K → Prop) [KSpec ki kv okK], KR kv okK k' k := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
@@ -56,14 +56,14 @@ theorem stack_violation_core_both {k k' : K} {hw hw' : A} {tables : T} {x : U32 
             | (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done))
             | (rcases ite_cases h with ⟨_, h⟩ | ⟨_, h⟩ <;> peel h <;> (refine ⟨?_, fun kv okK _ => ?_⟩ <;> first | (frame_close; done) | (kr_close; done)))))
 
-theorem stack_violation_core_frame {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : Frame s' s :=
+theorem stack_violation_core_frame {ofj : U8} {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : Frame s' s :=
   (stack_violation_core_both h).1
 
 frame_reg stack_violation_core_frame
 
-theorem stack_violation_core_kr [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : KR kv okK k' k :=
+theorem stack_violation_core_kr {ofj : U8} [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T} {x : U32 × Bool} {s s' : arch.cm4.plan.ArchState}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : KR kv okK k' k :=
   (stack_violation_core_both h).2 kv okK
 
 kr_reg stack_violation_core_kr

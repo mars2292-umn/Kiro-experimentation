@@ -873,8 +873,8 @@ expect = ["entry.rs", "postcondition not satisfied"]
 id = "stack-violation-keeps-stacking-fault"
 kills = "svc_check_core (audit finding 9): the stacking fault behind an SVC answered as a stack violation is discarded"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "    let (hop, safe) = stack_violation_core(k, hw, tables, state);\n    hw.stacking_fault_discard();"
-replace = "    let (hop, safe) = stack_violation_core(k, hw, tables, state);"
+find = "    let (hop, safe) = stack_violation_core(k, hw, tables, state, EXECUTING_JOB);\n    hw.stacking_fault_discard();"
+replace = "    let (hop, safe) = stack_violation_core(k, hw, tables, state, EXECUTING_JOB);"
 expect = ["entry.rs", "postcondition not satisfied"]
 
 [[mutation]]
@@ -8259,8 +8259,8 @@ package = "rsk-elf"
 id = "elf-one-image-skips-the-next-section"
 kills = "one_image_check's contract, `apart` (rsk-elf reader_v, 2026-12-03): no two allocated sections share an address; with the scan started two sections on, a section and the one after it are never compared"
 file = "crates/rsk-elf/src/reader_v.rs"
-find = "            let mut k: usize = i + 1;\n            while k < secs.len()"
-replace = "            let mut k: usize = i + 2;\n            while k < secs.len()"
+find = "    let mut k: usize = i + 1;\n    while k < n"
+replace = "    let mut k: usize = i + 2;\n    while k < n"
 expect = ["reader_v.rs"]
 package = "rsk-elf"
 
@@ -8505,4 +8505,16 @@ find = "        let deferred = match add(below, p.dispatch) {"
 replace = "        let deferred = match add(below, 0) {"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
+
+# 2026-12-04: the chain case of a stack exhaustion at a dispatch (the
+# audit's finding on a frame that does not fit, closed): the response to it
+# ends with the discard of the supervisor call of a Job it ended, as the
+# stack violation of the executing Job does.
+[[mutation]]
+id = "dispatch-exhausted-keeps-the-ended-jobs-svc"
+kills = "dispatch_vector_core's contract (a Job ended by the entry has its pending supervisor call dropped): the chain case's response without `svc_of_ended_job_core`"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        let (hop, safe) = stack_violation_core(k, hw, tables, state, t);\n        let ghost hs = hw.hw();\n        hw.apply(Action::Pend(n));\n        svc_of_ended_job_core(k, hw, depth_before);"
+replace = "        let (hop, safe) = stack_violation_core(k, hw, tables, state, t);\n        let ghost hs = hw.hw();\n        hw.apply(Action::Pend(n));"
+expect = ["entry.rs", "postcondition not satisfied"]
 

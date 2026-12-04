@@ -164,9 +164,9 @@ theorem apply_core_df {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {
 df_reg apply_core_df
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_df {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState}
+theorem stack_violation_core_df {ofj : U8} {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState}
     {x : U32 × Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) :
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) :
     s'.deferred = s.deferred := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h

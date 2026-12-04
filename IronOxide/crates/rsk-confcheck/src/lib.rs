@@ -215,6 +215,15 @@ pub fn check(model_text: &str, elf: Option<&[u8]>) -> Result<Outcome, String> {
                 }
                 None => out.require("RSK_ENDPOINT_IMAGE", model.endpoints.is_empty(), "present when the Task_Model declares Endpoints", "absent from the binary"),
             }
+            // R14.10, R24.1 (2026-12-04): the stop and restart counts the
+            // binary records, against the Task_Model's.
+            match image::extract_stop_work(bytes)? {
+                Some(wimg) => {
+                    out.notes.push(format!("binary: RSK_STOP_WORK_IMAGE {} bytes at 0x{:08x}, RSK_STOP_WORK_CHECKSUM 0x{:08x}", wimg.bytes.len(), wimg.address, wimg.stored_checksum));
+                    recompute::check_stop_work_binary(&model, &wimg, &mut out);
+                }
+                None => out.require("RSK_STOP_WORK_IMAGE", false, "present (R24.1: the Partition stop and restart bounds are in Generated_Config)", "absent from the binary"),
+            }
         }
         None => out.notes.push("no binary given: the Task_Model's derived values were checked, not the linked binary (R26.4)".to_string()),
     }

@@ -153,8 +153,8 @@ macro_rules
 /-! ## The entry cores that are not an Endpoint operation -/
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_ep {k k' : K} {hw hw' : A} {tables : T} {s s' : ASt} {r : _}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (r, k', hw', s')) :
+theorem stack_violation_core_ep {ofj : U8} {k k' : K} {hw hw' : A} {tables : T} {s s' : ASt} {r : _}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (r, k', hw', s')) :
     EpR ki ti tables (ep s) (ep s') := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h

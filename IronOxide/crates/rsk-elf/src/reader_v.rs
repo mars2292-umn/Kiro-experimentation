@@ -1095,6 +1095,39 @@ fn placed_in(s: &SecHdr, segs: &Vec<Segment>) -> (r: bool)
     false
 }
 
+/// The first section after `i` that occupies addresses and shares one
+/// with section `i`. (A function of its own, not a loop inside
+/// `one_image_check`'s: a return from an inner loop is a break to the outer
+/// one, which Aeneas does not translate.)
+fn first_overlap(secs: &Vec<SecHdr>, i: usize) -> (r: Option<usize>)
+    requires i < secs@.len(), held(secs@[i as int]),
+    ensures
+        match r {
+            Some(k) => i < k < secs@.len() && held(secs@[k as int]) && !apart(secs@[i as int], secs@[k as int]),
+            None => forall|b: int| i < b < secs@.len() && held(#[trigger] secs@[b]) ==> apart(secs@[i as int], secs@[b]),
+        },
+{
+    let n = secs.len();
+    let s = secs[i];
+    let mut k: usize = i + 1;
+    while k < n
+        invariant
+            n == secs@.len(),
+            i < k <= secs@.len(),
+            s == secs@[i as int],
+            forall|b: int| i < b < k && held(#[trigger] secs@[b]) ==> apart(s, secs@[b]),
+        decreases secs@.len() - k,
+    {
+        let t = secs[k];
+        if t.flags & SHF_ALLOC != 0 && t.size > 0 && !(s.addr as u64 + s.size as u64 <= t.addr as u64 || t.addr as u64 + t.size as u64 <= s.addr as u64) {
+            assert(held(secs@[k as int]) && !apart(secs@[i as int], secs@[k as int]));
+            return Some(k);
+        }
+        k += 1;
+    }
+    None
+}
+
 /// Decides `one_image`; a refusal names the section, or the two sections.
 pub fn one_image_check(secs: &Vec<SecHdr>, segs: &Vec<Segment>) -> (r: Result<(), ImgErr>)
     ensures
@@ -1118,21 +1151,8 @@ pub fn one_image_check(secs: &Vec<SecHdr>, segs: &Vec<Segment>) -> (r: Result<()
             if s.kind != SHT_NOBITS && !placed_in(&s, segs) {
                 return Err(ImgErr::Unplaced(i));
             }
-            let mut k: usize = i + 1;
-            while k < secs.len()
-                invariant
-                    i < k <= secs@.len(),
-                    s == secs@[i as int],
-                    held(s),
-                    forall|b: int| i < b < k && held(#[trigger] secs@[b]) ==> apart(s, secs@[b]),
-                decreases secs@.len() - k,
-            {
-                let t = secs[k];
-                if t.flags & SHF_ALLOC != 0 && t.size > 0 && !(s.addr as u64 + s.size as u64 <= t.addr as u64 || t.addr as u64 + t.size as u64 <= s.addr as u64) {
-                    assert(held(secs@[k as int]) && !apart(secs@[i as int], secs@[k as int]));
-                    return Err(ImgErr::Overlap(i, k));
-                }
-                k += 1;
+            if let Some(k) = first_overlap(secs, i) {
+                return Err(ImgErr::Overlap(i, k));
             }
         }
         i += 1;

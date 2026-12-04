@@ -285,8 +285,8 @@ theorem svc_of_ended_job_core_prk [HSpec2 ai h2] {k : K} {hw hw' : A} {d : Usize
 prk_reg svc_of_ended_job_core_prk
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_prk [HSpec2 ai h2] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : PrK h2 hw' hw := by
+theorem stack_violation_core_prk {ofj : U8} [HSpec2 ai h2] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : PrK h2 hw' hw := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
   prk_core h

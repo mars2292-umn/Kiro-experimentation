@@ -143,9 +143,9 @@ theorem fault_core_keeps [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T}
   peel h
   all_goals kentry_close hok hai
 
-theorem stack_violation_core_keeps [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T}
+theorem stack_violation_core_keeps {ofj : U8} [KSpec ki kv okK] {k k' : K} {hw hw' : A} {tables : T}
     {s s' : arch.cm4.plan.ArchState} {hop : U32} {safe : Bool} (hok : okK k) (hai : AI kv k s 0)
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj
       = ok ((hop, safe), k', hw', s')) :
     okK k' ∧ AI kv k' s' hop.val := by
   unfold arch.cm4.entry.stack_violation_core at h

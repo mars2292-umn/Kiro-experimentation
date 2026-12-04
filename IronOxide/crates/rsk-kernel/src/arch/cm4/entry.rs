@@ -115,6 +115,10 @@ pub const EXC_RETURN_THREAD_PSP: u32 = 0xFFFF_FFFD;
 pub const XPSR_THUMB: u32 = 0x0100_0000;
 /// CONTROL for a Job: nPRIV = 1 (unprivileged Thread mode), FPCA = 0.
 pub const CONTROL_JOB: u32 = 1;
+/// `stack_violation_core`'s Task argument for the stack violation of the
+/// executing Job (no Task has this index: `NT` is at most 16).
+pub const EXECUTING_JOB: u8 = 0xFF;
+
 /// Partition stack floors kept by `ArchState` (PAR-07 bounds Partitions well below this).
 pub const MAX_FLOORS: usize = 16;
 /// The Armv7-M maximum of external interrupt lines.
@@ -3697,7 +3701,7 @@ pub fn svc_check_core<K: KernelOps, A: KernelArch, T: Tables>(
         }
         return None;
     }
-    let (hop, safe) = stack_violation_core(k, hw, tables, state);
+    let (hop, safe) = stack_violation_core(k, hw, tables, state, EXECUTING_JOB);
     hw.stacking_fault_discard();
     proof {
         lemma_pends_within(k, tables, old(hw).hw(), old(hw).hw(), hw.hw(), hw.hw(), no_others(), no_others());
@@ -3730,7 +3734,22 @@ pub fn fault_frame_readable<T: Tables>(tables: &T, state: &ArchState, cfsr: u32,
 /// R14.3; a Kernel fault when no Job executes), recorded and answered with
 /// the Partition's fault response, and the unwind plan of the Job that
 /// response ended. Nothing is read or written through the pointer.
-pub fn stack_violation_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (r: (ReturnPlan, bool))
+///
+/// `of` is `EXECUTING_JOB` for that case. Otherwise it is a Task (the
+/// chain case of the audit's finding of 2026-12-03, closed 2026-12-04): a
+/// dispatch of Task `of` into a Partition P whose stack has no room left
+/// for the new Job's frame, when the Job that used it up is not the one
+/// this entry preempted (a Job of P left its stack pointer within a frame
+/// of the bottom of P's stack region, a Job of another Partition preempted
+/// it, and now a Task of P is to be dispatched: P's floor is that low
+/// pointer). It is a stack violation of P, recorded against `of` and
+/// answered with P's fault response whether or not a Job of P is executing
+/// (`KernelOps::fault_of`), not a Kernel fault into the safe state, which
+/// stopped every Partition for one Partition's stack exhaustion. The ended
+/// Jobs of P keep their part of P's stack until their unwinds restore the
+/// floor, as every ended Job below the top does; a Release of P made
+/// before then meets this response again.
+pub fn stack_violation_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, of: u8) -> (r: (ReturnPlan, bool))
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
     ensures
         // 2026-12-03: the Endpoint channels' index states stay well-formed (`fifos_wf`).
@@ -3756,7 +3775,11 @@ pub fn stack_violation_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, h
     let gs0 = ghost_snap(state);
     hw.apply(Action::Trace(TR_INVALID, 2));
     let depth_before = k.depth();
-    k.fault(EV_STACK_VIOLATION, false);
+    if of == EXECUTING_JOB {
+        k.fault(EV_STACK_VIOLATION, false);
+    } else {
+        k.fault_of(EV_STACK_VIOLATION, of);
+    }
     let ghost ha = hw.hw();
     let safe = apply_core(k, hw, tables, state);
     let ghost hb = hw.hw();
@@ -4625,7 +4648,31 @@ fn dispatch_vector_core<K: KernelOps, A: KernelArch, T: Tables>(
             lemma_kernel_entry(k, &k0, *state, s0, 0);
         }
         let depth_before = k.depth();
-        let (hop, safe) = stack_violation_core(k, hw, tables, state);
+        let (hop, safe) = stack_violation_core(k, hw, tables, state, EXECUTING_JOB);
+        let ghost hs = hw.hw();
+        hw.apply(Action::Pend(n));
+        svc_of_ended_job_core(k, hw, depth_before);
+        proof {
+            lemma_kernel_entry(k, &k0, *state, s0, hop as int);
+            assert((exc_return & 0xC) == 0xC ==> exc_return & 0x8 != 0) by (bit_vector);
+            lemma_pends_within(k, tables, old(hw).hw(), old(hw).hw(), hs, hw.hw(), no_others(), own_vector(n as int, exc_return));
+        }
+        return (DispatchPlan { psp: 0, control, exc_return, hop }, safe);
+    }
+    // 2026-12-04 (the chain case of the same finding): the frame is
+    // refused for a Partition whose floor a Job further down the stack
+    // left low. `dispatch_job_core` would take the preempted Job's pointer
+    // as its own Partition's floor and then find no room under the floor of
+    // the dispatched Task's Partition, which was a Kernel fault into the
+    // safe state. It is that Partition's stack violation
+    // (`stack_violation_core` for the Task); the vector is pended again for the context
+    // the response leaves, as above.
+    if floor_exhausted(k, tables, state, t, exc_return) {
+        proof {
+            lemma_kernel_entry(k, &k0, *state, s0, 0);
+        }
+        let depth_before = k.depth();
+        let (hop, safe) = stack_violation_core(k, hw, tables, state, t);
         let ghost hs = hw.hw();
         hw.apply(Action::Pend(n));
         svc_of_ended_job_core(k, hw, depth_before);
@@ -4640,6 +4687,23 @@ fn dispatch_vector_core<K: KernelOps, A: KernelArch, T: Tables>(
         lemma_kernel_entry(k, &k0, *state, s0, 0);
     }
     dispatch_job_core(k, hw, tables, state, n, t, psp, control, exc_return)
+}
+
+/// Whether the stack floor of Task `t`'s Partition leaves no room for a
+/// new Job's frame, when that floor is not the pointer of the Job this
+/// entry preempts (which `dispatch_vector_core` judges before): the chain
+/// case of a stack exhaustion. A function of its own so that the dispatch
+/// core's body stays small enough for the Lean proofs that split it.
+fn floor_exhausted<K: KernelOps, T: Tables>(k: &K, tables: &T, state: &ArchState, t: u8, exc_return: u32) -> (r: bool)
+    requires k.inv(), tables_wf(tables, k.task_count_spec()),
+{
+    let info = k.job_info(t);
+    (info.partition as usize) < MAX_FLOORS
+        && !(state.current_partition == info.partition && (exc_return & 0xC) == 0xC)
+        && match plan_frame(state.floor[info.partition as usize], tables.stack_bottom(info.partition), tables.stack_top(info.partition)) {
+            Some(f) => f == 0,
+            None => true,
+        }
 }
 
 /// What `apply_core` leaves of the Kernel's state it starts from: the Jobs

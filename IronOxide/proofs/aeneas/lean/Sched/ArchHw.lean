@@ -362,8 +362,8 @@ theorem svc_of_ended_job_core_hq [HSpec ai hv] {k : K} {hw hw' : A} {d : Usize}
 hq_reg svc_of_ended_job_core_hq
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_hq [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : HQ hv hw' hw := by
+theorem stack_violation_core_hq {ofj : U8} [HSpec ai hv] {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : HQ hv hw' hw := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
   hq_core h
@@ -804,8 +804,8 @@ theorem unbound_core_a1 [HSpec ai hv] [KBp ki bp] {k k' : K} {hw hw' : A} {table
     done
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_a1 [HSpec ai hv] [KBp ki bp] {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {hop : U32} {safe : Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok ((hop, safe), k', hw', s')) :
+theorem stack_violation_core_a1 {ofj : U8} [HSpec ai hv] [KBp ki bp] {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {hop : U32} {safe : Bool}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok ((hop, safe), k', hw', s')) :
     (safe = false → (hv hw').basepri = bp k') ∧ (safe = true → (hv hw').basepri = 0) := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h

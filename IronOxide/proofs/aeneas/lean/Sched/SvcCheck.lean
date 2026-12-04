@@ -41,7 +41,7 @@ def arch.cm4.entry.svc_check_core
       else
         let ((hop, safe), k1, hw1, state1) ←
           arch.cm4.entry.stack_violation_core boundKernelOpsInst KernelArchInst
-            TablesInst k hw tables state
+            TablesInst k hw tables state arch.cm4.entry.EXECUTING_JOB
         let hw2 ← KernelArchInst.stacking_fault_discard hw1
         ok (some (hop, safe), k1, hw2, state1)
 

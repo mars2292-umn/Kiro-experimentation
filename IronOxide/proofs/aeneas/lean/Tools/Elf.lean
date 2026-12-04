@@ -35,6 +35,11 @@ namespace rsk_elf
     Visibility: public -/
 @[global_simps, irreducible] def reader_v.SHT_SYMTAB : Std.U32 := 2#u32
 
+/-- [rsk_elf::reader_v::PT_LOAD]
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 37:0-37:27
+    Visibility: public -/
+@[global_simps, irreducible] def reader_v.PT_LOAD : Std.U32 := 1#u32
+
 /-- [rsk_elf::reader_v::Header]
     Source: 'crates/rsk-elf/src/reader_v.rs', lines 42:0-55:1
     Visibility: public -/
@@ -1234,5 +1239,231 @@ def reader_v.read_at
             let i13 ← lift (UScalar.cast .Usize start)
             let v ← reader_v.copy_range d i13 len
             ok (core.result.Result.Ok v)
+
+/-- [rsk_elf::reader_v::ImgErr]
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1069:0-1075:1
+    Visibility: public -/
+@[discriminant isize]
+inductive reader_v.ImgErr where
+| Unplaced : Std.Usize → reader_v.ImgErr
+| Overlap : Std.Usize → Std.Usize → reader_v.ImgErr
+
+/-- [rsk_elf::reader_v::placed_in]: loop body 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1084:4-1096:1 -/
+@[rust_loop_body]
+def reader_v.placed_in_loop.body
+  (s : reader_v.SecHdr) (segs : alloc.vec.Vec reader_v.Segment) (j : Std.Usize)
+  :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := alloc.vec.Vec.len segs
+  if j < i
+  then
+    let g ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        reader_v.Segment) segs j
+    if g.kind = reader_v.PT_LOAD
+    then
+      if s.addr >= g.vaddr
+      then
+        let i1 ← lift (UScalar.cast .U64 s.addr)
+        let i2 ← lift (UScalar.cast .U64 s.size)
+        let i3 ← i1 + i2
+        let i4 ← lift (UScalar.cast .U64 g.vaddr)
+        let i5 ← lift (UScalar.cast .U64 g.filesz)
+        let i6 ← i4 + i5
+        if i3 <= i6
+        then
+          let i7 ← lift (UScalar.cast .U64 s.offset)
+          let i8 ← lift (UScalar.cast .U64 g.offset)
+          let i9 ← s.addr - g.vaddr
+          let i10 ← lift (UScalar.cast .U64 i9)
+          let i11 ← i8 + i10
+          if i7 = i11
+          then ok (done true)
+          else let j1 ← j + 1#usize
+               ok (cont j1)
+        else let j1 ← j + 1#usize
+             ok (cont j1)
+      else let j1 ← j + 1#usize
+           ok (cont j1)
+    else let j1 ← j + 1#usize
+         ok (cont j1)
+  else ok (done false)
+
+/-- [rsk_elf::reader_v::placed_in]: loop 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1084:4-1096:1 -/
+@[rust_loop]
+def reader_v.placed_in_loop
+  (s : reader_v.SecHdr) (segs : alloc.vec.Vec reader_v.Segment) (j : Std.Usize)
+  :
+  Result Bool
+  := do
+  loop
+    (fun j1 => reader_v.placed_in_loop.body s segs j1)
+    j
+
+/-- [rsk_elf::reader_v::placed_in]:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1078:0-1096:1 -/
+@[reducible]
+def reader_v.placed_in
+  (s : reader_v.SecHdr) (segs : alloc.vec.Vec reader_v.Segment) :
+  Result Bool
+  := do
+  reader_v.placed_in_loop s segs 0#usize
+
+/-- [rsk_elf::reader_v::first_overlap]: loop body 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1113:4-1129:1 -/
+@[rust_loop_body]
+def reader_v.first_overlap_loop.body
+  (secs : alloc.vec.Vec reader_v.SecHdr) (n : Std.Usize) (s : reader_v.SecHdr)
+  (k : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if k < n
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        reader_v.SecHdr) secs k
+    let i ← lift (t.flags &&& reader_v.SHF_ALLOC)
+    if i != 0#u32
+    then
+      if t.size > 0#u32
+      then
+        let i1 ← lift (UScalar.cast .U64 s.addr)
+        let i2 ← lift (UScalar.cast .U64 s.size)
+        let i3 ← i1 + i2
+        let i4 ← lift (UScalar.cast .U64 t.addr)
+        if i3 <= i4
+        then let k1 ← k + 1#usize
+             ok (cont k1)
+        else
+          let i5 ← lift (UScalar.cast .U64 t.addr)
+          let i6 ← lift (UScalar.cast .U64 t.size)
+          let i7 ← i5 + i6
+          let i8 ← lift (UScalar.cast .U64 s.addr)
+          if i7 <= i8
+          then let k1 ← k + 1#usize
+               ok (cont k1)
+          else ok (done (some k))
+      else let k1 ← k + 1#usize
+           ok (cont k1)
+    else let k1 ← k + 1#usize
+         ok (cont k1)
+  else ok (done none)
+
+/-- [rsk_elf::reader_v::first_overlap]: loop 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1113:4-1129:1 -/
+@[rust_loop]
+def reader_v.first_overlap_loop
+  (secs : alloc.vec.Vec reader_v.SecHdr) (n : Std.Usize) (s : reader_v.SecHdr)
+  (k : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun k1 => reader_v.first_overlap_loop.body secs n s k1)
+    k
+
+/-- [rsk_elf::reader_v::first_overlap]:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1102:0-1129:1 -/
+def reader_v.first_overlap
+  (secs : alloc.vec.Vec reader_v.SecHdr) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let n := alloc.vec.Vec.len secs
+  let s ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice reader_v.SecHdr)
+      secs i
+  let k ← i + 1#usize
+  reader_v.first_overlap_loop secs n s k
+
+/-- [rsk_elf::reader_v::one_image_check]: loop body 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1142:4-1161:1
+    Visibility: public -/
+@[rust_loop_body]
+def reader_v.one_image_check_loop.body
+  (secs : alloc.vec.Vec reader_v.SecHdr)
+  (segs : alloc.vec.Vec reader_v.Segment) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize (core.result.Result Unit reader_v.ImgErr))
+  := do
+  let i1 := alloc.vec.Vec.len secs
+  if i < i1
+  then
+    let s ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        reader_v.SecHdr) secs i
+    let i2 ← lift (s.flags &&& reader_v.SHF_ALLOC)
+    if i2 != 0#u32
+    then
+      if s.size > 0#u32
+      then
+        if s.kind != reader_v.SHT_NOBITS
+        then
+          let b ← reader_v.placed_in s segs
+          if b
+          then
+            let o ← reader_v.first_overlap secs i
+            match o with
+            | none => let i3 ← i + 1#usize
+                      ok (cont i3)
+            | some k =>
+              ok (done (core.result.Result.Err (reader_v.ImgErr.Overlap i k)))
+          else ok (done (core.result.Result.Err (reader_v.ImgErr.Unplaced i)))
+        else
+          let o ← reader_v.first_overlap secs i
+          match o with
+          | none => let i3 ← i + 1#usize
+                    ok (cont i3)
+          | some k =>
+            ok (done (core.result.Result.Err (reader_v.ImgErr.Overlap i k)))
+      else let i3 ← i + 1#usize
+           ok (cont i3)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done (core.result.Result.Ok ()))
+
+/-- [rsk_elf::reader_v::one_image_check]: loop 0:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1142:4-1161:1
+    Visibility: public -/
+@[rust_loop]
+def reader_v.one_image_check_loop
+  (secs : alloc.vec.Vec reader_v.SecHdr)
+  (segs : alloc.vec.Vec reader_v.Segment) (i : Std.Usize) :
+  Result (core.result.Result Unit reader_v.ImgErr)
+  := do
+  loop
+    (fun i1 => reader_v.one_image_check_loop.body secs segs i1)
+    i
+
+/-- [rsk_elf::reader_v::one_image_check]:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1132:0-1161:1
+    Visibility: public -/
+@[reducible]
+def reader_v.one_image_check
+  (secs : alloc.vec.Vec reader_v.SecHdr)
+  (segs : alloc.vec.Vec reader_v.Segment) :
+  Result (core.result.Result Unit reader_v.ImgErr)
+  := do
+  reader_v.one_image_check_loop secs segs 0#usize
+
+/-- [rsk_elf::reader_v::segment_bytes]:
+    Source: 'crates/rsk-elf/src/reader_v.rs', lines 1196:0-1208:1
+    Visibility: public -/
+def reader_v.segment_bytes
+  (d : Slice Std.U8) (g : reader_v.Segment) :
+  Result (Option (alloc.vec.Vec Std.U8))
+  := do
+  let i := Slice.len d
+  let n ← lift (UScalar.cast .U64 i)
+  let i1 ← lift (UScalar.cast .U64 g.offset)
+  let i2 ← lift (UScalar.cast .U64 g.filesz)
+  let i3 ← i1 + i2
+  if i3 > n
+  then ok none
+  else
+    let i4 ← lift (UScalar.cast .Usize g.offset)
+    let i5 ← lift (UScalar.cast .Usize g.filesz)
+    let v ← reader_v.copy_range d i4 i5
+    ok (some v)
 
 end rsk_elf

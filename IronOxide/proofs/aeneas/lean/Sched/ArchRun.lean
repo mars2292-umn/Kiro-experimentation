@@ -45,8 +45,8 @@ inductive CoreCall (ki : arch.bound.KernelOps K) (ai : arch.cm4.entry.KernelArch
       (h : arch.cm4.entry.fault_core ki ai ti k hw tables s kind in_kernel = ok ((hop, safe), k', hw', s')) :
       CoreCall ki ai ti k s 0 k' s' hop.val
   | stack_violation {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {hop : U32}
-      {safe : Bool}
-      (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok ((hop, safe), k', hw', s')) :
+      {safe : Bool} {ofj : U8}
+      (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok ((hop, safe), k', hw', s')) :
       CoreCall ki ai ti k s 0 k' s' hop.val
   | intake {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState} {hop : U32} {safe : Bool}
       {n : U16} {task partition : U8} {psp exc_return : U32}

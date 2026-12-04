@@ -76,7 +76,7 @@ theorem svc_check_core_some {k k' : K} {hw hw' : A} {tables : T}
       = ok (some r, k', hw', s')) :
     exc_return &&& 4#u32 ≠ 0#u32 ∧ s.current_partition ≠ 255#u8 ∧
     arch.cm4.entry.psp_in_stack ti tables s psp = ok false ∧
-    ∃ hw1, arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (r, k', hw1, s') ∧
+    ∃ hw1, arch.cm4.entry.stack_violation_core ki ai ti k hw tables s arch.cm4.entry.EXECUTING_JOB = ok (r, k', hw1, s') ∧
       ai.stacking_fault_discard hw1 = ok hw' := by
   unfold arch.cm4.entry.svc_check_core at h
   peel h

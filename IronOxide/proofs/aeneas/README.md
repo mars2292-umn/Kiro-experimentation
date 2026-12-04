@@ -601,6 +601,24 @@ D='crate::image_v'
 cp /tmp/img-out/Img.lean ../../proofs/aeneas/lean/Tools/CcImage.lean
 ```
 
+`lean/Tools/Elf.lean` is the translation of the ELF reader (`rsk-elf`'s
+`reader_v`), and `lean/Tools/ElfProofs.lean` and
+`lean/Tools/ElfImageProofs.lean` (handwritten) prove what Verus proves of
+it. Since 2026-12-04 it includes the one-image check (`placed_in`,
+`first_overlap`, `one_image_check`) and `segment_bytes`; `first_overlap`
+is a function of its own because a return from an inner loop is a break to
+the outer one, which Aeneas does not translate:
+
+```sh
+cd crates/rsk-elf
+D='crate::reader_v'
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from "$D::parse,$D::symbols,$D::lookup,$D::read_at,$D::one_image_check,$D::segment_bytes" \
+    --dest-file /tmp/elf.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/elf-out /tmp/elf.llbc
+cp /tmp/elf-out/Elf.lean ../../proofs/aeneas/lean/Tools/Elf.lean
+```
+
 ## No opaque function since 2026-11-20
 
 Until 2026-11-20 the translation kept eight functions opaque (`axiom`):

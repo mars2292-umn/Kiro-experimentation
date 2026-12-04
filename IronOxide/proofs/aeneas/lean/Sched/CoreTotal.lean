@@ -1039,8 +1039,8 @@ set_option maxHeartbeats 4000000 in
   ctac
 
 -- FN arch.cm4.entry.stack_violation_core
-@[step] theorem stack_violation_core_t [HwT ai] [KOpsT ki okT TN TP] [TabT ti TN TP] [GhostT] (k : K) (hw : A) (tables : T) (state : arch.cm4.plan.ArchState) (hk : okT k) :
-    arch.cm4.entry.stack_violation_core ki ai ti k hw tables state ⦃ r => okT r.2.1 ⦄ := by
+@[step] theorem stack_violation_core_t {ofj : U8} [HwT ai] [KOpsT ki okT TN TP] [TabT ti TN TP] [GhostT] (k : K) (hw : A) (tables : T) (state : arch.cm4.plan.ArchState) (hk : okT k) :
+    arch.cm4.entry.stack_violation_core ki ai ti k hw tables state ofj ⦃ r => okT r.2.1 ⦄ := by
   unfold arch.cm4.entry.stack_violation_core
   ctac
 
@@ -1055,6 +1055,18 @@ set_option maxHeartbeats 16000000 in
 @[step] theorem dispatch_job_core_t [HwT ai] [KOpsT ki okT TN TP] [TabT ti TN TP] [GhostT] (k : K) (hw : A) (tables : T) (state : arch.cm4.plan.ArchState) (n : Std.U16) (t : Std.U8) (psp : Std.U32) (control : Std.U32) (exc_return : Std.U32) (hk : okT k) :
     arch.cm4.entry.dispatch_job_core ki ai ti k hw tables state n t psp control exc_return ⦃ r => okT r.2.1 ⦄ := by
   unfold arch.cm4.entry.dispatch_job_core
+  simp only [max_floors]
+  ctac
+  all_goals first
+    | (scalar_tac; done)
+    | assumption
+    | (simp_all; done)
+    | (simp_all; scalar_tac)
+
+-- FN arch.cm4.entry.floor_exhausted (2026-12-04)
+@[step] theorem floor_exhausted_t [KOpsT ki okT TN TP] [TabT ti TN TP] (k : K) (tables : T) (state : arch.cm4.plan.ArchState) (t : Std.U8) (exc_return : Std.U32) (hk : okT k) :
+    arch.cm4.entry.floor_exhausted ki ti k tables state t exc_return ⦃ r => True ⦄ := by
+  unfold arch.cm4.entry.floor_exhausted
   simp only [max_floors]
   ctac
   all_goals first

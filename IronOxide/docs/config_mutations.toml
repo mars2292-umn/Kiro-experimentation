@@ -174,6 +174,27 @@ offset = 0
 xor = 255
 expect = ["RSK_LAYOUT_CHECKSUM (CRC-32 of the extracted image)"]
 
+# --- The stop and restart counts (R14.10, R24.1; 2026-12-04) ---
+
+[[mutation]]
+id = "stop-work-image-count"
+class = "stop-work"
+kind = "binary"
+symbol = "RSK_STOP_WORK_IMAGE"
+# The low byte of part0's Task count (the first of its four 16-bit counts).
+offset = 0
+xor = 1
+expect = ["STOP_WORK image as a whole (R14.10, R24.1, R26.4)", "RSK_STOP_WORK_CHECKSUM (CRC-32 of the extracted image)"]
+
+[[mutation]]
+id = "stop-work-checksum-word"
+class = "checksum"
+kind = "binary"
+symbol = "RSK_STOP_WORK_CHECKSUM"
+offset = 0
+xor = 255
+expect = ["RSK_STOP_WORK_CHECKSUM (CRC-32 of the extracted image)"]
+
 # --- The Kernel's version symbols (R6.7; 2026-11-17) ---
 # The binary carries RSK_KERNEL_VERSION, RSK_PROFILE_VERSION and
 # RSK_PROFILE_VARIANT; a Task_Model that records another Kernel version,

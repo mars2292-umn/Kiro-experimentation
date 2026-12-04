@@ -770,6 +770,44 @@ pub fn expected_endpoints(m: &Model) -> Result<(Vec<image::EndpointCfg>, u32), S
     Ok((out, u32::try_from(offset).map_err(|_| format!("Endpoint storage of {offset} bytes"))?))
 }
 
+/// The image of the stop and restart counts the Task_Model calls for:
+/// per Partition in order, the four counts of `stop_work` as little-endian
+/// 16-bit values (`rsk_gen::emit::stop_work_bytes`). `None`: a count that
+/// 16 bits do not hold.
+pub fn expected_stop_work(m: &Model) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    for p in &m.partitions {
+        for c in stop_work(m, p) {
+            out.extend_from_slice(&u16::try_from(c).ok()?.to_le_bytes());
+        }
+    }
+    Some(out)
+}
+
+/// R14.10, R24.1, R26.4: the binary's record of the stop and restart
+/// counts is, byte for byte, the image of the counts the Task_Model's own
+/// lists give, and its checksum is the image's.
+pub fn check_stop_work_binary(m: &Model, img: &Image, out: &mut Outcome) {
+    let whole = "STOP_WORK image as a whole (R14.10, R24.1, R26.4)";
+    match expected_stop_work(m) {
+        Some(expected) => {
+            out.require(whole, img.bytes == expected, "the encoding of the counts the Task_Model calls for", "another image (the items that follow name the counts)");
+            out.mismatch("STOP_WORK.partitions", m.partitions.len(), img.bytes.len() / 8);
+            for (i, p) in m.partitions.iter().enumerate() {
+                let w = stop_work(m, p);
+                for (k, name) in ["tasks", "resources", "dma_channels", "endpoint_roles"].iter().enumerate() {
+                    if let Some(b) = img.bytes.get(i * 8 + k * 2..i * 8 + k * 2 + 2) {
+                        out.mismatch(format!("STOP_WORK[{}].{name}", p.id), w[k], u16::from_le_bytes([b[0], b[1]]) as u64);
+                    }
+                }
+            }
+        }
+        None => out.require(whole, false, "counts that 16 bits hold", "a count above 65,535"),
+    }
+    let computed = image::crc32(&img.bytes);
+    out.mismatch("RSK_STOP_WORK_CHECKSUM (CRC-32 of the extracted image)", format!("0x{computed:08x}"), format!("0x{:08x}", img.stored_checksum));
+}
+
 pub fn check_endpoints(m: &Model, img: &Image, table: &[image::EndpointCfg], storage_bytes: u32, out: &mut Outcome) {
     // The verdict (2026-11-21): the image is, byte for byte, the encoding of
     // the table the Task_Model calls for (`image_v::endpoint_image_is`,
@@ -958,6 +996,31 @@ mod tests {
     /// R14.10, R24.1 (2026-12-04): a stop and restart bound that is not the
     /// one the model's own Tasks, Resources, windows and Endpoint roles give
     /// is a discrepancy, each count by its name.
+    /// R24.1, R26.4: the binary's record of the stop and restart counts is
+    /// compared byte for byte and by its checksum.
+    #[test]
+    fn r24_1_the_binarys_stop_work_image_is_compared_with_the_models() {
+        let m = demo();
+        let bytes = expected_stop_work(&m).expect("counts fit");
+        assert_eq!(bytes.len(), m.partitions.len() * 8);
+        let good = Image { address: 0, stored_checksum: image::crc32(&bytes), bytes: bytes.clone() };
+        let mut out = Outcome::default();
+        check_stop_work_binary(&m, &good, &mut out);
+        assert!(out.discrepancies.is_empty(), "{:?}", out.discrepancies);
+        for at in 0..bytes.len() {
+            let mut other = bytes.clone();
+            other[at] ^= 1;
+            let img = Image { address: 0, stored_checksum: image::crc32(&other), bytes: other };
+            let mut out = Outcome::default();
+            check_stop_work_binary(&m, &img, &mut out);
+            assert!(out.discrepancies.iter().any(|d| d.item.starts_with("STOP_WORK image as a whole")), "byte {at} does not matter");
+        }
+        let stale = Image { address: 0, stored_checksum: image::crc32(&bytes) ^ 1, bytes };
+        let mut out = Outcome::default();
+        check_stop_work_binary(&m, &stale, &mut out);
+        assert!(out.discrepancies.iter().any(|d| d.item.starts_with("RSK_STOP_WORK_CHECKSUM")), "{:?}", out.discrepancies);
+    }
+
     #[test]
     fn r14_10_a_stop_work_count_that_is_not_the_models_is_reported() {
         let mut m = demo();

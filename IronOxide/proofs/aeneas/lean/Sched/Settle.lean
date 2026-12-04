@@ -225,10 +225,10 @@ theorem intake_core_q (hac : ApplyQ ki ai ti Q)
     | exact Or.inr (hac (by assumption))
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_q (hac : ApplyQ ki ai ti Q)
+theorem stack_violation_core_q {ofj : U8} (hac : ApplyQ ki ai ti Q)
     {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState}  {r : _}
-    (h : _root_.rsk_kernel.arch.cm4.entry.stack_violation_core ki ai ti k hw tables state  = ok (r, k', hw', st')) :
+    (h : _root_.rsk_kernel.arch.cm4.entry.stack_violation_core ki ai ti k hw tables state ofj  = ok (r, k', hw', st')) :
     k' = k ∨ Q k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.stack_violation_core at h
   peel h

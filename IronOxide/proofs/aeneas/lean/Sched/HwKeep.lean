@@ -278,8 +278,8 @@ theorem svc_of_ended_job_core_hkp [Keeps ai P] {k : K} {hw hw' : A} {d : Usize}
 hkp_reg svc_of_ended_job_core_hkp
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_hkp [Keeps ai P] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : HKp P hw' hw := by
+theorem stack_violation_core_hkp {ofj : U8} [Keeps ai P] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : HKp P hw' hw := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
   hkp_core h

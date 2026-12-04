@@ -257,6 +257,20 @@ pub fn system_source(g: &Generated) -> String {
         let _ = writeln!(s, "    [{}, {}, {}, {}], // {}", w[0], w[1], w[2], w[3], g.partitions[i].name);
     }
     let _ = writeln!(s, "];");
+    // R24.1 (2026-12-04, the audit's finding closed): the same counts as
+    // constant data of the binary with a checksum of their own, beside the
+    // other images, so that the Config_Checker compares what the binary
+    // records with what the Task_Model calls for. Four little-endian
+    // 16-bit counts a Partition, Partitions in index order. The Kernel does
+    // not read them.
+    let wimage = stop_work_bytes(g);
+    let _ = writeln!(s, "/// Canonical image of `PARTITION_STOP_WORK`, for the Config_Checker (R14.10, R24.1, R26.4).");
+    let _ = writeln!(s, "#[used]");
+    let _ = writeln!(s, "#[no_mangle]");
+    let _ = writeln!(s, "pub static RSK_STOP_WORK_IMAGE: [u8; {}] = [{}];", wimage.len(), wimage.iter().map(|b| format!("0x{b:02x}")).collect::<Vec<_>>().join(", "));
+    let _ = writeln!(s, "#[used]");
+    let _ = writeln!(s, "#[no_mangle]");
+    let _ = writeln!(s, "pub static RSK_STOP_WORK_CHECKSUM: u32 = 0x{:08x};", crate::derive::crc32(&wimage));
     // Endpoints (task 21.2; R40.1, DD-09): the table, the Kernel-owned
     // storage of every channel (one static in the Kernel's RAM), and the
     // table's image for the Config_Checker.
@@ -912,6 +926,19 @@ fn split_closure(closure: &str) -> Option<(String, String)> {
 /// at most), its EasyDMA channels (each stopped) and its Endpoint roles
 /// (each re-initialized). The emitted table and the summary are both
 /// written from these rows.
+/// The image of the stop and restart counts (`RSK_STOP_WORK_IMAGE`): per
+/// Partition in index order, the four counts of `stop_work` as
+/// little-endian 16-bit values.
+pub(crate) fn stop_work_bytes(g: &Generated) -> Vec<u8> {
+    let mut out = Vec::new();
+    for w in stop_work(g) {
+        for c in w {
+            out.extend_from_slice(&(c.min(u16::MAX as usize) as u16).to_le_bytes());
+        }
+    }
+    out
+}
+
 pub(crate) fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
     let dma = dma_rows(g);
     g.partitions

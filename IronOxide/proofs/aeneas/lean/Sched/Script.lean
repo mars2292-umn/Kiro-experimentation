@@ -268,15 +268,17 @@ theorem intake_core_sh {k k' : K} {hw hw' : A} {tables : T}
     | exact en_wwa (by decide) (.fault _ _ _ _ (by assumption)) (.intake _ _ _ _ _ _ (by assumption)) (by assumption)
 
 set_option maxHeartbeats 8000000 in
-/-- A stack violation: a fault, then `apply_core`. -/
-theorem stack_violation_core_sh {k k' : K} {hw hw' : A} {tables : T}
+/-- A stack violation: a fault (of the executing Job, or of a Task's
+Partition: the chain case of 2026-12-04), then `apply_core`. -/
+theorem stack_violation_core_sh {ofj : U8} {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState}  {r : _}
-    (h : _root_.rsk_kernel.arch.cm4.entry.stack_violation_core ki ai ti k hw tables state = ok (r, k', hw', st')) :
-    En ki [[.fault, .apply]] k k' := by
+    (h : _root_.rsk_kernel.arch.cm4.entry.stack_violation_core ki ai ti k hw tables state ofj = ok (r, k', hw', st')) :
+    En ki [[.fault, .apply], [.fault_of, .apply]] k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.stack_violation_core at h
   peel h
   all_goals first
     | exact en_wa (by decide) (.fault _ _ _ _ (by assumption)) (by assumption)
+    | exact en_wa (by decide) (.fault_of _ _ _ _ (by assumption)) (by assumption)
 
 set_option maxHeartbeats 8000000 in
 /-- A fault entry: `fault`, then `apply_core`. -/
@@ -307,7 +309,7 @@ set_option maxHeartbeats 8000000 in
 theorem dispatch_vector_core_sh {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {n : U16} {t : U8} {psp control er : U32} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.dispatch_vector_core ki ai ti k hw tables state n t psp control er = ok (r, k', hw', st')) :
-    En ki [[], [.fault, .apply], [.dispatch], [.dispatch, .fault, .apply]] k k' := by
+    En ki [[], [.fault, .apply], [.fault_of, .apply], [.dispatch], [.dispatch, .fault, .apply]] k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.dispatch_vector_core at h
   by_cases hwd : _root_.rsk_kernel.arch.cm4.entry.WINDOW_DEFER = true <;>
     simp only [hwd, ↓reduceIte, Bool.false_eq_true] at h <;> peel h
@@ -322,7 +324,7 @@ set_option maxHeartbeats 8000000 in
 theorem irq_entry_core_sh {k k' : K} {hw hw' : A} {tables : T}
     {state st' : _root_.rsk_kernel.arch.cm4.plan.ArchState} {ipsr psp control er : U32} {r : _}
     (h : _root_.rsk_kernel.arch.cm4.entry.irq_entry_core ki ai ti k hw tables state ipsr psp control er = ok (r, k', hw', st')) :
-    En ki [[], [.fault, .apply], [.dispatch], [.dispatch, .fault, .apply], [.intake, .apply], [.fault, .intake, .apply], [.timer, .apply]] k k' := by
+    En ki [[], [.fault, .apply], [.fault_of, .apply], [.dispatch], [.dispatch, .fault, .apply], [.intake, .apply], [.fault, .intake, .apply], [.timer, .apply]] k k' := by
   unfold _root_.rsk_kernel.arch.cm4.entry.irq_entry_core at h
   peel h
   all_goals first

@@ -308,8 +308,8 @@ theorem svc_of_ended_job_core_pk [PSpec ai pv] {k : K} {hw hw' : A} {d : Usize}
 pk_reg svc_of_ended_job_core_pk
 
 set_option maxHeartbeats 8000000 in
-theorem stack_violation_core_pk [PSpec ai pv] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok (x, k', hw', s')) : PK D pv hw' hw := by
+theorem stack_violation_core_pk {ofj : U8} [PSpec ai pv] {k k' : K} {hw hw' : A} {s s' : arch.cm4.plan.ArchState} {x : U32 × Bool}
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok (x, k', hw', s')) : PK D pv hw' hw := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
   pk_core h
@@ -428,9 +428,9 @@ final Kernel state. -/
 macro "la_here" : tactic =>
   `(tactic| exact ⟨_, _, _, _, _, by assumption, by pk_close⟩)
 
-theorem stack_violation_core_pends [PSpec ai pv] {k k' : K} {hw hw' : A}
+theorem stack_violation_core_pends {ofj : U8} [PSpec ai pv] {k k' : K} {hw hw' : A}
     {s s' : arch.cm4.plan.ArchState} {r : U32} {safe : Bool}
-    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s = ok ((r, safe), k', hw', s')) :
+    (h : arch.cm4.entry.stack_violation_core ki ai ti k hw tables s ofj = ok ((r, safe), k', hw', s')) :
     PK D pv hw' hw ∧ LastApply ki ai ti D pv tables safe k' hw' := by
   unfold arch.cm4.entry.stack_violation_core at h
   peel h
