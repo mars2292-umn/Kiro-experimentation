@@ -488,8 +488,8 @@ struct RunMetadata {           // Req 19.3
     verus_version: String, z3_version: String, verus_cov_version: String,
     z3_sha256: String,                    // the Z3 executable used in the run (Req 19.3)
     platform_os: String, platform_arch: String, // e.g. "macos", "aarch64" (Req 19.3)
-    verus_arguments: Vec<String>,         // the user's, in order (Req 19.3)
-    added_verus_arguments: Vec<String>,   // the pinned flags Verus_Cov appends (D-9), kept apart
+    verus_arguments: Vec<RecordedArgument>,       // the user's, in order (Req 19.3); a string, or {"non_utf8_hex": ..} for an argument that is not UTF-8
+    added_verus_arguments: Vec<RecordedArgument>, // the flags Verus_Cov appends (Spike 5), kept apart; temporary paths written as "<temporary path>" (Req 19.5)
     solver_seed: u32, cost_multiplier: f64, shrinking_enabled: bool,
     time_budget_setting: TimeBudgetSetting, // not a Timing_Field (Req 19.6)
     time_budget_in_effect_seconds: f64,     // Timing_Field (Req 19.8)

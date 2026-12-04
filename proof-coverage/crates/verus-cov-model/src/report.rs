@@ -35,6 +35,7 @@ use crate::status::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 
 // ---------------------------------------------------------------------------
 // Top level
@@ -237,11 +238,15 @@ pub struct RunMetadata {
     pub platform_os: String,
     /// For example `aarch64`, `x86_64` (Rust's `std::env::consts::ARCH`).
     pub platform_arch: String,
-    /// The user's Verus_Arguments, in their original order.
-    pub verus_arguments: Vec<String>,
+    /// The user's Verus_Arguments, in their original order, each exactly
+    /// (see [`RecordedArgument`]).
+    pub verus_arguments: Vec<RecordedArgument>,
     /// The arguments Verus_Cov adds to the Verus command line (Spike 5),
-    /// kept apart from the user's.
-    pub added_verus_arguments: Vec<String>,
+    /// kept apart from the user's. A temporary path in them (the dep-info
+    /// file, the fallback's log directory) is written as
+    /// [`TEMPORARY_PATH_PLACEHOLDER`], so that two runs record the same
+    /// arguments (Requirement 19.5).
+    pub added_verus_arguments: Vec<RecordedArgument>,
     pub solver_seed: u32,
     pub cost_multiplier: f64,
     pub shrinking_enabled: bool,
@@ -264,6 +269,36 @@ pub struct RunMetadata {
     pub sum_confirmation_ms: u64,
     pub sum_shrink_ms: u64,
     pub sum_precondition_ms: u64,
+}
+
+/// Written in place of a temporary path in the arguments Verus_Cov adds.
+pub const TEMPORARY_PATH_PLACEHOLDER: &str = "<temporary path>";
+
+/// One command-line argument as the report records it (Requirement 19.3,
+/// decided at checkpoint 3): a JSON string when the argument is valid
+/// Unicode, otherwise `{"non_utf8_hex": "<bytes>"}` with the platform's
+/// encoded bytes (`OsStr::as_encoded_bytes`) in lower-case hex. Both forms
+/// are exact, and the object form cannot be mistaken for any string.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RecordedArgument {
+    Text(String),
+    NonUtf8 { non_utf8_hex: String },
+}
+
+impl RecordedArgument {
+    pub fn from_os_str(arg: &OsStr) -> Self {
+        match arg.to_str() {
+            Some(s) => RecordedArgument::Text(s.to_owned()),
+            None => RecordedArgument::NonUtf8 {
+                non_utf8_hex: arg
+                    .as_encoded_bytes()
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect(),
+            },
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -868,8 +903,11 @@ mod tests {
             z3_sha256: "00".repeat(32),
             platform_os: "macos".into(),
             platform_arch: "aarch64".into(),
-            verus_arguments: vec!["src/lib.rs".into(), "--crate-type=lib".into()],
-            added_verus_arguments: vec!["--output-json".into()],
+            verus_arguments: vec![
+                RecordedArgument::from_os_str(OsStr::new("src/lib.rs")),
+                RecordedArgument::from_os_str(OsStr::new("--crate-type=lib")),
+            ],
+            added_verus_arguments: vec![RecordedArgument::from_os_str(OsStr::new("--output-json"))],
             solver_seed: 0,
             cost_multiplier: 0.1 + 0.2,
             shrinking_enabled: true,
@@ -1298,6 +1336,25 @@ mod tests {
         assert_eq!(v["kind"], json!("unsatisfiable_preconditions"));
         assert_eq!(v["requires_spans"][1], json!(null));
         assert_eq!(serde_json::from_value::<VacuityWarning>(v).unwrap(), w);
+    }
+
+    #[test]
+    fn recorded_arguments_are_exact() {
+        let text = RecordedArgument::from_os_str(OsStr::new("a b'\"$"));
+        assert_eq!(serde_json::to_value(&text).unwrap(), json!("a b'\"$"));
+        // A string that looks like the object form stays a string.
+        let tricky = RecordedArgument::from_os_str(OsStr::new(r#"{"non_utf8_hex":"ff"}"#));
+        let back: RecordedArgument =
+            serde_json::from_value(serde_json::to_value(&tricky).unwrap()).unwrap();
+        assert_eq!(back, tricky);
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let raw = RecordedArgument::from_os_str(OsStr::from_bytes(b"a\xffb"));
+            let v = serde_json::to_value(&raw).unwrap();
+            assert_eq!(v, json!({"non_utf8_hex": "61ff62"}));
+            assert_eq!(serde_json::from_value::<RecordedArgument>(v).unwrap(), raw);
+        }
     }
 
     #[test]

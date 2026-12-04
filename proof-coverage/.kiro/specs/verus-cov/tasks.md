@@ -49,7 +49,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Document on each item which Decision Needed it implements
     - _Requirements: 1.3, 1.11, 7.2, 9.2, 17.3, 19.2, 19.3_
 
-- [ ] 2. Run the integration spikes
+- [x] 2. Run the integration spikes
   - [x] 2.1 Spike 1: per-element hypothesis labeling in a pinned Verus build (OQ-1, OQ-2, OQ-4, OQ-5, OQ-6)
     - Reproducer in `spikes/01-hypothesis-labeling/`: a pinned Verus checkout with a coverage observer and an AIR-level hook that wraps hypotheses derived from SST statements and clauses as `(=> L_e hyp)`, plus a small Verus crate with an assert, a lemma call, a loop invariant, a macro-generated statement, and a multi-conjunct requires clause
     - Check on the reproducer: verdicts with all Labels enabled match unmodified Verus; Labels come back in `get-unsat-core`; each hypothesis can be attributed to a Source_Element span through the `SpanResolver`; how often one hypothesis combines several Source_Elements; what span chain Verus keeps for macro-expanded code
@@ -101,7 +101,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Record in `DECISIONS.md` that the user adopted every spike recommendation on 2026-12-03 (D-5, D-6, D-13, D-15, D-17, D-22, D-25 and the requirement changes), already applied to the requirements, the design, and `defaults.rs` (task 1.2)
     - _Requirements: 7.2, 19.5, 20.1, 20.5_
 
-- [ ] 3. Checkpoint - Spike decisions recorded
+- [x] 3. Checkpoint - Spike decisions recorded
   - Ensure all tests pass, ask the user if questions arise. Ask the user to confirm `spikes/DECISIONS.md` before tasks 21 and 22 build on it.
 
 - [ ] 4. Implement the core data model in `verus-cov-model`

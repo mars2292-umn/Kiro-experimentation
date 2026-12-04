@@ -17,6 +17,10 @@ each spike marked as the user's call. The changes are already in place:
 - **Defaults:** `crates/verus-cov-model/src/defaults.rs` (task 1.2).
 - **Pinned configuration:** `crates/verus-cov-verus/src/pinned.rs` (task 2.8).
 
+Later the same day, at checkpoint 3, the user confirmed this document and
+adopted the recommendations for the items that were still open. Those are
+listed under "Decided at checkpoint 3".
+
 Where the spikes disagreed, or left a choice open, the following were chosen
 on the same go-ahead:
 
@@ -164,17 +168,50 @@ not decide them:
     `-V ignore-unexpected-smt`.
   - `--no-lifetime`, `--no-erasure-check`, `--no-external-by-default`.
 
+## Decided at checkpoint 3
+
+The user adopted these recommendations on 2026-12-03.
+
+- **Unlisted goal notes count as Failed_Obligations.** Verus checks some
+  goals that the classifier gives no kind: type invariants, union variants,
+  `open_invariant` blocks, `no_unwind`, atomic updates and invariant masks.
+  `UNCLASSIFIED_GOAL_NOTES` in `pinned.rs` lists their notes, and
+  `is_goal_note` accepts them. In a run that exits with status 1, an error
+  with such a note is a Failed_Obligation, so the run is a verification
+  failure. An error whose note is in neither list still makes the run a
+  Verus error.
+- **A user's Z3 seed is deny-listed.** The deny-list has a new form,
+  `DeniedForm::SmtOption("random_seed")`. It refuses `--smt-option NAME=VALUE`
+  when NAME ends with `random_seed`, after `-` is read as `_` and letters are
+  lower-cased. Users set the seed with `--verus-cov-seed`, so every Check
+  uses one Solver_Seed (Requirement 19.1).
+- **The report records every Verus argument exactly.** Each one is written
+  as a JSON string when it is valid Unicode. Otherwise it is written as
+  `{"non_utf8_hex": "<bytes>"}` (`RecordedArgument` in `report.rs`). Temporary
+  paths in the arguments Verus_Cov adds, such as the dep-info file and the
+  fallback's log directory, are written as `<temporary path>`. Otherwise two
+  runs would record different arguments, against Requirement 19.5.
+- **Some detail fields are left out instead of written as null**, because
+  Requirement 16.14 does not list them as nullable:
+  - the `reason` and `check` of a Precondition_Satisfiability where they do
+    not apply;
+  - the per-obligation list of a Trusted element in a verification_failed
+    report.
+- **The fixed statements of Requirements 21.4, 21.5 and 21.7** are the
+  constants in `report.rs`. Task 17.1 copies them into the schema.
+- **Kept as built:**
+  - the D-9 option names;
+  - the strict decimal and duration grammar;
+  - the rule that the first `--` is consumed;
+  - the `--error-format` deny-list entry.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
 - **Labeling not tested:** spec function bodies and bit-vector or nonlinear
   queries under labels (Spikes 1, 3 and 5).
-- **Notes the classifier does not list** (type invariant, open_invariant,
-  no_unwind, atomic update, union variant) are classified as Unclassified with
-  a Diagnostic. In a failing run, a diagnostic with such a note is not in
-  Spike 4's goal-note table. Task 22.x must decide whether it is a
-  Failed_Obligation or a Verus error.
-- **Untested argument interactions:** a user's `--smt-option
-  smt.random_seed=…` changes Verus's seed but not Verus_Cov's, and could cause
-  Instrumentation_Divergences. It is not deny-listed. Whether a user's
-  `--emit` conflicts with the added `--emit=dep-info` was also not tested.
+- **The list of unlisted goal notes is not proven complete.** It was taken
+  from the Verus source at the pinned commit. Task 22 integration tests
+  should add any note they find.
+- **A user's `--emit`** may conflict with the added `--emit=dep-info`. This is
+  not tested. Task 22 tests it; if it conflicts, `--emit` joins the deny-list.

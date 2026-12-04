@@ -372,6 +372,60 @@ pub fn is_rlimit_failure_message(message: &str) -> bool {
 
 const RLIMIT_FAILURE_SUFFIX: &str = ": Resource limit (rlimit) exceeded";
 
+/// Notes of goals that Verus checks but the classifier gives no kind
+/// (Spike 4 findings, the "unclassified" rows: type invariants, union
+/// variants, `open_invariant` blocks, `no_unwind`, atomic updates and
+/// invariant masks), from `vir/src` at the pinned commit.
+///
+/// Decided at checkpoint 3 (2026-12-03): in a failing run, an error with one
+/// of these notes is a Failed_Obligation, like an error with a classified
+/// note. The list is not proven complete: an error whose note is in neither
+/// list still makes the run a Verus error.
+pub const UNCLASSIFIED_GOAL_NOTES: &[NoteMatch] = &[
+    // ast_to_sst.rs: type invariants.
+    NoteMatch::Exact("constructed value may fail to meet its declared type invariant"),
+    NoteMatch::Prefix("value may fail to meet its declared type invariant after mutation"),
+    NoteMatch::Exact("value may fail to meet its declared type invariant after assignment"),
+    // place_preconditions.rs: union fields.
+    NoteMatch::Exact(
+        "requirement not met: to access this field, the union must be in the correct variant",
+    ),
+    // ast_to_sst.rs: open_invariant blocks.
+    NoteMatch::Exact("Cannot show invariant holds at end of block"),
+    // sst_to_air.rs: no_unwind.
+    NoteMatch::Exact("cannot show this call will not unwind, in function marked 'no_unwind'"),
+    NoteMatch::Exact("cannot show this call will not unwind"),
+    // sst_to_air.rs and ast_to_sst.rs: atomic updates.
+    NoteMatch::Exact("cannot show the atomic update was committed"),
+    NoteMatch::Exact("cannot show the atomic update was aborted"),
+    NoteMatch::Exact("cannot show atomic update was committed"),
+    NoteMatch::Exact("cannot show atomic update resolves at end of function"),
+    NoteMatch::Exact("cannot show atomic postcondition hold at end of block"),
+    // inv_masks.rs: invariant masks.
+    NoteMatch::Exact("possible invariant collision"),
+    NoteMatch::Exact("possible invariant collision with atomic update inner mask"),
+    NoteMatch::Exact("cannot show invariant namespace is in the mask given by the scope"),
+    NoteMatch::Exact("cannot show this invariant namespace is allowed to be opened"),
+    NoteMatch::Exact(
+        "inner mask of atomic update is not contained in the outer mask; this may make it \
+         impossible to construct the atomic update",
+    ),
+    NoteMatch::Exact("callee may open invariants disallowed at call-site"),
+];
+
+/// Whether an error note is the note of a goal Verus checks: the callee
+/// precondition note, a row of [`GOAL_NOTE_RULES`], or a row of
+/// [`UNCLASSIFIED_GOAL_NOTES`]. In a run that exits with status 1, every
+/// error must be such a note or an rlimit failure
+/// ([`is_rlimit_failure_message`]) for the run to be a verification failure
+/// rather than a Verus error (Spike 4, Decision 3, as extended at
+/// checkpoint 3).
+pub fn is_goal_note(note: &str) -> bool {
+    note == PRECONDITION_NOTE
+        || GOAL_NOTE_RULES.iter().any(|r| r.note.matches(note))
+        || UNCLASSIFIED_GOAL_NOTES.iter().any(|m| m.matches(note))
+}
+
 /// The pointer width of a goal that Verus checks once per width, read from
 /// the note of an arch-dependent `bit_vector` query
 /// (`... (with arch-size set to N bits)`), for Requirement 6.1.
@@ -397,6 +451,23 @@ pub enum DeniedForm {
     LongOption(&'static str),
     /// A value of Verus's extended option `-V` (`-V debug`, `-Vdebug`).
     Extended(&'static str),
+    /// A Z3 option set through `--smt-option NAME=VALUE` (or
+    /// `--smt-option=NAME=VALUE`) whose NAME, with `-` read as `_` and in
+    /// lower case, ends with this suffix.
+    SmtOption(&'static str),
+}
+
+impl DeniedForm {
+    /// Whether an `--smt-option` NAME is denied by this form.
+    pub fn denies_smt_option(self, name: &str) -> bool {
+        match self {
+            DeniedForm::SmtOption(suffix) => name
+                .replace('-', "_")
+                .to_ascii_lowercase()
+                .ends_with(suffix),
+            _ => false,
+        }
+    }
 }
 
 /// One entry of the deny-list, with the documented reason that Requirement
@@ -466,6 +537,10 @@ pub const DENY_LIST: &[DeniedArgument] = &[
     denied(
         DeniedForm::LongOption("--no-external-by-default"),
         "changes which functions are External, against Requirement 3.3 (Spike 7)",
+    ),
+    denied(
+        DeniedForm::SmtOption("random_seed"),
+        "Verus_Cov passes one Solver_Seed to every Check (Requirement 19.1); a different Verus seed can make Checks disagree with the Verus run. Use --verus-cov-seed (checkpoint 3)",
     ),
 ];
 
@@ -688,9 +763,55 @@ mod tests {
                     assert!(s.starts_with("--") && !s.contains('='), "{s}")
                 }
                 DeniedForm::Extended(s) => assert!(!s.starts_with('-') && !s.is_empty(), "{s}"),
+                DeniedForm::SmtOption(s) => {
+                    assert!(!s.is_empty() && *s == s.to_ascii_lowercase() && !s.contains('-'))
+                }
             }
         }
         // Verus_Cov adds --output-json only when absent, so it is allowed.
         assert!(!seen.contains(&DeniedForm::LongOption(OUTPUT_JSON_ARG)));
+    }
+
+    #[test]
+    fn seed_smt_options_are_denied() {
+        let seed = DeniedForm::SmtOption("random_seed");
+        assert!(DENY_LIST.iter().any(|d| d.form == seed));
+        for name in [
+            "smt.random_seed",
+            "random_seed",
+            "sat.random_seed",
+            "SMT.Random-Seed",
+        ] {
+            assert!(seed.denies_smt_option(name), "{name}");
+        }
+        for name in ["smt.arith.nl", "random_seeds", "seed"] {
+            assert!(!seed.denies_smt_option(name), "{name}");
+        }
+        assert!(!DeniedForm::Extended("debug").denies_smt_option("smt.random_seed"));
+    }
+
+    #[test]
+    fn unclassified_goal_notes_are_goals_without_a_kind() {
+        for m in UNCLASSIFIED_GOAL_NOTES {
+            let sample = match m {
+                NoteMatch::Exact(s) => s.to_string(),
+                NoteMatch::Prefix(p) => {
+                    format!("{p} (type invariant is checked at end of call to `f`)")
+                }
+            };
+            assert_eq!(classify_goal(&sample, None), K::Unclassified, "{sample}");
+            assert!(is_goal_note(&sample), "{sample}");
+            assert!(
+                !sample.contains("  "),
+                "line continuation left a double space: {sample}"
+            );
+        }
+        assert!(is_goal_note(PRECONDITION_NOTE));
+        assert!(is_goal_note("postcondition not satisfied"));
+        assert!(!is_goal_note("expected `bool`, found `u8`"));
+        assert!(!is_goal_note(
+            "Function-Def crate::f: Resource limit (rlimit) exceeded"
+        ));
+        assert!(!is_goal_note(""));
     }
 }
