@@ -5,6 +5,7 @@ pub mod gen_obligation;
 pub mod gen_oracle;
 pub mod gen_propquery;
 pub mod gen_report;
+pub mod gen_rollup;
 pub mod gen_source;
 pub mod mock_driver;
 pub mod mock_solver;

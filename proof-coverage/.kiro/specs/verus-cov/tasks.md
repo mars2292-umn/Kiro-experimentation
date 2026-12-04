@@ -364,7 +364,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Unknown attribute on function, module, impl, and statement; uninspectable macro invocation; unlocatable trait declaration
     - _Requirements: 3.12, 3.14, 4.4_
 
-- [ ] 15. Implement span selection and path normalization
+- [x] 15. Implement span selection and path normalization
   - [x] 15.1 Implement span selection in `crates/verus-cov-report/src/spans.rs`
     - for an element from a macro_rules expansion, the outermost macro_rules invocation site in a Source_File, marked macro_invocation_site, with the span inside the definition kept as the definition span; otherwise direct when a candidate span lies in a Source_File; otherwise the innermost macro invocation site in a Source_File, from the first character of the macro path through its closing delimiter, marked macro_invocation_site; otherwise null, unmapped, and a Diagnostic with the element identifier
     - Discard spans that name unreadable files or out-of-range lines or columns, with a Diagnostic
@@ -375,15 +375,15 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 41: Span well-formedness and path normalization**
     - **Validates: Requirements 17.1, 17.2**
 
-  - [ ] 15.3 Write property test for Span_Mark selection
+  - [x] 15.3 Write property test for Span_Mark selection
     - **Property 42: Span mark selection follows the direct / invocation-site / unmapped precedence**
     - **Validates: Requirements 17.4, 17.5, 17.6**
 
-  - [ ] 15.4 Write unit tests for discarded spans
+  - [x] 15.4 Write unit tests for discarded spans
     - Unreadable file, line past end of file, column past end of line
     - _Requirements: 17.9_
 
-- [ ] 16. Implement Rollups and the Trusted_Base_Section
+- [x] 16. Implement Rollups and the Trusted_Base_Section
   - [x] 16.1 Implement Rollups in `crates/verus-cov-report/src/rollup.rs`
     - One Rollup per function, per module (functions defined directly in it, including those in impl blocks and trait declarations), and one for the Target_Crate
     - Per category: six Element_Status counts, Coverage_Ratio (null when the denominator is 0), Assumed_Necessary reason counts; Obligation_Kind counts for all nine kinds; Vacuity_Warning counts; Missing_Ensures_Flag count; unmapped count excluding macro_invocation_site
@@ -391,19 +391,19 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Function Rollups identified by function identifier with Rust path and span; module Rollups by module path; crate Rollup by crate name
     - _Requirements: 6.6, 6.9, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 17.7, 17.10, 20.4_
 
-  - [ ] 16.2 Write property test for the category partition
+  - [x] 16.2 Write property test for the category partition
     - **Property 14: Category partition invariant**
     - **Validates: Requirements 6.6, 6.9**
 
-  - [ ] 16.3 Write property test for the Rollup count invariant
+  - [x] 16.3 Write property test for the Rollup count invariant
     - **Property 30: Rollup count invariant**
     - **Validates: Requirements 12.6**
 
-  - [ ] 16.4 Write property test for the Rollup aggregation invariant
+  - [x] 16.4 Write property test for the Rollup aggregation invariant
     - **Property 31: Rollup aggregation invariant**
     - **Validates: Requirements 12.7, 17.7, 17.10**
 
-  - [ ] 16.5 Write property test for the Coverage_Ratio
+  - [x] 16.5 Write property test for the Coverage_Ratio
     - **Property 32: Coverage_Ratio is Covered over Covered-plus-Not_Covered, null when the denominator is zero**
     - **Validates: Requirements 12.3, 12.4**
 
@@ -413,7 +413,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Trusted element list with identifier, kind, span, owning function, and, for verified runs, the Proof_Obligations where each is Necessary or Assumed_Necessary
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 3.17_
 
-  - [ ] 16.7 Write property test for Trusted_Base line counting and aggregation
+  - [x] 16.7 Write property test for Trusted_Base line counting and aggregation
     - **Property 33: Trusted_Base source-line counting and aggregation**
     - **Validates: Requirements 13.5, 13.7**
 
@@ -427,11 +427,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - One entry per Failed_Obligation with the Goal_Element span (null and unmapped when none) and the Verus message unchanged, ordered by the span order with null spans last in Verus order
     - _Requirements: 2.3, 2.4, 2.6_
 
-  - [ ] 17.3 Write property test for Failed_Obligation ordering
+  - [x] 17.3 Write property test for Failed_Obligation ordering
     - **Property 6: Failed_Obligation ordering is the specified total order with nulls last**
     - **Validates: Requirements 2.3, 2.6**
 
-  - [ ] 17.4 Implement `ReportWriter::build` in `crates/verus-cov-report/src/writer.rs`
+  - [x] 17.4 Implement `ReportWriter::build` in `crates/verus-cov-report/src/writer.rs`
     - Top-level Schema_Version, Result_Status, column unit, Target_Crate_Root, fixed statements, run metadata (versions, Verus_Arguments in order, Verus_Cov-added arguments, effective option values, the Time_Budget setting and the Time_Budget in effect, Time_Budget exhaustion and budget_exhausted count, timing fields and per-group Check duration sums with 0 for groups that did not run)
     - Sections for both Result_Status values (Diagnostics, Trusted_Base_Section, functions with Missing_Ensures_Flag, Source_Elements); verified-only sections; verification_failed-only Failed_Obligations; nulls exactly where Requirement 16.14 lists
     - Cores and enabled Labels written as Source_Element identifier lists; deterministic unique identifiers; every array sorted by its schema sort key
@@ -457,7 +457,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Refuse an output path that names a Source_File; serialize as UTF-8 without a byte order mark to a temporary file in the destination directory, then rename over the target; return the path and operating-system error on failure
     - _Requirements: 1.8, 1.9, 1.13, 2.8, 16.1_
 
-  - [ ] 17.10 Write property test for atomic writes
+  - [x] 17.10 Write property test for atomic writes
     - **Property 5: Report write is atomic**
     - **Validates: Requirements 1.13, 2.8**
 
@@ -466,7 +466,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 16.5, 21.4, 21.5, 21.7_
 
 - [ ] 18. Implement the Report_Parser
-  - [ ] 18.1 Implement `ReportParser::parse` in `crates/verus-cov-report/src/parser.rs`
+  - [x] 18.1 Implement `ReportParser::parse` in `crates/verus-cov-report/src/parser.rs`
     - Check in order: UTF-8 JSON, Schema_Version present, Schema_Version in the registry, validation against that schema with `jsonschema` at runtime, identifier uniqueness and reference resolution; return an error naming the first failing condition and no value
     - Deserialize into the same data model that the Report_Writer serializes
     - _Requirements: 16.11, 16.15_
@@ -479,18 +479,18 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 40: Parser rejects malformed input naming one failing condition**
     - **Validates: Requirements 16.15**
 
-- [ ] 19. Implement the Terminal_Summary
+- [x] 19. Implement the Terminal_Summary
   - [x] 19.1 Implement the Terminal_Summary in `crates/verus-cov-report/src/summary.rs`
     - Verified runs: Result_Status, Spec and Safety Coverage_Ratios as percentages within 0.05 points (undefined when the denominator is 0), six Element_Status counts for Spec and Safety, External_Body, External, and Contains_Assume function counts, Vacuity_Warning and Diagnostic totals, Time_Budget exhaustion, report path, and the over-approximation statement
     - verification_failed runs: only the Requirement 2.5 and 2.7 content, first 10 Failed_Obligation spans with unmapped shown for nulls and a count of the rest
     - At most 20 lines; every value read from the Coverage_Report written in the same run
     - _Requirements: 2.5, 2.7, 18.1, 18.2, 18.3, 18.4, 18.5_
 
-  - [ ] 19.2 Write property test for summary fidelity
+  - [x] 19.2 Write property test for summary fidelity
     - **Property 43: Terminal_Summary values equal report values within tolerance and fit the line budget**
     - **Validates: Requirements 18.1, 18.2, 18.4**
 
-  - [ ] 19.3 Write unit tests for the Terminal_Summary
+  - [x] 19.3 Write unit tests for the Terminal_Summary
     - More than 10 Failed_Obligations, null spans, the not-computed statement, the over-approximation statement
     - _Requirements: 2.5, 2.7, 18.3, 18.5_
 
@@ -498,7 +498,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 21. Implement the Solver_Driver in `verus-cov-solver`
-  - [ ] 21.1 Implement the Z3 session in `crates/verus-cov-solver/src/z3_session.rs`
+  - [x] 21.1 Implement the Z3 session in `crates/verus-cov-solver/src/z3_session.rs`
     - Drive a Z3 process over SMT-LIB2: `:produce-unsat-cores`, `smt.random_seed` and `sat.random_seed` set to the Solver_Seed, each Check in its own push/pop scope or fresh context (per task 2.8), `check-sat-assuming` over the enabled Labels, `get-unsat-core`
     - Per-Check Resource_Limit and resources consumed from the `rlimit-count` statistic using the mechanism from Spike 2, both in rlimit units; minimum limit from `defaults.rs` when set
     - Map `reason-unknown` to unknown or resource_limit_exceeded as Verus does; process and protocol failures to solver_error; implement `SolverSession` and `SolverProvider`
@@ -513,12 +513,12 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 7.3, 8.8, 9.2, 19.1_
 
 - [ ] 22. Implement the Verus_Driver in `verus-cov-verus`
-  - [ ] 22.1 Implement the Verus process runner in `crates/verus-cov-verus/src/runner.rs`
+  - [x] 22.1 Implement the Verus process runner in `crates/verus-cov-verus/src/runner.rs`
     - Locate Verus per `defaults.rs`; pass every Verus_Argument once, byte-identical, in order, as a separate `OsString` with no shell; append the pinned flags from `pinned.rs` and record them separately
     - Classify the outcome from `--output-json`: Verified, VerificationFailed (with Failed_Obligations, messages unchanged, span candidates, and the SourceModel), VerusError (stderr untruncated), CannotStartVerus (operating-system error); compute the `ExclusionSet` per Spike 7; measure the Verus wall time
     - _Requirements: 1.1, 1.5, 1.12, 2.1, 2.3, 3.11, 22.2_
 
-  - [ ] 22.2 Implement preflight checks in `crates/verus-cov-verus/src/preflight.rs` and `unsupported_args.rs`
+  - [x] 22.2 Implement preflight checks in `crates/verus-cov-verus/src/preflight.rs` and `unsupported_args.rs`
     - Detect the Verus and Z3 versions; reject unsupported or undeterminable versions against the lists in `pinned.rs`; reject every argument on the unsupported-argument deny-list with its documented reason
     - _Requirements: 20.1, 20.2, 20.5, 20.6_
 
@@ -526,7 +526,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 46: Unsupported-argument deny-list membership**
     - **Validates: Requirements 20.2**
 
-  - [ ] 22.4 Implement SourceModel extraction in `crates/verus-cov-verus/src/source_model.rs`
+  - [x] 22.4 Implement SourceModel extraction in `crates/verus-cov-verus/src/source_model.rs`
     - By the method chosen in Spike 7: every function and every Source_Element (exec and proof statements, requires, ensures, loop invariant clauses) in all functions, including External, External_Body, trait declarations, and unverified functions
     - Attributes, assume and admit sites, trait linkage, element kinds, owning functions, span candidates with macro invocation chains, the Source_File set, and deterministic identifiers
     - _Requirements: 3.1, 5.1, 5.9, 17.4, 17.5, 19.5_

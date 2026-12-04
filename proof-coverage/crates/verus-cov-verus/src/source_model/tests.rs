@@ -1,0 +1,532 @@
+//! Unit tests on small sources held in memory. Each Verus source here
+//! verifies with the pinned Verus, except the two that say otherwise.
+
+use super::*;
+use std::collections::BTreeMap;
+use verus_cov_model::ids::FunctionId;
+use verus_cov_model::source::{
+    AttributeOrigin, DeclarationForm, ElementKind, FunctionMode, SourceFunction, TraitDeclaration,
+    TrustedItemKind,
+};
+
+/// A crate whose files are held in memory, rooted at `/c/src/lib.rs`.
+struct Mem(BTreeMap<PathBuf, String>);
+
+impl SourceReader for Mem {
+    fn read(&self, path: &Path) -> Option<String> {
+        self.0.get(path).cloned()
+    }
+}
+
+fn mem(files: &[(&str, &str)]) -> Mem {
+    Mem(files
+        .iter()
+        .map(|(p, t)| (PathBuf::from(format!("/c/{p}")), (*t).to_owned()))
+        .collect())
+}
+
+fn extract_with(files: &[(&str, &str)], cfgs: &[&str]) -> Extraction {
+    let mut config = ExtractConfig::new("/c/src/lib.rs");
+    config.cfgs = cfgs.iter().map(|c| c.to_string()).collect();
+    extract(&config, &mem(files))
+}
+
+fn lib(text: &str) -> Extraction {
+    extract_with(&[("src/lib.rs", text)], &[])
+}
+
+fn verus(body: &str) -> Extraction {
+    lib(&format!("use vstd::prelude::*;\nverus! {{\n{body}\n}}\n"))
+}
+
+fn f<'m>(x: &'m Extraction, id: &str) -> &'m SourceFunction {
+    x.model
+        .function(&FunctionId::new(id))
+        .unwrap_or_else(|| panic!("no {id} in {:?}", ids(x)))
+}
+
+fn ids(x: &Extraction) -> Vec<&str> {
+    x.model.functions.iter().map(|f| f.id.as_str()).collect()
+}
+
+/// The kinds of a function's elements with the first line of each.
+fn shape(x: &Extraction, id: &str) -> Vec<(ElementKind, u32)> {
+    f(x, id)
+        .elements
+        .iter()
+        .map(|e| {
+            let el = x.model.element(e).unwrap();
+            (el.kind, el.span.span.as_ref().unwrap().start_line())
+        })
+        .collect()
+}
+
+use ElementKind::{
+    DecreasesClause as Dec, EnsuresClause as Ens, ExecStatement as Exec,
+    LoopInvariantClause as Inv, ProofStatement as Proof, RequiresClause as Req,
+};
+
+#[test]
+fn statements_follow_the_source_element_rules() {
+    // Line numbers: the body starts on line 3.
+    let x = verus(
+        "fn f(a: u8) -> (r: u8)
+    requires a < 10, a > 1 && a < 9,
+    ensures r == a,
+{
+    let b = a;
+    {
+        let c = b;
+    }
+    if b > 3 {
+        let d = b;
+    } else {
+        let e = b;
+    }
+    match b {
+        0 => { let g = b; }
+        _ => {}
+    }
+    let h = { let i = b; i };
+    b
+}",
+    );
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    assert_eq!(
+        shape(&x, "crate::f"),
+        [
+            (Req, 4), // a < 10
+            (Req, 4), // a > 1 && a < 9 is one clause
+            (Ens, 5),
+            (Exec, 7),  // let b
+            (Exec, 9),  // let c: a bare block is not an element
+            (Exec, 11), // the if, owning its condition
+            (Exec, 12), // let d
+            (Exec, 14), // let e
+            (Exec, 16), // the match
+            (Exec, 17), // let g
+            (Exec, 20), // let h
+            (Exec, 20), // let i, in the block of the initializer
+            (Exec, 20), // i, that block's tail
+            (Exec, 21), // the tail b
+        ]
+    );
+}
+
+#[test]
+fn ghost_code_is_proof_statements() {
+    let x = verus(
+        "fn f(a: u8) {
+    let ghost g = a;
+    let tracked t = 1int;
+    proof {
+        let p = 1int;
+        assert(p == 1);
+    }
+    assert(a == a) by {
+        let q = 1int;
+    }
+    assert(a == a);
+    let z = a;
+}
+proof fn lemma() {
+    let w = 1int;
+}
+spec fn s(x: int) -> int { x + 1 }",
+    );
+    assert_eq!(
+        shape(&x, "crate::f"),
+        [
+            (Proof, 4), // let ghost
+            (Proof, 5), // let tracked
+            (Proof, 7), // inside the proof block
+            (Proof, 8),
+            (Proof, 10), // assert .. by is a proof statement
+            (Proof, 11), // and so is what its by block holds
+            (Proof, 13),
+            (Exec, 14),
+        ]
+    );
+    assert_eq!(shape(&x, "crate::lemma"), [(Proof, 17)]);
+    assert_eq!(f(&x, "crate::s").mode, FunctionMode::Spec);
+    assert_eq!(shape(&x, "crate::s"), [(Proof, 19)]);
+}
+
+#[test]
+fn loops_own_their_clauses_and_mark_their_decreases() {
+    let x = verus(
+        "fn f(n: u32)
+    requires n < 10,
+{
+    let mut i = 0;
+    while i < n
+        invariant i <= n,
+        decreases n - i,
+    {
+        i = i + 1;
+    }
+    let mut j: u32 = 0;
+    loop
+        invariant_except_break j <= n,
+        ensures j == n,
+        decreases n - j,
+    {
+        if j == n { break; }
+        j = j + 1;
+    }
+    for k in 0..n
+        invariant n < 10,
+    {
+    }
+}
+fn rec(n: u32) -> u32
+    decreases n,
+{
+    if n == 0 { 0 } else { rec(n - 1) }
+}",
+    );
+    let s = shape(&x, "crate::f");
+    let decreases: Vec<_> = f(&x, "crate::f")
+        .elements
+        .iter()
+        .map(|e| x.model.element(e).unwrap())
+        .filter(|e| e.kind == Dec)
+        .collect();
+    assert_eq!(decreases.len(), 2);
+    assert!(decreases.iter().all(|e| e.of_loop));
+    assert_eq!(
+        s,
+        [
+            (Req, 4),
+            (Exec, 6),
+            (Exec, 7), // while
+            (Inv, 8),
+            (Dec, 9),
+            (Exec, 11),
+            (Exec, 13),
+            (Exec, 14), // loop
+            (Inv, 15),  // invariant_except_break
+            (Inv, 16),  // a loop's ensures
+            (Dec, 17),
+            (Exec, 19), // if
+            (Exec, 19), // break
+            (Exec, 20),
+            (Exec, 22), // for
+            (Inv, 23),
+        ]
+    );
+    let rec = f(&x, "crate::rec");
+    let own = x.model.element(&rec.elements[0]).unwrap();
+    assert_eq!(own.kind, Dec);
+    assert!(!own.of_loop, "the function's own decreases clause");
+}
+
+#[test]
+fn macros_are_expanded_recorded_or_trusted() {
+    let x = lib("use vstd::prelude::*;
+macro_rules! two { () => { let a = 1; let b = 2; }; }
+macro_rules! arg { ($e:expr) => { $e }; }
+verus! {
+#[verifier::external_body]
+fn f() {
+    two!();
+    arg!(1);
+    dbg!(1);
+    println!(\"hi\");
+    proof! { assume(true); }
+    let v = arg!(2);
+}
+}");
+    let g = f(&x, "crate::f");
+    assert_eq!(
+        shape(&x, "crate::f"),
+        [
+            (Exec, 2),   // let a, from the definition
+            (Exec, 2),   // let b
+            (Exec, 8),   // arg!(1): cannot be expanded, so an element
+            (Exec, 9),   // dbg!(1): not known, so an element
+            (Exec, 10),  // println!: known not to assume
+            (Proof, 11), // the assume in proof!
+            (Exec, 12),
+        ]
+    );
+    let uninspected: Vec<(&str, u32)> = g
+        .uninspected
+        .iter()
+        .map(|u| {
+            (
+                u.description.as_str(),
+                u.span.as_ref().unwrap().start_line(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        uninspected,
+        [
+            ("macro invocation arg!", 8),
+            ("macro invocation dbg!", 9),
+            ("macro invocation arg!", 12),
+        ]
+    );
+    assert_eq!(g.assume_sites.len(), 1);
+    let first = x.model.element(&g.elements[0]).unwrap();
+    assert_eq!(first.span.invocation_chain[0].macro_name, "two");
+    assert_eq!(
+        first.span.invocation_chain[0]
+            .span
+            .as_ref()
+            .unwrap()
+            .start_line(),
+        7
+    );
+}
+
+#[test]
+fn attributes_carry_their_origins() {
+    let x = lib("use vstd::prelude::*;
+#[verifier::external]
+mod m {
+    pub fn in_m() {}
+}
+verus! {
+pub struct S;
+#[verifier::external]
+impl S {
+    #[verifier::rlimit(20)]
+    fn g(a: u64) -> u8 {
+        let b = #[verifier::truncate] (a as u8);
+        b
+    }
+}
+#[verifier::external_trait_specification]
+pub trait ExHasher {
+    type ExternalTraitSpecificationFor: core::hash::Hasher;
+    fn finish(&self) -> u64;
+    fn write(&mut self, bytes: &[u8]);
+}
+impl core::hash::Hasher for S {
+    fn finish(&self) -> u64 { 0 }
+    fn write(&mut self, bytes: &[u8]) {}
+}
+#[verifier::external_fn_specification]
+pub fn ex_spin() { core::hint::spin_loop() }
+axiom fn ax(x: int) ensures x == x;
+#[verifier::external_body]
+const C: u8 = 1;
+#[verifier::external_type_specification]
+#[verifier::external_body]
+pub struct ExLayout(core::alloc::Layout);
+}");
+    let origins = |id: &str| -> Vec<(String, AttributeOrigin)> {
+        f(&x, id)
+            .attributes
+            .iter()
+            .map(|a| (a.path.clone(), a.origin))
+            .collect()
+    };
+    assert_eq!(
+        origins("crate::m::in_m"),
+        [("verifier::external".to_owned(), AttributeOrigin::Module)]
+    );
+    assert_eq!(
+        origins("crate::S::g"),
+        [
+            ("verifier::rlimit".to_owned(), AttributeOrigin::Function),
+            ("verifier::external".to_owned(), AttributeOrigin::Impl),
+            ("verifier::truncate".to_owned(), AttributeOrigin::Statement),
+        ]
+    );
+    let decl = f(&x, "crate::ExHasher::finish");
+    assert_eq!(decl.form, DeclarationForm::ExternalTraitSpecificationMethod);
+    assert_eq!(decl.attributes[0].origin, AttributeOrigin::Trait);
+    assert_eq!(
+        f(&x, "crate::<S as core::hash::Hasher>::finish")
+            .implements
+            .as_ref()
+            .unwrap()
+            .declaration,
+        TraitDeclaration::InTargetCrate {
+            function: FunctionId::new("crate::ExHasher::finish")
+        }
+    );
+    assert_eq!(
+        f(&x, "crate::ex_spin").form,
+        DeclarationForm::ExternalFnSpecification
+    );
+    assert_eq!(f(&x, "crate::ax").form, DeclarationForm::AxiomFn);
+    assert_eq!(f(&x, "crate::ax").mode, FunctionMode::Proof);
+    let items: Vec<(&str, TrustedItemKind)> = x
+        .model
+        .trusted_items
+        .iter()
+        .map(|t| (t.rust_path.as_str(), t.kind))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            ("crate::C", TrustedItemKind::Constant),
+            ("crate::ExLayout", TrustedItemKind::TypeSpecification),
+        ]
+    );
+}
+
+#[test]
+fn verus_spec_attribute_syntax_gives_the_clauses() {
+    let x = lib("use vstd::prelude::*;
+#[verus_spec(r =>
+    requires a < 10,
+    ensures r == a,
+)]
+fn f(a: u8) -> u8 { a }");
+    assert_eq!(shape(&x, "crate::f"), [(Req, 3), (Ens, 4), (Exec, 6)]);
+    assert!(!f(&x, "crate::f").in_verus_macro);
+}
+
+/// Plain Rust module structure; `mod missing;` has no file on purpose.
+#[test]
+fn files_modules_cfg_and_paths() {
+    let x = extract_with(
+        &[
+            (
+                "src/lib.rs",
+                "mod a;
+#[path = \"other/c_impl.rs\"]
+mod c;
+mod missing;
+#[cfg(feature_x)]
+fn only_with_x() {}
+#[cfg(not(feature_x))]
+fn only_without_x() {}
+include!(\"inc.rs\");",
+            ),
+            ("src/a/mod.rs", "mod b;\npub fn in_a() {}"),
+            ("src/a/b.rs", "pub fn in_b() {}"),
+            ("src/other/c_impl.rs", "pub fn in_c() {}"),
+            ("src/inc.rs", "fn included() {}"),
+        ],
+        &[],
+    );
+    assert_eq!(
+        ids(&x),
+        [
+            "crate::a::b::in_b",
+            "crate::a::in_a",
+            "crate::c::in_c",
+            "crate::included",
+            "crate::only_without_x",
+        ]
+    );
+    let files: Vec<&str> = x.model.source_files.iter().map(String::as_str).collect();
+    assert_eq!(
+        files,
+        [
+            "/c/src/a/b.rs",
+            "/c/src/a/mod.rs",
+            "/c/src/inc.rs",
+            "/c/src/lib.rs",
+            "/c/src/other/c_impl.rs",
+        ]
+    );
+    assert_eq!(x.notes.len(), 1);
+    assert_eq!(x.notes[0].kind, ExtractNoteKind::UnreadableFile);
+    let missing = x
+        .model
+        .modules
+        .iter()
+        .find(|m| m.path == "crate::missing")
+        .unwrap();
+    assert_eq!(missing.file, None);
+    let x = extract_with(
+        &[("src/lib.rs", "#[cfg(feature_x)]\nfn only_with_x() {}")],
+        &["feature_x"],
+    );
+    assert_eq!(ids(&x), ["crate::only_with_x"]);
+}
+
+#[test]
+fn files_verus_syn_rejects_fall_back_to_syn() {
+    let x = lib("use vstd::prelude::*;
+pub fn ok(a: u8) -> u8 { a }
+pub fn uses_keyword() -> u8 {
+    let ghost = 1;
+    ghost
+}");
+    assert_eq!(ids(&x), ["crate::ok", "crate::uses_keyword"]);
+    let kinds: Vec<ExtractNoteKind> = x.notes.iter().map(|n| n.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            ExtractNoteKind::ParseFallback,
+            ExtractNoteKind::BodyNotExtracted
+        ]
+    );
+    assert_eq!(shape(&x, "crate::ok"), [(Exec, 2)]);
+    assert!(f(&x, "crate::uses_keyword").elements.is_empty());
+}
+
+/// Not valid Rust on purpose: the macro and the trait stand for parts of a
+/// crate the walk cannot read.
+#[test]
+fn same_paths_get_distinct_ids_and_unknown_traits_stay_unknown() {
+    let x = lib("fn outer() {
+    { fn h() {} }
+    { fn h() {} }
+}
+struct_with_invariants! { struct T {} }
+impl Tr for u8 { fn m() {} }");
+    assert_eq!(
+        ids(&x),
+        [
+            "crate::<u8 as Tr>::m",
+            "crate::outer",
+            "crate::outer::h",
+            "crate::outer::h#2",
+        ]
+    );
+    // The unexpanded item macro might have declared `Tr`.
+    assert_eq!(x.notes[0].kind, ExtractNoteKind::UnexpandedItemMacro);
+    assert_eq!(
+        f(&x, "crate::<u8 as Tr>::m")
+            .implements
+            .as_ref()
+            .unwrap()
+            .declaration,
+        TraitDeclaration::Unknown
+    );
+}
+
+#[test]
+fn dep_info_is_parsed_and_becomes_the_source_file_set() {
+    let text = "/o/lib.d: src/lib.rs src/a\\ b.rs \\\n  src/c.rs\n\nsrc/lib.rs:\n";
+    assert_eq!(
+        parse_dep_info(text, Path::new("/c")),
+        [
+            PathBuf::from("/c/src/lib.rs"),
+            PathBuf::from("/c/src/a b.rs"),
+            PathBuf::from("/c/src/c.rs"),
+        ]
+    );
+    let mut config = ExtractConfig::new("/c/src/lib.rs");
+    config.dep_info_files = Some(vec![
+        PathBuf::from("/c/src/lib.rs"),
+        PathBuf::from("/c/src/gone.rs"),
+    ]);
+    let x = extract(&config, &mem(&[("src/lib.rs", "mod a;"), ("src/a.rs", "")]));
+    let kinds: Vec<ExtractNoteKind> = x.notes.iter().map(|n| n.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            ExtractNoteKind::UnparsedSourceFile,
+            ExtractNoteKind::NotInDepInfo
+        ]
+    );
+    let files: Vec<&str> = x.model.source_files.iter().map(String::as_str).collect();
+    assert_eq!(files, ["/c/src/gone.rs", "/c/src/lib.rs"]);
+    let a = x
+        .model
+        .modules
+        .iter()
+        .find(|m| m.path == "crate::a")
+        .unwrap();
+    assert_eq!(a.file, None, "a module file must be a Source_File");
+}

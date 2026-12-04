@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 verus-cov-model.workspace = true
+# The driver's RawFailedObligation, which the Report_Writer lists (task 17.4).
+verus-cov-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Runtime here: the Report_Parser validates input against the schema (Requirement 16.15).

@@ -1,1 +1,339 @@
-//! Filled in by a later task of the implementation plan.
+//! The Z3 session (task 21.1; design, Solver_Driver; Spikes 2 and 3).
+//!
+//! One [`Z3Session`] drives one Z3 process (`z3 -smt2 -in`) over SMT-LIB2
+//! for one query. Every Check runs in a fresh context: `(reset)`, the
+//! options of [`smt::header`] with the Solver_Seed, and the whole query sent
+//! again at base level, never inside `push` (Spike 3). Around the check
+//! command:
+//!
+//! ```text
+//! (get-info :all-statistics)          ; rlimit-count before
+//! (set-option :rlimit N)              ; only with a Resource_Limit
+//! (check-sat-assuming (L1 L2 …))      ; the enabled Labels
+//! (set-option :rlimit 0)              ; only with a Resource_Limit
+//! (get-info :all-statistics)          ; rlimit-count after
+//! (get-unsat-core)                    ; unsat, Initial_Check only
+//! (get-info :reason-unknown)          ; unknown
+//! ```
+//!
+//! Resources consumed are the `rlimit-count` difference across the check
+//! command (Spike 2); a Check that hit its limit has consumed exactly the
+//! limit. An `unknown` verdict is classified by [`smt::classify_reason`].
+//! An `(error …)` answer, unexpected output, or a process that exits or
+//! cannot be written to gives `solver_error`, and the process is restarted
+//! for the next Check.
+//!
+//! The session's [`InterruptHandle`] kills the Z3 process, so a Check in
+//! flight returns `Stopped`, and once used every later Check of the session
+//! returns `Stopped` at once (task 21.2 refines the stop).
+
+use crate::smt::{self, ProtocolError, Verdict};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use verus_cov_core::driver_api::QueryAccess;
+use verus_cov_core::solver_api::{
+    CheckOutcome, InterruptHandle, LabelSet, QueryError, QueryRef, SmtQuery, SolverProvider,
+    SolverSession,
+};
+use verus_cov_model::check::CheckResult;
+
+/// Opens one [`Z3Session`] per query, with the query text from the
+/// Verus_Driver's [`QueryAccess`].
+pub struct Z3Provider<'q> {
+    z3_path: PathBuf,
+    queries: &'q dyn QueryAccess,
+}
+
+impl<'q> Z3Provider<'q> {
+    /// A provider that runs the Z3 executable at `z3_path`: the one the
+    /// preflight found and passed to Verus (Spike 7).
+    pub fn new(z3_path: impl Into<PathBuf>, queries: &'q dyn QueryAccess) -> Self {
+        Self {
+            z3_path: z3_path.into(),
+            queries,
+        }
+    }
+}
+
+impl SolverProvider for Z3Provider<'_> {
+    fn open(&mut self, query: QueryRef<'_>) -> Result<Box<dyn SolverSession>, QueryError> {
+        let text = self.queries.query(query)?;
+        Ok(Box::new(Z3Session::start(&self.z3_path, text)?))
+    }
+}
+
+/// The pipes of a running Z3 process.
+struct Pipes {
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+/// Why a Check could not finish.
+enum Failure {
+    Protocol(ProtocolError),
+    /// The process exited, was killed, or could not be written to.
+    Io(String),
+}
+
+impl From<ProtocolError> for Failure {
+    fn from(e: ProtocolError) -> Self {
+        Failure::Protocol(e)
+    }
+}
+
+/// A session over one query with one Z3 process.
+pub struct Z3Session {
+    z3_path: PathBuf,
+    query: SmtQuery,
+    /// Shared with the interrupt action, which kills the process.
+    child: Arc<Mutex<Option<Child>>>,
+    pipes: Option<Pipes>,
+    handle: InterruptHandle,
+    /// The last failure, for diagnosis; the Check result is `solver_error`.
+    last_failure: Option<String>,
+}
+
+impl Z3Session {
+    /// Start Z3 for `query`.
+    ///
+    /// # Errors
+    /// [`QueryError::Unavailable`] when a Label of the query cannot be
+    /// written as an SMT-LIB symbol, [`QueryError::SolverStart`] when the
+    /// process cannot be started.
+    pub fn start(z3_path: &Path, query: SmtQuery) -> Result<Self, QueryError> {
+        if let Some(bad) = query.labels.iter().find(|l| smt::symbol(l).is_none()) {
+            return Err(QueryError::Unavailable {
+                reason: format!("Label {bad} cannot be written as an SMT-LIB symbol"),
+            });
+        }
+        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+        let killer = Arc::clone(&child);
+        let handle = InterruptHandle::with_action(move || {
+            if let Ok(mut guard) = killer.lock()
+                && let Some(c) = guard.as_mut()
+            {
+                let _ = c.kill();
+            }
+        });
+        let mut session = Self {
+            z3_path: z3_path.to_owned(),
+            query,
+            child,
+            pipes: None,
+            handle,
+            last_failure: None,
+        };
+        session
+            .spawn()
+            .map_err(|reason| QueryError::SolverStart { reason })?;
+        Ok(session)
+    }
+
+    /// The reason of the last `solver_error`, if any.
+    pub fn last_failure(&self) -> Option<&str> {
+        self.last_failure.as_deref()
+    }
+
+    fn spawn(&mut self) -> Result<(), String> {
+        let mut child = Command::new(&self.z3_path)
+            .args(["-smt2", "-in"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("{}: {e}", self.z3_path.display()))?;
+        let stdin = child.stdin.take().expect("piped");
+        let stdout = BufReader::new(child.stdout.take().expect("piped"));
+        let mut guard = self.child.lock().map_err(|_| "poisoned lock".to_owned())?;
+        if self.handle.is_interrupted() {
+            // The handle fired while no process was running: do not start one.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("interrupted".into());
+        }
+        *guard = Some(child);
+        self.pipes = Some(Pipes { stdin, stdout });
+        Ok(())
+    }
+
+    /// Kill and reap the process; the next Check starts a new one.
+    fn stop_process(&mut self) {
+        self.pipes = None;
+        if let Ok(mut guard) = self.child.lock()
+            && let Some(mut c) = guard.take()
+        {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+
+    /// Send `commands` and read the answer up to the sentinel.
+    fn send(&mut self, commands: &str) -> Result<Vec<String>, Failure> {
+        let pipes = self
+            .pipes
+            .as_mut()
+            .ok_or_else(|| Failure::Io("no Z3 process".into()))?;
+        let text = format!("{commands}\n{}\n", smt::echo_sentinel());
+        pipes
+            .stdin
+            .write_all(text.as_bytes())
+            .and_then(|()| pipes.stdin.flush())
+            .map_err(|e| Failure::Io(format!("writing to Z3: {e}")))?;
+        let mut out = Vec::new();
+        loop {
+            let mut line = String::new();
+            let n = pipes
+                .stdout
+                .read_line(&mut line)
+                .map_err(|e| Failure::Io(format!("reading from Z3: {e}")))?;
+            if n == 0 {
+                return Err(Failure::Io("Z3 exited".into()));
+            }
+            let line = line.trim_end_matches(['\n', '\r']);
+            if line == smt::SENTINEL {
+                return Ok(out);
+            }
+            out.push(line.to_owned());
+        }
+    }
+
+    fn silent(&mut self, commands: &str) -> Result<(), Failure> {
+        let out = self.send(commands)?;
+        Ok(smt::expect_silent(&out)?)
+    }
+
+    fn rlimit_count(&mut self) -> Result<u64, Failure> {
+        let out = self.send(smt::STATISTICS)?;
+        Ok(smt::parse_rlimit_count(&out)?)
+    }
+
+    /// One Check on the running process; the duration is filled in by the
+    /// caller.
+    fn run(
+        &mut self,
+        core_requested: bool,
+        enabled: &LabelSet,
+        rlimit: Option<u64>,
+        seed: u32,
+    ) -> Result<CheckOutcome, Failure> {
+        if self.pipes.is_none() {
+            self.spawn().map_err(Failure::Io)?;
+        }
+        self.silent(smt::RESET)?;
+        self.silent(&smt::header(seed))?;
+        let script = self.query.script.clone();
+        self.silent(&script)?;
+
+        let before = self.rlimit_count()?;
+        if let Some(n) = rlimit {
+            self.silent(&smt::set_rlimit(n))?;
+        }
+        let verdict = smt::parse_verdict(&self.send(&smt::check_command(enabled))?)?;
+        if rlimit.is_some() {
+            self.silent(smt::CLEAR_RLIMIT)?;
+        }
+        let after = self.rlimit_count()?;
+        let consumed = after
+            .checked_sub(before)
+            .ok_or_else(|| ProtocolError(format!("rlimit-count went down: {before} to {after}")))?;
+
+        let mut core = None;
+        let result = match verdict {
+            Verdict::Sat => CheckResult::Sat,
+            Verdict::Unsat => {
+                if core_requested {
+                    core = Some(smt::parse_core(&self.send(smt::GET_CORE)?)?);
+                }
+                CheckResult::Unsat
+            }
+            Verdict::Unknown => {
+                smt::classify_reason(&smt::parse_reason(&self.send(smt::GET_REASON)?)?)
+            }
+        };
+        let resources_consumed = match (result, rlimit) {
+            (CheckResult::ResourceLimitExceeded, Some(limit)) => limit,
+            _ => consumed,
+        };
+        Ok(CheckOutcome {
+            result,
+            core,
+            resources_consumed,
+            duration: Duration::ZERO,
+        })
+    }
+
+    fn check(
+        &mut self,
+        core_requested: bool,
+        enabled: &LabelSet,
+        rlimit: Option<u64>,
+        seed: u32,
+    ) -> CheckOutcome {
+        let outcome = |result, duration| CheckOutcome {
+            result,
+            core: None,
+            resources_consumed: 0,
+            duration,
+        };
+        if self.handle.is_interrupted() {
+            return outcome(CheckResult::Stopped, Duration::ZERO);
+        }
+        // Z3 reads a limit of 0 as no limit; a computed limit is never 0.
+        if rlimit == Some(0) || !enabled.is_subset(&self.query.labels) {
+            self.last_failure = Some(if rlimit == Some(0) {
+                "a Resource_Limit of 0".into()
+            } else {
+                "an enabled Label the query does not declare".into()
+            });
+            return outcome(CheckResult::SolverError, Duration::ZERO);
+        }
+        let start = Instant::now();
+        match self.run(core_requested, enabled, rlimit, seed) {
+            Ok(mut o) => {
+                o.duration = start.elapsed();
+                o
+            }
+            Err(failure) => {
+                self.stop_process();
+                let duration = start.elapsed();
+                if self.handle.is_interrupted() {
+                    return outcome(CheckResult::Stopped, duration);
+                }
+                self.last_failure = Some(match failure {
+                    Failure::Protocol(e) => e.0,
+                    Failure::Io(e) => e,
+                });
+                outcome(CheckResult::SolverError, duration)
+            }
+        }
+    }
+}
+
+impl SolverSession for Z3Session {
+    fn initial_check(&mut self, rlimit: Option<u64>, seed: u32) -> CheckOutcome {
+        let all = self.query.labels.clone();
+        self.check(true, &all, rlimit, seed)
+    }
+
+    fn check_with_labels(
+        &mut self,
+        enabled: &LabelSet,
+        rlimit: Option<u64>,
+        seed: u32,
+    ) -> CheckOutcome {
+        self.check(false, enabled, rlimit, seed)
+    }
+
+    fn interrupt_handle(&self) -> InterruptHandle {
+        self.handle.clone()
+    }
+}
+
+impl Drop for Z3Session {
+    fn drop(&mut self) {
+        self.stop_process();
+    }
+}

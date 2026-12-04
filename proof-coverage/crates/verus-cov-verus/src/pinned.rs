@@ -362,15 +362,22 @@ pub fn classify_goal(note: &str, callee: Option<&str>) -> ObligationKind {
 
 /// Whether an error message is the one Verus reports when a whole query
 /// exceeds its rlimit: `<query description>: Resource limit (rlimit)
-/// exceeded` (`rust_verify/src/verifier.rs`). Such a failure has the function
-/// as its Goal_Element (Requirement 2.3).
+/// exceeded` (`rust_verify/src/verifier.rs`), followed at the pinned commit
+/// by [`RLIMIT_PROFILE_HINT`], with or without it. Such a failure
+/// has the function as its Goal_Element (Requirement 2.3).
 pub fn is_rlimit_failure_message(message: &str) -> bool {
+    let message = message.strip_suffix(RLIMIT_PROFILE_HINT).unwrap_or(message);
     message
         .strip_suffix(RLIMIT_FAILURE_SUFFIX)
         .is_some_and(|desc| !desc.is_empty())
 }
 
 const RLIMIT_FAILURE_SUFFIX: &str = ": Resource limit (rlimit) exceeded";
+
+/// The hint the pinned Verus appends to a whole-query rlimit failure, as a
+/// real run printed it: `function body check: Resource limit (rlimit)
+/// exceeded; consider rerunning with --profile for more details`.
+pub const RLIMIT_PROFILE_HINT: &str = "; consider rerunning with --profile for more details";
 
 /// Notes of goals that Verus checks but the classifier gives no kind
 /// (Spike 4 findings, the "unclassified" rows: type invariants, union
@@ -716,6 +723,14 @@ mod tests {
             ": Resource limit (rlimit) exceeded"
         ));
         assert!(!is_rlimit_failure_message("assertion failed"));
+        // As the pinned Verus prints it.
+        assert!(is_rlimit_failure_message(
+            "function body check: Resource limit (rlimit) exceeded; \
+             consider rerunning with --profile for more details"
+        ));
+        assert!(!is_rlimit_failure_message(
+            ": Resource limit (rlimit) exceeded; consider rerunning with --profile for more details"
+        ));
     }
 
     #[test]

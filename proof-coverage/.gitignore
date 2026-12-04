@@ -5,3 +5,5 @@
 /tests/fixtures/**/target/
 /tests/fixtures/**/.verus-log/
 /spikes/**/logs/
+# Verus and Z3 installed locally (.tools/env.sh), not part of the repository.
+/.tools/
