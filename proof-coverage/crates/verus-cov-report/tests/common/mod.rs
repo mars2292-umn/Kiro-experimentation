@@ -1,5 +1,8 @@
 //! Builds a Coverage_Report from a generated [`WriterCase`] with the real
-//! Report_Writer, for Properties 37, 38 and 39.
+//! Report_Writer, for Properties 36 to 40.
+
+// Each test binary uses only some of these helpers.
+#![allow(dead_code)]
 
 use std::path::Path;
 use verus_cov_model::defaults;

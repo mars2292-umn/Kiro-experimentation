@@ -23,15 +23,19 @@
 //! cannot be written to gives `solver_error`, and the process is restarted
 //! for the next Check.
 //!
-//! The session's [`InterruptHandle`] kills the Z3 process, so a Check in
-//! flight returns `Stopped`, and once used every later Check of the session
-//! returns `Stopped` at once (task 21.2 refines the stop).
+//! Each [`SolverSession::interrupt_handle`] call returns a fresh
+//! [`InterruptHandle`] that stops the Check in flight, or the next Check
+//! when none runs (task 21.2, [`crate::interrupt`]). A stopped Check returns
+//! `Stopped`; its `resources_consumed` is the measured `rlimit-count`
+//! difference when Z3 answered the interrupt, and 0 when the process had to
+//! be killed, which leaves the count unmeasured. The session stays usable:
+//! the next Check runs on the same process, or on a new one after a kill.
 
+use crate::interrupt::StopControl;
 use crate::smt::{self, ProtocolError, Verdict};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 use verus_cov_core::driver_api::QueryAccess;
 use verus_cov_core::solver_api::{
@@ -76,6 +80,8 @@ enum Failure {
     Protocol(ProtocolError),
     /// The process exited, was killed, or could not be written to.
     Io(String),
+    /// A stop was requested before the check command was sent.
+    Stopped,
 }
 
 impl From<ProtocolError> for Failure {
@@ -88,10 +94,9 @@ impl From<ProtocolError> for Failure {
 pub struct Z3Session {
     z3_path: PathBuf,
     query: SmtQuery,
-    /// Shared with the interrupt action, which kills the process.
-    child: Arc<Mutex<Option<Child>>>,
+    /// Owns the process; shared with the interrupt handles.
+    control: StopControl,
     pipes: Option<Pipes>,
-    handle: InterruptHandle,
     /// The last failure, for diagnosis; the Check result is `solver_error`.
     last_failure: Option<String>,
 }
@@ -109,21 +114,11 @@ impl Z3Session {
                 reason: format!("Label {bad} cannot be written as an SMT-LIB symbol"),
             });
         }
-        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
-        let killer = Arc::clone(&child);
-        let handle = InterruptHandle::with_action(move || {
-            if let Ok(mut guard) = killer.lock()
-                && let Some(c) = guard.as_mut()
-            {
-                let _ = c.kill();
-            }
-        });
         let mut session = Self {
             z3_path: z3_path.to_owned(),
             query,
-            child,
+            control: StopControl::new(),
             pipes: None,
-            handle,
             last_failure: None,
         };
         session
@@ -147,14 +142,7 @@ impl Z3Session {
             .map_err(|e| format!("{}: {e}", self.z3_path.display()))?;
         let stdin = child.stdin.take().expect("piped");
         let stdout = BufReader::new(child.stdout.take().expect("piped"));
-        let mut guard = self.child.lock().map_err(|_| "poisoned lock".to_owned())?;
-        if self.handle.is_interrupted() {
-            // The handle fired while no process was running: do not start one.
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("interrupted".into());
-        }
-        *guard = Some(child);
+        self.control.set_child(child);
         self.pipes = Some(Pipes { stdin, stdout });
         Ok(())
     }
@@ -162,12 +150,7 @@ impl Z3Session {
     /// Kill and reap the process; the next Check starts a new one.
     fn stop_process(&mut self) {
         self.pipes = None;
-        if let Ok(mut guard) = self.child.lock()
-            && let Some(mut c) = guard.take()
-        {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        self.control.stop_process();
     }
 
     /// Send `commands` and read the answer up to the sentinel.
@@ -231,7 +214,10 @@ impl Z3Session {
         if let Some(n) = rlimit {
             self.silent(&smt::set_rlimit(n))?;
         }
-        let verdict = smt::parse_verdict(&self.send(&smt::check_command(enabled))?)?;
+        self.control.enter_solving().map_err(|_| Failure::Stopped)?;
+        let answer = self.send(&smt::check_command(enabled));
+        let stop_requested = self.control.leave_solving();
+        let verdict = smt::parse_verdict(&answer?)?;
         if rlimit.is_some() {
             self.silent(smt::CLEAR_RLIMIT)?;
         }
@@ -249,6 +235,9 @@ impl Z3Session {
                 }
                 CheckResult::Unsat
             }
+            // Z3's answer to the SIGINT; its reason may read like a hit
+            // limit (`canceled`), so it is not asked for.
+            Verdict::Unknown if stop_requested => CheckResult::Stopped,
             Verdict::Unknown => {
                 smt::classify_reason(&smt::parse_reason(&self.send(smt::GET_REASON)?)?)
             }
@@ -278,9 +267,6 @@ impl Z3Session {
             resources_consumed: 0,
             duration,
         };
-        if self.handle.is_interrupted() {
-            return outcome(CheckResult::Stopped, Duration::ZERO);
-        }
         // Z3 reads a limit of 0 as no limit; a computed limit is never 0.
         if rlimit == Some(0) || !enabled.is_subset(&self.query.labels) {
             self.last_failure = Some(if rlimit == Some(0) {
@@ -290,21 +276,34 @@ impl Z3Session {
             });
             return outcome(CheckResult::SolverError, Duration::ZERO);
         }
+        // A stop requested while no Check ran stops this one at once.
+        if self.control.begin_check().is_err() {
+            return outcome(CheckResult::Stopped, Duration::ZERO);
+        }
         let start = Instant::now();
-        match self.run(core_requested, enabled, rlimit, seed) {
+        let result = self.run(core_requested, enabled, rlimit, seed);
+        let stop_requested = self.control.end_check();
+        let duration = start.elapsed();
+        match result {
+            // Completed, an interrupt Z3 answered included: its verdict is
+            // `Stopped` with the resources it measured.
             Ok(mut o) => {
-                o.duration = start.elapsed();
+                o.duration = duration;
                 o
             }
+            // Stopped before the check command; the process is untouched.
+            Err(Failure::Stopped) => outcome(CheckResult::Stopped, duration),
             Err(failure) => {
                 self.stop_process();
-                let duration = start.elapsed();
-                if self.handle.is_interrupted() {
+                if stop_requested {
+                    // The process was killed, or died of a SIGINT that came
+                    // before Z3 started solving.
                     return outcome(CheckResult::Stopped, duration);
                 }
                 self.last_failure = Some(match failure {
                     Failure::Protocol(e) => e.0,
                     Failure::Io(e) => e,
+                    Failure::Stopped => unreachable!("handled above"),
                 });
                 outcome(CheckResult::SolverError, duration)
             }
@@ -328,7 +327,7 @@ impl SolverSession for Z3Session {
     }
 
     fn interrupt_handle(&self) -> InterruptHandle {
-        self.handle.clone()
+        self.control.handle()
     }
 }
 

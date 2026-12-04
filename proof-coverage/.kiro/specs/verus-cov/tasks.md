@@ -417,7 +417,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 33: Trusted_Base source-line counting and aggregation**
     - **Validates: Requirements 13.5, 13.7**
 
-- [ ] 17. Implement the JSON Schema, report assembly, and report writing
+- [x] 17. Implement the JSON Schema, report assembly, and report writing
   - [x] 17.1 Write the JSON Schema document and schema registry
     - `schema/coverage-report-1.0.0.schema.json`: JSON type, non-empty description, nullability (exactly the fields of Requirement 16.14), and enum values for every field; a sort key (`x-sort-key`) for every array; `x-timing-field: true` on every Timing_Field, including the Time_Budget in effect, and on no other field, so the Time_Budget setting stays unmarked; the Diagnostic kinds; the fixed over-approximation statement texts
     - `crates/verus-cov-report/src/schema.rs`: `SCHEMA_VERSION` constant and a registry from Schema_Version to embedded schema document
@@ -449,7 +449,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 39: Arrays are sorted by their documented sort key**
     - **Validates: Requirements 16.10**
 
-  - [ ] 17.8 Write property test for Diagnostic counts and timing sums
+  - [x] 17.8 Write property test for Diagnostic counts and timing sums
     - **Property 45: Diagnostic kind counts and timing sums are faithful aggregates**
     - **Validates: Requirements 20.4, 22.2, 22.3, 22.4**
 
@@ -461,21 +461,21 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 5: Report write is atomic**
     - **Validates: Requirements 1.13, 2.8**
 
-  - [ ] 17.11 Write unit tests for fixed statements and schema versioning
+  - [x] 17.11 Write unit tests for fixed statements and schema versioning
     - Fixed statement texts equal the schema-documented texts; a snapshot test fails when the published schema for an existing Schema_Version changes
     - _Requirements: 16.5, 21.4, 21.5, 21.7_
 
-- [ ] 18. Implement the Report_Parser
+- [x] 18. Implement the Report_Parser
   - [x] 18.1 Implement `ReportParser::parse` in `crates/verus-cov-report/src/parser.rs`
     - Check in order: UTF-8 JSON, Schema_Version present, Schema_Version in the registry, validation against that schema with `jsonschema` at runtime, identifier uniqueness and reference resolution; return an error naming the first failing condition and no value
     - Deserialize into the same data model that the Report_Writer serializes
     - _Requirements: 16.11, 16.15_
 
-  - [ ] 18.2 Write property test for the report round trip
+  - [x] 18.2 Write property test for the report round trip
     - **Property 36: Report round-trip**
     - **Validates: Requirements 16.11, 16.12**
 
-  - [ ] 18.3 Write property test for parser rejection
+  - [x] 18.3 Write property test for parser rejection
     - **Property 40: Parser rejects malformed input naming one failing condition**
     - **Validates: Requirements 16.15**
 
@@ -504,7 +504,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Map `reason-unknown` to unknown or resource_limit_exceeded as Verus does; process and protocol failures to solver_error; implement `SolverSession` and `SolverProvider`
     - _Requirements: 7.2, 7.3, 7.4, 8.4, 19.1, 19.4_
 
-  - [ ] 21.2 Implement Check interruption (`interrupt.rs`, `z3_session.rs`)
+  - [x] 21.2 Implement Check interruption (`interrupt.rs`, `z3_session.rs`)
     - `InterruptHandle` that stops an in-flight Check within the stop latency (Z3 interrupt, or kill and restart the process), returns `Stopped`, and leaves the session usable for later Initial_Checks and Confirmation_Checks
     - _Requirements: 9.2, 21.3_
 
@@ -522,7 +522,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Detect the Verus and Z3 versions; reject unsupported or undeterminable versions against the lists in `pinned.rs`; reject every argument on the unsupported-argument deny-list with its documented reason
     - _Requirements: 20.1, 20.2, 20.5, 20.6_
 
-  - [ ] 22.3 Write property test for the unsupported-argument deny-list
+  - [x] 22.3 Write property test for the unsupported-argument deny-list
     - **Property 46: Unsupported-argument deny-list membership**
     - **Validates: Requirements 20.2**
 
@@ -531,7 +531,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Attributes, assume and admit sites, trait linkage, element kinds, owning functions, span candidates with macro invocation chains, the Source_File set, and deterministic identifiers
     - _Requirements: 3.1, 5.1, 5.9, 17.4, 17.5, 19.5_
 
-  - [ ] 22.5 Implement obligation enumeration and kind hints in `crates/verus-cov-verus/src/obligations.rs`
+  - [x] 22.5 Implement obligation enumeration and kind hints in `crates/verus-cov-verus/src/obligations.rs`
     - Enumerate per-goal obligations from goal labels and `AssertIdKind` and SST ids; derive kind hints, including overflow versus bounds, by the rules from Spike 4; owning function, Goal_Element span candidates, and the Normal_Verus_Run limit per query; apply the repeated-goal rule from Spike 5
     - _Requirements: 6.1, 6.2, 6.3, 6.5, 6.7, 6.8, 6.10, 7.2_
 

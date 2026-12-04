@@ -1,7 +1,9 @@
 //! The Z3 session's process layer against a fake Z3 (task 21.1): a shell
 //! script that answers the protocol's commands with canned responses and
 //! logs every line it receives, so these tests need no Z3. The real Z3 is
-//! exercised by the integration tests of task 21.3.
+//! exercised by the integration tests of task 21.3. Like Z3 in `-in` mode,
+//! the fake ends on a SIGINT except while an `Interruptible` check runs
+//! (task 21.2).
 
 #![cfg(unix)]
 
@@ -13,7 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use verus_cov_core::driver_api::{HypothesisMap, QueryAccess};
 use verus_cov_core::solver_api::{
-    Label, LabelSet, QueryError, QueryRef, SmtQuery, SolverProvider, SolverSession,
+    CheckOutcome, Label, LabelSet, QueryError, QueryRef, SmtQuery, SolverProvider, SolverSession,
 };
 use verus_cov_model::check::CheckResult;
 use verus_cov_model::ids::{FunctionId, ObligationId};
@@ -33,8 +35,15 @@ enum Answer {
     },
     /// The process exits before answering.
     Die,
-    /// The process hangs (replaced by `sleep`, so a kill closes the pipe).
+    /// The process hangs (replaced by `sleep`, so a kill closes the pipe;
+    /// a SIGINT ends it too).
     Hang,
+    /// The check runs until a SIGINT, then answers as Z3 does after
+    /// `check-sat-assuming`: `unknown`, reason `canceled` (which a hit
+    /// Resource_Limit also gives), and the process lives on.
+    Interruptible { cost: u64 },
+    /// The check hangs and ignores SIGINT; only a kill ends it.
+    IgnoresInterrupt,
 }
 
 fn reply(verdict: &'static str, cost: u64) -> Answer {
@@ -75,6 +84,13 @@ impl Fake {
                 ),
                 Answer::Die => "exit 0".into(),
                 Answer::Hang => "exec sleep 30".into(),
+                Answer::Interruptible { cost } => format!(
+                    "int=0; trap 'int=1' INT; \
+                     while [ \"$int\" = 0 ]; do sleep 0.02; done; trap - INT; \
+                     count=$((count+{cost})); reason='canceled'; \
+                     printf '%s\\n' unknown"
+                ),
+                Answer::IgnoresInterrupt => "trap '' INT; exec sleep 30".into(),
             };
             arms.push_str(&format!("      {i}) {body} ;;\n"));
         }
@@ -82,6 +98,7 @@ impl Fake {
         let n = dir.join("n");
         let script = format!(
             r#"#!/bin/sh
+printf 'START\n' >> '{log}'
 count=100
 core='()'
 reason=''
@@ -121,7 +138,7 @@ done
         fs::read_to_string(self.dir.join("log"))
             .unwrap_or_default()
             .lines()
-            .filter(|l| !l.starts_with("(echo "))
+            .filter(|l| !l.starts_with("(echo ") && *l != "START")
             .map(str::to_owned)
             .collect()
     }
@@ -272,24 +289,130 @@ fn a_dead_process_is_a_solver_error_and_is_restarted() {
     assert_eq!(next.resources_consumed, 3);
 }
 
+/// Interrupt `s`'s Check, on another thread as the Time_Budget's timer
+/// does, `after` the fake has received the check command (it logs each line
+/// before acting on it), so the stop meets a solving Check however slowly
+/// the preparation ran. Returns the Check and the time from the interrupt
+/// to its end.
+fn interrupted_check(
+    fake: &Fake,
+    s: &mut Z3Session,
+    after: Duration,
+    check: impl FnOnce(&mut Z3Session) -> CheckOutcome,
+) -> (CheckOutcome, Duration) {
+    let handle = s.interrupt_handle();
+    let log = fake.dir.join("log");
+    let checks_before = check_commands(&log);
+    let t = std::thread::spawn(move || {
+        while check_commands(&log) == checks_before {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(after);
+        handle.interrupt();
+        Instant::now()
+    });
+    let o = check(s);
+    let end = Instant::now();
+    let interrupted_at = t.join().unwrap();
+    (o, end.saturating_duration_since(interrupted_at))
+}
+
+fn check_commands(log: &Path) -> usize {
+    fs::read_to_string(log)
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.starts_with("(check-sat"))
+        .count()
+}
+
+fn starts(fake: &Fake) -> usize {
+    fs::read_to_string(fake.dir.join("log"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| *l == "START")
+        .count()
+}
+
+/// The stop latency of Requirement 9.2, with room for a loaded machine.
+const LATENCY: Duration = Duration::from_secs(1);
+
 #[test]
-fn the_interrupt_kills_a_hanging_check_and_stops_later_ones() {
+fn an_answered_interrupt_stops_the_check_and_keeps_the_process() {
+    let fake = Fake::new(&[Answer::Interruptible { cost: 7 }, reply("unsat", 1)]);
+    let mut s = session(&fake, &["cov%a"]);
+    let (o, took) = interrupted_check(&fake, &mut s, Duration::from_millis(200), |s| {
+        s.initial_check(Some(1_000), 0)
+    });
+    assert_eq!(o.result, CheckResult::Stopped);
+    assert_eq!(o.resources_consumed, 7, "measured, not the limit");
+    assert!(o.core.is_none());
+    assert!(took < LATENCY, "{took:?}");
+    assert!(o.duration >= Duration::from_millis(200));
+    // The same process runs the next Check.
+    let next = s.initial_check(None, 0);
+    assert_eq!(next.result, CheckResult::Unsat);
+    assert_eq!(starts(&fake), 1);
+    // The reason, `canceled`, would read as a hit limit; it is not asked.
+    assert!(
+        !fake
+            .log()
+            .iter()
+            .any(|l| l.starts_with("(get-info :reason-unknown)")),
+        "{:?}",
+        fake.log()
+    );
+}
+
+#[test]
+fn a_check_that_dies_of_the_interrupt_is_stopped_and_the_process_restarted() {
     let fake = Fake::new(&[Answer::Hang, reply("unsat", 1)]);
     let mut s = session(&fake, &["cov%a"]);
-    let handle = s.interrupt_handle();
-    let t = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
-        handle.interrupt();
+    let (o, took) = interrupted_check(&fake, &mut s, Duration::from_millis(200), |s| {
+        s.initial_check(None, 0)
     });
-    let start = Instant::now();
-    let o = s.initial_check(None, 0);
-    t.join().unwrap();
     assert_eq!(o.result, CheckResult::Stopped);
-    assert!(start.elapsed() < Duration::from_secs(5), "stopped promptly");
-    assert!(o.duration >= Duration::from_millis(150));
-    let later = s.check_with_labels(&labels(&["cov%a"]), None, 0);
-    assert_eq!(later.result, CheckResult::Stopped);
-    assert_eq!(later.duration, Duration::ZERO);
+    assert_eq!(o.resources_consumed, 0, "not measured");
+    assert!(took < LATENCY, "{took:?}");
+    let next = s.check_with_labels(&labels(&["cov%a"]), None, 0);
+    assert_eq!(next.result, CheckResult::Unsat);
+    assert_eq!(starts(&fake), 2, "a new process");
+}
+
+#[test]
+fn a_check_that_ignores_the_interrupt_is_killed_within_the_latency() {
+    let fake = Fake::new(&[Answer::IgnoresInterrupt, reply("sat", 2)]);
+    let mut s = session(&fake, &["cov%a"]);
+    let (o, took) = interrupted_check(&fake, &mut s, Duration::from_millis(100), |s| {
+        s.check_with_labels(&labels(&["cov%a"]), None, 0)
+    });
+    assert_eq!(o.result, CheckResult::Stopped);
+    assert!(
+        took >= verus_cov_solver::interrupt::SIGINT_GRACE,
+        "SIGINT first, kill after the grace: {took:?}"
+    );
+    assert!(took < LATENCY, "{took:?}");
+    let next = s.initial_check(None, 0);
+    assert_eq!(next.result, CheckResult::Sat);
+    assert_eq!(starts(&fake), 2);
+}
+
+#[test]
+fn an_interrupt_between_checks_stops_only_the_next_check() {
+    let fake = Fake::new(&[reply("sat", 1), reply("unsat", 2)]);
+    let mut s = session(&fake, &["cov%a"]);
+    let first = s.initial_check(None, 0);
+    assert_eq!(first.result, CheckResult::Sat);
+    // While idle, no signal is sent: the fake, like Z3, would die of it.
+    s.interrupt_handle().interrupt();
+    let stopped = s.initial_check(None, 0);
+    assert_eq!(stopped.result, CheckResult::Stopped);
+    assert_eq!(stopped.duration, Duration::ZERO);
+    let next = s.initial_check(None, 0);
+    assert_eq!(next.result, CheckResult::Unsat);
+    assert_eq!(starts(&fake), 1, "the process was not touched");
+    // Handles are fresh: a second stop works like the first.
+    s.interrupt_handle().interrupt();
+    assert_eq!(s.initial_check(None, 0).result, CheckResult::Stopped);
 }
 
 #[test]

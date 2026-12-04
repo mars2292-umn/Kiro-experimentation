@@ -9,3 +9,7 @@ publish.workspace = true
 [dependencies]
 verus-cov-model.workspace = true
 verus-cov-core.workspace = true
+
+# Sends SIGINT to Z3 to stop a Check in flight (task 21.2).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"

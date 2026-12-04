@@ -12,7 +12,10 @@
 //! moves the clock by its scripted duration, and an interrupt through the
 //! session's [`InterruptHandle`] (for example the Time_Budget's deadline
 //! timer) cuts it short with the result `stopped`, so the Time_Budget is
-//! testable without wall-clock time.
+//! testable without wall-clock time. As with the Z3 session (task 21.2), a
+//! stop request ends exactly one Check: the one in flight, or the next one
+//! when it arrives between Checks; later Checks on the session run normally.
+//! A request that arrives as a Check completes is used up by it.
 //!
 //! ```
 //! use std::time::Duration;
@@ -40,6 +43,7 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use verus_cov_core::budget::SimulatedClock;
@@ -289,7 +293,7 @@ impl SolverProvider for MockSolver {
             script,
             clock: self.clock.clone(),
             stop_latency: self.stop_latency,
-            handle: InterruptHandle::new(),
+            stop: Arc::new(AtomicBool::new(false)),
             log: Arc::clone(&self.log),
         }))
     }
@@ -300,7 +304,8 @@ struct MockSession {
     script: SessionScript,
     clock: Option<SimulatedClock>,
     stop_latency: Duration,
-    handle: InterruptHandle,
+    /// A pending stop request, set by any handle of this session.
+    stop: Arc<AtomicBool>,
     log: Arc<Mutex<Log>>,
 }
 
@@ -338,14 +343,17 @@ impl MockSession {
             resources_consumed: resources,
             duration,
         };
-        if self.handle.is_interrupted() {
+        // A request made between Checks stops this one at once.
+        if self.stop.swap(false, Ordering::SeqCst) {
             return stopped(Duration::ZERO, 0);
         }
         // Time passes, unless an interrupt ends the Check first.
         let duration = match &self.clock {
             Some(clock) => {
-                let moved = clock.advance_until(s.duration, || self.handle.is_interrupted());
-                if self.handle.is_interrupted() && moved < s.duration {
+                let moved = clock.advance_until(s.duration, || self.stop.load(Ordering::SeqCst));
+                // A request is used up by the Check it arrived during.
+                let requested = self.stop.swap(false, Ordering::SeqCst);
+                if requested && moved < s.duration {
                     clock.advance(self.stop_latency);
                     let run = moved + self.stop_latency;
                     let fraction = if s.duration.is_zero() {
@@ -406,8 +414,11 @@ impl SolverSession for MockSession {
         self.check(CallKind::CheckWithLabels, enabled.clone(), rlimit, seed)
     }
 
+    /// A fresh handle per call, as the Z3 session gives: the core's handle
+    /// flag is sticky, so the request itself is kept by the session.
     fn interrupt_handle(&self) -> InterruptHandle {
-        self.handle.clone()
+        let stop = Arc::clone(&self.stop);
+        InterruptHandle::with_action(move || stop.store(true, Ordering::SeqCst))
     }
 }
 
@@ -561,9 +572,33 @@ mod tests {
         assert!(budget.is_exhausted());
         assert!(budget.begin_shrink_check(&s.interrupt_handle()).is_none());
 
-        // Initial and Confirmation checks still run on a new session (7.10).
+        // Initial and Confirmation checks still run on a new session (7.10)
+        // and on the same one: the stop ended one Check only (21.2).
         let mut other = open(&mut solver, "o");
         assert_eq!(other.initial_check(None, 0).result, CheckResult::Sat);
+        assert_eq!(s.initial_check(None, 0).result, CheckResult::Sat);
+    }
+
+    #[test]
+    fn a_stop_between_checks_ends_only_the_next_check() {
+        let mut solver = MockSolver::new();
+        solver.script(
+            ob("o"),
+            SessionScript::new(labels(["a"])).otherwise(Scripted::sat()),
+        );
+        let mut s = open(&mut solver, "o");
+        let h = s.interrupt_handle();
+        h.interrupt();
+        h.interrupt(); // a repeated request on one handle is one request
+        assert_eq!(s.initial_check(None, 0).result, CheckResult::Stopped);
+        assert_eq!(s.initial_check(None, 0).result, CheckResult::Sat);
+        s.interrupt_handle().interrupt();
+        let stopped = s.check_with_labels(&labels(["a"]), None, 0);
+        assert_eq!(
+            (stopped.result, stopped.duration),
+            (CheckResult::Stopped, Duration::ZERO)
+        );
+        assert_eq!(s.initial_check(None, 0).result, CheckResult::Sat);
     }
 
     #[test]

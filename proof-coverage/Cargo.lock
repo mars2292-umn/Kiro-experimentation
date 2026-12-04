@@ -944,6 +944,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "verus-cov-core",
  "verus-cov-model",
  "verus-cov-testkit",
@@ -953,6 +954,7 @@ dependencies = [
 name = "verus-cov-solver"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "verus-cov-core",
  "verus-cov-model",
 ]
