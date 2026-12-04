@@ -1,6 +1,7 @@
 //! Mocks and proptest generators for the Verus_Cov test suites.
 
 pub mod gen_argv;
+pub mod gen_element;
 pub mod gen_obligation;
 pub mod gen_oracle;
 pub mod gen_propquery;

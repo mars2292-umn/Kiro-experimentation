@@ -150,7 +150,27 @@ pub struct VerifiedRun {
     /// Normal_Verus_Run's queries of that function; absent when they ran
     /// without one (Requirement 14.2).
     pub function_rlimits: BTreeMap<FunctionId, u64>,
+    /// For each function implementing a trait method declared outside the
+    /// Target_Crate, the number of requires clauses it inherits from that
+    /// declaration; absent when none (Requirements 14.1, 15.7). They are not
+    /// Source_Elements.
+    pub outside_trait_requires: BTreeMap<FunctionId, usize>,
+    /// The constructs for which no per-obligation Checks can be produced
+    /// (Requirement 11.7); every Proof_Obligation of their functions gets
+    /// Assumed_Necessary with unsupported_feature.
+    pub unsupported_constructs: Vec<UnsupportedConstruct>,
     pub query_access: Box<dyn QueryAccess>,
+}
+
+/// A Verus construct in a function for which the Core_Analyzer cannot
+/// produce per-obligation Checks (Requirement 11.7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsupportedConstruct {
+    pub function: FunctionId,
+    /// The construct kind, for the Unsupported_Feature Diagnostic.
+    pub kind: String,
+    /// Candidates for the construct's Source_Span (Requirement 17).
+    pub span: SpanCandidates,
 }
 
 impl fmt::Debug for VerifiedRun {
@@ -159,6 +179,8 @@ impl fmt::Debug for VerifiedRun {
             .field("source_model", &self.source_model)
             .field("obligations", &self.obligations)
             .field("function_rlimits", &self.function_rlimits)
+            .field("outside_trait_requires", &self.outside_trait_requires)
+            .field("unsupported_constructs", &self.unsupported_constructs)
             .finish_non_exhaustive()
     }
 }

@@ -269,7 +269,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 23: Obligation_Status precedence selects the first matching condition**
     - **Validates: Requirements 10.2, 10.5, 10.10**
 
-- [ ] 10. Implement Element_Status aggregation
+- [x] 10. Implement Element_Status aggregation
   - [x] 10.1 Implement Element_Status aggregation in `crates/verus-cov-core/src/element_status.rs`
     - Exactly three Element_Statuses per Source_Element; Trusted and Not_Verified (with excluded_by_arguments when set) for all three categories
     - Checked elements: first of Necessary, Assumed_Necessary, Redundant, Unused; Assumed_Necessary reason by the Requirement 11.8 precedence
@@ -277,21 +277,21 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Unused with no_hypothesis_occurrence under Requirement 11.3; obligations of unsupported-construct functions count as having an Unattributed_Hypothesis when their Hypotheses cannot be determined
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.8, 11.9, 11.10, 11.11, 21.2_
 
-  - [ ] 10.2 Write property test for the element-soundness invariant
+  - [x] 10.2 Write property test for the element-soundness invariant
     - **Property 28: Element-soundness invariant**
     - **Validates: Requirements 11.10**
     - Required: soundness of Not_Covered claims (Requirement 21)
 
-  - [ ] 10.3 Write property test for the per-category no-occurrence invariant
+  - [x] 10.3 Write property test for the per-category no-occurrence invariant
     - **Property 27: no_hypothesis_occurrence and the per-category no-occurrence invariant**
     - **Validates: Requirements 11.3, 21.2**
     - Required: Requirement 21.2 is a soundness criterion for Not_Covered claims
 
-  - [ ] 10.4 Write property test for Element_Status aggregation
+  - [x] 10.4 Write property test for Element_Status aggregation
     - **Property 26: Each element gets exactly three Element_Statuses aggregated by the status precedence**
     - **Validates: Requirements 11.1, 11.2, 11.4, 11.8, 11.11**
 
-  - [ ] 10.5 Write property test for Trusted and Not_Verified element statuses
+  - [x] 10.5 Write property test for Trusted and Not_Verified element statuses
     - **Property 29: Trusted and Not_Verified element statuses**
     - **Validates: Requirements 11.5, 11.6**
 
@@ -316,7 +316,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 14.3, 14.4, 14.5**
 
 - [ ] 12. Wire the Core_Analyzer
-  - [ ] 12.1 Implement `CoreAnalyzer::analyze` in `crates/verus-cov-core/src/analyzer.rs`
+  - [x] 12.1 Implement `CoreAnalyzer::analyze` in `crates/verus-cov-core/src/analyzer.rs`
     - Process obligations in the D-3 order from `defaults.rs`: open one session per obligation, run the Initial_Check, Confirmation_Check, and Shrinking_Pass, then assign Obligation_Statuses and Element_Statuses, then run the Vacuity_Checker
     - Functions with constructs the Core_Analyzer cannot check per obligation: Assumed_Necessary with unsupported_feature, one Diagnostic per construct, continue with other functions
     - Pass the same Solver_Seed to every Check; return `AnalysisResult` or an internal error from a violated invariant

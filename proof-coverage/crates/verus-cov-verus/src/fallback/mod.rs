@@ -73,6 +73,9 @@ impl FallbackRun {
             source_model: self.source_model,
             obligations: self.capture.enumeration.obligations,
             function_rlimits: self.capture.function_rlimits,
+            // Neither is read from the SMT log yet.
+            outside_trait_requires: Default::default(),
+            unsupported_constructs: Vec::new(),
             query_access: Box::new(self.capture.queries),
         }
     }

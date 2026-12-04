@@ -161,6 +161,9 @@ pub fn verified_run(
     Ok(VerifiedRun {
         obligations: queries.enumeration().obligations.clone(),
         function_rlimits: queries.function_rlimits(),
+        // Neither is in the sidecar yet.
+        outside_trait_requires: Default::default(),
+        unsupported_constructs: Vec::new(),
         source_model,
         query_access: Box::new(queries),
     })
