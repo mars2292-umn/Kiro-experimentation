@@ -205,6 +205,18 @@ The user adopted these recommendations on 2026-12-03.
   - the rule that the first `--` is consumed;
   - the `--error-format` deny-list entry.
 
+## Decided in wave 6
+
+- **A decreases clause records whether it is a loop's** (`of_loop` on
+  `SourceModelElement`). The driver's syntax walk knows which it parsed, so
+  the Trust_Mapper no longer infers it from spans. The report's element
+  kinds are unchanged: both are a decreases clause (Requirement 5.9).
+- **An External_Body function's own decreases clause is Not_Verified**, not
+  Checked. Verus does not check the termination of a function whose body it
+  does not verify, so Checked would overclaim. Requirement 3.9 now names
+  each decreases clause of an External_Body function along with its
+  Body_Elements.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

@@ -8,8 +8,7 @@
 //! |---------------------------|----------------------------------|---------------------------------|
 //! | External                  | any                              | Not_Verified (3.9)              |
 //! | External_Body             | requires or ensures clause       | Trusted (3.13)                  |
-//! | External_Body             | Body_Element                     | Not_Verified (3.9)              |
-//! | External_Body             | its own decreases clause         | Checked (3.10)                  |
+//! | External_Body             | any other                        | Not_Verified (3.9)              |
 //! | Verified, excluded        | any                              | Not_Verified, excluded (3.11)   |
 //! | Contains_Assume, excluded | any                              | Not_Verified, excluded (3.11)   |
 //! | Contains_Assume           | an assume or admit statement     | Trusted (3.8)                   |
@@ -77,8 +76,9 @@ pub fn element_trust(element: &SourceModelElement, owner: Option<Owner<'_>>) -> 
         FunctionClass::External => class(TrustClass::NotVerified),
         FunctionClass::ExternalBody => match element.kind {
             ElementKind::RequiresClause | ElementKind::EnsuresClause => class(TrustClass::Trusted),
-            _ if is_body_element(element) => class(TrustClass::NotVerified),
-            _ => class(TrustClass::Checked),
+            // The body and the function's own decreases clause: Verus
+            // checks neither (3.9).
+            _ => class(TrustClass::NotVerified),
         },
         FunctionClass::Verified | FunctionClass::ContainsAssume if owner.excluded => ElementTrust {
             class: TrustClass::NotVerified,
@@ -278,11 +278,11 @@ mod tests {
     }
 
     #[test]
-    fn rules_3_9_and_3_13_external_body_body_is_not_verified_and_specs_trusted() {
+    fn rules_3_9_and_3_13_external_body_specs_trusted_and_the_rest_not_verified() {
         let want = expect(&[
             ("req", T, false),
             ("ens", T, false),
-            ("dec", C, false),
+            ("dec", N, false),
             ("stmt", N, false),
             ("proof", N, false),
             ("inv", N, false),

@@ -345,7 +345,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Validates: Requirements 3.3, 3.4, 3.5, 3.6**
 
   - [x] 14.4 Implement Trust_Class assignment (`trust_class.rs`, `mapper.rs`)
-    - Trusted for assume and admit in non-excluded Contains_Assume functions and for requires and ensures of External_Body functions; Not_Verified for External_Body bodies, External functions, and functions in the `ExclusionSet` (with excluded_by_arguments); Checked otherwise
+    - Trusted for assume and admit in non-excluded Contains_Assume functions and for requires and ensures of External_Body functions; Not_Verified for External_Body bodies and decreases clauses, External functions, and functions in the `ExclusionSet` (with excluded_by_arguments); Checked otherwise
     - _Requirements: 3.8, 3.9, 3.10, 3.11, 3.13_
 
   - [ ] 14.5 Write property test for Trust_Class assignment

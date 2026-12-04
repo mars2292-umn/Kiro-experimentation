@@ -701,7 +701,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 9: Every Source_Element gets exactly one Trust_Class
 
-*For all* source models, each Source_Element has exactly one Trust_Class, equal to Not_Verified for External/External_Body bodies and excluded functions (with excluded_by_arguments where applicable), Trusted for assume/admit in Contains_Assume functions and External_Body spec clauses, and Checked otherwise.
+*For all* source models, each Source_Element has exactly one Trust_Class, equal to Not_Verified for External functions, External_Body bodies and decreases clauses, and excluded functions (with excluded_by_arguments where applicable), Trusted for assume/admit in Contains_Assume functions and External_Body spec clauses, and Checked otherwise.
 
 **Validates: Requirements 3.8, 3.9, 3.10, 3.11, 3.13**
 
