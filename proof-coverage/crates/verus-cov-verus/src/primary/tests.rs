@@ -10,8 +10,8 @@ use verus_cov_core::labeler::label_for;
 use verus_cov_core::solver_api::{QueryError, QueryRef};
 use verus_cov_model::ids::{FunctionId, ObligationId};
 use verus_cov_model::sidecar::{
-    ChunkPrefix, ContextChunk, FunctionElements, Hypothesis, HypothesisClass, SIDECAR_VERSION,
-    SidecarGoal, SidecarQuery, VirElement, VirElementKind,
+    ChunkPrefix, ContextChunk, Expansion, FunctionElements, Hypothesis, HypothesisClass,
+    SIDECAR_VERSION, SidecarGoal, SidecarQuery, VirElement, VirElementKind,
 };
 use verus_cov_model::source::ElementKind;
 use verus_cov_model::span::SourceSpan;
@@ -150,13 +150,34 @@ fn sidecar(m: &SourceModel) -> Sidecar {
                     note: "postcondition not satisfied".into(),
                     callee: None,
                     span: Some(verus_text(&ens)),
+                    source_callsite: Some(verus_text(&ens)),
+                    expansion_chain: vec![],
                     pointer_width: None,
                 },
+                // A goal from a macro_rules expansion: its span lies in the
+                // macro's definition, its chain names the invocations.
                 SidecarGoal {
                     label: 1,
                     note: "assertion failed".into(),
                     callee: None,
-                    span: None,
+                    span: Some("macros.rs:3:9: 3:20 (#4)".into()),
+                    source_callsite: Some(verus_text(&ens)),
+                    expansion_chain: vec![
+                        Expansion {
+                            kind: "Desugaring(QuestionMark)".into(),
+                            macro_name: None,
+                            is_macro_rules: false,
+                            call_site: Some("macros.rs:3:9: 3:20".into()),
+                            def_site: None,
+                        },
+                        Expansion {
+                            kind: "Macro(Bang, \"m\")".into(),
+                            macro_name: Some("m".into()),
+                            is_macro_rules: true,
+                            call_site: Some(verus_text(&ens)),
+                            def_site: Some("macros.rs:1:1: 5:2".into()),
+                        },
+                    ],
                     pointer_width: None,
                 },
             ],
@@ -208,6 +229,24 @@ fn obligations_and_their_attribution() {
         obs[0].goal_span.span.as_ref().map(|s| s.file()),
         Some("/w/lib.rs")
     );
+    assert!(obs[0].goal_span.invocation_chain.is_empty());
+    // The goal from a macro expansion keeps its span in the definition and
+    // gets the macro invocations of its chain, innermost first, each at its
+    // call site; the desugaring is not a macro invocation.
+    let g = &obs[1].goal_span;
+    assert_eq!(g.span.as_ref().map(|s| s.file()), Some("/w/macros.rs"));
+    let chain: Vec<(&str, bool, Option<&str>)> = g
+        .invocation_chain
+        .iter()
+        .map(|m| {
+            (
+                m.macro_name.as_str(),
+                m.is_macro_rules,
+                m.span.as_ref().map(|s| s.file()),
+            )
+        })
+        .collect();
+    assert_eq!(chain, [("m", true, Some("/w/lib.rs"))]);
     let map = q.hypotheses(&obs[0].id).unwrap();
     assert!(map.is_well_formed());
     let labeled: Vec<&str> = map.labels.keys().map(|e| e.as_str()).collect();

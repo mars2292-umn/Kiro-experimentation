@@ -12,11 +12,15 @@
 //!   function, and one Diagnostic naming it, and unmapped Source_Elements are
 //!   counted in their function's and the crate's Rollups (17.6, 17.7).
 //!
-//! The Source_Model gives every Source_Element a span in a Source_File, so on
-//! a real crate only a Goal_Element can be unmapped, and the only goals that
-//! are today are the vstd macro's, which 17.4 maps to their invocation site
-//! (see the ignored tests). The unmapped test therefore checks the rules for
-//! whatever the run reports unmapped and does not require that anything is.
+//! - Goal_Elements follow the same rules: a goal from a macro_rules
+//!   expansion is reported at the outermost invocation with its definition
+//!   span, and the vstd macro's goals, whose spans lie in vstd, at the
+//!   invocation written in the crate (17.4, 17.5).
+//!
+//! The Source_Model gives every Source_Element a span in a Source_File, and
+//! every goal of this fixture has a span or an invocation site in one, so the
+//! unmapped test checks the rules for whatever the run reports unmapped and
+//! does not require that anything is.
 
 use crate::harness::{Fixture, tools};
 use serde_json::{Value, json};
@@ -244,13 +248,13 @@ fn a_macro_rules_invocation_site_ends_at_its_closing_delimiter() {
 
 /// 17.4 applies to Goal_Elements too: the assertion goal produced by
 /// `arith_fact!()` is reported at the outermost macro_rules invocation in the
-/// function body, marked macro_invocation_site.
+/// function body, marked macro_invocation_site, with the asserted expression
+/// in `arith_fact`'s definition as its definition span. Goals written
+/// directly have no definition span.
 #[test]
-#[ignore = "defect: the patched Verus records goal spans without their macro expansion \
-            chain (task 22.6), so a goal from a macro_rules expansion is reported direct at \
-            its span inside the definition; the report also has no definition span for goals"]
 fn a_macro_rules_goal_maps_to_the_outermost_invocation_site() {
     let Some((report, src)) = run() else { return };
+    let definition = src.span("arith_fact definition", "2 + 2 == 4");
     for (function, mark, invocation) in [
         ("crate::one_level", "one_level invocation", "arith_fact!()"),
         ("crate::nested", "nested invocation", "two_facts!()"),
@@ -259,30 +263,41 @@ fn a_macro_rules_goal_maps_to_the_outermost_invocation_site() {
         assert_eq!(goals.len(), 1, "{function}: {goals:#?}");
         assert_eq!(goals[0]["goal_span_mark"], "macro_invocation_site");
         assert_eq!(goals[0]["goal_span"], src.span(mark, invocation));
+        assert_eq!(
+            goals[0]["goal_definition_span"], definition,
+            "{function}: {}",
+            goals[0]
+        );
+    }
+    // The inner invocation inside `two_facts`'s definition is never a
+    // reported goal span.
+    let inner = src.line("two_facts inner invocation");
+    for o in report["obligations"].as_array().expect("obligations") {
+        assert_ne!(o["goal_span"]["start_line"], inner, "{o}");
+        if o["goal_span_mark"] != "macro_invocation_site" {
+            assert!(o["goal_definition_span"].is_null(), "{o}");
+        }
     }
 }
 
-/// `assert_seqs_equal!` is a macro_rules macro of vstd: its goals have no span
-/// in a Source_File, and the outermost macro_rules invocation written in the
-/// crate is `assert_seqs_equal!(...)` in `seqs`, so 17.4 reports them there,
-/// marked macro_invocation_site, with no definition span.
+/// `assert_seqs_equal!` is a macro of vstd: its goals have no span in a
+/// Source_File, and the only invocation written in the crate is
+/// `assert_seqs_equal!(...)` in `seqs` (the macros it invokes in turn are
+/// invoked inside vstd), so they are reported there, marked
+/// macro_invocation_site, with no definition span (17.4, 17.5).
 #[test]
-#[ignore = "defect: the patched Verus records goal spans without their macro expansion \
-            chain (task 22.6), so the vstd macro's goals, whose spans lie in vstd, are \
-            reported unmapped"]
 fn a_vstd_macro_goal_maps_to_its_invocation_site() {
     let Some((report, src)) = run() else { return };
     let line = src.line("vstd macro");
-    let col = src.lines[line - 1]
-        .find("assert_seqs_equal!")
-        .expect("the invocation")
-        + 1;
+    let invocation = "assert_seqs_equal!(s, s.subrange(0, s.len() as int))";
+    let want = src.span("vstd macro", invocation);
+    assert_eq!(want["start_line"], line);
     let goals = goals_of(report, "crate::seqs", "assertion");
     assert!(!goals.is_empty(), "no assertion goal of crate::seqs");
     for g in goals {
         assert_eq!(g["goal_span_mark"], "macro_invocation_site", "{g}");
-        assert_eq!(g["goal_span"]["start_line"], line, "{g}");
-        assert_eq!(g["goal_span"]["start_col"], col, "{g}");
+        assert_eq!(g["goal_span"], want, "{g}");
+        assert!(g["goal_definition_span"].is_null(), "{g}");
     }
 }
 

@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use verus_cov_testkit::gen_writer::writer_case;
 
-const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.0.0.schema.json");
+const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.1.0.schema.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -153,20 +153,20 @@ proptest! {
     fn written_reports_validate_and_their_references_resolve(case in writer_case()) {
         let r = common::build(&case);
         let v = common::json(&r);
-        prop_assert_eq!(v["schema_version"].as_str(), Some("2.0.0"));
+        prop_assert_eq!(v["schema_version"].as_str(), Some("2.1.0"));
         let (problems, _) = check(&v);
         prop_assert!(problems.is_empty(), "{:#?}", problems);
     }
 }
 
-/// The schema document is the one of Schema_Version 2.0.0.
+/// The schema document is the one of Schema_Version 2.1.0.
 #[test]
 fn the_schema_file_is_the_one_of_its_version() {
     let schema: Value = serde_json::from_str(SCHEMA_TEXT).unwrap();
     assert!(
         schema["$id"]
             .as_str()
-            .is_some_and(|id| id.ends_with("coverage-report-2.0.0.schema.json"))
+            .is_some_and(|id| id.ends_with("coverage-report-2.1.0.schema.json"))
     );
 }
 

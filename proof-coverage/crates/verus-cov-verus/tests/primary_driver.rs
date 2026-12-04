@@ -239,3 +239,157 @@ fn spike1_crate_every_obligation_labeled_and_unsat() {
     check_run(&run, &z3, "spike1");
     mapping_report(&verus, &z3, &root, "spike1");
 }
+
+/// The 1-based line of `text` that ends with `// MARK: {mark}`.
+fn marked_line(text: &str, mark: &str) -> u32 {
+    let found: Vec<usize> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.trim_end().ends_with(&format!("// MARK: {mark}")))
+        .map(|(i, _)| i + 1)
+        .collect();
+    assert_eq!(found.len(), 1, "one line marked {mark}");
+    found[0] as u32
+}
+
+/// On `tests/data/primary/goals.rs`:
+/// - the definition `(= tmp%.. e)` of the temporary an assert is evaluated
+///   into is unguarded and recorded as Prelude with origin `temporary`
+///   (Requirement 5.10), while the assumed copy of the assertion stays a
+///   guarded Hypothesis;
+/// - a goal from a macro_rules expansion keeps its span in the definition
+///   and carries the expansion chain, whose macro_rules invocation is the
+///   one in the function body (Requirement 17.4); the driver turns the chain
+///   into the goal's invocation candidates;
+/// - a goal written directly has no chain and is its own call site.
+#[test]
+fn goals_carry_temporaries_and_expansion_chains() {
+    use verus_cov_model::sidecar::{HypothesisClass, SidecarQuery, VerusSpan};
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = data("primary/goals.rs");
+    let text = std::fs::read_to_string(&root).unwrap();
+    let capture = CaptureDir::new().unwrap();
+    let args: Vec<OsString> = vec![root.clone().into(), "--crate-type=lib".into()];
+    let run = run_patched(&verus, &args, &z3, capture);
+    let sidecar = read_sidecar(&sidecar_dir(&run.capture)).unwrap();
+    let query = |name: &str| -> &SidecarQuery {
+        sidecar
+            .files
+            .iter()
+            .flat_map(|f| f.queries.iter())
+            .find(|q| q.description == "Function-Def" && q.function.ends_with(name))
+            .unwrap_or_else(|| panic!("no query of {name}"))
+    };
+    let assertion = |q: &SidecarQuery| {
+        let goals: Vec<_> = q
+            .goals
+            .iter()
+            .filter(|g| g.note == "assertion failed")
+            .cloned()
+            .collect();
+        assert_eq!(goals.len(), 1, "{}: {goals:?}", q.function);
+        goals.into_iter().next().unwrap()
+    };
+
+    // The temporary of the assert.
+    let q = query("::asserted");
+    let temps: Vec<_> = q
+        .hypotheses
+        .iter()
+        .filter(|h| h.origin == "temporary")
+        .collect();
+    assert!(
+        !temps.is_empty(),
+        "no temporary definition: {:?}",
+        q.hypotheses
+    );
+    for h in temps {
+        assert_eq!(h.class, HypothesisClass::Prelude);
+        assert!(h.labels.is_empty());
+    }
+    assert!(
+        q.hypotheses
+            .iter()
+            .any(|h| h.class == HypothesisClass::Hypothesis && h.origin == "assume"),
+        "the assumed copy of the assertion stays guarded: {:?}",
+        q.hypotheses
+    );
+    let lines: Vec<&str> = q.body.lines().map(str::trim).collect();
+    let mut definitions = 0;
+    for (i, l) in lines.iter().enumerate() {
+        if l.starts_with("(= tmp%") {
+            definitions += 1;
+            let before = lines[..i].iter().rev().find(|l| !l.is_empty());
+            assert!(
+                !before.is_some_and(|b| b.starts_with("cov%v") || b.starts_with("(and cov%v")),
+                "a guarded temporary definition: {:?} {l}",
+                before
+            );
+        }
+    }
+    assert!(definitions > 0, "{}", q.body);
+    let direct = assertion(q);
+    assert!(direct.expansion_chain.is_empty(), "{direct:?}");
+    assert_eq!(
+        direct.source_callsite.as_deref(),
+        direct.span.as_deref().and_then(|s| s.strip_suffix(" (#0)"))
+    );
+
+    // The goal from `check_pos!`.
+    let goal = assertion(query("::expanded"));
+    let span = VerusSpan::parse(goal.span.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        span.start_line,
+        marked_line(&text, "definition"),
+        "{goal:?}"
+    );
+    let rules: Vec<_> = goal
+        .expansion_chain
+        .iter()
+        .filter(|x| x.is_macro_rules)
+        .collect();
+    assert_eq!(rules.len(), 1, "{goal:?}");
+    assert_eq!(rules[0].macro_name.as_deref(), Some("check_pos"));
+    let line = marked_line(&text, "invocation");
+    let col = text
+        .lines()
+        .nth(line as usize - 1)
+        .unwrap()
+        .find("check_pos!(x)")
+        .unwrap() as u32
+        + 1;
+    let site = VerusSpan::parse(rules[0].call_site.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        (site.start_line, site.start_col, site.end_line, site.end_col),
+        (line, col, line, col + "check_pos!(x)".len() as u32),
+        "the invocation through its closing delimiter"
+    );
+    let callsite = VerusSpan::parse(goal.source_callsite.as_deref().unwrap()).unwrap();
+    assert_eq!(callsite.start_line, line);
+
+    // Through the driver: the goal's candidates hold the invocation.
+    let mut config = ExtractConfig::new(&root);
+    config.dep_info_files = None;
+    let model = verus_cov_verus::source_model::extract(&config, &FsReader).model;
+    let q = PrimaryQueries::new(sidecar.clone(), &model).unwrap();
+    let chained: Vec<_> = q
+        .enumeration()
+        .obligations
+        .iter()
+        .filter(|o| !o.goal_span.invocation_chain.is_empty())
+        .collect();
+    assert_eq!(chained.len(), 1, "{chained:#?}");
+    let inv = &chained[0].goal_span.invocation_chain;
+    let rules: Vec<_> = inv.iter().filter(|m| m.is_macro_rules).collect();
+    assert_eq!(rules.len(), 1, "{inv:?}");
+    assert_eq!(rules[0].macro_name, "check_pos");
+    let s = rules[0].span.as_ref().expect("the invocation's span");
+    assert_eq!((s.start_line(), s.start_col()), (line, col));
+    assert_eq!(
+        chained[0].goal_span.span.as_ref().map(|s| s.start_line()),
+        Some(marked_line(&text, "definition"))
+    );
+}

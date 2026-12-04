@@ -53,7 +53,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// The version of the format below. A reader rejects any other version.
-pub const SIDECAR_VERSION: u32 = 1;
+/// Version 2 added the goals' `source_callsite` and `expansion_chain`.
+pub const SIDECAR_VERSION: u32 = 2;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
@@ -354,8 +355,17 @@ pub struct SidecarGoal {
     /// For a precondition goal, the SMT head `req%<callee>` of the callee
     /// whose precondition it is.
     pub callee: Option<String>,
-    /// The goal's span (Verus text form).
+    /// The goal's span (Verus text form, with its ` (#n)` syntax context).
     pub span: Option<String>,
+    /// rustc's `source_callsite` of the span: the outermost invocation site
+    /// for a span from a macro expansion, the span itself for one written
+    /// directly; `None` when the span is unknown or its expansion could not
+    /// be read (a span Verus made that no VIR node of the crate carries).
+    pub source_callsite: Option<String>,
+    /// The expansions that produced the span, innermost first, as for a
+    /// [`VirElement`]: the patched Verus reads them on the rustc thread for
+    /// every VIR span of the crate's functions and looks the goal's span up.
+    pub expansion_chain: Vec<Expansion>,
     /// 32 or 64 for a goal checked once per pointer width.
     pub pointer_width: Option<u8>,
 }

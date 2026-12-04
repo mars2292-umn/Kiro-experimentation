@@ -24,7 +24,8 @@ use verus_cov_model::defaults::TimeBudgetSetting;
 use verus_cov_model::ids::{FunctionId, ObligationId};
 use verus_cov_model::obligation::ObligationKind;
 use verus_cov_model::report::{CoverageReport, RecordedArgument, ResultStatus};
-use verus_cov_model::source::{SourceModel, SpanCandidates};
+use verus_cov_model::source::{MacroInvocation, SourceModel, SpanCandidates};
+use verus_cov_model::span::{SourceSpan, SpanMark};
 use verus_cov_report::parser::parse_report;
 use verus_cov_report::schema::{SCHEMA_VERSION, validator};
 use verus_cov_testkit::mock_driver::{MockQueryAccess, MockVerusDriver};
@@ -184,6 +185,15 @@ fn read_report(path: &Path) -> CoverageReport {
 /// `add_one`'s postcondition goal, with every element of the function
 /// labeled.
 fn verified_driver(c: &Crate, clock_advance: Duration) -> (MockVerusDriver, MockSolver) {
+    verified_driver_with(c, clock_advance, SpanCandidates::default())
+}
+
+/// [`verified_driver`] with the goal's span candidates.
+fn verified_driver_with(
+    c: &Crate,
+    clock_advance: Duration,
+    goal_span: SpanCandidates,
+) -> (MockVerusDriver, MockSolver) {
     let model = c.model();
     let f = model
         .functions
@@ -213,7 +223,7 @@ fn verified_driver(c: &Crate, clock_advance: Duration) -> (MockVerusDriver, Mock
         callee: None,
         kind: ObligationKind::Postcondition,
         owning_function: Some(f.clone()),
-        goal_span: SpanCandidates::default(),
+        goal_span,
         pointer_width: None,
         normal_rlimit: Some(1_000_000),
     };
@@ -266,11 +276,16 @@ impl WithModel for VerusResult {
 }
 
 fn failing_driver(c: &Crate) -> MockVerusDriver {
+    failing_driver_with(c, SpanCandidates::default())
+}
+
+/// [`failing_driver`] with the failed goal's span candidates.
+fn failing_driver_with(c: &Crate, span: SpanCandidates) -> MockVerusDriver {
     let model = c.model();
     let mut driver = MockVerusDriver::new();
     driver.result(VerusResult::VerificationFailed {
         failed: vec![RawFailedObligation {
-            span: SpanCandidates::default(),
+            span,
             message: "postcondition not satisfied".into(),
             verus_order: 0,
         }],
@@ -436,6 +451,64 @@ fn a_verification_failure_reports_without_any_check() {
     // No Check (Requirement 2.2), the summary printed (2.1).
     assert!(tools.solver.calls().is_empty() && tools.solver.opened().is_empty());
     assert!(out.stdout.contains("verification_failed"), "{}", out.stdout);
+}
+
+/// A goal from a macro_rules expansion: its own span (here `r == x + 1`,
+/// standing for the span inside the macro definition) and one macro_rules
+/// invocation site (`assert(y > x)`, standing for the invocation), both in
+/// `src/lib.rs`. The report names the file relative to the
+/// Target_Crate_Root, the crate root file's directory.
+fn macro_goal(c: &Crate) -> (SpanCandidates, SourceSpan, SourceSpan) {
+    let file = c.path("src/lib.rs").to_string_lossy().into_owned();
+    let candidates = SpanCandidates {
+        span: Some(SourceSpan::new(file.clone(), 9, 9, 9, 19).unwrap()),
+        invocation_chain: vec![MacroInvocation {
+            macro_name: "check".into(),
+            is_macro_rules: true,
+            span: Some(SourceSpan::new(file, 12, 5, 12, 18).unwrap()),
+        }],
+    };
+    (
+        candidates,
+        SourceSpan::new("lib.rs", 12, 5, 12, 18).unwrap(),
+        SourceSpan::new("lib.rs", 9, 9, 9, 19).unwrap(),
+    )
+}
+
+/// A Goal_Element from a macro_rules expansion is reported at the
+/// invocation site with its span in the definition kept (Requirement 17.4),
+/// for a Proof_Obligation and for a Failed_Obligation.
+#[test]
+fn a_macro_rules_goal_keeps_its_definition_span() {
+    let c = Crate::new();
+    let (goal, site, definition) = macro_goal(&c);
+    let (driver, solver) = verified_driver_with(&c, Duration::ZERO, goal.clone());
+    let tools = MockTools::new(driver, solver);
+    let out = run(&c, &tools, &["src/lib.rs"]);
+    assert_eq!(out.status, ExitStatus::Success, "{}", out.stderr);
+    let report = read_report(&c.path("verus-cov-report.json"));
+    let obligations = report.obligations.expect("verified");
+    assert_eq!(obligations.len(), 1);
+    let o = &obligations[0];
+    assert_eq!(o.goal_span.as_ref(), Some(&site));
+    assert_eq!(o.goal_span_mark, SpanMark::MacroInvocationSite);
+    assert_eq!(o.goal_definition_span.as_ref(), Some(&definition));
+
+    let c = Crate::new();
+    let (goal, site, definition) = macro_goal(&c);
+    let tools = MockTools::new(failing_driver_with(&c, goal), MockSolver::new());
+    let out = run(&c, &tools, &["src/lib.rs"]);
+    assert_eq!(
+        out.status,
+        ExitStatus::VerificationFailure,
+        "{}",
+        out.stderr
+    );
+    let report = read_report(&c.path("verus-cov-report.json"));
+    let failed = report.failed_obligations.expect("verification_failed");
+    assert_eq!(failed[0].span.as_ref(), Some(&site));
+    assert_eq!(failed[0].span_mark, SpanMark::MacroInvocationSite);
+    assert_eq!(failed[0].definition_span.as_ref(), Some(&definition));
 }
 
 #[test]

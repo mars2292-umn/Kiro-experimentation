@@ -175,22 +175,20 @@ fn the_needed_lemma_call_is_necessary() {
     before.assert_unchanged(&fixture.snapshot(), &[Path::new(REPORT_OUTPUT_PATH)]);
 }
 
-/// The assert is needed by no other goal: in every Proof_Obligation other
-/// than its own, its status is Redundant or Unused, and the supporting
-/// Check_Record is a Check of that obligation that returned unsat with the
-/// assert's Label disabled (10.2, 21.1): the Confirmation_Check for Unused,
-/// a Shrink_Check for Redundant. Its Element_Status in Safety is therefore
-/// Redundant or Unused.
+/// The assert is needed by no goal, its own included: in every
+/// Proof_Obligation its Label occurs in, its status is Redundant or Unused,
+/// and the supporting Check_Record is a Check of that obligation that
+/// returned unsat with the assert's Label disabled (10.2, 21.1): the
+/// Confirmation_Check for Unused, a Shrink_Check for Redundant. Its
+/// Element_Status is therefore Redundant or Unused in Spec and in Safety.
 ///
-/// Its own assertion obligation is left out on purpose. Verus evaluates the
-/// asserted expression into a temporary (`tmp = (v < 20)`) and asserts the
-/// temporary; that assignment is attributed to the assert statement, so
-/// with the assert's Label disabled the goal has no definition and is not
-/// proven. The assert is therefore Necessary for its own goal, which matches
-/// the coverage definition (replacing the assert can make its own
-/// obligation fail), and its Spec Element_Status is Necessary.
+/// Its own assertion obligation is included. Verus evaluates the asserted
+/// expression into a temporary (`tmp = (v < 20)`) and asserts the
+/// temporary; the temporary's definition is part of the goal, not a
+/// Hypothesis of the assert (Requirement 5.10), so the goal follows from the
+/// requires clause alone.
 #[test]
-fn the_dead_assert_is_not_covered_by_the_other_goals() {
+fn the_dead_assert_is_not_covered() {
     let tools = require_tools!();
     let fixture = Fixture::copy("dead_assert");
     let report = run(&fixture, &tools);
@@ -201,13 +199,12 @@ fn the_dead_assert_is_not_covered_by_the_other_goals() {
         o.kind == ObligationKind::Assertion
             && o.goal_span.as_ref().is_some_and(|s| s.start_line() == line)
     };
-    let mut others = 0;
+    let mut kinds = Vec::new();
+    let mut own = 0;
     for s in statuses_of(&report, &dead) {
         let o = obligation(&report, &s.obligation);
-        if own_goal(o) {
-            continue;
-        }
-        others += 1;
+        own += usize::from(own_goal(o));
+        kinds.push(o.kind);
         let c = check(&report, s);
         assert_eq!(c.obligation.as_ref(), Some(&s.obligation), "{s:?}");
         assert_eq!(c.result, CheckResult::Unsat, "21.1: {s:?} backed by {c:?}");
@@ -221,17 +218,23 @@ fn the_dead_assert_is_not_covered_by_the_other_goals() {
             other => panic!("the dead assert is {other:?} for {} ({:?})", o.id, o.kind),
         }
     }
-    assert!(
-        others >= 2,
-        "the assert's Label should occur in the queries of the overflow check and the \
-         postcondition; it occurred in {others} queries besides its own"
+    assert_eq!(
+        own, 1,
+        "the assert's Label occurs in its own goal's query once"
     );
     assert!(
-        matches!(
-            element_status(&report, &dead, ObligationCategory::Safety),
-            ElementStatus::Redundant | ElementStatus::Unused { reason: None }
-        ),
-        "Safety: {:?}",
-        element_status(&report, &dead, ObligationCategory::Safety)
+        kinds.len() >= 3,
+        "the assert's Label should occur in the queries of its own goal, the overflow \
+         check and the postcondition; it occurred in {kinds:?}"
     );
+    for category in [ObligationCategory::Spec, ObligationCategory::Safety] {
+        assert!(
+            matches!(
+                element_status(&report, &dead, category),
+                ElementStatus::Redundant | ElementStatus::Unused { reason: None }
+            ),
+            "{category:?}: {:?}",
+            element_status(&report, &dead, category)
+        );
+    }
 }

@@ -138,6 +138,7 @@ fn with_unrun_obligation(r: &CoverageReport) -> Vec<ProofObligation> {
             first.goal_span.clone(),
             first.goal_span_mark,
         );
+        unrun.goal_definition_span = first.goal_definition_span.clone();
         unrun.pointer_width = first.pointer_width;
         obligations.push(unrun);
     }
@@ -145,7 +146,7 @@ fn with_unrun_obligation(r: &CoverageReport) -> Vec<ProofObligation> {
 }
 
 /// The candidates that select `span` with `mark` again, and for a
-/// macro_rules element its definition span.
+/// macro_rules element or goal its definition span.
 fn candidates(
     span: &Option<SourceSpan>,
     mark: SpanMark,
@@ -206,10 +207,7 @@ fn raw_failures(r: &CoverageReport, shuffle: prop::sample::Index) -> Vec<RawFail
         .flatten()
         .enumerate()
         .map(|(i, f)| RawFailedObligation {
-            span: SpanCandidates {
-                span: f.span.clone(),
-                invocation_chain: vec![],
-            },
+            span: candidates(&f.span, f.span_mark, &f.definition_span),
             message: f.message.clone(),
             verus_order: u32::try_from(i).expect("few failures"),
         })

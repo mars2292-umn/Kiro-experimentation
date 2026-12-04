@@ -71,14 +71,15 @@ use verus_cov_core::driver_api::{
     DriverConfig, PreflightError, QueryAccess, RawFailedObligation, SolverVersions, VerifiedRun,
     VerusDriver, VerusResult,
 };
+use verus_cov_core::obligations::PickedSpan;
 use verus_cov_core::solver_api::SolverProvider;
 use verus_cov_model::defaults::COLUMN_UNIT;
 use verus_cov_model::ids::{ElementId, FunctionId};
 use verus_cov_model::report::RecordedArgument;
 use verus_cov_model::source::{ExclusionSet, SourceModel, SpanCandidates, TrustMap};
-use verus_cov_model::span::{SourceSpan, SpanMark};
+use verus_cov_model::span::SourceSpan;
 use verus_cov_report::atomic::write_report;
-use verus_cov_report::spans::{SpanSelector, Subject, target_crate_root};
+use verus_cov_report::spans::{SelectedSpan, SpanSelector, Subject, target_crate_root};
 use verus_cov_report::summary::terminal_summary;
 use verus_cov_report::writer::{ReportInput, RunFacts, RunOutcome, VerifiedInput, build_report};
 use verus_cov_trust::mapper::{SyntaxTrustMapper, TrustMapper};
@@ -542,9 +543,6 @@ fn write_failure(e: &verus_cov_report::atomic::ReportWriteError, given: &Path) -
 // Span selection for the analysis
 // ---------------------------------------------------------------------------
 
-/// What the selector gave for one set of candidates.
-type Picked = (Option<SourceSpan>, SpanMark);
-
 /// The spans the Core_Analyzer asks for, selected up front so each records
 /// its Diagnostics under the right subject (Requirements 17.6, 17.9): the
 /// Goal_Element of each obligation Verus checked, each construct of
@@ -554,7 +552,7 @@ type Picked = (Option<SourceSpan>, SpanMark);
 struct SelectedSpans<'s, R> {
     selector: &'s RefCell<SpanSelector<R>>,
     /// By the candidates' own span, then by equality.
-    candidates: BTreeMap<Option<SourceSpan>, Vec<(SpanCandidates, Picked)>>,
+    candidates: BTreeMap<Option<SourceSpan>, Vec<(SpanCandidates, PickedSpan)>>,
     elements: BTreeMap<ElementId, Option<SourceSpan>>,
     functions: BTreeMap<FunctionId, Option<SourceSpan>>,
 }
@@ -602,11 +600,11 @@ impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
         let picked = self.selector.borrow_mut().select(subject, cands);
         let group = self.candidates.entry(cands.span.clone()).or_default();
         if !group.iter().any(|(c, _)| c == cands) {
-            group.push((cands.clone(), (picked.span, picked.mark)));
+            group.push((cands.clone(), picked_span(picked)));
         }
     }
 
-    fn select(&self, cands: &SpanCandidates) -> (Option<SourceSpan>, SpanMark) {
+    fn select(&self, cands: &SpanCandidates) -> PickedSpan {
         if let Some((_, picked)) = self
             .candidates
             .get(&cands.span)
@@ -619,6 +617,15 @@ impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
             .selector
             .borrow_mut()
             .select(Subject::Function(""), cands);
-        (picked.span, picked.mark)
+        picked_span(picked)
+    }
+}
+
+/// The selector's result in the form the analysis takes.
+fn picked_span(s: SelectedSpan) -> PickedSpan {
+    PickedSpan {
+        span: s.span,
+        mark: s.mark,
+        definition_span: s.definition_span,
     }
 }

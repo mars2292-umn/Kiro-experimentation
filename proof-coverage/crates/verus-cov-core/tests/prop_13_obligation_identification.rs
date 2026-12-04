@@ -21,11 +21,11 @@
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use verus_cov_core::driver_api::RawObligation;
-use verus_cov_core::obligations::{ObligationError, identify_obligations};
+use verus_cov_core::obligations::{ObligationError, PickedSpan, identify_obligations};
 use verus_cov_model::diagnostic::DiagnosticKind;
 use verus_cov_model::ids::{FunctionId, ObligationId};
 use verus_cov_model::obligation::{ObligationCategory, ObligationKind};
-use verus_cov_model::source::{ExclusionSet, SpanCandidates};
+use verus_cov_model::source::{ExclusionSet, MacroInvocation, SpanCandidates};
 use verus_cov_model::span::{SourceSpan, SpanMark};
 
 const KINDS: [ObligationKind; 9] = [
@@ -61,11 +61,17 @@ fn function(i: usize) -> FunctionId {
     FunctionId::new(format!("crate::f{i}"))
 }
 
-/// The caller's span selection, as a fixed function of the candidates.
-fn select(c: &SpanCandidates) -> (Option<SourceSpan>, SpanMark) {
-    match &c.span {
-        Some(s) => (Some(s.clone()), SpanMark::Direct),
-        None => (None, SpanMark::Unmapped),
+/// The caller's span selection, as a fixed function of the candidates: a
+/// macro_rules invocation site, with the own span as the definition span,
+/// when the chain has one; else the own span.
+fn select(c: &SpanCandidates) -> PickedSpan {
+    match c.invocation_chain.iter().find(|m| m.is_macro_rules) {
+        Some(m) => PickedSpan {
+            span: m.span.clone(),
+            mark: SpanMark::MacroInvocationSite,
+            definition_span: c.span.clone(),
+        },
+        None => PickedSpan::direct(c.span.clone()),
     }
 }
 
@@ -79,6 +85,8 @@ struct GoalSeed {
     kind: ObligationKind,
     per_width: bool,
     spanned: bool,
+    /// The goal comes from a macro_rules expansion.
+    in_macro: bool,
     rlimit: Option<u64>,
     reported_twice: bool,
 }
@@ -89,15 +97,17 @@ fn goal_seed() -> impl Strategy<Value = GoalSeed> {
         prop::sample::select(KINDS.to_vec()),
         prop::bool::weighted(0.15),
         any::<bool>(),
+        prop::bool::weighted(0.3),
         prop::option::of(1u64..100_000_000),
         prop::bool::weighted(0.15),
     )
         .prop_map(
-            |(owner, kind, per_width, spanned, rlimit, reported_twice)| GoalSeed {
+            |(owner, kind, per_width, spanned, in_macro, rlimit, reported_twice)| GoalSeed {
                 owner,
                 kind,
                 per_width,
                 spanned,
+                in_macro,
                 rlimit,
                 reported_twice,
             },
@@ -122,7 +132,17 @@ fn record(i: usize, g: &GoalSeed, width: Option<u8>) -> RawObligation {
             span: g.spanned.then(|| {
                 SourceSpan::new("src/lib.rs", 10 + i as u32, 5, 10 + i as u32, 9).unwrap()
             }),
-            invocation_chain: vec![],
+            invocation_chain: if g.in_macro {
+                vec![MacroInvocation {
+                    macro_name: "m".into(),
+                    is_macro_rules: true,
+                    span: Some(
+                        SourceSpan::new("src/lib.rs", 50 + i as u32, 1, 50 + i as u32, 8).unwrap(),
+                    ),
+                }]
+            } else {
+                vec![]
+            },
         },
         pointer_width: width,
         normal_rlimit: g.rlimit,
@@ -197,9 +217,10 @@ proptest! {
             prop_assert!(p.owning_function.as_ref().is_none_or(|f| !c.exclusions.contains(f)));
             prop_assert_eq!(p.pointer_width, r.pointer_width);
             prop_assert_eq!(o.normal_rlimit, r.normal_rlimit);
-            let (span, mark) = select(&r.goal_span);
-            prop_assert_eq!(&p.goal_span, &span);
-            prop_assert_eq!(p.goal_span_mark, mark);
+            let picked = select(&r.goal_span);
+            prop_assert_eq!(&p.goal_span, &picked.span);
+            prop_assert_eq!(p.goal_span_mark, picked.mark);
+            prop_assert_eq!(&p.goal_definition_span, &picked.definition_span, "17.4");
             // Nothing a Check decides is set yet.
             prop_assert!(p.initial_check.is_none() && p.confirmation_check.is_none());
             prop_assert!(p.initial_core.is_none() && p.final_core.is_none());
@@ -231,7 +252,7 @@ proptest! {
             if let Some(f) = &r.owning_function {
                 prop_assert!(d.message().contains(f.as_str()));
             }
-            prop_assert_eq!(d.span().cloned(), select(&r.goal_span).0);
+            prop_assert_eq!(d.span().cloned(), select(&r.goal_span).span);
         }
     }
 

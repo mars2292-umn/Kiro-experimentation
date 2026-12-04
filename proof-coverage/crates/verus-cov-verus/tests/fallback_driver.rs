@@ -79,13 +79,14 @@ fn captured_mixed_function_requires_and_callee_ensures_are_labeled() {
         assert_eq!(labeled, want, "{o}");
         assert!(map.unlabelable.is_empty());
         // The body's Hypotheses, inside the negated goal: the callee
-        // ensures of `v[i]`, the `let` equalities of x, tmp%2 and y, the
-        // assumed copies of the assertion and the overflow check, and the
-        // return value.
+        // ensures of `v[i]`, the `let` equalities of x and y, the assumed
+        // copies of the assertion and the overflow check, and the return
+        // value. The definition of the temporary tmp%2 is part of the goal
+        // (Requirement 5.10), not a Hypothesis.
         let counts = q.attribution_counts(&id(o)).unwrap();
         assert_eq!(counts.uncertain, 0, "{o}");
-        assert_eq!(counts.body_hypotheses, 7, "{o}");
-        assert_eq!(map.unattributed_hypotheses, 7, "{o}");
+        assert_eq!(counts.body_hypotheses, 6, "{o}");
+        assert_eq!(map.unattributed_hypotheses, 6, "{o}");
         // requires 0 and 1, and the ensures conjunct of `ens%lib!g_mixed.`.
         assert_eq!(counts.attributed, 3, "{o}");
 

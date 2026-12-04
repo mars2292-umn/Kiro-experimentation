@@ -282,10 +282,10 @@ index 6305861..ec644ca 100644
          self.air_final_log.log_query(&query);
 diff --git a/source/air/src/cov.rs b/source/air/src/cov.rs
 new file mode 100644
-index 0000000..495f360
+index 0000000..a58d8c6
 --- /dev/null
 +++ b/source/air/src/cov.rs
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,243 @@
 +//! Verus_Cov (task 22.6): attribution of the assertions of a query.
 +//!
 +//! Labels: Bool consts named `cov%v<n>` (`verus_cov_model::sidecar::vir_label`),
@@ -297,6 +297,9 @@ index 0000000..495f360
 +//! - guarded by Labels: one Hypothesis per Label it carries (an `ens%`
 +//!   definition guards each ensures clause separately);
 +//! - `assume false` of control flow: ControlFlow;
++//! - the definition `(= tmp%.. e)` of a Verus temporary, never guarded: part
++//!   of the goals that use the temporary, like a precondition definition,
++//!   so Prelude with origin `temporary` (`is_temporary_definition`);
 +//! - unguarded and of a Prelude form (fuel, type invariants and parameter
 +//!   type constraints, type-parameter bounds, closure and array axioms):
 +//!   Prelude;
@@ -456,10 +459,30 @@ index 0000000..495f360
 +    CovHyp { class, labels, origin: origin.to_string() }
 +}
 +
++/// The prefix of the temporaries that Verus introduces to evaluate an
++/// expression (`vir::def::PREFIX_TEMP_VAR`, which `PREFIX_SIMPLIFY_TEMP_VAR`
++/// extends); a user's variable cannot contain `%`.
++pub(crate) const TEMP_VAR_PREFIX: &str = "tmp%";
++
++/// Whether an assumption is the definition `(= tmp%.. e)` of a Verus
++/// temporary (any version of it). Such a definition is part of the goals
++/// that use the temporary, as the definitions of precondition predicates
++/// are (Requirement 5.10): it stays unguarded and is not a Hypothesis. It
++/// defines a fresh constant, so it constrains nothing else.
++pub(crate) fn is_temporary_definition(expr: &Expr) -> bool {
++    matches!(
++        &**expr,
++        ExprX::Binary(crate::ast::BinaryOp::Eq, lhs, _)
++            if matches!(&**lhs, ExprX::Var(x) if x.starts_with(TEMP_VAR_PREFIX))
++    )
++}
++
 +/// The records of one assumption made inside a query body (var_to_const).
 +/// `guard` is the guard's Labels, empty when unguarded.
 +pub(crate) fn body_assumption(expr: &Expr, guard: &[String], origin: &str) -> CovHyp {
-+    if !guard.is_empty() {
++    if guard.is_empty() && is_temporary_definition(expr) {
++        hyp(HypothesisClass::Prelude, vec![], "temporary")
++    } else if !guard.is_empty() {
 +        hyp(HypothesisClass::Hypothesis, guard.to_vec(), origin)
 +    } else if matches!(&**expr, ExprX::Const(Constant::Bool(false))) {
 +        hyp(HypothesisClass::ControlFlow, vec![], origin)
@@ -973,7 +996,7 @@ index 77ed049..571a10c 100644
              for s in stmts.iter() {
                  check_stmt(typing, s)?;
 diff --git a/source/air/src/var_to_const.rs b/source/air/src/var_to_const.rs
-index b0a11d1..a4017ac 100644
+index b0a11d1..88315c8 100644
 --- a/source/air/src/var_to_const.rs
 +++ b/source/air/src/var_to_const.rs
 @@ -101,6 +101,7 @@ fn update_breaks_to_versions(
@@ -984,7 +1007,7 @@ index b0a11d1..a4017ac 100644
          StmtX::Block(ss) => {
              let mut stmts: Vec<Stmt> = Vec::new();
              for s in ss.iter() {
-@@ -123,6 +124,43 @@ struct LowerStmtState {
+@@ -123,6 +124,48 @@ struct LowerStmtState {
      break_versions: HashMap<Ident, Vec<IndexMap<Ident, u32>>>,
      version_decls: HashSet<Ident>,
      all_snapshots: Snapshots,
@@ -1003,13 +1026,18 @@ index b0a11d1..a4017ac 100644
 +/// Verus_Cov: guard an assumption with the Labels of the innermost CovLabel.
 +/// The guard is `(=> L h)`, or `(=> (and L1 .. Ln) h)` with the Labels in
 +/// `verus_cov_model::sidecar::guard_set` order: the guard rule of the core
-+/// Labeler (verus-cov-core labeler.rs).  `assume false` stays unguarded: it
++/// Labeler (verus-cov-core labeler.rs).  The definition `(= tmp%.. e)` of a Verus
++/// temporary stays unguarded: it is part of the goals that use the temporary
++/// (crate::cov::is_temporary_definition).  `assume false` stays unguarded: it
 +/// encodes control flow (after return, break, continue, the end of a
 +/// non-isolated loop body), and AIR folds the code after it away; a user's
 +/// assume(false) was already turned into `assume (not L)` by vir.
 +fn cov_guard(state: &mut LowerStmtState, expr: &Expr, origin: &str) -> Expr {
 +    let is_false = matches!(&**expr, ExprX::Const(crate::ast::Constant::Bool(false)));
-+    let guard: Vec<String> = match (&state.cov_label, is_false) {
++    // the definition of a Verus temporary is part of the goals that use it
++    // (Requirement 5.10), never guarded
++    let unguarded = is_false || crate::cov::is_temporary_definition(expr);
++    let guard: Vec<String> = match (&state.cov_label, unguarded) {
 +        (Some(ls), false) => verus_cov_model::sidecar::guard_set(ls.iter().map(|l| l.as_str())),
 +        _ => Vec::new(),
 +    };
@@ -1028,7 +1056,7 @@ index b0a11d1..a4017ac 100644
  }
  
  fn lower_stmt(
-@@ -136,7 +174,14 @@ fn lower_stmt(
+@@ -136,7 +179,14 @@ fn lower_stmt(
          lower_expr_visitor(versions, snapshots, e)
      });
      match &*stmt {
@@ -1044,7 +1072,7 @@ index b0a11d1..a4017ac 100644
          StmtX::Havoc(x) | StmtX::Assign(x, _) => {
              let n = find_version(&versions, x);
              let typ = types[x].clone();
-@@ -151,7 +196,7 @@ fn lower_stmt(
+@@ -151,7 +201,7 @@ fn lower_stmt(
                  StmtX::Assign(_, e) => {
                      let expr1 = Arc::new(ExprX::Var(x));
                      let expr = Arc::new(ExprX::Binary(BinaryOp::Eq, expr1, e.clone()));
@@ -1053,7 +1081,7 @@ index b0a11d1..a4017ac 100644
                  }
                  _ => Arc::new(StmtX::Block(Arc::new(vec![]))),
              }
-@@ -219,7 +264,7 @@ fn lower_stmt(
+@@ -219,7 +269,7 @@ fn lower_stmt(
      }
  }
  
@@ -1062,7 +1090,7 @@ index b0a11d1..a4017ac 100644
      let QueryX { local, assertion } = &**query;
      let mut decls: Vec<Decl> = Vec::new();
      let mut versions: IndexMap<Ident, u32> = IndexMap::new();
-@@ -251,8 +296,16 @@ pub(crate) fn lower_query(query: &Query) -> (Query, Snapshots, Vec<Decl>) {
+@@ -251,8 +301,16 @@ pub(crate) fn lower_query(query: &Query) -> (Query, Snapshots, Vec<Decl>) {
              local_vars.push(decl.clone());
          }
      }
@@ -1107,7 +1135,7 @@ index 587b473..53751d9 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index 71d4a33..974663d 100644
+index 71d4a33..e48210f 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1015,6 +1015,7 @@ impl Verifier {
@@ -1192,7 +1220,7 @@ index 71d4a33..974663d 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3392,3 +3423,195 @@ impl VerifierCallbacksEraseMacro {
+@@ -3392,3 +3423,254 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1274,13 +1302,15 @@ index 71d4a33..974663d 100644
 +                    .iter()
 +                    .map(|g| {
 +                        let message: Option<&vir::messages::MessageX> = g.error.downcast_ref();
++                        let span = message.and_then(|m| m.spans.first()).map(|s| s.as_string.clone());
++                        let (source_callsite, expansion_chain) = cov_goal_expansion(span.as_deref());
 +                        sc::SidecarGoal {
 +                            label: g.label,
 +                            note: g.note.clone(),
 +                            callee: g.callee.clone(),
-+                            span: message
-+                                .and_then(|m| m.spans.first())
-+                                .map(|s| s.as_string.clone()),
++                            span,
++                            source_callsite,
++                            expansion_chain,
 +                            pointer_width: None,
 +                        }
 +                    })
@@ -1334,32 +1364,12 @@ index 71d4a33..974663d 100644
 +            };
 +            let (span, callsite, from_expansion, chain) = match from_raw_span(&el.span.raw_span) {
 +                None => (None, None, false, vec![]),
-+                Some(sp) => {
-+                    let mut chain = Vec::new();
-+                    let mut cur = sp;
-+                    while cur.from_expansion() && chain.len() < 32 {
-+                        let expn = cur.ctxt().outer_expn_data();
-+                        // a bang macro defined in this crate is a declarative macro
-+                        // (macro_rules!): procedural macros live in other crates
-+                        let (macro_name, is_macro_rules) = match expn.kind {
-+                            rustc_span::hygiene::ExpnKind::Macro(kind, name) => (
-+                                Some(name.to_string()),
-+                                kind == rustc_span::hygiene::MacroKind::Bang
-+                                    && expn.macro_def_id.map_or(false, |d| d.is_local()),
-+                            ),
-+                            _ => (None, false),
-+                        };
-+                        chain.push(sc::Expansion {
-+                            kind: format!("{:?}", expn.kind),
-+                            macro_name,
-+                            is_macro_rules,
-+                            call_site: Some(text(expn.call_site)),
-+                            def_site: Some(text(expn.def_site)),
-+                        });
-+                        cur = expn.call_site;
-+                    }
-+                    (Some(text(sp)), Some(text(sp.source_callsite())), sp.from_expansion(), chain)
-+                }
++                Some(sp) => (
++                    Some(text(sp)),
++                    Some(text(sp.source_callsite())),
++                    sp.from_expansion(),
++                    cov_expansion_chain(sp, source_map),
++                ),
 +            };
 +            elements.push(sc::VirElement {
 +                vir_id: el.id,
@@ -1372,6 +1382,7 @@ index 71d4a33..974663d 100644
 +                expansion_chain: chain,
 +            });
 +        }
++        cov_record_expanded_spans(function, source_map);
 +        functions.push(sc::FunctionElements {
 +            function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
 +            span: Some(function.span.as_string.clone()),
@@ -1388,12 +1399,88 @@ index 71d4a33..974663d 100644
 +    };
 +    cov_write_json(sc::ELEMENTS_FILE, &file);
 +}
++
++/// Verus_Cov: the macro expansions that produced `sp`, innermost first
++fn cov_expansion_chain(
++    sp: rustc_span::Span,
++    source_map: &SourceMap,
++) -> Vec<verus_cov_model::sidecar::Expansion> {
++    let text = |sp: rustc_span::Span| source_map.span_to_diagnostic_string(sp);
++    let mut chain = Vec::new();
++    let mut cur = sp;
++    while cur.from_expansion() && chain.len() < 32 {
++        let expn = cur.ctxt().outer_expn_data();
++        // a bang macro defined in this crate is a declarative macro
++        // (macro_rules!): procedural macros live in other crates
++        let (macro_name, is_macro_rules) = match expn.kind {
++            rustc_span::hygiene::ExpnKind::Macro(kind, name) => (
++                Some(name.to_string()),
++                kind == rustc_span::hygiene::MacroKind::Bang
++                    && expn.macro_def_id.map_or(false, |d| d.is_local()),
++            ),
++            _ => (None, false),
++        };
++        chain.push(verus_cov_model::sidecar::Expansion {
++            kind: format!("{:?}", expn.kind),
++            macro_name,
++            is_macro_rules,
++            call_site: Some(text(expn.call_site)),
++            def_site: Some(text(expn.def_site)),
++        });
++        cur = expn.call_site;
++    }
++    chain
++}
++
++/// Verus_Cov: `source_callsite` and expansion chain of every VIR span from a
++/// macro expansion in the local crate's functions, keyed by the span's text
++/// (`Span::as_string`, which goals carry). Filled on the rustc thread before
++/// any bucket is verified; read when a query file is written, possibly on
++/// another thread, where rustc's SyntaxContext cannot be read.
++static COV_EXPANDED_SPANS: std::sync::Mutex<
++    Option<HashMap<String, (String, Vec<verus_cov_model::sidecar::Expansion>)>>,
++> = std::sync::Mutex::new(None);
++
++fn cov_record_expanded_spans(function: &vir::ast::Function, source_map: &SourceMap) {
++    let mut map = COV_EXPANDED_SPANS.lock().expect("Verus_Cov: expanded spans");
++    let map = map.get_or_insert_with(HashMap::new);
++    for span in vir::cov::function_spans(function) {
++        if map.contains_key(&span.as_string) {
++            continue;
++        }
++        let Some(sp) = from_raw_span(&span.raw_span) else { continue };
++        if !sp.from_expansion() {
++            continue;
++        }
++        let callsite = source_map.span_to_diagnostic_string(sp.source_callsite());
++        map.insert(span.as_string.clone(), (callsite, cov_expansion_chain(sp, source_map)));
++    }
++}
++
++/// Verus_Cov: the `source_callsite` and expansion chain of a goal's span. A
++/// span recorded by `cov_record_expanded_spans` gets its chain; a span of the
++/// root syntax context (`(#0)`) is its own call site with no expansion; any
++/// other span is unknown (no call site, no chain).
++fn cov_goal_expansion(
++    span: Option<&str>,
++) -> (Option<String>, Vec<verus_cov_model::sidecar::Expansion>) {
++    let Some(span) = span else { return (None, vec![]) };
++    let map = COV_EXPANDED_SPANS.lock().expect("Verus_Cov: expanded spans");
++    if let Some((callsite, chain)) = map.as_ref().and_then(|m| m.get(span)) {
++        return (Some(callsite.clone()), chain.clone());
++    }
++    if span.ends_with(" (#0)") {
++        (Some(span.trim_end_matches(" (#0)").to_string()), vec![])
++    } else {
++        (None, vec![])
++    }
++}
 diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
 new file mode 100644
-index 0000000..9b16420
+index 0000000..9628a6e
 --- /dev/null
 +++ b/source/vir/src/cov.rs
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,263 @@
 +//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
 +//! to them.
 +//!
@@ -1595,6 +1682,45 @@ index 0000000..9b16420
 +            }
 +        }
 +        out.push((e.clone(), d));
++    }
++    out
++}
++
++/// Every span of `f`'s VIR: the function's own, and those of every expression,
++/// statement, pattern and place of its requires, ensures, decreases and body.
++/// rust_verify computes the macro expansion chains of the ones from expansions
++/// on the rustc thread, so that goals, whose spans are copies of these, can be
++/// given their chains in the sidecar.
++pub fn function_spans(f: &Function) -> Vec<Span> {
++    let mut out: Vec<Span> = vec![f.span.clone()];
++    let mut roots: Vec<Expr> = Vec::new();
++    roots.extend(f.x.require.iter().cloned());
++    roots.extend(f.x.ensure.0.iter().cloned());
++    roots.extend(f.x.ensure.1.iter().cloned());
++    roots.extend(f.x.decrease.iter().cloned());
++    roots.extend(f.x.body.iter().cloned());
++    for root in roots.iter() {
++        let _ = crate::ast_visitor::ast_visitor_check::<(), _, _, _, _, _, _>(
++            root,
++            &mut out,
++            &mut |out: &mut Vec<Span>, _: &VisitorScopeMap, e: &Expr| {
++                out.push(e.span.clone());
++                Ok(())
++            },
++            &mut |out: &mut Vec<Span>, _: &VisitorScopeMap, s: &Stmt| {
++                out.push(s.span.clone());
++                Ok(())
++            },
++            &mut |out: &mut Vec<Span>, _: &VisitorScopeMap, p: &crate::ast::Pattern| {
++                out.push(p.span.clone());
++                Ok(())
++            },
++            &mut |_, _, _, _| Ok(()),
++            &mut |out: &mut Vec<Span>, _: &VisitorScopeMap, p: &crate::ast::Place| {
++                out.push(p.span.clone());
++                Ok(())
++            },
++        );
 +    }
 +    out
 +}

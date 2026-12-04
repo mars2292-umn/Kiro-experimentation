@@ -77,7 +77,7 @@ Z3 implements `(check-sat-assuming (l1 l2 …))` with Boolean literals and `(get
 #### Integration approach: primary and fallback
 
 **Primary — SST/AIR-level labeling in a Verus build Verus_Cov controls (the "Verus_Driver").**
-Verus_Cov depends on a pinned Verus version and a patch to it (Spike 1's `verus.patch` is the prototype) that, when the sidecar directory is set: (a) collects the Source_Elements of each function from VIR, an element being a VIR node with a span id, each node owned by the innermost element that contains it; (b) wraps each SST statement during SST→AIR lowering in a label-carrying statement, so that `var_to_const` turns each assumption and assignment equality into `(=> L hyp)`, or `(=> (and L1 .. Ln) hyp)` when a hypothesis has several owning elements (about 5%); (c) guards requires axioms and the ensures clauses of local callees inside their `ens%` axioms; and (d) writes the sidecar: the elements with spans and expansion chains, the guarded hypotheses with their owners, the labeled SMT per query, the goal-label map, and the post-expansion assume and admit sites. With the directory unset, the patched build emits SMT byte-identical to the release. Per obligation, Verus_Cov drives the solver with `check-sat-assuming` over the Label set (F11) and reads the core (F4). This approach keeps spans attached (F8), reuses the proven labeling encoding (F4), and reuses rlimit accounting (F3). Spike 1 confirmed that verdicts are unchanged on its crate and 20 Verus examples. The patched Verus runs out of process, under the pinned Verus revision's own toolchain, and hands its results to Verus_Cov through the sidecar described under [Implementation language and stack](#implementation-language-and-stack); no Verus_Cov crate links a Verus crate.
+Verus_Cov depends on a pinned Verus version and a patch to it (Spike 1's `verus.patch` is the prototype) that, when the sidecar directory is set: (a) collects the Source_Elements of each function from VIR, an element being a VIR node with a span id, each node owned by the innermost element that contains it; (b) wraps each SST statement during SST→AIR lowering in a label-carrying statement, so that `var_to_const` turns each assumption and assignment equality into `(=> L hyp)`, or `(=> (and L1 .. Ln) hyp)` when a hypothesis has several owning elements (about 5%), except the definition of a Verus temporary (`tmp%…`), which is part of the goals that use it and stays unguarded (Requirement 5.10); (c) guards requires axioms and the ensures clauses of local callees inside their `ens%` axioms; and (d) writes the sidecar: the elements with spans and expansion chains, the guarded hypotheses with their owners, the labeled SMT per query, the goal-label map with each goal's span and expansion chain, and the post-expansion assume and admit sites. With the directory unset, the patched build emits SMT byte-identical to the release. Per obligation, Verus_Cov drives the solver with `check-sat-assuming` over the Label set (F11) and reads the core (F4). This approach keeps spans attached (F8), reuses the proven labeling encoding (F4), and reuses rlimit accounting (F3). Spike 1 confirmed that verdicts are unchanged on its crate and 20 Verus examples. The patched Verus runs out of process, under the pinned Verus revision's own toolchain, and hands its results to Verus_Cov through the sidecar described under [Implementation language and stack](#implementation-language-and-stack); no Verus_Cov crate links a Verus crate.
 
 **Fallback — SMT-text capture and replay (the "Solver_Driver" alone).**
 Spike 1 found that no source location appears inside any logged query, so this approach would leave every hypothesis unattributed. It remains a documented fallback only. If patching Verus is impractical for a supported version, Verus_Cov runs Verus with `--log smt` (F1) and `--output-json` (F10), parses the emitted SMT-LIB per query, re-associates assertions with Source_Elements using Verus's query comments and the AIR log, inserts guards by text rewriting, and replays the queries against a standalone Z3. This avoids a fork but risks imperfect hypothesis attribution (F8); any hypothesis it cannot attribute becomes an Unattributed_Hypothesis (Requirement 5.7), which conservatively downgrades Not_Covered results to Assumed_Necessary — sound, but less informative.
@@ -406,6 +406,7 @@ struct CheckRecord {
 struct ProofObligation {
     id: ObligationId, kind: ObligationKind, category: ObligationCategory,
     owning_function: Option<FunctionId>, goal_span: Option<SourceSpan>, goal_span_mark: SpanMark,
+    goal_definition_span: Option<SourceSpan>, // span inside a macro_rules definition (Req 17.4); null otherwise (Req 16.14)
     pointer_width: Option<u8>,          // 32 or 64 for a goal Verus checks once per width; null otherwise (Req 6.1, 16.14)
     initial_check: Option<CheckResult>, // null if not run (Req 16.14)
     baseline_cost: Option<u64>,         // null if Initial_Check not unsat (Req 16.14)
@@ -421,6 +422,7 @@ struct InstrumentationDivergence { // Req 7.6
 
 struct FailedObligation {          // Req 2.3, 2.6
     span: Option<SourceSpan>, span_mark: SpanMark,
+    definition_span: Option<SourceSpan>, // as for goal_definition_span (Req 17.4)
     message: String,               // Verus's error text, unchanged
     verus_order: u32,              // tie-break among null spans
 }
@@ -544,7 +546,7 @@ The six-status counts obey the count invariant (sum equals the scope's element c
 
 ### Schema versioning
 
-Breaking changes (removing/renaming a field, changing a type or meaning, making an optional field required, removing an enum value) bump MAJOR and reset MINOR/PATCH to 0 (Requirement 16.5). Additive changes and the policy for which versions the Report_Parser must read are D-23; the design keeps the requirement's rule and leaves the additive-vs-minor choice to the user.
+Breaking changes (removing/renaming a field, changing a type or meaning, making an optional field required, removing an enum value) bump MAJOR and reset MINOR/PATCH to 0 (Requirement 16.5). Additive changes and the policy for which versions the Report_Parser must read are D-23; the design keeps the requirement's rule and leaves the additive-vs-minor choice to the user. Current practice: an added field bumps MINOR (2.1.0 added the Goal_Element definition spans), every published document stays registered, and the Report_Parser reads every registered version.
 
 ## Core Algorithms
 

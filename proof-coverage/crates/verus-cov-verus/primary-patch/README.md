@@ -29,7 +29,9 @@ unset the SMT sent to Z3 is byte-identical to the release's.
   `context.rs`): each assumption inside a `CovLabel` becomes `(=> L h)` or
   `(=> (and L1 .. Ln) h)` with the Labels in `sidecar::guard_set` order, the
   core Labeler's guard rule (`tests/primary_guard_rule.rs` compares the two).
-  Every assertion is classified (Prelude by Requirement 5.10, control flow,
+  The definition `(= tmp%.. e)` of a Verus temporary stays unguarded: it is
+  part of the goals that use the temporary (Requirement 5.10), recorded as
+  Prelude with origin `temporary`. Every assertion is classified (Prelude by Requirement 5.10, control flow,
   Hypothesis with its Labels, or Uncertain). The text sent to Z3 is captured
   per solver scope, and each query is recorded at its first `check-sat` with
   its goals (label, note, callee, span) and `rlimit`.
@@ -37,7 +39,12 @@ unset the SMT sent to Z3 is byte-identical to the release's.
   passes the section and query names, and writes `elements.json` (elements
   with spans, `source_callsite` and expansion chains) and one
   `queries-<bucket>.json` per AIR context (spun-off queries get their own
-  file, named as the SMT log names them).
+  file, named as the SMT log names them). Each goal gets its span's
+  `source_callsite` and expansion chain too: rustc's syntax contexts can be
+  read only on the rustc thread, so before verification the patch reads the
+  chain of every VIR span of the crate's functions that comes from an
+  expansion (`vir::cov::function_spans`) into a table keyed by the span's
+  text, which the query files look the goal's span up in.
 
 Verus built from the patched tree reports its version with a `.dirty`
 suffix; the commit it reports is the pinned one.

@@ -326,7 +326,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Empty Initial_Core, unsat with a smaller returned core, zero Time_Budget, shrinking disabled, unsupported-construct function, all checks unknown
     - _Requirements: 8.6, 8.13, 9.6, 11.7, 11.9_
 
-- [ ] 13. Checkpoint - Core algorithms pass against the mock solver
+- [x] 13. Checkpoint - Core algorithms pass against the mock solver
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 14. Implement the Trust_Mapper in `verus-cov-trust`
@@ -494,7 +494,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - More than 10 Failed_Obligations, null spans, the not-computed statement, the over-approximation statement
     - _Requirements: 2.5, 2.7, 18.3, 18.5_
 
-- [ ] 20. Checkpoint - Trust_Mapper and report layer pass
+- [x] 20. Checkpoint - Trust_Mapper and report layer pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 21. Implement the Solver_Driver in `verus-cov-solver`
@@ -592,7 +592,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Default fill-in, the malformed-option table, untruncated Verus stderr, no Check after a verification failure, no summary for error statuses, unchanged report file on Unsupported_Configuration
     - _Requirements: 1.3, 1.4, 1.5, 2.2, 18.6, 20.7_
 
-- [ ] 24. Checkpoint - End-to-end pipeline wired
+- [x] 24. Checkpoint - End-to-end pipeline wired
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 25. Write integration tests on Verus fixture crates
@@ -651,7 +651,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Median computation, run alternation order, the undefined-ratio rule, threshold check
     - _Requirements: 22.1_
 
-- [ ] 27. Final checkpoint - Ensure all tests pass
+- [x] 27. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

@@ -631,11 +631,17 @@ pub(crate) fn local_query(
 /// The Hypotheses inside a goal expression (the operand of the negated
 /// goal): each antecedent `A` of an implication `(=> A B)` reached from the
 /// top through `and`, `or`, `not`, `=>` and the body of `let`, where `A` is
-/// not one of Verus's label constants (`%%…`) or its negation. These are
-/// the body's `assume`s: callee ensures, assumed copies of earlier goals,
-/// branch conditions and the equalities of `let` statements (Spikes 1, 3,
-/// 4). The consequent of a goal label `(=> %%location_label%%N g)` is a goal,
-/// not searched.
+/// not one of Verus's label constants (`%%…`) or its negation, nor the
+/// definition `(= tmp%… e)` of a Verus temporary, which is part of the goals
+/// that use the temporary (Requirement 5.10). These are the body's
+/// `assume`s: callee ensures, assumed copies of earlier goals, branch
+/// conditions and the equalities of `let` statements (Spikes 1, 3, 4). The
+/// consequent of a goal label `(=> %%location_label%%N g)` is a goal, not
+/// searched.
+/// The prefix of the temporaries Verus introduces to evaluate an expression
+/// (`vir::def::PREFIX_TEMP_VAR`); a user's variable cannot contain `%`.
+const TEMP_VAR_PREFIX: &str = "tmp%";
+
 pub(crate) fn body_hypotheses(text: &str, node: &Node) -> usize {
     let Some(kids) = node.list() else {
         return 0;
@@ -653,7 +659,10 @@ pub(crate) fn body_hypotheses(text: &str, node: &Node) -> usize {
             }
             let negated_label =
                 matches!(a.list(), Some([n, l]) if n.atom(text) == Some("not") && is_label(l));
-            let own = usize::from(!is_label(a) && !negated_label);
+            let temporary = matches!(a.list(), Some([eq, x, _])
+                if eq.atom(text) == Some("=")
+                    && x.atom(text).is_some_and(|x| x.starts_with(TEMP_VAR_PREFIX)));
+            let own = usize::from(!is_label(a) && !negated_label && !temporary);
             own + body_hypotheses(text, b)
         }
         _ => 0,
@@ -673,10 +682,14 @@ mod tests {
         let g = "(or (and (=> (> x! 10) (=> (= r! 0) (and (=> %%location_label%%0 (=> a b)) \
                  (=> %%location_label%%1 c)))) (=> (not (> x! 10)) %%switch_label%%0)) \
                  (and (not %%switch_label%%0) (=> (= r! x!) (=> %%location_label%%2 d))) \
-                 (=> (not %%switch_label%%1) (=> tmp%2 e)) (let ((y 1)) (=> (> y 0) f)))";
+                 (=> (not %%switch_label%%1) (=> tmp%2 e)) (let ((y 1)) (=> (> y 0) f)) \
+                 (=> (= tmp%3 (< x! 20)) (=> (= tmp%%4@1 x!) (=> (= tmp%5 tmp%3) g))))";
         // (> x! 10), (= r! 0), (not (> x! 10)), (= r! x!), tmp%2, (> y 0);
-        // `(=> a b)` is a goal, not searched.
+        // `(=> a b)` is a goal, not searched; the definitions of tmp%3,
+        // tmp%%4@1 and tmp%5 are part of the goal, not Hypotheses.
         assert_eq!(body_hypotheses(g, &node(g)), 6);
+        let user = "(=> (= x@1 tmp%3) (=> (= (f tmp%1) 0) g))";
+        assert_eq!(body_hypotheses(user, &node(user)), 2);
         assert_eq!(body_hypotheses("true", &node("true")), 0);
     }
 

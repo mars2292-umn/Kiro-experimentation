@@ -168,6 +168,7 @@ proptest! {
         failed.extend(extra.iter().enumerate().map(|(k, s)| FailedObligation {
             span: s.map(|(f, l, c)| SourceSpan::new(REPORT_FILES[f], l, c, l, c + 1).unwrap()),
             span_mark: if s.is_some() { SpanMark::Direct } else { SpanMark::Unmapped },
+            definition_span: None,
             message: format!("extra {k}"),
             verus_order: first + k as u32,
         }));

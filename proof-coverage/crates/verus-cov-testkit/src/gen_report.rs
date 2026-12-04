@@ -114,6 +114,9 @@ struct ObSeed {
     owner: Option<Index>,
     goal_mark: SpanMark,
     goal_span: SpanSeed,
+    /// The goal's span inside a macro_rules definition, used when
+    /// `goal_mark` is the invocation site.
+    goal_definition: Option<SpanSeed>,
     per_width: Option<bool>,
     query_bits: u64,
     core_bits: u64,
@@ -142,7 +145,9 @@ struct ReportSeed {
     elements: Vec<ElSeed>,
     obligations: Vec<ObSeed>,
     diagnostics: Vec<(Index, Option<SpanSeed>)>,
-    failed: Vec<Option<SpanSeed>>,
+    /// Each failure's span, and its span inside a macro_rules definition
+    /// (which makes the span an invocation site).
+    failed: Vec<(Option<SpanSeed>, Option<SpanSeed>)>,
     items: Vec<(TrustedItemKind, Option<SpanSeed>)>,
     durations: Vec<u64>,
     meta: MetaSeed,
@@ -247,6 +252,7 @@ fn ob_seed() -> impl Strategy<Value = ObSeed> {
             prop::option::weighted(0.9, any::<Index>()),
             mark(),
             span_seed(),
+            prop::option::weighted(0.6, span_seed()),
             prop::option::weighted(0.15, any::<bool>()),
         ),
         (
@@ -268,13 +274,14 @@ fn ob_seed() -> impl Strategy<Value = ObSeed> {
     )
         .prop_map(
             |(
-                (kind, owner, goal_mark, goal_span, per_width),
+                (kind, owner, goal_mark, goal_span, goal_definition, per_width),
                 (query_bits, core_bits, initial, confirmation, shrinks, resources),
             )| ObSeed {
                 kind,
                 owner,
                 goal_mark,
                 goal_span,
+                goal_definition,
                 per_width,
                 query_bits,
                 core_bits,
@@ -333,7 +340,13 @@ fn report_seed(status: ResultStatus, p: ReportParams) -> impl Strategy<Value = R
             (any::<Index>(), prop::option::weighted(0.7, span_seed())),
             0..=p.max_diagnostics,
         ),
-        prop::collection::vec(prop::option::weighted(0.7, span_seed()), 1..5),
+        prop::collection::vec(
+            (
+                prop::option::weighted(0.7, span_seed()),
+                prop::option::weighted(0.3, span_seed()),
+            ),
+            1..5,
+        ),
         prop::collection::vec(
             (
                 prop::sample::select(vec![
@@ -513,7 +526,7 @@ fn build(seed: ReportSeed) -> CoverageReport {
         .collect();
 
     let mut report = CoverageReport {
-        schema_version: "2.0.0".into(),
+        schema_version: "2.1.0".into(),
         result_status: seed.status,
         column_unit: defaults::COLUMN_UNIT,
         target_crate_root: "/work/target-crate".into(),
@@ -548,14 +561,20 @@ fn build(seed: ReportSeed) -> CoverageReport {
             .failed
             .iter()
             .enumerate()
-            .map(|(i, s)| {
-                let (span, span_mark) = match s {
-                    Some(s) => (Some(s.build(&files())), SpanMark::Direct),
-                    None => (None, SpanMark::Unmapped),
+            .map(|(i, (s, d))| {
+                let (span, span_mark, definition_span) = match (s, d) {
+                    (Some(s), Some(d)) => (
+                        Some(s.build(&files())),
+                        SpanMark::MacroInvocationSite,
+                        Some(d.build(&files())),
+                    ),
+                    (Some(s), None) => (Some(s.build(&files())), SpanMark::Direct, None),
+                    (None, _) => (None, SpanMark::Unmapped, None),
                 };
                 FailedObligation {
                     span,
                     span_mark,
+                    definition_span,
                     message: format!("error: postcondition not satisfied ({i})"),
                     verus_order: i as u32,
                 }
@@ -662,6 +681,9 @@ fn analyze(report: &mut CoverageReport, seed: &ReportSeed) {
         });
         let (goal_span, goal_mark) = marked(o.goal_mark, o.goal_span);
         let mut ob = ProofObligation::new(oid.clone(), o.kind, owner.clone(), goal_span, goal_mark);
+        ob.goal_definition_span = (goal_mark == SpanMark::MacroInvocationSite)
+            .then(|| o.goal_definition.map(|d| d.build(&files())))
+            .flatten();
         ob.pointer_width = o.per_width.map(|w| if w { 64 } else { 32 });
         let pick = |bits: u64| -> BTreeSet<ElementId> {
             element_ids
@@ -1284,6 +1306,15 @@ pub fn report_is_consistent(r: &CoverageReport) -> Result<(), String> {
             &|| format!("{:?} owner", e.id),
         )?;
     }
+    for f in r.failed_obligations.iter().flatten() {
+        need(mark_ok(&f.span, f.span_mark), &|| {
+            format!("failed obligation {} span and mark", f.verus_order)
+        })?;
+        need(
+            f.definition_span.is_none() || f.span_mark == SpanMark::MacroInvocationSite,
+            &|| format!("failed obligation {} definition span", f.verus_order),
+        )?;
+    }
     for o in obligations {
         need(o.category == category_of(o.kind), &|| {
             format!("{:?} category", o.id)
@@ -1294,6 +1325,10 @@ pub fn report_is_consistent(r: &CoverageReport) -> Result<(), String> {
         need(mark_ok(&o.goal_span, o.goal_span_mark), &|| {
             format!("{:?} goal span", o.id)
         })?;
+        need(
+            o.goal_definition_span.is_none() || o.goal_span_mark == SpanMark::MacroInvocationSite,
+            &|| format!("{:?} goal definition span", o.id),
+        )?;
         let unsat = o.initial_check == Some(CheckResult::Unsat);
         need(
             o.baseline_cost.is_some() == unsat && o.initial_core.is_some() == unsat,
@@ -1587,6 +1622,20 @@ mod tests {
             {
                 seen.insert("failed null span".into());
             }
+            if r.failed_obligations
+                .iter()
+                .flatten()
+                .any(|f| f.definition_span.is_some())
+            {
+                seen.insert("failed definition span".into());
+            }
+            if r.obligations
+                .iter()
+                .flatten()
+                .any(|o| o.goal_definition_span.is_some())
+            {
+                seen.insert("goal definition span".into());
+            }
             if r.source_elements
                 .iter()
                 .any(|e| e.owning_function.is_none())
@@ -1634,6 +1683,8 @@ mod tests {
             "divergence",
             "exhausted",
             "failed null span",
+            "failed definition span",
+            "goal definition span",
             "unknown owner",
             "non-utf8 argument",
             "no hypothesis occurrence",

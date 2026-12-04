@@ -594,7 +594,7 @@ fn record_unlabelable(
 
 /// The Requirement 11.7 Diagnostic of one construct.
 fn construct_diagnostic(input: &AnalyzerInput<'_>, c: &UnsupportedConstruct) -> Diagnostic {
-    let (span, _) = (input.spans.select)(&c.span);
+    let span = (input.spans.select)(&c.span).span;
     Diagnostic::new(
         DiagnosticKind::UnsupportedFeature,
         format!(
@@ -719,6 +719,7 @@ fn check_run(
 mod tests {
     use super::*;
     use crate::budget::{SimulatedClock, SystemClock};
+    use crate::obligations::PickedSpan;
     use crate::solver_api::{
         CheckOutcome, InterruptHandle, Label, LabelSet, SmtQuery, SolverSession,
     };
@@ -1090,7 +1091,11 @@ mod tests {
             solver: &mut Solver,
             budget: &mut TimeBudget,
         ) -> Result<Analysis, AnalyzerError> {
-            let select = |c: &SpanCandidates| (c.span.clone(), SpanMark::Unmapped);
+            let select = |c: &SpanCandidates| PickedSpan {
+                span: c.span.clone(),
+                mark: SpanMark::Unmapped,
+                definition_span: None,
+            };
             let none_e = |_: &ElementId| None;
             let none_f = |_: &FunctionId| None;
             let input = AnalyzerInput {

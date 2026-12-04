@@ -186,6 +186,7 @@ proptest! {
             .map(|(k, i)| FailedObligation {
                 span: i.span.map(source_span),
                 span_mark: if i.span.is_some() { SpanMark::Direct } else { SpanMark::Unmapped },
+                definition_span: None,
                 message: i.message.clone(),
                 verus_order: k as u32,
             })

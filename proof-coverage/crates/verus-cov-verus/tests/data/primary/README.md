@@ -9,3 +9,8 @@ call, `&&` and comma-separated requires).
 `../obligations/lib.rs` (a copy of the Spike 4 crate) when
 `VERUS_COV_PATCHED_VERUS` names the executable that
 `crates/verus-cov-verus/primary-patch/build.sh` installs.
+
+`goals.rs` holds an assert, whose expression Verus evaluates into a
+temporary (the temporary's definition is part of the goal, Requirement
+5.10), and an assert produced by a `macro_rules!` macro (its goal carries
+the macro's expansion chain, Requirement 17.4).

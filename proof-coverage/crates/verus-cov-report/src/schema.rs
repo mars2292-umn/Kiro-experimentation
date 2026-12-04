@@ -15,7 +15,10 @@
 /// The Schema_Version the Report_Writer writes. 2.0.0 added the Check
 /// result `incomplete`, which changed the meaning of `unknown` and of the
 /// Obligation_Status necessary (Requirement 16.5; DECISIONS.md, 2026-12-04).
-pub const SCHEMA_VERSION: &str = "2.0.0";
+/// 2.1.0 added the definition span of a Goal_Element (Requirement 17.4):
+/// `goal_definition_span` on Proof_Obligations and `definition_span` on
+/// Failed_Obligations, an addition that leaves the major number alone.
+pub const SCHEMA_VERSION: &str = "2.1.0";
 
 /// One embedded JSON Schema document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,8 +30,9 @@ pub struct SchemaDocument {
 }
 
 /// Every Schema_Version Verus_Cov can write or read, oldest first. Reports
-/// of 1.0.0 are still read: their values all exist in the data model, and
-/// their `schema_version` says which meanings apply.
+/// of 1.0.0 and 2.0.0 are still read: their values all exist in the data
+/// model, their `schema_version` says which meanings apply, and the
+/// definition spans of Goal_Elements they lack read as null.
 pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[
     SchemaDocument {
         version: "1.0.0",
@@ -37,6 +41,10 @@ pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[
     SchemaDocument {
         version: "2.0.0",
         text: include_str!("../schema/coverage-report-2.0.0.schema.json"),
+    },
+    SchemaDocument {
+        version: "2.1.0",
+        text: include_str!("../schema/coverage-report-2.1.0.schema.json"),
     },
 ];
 
@@ -570,6 +578,7 @@ pub(crate) mod fixtures {
                         } else {
                             SpanMark::Unmapped
                         },
+                        definition_span: None,
                         message: "postcondition not satisfied".into(),
                         verus_order: i,
                     }
@@ -1169,6 +1178,8 @@ mod tests {
             "/failed_obligations/*/span",
             // Definition spans (17.4).
             "/source_elements/*/definition_span",
+            "/obligations/*/goal_definition_span",
+            "/failed_obligations/*/definition_span",
             // Flag_Reason and Status_Reasons not assigned.
             "/functions/*/flag_reason",
             "/element_statuses/*/reason",

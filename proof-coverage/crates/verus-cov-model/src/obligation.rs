@@ -82,6 +82,11 @@ pub struct ProofObligation {
     /// The Source_Span of the Goal_Element (Requirement 6.8).
     pub goal_span: Option<SourceSpan>,
     pub goal_span_mark: SpanMark,
+    /// For a Goal_Element from a macro_rules expansion, its span inside the
+    /// macro definition when that lies in a Source_File; null otherwise
+    /// (Requirement 17.4). Absent from reports before Schema_Version 2.1.0.
+    #[serde(default)]
+    pub goal_definition_span: Option<SourceSpan>,
     /// 32 or 64 for a goal that Verus checks once per target pointer width;
     /// null otherwise (Requirements 6.1, 16.14).
     pub pointer_width: Option<u8>,
@@ -115,6 +120,7 @@ impl ProofObligation {
             owning_function,
             goal_span,
             goal_span_mark,
+            goal_definition_span: None,
             pointer_width: None,
             initial_check: None,
             baseline_cost: None,
@@ -144,6 +150,11 @@ pub struct InstrumentationDivergence {
 pub struct FailedObligation {
     pub span: Option<SourceSpan>,
     pub span_mark: SpanMark,
+    /// For a Goal_Element from a macro_rules expansion, its span inside the
+    /// macro definition when that lies in a Source_File; null otherwise
+    /// (Requirement 17.4). Absent from reports before Schema_Version 2.1.0.
+    #[serde(default)]
+    pub definition_span: Option<SourceSpan>,
     /// The error text Verus reported, unchanged.
     pub message: String,
     /// The position, from 0, in which Verus reported the failure: the
@@ -200,6 +211,7 @@ mod tests {
         assert_eq!(v["kind"], "division_by_zero");
         for field in [
             "goal_span",
+            "goal_definition_span",
             "pointer_width",
             "initial_check",
             "baseline_cost",
@@ -217,6 +229,7 @@ mod tests {
         let f = FailedObligation {
             span: Some(SourceSpan::new("src/lib.rs", 3, 5, 3, 20).unwrap()),
             span_mark: SpanMark::Direct,
+            definition_span: None,
             message: "assertion failed".into(),
             verus_order: 0,
         };

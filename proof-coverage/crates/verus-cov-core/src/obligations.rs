@@ -39,7 +39,35 @@ use verus_cov_model::span::{SourceSpan, SpanMark};
 
 /// The span selection the caller supplies (Requirement 17; the report
 /// crate's selector in the pipeline).
-pub type SelectSpan<'a> = &'a dyn Fn(&SpanCandidates) -> (Option<SourceSpan>, SpanMark);
+pub type SelectSpan<'a> = &'a dyn Fn(&SpanCandidates) -> PickedSpan;
+
+/// What the caller's span selection gives for one set of candidates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedSpan {
+    /// Null exactly when `mark` is `Unmapped`.
+    pub span: Option<SourceSpan>,
+    pub mark: SpanMark,
+    /// The span inside a macro_rules definition of a construct from a
+    /// macro_rules expansion, when usable; null otherwise (Requirement 17.4).
+    pub definition_span: Option<SourceSpan>,
+}
+
+impl PickedSpan {
+    /// A span with no definition span: `Direct` when present, else
+    /// `Unmapped`.
+    pub fn direct(span: Option<SourceSpan>) -> Self {
+        let mark = if span.is_some() {
+            SpanMark::Direct
+        } else {
+            SpanMark::Unmapped
+        };
+        Self {
+            span,
+            mark,
+            definition_span: None,
+        }
+    }
+}
 
 /// One identified Proof_Obligation and what the later Checks need from its
 /// raw record.
@@ -119,7 +147,11 @@ pub fn identify_obligations(
         {
             continue;
         }
-        let (goal_span, goal_span_mark) = select_span(&r.goal_span);
+        let PickedSpan {
+            span: goal_span,
+            mark: goal_span_mark,
+            definition_span,
+        } = select_span(&r.goal_span);
         if r.kind == ObligationKind::Unclassified {
             let owner = r
                 .owning_function
@@ -149,6 +181,7 @@ pub fn identify_obligations(
             goal_span,
             goal_span_mark,
         );
+        obligation.goal_definition_span = definition_span;
         obligation.pointer_width = r.pointer_width;
         out.obligations.push(IdentifiedObligation {
             obligation,
@@ -181,11 +214,8 @@ mod tests {
         SourceSpan::new("src/lib.rs", 4, 5, 4, 12).unwrap()
     }
 
-    fn select(c: &SpanCandidates) -> (Option<SourceSpan>, SpanMark) {
-        match &c.span {
-            Some(s) => (Some(s.clone()), SpanMark::Direct),
-            None => (None, SpanMark::Unmapped),
-        }
+    fn select(c: &SpanCandidates) -> PickedSpan {
+        PickedSpan::direct(c.span.clone())
     }
 
     #[test]

@@ -37,6 +37,7 @@ fn failed_with(spans: &[Option<u32>]) -> CoverageReport {
                 } else {
                     SpanMark::Unmapped
                 },
+                definition_span: None,
                 message: format!("failure {k}"),
                 verus_order: k as u32,
             })

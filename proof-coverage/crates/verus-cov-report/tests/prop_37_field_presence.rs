@@ -37,7 +37,7 @@ use verus_cov_testkit::gen_writer::{WRITER_ROOT, WriterCase, writer_case};
 
 /// The positions where null may appear, array items as `[]` and Rollup
 /// categories as `*`, with the case of Requirement 16.14 for each.
-const NULLABLE: [(&str, &str); 36] = [
+const NULLABLE: [(&str, &str); 38] = [
     (
         "/functions/[]/span",
         "function without a span in a Source_File",
@@ -55,6 +55,10 @@ const NULLABLE: [(&str, &str); 36] = [
     ("/diagnostics/[]/span", "cause without a Source_Span"),
     ("/obligations/[]/owning_function", "17.6 unknown function"),
     ("/obligations/[]/goal_span", "17.6 null span"),
+    (
+        "/obligations/[]/goal_definition_span",
+        "no macro_rules definition span",
+    ),
     (
         "/obligations/[]/pointer_width",
         "checked once for all widths",
@@ -107,6 +111,10 @@ const NULLABLE: [(&str, &str); 36] = [
     ),
     ("/failed_obligations/[]/span", "17.6 null span"),
     (
+        "/failed_obligations/[]/definition_span",
+        "no macro_rules definition span",
+    ),
+    (
         "/trusted_base/functions/[]/span",
         "function without a span in a Source_File",
     ),
@@ -133,7 +141,7 @@ const NULLABLE: [(&str, &str); 36] = [
     ),
 ];
 
-const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.0.0.schema.json");
+const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.1.0.schema.json");
 
 /// The sections of a verified report only (Requirements 16.7, 16.8).
 const VERIFIED_ONLY: [&str; 8] = [
@@ -438,6 +446,12 @@ fn null_mismatches(case: &WriterCase, v: &Value) -> Vec<String> {
                 &f["span"],
                 !mapped(case, &input.span),
             );
+            expect(
+                &mut bad,
+                format!("failure {order} definition_span"),
+                &f["definition_span"],
+                !has_definition_span(case, &input.span),
+            );
         }
         return bad;
     }
@@ -459,6 +473,12 @@ fn null_mismatches(case: &WriterCase, v: &Value) -> Vec<String> {
             format!("{oid} goal_span"),
             &o["goal_span"],
             input.goal_span.is_none(),
+        );
+        expect(
+            &mut bad,
+            format!("{oid} goal_definition_span"),
+            &o["goal_definition_span"],
+            input.goal_definition_span.is_none(),
         );
         expect(
             &mut bad,

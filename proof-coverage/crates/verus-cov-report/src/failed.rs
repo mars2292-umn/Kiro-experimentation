@@ -44,6 +44,7 @@ pub fn list_failed_obligations<R: SourceReader>(
             FailedObligation {
                 span: selected.span,
                 span_mark: selected.mark,
+                definition_span: selected.definition_span,
                 message: f.message.clone(),
                 verus_order,
             }

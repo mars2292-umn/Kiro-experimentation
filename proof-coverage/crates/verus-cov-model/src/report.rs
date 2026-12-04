@@ -965,7 +965,7 @@ mod tests {
 
     fn base(status: ResultStatus) -> CoverageReport {
         CoverageReport {
-            schema_version: "2.0.0".into(),
+            schema_version: "2.1.0".into(),
             result_status: status,
             column_unit: defaults::COLUMN_UNIT,
             target_crate_root: "/work/crate".into(),
@@ -1085,6 +1085,7 @@ mod tests {
         r.failed_obligations = Some(vec![FailedObligation {
             span: None,
             span_mark: SpanMark::Unmapped,
+            definition_span: None,
             message: "postcondition not satisfied".into(),
             verus_order: 0,
         }]);

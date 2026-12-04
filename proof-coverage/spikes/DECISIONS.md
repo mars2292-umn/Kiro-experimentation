@@ -279,6 +279,46 @@ The user adopted these recommendations on 2026-12-03.
   unattributed_hypothesis, not unknown. All four Precondition_Checks of
   each fixture are now unknown with reason incomplete.
 
+## Decided 2026-12-04: goal temporaries and goal macro chains
+
+- **Asserts covered their own goals.** Verus evaluates an asserted
+  expression into a temporary (`tmp%1 = (< v! 20)`) and asserts the
+  temporary. The patch guarded that definition with the assert's Label, so
+  with the Label disabled the goal had no definition and failed: every
+  assert was Necessary for its own goal, and no assert could be Not_Covered
+  in Spec (found by the `dead_assert` integration test, task 25.2).
+- **Decision.** Requirement 5.10 now treats the definitions of Verus's
+  temporaries (`tmp%…`, which no user name can match) like the definitions
+  of precondition predicates: part of the goals that use them, not
+  Hypotheses. The patch leaves them unguarded and records them as Prelude
+  with origin `temporary`; the fallback driver no longer counts them among a
+  query's Unattributed_Hypotheses. The fact an assert adds for the code
+  after it stays guarded by the assert's Label.
+- **Soundness.** A temporary is defined once on each path, so its definition
+  is a conservative extension: it cannot make a query unsat on its own, and
+  only the goal and the guarded hypotheses of the statement that defines it
+  mention it. A Not_Covered assert is one whose asserted fact follows from
+  the rest of the proof, which is what removing it would test.
+- **Goal macro chains.** The patched Verus recorded a goal's span without
+  its expansion chain, so a goal written inside a crate's macro_rules macro
+  was reported `direct` at its line in the definition, and vstd macro goals
+  were unmapped (Requirements 17.4, 17.5). The patch now computes the chain
+  of every expanded span of the crate's functions on the rustc thread and
+  writes it with each goal (sidecar version 2); the driver passes it to the
+  Report_Writer's span selection, which already applied 17.4 and 17.5.
+- **Report format 2.1.0.** Proof_Obligations gain `goal_definition_span` and
+  Failed_Obligations `definition_span` (Requirements 2.3, 16.7, 16.14,
+  17.4). An added field is not a major change under Requirement 16.5, so
+  the minor number goes up (D-23); 1.0.0 and 2.0.0 stay registered and
+  readable.
+- **Result.** Patch SHA-256 `efa06d64…`. verified_basic: Spec 25
+  necessary, 1 redundant, 13 unused (was 26, 0, 13); Safety 12 necessary,
+  27 unused (was 14, 25). dead_assert: the dead assert is Unused or
+  Redundant for every obligation, its own included. The two macro-span
+  integration tests that were ignored now pass: the crate-macro goal is at
+  its invocation with the definition span kept, and the
+  `assert_seqs_equal!` goals are at that invocation.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

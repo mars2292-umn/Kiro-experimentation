@@ -99,7 +99,7 @@ impl PrimaryQueries {
                             label: g.label,
                             note: g.note.clone(),
                             callee: g.callee.clone(),
-                            span: candidates(g.span.as_deref(), &working_dir),
+                            span: candidates(g.span.as_deref(), &g.expansion_chain, &working_dir),
                             pointer_width: g.pointer_width,
                         })
                         .collect(),

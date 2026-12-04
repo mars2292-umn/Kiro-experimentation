@@ -27,6 +27,7 @@ use verus_cov_core::analyzer::{
 use verus_cov_core::budget::{SimulatedClock, SystemClock, TimeBudget};
 use verus_cov_core::check_ids;
 use verus_cov_core::driver_api::{HypothesisMap, QueryAccess, RawObligation, UnsupportedConstruct};
+use verus_cov_core::obligations::PickedSpan;
 use verus_cov_core::solver_api::{
     CheckOutcome, InterruptHandle, Label, LabelSet, QueryError, QueryRef, SmtQuery, SolverProvider,
     SolverSession,
@@ -44,7 +45,7 @@ use verus_cov_model::source::{
     FunctionTrust, SourceFunction, SourceModel, SourceModelElement, SpanCandidates,
     TraitDeclaration, TraitLink, TrustClass, TrustMap,
 };
-use verus_cov_model::span::{SourceSpan, SpanMark};
+use verus_cov_model::span::SourceSpan;
 use verus_cov_model::status::{ElementStatus, ObligationStatus, StatusReason};
 
 const SEED: u32 = 4242;
@@ -457,14 +458,7 @@ impl World {
         solver: &mut Solver,
         budget: &mut TimeBudget,
     ) -> Result<Analysis, AnalyzerError> {
-        let select = |c: &SpanCandidates| {
-            let mark = if c.span.is_some() {
-                SpanMark::Direct
-            } else {
-                SpanMark::Unmapped
-            };
-            (c.span.clone(), mark)
-        };
+        let select = |c: &SpanCandidates| PickedSpan::direct(c.span.clone());
         let element = |id: &ElementId| self.spans.get(id).cloned();
         let function = |_: &FunctionId| None;
         let input = AnalyzerInput {
