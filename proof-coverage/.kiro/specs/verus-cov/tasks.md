@@ -129,7 +129,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Covered and Not_Covered helpers
     - _Requirements: 10.6, 11.1, 11.2_
 
-  - [ ] 4.5 Implement report, diagnostic, and analysis result types (`report.rs`, `diagnostic.rs`, `analysis.rs`)
+  - [x] 4.5 Implement report, diagnostic, and analysis result types (`report.rs`, `diagnostic.rs`, `analysis.rs`)
     - `CoverageReport`, `ResultStatus`, `RunMetadata` (including Verus_Cov-added Verus arguments recorded separately from the Verus_Arguments, `TimeBudgetSetting` apart from the Time_Budget in effect, the Z3 executable's SHA-256, and the platform OS and architecture), `Rollups`, `FunctionRollup`, `ModuleRollup`, `CrateRollup` (with the unmapped correction term and the Diagnostic kind counts), `RollupCounts`, `CategoryCounts`, `StatusCounts`, `TrustedBaseSection`, `VacuityWarning`, `PreconditionResult`, `OverApproxNotes`
     - `Diagnostic` with a closed `DiagnosticKind` enum and a nullable Source_Span
     - `AnalysisResult` as plain data (obligations, Check_Records, Obligation_Statuses, Element_Statuses, cores, divergences), so the Report_Writer does not depend on the Core_Analyzer
@@ -556,12 +556,12 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Report every unrecognized option, missing value, duplicate, and out-of-range value with the accepted values; fill absent options from the Default_Settings; parse the duration format
     - _Requirements: 1.2, 1.3, 1.4, 1.11, 8.12, 9.5, 19.2, 19.7_
 
-  - [ ] 23.2 Write property test for argument separation
+  - [x] 23.2 Write property test for argument separation
     - **Property 1: CLI argument pass-through is an order-preserving, byte-exact partition**
     - **Validates: Requirements 1.1, 1.2**
     - Includes the G-argv generator (spaces, quotes, shell metacharacters, option names, separators)
 
-  - [ ] 23.3 Write property test for option validation
+  - [x] 23.3 Write property test for option validation
     - **Property 2: Verus_Cov_Option value validation accepts exactly the documented sets**
     - **Validates: Requirements 1.11, 8.12, 9.5, 19.7**
 

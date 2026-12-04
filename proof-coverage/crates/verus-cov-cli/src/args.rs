@@ -5,8 +5,8 @@
 //!
 //! The command line after the program name is read left to right:
 //!
-//! 1. The first token that is exactly `--` is consumed. It and every token
-//!    after it go to Verus unchanged: the tokens after it are Verus_Arguments,
+//! 1. The first token that is exactly `--` is consumed: it is not passed to
+//!    Verus. Every token after it is a Verus_Argument, passed unchanged,
 //!    including any later `--` and any token that looks like a Verus_Cov_Option.
 //! 2. Before that token, a token whose bytes start with `--verus-cov-` is a
 //!    Verus_Cov_Option, written `--verus-cov-<name>=<value>`.
