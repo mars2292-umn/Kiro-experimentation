@@ -3114,3 +3114,27 @@ On the user's word ("go with your recommendation for the partition bound"). R14.
 
 **Checked.** The tests of `rsk-gen`; `cargo xtask gen` rewrote the 23 `system_manifest.rs` and the 23 `summary.txt`; the flight images of the QEMU demo and of the pacemaker, built at the commit before and with the change, are byte-identical (`objcopy -O binary`, SHA-256 equal). The static checks and the register checks. Not run: the verification job, Verus on the Partition crates, Creusot, Kani, `lake build` (the per-configuration Lean translations of the generated tables were not regenerated: the added constant is outside what they translate), the rig.
 
+### Witnesses of the hypothesis structures, their check, and the unused-arguments linter (2026-12-03)
+
+On the user's word. A theorem that assumes a structure or a class proves nothing if nothing satisfies it (the audit's finding on `FollowsHw`, `FollowsLate` and `FollowsDefer` was one case).
+
+**The inventory.** Every Prop-valued `structure` and `class` of `proofs/aeneas/lean/{Sched,Tools,Hw,Proto}` is taken as a hypothesis structure: 66, and with them the two Prop-valued definitions the headline theorems name, `LevelsOk` and `VectorsOk`. `docs/proof_witnesses.toml` has one entry for each: a witness, or the reason there is none.
+
+**Witnessed: 30**, each by a closed theorem `witness_<name>` (no hypothesis of its own), built by `lake build`:
+- of the linked Kernel (`Sched/Witnesses.lean`): `IsBoundT`, `IsBound`, `IsBoundBoot`, `QBound`, `KSpecD`, `KSpec`, `KBoot`, `KBp`, `KOpsT`, and `IsLast`;
+- of the register model's machine over `leavesLV` and `restId` (same file): `LSpec`, `RSpec`, `RSpecP`, `HSpec`, `HSpec2`, `PSpec`, `LeavesT`, `RestT`, `HwT`, `CopyLeaf`, `RSpecC`, `RSpecPC`, `RSys`, `Keeps`; and `GhostT`;
+- of the QEMU demo's generated tables (`Tab/Qemu/Witness.lean`): `IsSysTables`, `TablesFacts`, `TabOk`;
+- of the hardware library (`Hw/Witnesses.lean`): `ExtendT`, `RegsT`.
+What these witnesses are and are not: the linked Kernel's are over `linked` of any value of the interface's type (one exists; the methods the translation does not cover are taken from it); the machine's are over the identity rest (`restId`: the methods outside `apply` do nothing), not over the compiled drivers; the tables' are for one configuration.
+
+**Not witnessed: 38**, with the reason in the register:
+- the eight `Follows*` structures: they say the run follows every call from the states of an invariant, which is a statement about the Application; only the empty invariant is at hand, and it is vacuous;
+- the configuration's and the reached states' (`CfgW`, `CI`, `CT`, `SlotsApart`, `LayoutOk`, `PartOk`, `PairOk`, `LevelsOk`; `BT`, `BX`, `KT`, `KI`, `TmI`, `Inv`, `InvW`, `Wf`, `DBasic`, `VectorsOk`): each follows from a validation that returned true, and no validation is evaluated on a generated configuration in Lean (its loops are fixpoints the kernel does not reduce: an unrolling proof per configuration);
+- `KInitT` (needs `NoHist`), `STabT` and `TabT` (no whole `SystemTables` instance in the translation), `HwDiscardT` (no instance), `TablesSame` and `LayoutSame` (a premise of the checksum join), and the relations inside proofs `KP`, `Tr`, `FlowL`, `R`, `World`, `Popped`.
+
+**The check.** `xtask/src/witnesses.rs`: `cargo xtask check` fails when a Prop-valued structure or class of the libraries has no entry, when an entry names one that is gone, and when a witness theorem is not in its file or its statement does not name its structure; `cargo xtask witnesses` fails on every entry without a witness too (38 today). The check reads the sources as text; that a witness is a proof is `lake build`'s.
+
+**The linter.** Batteries' `#lint only unusedArguments` over `Tools` (one run) and `Sched` (two runs: three of its modules cannot be imported with the rest): 124 declarations with 159 unused arguments, listed in `docs/lean_unused_arguments.txt`. 48 are of the generated translation `Sched/Kernel.lean` (a `self` or `cfg` the function does not read). Of the 76 handwritten ones most are a hypothesis or an instance carried by a family of lemmas for uniformity (`hint` in `Sched/NoEnable.lean` and `Sched/PendCores.lean`, `[GhostT]` in `Sched/CoreTotal.lean`, `hrc`, `hr`, `hw` in `Sched/CeilBound.lean`, `Sched/BoundAll.lean` and `Sched/Housekeeping.lean`). Two are of theorems the machine-level run uses: `mstep_follows` and `mstep_follows_w` do not use `[HSpec ai hv]` or `[PSpec ai pv]`. Nothing was changed for the linter's findings.
+
+**Checked.** `lake build` of the three new files and of the whole library; the unit tests of the check; the static checks. Not run: the verification job, the mutation tool.
+

@@ -1,0 +1,128 @@
+# Unused arguments reported by Batteries' linter (#lint only unusedArguments), 2026-12-03.
+# Libraries: Tools (one run), Sched (two runs: its modules cannot all be imported together).
+# 124 declarations, 159 arguments; 48 declarations are of the generated translation Sched/Kernel.lean.
+# module<TAB>declaration<TAB>argument number: binder
+Sched.ArchBound	P18.bound_top	9: (hok : P18.okB b)
+Sched.ArchHw	P18.raise_core_hb	8: [P18.HSpec ai hv]
+Sched.ArchHw	P18.raise_core_hq	8: [P18.HSpec ai hv]
+Sched.BoundAll	P18.bboot_info_kp	11: (hrc : P18.RC b.cfg)
+Sched.BoundAll	P18.brecord_event_kp	11: (hrc : P18.RC b.cfg)
+Sched.BoundAll	P18.bsettle_kp	10: (hrc : P18.RC b.cfg)
+Sched.BoundAll	P18.bstart_kp	9: (hrc : P18.RC b.cfg)
+Sched.CeilBound	P18.ack_reinit_cl	11: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.ack_stop_dma_cl	11: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.clear_partition_releases_loop_cl	12: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.deferred_release_cl	12: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.dispatch_cl	12: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.enter_safe_state_cl	10: (hrc : P18.RC cfg)
+Sched.CeilBound	P18.kill_at_cl	11: (hrc : P18.RC cfg)
+Sched.CoreTotal	P18.apply_core_t	13: [P18.GhostT]
+Sched.CoreTotal	P18.copy_in_checked_t	11: [P18.KOpsT ki okT TN TP]; 12: [P18.TabT ti TN TP]; 13: [P18.GhostT]; 21: (hk : okT k)
+Sched.CoreTotal	P18.copy_out_checked_t	11: [P18.KOpsT ki okT TN TP]; 12: [P18.TabT ti TN TP]; 13: [P18.GhostT]; 21: (hk : okT k)
+Sched.CoreTotal	P18.dma_boot_t	11: [P18.KOpsT ki okT TN TP]; 13: [P18.GhostT]; 17: (hk : okT k)
+Sched.CoreTotal	P18.dma_disarm_core_t	13: [P18.GhostT]
+Sched.CoreTotal	P18.dma_request_core_t	13: [P18.GhostT]
+Sched.CoreTotal	P18.dma_windows_ok_t	10: [P18.GhostT]
+Sched.CoreTotal	P18.dma_write_core_t	13: [P18.GhostT]
+Sched.CoreTotal	P18.end_plan_core_t	7: [P18.GhostT]
+Sched.CoreTotal	P18.endpoint_args_t	10: [P18.GhostT]
+Sched.CoreTotal	P18.no_job_in_progress_t	7: [P18.GhostT]
+Sched.CoreTotal	P18.raise_core_t	13: [P18.GhostT]
+Sched.CoreTotal	P18.rejection_core_t	7: [P18.GhostT]
+Sched.CoreTotal	P18.svc_of_ended_job_core_t	10: [P18.GhostT]
+Sched.CoreTotal	P18.vectors_ok_t	10: [P18.GhostT]
+Sched.Deadline	P18.deferred_release_dx	7: [hNT : Fact (↑NT ≤ 256)]
+Sched.Deadline	P18.observe_dx	7: [hNT : Fact (↑NT ≤ 256)]
+Sched.Deadline	P18.record_event_dx	7: [hNT : Fact (↑NT ≤ 256)]
+Sched.Housekeeping	P18.bboot_failed_hi	12: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bboot_info_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bdispatch_hi	13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bfault_hi	13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bfault_of_hi	13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bjob_return_hi	12: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.brecord_event_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bsettle_hi	12: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bsvc_lock_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.bsvc_unlock_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.btake_reinit_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.btake_stop_dma_hi	12: (hw : P18.CfgW cfg0); 13: (hr : P18.RelOk cfg0)
+Sched.Housekeeping	P18.btimer_event_hi	13: (hr : P18.RelOk cfg0)
+Sched.HwKeep	P18.raise_core_hkp	9: [P18.Keeps ai P]
+Sched.Kernel	rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.partition_count	7: (self : rsk_kernel.arch.bound.Bound NT NR NP NL NS NE)
+Sched.Kernel	rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.task_count	7: (self : rsk_kernel.arch.bound.Bound NT NR NP NL NS NE)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.binding	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.boot_expect	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.config_checksum	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.dispatch_vector	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.dma	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.dma_count	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.endpoint	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.endpoint_count	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.endpoint_storage	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.fp_flush_to_zero	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.intake_vector	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.irq_count	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.layout_checksum	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.priority_bits	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.signal	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.signal_count	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_bottom	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_top	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.task_entry_address	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.tick_hz	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.timer_vector	3: (self : rsk_kernel.arch.cm4.SysTables S)
+Sched.Kernel	rsk_kernel.arch.cm4.entry.copy_in_checked	4: (boundKernelOpsInst : rsk_kernel.arch.bound.KernelOps K); 6: (TablesInst : rsk_kernel.arch.cm4.entry.Tables T); 7: (k : K); 9: (tables : T); 10: (verus_tmp_p : rsk_kernel.verus_builtin.Ghost rsk_kernel.verus_builtin.int)
+Sched.Kernel	rsk_kernel.arch.cm4.entry.copy_out_checked	4: (boundKernelOpsInst : rsk_kernel.arch.bound.KernelOps K); 6: (TablesInst : rsk_kernel.arch.cm4.entry.Tables T); 7: (k : K); 9: (tables : T); 10: (verus_tmp_p : rsk_kernel.verus_builtin.Ghost rsk_kernel.verus_builtin.int)
+Sched.Kernel	rsk_kernel.arch.cm4.entry.dma_boot	4: (boundKernelOpsInst : rsk_kernel.arch.bound.KernelOps K); 7: (k : K)
+Sched.Kernel	rsk_kernel.arch.cm4.entry.end_plan_core	6: (verus_tmp_k0 : rsk_kernel.verus_builtin.Ghost K); 7: (verus_tmp_s0 : rsk_kernel.verus_builtin.Ghost rsk_kernel.arch.cm4.plan.ArchState)
+Sched.Kernel	rsk_kernel.core.marker.PhantomData	1: (T : Type u_1)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.budget.Budget.report	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.endpoint.Fifo.clear	1: (self : rsk_kernel.rsk_logic.logic.endpoint.Fifo)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.ack_reinit	8: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.ack_stop_dma	8: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.init	7: (self : rsk_kernel.rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.no_history	1: (NT : Aeneas.Std.Usize); 2: (NR : Aeneas.Std.Usize); 3: (NP : Aeneas.Std.Usize); 4: (NL : Aeneas.Std.Usize); 5: (NS : Aeneas.Std.Usize); 6: (NE : Aeneas.Std.Usize)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.observe	8: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.kernel.Kernel.push_event	8: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.clear_release	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.complete	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.defer	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.kill	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.make_pending	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.new	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.sched.Sched.start	6: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.time.Timing.deferred_due_clamped	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.time.Timing.job_started	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.time.Timing.periodic_due	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.time.Timing.try_unmask	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Kernel	rsk_kernel.rsk_logic.logic.time.Timing.unmask	5: (cfg : rsk_kernel.rsk_logic.logic.Config NT NR NP)
+Sched.Late	P18.Wf.ldisp	12: (hk0 : st.ks = 0)
+Sched.Lifo	P18.Step.framed	9: (w : P18.Wf cfg P st)
+Sched.NoEnable	P18.arm_compare_ne	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.copy_in_checked_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.copy_out_checked_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.dispatch_vector_core_nested_off	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.dma_disarm_core_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.dma_request_core_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.dma_stop_partition_loop_ne	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.dma_write_core_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.raise_core_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),; 11: [P18.PSpec ai pv]
+Sched.NoEnable	P18.rearm_compare_ne	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NoEnable	P18.svc_of_ended_job_core_ne	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.NvicLate	P18.mstep_follows_w	17: [P18.HSpec ai hv]; 18: [P18.PSpec ai pv]
+Sched.NvicPending	P18.mstep_follows	17: [P18.HSpec ai hv]; 18: [P18.PSpec ai pv]
+Sched.PendCores	P18.arm_compare_pk	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.copy_in_checked_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.copy_out_checked_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.dma_disarm_core_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.dma_request_core_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.dma_stop_partition_loop_pk	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.dma_write_core_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.irq_entry_core_loop_pk	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.raise_core_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),; 11: [P18.PSpec ai pv]
+Sched.PendCores	P18.rearm_compare_pk	8: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.PendCores	P18.svc_of_ended_job_core_pk	10: (hint : ∀ (t : Aeneas.Std.U8) (v : Aeneas.Std.U16),
+Sched.ResetShell	rsk_kernel.arch.cm4.mirror_events	2: (boundKernelOpsInst : rsk_kernel.arch.bound.KernelOps K); 3: (k : K)
+Sched.VecPrio	P18.raise_core_prk	9: [P18.HSpec2 ai h2]
+Tools.LinkItRun	rsk_link.decode16_of_itbits	4: (h2 : h % 16 ≠ 0)
+Tools.LinkThumbSpec	LinkThumb.tgt_bv	4: (hpc : pc < 1073741824); 5: (hn : n < 4294967296)

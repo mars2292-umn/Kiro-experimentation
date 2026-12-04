@@ -119,6 +119,11 @@ fn main() -> ExitCode {
         "trace" => trace_command(rest),
         "reqdoc" => reqdoc_command(rest),
         "stubs" => stubs_command(rest),
+        "witnesses" => {
+            let mut report = Report::default();
+            xtask::witnesses::check(&xtask::repository_root(), true, &mut report);
+            print_report(&report, "every hypothesis structure has a witness")
+        }
         "gen" => gen_command(rest),
         "uppaal-corpus" => uppaal_corpus_command(rest),
         "qemu" => qemu_command(rest),
@@ -204,6 +209,9 @@ fn check_command(args: &[String]) -> ExitCode {
     // rsk-lint and no Profile).
     if !workspace_only && root == xtask::repository_root() {
         xtask::verify::lint_check(&root, &mut report);
+        // The hypothesis structures of the Lean proofs have a witness or
+        // a stated reason (docs/proof_witnesses.toml, 2026-12-03).
+        xtask::witnesses::check(&root, false, &mut report);
     }
     print_report(&report, "static checks passed")
 }

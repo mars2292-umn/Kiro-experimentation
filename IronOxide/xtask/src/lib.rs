@@ -55,6 +55,7 @@ pub mod reqdoc;
 pub mod trace;
 pub mod units;
 pub mod verify;
+pub mod witnesses;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};

@@ -1,0 +1,420 @@
+# Witnesses of the hypothesis structures of the Lean proofs (2026-12-03).
+#
+# A theorem that assumes a structure or a class proves nothing if nothing
+# satisfies it. Every Prop-valued `structure` and `class` of
+# proofs/aeneas/lean/{Sched,Tools,Hw,Proto}, and the Prop-valued
+# definitions listed under [[definition]], has one entry here, in one of
+# two states:
+#
+#   witness = "<theorem>"   a closed theorem (no hypothesis of its own) of
+#                           `witness_file` stating the structure of a real
+#                           object, named in `on`;
+#   open = "<reason>"       no witness, and why.
+#
+# `cargo xtask check` fails when a hypothesis structure of the libraries
+# has no entry, when an entry names a structure that is gone, and when a
+# witness theorem is not in its file or does not state its structure.
+# `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
+# the list of what is still assumed without an instance.
+
+schema = 1
+
+[[structure]]
+name = "BT"
+file = "Sched/TotalBound.lean"
+open = "An invariant of states the Kernel reaches, established by `bound_init_bt` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "BX"
+file = "Sched/BoundAll.lean"
+open = "An invariant of states the Kernel reaches, established by `bound_init_bx` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "CI"
+file = "Sched/TotalResp.lean"
+open = "It holds of a configuration the validation accepts (`cfgw_ci`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "CT"
+file = "Sched/TotalTime.lean"
+open = "It holds of a configuration the validation accepts (`validate_ok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "CfgW"
+file = "Sched/Boot.lean"
+open = "It holds of a configuration the validation accepts (`validate_ok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "CopyLeaf"
+file = "Sched/RestHw.lean"
+witness = "witness_CopyLeaf"
+witness_file = "Sched/Witnesses.lean"
+on = "leavesLV and restId"
+
+[[structure]]
+name = "DBasic"
+file = "Sched/Defer.lean"
+open = "An invariant of states the Kernel reaches, established by `dreach_basic` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "ExtendT"
+file = "Hw/Total.lean"
+witness = "witness_ExtendT"
+witness_file = "Hw/Witnesses.lean"
+on = "the Kernel's wrap extension"
+
+[[structure]]
+name = "FlowL"
+file = "Tools/LinkFlowProofs.lean"
+open = "`flow_ok_sound` gives it for a body the Link_Checker's flow check accepts; no concrete body with an accepted certificate is evaluated in Lean."
+
+[[structure]]
+name = "Follows"
+file = "Sched/EntryRun.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsDefer"
+file = "Sched/NvicDefer.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsHw"
+file = "Sched/NvicPending.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsLate"
+file = "Sched/NvicLate.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsNone"
+file = "Sched/NvicPending.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsRest"
+file = "Sched/EntryRun.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsSel"
+file = "Sched/NvicRun.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "FollowsWin"
+file = "Sched/NvicLate.lean"
+open = "It says the run of the model follows every call of the Kernel's functions from the states of an invariant I: a statement about the Application's arrivals and execution, not about the code. The only witness at hand is the empty invariant, which is vacuous (the audit's finding of 2026-12-03); a real one needs an I shown to hold at the boot state of a real configuration."
+
+[[structure]]
+name = "GhostT"
+file = "Sched/CoreTotal.lean"
+witness = "witness_GhostT"
+witness_file = "Sched/Witnesses.lean"
+on = "the ghost constructors as compiled"
+
+[[structure]]
+name = "HSpec"
+file = "Sched/ArchHw.lean"
+witness = "witness_HSpec"
+witness_file = "Sched/Witnesses.lean"
+on = "the register-model machine archP over leavesLV and restId"
+
+[[structure]]
+name = "HSpec2"
+file = "Sched/ArchHwBoot.lean"
+witness = "witness_HSpec2"
+witness_file = "Sched/Witnesses.lean"
+on = "the register-model machine archP over leavesLV and restId"
+
+[[structure]]
+name = "HwDiscardT"
+file = "Sched/ArchHwSvcCheck.lean"
+open = "No instance: the totality of the stacking-fault discard is not stated on the register model."
+
+[[structure]]
+name = "HwT"
+file = "Sched/CoreTotal.lean"
+witness = "witness_HwT"
+witness_file = "Sched/Witnesses.lean"
+on = "the register-model machine archM over leavesLV and restId"
+
+[[structure]]
+name = "Inv"
+file = "Sched/NvicPending.lean"
+open = "An invariant of states the Kernel reaches, established by `start_inv` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "InvW"
+file = "Sched/NvicLate.lean"
+open = "An invariant of states the Kernel reaches, established by `invw_take` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "IsBound"
+file = "Sched/ArchBound.lean"
+witness = "witness_IsBound"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "IsBoundBoot"
+file = "Sched/Boot.lean"
+witness = "witness_IsBoundBoot"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "IsBoundT"
+file = "Sched/BoundAll.lean"
+witness = "witness_IsBoundT"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "IsLast"
+file = "Sched/LastResortShell.lean"
+witness = "witness_IsLast"
+witness_file = "Sched/Witnesses.lean"
+on = "the extracted handler of last resort"
+
+[[structure]]
+name = "IsSysTables"
+file = "Sched/TablesAdapter.lean"
+witness = "witness_IsSysTables"
+witness_file = "Tab/Qemu/Witness.lean"
+on = "the generated tables of the QEMU demo configuration"
+
+[[structure]]
+name = "KBoot"
+file = "Sched/ArchIrq.lean"
+witness = "witness_KBoot"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "KBp"
+file = "Sched/ArchHw.lean"
+witness = "witness_KBp"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "KI"
+file = "Sched/TotalResp.lean"
+open = "An invariant of states the Kernel reaches, established by `new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "KInitT"
+file = "Sched/CoreTotal.lean"
+open = "`bound_kinit_nh` gives it for the linked Kernel under `NoHist` (the ghost history constructor returns), which has no closed proof in this library."
+
+[[structure]]
+name = "KOpsT"
+file = "Sched/CoreTotal.lean"
+witness = "witness_KOpsT"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "KP"
+file = "Sched/BoundAll.lean"
+open = "A relation between two states of the linked Kernel that each method is proven to keep (`b*_kp`); its only closed instance without a reachable state is reflexivity."
+
+[[structure]]
+name = "KSpec"
+file = "Sched/ArchCores.lean"
+witness = "witness_KSpec"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "KSpecD"
+file = "Sched/ArchSvcKeep.lean"
+witness = "witness_KSpecD"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "KT"
+file = "Sched/TotalTime.lean"
+open = "An invariant of states the Kernel reaches, established by `new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "Keeps"
+file = "Sched/HwKeep.lean"
+witness = "witness_Keeps"
+witness_file = "Sched/Witnesses.lean"
+on = "the register-model machine archM over leavesLV and restId, for the system handlers' enable bits"
+
+[[structure]]
+name = "LSpec"
+file = "Sched/ApplyHw.lean"
+witness = "witness_LSpec"
+witness_file = "Sched/Witnesses.lean"
+on = "the leaves of the register model (leavesLV)"
+
+[[structure]]
+name = "LayoutOk"
+file = "Sched/Isolation.lean"
+open = "It holds of a configuration the validation accepts (`validate_layoutok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "LayoutSame"
+file = "Sched/CrcJoin.lean"
+open = "As `TablesSame`, for the layout image."
+
+[[structure]]
+name = "LeavesT"
+file = "Sched/HwTotal.lean"
+witness = "witness_LeavesT"
+witness_file = "Sched/Witnesses.lean"
+on = "the leaves of the register model (leavesLV)"
+
+[[structure]]
+name = "PSpec"
+file = "Sched/PendModel.lean"
+witness = "witness_PSpec"
+witness_file = "Sched/Witnesses.lean"
+on = "the register-model machine archP over leavesLV and restId"
+
+[[structure]]
+name = "PairOk"
+file = "Sched/Isolation.lean"
+open = "It holds of a configuration the validation accepts (`pairok_of_wf`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "PartOk"
+file = "Sched/Isolation.lean"
+open = "It holds of a configuration the validation accepts (`partok_of_wf`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "Popped"
+file = "Sched/ArchInv.lean"
+open = "A relation of the level records across an unwind (`Sched/ArchInv.lean`); established inside the proofs of the cores, no closed instance is stated."
+
+[[structure]]
+name = "QBound"
+file = "Sched/Quiet.lean"
+witness = "witness_QBound"
+witness_file = "Sched/Witnesses.lean"
+on = "the linked Kernel"
+
+[[structure]]
+name = "R"
+file = "Sched/StubRefine.lean"
+open = "The refinement relation between the Armv7-M machine and the stub model (`Sched/StubRefine.lean`); established along the stubs' simulations, no closed initial pair is stated."
+
+[[structure]]
+name = "RSpec"
+file = "Sched/ApplyHw.lean"
+witness = "witness_RSpec"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "RSpecC"
+file = "Sched/RestHw.lean"
+witness = "witness_RSpecC"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "RSpecP"
+file = "Sched/ApplyPend.lean"
+witness = "witness_RSpecP"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "RSpecPC"
+file = "Sched/RestHw.lean"
+witness = "witness_RSpecPC"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "RSys"
+file = "Sched/NeverDisabled.lean"
+witness = "witness_RSys"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "RegsT"
+file = "Hw/Total.lean"
+witness = "witness_RegsT"
+witness_file = "Hw/Witnesses.lean"
+on = "the register model"
+
+[[structure]]
+name = "RestT"
+file = "Sched/HwTotal.lean"
+witness = "witness_RestT"
+witness_file = "Sched/Witnesses.lean"
+on = "the identity rest of the register model (restId)"
+
+[[structure]]
+name = "STabT"
+file = "Sched/TablesAdapter.lean"
+open = "It asks every member of a generated `SystemTables` instance to return; the translation leaves out `task_entry_address` (function-pointer casts), so no whole instance exists in Lean."
+
+[[structure]]
+name = "SlotsApart"
+file = "Sched/SlotsApart.lean"
+open = "It holds of a configuration the validation accepts (`validate_slots_apart`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[structure]]
+name = "TabOk"
+file = "Sched/NvicPending.lean"
+witness = "witness_TabOk"
+witness_file = "Tab/Qemu/Witness.lean"
+on = "the generated tables of the QEMU demo configuration"
+
+[[structure]]
+name = "TabT"
+file = "Sched/CoreTotal.lean"
+open = "`systables_tabt` gives it from `STabT`, which has no witness (see `STabT`)."
+
+[[structure]]
+name = "TablesFacts"
+file = "Sched/ResetAll.lean"
+witness = "witness_TablesFacts"
+witness_file = "Tab/Qemu/Witness.lean"
+on = "the generated tables of the QEMU demo configuration"
+
+[[structure]]
+name = "TablesSame"
+file = "Sched/CrcJoin.lean"
+open = "The Config_Checker's expected tables equal the Kernel's configuration: a premise of the checksum join (`Sched/CrcJoin.lean`), reduced and not proven; no pair of concrete values is exhibited."
+
+[[structure]]
+name = "TmI"
+file = "Sched/TotalTime.lean"
+open = "An invariant of states the Kernel reaches, established by `timing_new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "Tr"
+file = "Sched/Trace.lean"
+open = "A relation between two states of the linked Kernel (`Tr.rfl'`, `coreret_trace`); its only closed instance without a reachable state is reflexivity."
+
+[[structure]]
+name = "Wf"
+file = "Sched/Run.lean"
+open = "An invariant of states the Kernel reaches, established by `Wf.boot` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+
+[[structure]]
+name = "World"
+file = "Sched/World.lean"
+open = "The stub model's relation to the Kernel's state (`kentry_world`); established along entries, no closed initial instance is stated."
+
+[[definition]]
+name = "LevelsOk"
+file = "Sched/Nvic.lean"
+open = "It holds of a configuration the validation accepts (`levels_of_validate`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+
+[[definition]]
+name = "VectorsOk"
+file = "Sched/Nvic.lean"
+open = "It holds after a boot that applied the vectors' priorities (`vectors_ok_of_boot`); a closed witness needs a boot run on the register model from a validated configuration."
