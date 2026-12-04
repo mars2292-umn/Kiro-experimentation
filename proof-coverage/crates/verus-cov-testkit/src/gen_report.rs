@@ -1009,7 +1009,7 @@ fn rollups(
         });
         if owner[&s.element].is_none() {
             crate_rollup
-                .unknown_function_unmapped
+                .unknown_function_elements
                 .get_mut(&category)
                 .expect("category")
                 .add(kind, 1);
@@ -1454,7 +1454,7 @@ pub fn report_is_consistent(r: &CoverageReport) -> Result<(), String> {
                     .iter()
                     .map(|m| m.counts.per_category[&cat].statuses.get(k))
                     .sum();
-                let correction = ro.target_crate.unknown_function_unmapped[&cat].get(k);
+                let correction = ro.target_crate.unknown_function_elements[&cat].get(k);
                 need(
                     ro.target_crate.counts.per_category[&cat].statuses.get(k)
                         == modules + correction,

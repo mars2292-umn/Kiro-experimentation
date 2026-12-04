@@ -102,7 +102,7 @@ fn element(
         kind,
         function: f.map(fid),
         span,
-        of_loop: false,
+        in_body: false,
     }
 }
 

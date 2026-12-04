@@ -130,7 +130,9 @@ fn requires_elements<'m>(
     f.elements.iter().filter(move |e| {
         source
             .element(e)
-            .is_some_and(|el| el.kind == ElementKind::RequiresClause)
+            // The function's own requires clauses, not those of a closure or
+            // an assert-by proof in its body.
+            .is_some_and(|el| el.kind == ElementKind::RequiresClause && !el.in_body)
     })
 }
 
@@ -349,7 +351,7 @@ mod tests {
             kind,
             function: Some(fid(f)),
             span: SpanCandidates::default(),
-            of_loop: false,
+            in_body: false,
         }
     }
 
@@ -409,7 +411,7 @@ mod tests {
                 c,
                 function("d", &["d1"]),
                 function("e", &["e1"]),
-                function("f", &["f1"]),
+                function("f", &["f1", "f2"]),
                 function("g", &["g1"]),
                 t_m,
             ],
@@ -420,6 +422,11 @@ mod tests {
                 element("d1", ElementKind::RequiresClause, "d"),
                 element("e1", ElementKind::RequiresClause, "e"),
                 element("f1", ElementKind::ExecStatement, "f"),
+                // A closure's requires clause: `f` still has none of its own.
+                SourceModelElement {
+                    in_body: true,
+                    ..element("f2", ElementKind::RequiresClause, "f")
+                },
                 element("g1", ElementKind::RequiresClause, "g"),
                 element("tr", ElementKind::RequiresClause, "t_m"),
             ],

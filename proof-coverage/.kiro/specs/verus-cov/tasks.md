@@ -113,7 +113,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
   - [x] 4.2 Implement source structure and trust types (`source.rs`)
     - `FunctionClass`, `ElementKind` (including `DecreasesClause`), `TrustClass`, `FlagReason`, `FunctionInfo`, `SourceElement` (with its definition span), `TrustedItemKind`, `TrustedItem`
-    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites (from syntax and from the Verus front end), trait linkage, requires, ensures, loop invariant, and decreases clauses (each decreases clause marked as the function's own or a loop's), span candidates with macro invocation chains, Trusted_Items, and the set of Source_Files
+    - `SourceModel`: modules, functions with attributes, bodies, assume and admit sites (from syntax and from the Verus front end), trait linkage, requires, ensures, loop invariant, and decreases clauses (each requires, ensures and decreases clause marked as the function's own or as belonging to a loop, closure or assert-by proof in the body), span candidates with macro invocation chains, Trusted_Items, and the set of Source_Files
     - `TrustMap` as plain data (Function_Classes, Trust_Classes, Missing_Ensures_Flags, Trusted_Base reasons, Diagnostics), so the trust and report crates depend only on the model
     - `ExclusionSet`: the functions that the Verus_Arguments exclude from verification
     - _Requirements: 3.1, 3.10, 4.3, 5.1, 5.9, 13.1_
@@ -387,7 +387,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - [x] 16.1 Implement Rollups in `crates/verus-cov-report/src/rollup.rs`
     - One Rollup per function, per module (functions defined directly in it, including those in impl blocks and trait declarations), and one for the Target_Crate
     - Per category: six Element_Status counts, Coverage_Ratio (null when the denominator is 0), Assumed_Necessary reason counts; Obligation_Kind counts for all nine kinds; Vacuity_Warning counts; Missing_Ensures_Flag count; unmapped count excluding macro_invocation_site
-    - Unmapped elements with a known function counted in that function, its module, and the crate; with an unknown function only in the crate, reported as the aggregation correction term; per-kind Diagnostic counts in the crate Rollup
+    - Unmapped elements with a known function counted in that function, its module, and the crate; elements with an unknown function, mapped or unmapped, only in the crate, reported as the aggregation correction term; per-kind Diagnostic counts in the crate Rollup
     - Function Rollups identified by function identifier with Rust path and span; module Rollups by module path; crate Rollup by crate name
     - _Requirements: 6.6, 6.9, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 17.7, 17.10, 20.4_
 

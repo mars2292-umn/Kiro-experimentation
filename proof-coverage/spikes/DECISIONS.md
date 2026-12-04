@@ -207,10 +207,31 @@ The user adopted these recommendations on 2026-12-03.
 
 ## Decided in wave 6
 
-- **A decreases clause records whether it is a loop's** (`of_loop` on
-  `SourceModelElement`). The driver's syntax walk knows which it parsed, so
-  the Trust_Mapper no longer infers it from spans. The report's element
-  kinds are unchanged: both are a decreases clause (Requirement 5.9).
+- **A clause records whether it belongs to the body** (`in_body` on
+  `SourceModelElement`): a loop's decreases clause, and the requires and
+  ensures clauses of closures and assert-by proofs, are Body_Elements; the
+  function declaration's own clauses are not. The driver's syntax walk knows
+  which it parsed, so the Trust_Mapper does not infer it from spans. The
+  report's element kinds are unchanged (Requirement 5.9). Body clauses are
+  Not_Verified in an External_Body function and are not counted as the
+  function's requires for Precondition_Check selection. The glossary's
+  Body_Element and Requirement 3.13 say so.
+- **The correction term of the aggregation invariant counts every
+  Source_Element with an unknown enclosing function**, mapped or unmapped
+  (Requirements 12.7, 12.9, 17.10), since no module Rollup can hold it. The
+  crate Rollup field is renamed `unknown_function_elements`.
+- **A function Rollup includes the function's own decreases clause**
+  (Requirement 12.8), as `rollup.rs` already did; otherwise that clause
+  would be in no function Rollup.
+- **Only consulted candidate spans are checked** (Requirement 17.9): a bad
+  span that the selection never reaches, because an earlier candidate
+  decided the Source_Span, gives no discarded-span Diagnostic.
+- **SourceModel extraction gaps accepted:** `recommends`, `opens_invariants`
+  and `no_unwind` are not Source_Elements (they are not in the glossary's
+  list, and Verus does not assume recommends); `returns` and
+  `default_ensures` are ensures clauses, as Requirement 4.6 treats them; a
+  macro the walk cannot expand is recorded as uninspected (Requirement
+  3.14).
 - **An External_Body function's own decreases clause is Not_Verified**, not
   Checked. Verus does not check the termination of a function whose body it
   does not verify, so Checked would overclaim. Requirement 3.9 now names

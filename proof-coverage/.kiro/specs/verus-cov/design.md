@@ -514,7 +514,7 @@ struct CrateRollup {
     counts: RollupCounts,
     // correction term of the aggregation invariant: unmapped elements with an unknown
     // enclosing function, per category (Req 12.7, 17.10)
-    unknown_function_unmapped: BTreeMap<ObligationCategory, StatusCounts>,
+    unknown_function_elements: BTreeMap<ObligationCategory, StatusCounts>,
     diagnostic_kind_counts: BTreeMap<DiagnosticKind, usize>, // every documented kind, 0 included (Req 20.4)
 }
 
@@ -833,7 +833,7 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 31: Rollup aggregation invariant
 
-*For all* categories and Element_Statuses, the Target_Crate Rollup count equals the sum of the corresponding module Rollup counts plus the number of unmapped Source_Elements with an unknown enclosing function that have that status, and unmapped elements with a known enclosing function are counted in that function's, its module's, and the crate's Rollups.
+*For all* categories and Element_Statuses, the Target_Crate Rollup count equals the sum of the corresponding module Rollup counts plus the number of Source_Elements with an unknown enclosing function, mapped or unmapped, that have that status, and unmapped elements with a known enclosing function are counted in that function's, its module's, and the crate's Rollups.
 
 **Validates: Requirements 12.7, 17.7, 17.10**
 

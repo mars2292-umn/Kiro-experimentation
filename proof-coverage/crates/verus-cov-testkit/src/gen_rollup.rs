@@ -141,8 +141,8 @@ pub struct RollupParams {
     pub max_elements: usize,
     pub max_obligations: usize,
     /// Whether an element with no known enclosing function may still have a
-    /// span. Requirement 17.6 makes such elements unmapped; whether a mapped
-    /// one can occur is not stated, so the default keeps them unmapped.
+    /// span. Such an element is in the correction term of Requirement 12.7
+    /// like an unmapped one; the default generates both.
     pub mapped_unknown_owner: bool,
 }
 
@@ -152,7 +152,7 @@ impl Default for RollupParams {
             max_functions: 6,
             max_elements: 16,
             max_obligations: 10,
-            mapped_unknown_owner: false,
+            mapped_unknown_owner: true,
         }
     }
 }
@@ -512,7 +512,7 @@ mod tests {
             for e in &c.elements {
                 match (&e.owning_function, e.span_mark) {
                     (None, SpanMark::Unmapped) => seen.insert("unmapped, unknown function"),
-                    (None, _) => panic!("a mapped element with no function"),
+                    (None, _) => seen.insert("mapped, unknown function"),
                     (Some(_), SpanMark::Unmapped) => seen.insert("unmapped, known function"),
                     (Some(_), SpanMark::MacroInvocationSite) => seen.insert("invocation site"),
                     (Some(_), SpanMark::Direct) => seen.insert("direct"),
@@ -538,6 +538,7 @@ mod tests {
         }
         for case in [
             "unmapped, unknown function",
+            "mapped, unknown function",
             "unmapped, known function",
             "invocation site",
             "direct",

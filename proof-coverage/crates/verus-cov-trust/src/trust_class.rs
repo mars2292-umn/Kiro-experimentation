@@ -30,18 +30,19 @@ use verus_cov_model::source::{
 };
 
 /// Whether `element` is a Body_Element of its function: inside the body,
-/// which includes loop invariant and loop decreases clauses, and not one of
-/// the function's own requires, ensures or decreases clauses.
+/// which includes the clauses of loops, closures and assert-by proofs, and
+/// not one of the function's own requires, ensures or decreases clauses.
 ///
-/// Statements and loop invariants are always in the body, and requires and
-/// ensures clauses never are. A decreases clause is a Body_Element exactly
-/// when the syntax walk recorded it as a loop's.
+/// Statements and loop invariants are always in the body; a requires,
+/// ensures or decreases clause is exactly when the syntax walk recorded it
+/// as belonging to a construct in the body.
 pub fn is_body_element(element: &SourceModelElement) -> bool {
     match element.kind {
         ElementKind::ExecStatement | ElementKind::ProofStatement => true,
         ElementKind::LoopInvariantClause => true,
-        ElementKind::RequiresClause | ElementKind::EnsuresClause => false,
-        ElementKind::DecreasesClause => element.of_loop,
+        ElementKind::RequiresClause | ElementKind::EnsuresClause | ElementKind::DecreasesClause => {
+            element.in_body
+        }
     }
 }
 
@@ -75,9 +76,12 @@ pub fn element_trust(element: &SourceModelElement, owner: Option<Owner<'_>>) -> 
     match owner.class {
         FunctionClass::External => class(TrustClass::NotVerified),
         FunctionClass::ExternalBody => match element.kind {
-            ElementKind::RequiresClause | ElementKind::EnsuresClause => class(TrustClass::Trusted),
-            // The body and the function's own decreases clause: Verus
-            // checks neither (3.9).
+            // The function's own specification is trusted (3.13).
+            ElementKind::RequiresClause | ElementKind::EnsuresClause if !element.in_body => {
+                class(TrustClass::Trusted)
+            }
+            // The body, closure and assert-by clauses included, and the
+            // function's own decreases clause: Verus checks neither (3.9).
             _ => class(TrustClass::NotVerified),
         },
         FunctionClass::Verified | FunctionClass::ContainsAssume if owner.excluded => ElementTrust {
@@ -174,7 +178,7 @@ mod tests {
                 span: at,
                 invocation_chain: vec![],
             },
-            of_loop: false,
+            in_body: false,
         }
     }
 
@@ -198,7 +202,7 @@ mod tests {
             ];
             for (name, kind, at) in own {
                 let mut e = el(&format!("{id}_{name}"), kind, &id, Some(at));
-                e.of_loop = name == "loopdec";
+                e.in_body = name == "loopdec";
                 f.elements.push(e.id.clone());
                 elements.push(e);
             }
@@ -314,7 +318,7 @@ mod tests {
             kind: ElementKind::ExecStatement,
             function: None,
             span: SpanCandidates::default(),
-            of_loop: false,
+            in_body: false,
         });
         m.elements
             .push(el("ghost", ElementKind::ProofStatement, "missing", None));
@@ -361,9 +365,9 @@ mod tests {
         // The span is not consulted: a loop's clause written before the body
         // (say, by a macro) is still a Body_Element, and the function's own
         // clause is not one whatever its span.
-        let dec = |of_loop, at| {
+        let dec = |in_body, at| {
             let mut d = el("d", ElementKind::DecreasesClause, "f", at);
-            d.of_loop = of_loop;
+            d.in_body = in_body;
             d
         };
         for at in [None, Some(span(1, 1, 1, 4)), Some(span(12, 3, 12, 9))] {
@@ -374,5 +378,29 @@ mod tests {
         assert!(is_body_element(&inv));
         inv.kind = ElementKind::RequiresClause;
         assert!(!is_body_element(&inv));
+        // A closure's or assert-by proof's clause is in the body.
+        inv.in_body = true;
+        assert!(is_body_element(&inv));
+        inv.kind = ElementKind::EnsuresClause;
+        assert!(is_body_element(&inv));
+    }
+
+    #[test]
+    fn external_body_closure_clauses_are_not_verified() {
+        let mut m = model(vec![marked(func("b"), "verifier::external_body")]);
+        for (name, kind) in [
+            ("creq", ElementKind::RequiresClause),
+            ("cens", ElementKind::EnsuresClause),
+        ] {
+            let mut e = el(&format!("b_{name}"), kind, "b", Some(span(16, 1, 16, 9)));
+            e.in_body = true;
+            m.functions[0].elements.push(e.id.clone());
+            m.elements.push(e);
+        }
+        m.normalize();
+        let t = run(&m, &[]);
+        assert_eq!(t[&ElementId::new("b_creq")].class, TrustClass::NotVerified);
+        assert_eq!(t[&ElementId::new("b_cens")].class, TrustClass::NotVerified);
+        assert_eq!(t[&ElementId::new("b_req")].class, TrustClass::Trusted);
     }
 }

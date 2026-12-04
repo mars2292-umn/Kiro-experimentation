@@ -327,13 +327,15 @@ pub struct SourceModelElement {
     /// The Enclosing_Function, or `None` when it is unknown.
     pub function: Option<FunctionId>,
     pub span: SpanCandidates,
-    /// Whether a decreases clause belongs to a loop rather than to the
-    /// function: a loop's decreases clause is a Body_Element and the
-    /// function's own is not (glossary Body_Element). The syntax walk knows
-    /// which it parsed; the report's element kind is decreases clause either
-    /// way (Requirement 5.9). False for every other kind.
+    /// Whether a requires, ensures or decreases clause belongs to a construct
+    /// inside the function body (a loop, a closure, or an assert-by proof)
+    /// rather than to the function itself. Such a clause is a Body_Element;
+    /// the function's own clauses are not (glossary Body_Element). The syntax
+    /// walk knows which it parsed; the report's element kind is the same
+    /// either way (Requirement 5.9). False for statements and loop invariant
+    /// clauses, which are always in the body.
     #[serde(default)]
-    pub of_loop: bool,
+    pub in_body: bool,
 }
 
 /// A Trusted_Item as the syntax walk found it.

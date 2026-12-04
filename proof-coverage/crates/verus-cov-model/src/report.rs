@@ -338,10 +338,11 @@ pub struct ModuleRollup {
 pub struct CrateRollup {
     pub crate_name: String,
     pub counts: RollupCounts,
-    /// Unmapped Source_Elements with an unknown enclosing function, per
-    /// category and Element_Status: the correction term of the aggregation
-    /// invariant (Requirements 12.7, 17.10). All three categories present.
-    pub unknown_function_unmapped: BTreeMap<ObligationCategory, StatusCounts>,
+    /// Source_Elements with an unknown enclosing function, mapped or
+    /// unmapped, per category and Element_Status: the correction term of the
+    /// aggregation invariant (Requirements 12.7, 17.10). All three categories
+    /// present.
+    pub unknown_function_elements: BTreeMap<ObligationCategory, StatusCounts>,
     /// Diagnostics per kind, every kind present (Requirement 20.4).
     pub diagnostic_kind_counts: BTreeMap<DiagnosticKind, usize>,
 }
@@ -352,7 +353,7 @@ impl CrateRollup {
         Self {
             crate_name: crate_name.into(),
             counts: RollupCounts::empty(),
-            unknown_function_unmapped: ObligationCategory::ALL
+            unknown_function_elements: ObligationCategory::ALL
                 .into_iter()
                 .map(|c| (c, StatusCounts::default()))
                 .collect(),
@@ -1213,7 +1214,7 @@ mod tests {
 
         let c = CrateRollup::empty("demo");
         assert_eq!(c.diagnostic_kind_counts.len(), DiagnosticKind::ALL.len());
-        assert_eq!(c.unknown_function_unmapped.len(), 3);
+        assert_eq!(c.unknown_function_elements.len(), 3);
     }
 
     #[test]

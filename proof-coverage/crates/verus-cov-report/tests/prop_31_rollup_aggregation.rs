@@ -2,15 +2,14 @@
 //
 // For all categories and Element_Statuses, the Target_Crate Rollup count
 // equals the sum of the corresponding module Rollup counts plus the number of
-// unmapped Source_Elements with an unknown enclosing function that have that
-// status, and unmapped elements with a known enclosing function are counted in
-// that function's, its module's, and the crate's Rollups.
+// Source_Elements with an unknown enclosing function, mapped or unmapped, that
+// have that status, and unmapped elements with a known enclosing function are
+// counted in that function's, its module's, and the crate's Rollups.
 // Validates: Requirements 12.7, 17.7, 17.10
 //
 // The oracle tabulates the generated Element_Statuses itself; it shares no
-// code with `rollup.rs`. Elements with an unknown enclosing function are
-// unmapped here (Requirement 17.6); see the note in the report of task 16.4
-// for a mapped one.
+// code with `rollup.rs`. The generator gives some elements with an unknown
+// enclosing function a span, so the correction term covers mapped ones too.
 
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -98,7 +97,7 @@ proptest! {
         c in rollup_case(RollupParams::default())
     ) {
         let r = rollups(&c);
-        let correction = tally(&c, |owner, mark| owner.is_none() && mark == SpanMark::Unmapped);
+        let correction = tally(&c, |owner, _| owner.is_none());
         for category in ObligationCategory::ALL {
             for k in KINDS {
                 let crate_count = reported(statuses(&r.target_crate.counts, category), k);
@@ -112,13 +111,13 @@ proptest! {
                 // The correction term is reported in the crate Rollup (17.10).
                 let reported_term = r
                     .target_crate
-                    .unknown_function_unmapped
+                    .unknown_function_elements
                     .get(&category)
                     .map(|s| reported(s, k));
                 prop_assert_eq!(reported_term, Some(term), "{:?} {:?}", category, k);
             }
         }
-        // Unmapped elements with an unknown function are in no module.
+        // Elements with an unknown function are in no module.
         let unknown = c.elements.iter().filter(|e| e.owning_function.is_none()).count();
         let in_modules: usize = r.modules.iter().map(|m| m.counts.element_count).sum();
         prop_assert_eq!(r.target_crate.counts.element_count, in_modules + unknown);

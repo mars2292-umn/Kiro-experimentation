@@ -2587,9 +2587,9 @@
           "$ref": "#/$defs/RollupCounts",
           "description": "The counts."
         },
-        "unknown_function_unmapped": {
+        "unknown_function_elements": {
           "type": "object",
-          "description": "Unmapped Source_Elements with an unknown enclosing function per category and Element_Status: the correction term of the aggregation invariant (Requirements 12.7, 17.10).",
+          "description": "Source_Elements with an unknown enclosing function, mapped or unmapped, per category and Element_Status: the correction term of the aggregation invariant (Requirements 12.7, 17.10).",
           "properties": {
             "spec": {
               "$ref": "#/$defs/StatusCounts",
@@ -2666,7 +2666,7 @@
       "required": [
         "crate_name",
         "counts",
-        "unknown_function_unmapped",
+        "unknown_function_elements",
         "diagnostic_kind_counts"
       ],
       "additionalProperties": false

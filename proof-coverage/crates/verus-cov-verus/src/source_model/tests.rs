@@ -193,7 +193,7 @@ fn rec(n: u32) -> u32
         .filter(|e| e.kind == Dec)
         .collect();
     assert_eq!(decreases.len(), 2);
-    assert!(decreases.iter().all(|e| e.of_loop));
+    assert!(decreases.iter().all(|e| e.in_body));
     assert_eq!(
         s,
         [
@@ -218,7 +218,49 @@ fn rec(n: u32) -> u32
     let rec = f(&x, "crate::rec");
     let own = x.model.element(&rec.elements[0]).unwrap();
     assert_eq!(own.kind, Dec);
-    assert!(!own.of_loop, "the function's own decreases clause");
+    assert!(!own.in_body, "the function's own decreases clause");
+}
+
+#[test]
+fn closure_and_assert_by_clauses_are_body_elements() {
+    let x = verus(
+        "fn f(n: u32)
+    requires n < 10,
+    ensures true,
+{
+    let g = |x: u32| -> (r: u32)
+        requires x < 100,
+        ensures r == x + 1,
+    { x + 1 };
+    let y = g(n);
+    assert(n * n < 100) by (nonlinear_arith)
+        requires n < 10,
+    {}
+}",
+    );
+    let got: Vec<(ElementKind, u32, bool)> = f(&x, "crate::f")
+        .elements
+        .iter()
+        .map(|e| {
+            let el = x.model.element(e).unwrap();
+            let line = el.span.span.as_ref().unwrap().start_line();
+            (el.kind, line, el.in_body)
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Req, 4, false), // the function's own
+            (Ens, 5, false),
+            (Exec, 7, false), // let g
+            (Req, 8, true),   // the closure's
+            (Ens, 9, true),
+            (Exec, 10, false),  // the closure body's tail
+            (Exec, 11, false),  // let y
+            (Proof, 12, false), // assert ... by
+            (Req, 13, true),    // the assert-by proof's
+        ]
+    );
 }
 
 #[test]

@@ -47,7 +47,7 @@ impl FnElements {
     pub(super) fn add(
         &mut self,
         kind: ElementKind,
-        of_loop: bool,
+        in_body: bool,
         span: SpanCandidates,
     ) -> ElementId {
         let tag = match kind {
@@ -64,7 +64,7 @@ impl FnElements {
             kind,
             function: Some(self.function.clone()),
             span,
-            of_loop,
+            in_body,
         });
         id
     }
@@ -357,9 +357,23 @@ impl<'a> BodyWalker<'a> {
                     .map(|e| (ElementKind::DecreasesClause, e)),
             );
         for (kind, e) in clauses {
-            let of_loop = kind == ElementKind::DecreasesClause;
-            let id = self.els.add(kind, of_loop, self.cands(e.span()));
+            let in_body = kind == ElementKind::DecreasesClause;
+            let id = self.els.add(kind, in_body, self.cands(e.span()));
             self.within((id, false), |w| w.visit_expr(e));
+        }
+    }
+
+    /// The requires and ensures clauses of a closure or an assert-by proof:
+    /// each its own element, a Body_Element of the enclosing function.
+    fn body_clauses<'s>(
+        &mut self,
+        clauses: impl IntoIterator<Item = (Option<&'s vs::Specification>, ElementKind)>,
+    ) {
+        for (spec, kind) in clauses {
+            for e in spec.into_iter().flat_map(|s| s.exprs.iter()) {
+                let id = self.els.add(kind, true, self.cands(e.span()));
+                self.within((id, false), |w| w.visit_expr(e));
+            }
         }
     }
 }
@@ -397,7 +411,36 @@ impl<'ast> Visit<'ast> for BodyWalker<'_> {
     }
 
     fn visit_assert(&mut self, a: &'ast vs::Assert) {
-        self.with_ghost(|w| visit::visit_assert(w, a));
+        self.with_ghost(|w| {
+            for attr in &a.attrs {
+                w.visit_attribute(attr);
+            }
+            w.visit_expr(&a.expr);
+            w.body_clauses([(
+                a.requires.as_ref().map(|r| &r.exprs),
+                ElementKind::RequiresClause,
+            )]);
+            if let Some(b) = &a.body {
+                w.block(b);
+            }
+        });
+    }
+
+    fn visit_expr_closure(&mut self, c: &'ast vs::ExprClosure) {
+        for attr in c.attrs.iter().chain(&c.inner_attrs) {
+            self.visit_attribute(attr);
+        }
+        self.body_clauses([
+            (
+                c.requires.as_ref().map(|r| &r.exprs),
+                ElementKind::RequiresClause,
+            ),
+            (
+                c.ensures.as_ref().map(|r| &r.exprs),
+                ElementKind::EnsuresClause,
+            ),
+        ]);
+        self.visit_expr(&c.body);
     }
 
     fn visit_assert_forall(&mut self, a: &'ast vs::AssertForall) {

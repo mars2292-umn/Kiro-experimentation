@@ -36,7 +36,7 @@
 //!   own; blocks, proof blocks and macro invocations that only wrap
 //!   statements are not elements), each loop invariant clause (`invariant`,
 //!   `invariant_except_break`, `invariant_ensures` and a loop's `ensures`)
-//!   and each loop decreases clause, marked [`SourceModelElement::of_loop`];
+//!   and each loop decreases clause, marked [`SourceModelElement::in_body`];
 //! - every assume and admit site with the statement element that holds it;
 //! - the Trusted_Items (external_body constants and datatypes, type
 //!   specifications).
@@ -49,7 +49,7 @@
 //! lexically normalized.
 //!
 //! [`UninspectedConstruct`]: verus_cov_model::source::UninspectedConstruct
-//! [`SourceModelElement::of_loop`]: verus_cov_model::source::SourceModelElement::of_loop
+//! [`SourceModelElement::in_body`]: verus_cov_model::source::SourceModelElement::in_body
 
 mod attrs;
 mod body;

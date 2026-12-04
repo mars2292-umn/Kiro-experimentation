@@ -11,8 +11,9 @@
 //! - A module Rollup holds the functions whose `module_path` is that module
 //!   (Requirement 12.2); it is the sum of their function Rollups.
 //! - The Target_Crate Rollup is the sum of the module Rollups plus everything
-//!   with no owning function: Source_Elements (the correction term of
-//!   Requirement 12.7), Proof_Obligations and Vacuity_Warnings.
+//!   with no owning function: Source_Elements, mapped or unmapped (the
+//!   correction term of Requirement 12.7), Proof_Obligations and
+//!   Vacuity_Warnings.
 //!
 //! Summing function counts into modules and modules into the crate makes the
 //! aggregation invariant (12.7) hold by construction, and counting one
@@ -244,7 +245,7 @@ pub fn build_rollups(input: &RollupInput<'_>) -> Result<Rollups, RollupError> {
 
     let mut target_crate = CrateRollup::empty(input.crate_name);
     target_crate.counts = finalized(crate_counts);
-    target_crate.unknown_function_unmapped = correction;
+    target_crate.unknown_function_elements = correction;
     for d in input.diagnostics {
         *target_crate
             .diagnostic_kind_counts
@@ -545,7 +546,7 @@ mod tests {
                     .iter()
                     .map(|m| m.counts.per_category[&category].statuses.get(kind))
                     .sum();
-                let correction = r.target_crate.unknown_function_unmapped[&category].get(kind);
+                let correction = r.target_crate.unknown_function_elements[&category].get(kind);
                 let crate_count = r.target_crate.counts.per_category[&category]
                     .statuses
                     .get(kind);
@@ -553,7 +554,7 @@ mod tests {
             }
         }
         // e4 is the only element without a function.
-        let spec = &r.target_crate.unknown_function_unmapped[&ObligationCategory::Spec];
+        let spec = &r.target_crate.unknown_function_elements[&ObligationCategory::Spec];
         assert_eq!(spec.total(), 1);
         assert_eq!(spec.assumed_necessary, 1);
         assert_eq!(r.target_crate.counts.element_count, 4);

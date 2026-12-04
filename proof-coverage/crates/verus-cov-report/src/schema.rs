@@ -373,7 +373,7 @@ pub(crate) mod fixtures {
             .get_mut(&DiagnosticKind::UnmappedElement)
             .unwrap() = 1;
         target_crate
-            .unknown_function_unmapped
+            .unknown_function_elements
             .get_mut(&ObligationCategory::Safety)
             .unwrap()
             .add(StatusKind::Unused, 1);

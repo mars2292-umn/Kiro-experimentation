@@ -118,16 +118,17 @@ fn clauses_statements_and_both_decreases_clauses() {
         ]
     );
     let count = elements(m, function(m, "crate::count"));
-    assert!(count[7].of_loop);
+    assert!(count[7].in_body);
     assert_eq!(line(count[7]), 47);
     let triangle = elements(m, function(m, "crate::triangle"));
     assert_eq!(triangle[0].kind, DecreasesClause);
-    assert!(!triangle[0].of_loop, "the function's own decreases clause");
+    assert!(!triangle[0].in_body, "the function's own decreases clause");
     assert!(triangle[1..].iter().all(|e| e.kind == ProofStatement));
     assert!(
         m.elements
             .iter()
-            .all(|e| !e.of_loop || e.kind == DecreasesClause)
+            .all(|e| !e.in_body
+                || matches!(e.kind, RequiresClause | EnsuresClause | DecreasesClause))
     );
 }
 
