@@ -136,9 +136,19 @@ pub const BOOT_FAIL_DMA_WINDOW: u32 = 1 << 15;
 /// to its dispatch, or a Sporadic_Task's intake vector not to its intake
 /// (A12, A13; 2026-11-13).
 pub const BOOT_FAIL_VECTORS: u32 = 0x1_0000;
+/// R12.1 (2026-12-03): with an FPU-using Task, the floating-point
+/// context-preservation settings read back after the boot's configuration
+/// are not automatic state preservation without lazy stacking (FPCCR.ASPEN
+/// set, FPCCR.LSPEN clear: R11.2, DD-04). Reported by `boot_checks`.
+pub const BOOT_FAIL_FP_SETTINGS: u32 = 1 << 17;
 /// `KernelArch::boot_info` bits.
 pub const BOOT_INFO_DEBUGGER: u32 = 1;
 pub const BOOT_INFO_WATCHDOG_RESET: u32 = 2;
+/// The reset was the core's lockup (2026-12-03, R16.5): what an overflow of
+/// the Kernel's main stack ends in. Treated as a failed check, like a
+/// watchdog reset: the Kernel's own fault, answered with the safe state.
+pub const BOOT_INFO_LOCKUP_RESET: u32 = 4;
+pub const BOOT_FAIL_LOCKUP_RESET: u32 = 1 << 18;
 /// The watchdog clock (nRF52840 WDT: 32.768 kHz).
 pub const WATCHDOG_HZ: u64 = 32_768;
 /// Watchdog timeout in housekeeping periods: the time-base handler runs
@@ -1389,13 +1399,20 @@ fn boot_vectors<K: KernelOps, A: KernelArch, T: Tables>(k: &K, hw: &mut A, table
 // Checked in a solver instance of its own (2026-11-13): in the context
 // shared with the functions before it the proof was not stable against
 // unrelated changes; alone it passes inside the default resource limit.
+// Raised from the default on 2026-12-03: with the lockup-reset check (one
+// more failure bit) the proof no longer fits the default limit.
 #[verifier::spinoff_prover]
+#[verifier::rlimit(100)]
 pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState) -> (ok: bool)
     ensures old(k).spec_deadline_owned() ==> final(k).spec_deadline_owned(),
         ok ==> final(k).inv(),
         // The deadline slots' statement starts here (`Kernel::new` arms none).
         ok ==> final(k).spec_deadline_owned(),
         ok ==> booted(final(hw).hw()),
+        // R17.3 (2026-12-03): a boot that passes found every EasyDMA
+        // channel's pointer and count register in a read-only window of
+        // its Partition.
+        ok ==> dma_windows_checked(final(k), tables),
         ok ==> final(state).booted,
         // Boot establishes the invariant of the entry cores: no level
         // record is active, nothing is owed, and no Job is in progress.
@@ -1417,6 +1434,15 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
         // then enters the safe state the tables name without it.
         !ok ==> final(k).spec_safe() || *final(k) == *old(k), final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared,
 {
+    // The floating-point configuration is the boot's first action
+    // (2026-12-03, the audit's two findings on it). LLVM may emit VFP loads
+    // and stores for 64-bit data moves in Kernel code, and with the
+    // coprocessor disabled one is a UsageFault: until this date the enable
+    // came after the validation, the initialization, the checks and every
+    // failure return, so nothing excluded such a move on those paths. And
+    // the boot checks, which follow, can now read the context-preservation
+    // settings back (R12.1, `boot_checks` bit 17).
+    hw.apply(Action::FpuEager(tables.fp_flush_to_zero()));
     hw.apply(Action::Trace(TR_BOOT, 0));
     if !k.validate() {
         hw.apply(Action::Trace(TR_INVALID, 0));
@@ -1458,9 +1484,22 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     if info & BOOT_INFO_WATCHDOG_RESET != 0 {
         failed = failed | BOOT_FAIL_WATCHDOG_RESET;
     }
-    if !dma_windows_ok(k, tables) {
-        failed = failed | BOOT_FAIL_DMA_WINDOW;
+    if info & BOOT_INFO_LOCKUP_RESET != 0 {
+        failed = failed | BOOT_FAIL_LOCKUP_RESET;
     }
+    let ghost k_checked = *k;
+    if !dma_windows_ok(k, tables) {
+        let ghost before = failed;
+        failed = failed | BOOT_FAIL_DMA_WINDOW;
+        proof {
+            assert(BOOT_FAIL_DMA_WINDOW == 0x8000u32) by (compute_only);
+            assert(before | 0x8000u32 != 0) by (bit_vector);
+            assert(failed != 0);
+        }
+    }
+    let ghost dma_ok = dma_windows_checked(&k_checked, tables);
+    let ghost failed_dma = failed;
+    assert(!dma_ok ==> failed_dma != 0);
     let vectors = vectors_ok(k, tables);
     if !vectors {
         let before = failed;
@@ -1490,6 +1529,10 @@ pub fn boot_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, 
     // to Thread mode is a return to the base level.
     hw.apply(Action::Nonbasethrdena(false));
     hw.apply(Action::Disdefwbuf(true));
+    // Applied a second time (the first is the boot's first action): the
+    // contracts of the two hardware reads in between (`boot_info`,
+    // `boot_checks`) do not say that they leave the configuration, and
+    // `booted` is stated of the model after this point.
     hw.apply(Action::FpuEager(tables.fp_flush_to_zero()));
     hw.apply(Action::KernelExceptionPriorities);
     boot_vectors(k, hw, tables, irqs);
@@ -1570,23 +1613,53 @@ fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
 /// (`Layout::lemma_ro_window_not_writable`: no view grants unprivileged write
 /// access to such an address). A boot check (bit 15), since the channel table
 /// is Generated_Config's and the windows are the layout's.
+/// R17.3 (2026-12-03, the audit's finding: the check had no statement):
+/// every EasyDMA channel of the table has its pointer register, and its
+/// count register when it has one, in a read-only window of its own
+/// Partition (`ro_window_spec`: no view grants unprivileged write access
+/// to the address, `Layout::lemma_ro_window_not_writable`).
+#[verifier::opaque]
+pub open spec fn dma_windows_checked<K: KernelOps, T: Tables>(k: &K, tables: &T) -> bool {
+    forall|i: int| 0 <= i < spec_dma_count_of(tables) ==> dma_window_ok(k, #[trigger] spec_dma_of(tables, i))
+}
+
+/// One channel of `dma_windows_checked`.
+pub open spec fn dma_window_ok<K: KernelOps>(k: &K, d: DmaCfg) -> bool {
+    &&& (d.partition as int) < k.partition_count_spec()
+    &&& k.ro_window_spec(d.partition as int, d.ptr as int)
+    &&& d.maxcnt != 0 ==> k.ro_window_spec(d.partition as int, d.maxcnt as int)
+}
+
 fn dma_windows_ok<K: KernelOps, T: Tables>(k: &K, tables: &T) -> (ok: bool)
     requires k.inv(),
+    ensures ok == dma_windows_checked(k, tables),
 {
     let n = tables.dma_count();
     let mut i: usize = 0;
     while i < n
-        invariant k.inv(),
+        invariant k.inv(), i <= n, n as int == spec_dma_count_of(tables),
+            forall|j: int| 0 <= j < i ==> dma_window_ok(k, #[trigger] spec_dma_of(tables, j)),
         decreases n - i,
     {
         let d = tables.dma(i);
         if !k.in_ro_window(d.partition, d.ptr) {
+            proof {
+                reveal(dma_windows_checked);
+                assert(!dma_window_ok(k, spec_dma_of(tables, i as int)));
+            }
             return false;
         }
         if d.maxcnt != 0 && !k.in_ro_window(d.partition, d.maxcnt) {
+            proof {
+                reveal(dma_windows_checked);
+                assert(!dma_window_ok(k, spec_dma_of(tables, i as int)));
+            }
             return false;
         }
         i += 1;
+    }
+    proof {
+        reveal(dma_windows_checked);
     }
     true
 }
@@ -2389,6 +2462,11 @@ fn rejection_core<K: KernelOps>(k: &mut K, state: &mut ArchState, cfg: &Endpoint
         // the Endpoint.
         !spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==> final(k).spec_fault_of(old(k), EV_API_MISUSE, false),
         spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) ==> super::svc_abi::endpoint_restarted(*old(state), *final(state), e as int),
+        // R42.4 (2026-12-03): a permitted report is a fault of the sending
+        // role's Task: `EV_MESSAGE_REJECTED` recorded against it and its
+        // Partition, and that Partition's fault response applied.
+        spec_rejection_permitted(*cfg, *old(state), e as int, role as int, from as int) && (cfg.tasks[from as int] as int) < old(k).task_count_spec()
+            ==> final(k).spec_fault_of_task(old(k), EV_MESSAGE_REJECTED, cfg.tasks[from as int] as int),
         // HW-13 (2026-11-15): the charge point of the executing Job's cycle segment is not moved.
         final(state).last_switch == old(state).last_switch,
 {
@@ -3999,7 +4077,32 @@ fn dispatch_vector_core<K: KernelOps, A: KernelArch, T: Tables>(
     // Partition's stack region. Otherwise the Job has a stack
     // violation, nothing is dispatched from this entry, and the
     // vector is pended again for the context the response resumes.
-    if state.current_partition != 0xFF && (exc_return & 0xC) == 0xC && !psp_in_stack(tables, state, psp) {
+    //
+    // 2026-12-03 (the audit's finding on a frame that does not fit): the
+    // same holds when the pointer is inside the region and the dispatched
+    // Task is of the preempted Job's own Partition, with no room left
+    // below the pointer for the new Job's frame (`plan_frame` refuses):
+    // the preempted Job has used its Partition's stack up. Until this date
+    // that case went on to `dispatch_job_core`, whose refusal is a Kernel
+    // fault into the safe state: one Partition's stack exhaustion stopped
+    // every Partition. A frame refused for a Partition other than the
+    // preempted Job's (its floor left low by a Job further down the
+    // stack) is still that backstop.
+    let violation = if state.current_partition != 0xFF && (exc_return & 0xC) == 0xC {
+        if !psp_in_stack(tables, state, psp) {
+            true
+        } else {
+            let info = k.job_info(t);
+            info.partition == state.current_partition
+                && match plan_frame(psp, tables.stack_bottom(info.partition), tables.stack_top(info.partition)) {
+                    Some(f) => f == 0,
+                    None => true,
+                }
+        }
+    } else {
+        false
+    };
+    if violation {
         proof {
             lemma_kernel_entry(k, &k0, *state, s0, 0);
         }

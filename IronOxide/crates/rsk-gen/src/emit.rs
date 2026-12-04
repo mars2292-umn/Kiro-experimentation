@@ -1038,7 +1038,16 @@ pub fn link_x(g: &Generated, system_crate: &str) -> String {
     let _ = writeln!(s, "EXTERN(__EXCEPTIONS);");
     let _ = writeln!(s, "EXTERN(__INTERRUPTS);");
     let _ = writeln!(s);
-    let _ = writeln!(s, "PROVIDE(_stack_start = ORIGIN(KRAM) + LENGTH(KRAM));");
+    // R16.5 (2026-12-03, the audit's finding): the Kernel's main stack is
+    // at the bottom of the Kernel's RAM, which is the bottom of the
+    // Target's RAM, and the Kernel's data above it. The stack grows down:
+    // an overflow leaves the memory that is mapped and faults on its first
+    // access, where until this date it ran into the Kernel's own state
+    // (the stack was at the top, the data below it, and the Kernel runs
+    // privileged on the background map). The room is what the data
+    // sections leave of the Kernel's RAM, as before.
+    let _ = writeln!(s, "_kernel_static = SIZEOF(.kernel.data) + SIZEOF(.kernel.bss) + SIZEOF(.kernel.noinit) + SIZEOF(.kernel.cov);");
+    let _ = writeln!(s, "PROVIDE(_stack_start = (ORIGIN(KRAM) + LENGTH(KRAM) - _kernel_static - 32) & ~7);");
     for (i, p) in g.plan.partitions.iter().enumerate() {
         let _ = writeln!(s, "PROVIDE(_p{i}_stack_top = ORIGIN(P{i}RAM) + {});", p.stack);
     }
@@ -1113,7 +1122,7 @@ pub fn link_x(g: &Generated, system_crate: &str) -> String {
         let _ = writeln!(s, "  }} > P{i}RAM");
     }
     let _ = writeln!(s);
-    let _ = writeln!(s, "  .kernel.data : ALIGN(4)");
+    let _ = writeln!(s, "  .kernel.data _stack_start : ALIGN(4)");
     let _ = writeln!(s, "  {{");
     let _ = writeln!(s, "    _sdata = .;");
     let _ = writeln!(s, "    *(.data .data.*);");

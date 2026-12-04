@@ -121,6 +121,116 @@ proof fn lemma_iterate_below_fixpoint(base: int, terms: Seq<Term>, w: int, x: in
     lemma_interference_monotone(terms, w, x);
 }
 
+// ------------------------------------------------ R32.2: monotonicity --
+//
+// 2026-12-03 (the audit's finding: monotonicity of the result in the base
+// and the terms was tested only). A larger base, larger jitters and
+// bounds and shorter periods never give a smaller least fixed point, and
+// never turn "not schedulable" into "schedulable".
+
+/// `a` is at most `b`, term by term: no larger jitter or bound, no
+/// shorter period.
+pub open spec fn terms_le(a: Seq<Term>, b: Seq<Term>) -> bool {
+    &&& a.len() == b.len()
+    &&& forall|i: int| 0 <= i < a.len() ==> (#[trigger] a[i]).jitter <= b[i].jitter && a[i].bound <= b[i].bound && a[i].period >= b[i].period
+}
+
+proof fn lemma_ceil_div_period(a: int, t1: int, t2: int)
+    requires a >= 0, 0 < t2 <= t1,
+    ensures ceil_div(a, t1) <= ceil_div(a, t2),
+{
+    // q1 = ceil(a / t1) is the least q with q * t1 >= a; ceil(a / t2) * t1
+    // >= ceil(a / t2) * t2 >= a.
+    let q1 = (a + t1 - 1) / t1;
+    let q2 = (a + t2 - 1) / t2;
+    assert(q2 * t2 >= a) by (nonlinear_arith) requires q2 == (a + t2 - 1) / t2, t2 > 0;
+    assert(q2 >= 0) by (nonlinear_arith) requires q2 == (a + t2 - 1) / t2, t2 > 0, a >= 0;
+    assert(q2 * t1 >= q2 * t2) by (nonlinear_arith) requires q2 >= 0, t2 <= t1;
+    assert(q1 <= q2) by (nonlinear_arith) requires q1 == (a + t1 - 1) / t1, t1 > 0, q2 * t1 >= a;
+}
+
+/// The interference of the smaller terms is at most that of the larger.
+proof fn lemma_interference_le(a: Seq<Term>, b: Seq<Term>, w: int)
+    requires terms_ok(a), terms_ok(b), terms_le(a, b), w >= 0,
+    ensures interference(a, w) <= interference(b, w),
+    decreases a.len(),
+{
+    if a.len() > 0 {
+        let (ta, tb) = (a[0], b[0]);
+        assert(terms_ok(a.skip(1)) && terms_ok(b.skip(1)) && terms_le(a.skip(1), b.skip(1))) by {
+            assert forall|i: int| 0 <= i < a.skip(1).len() implies #[trigger] a.skip(1)[i].period > 0 by {
+                assert(a.skip(1)[i] == a[i + 1]);
+            }
+            assert forall|i: int| 0 <= i < b.skip(1).len() implies #[trigger] b.skip(1)[i].period > 0 by {
+                assert(b.skip(1)[i] == b[i + 1]);
+            }
+            assert forall|i: int| 0 <= i < a.skip(1).len() implies (#[trigger] a.skip(1)[i]).jitter <= b.skip(1)[i].jitter
+                && a.skip(1)[i].bound <= b.skip(1)[i].bound && a.skip(1)[i].period >= b.skip(1)[i].period by {
+                assert(a.skip(1)[i] == a[i + 1] && b.skip(1)[i] == b[i + 1]);
+            }
+        }
+        lemma_interference_le(a.skip(1), b.skip(1), w);
+        // Jitter, then period, then bound.
+        lemma_ceil_div_monotone(w + ta.jitter as int, w + tb.jitter as int, ta.period as int);
+        lemma_ceil_div_period(w + tb.jitter as int, ta.period as int, tb.period as int);
+        lemma_ceil_div_nonneg(w + ta.jitter as int, ta.period as int);
+        let ca = ceil_div(w + ta.jitter as int, ta.period as int);
+        let cb = ceil_div(w + tb.jitter as int, tb.period as int);
+        assert(ca * (ta.bound as int) <= cb * (tb.bound as int)) by (nonlinear_arith)
+            requires 0 <= ca <= cb, 0 <= ta.bound as int <= tb.bound as int;
+    }
+}
+
+/// From a point at or below its own step and below a pre-fixed point
+/// `x`, the iteration reaches a fixed point that is at most `x`.
+proof fn lemma_fixpoint_below(base: int, terms: Seq<Term>, cur: int, x: int) -> (f: int)
+    requires terms_ok(terms), 0 <= cur <= x, cur <= step(base, terms, cur), step(base, terms, x) <= x,
+    ensures cur <= f <= x, is_fixpoint(base, terms, f),
+    decreases x - cur,
+{
+    let next = step(base, terms, cur);
+    if next == cur {
+        cur
+    } else {
+        lemma_interference_monotone(terms, cur, x);
+        lemma_interference_monotone(terms, cur, next);
+        lemma_fixpoint_below(base, terms, next, x)
+    }
+}
+
+/// **R32.2.** With a base and terms that are no larger, every fixed point
+/// of the larger recurrence bounds a fixed point of the smaller one; so
+/// the least fixed point `w` of the smaller is at most any fixed point
+/// `x` of the larger (its least one among them).
+pub proof fn lemma_fixpoint_monotone(base: int, terms: Seq<Term>, base2: int, terms2: Seq<Term>, w: int, x: int)
+    requires
+        terms_ok(terms), terms_ok(terms2), terms_le(terms, terms2), 0 <= base <= base2,
+        x >= 0, is_fixpoint(base2, terms2, x),
+        forall|y: int| y >= 0 && is_fixpoint(base, terms, y) ==> w <= y,
+    ensures w <= x,
+{
+    lemma_interference_le(terms, terms2, x);
+    lemma_interference_nonneg(terms, base);
+    lemma_interference_nonneg(terms2, x);
+    let f = lemma_fixpoint_below(base, terms, base, x);
+}
+
+/// **R32.2 for the verdict.** A lower bound `w` on the smaller
+/// recurrence's fixed points that already misses the deadline is one on
+/// the larger recurrence's: with a jitter that is no smaller, no fixed
+/// point of the larger meets the deadline (what `fixpoint` returns as
+/// `NotSchedulable` stays so).
+pub proof fn lemma_not_schedulable_stays(base: int, terms: Seq<Term>, base2: int, terms2: Seq<Term>, w: int, x: int, jitter: int, jitter2: int, deadline: int)
+    requires
+        terms_ok(terms), terms_ok(terms2), terms_le(terms, terms2), 0 <= base <= base2,
+        x >= 0, is_fixpoint(base2, terms2, x),
+        forall|y: int| y >= 0 && is_fixpoint(base, terms, y) ==> w <= y,
+        jitter + w > deadline, jitter <= jitter2,
+    ensures jitter2 + x > deadline,
+{
+    lemma_fixpoint_monotone(base, terms, base2, terms2, w, x);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// The least fixed point `w` (the response time is `jitter + w`).

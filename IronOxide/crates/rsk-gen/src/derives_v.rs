@@ -1549,6 +1549,96 @@ pub open spec fn resource_placed(d: Declaration, g: Generated, i: int, k: int) -
     first_resource(d, i) + k < g.resources@.len() && resource_from(d, g, i, k, g.resources@[first_resource(d, i) + k])
 }
 
+// ---------------------------------------------------- Endpoint storage --
+//
+// 2026-12-03 (the audit's finding: no statement said that two Endpoints'
+// storage ranges share no byte; the offsets are a running sum computed in
+// plain Rust).
+
+/// The bytes of an Endpoint's Kernel storage: one channel per ordered pair
+/// of roles, each of `capacity` messages of `payload` bytes.
+pub open spec fn ep_bytes(x: GenEndpoint) -> int {
+    x.roles@.len() * x.roles@.len() * x.capacity as int * x.payload as int
+}
+
+/// The storage of the Endpoints before `e`, in order.
+pub open spec fn storage_before(g: Generated, e: int) -> int
+    decreases e,
+{
+    if e <= 0 {
+        0
+    } else {
+        storage_before(g, e - 1) + ep_bytes(g.endpoints@[e - 1])
+    }
+}
+
+/// Every Endpoint's storage begins where the storage of the Endpoints
+/// before it ends, and the total is the sum.
+pub open spec fn storage_laid_out(g: Generated) -> bool {
+    &&& forall|e: int| 0 <= e < g.endpoints@.len() ==> (#[trigger] g.endpoints@[e]).storage as int == storage_before(g, e)
+    &&& g.endpoint_storage_bytes as int == storage_before(g, g.endpoints@.len() as int)
+}
+
+/// **Two Endpoints' storage ranges share no byte**: the earlier one's
+/// range ends at or before the later one's begins.
+pub proof fn lemma_storage_disjoint(g: Generated, a: int, b: int)
+    requires storage_laid_out(g), 0 <= a < b < g.endpoints@.len(),
+    ensures g.endpoints@[a].storage as int + ep_bytes(g.endpoints@[a]) <= g.endpoints@[b].storage as int,
+{
+    lemma_storage_before_grows(g, a + 1, b);
+}
+
+proof fn lemma_storage_before_grows(g: Generated, m: int, n: int)
+    requires 0 <= m <= n,
+    ensures storage_before(g, m) <= storage_before(g, n),
+    decreases n - m,
+{
+    if m < n {
+        lemma_storage_before_grows(g, m, n - 1);
+        let x = g.endpoints@[n - 1];
+        assert(ep_bytes(x) >= 0) by (nonlinear_arith)
+            requires x.roles@.len() >= 0, x.capacity >= 0, x.payload >= 0, ep_bytes(x) == x.roles@.len() * x.roles@.len() * x.capacity as int * x.payload as int;
+    }
+}
+
+/// Decides `storage_laid_out` (it returns for every value; a count of
+/// roles beyond 65,535 is refused, far past any accepted Endpoint's).
+fn storage_check(g: &Generated) -> (ok: bool)
+    ensures ok ==> storage_laid_out(*g),
+{
+    let n = g.endpoints.len();
+    let mut acc: u128 = 0;
+    let mut e: usize = 0;
+    while e < n
+        invariant
+            e <= n, n == g.endpoints@.len(),
+            acc as int == storage_before(*g, e as int), acc <= 0xFFFF_FFFF,
+            forall|u: int| 0 <= u < e ==> (#[trigger] g.endpoints@[u]).storage as int == storage_before(*g, u),
+        decreases n - e,
+    {
+        let x = &g.endpoints[e];
+        if x.storage as u128 != acc {
+            return false;
+        }
+        let r = x.roles.len();
+        if r > 0xFFFF {
+            return false;
+        }
+        let r = r as u128;
+        assert(r * r <= 0xFFFF * 0xFFFF && r * r * (x.capacity as u128) <= 0xFFFF * 0xFFFF * 0xFFFF_FFFF
+            && r * r * (x.capacity as u128) * (x.payload as u128) <= 0xFFFF * 0xFFFF * 0xFFFF_FFFF * 0xFFFF_FFFF) by (nonlinear_arith)
+            requires r <= 0xFFFF, x.capacity <= 0xFFFF_FFFF, x.payload <= 0xFFFF_FFFF;
+        let bytes: u128 = r * r * (x.capacity as u128) * (x.payload as u128);
+        assert(bytes as int == ep_bytes(*x));
+        if acc + bytes > 0xFFFF_FFFF {
+            return false;
+        }
+        acc = acc + bytes;
+        e += 1;
+    }
+    g.endpoint_storage_bytes as u128 == acc
+}
+
 /// **What was derived is what was declared.**
 pub open spec fn derives(d: Declaration, g: Generated) -> bool {
     let n = d.partitions@.len() as int;
@@ -1560,6 +1650,9 @@ pub open spec fn derives(d: Declaration, g: Generated) -> bool {
     &&& (forall|i: int, k: int| 0 <= i < n && 0 <= k < d.partitions@[i].resources@.len() ==> #[trigger] resource_placed(d, g, i, k))
     &&& g.endpoints@.len() == d.endpoints@.len()
     &&& (forall|e: int| 0 <= e < g.endpoints@.len() ==> endpoint_from(d, g, e, #[trigger] g.endpoints@[e]))
+    // 2026-12-03: the Endpoints' storage is laid out in order, so no two
+    // Endpoints share a byte of it (`lemma_storage_disjoint`).
+    &&& storage_laid_out(g)
     &&& g.chains@.len() == d.chains@.len()
     &&& (forall|c: int| 0 <= c < g.chains@.len() ==> chain_from(d, g, c, #[trigger] g.chains@[c]))
     &&& g.ppi@.len() == d.ppi@.len()
@@ -1658,6 +1751,9 @@ pub fn derived_ok(d: &Declaration, g: &Generated) -> (ok: bool)
             return false;
         }
         e += 1;
+    }
+    if !storage_check(g) {
+        return false;
     }
     let mut c: usize = 0;
     while c < g.chains.len()

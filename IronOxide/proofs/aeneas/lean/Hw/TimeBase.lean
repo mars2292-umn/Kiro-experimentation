@@ -286,15 +286,13 @@ def arch.cm4.plan.MAX_ROLE_SLOTS : Result Std.Usize :=
   arch.cm4.plan.MAX_ENDPOINTS * arch.cm4.plan.MAX_ROLES
 
 /-- [rsk_kernel::arch::cm4::plan::ArchState]
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 156:0-208:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 156:0-205:1
     Visibility: public -/
 structure arch.cm4.plan.ArchState where
   levels : Array arch.cm4.plan.LevelRecord 8#usize
   floor : Array Std.U32 16#usize
   current_partition : Std.U8
   last_switch : Std.U32
-  time_hi : Std.U32
-  time_last_lo : Std.U32
   booted : Bool
   first_fault_cfsr : Std.U32
   deferred : Array Std.U16 8#usize
@@ -329,21 +327,51 @@ def arch.cm4.plan.ArchState.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := arch.cm4.plan.ArchState.Insts.CoreCloneClone
 }
 
-/-- [rsk_kernel::arch::cm4::plan::{rsk_kernel::arch::cm4::plan::ArchState}::extend]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 282:4-316:5
+/-- [rsk_kernel::arch::cm4::plan::TimeExt]
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 270:0-273:1
     Visibility: public -/
-def arch.cm4.plan.ArchState.extend
-  (self : arch.cm4.plan.ArchState) (low : Std.U32) :
-  Result (Std.U64 × arch.cm4.plan.ArchState)
+structure arch.cm4.plan.TimeExt where
+  hi : Std.U32
+  last_lo : Std.U32
+
+/-- [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::TimeExt}::clone]:
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:9-269:14
+    Visibility: public -/
+def arch.cm4.plan.TimeExt.Insts.CoreCloneClone.clone
+  (self : arch.cm4.plan.TimeExt) : Result arch.cm4.plan.TimeExt := do
+  ok self
+
+/-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::clone::Clone for rsk_kernel::arch::cm4::plan::TimeExt}]
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:9-269:14 -/
+@[reducible]
+def arch.cm4.plan.TimeExt.Insts.CoreCloneClone : core.clone.Clone
+  arch.cm4.plan.TimeExt := {
+  clone := arch.cm4.plan.TimeExt.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rsk_kernel::arch::cm4::plan::{impl core::marker::Copy for rsk_kernel::arch::cm4::plan::TimeExt}]
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 269:16-269:20 -/
+@[reducible]
+def arch.cm4.plan.TimeExt.Insts.CoreMarkerCopy : core.marker.Copy
+  arch.cm4.plan.TimeExt := {
+  cloneInst := arch.cm4.plan.TimeExt.Insts.CoreCloneClone
+}
+
+/-- [rsk_kernel::arch::cm4::plan::{rsk_kernel::arch::cm4::plan::TimeExt}::extend]:
+    Source: 'crates/rsk-kernel/src/arch/cm4/plan.rs', lines 303:4-337:5
+    Visibility: public -/
+def arch.cm4.plan.TimeExt.extend
+  (self : arch.cm4.plan.TimeExt) (low : Std.U32) :
+  Result (Std.U64 × arch.cm4.plan.TimeExt)
   := do
   let i ←
-    if low < self.time_last_lo
-    then ok (core.num.U32.wrapping_add self.time_hi 1#u32)
-    else ok self.time_hi
+    if low < self.last_lo
+    then ok (core.num.U32.wrapping_add self.hi 1#u32)
+    else ok self.hi
   let h ← lift (UScalar.cast .U64 i)
   let l ← lift (UScalar.cast .U64 low)
   let i1 ← h <<< 32#i32
   let t ← lift (i1 ||| l)
-  ok (t, { self with time_hi := i, time_last_lo := low })
+  ok (t, { hi := i, last_lo := low })
 
 end rsk_kernel

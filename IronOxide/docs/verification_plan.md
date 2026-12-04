@@ -3138,3 +3138,37 @@ What these witnesses are and are not: the linked Kernel's are over `linked` of a
 
 **Checked.** `lake build` of the three new files and of the whole library; the unit tests of the check; the static checks. Not run: the verification job, the mutation tool.
 
+### Six Kernel behaviour changes from the audit's medium findings (2026-12-03)
+
+On the user's word ("complete the changes to the kernel behavior"). The Kernel source, the generated linker scripts and every flight binary change. No rig run was made: every timing record and every rig suite is stale after this.
+
+**1. A dispatch whose frame does not fit (R16.5).** `dispatch_vector_core` reported a stack violation only when the preempted Job's stack pointer was outside its Partition's stack region. It now reports one also when the pointer is inside and the dispatched Task is of the preempted Job's own Partition with no room below the pointer for the new frame (`plan_frame` refuses): the preempted Job has used the stack up, and it is answered as that Job's stack violation, by its Partition's fault response, where it was a Kernel fault into the safe state. Decided here, not asked: a frame refused for a Partition other than the preempted Job's (its floor left low by a Job further down the preemption stack) is still the Kernel-fault backstop in `dispatch_job_core`; attributing it needs the stack of a killed Job released before its unwind, which is a change of the floors' rules. No new statement: the existing contracts of the core hold; no host test of the new case exists (no arch-level host harness), and it was not run on the rig.
+
+**2. The read of the time base no longer writes the state the cores hold.** The two words of the 64-bit extension were fields of `ArchState`; `KernelArch::now` (`&self`) wrote them through a second mutable reference while an entry core held the first as `state`. They are a value of their own, `TimeExt`, in a static of their own; `ArchState::extend` is `TimeExt::extend`, same contract. `now` still takes `&self` and still writes those two words: no core and no contract holds them now (docs/proof_assumptions.toml, `extend`). Lean: `Hw/TimeBase.lean` regenerated, the three proof files renamed to the new type, statements unchanged in content.
+
+**3. The floating-point configuration is the boot's first action.** It came after the validation, the initialization, the checks and every failure return, so nothing excluded a VFP data move (which LLVM may emit for a 64-bit copy) on those paths before the coprocessor was enabled. `Action::FpuEager` is applied first in `boot_core`, and a second time where it was: the contracts of the two hardware reads in between do not say they leave the configuration, and `booted` is stated after them. Not covered: the entry crate's code before `boot_core` (the image copy).
+
+**4. A boot check of the floating-point settings (R12.1).** With an FPU-using Task, `boot_checks` reads FPCCR back and fails (bit 17) unless automatic state preservation is on and lazy stacking off. Host test and Kani harness extended. Not done: the rig's boot-check suite has no mutation for it (R12.6), and the MPU region count is still compared with the literal 8.
+
+**5. The Kernel's main stack is at the bottom of RAM (R16.5).** The stack was at the top of the Kernel's RAM with the Kernel's data below it, and the Kernel runs privileged on the background map, so an overflow overwrote the Kernel's own state with no fault. The generated linker script now puts the stack at the bottom of the Kernel's RAM, which is the bottom of the Target's RAM, and the data above it (`_stack_start` computed by the linker from the data sections' sizes); an overflow leaves mapped memory and faults on its first access. With it:
+- Link_Checker: the stack's room is the distance from the bottom of the Kernel's RAM to `_stack_start`; a section of the Kernel's RAM below `_stack_start` is a violation (rule tag R16.5). The rule fires on an image built with the old layout and not on the new ones.
+- Config_Checker: the initial stack pointer is checked to lie inside the Kernel's RAM, 8-byte aligned (it was compared with the top). An existing test assertion changed with it.
+- Boot: a reset by the core's lockup (RESETREAS.LOCKUP), which is what such an overflow ends in since no handler can be entered on that stack, is a failed check (bit 18), like a watchdog reset.
+Not shown on a board: that the access below RAM faults and that the chip resets on the lockup. The QEMU demo and the pacemaker image link, pass both checkers and the demo runs.
+
+**6. The trace's forbidden-Partition set survives the reset of the mirror** (HIL builds): `events_reset` kept the kinds and the Task and cleared word 7, so "any event of this Partition freezes the trace" held from the reset to instant 0 only.
+
+**Proofs.** Verus: `rsk-logic` 352, `rsk-kernel` 457, `rsk` 73 verified, no error; `boot_core`'s resource limit raised (40, then 100 with the statement below). Lean: `Sched/Kernel.lean` and `Hw/TimeBase.lean` regenerated and equal to a second regeneration from the final sources; one proof changed (`boot_core_t`: two more steps, and a totality lemma for the new failure-bit constant); `lake build` 3,771 jobs, no error. Existing things changed: two registered Verus mutants and two Lean mutants (text renamed with the type), one Config_Checker test assertion.
+
+### Five of the audit's missing proofs (2026-12-03)
+
+Added in Verus while the Lean build ran; no executable code of the Kernel changed for them (the Generator gained one check). Each has a mutant, rejected by hand and registered (890).
+
+- **R17.3, the EasyDMA boot check.** `dma_windows_ok` ensures `ok == dma_windows_checked(k, tables)`: every channel's pointer register, and its count register when it has one, is in a read-only window of its Partition; `boot_core` ensures it of a boot that passes. The two list registers are still not checked.
+- **R42.4, the fault of a rejected message.** `Kernel::fault_of` ensures `fault_of_recorded` (the event against the Task and its Partition, then that Partition's fault response); `KernelOps::fault_of` has a functional statement (`spec_fault_of_task`; nothing changes for an identifier out of range); `rejection_core` and `svc_abi::report_served` state that a permitted report is a fault of the sending role's Task.
+- **R9.6, the overdue deadline at an intake.** `deadline_miss` ensures `deadline_missed` (the slot disarmed, the miss recorded against the Task and its Partition, the deadline response applied), and `overdue_deadline_served` states that outcome when the deadline event is armed and due, where it said nothing.
+- **R32.2, monotonicity of the response time.** `rta.rs`: `lemma_fixpoint_monotone` (with a base and terms that are no larger, the least fixed point is no larger) and `lemma_not_schedulable_stays`. Not lifted through `derive_all`.
+- **Endpoint storage ranges.** `derives_v::storage_laid_out` is a clause of `derives`, decided by `storage_check`; `lemma_storage_disjoint`: two Endpoints share no byte. The Config_Checker's own layout and the Kernel-side frame statement across channels are not done.
+
+Not run for either section: the verification job, Kani, Creusot, the mutation tool, the rig.
+

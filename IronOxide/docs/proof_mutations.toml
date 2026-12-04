@@ -2234,18 +2234,18 @@ prover = "lean"
 
 [[mutation]]
 id = "time-base-wrap-not-counted"
-kills = "ArchState::extend's contract (R9.5, DD-05): a counter reading below the previous one counts a wrap, so the 64-bit time base equals the true instant across the 32-bit wrap"
+kills = "TimeExt::extend's contract (plan.rs; `ArchState::extend` until 2026-12-03; R9.5, DD-05): a counter reading below the previous one counts a wrap, so the 64-bit time base equals the true instant across the 32-bit wrap"
 file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
-find = "        if low < self.time_last_lo {\n"
+find = "        if low < self.last_lo {\n"
 replace = "        if false {\n"
 expect = ["plan.rs", "assertion failed"]
 
 [[mutation]]
 id = "time-base-wrap-counted-on-an-equal-reading"
-kills = "ArchState::extend's contract (R9.5, DD-05): two readings of the same counter value at the same instant count no wrap"
+kills = "TimeExt::extend's contract (plan.rs; `ArchState::extend` until 2026-12-03; R9.5, DD-05): two readings of the same counter value at the same instant count no wrap"
 file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
-find = "        if low < self.time_last_lo {\n"
-replace = "        if low <= self.time_last_lo {\n"
+find = "        if low < self.last_lo {\n"
+replace = "        if low <= self.last_lo {\n"
 expect = ["plan.rs", "assertion failed"]
 
 [[mutation]]
@@ -6794,8 +6794,8 @@ prover = "lean"
 id = "lean-spaced-latency-over-a-period"
 kills = "spaced_reads (the housekeeping period and the latency together are under one counter period only for a latency of at most 4,290,000,000 ticks)"
 file = "proofs/aeneas/lean/Hw/TimeBaseSpaced.lean"
-find = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.ArchState}"
-replace = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4295000000) {s s' : plan.ArchState}"
+find = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.TimeExt}"
+replace = "theorem spaced_reads {lat : Nat} (hl : lat ≤ 4295000000) {s s' : plan.TimeExt}"
 expect = ["Hw/TimeBaseSpaced.lean"]
 prover = "lean"
 
@@ -7263,8 +7263,8 @@ prover = "lean"
 id = "lean-timer-total-for-any-extension"
 kills = "timer0_now_total (the read returns because the Kernel's extension does: `archExtend_t`)"
 file = "proofs/aeneas/lean/Hw/ExtendTotal.lean"
-find = "theorem timer0_now_total (r : RegFile) (e : plan.ArchState) :\n    timer0.now model archExtend r e ⦃ _ => True ⦄ := timer0_now_t r e"
-replace = "theorem timer0_now_total (ei : drivers.Extend plan.ArchState) (r : RegFile) (e : plan.ArchState) :\n    timer0.now model ei r e ⦃ _ => True ⦄ := timer0_now_t r e"
+find = "theorem timer0_now_total (r : RegFile) (e : plan.TimeExt) :\n    timer0.now model archExtend r e ⦃ _ => True ⦄ := timer0_now_t r e"
+replace = "theorem timer0_now_total (ei : drivers.Extend plan.TimeExt) (r : RegFile) (e : plan.TimeExt) :\n    timer0.now model ei r e ⦃ _ => True ⦄ := timer0_now_t r e"
 expect = ["Hw/ExtendTotal.lean"]
 prover = "lean"
 
@@ -8292,4 +8292,57 @@ find = "    entry::observe_core(k, hw);\n    let ghost k_obs = *k;\n    proof {\
 replace = "    let ghost k_obs = *k;\n    let (hop, safe) = entry::fault_core("
 expect = ["mod.rs"]
 package = "rsk-kernel"
+
+# 2026-12-03: five of the audit's missing proofs (Verus).
+[[mutation]]
+id = "dma-boot-check-skips-the-count-register"
+kills = "dma_windows_ok's contract, `dma_windows_checked` (arch/cm4/entry.rs, 2026-12-03; R17.3): a boot that passes found every EasyDMA channel's count register in a read-only window of its Partition"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        if d.maxcnt != 0 && !k.in_ro_window(d.partition, d.maxcnt) {"
+replace = "        if false && !k.in_ro_window(d.partition, d.maxcnt) {"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "rejection-faults-the-receiving-role"
+kills = "rejection_core's contract, `KernelOps::spec_fault_of_task` (2026-12-03; R42.4): a permitted rejection report is a fault of the sending role's Task"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "    k.fault_of(EV_MESSAGE_REJECTED, cfg.tasks[from]);\n"
+replace = "    k.fault_of(EV_MESSAGE_REJECTED, cfg.tasks[role]);\n"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "intake-skips-the-overdue-deadline"
+kills = "intake's contract, the overdue case of `overdue_deadline_served` (rsk-logic kernel.rs, 2026-12-03; R9.6, KD-R9.6): a deadline event of the Task that is armed and due is served as a deadline miss before the event is taken in"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "        if s.armed && s.kind == SLOT_DEADLINE && s.at <= self.now {\n            self.deadline_miss(cfg, t, sd);\n        }\n        let ghost m = *self;"
+replace = "        if false && s.armed && s.kind == SLOT_DEADLINE && s.at <= self.now {\n            self.deadline_miss(cfg, t, sd);\n        }\n        let ghost m = *self;"
+expect = ["kernel.rs"]
+
+[[mutation]]
+id = "deadline-miss-applies-the-fault-response"
+kills = "deadline_miss's contract, `deadline_missed` (rsk-logic kernel.rs, 2026-12-03; R9.6): the response applied is the Partition's declared deadline response"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "        let response = cfg.partitions[partition as usize].deadline_response;\n        self.apply_response(cfg, partition, response, EV_DEADLINE_MISS, t);"
+replace = "        let response = cfg.partitions[partition as usize].fault_response;\n        self.apply_response(cfg, partition, response, EV_DEADLINE_MISS, t);"
+expect = ["kernel.rs"]
+
+[[mutation]]
+id = "rta-a-longer-period-counted-as-larger"
+kills = "lemma_fixpoint_monotone, `terms_le` (rsk-analyzer rta.rs, 2026-12-03; R32.2): the least fixed point does not shrink when periods shorten; with the periods compared the other way the interference comparison fails"
+file = "crates/rsk-analyzer/src/rta.rs"
+find = "a[i].bound <= b[i].bound && a[i].period >= b[i].period\n}"
+replace = "a[i].bound <= b[i].bound && a[i].period <= b[i].period\n}"
+expect = ["rta.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "gen-endpoint-offset-not-compared"
+kills = "storage_check's contract, `storage_laid_out` (rsk-gen derives_v.rs, 2026-12-03): every Endpoint's storage begins where the storage before it ends, so no two Endpoints share a byte (`lemma_storage_disjoint`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if x.storage as u128 != acc {\n            return false;\n        }\n"
+replace = ""
+expect = ["derives_v.rs"]
+package = "rsk-gen"
 

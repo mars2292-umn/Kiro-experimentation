@@ -1429,6 +1429,8 @@ mod tests {
         sim::write(hw::addr::NRF_ICACHECNF, 0);
         sim::write(hw::addr::NRF_PPI_CHEN, 0);
         sim::write(hw::addr::MVFR0, 0x1011_0021);
+        // The settings `boot_core` writes before the checks (ASPEN, not LSPEN).
+        sim::write(hw::addr::FPCCR, 1 << 31);
     }
 
     /// A CRC-32 of a byte string, one bit at a time: independent of `Crc32`.
@@ -1571,6 +1573,14 @@ mod tests {
         sim::write(hw::addr::MVFR0, 0);
         assert_eq!(hw::boot_checks(&expect), 1 << 12, "FPU absent while a Task uses it");
         assert_eq!(hw::boot_checks(&plan::BootExpect { fpu_needed: false, ..expect }), 0, "no FPU needed");
+
+        // R12.1 (2026-12-03): the context-preservation settings of R11.2.
+        simulate_expected_board();
+        sim::write(hw::addr::FPCCR, (1 << 31) | (1 << 30));
+        assert_eq!(hw::boot_checks(&expect), 1 << 17, "lazy stacking left on (FPCCR.LSPEN)");
+        sim::write(hw::addr::FPCCR, 0);
+        assert_eq!(hw::boot_checks(&expect), 1 << 17, "automatic state preservation off (FPCCR.ASPEN)");
+        assert_eq!(hw::boot_checks(&plan::BootExpect { fpu_needed: false, ..expect }), 0, "no FPU needed: the settings are not checked");
     }
 
     /// ORQ-30, ORQ-31, task 5.2: the debug state and a watchdog reset are
@@ -1592,6 +1602,12 @@ mod tests {
         sim::write(hw::addr::NRF_RESETREAS, (1 << 1) | 1);
         assert_eq!(hw::boot_info(), hw::BOOT_INFO_DEBUGGER, "DOG beside RESETPIN is ignored (anomaly 136)");
         assert_eq!(sim::read(hw::addr::NRF_RESETREAS), (1 << 1) | 1);
+        // R16.5 (2026-12-03): a reset by the core's lockup, the end of an
+        // overflow of the Kernel's main stack; ignored beside RESETPIN.
+        sim::write(hw::addr::NRF_RESETREAS, 1 << 3);
+        assert_eq!(hw::boot_info(), hw::BOOT_INFO_DEBUGGER | hw::BOOT_INFO_LOCKUP_RESET);
+        sim::write(hw::addr::NRF_RESETREAS, (1 << 3) | 1);
+        assert_eq!(hw::boot_info(), hw::BOOT_INFO_DEBUGGER);
     }
 
     /// ORQ-31, task 5.3: the watchdog is started with the reload value,

@@ -278,7 +278,7 @@ pub open spec fn rejection_report_ok<K: KernelOps, T: Tables>(k0: &K, tables: &T
 ///   permits (`spec_rejection_permitted`: a validated upward edge and a
 ///   delivery since the Endpoint's last re-initialization): the Endpoint
 ///   is re-initialized (the sending Partition's fault response is
-///   `KernelOps::fault_of`'s, which has no statement here); one it does
+///   `KernelOps::fault_of`'s, stated since 2026-12-03: `spec_fault_of_task`); one it does
 ///   not permit is API misuse of the caller and changes nothing of the
 ///   Endpoints.
 /// - Any other word is API misuse of the caller: the fault
@@ -293,6 +293,10 @@ pub open spec fn report_served<K: KernelOps, T: Tables>(k0: &K, k1: &K, tables: 
     &&& k0.spec_depth() > 0 && violation_report_ok(k0, tables, arg) ==> k1.spec_last_event() == (EV_PROTOCOL_VIOLATION as int, t, k0.spec_part()[t])
             && endpoint_restarted(s0, s1, e)
     &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && permitted ==> endpoint_restarted(s0, s1, e)
+    // R42.4 (2026-12-03): a permitted rejection report is a fault of the
+    // sending role's Task (`KernelOps::spec_fault_of_task`).
+    &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && permitted && (cfg.tasks[report_from(arg)] as int) < k0.task_count_spec()
+            ==> k1.spec_fault_of_task(k0, crate::logic::log::EV_MESSAGE_REJECTED, cfg.tasks[report_from(arg)] as int)
     &&& k0.spec_depth() > 0 && rejection_report_ok(k0, tables, arg) && !permitted ==> s1 == s0 && k1.spec_fault_of(k0, EV_API_MISUSE, false)
     &&& k0.spec_depth() > 0 && !violation_report_ok(k0, tables, arg) && !rejection_report_ok(k0, tables, arg)
             ==> s1 == s0 && k1.spec_fault_of(k0, EV_API_MISUSE, false)

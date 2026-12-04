@@ -8,7 +8,8 @@ EXTERN(__RESET_VECTOR);
 EXTERN(__EXCEPTIONS);
 EXTERN(__INTERRUPTS);
 
-PROVIDE(_stack_start = ORIGIN(KRAM) + LENGTH(KRAM));
+_kernel_static = SIZEOF(.kernel.data) + SIZEOF(.kernel.bss) + SIZEOF(.kernel.noinit) + SIZEOF(.kernel.cov);
+PROVIDE(_stack_start = (ORIGIN(KRAM) + LENGTH(KRAM) - _kernel_static - 32) & ~7);
 PROVIDE(_p0_stack_top = ORIGIN(P0RAM) + 16384);
 PROVIDE(_p1_stack_top = ORIGIN(P1RAM) + 2048);
 PROVIDE(_p2_stack_top = ORIGIN(P2RAM) + 2048);
@@ -116,7 +117,7 @@ SECTIONS
     _p2_ecov = .;
   } > P2RAM
 
-  .kernel.data : ALIGN(4)
+  .kernel.data _stack_start : ALIGN(4)
   {
     _sdata = .;
     *(.data .data.*);

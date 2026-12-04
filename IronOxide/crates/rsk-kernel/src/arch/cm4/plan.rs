@@ -160,9 +160,6 @@ pub struct ArchState {
     pub current_partition: u8,
     /// DWT CYCCNT at the last context switch.
     pub last_switch: u32,
-    /// 64-bit extension of the time-base counter (DD-05).
-    pub time_hi: u32,
-    pub time_last_lo: u32,
     pub booted: bool,
     /// The first MemManage fault since boot (R14.3 diagnosis on the HIL
     /// bench): CFSR with bit 31 set as the record mark, and the faulting
@@ -259,11 +256,35 @@ pub open spec fn counter_reads(previous: int, low: u32, at: int) -> bool {
         && low as int == at % counter_period()
 }
 
-impl ArchState {
+/// The 64-bit extension of the time-base counter (DD-05): the count of
+/// wraps and the last reading.
+///
+/// Its own value, in its own static, since 2026-12-03 (the audit's
+/// finding): the two words were fields of `ArchState`, and the read of the
+/// time base (`KernelArch::now`, `&self`) wrote them through a second
+/// `&mut ArchState` while the calling entry core held the first as its
+/// `state`: two live mutable references to one object, and a write the
+/// cores' contracts over `state` did not see. No core's `state` holds
+/// these words now.
+#[derive(Clone, Copy)]
+pub struct TimeExt {
+    pub hi: u32,
+    pub last_lo: u32,
+}
+
+impl TimeExt {
+    /// The extension at reset: no wrap, last reading 0.
+    pub const fn new() -> (s: TimeExt)
+        ensures s.hi == 0, s.last_lo == 0,
+    {
+        TimeExt { hi: 0, last_lo: 0 }
+    }
+
+
     /// The instant of the last counter reading, as the wrap count and the
     /// reading stand for it (DD-05).
     pub open spec fn time(&self) -> int {
-        self.time_hi as int * counter_period() + self.time_last_lo as int
+        self.hi as int * counter_period() + self.last_lo as int
     }
 
     /// Extends a 32-bit counter reading to the 64-bit time base (HW-12,
@@ -281,18 +302,18 @@ impl ArchState {
     /// `HOUSEKEEPING_PERIOD` ticks, `lemma_housekeeping_within_a_period`).
     pub fn extend(&mut self, low: u32) -> (t: u64)
         ensures
-            *final(self) == (ArchState { time_hi: final(self).time_hi, time_last_lo: low, ..*old(self) }),
+            final(self).last_lo == low,
             forall|at: int| #[trigger] counter_reads(old(self).time(), low, at)
                 ==> t as int == at && final(self).time() == at,
     {
         let ghost before = self.time();
-        let ghost hi0 = self.time_hi;
-        let ghost last = self.time_last_lo;
-        if low < self.time_last_lo {
-            self.time_hi = self.time_hi.wrapping_add(1);
+        let ghost hi0 = self.hi;
+        let ghost last = self.last_lo;
+        if low < self.last_lo {
+            self.hi = self.hi.wrapping_add(1);
         }
-        self.time_last_lo = low;
-        let h = self.time_hi as u64;
+        self.last_lo = low;
+        let h = self.hi as u64;
         let l = low as u64;
         let t = (h << 32) | l;
         proof {
@@ -314,7 +335,9 @@ impl ArchState {
         }
         t
     }
+}
 
+impl ArchState {
     /// The Kernel_Arch state at reset. Proven (2026-12-01): every peer-state
     /// flag is clear, every channel empty and every delivery latch clear
     /// (R42.3: no role is told of a peer's stop before one happens).
@@ -340,8 +363,6 @@ impl ArchState {
             floor: [0; 16],
             current_partition: 0xFF,
             last_switch: 0,
-            time_hi: 0,
-            time_last_lo: 0,
             booted: false,
             deferred: [0; 8],
             pending_unwind: 0,

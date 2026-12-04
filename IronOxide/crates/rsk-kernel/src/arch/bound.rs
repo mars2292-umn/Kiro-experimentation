@@ -713,7 +713,18 @@ pub trait KernelOps: Sized {
     fn fault_of(&mut self, kind: u8, t: u8)
         requires old(self).inv(),
         ensures final(self).inv(), old(self).spec_deadline_owned() ==> final(self).spec_deadline_owned(), final(self).spec_prio() == old(self).spec_prio() && final(self).spec_part() == old(self).spec_part() && final(self).task_count_spec() == old(self).task_count_spec(), final(self).spec_depth() <= old(self).spec_depth()
-            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i));
+            && (forall|i: int| 0 <= i < final(self).spec_depth() ==> final(self).spec_stack(i) == old(self).spec_stack(i)),
+            // R42.4, R14.6 (2026-12-03, the audit's finding: the operation
+            // had no functional statement): for a Task of the configuration
+            // the state left is the outcome of that fault against `t`;
+            // for any other identifier nothing changes.
+            (t as int) < old(self).task_count_spec() ==> final(self).spec_fault_of_task(old(self), kind, t as int),
+            (t as int) >= old(self).task_count_spec() ==> *final(self) == *old(self);
+    /// `self` is `old` after a fault of kind `kind` raised against Task
+    /// `t`: its event recorded against `t` and `t`'s Partition on the
+    /// state found, then that Partition's declared fault response applied
+    /// (`Kernel::fault_of_recorded`).
+    spec fn spec_fault_of_task(&self, old: &Self, kind: u8, t: int) -> bool;
     spec fn partition_count_spec(&self) -> int;
 }
 
@@ -1242,6 +1253,10 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         if (t as usize) < NT {
             self.kernel.fault_of(&self.cfg, kind, t);
         }
+    }
+
+    open spec fn spec_fault_of_task(&self, old: &Self, kind: u8, t: int) -> bool {
+        self.cfg == old.cfg && self.kernel.fault_of_recorded(&old.kernel, &old.cfg, kind, t)
     }
 
     fn observe(&mut self, now: u64) {

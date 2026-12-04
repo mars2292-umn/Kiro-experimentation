@@ -267,11 +267,35 @@ pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionRepo
     // the coverage counters of a coverage build (`.kernel.cov`).
     let sections: Vec<crate::targets_v::Sect> = elf.sections.iter().map(|x| crate::targets_v::Sect { addr: x.addr as u64, size: x.size as u64, alloc: x.is_alloc() }).collect();
     let occupied = crate::targets_v::occupied_of(&sections, model.kernel_ram_base, model.kernel_ram_size).unwrap_or(u64::MAX);
-    let available = model.kernel_ram_size.saturating_sub(occupied);
+    // The main stack's place (R16.5, 2026-12-03): below `_stack_start`,
+    // down to the bottom of the Kernel's RAM, with every section of the
+    // Kernel's RAM at or above `_stack_start`, so that an overflow leaves
+    // the Kernel's RAM at its bottom instead of running into the Kernel's
+    // data. The room is then the distance from the bottom to the symbol
+    // (a few bytes less than the RAM the sections leave: the alignment).
+    let stack_top = elf.symbol_named("_stack_start", false).ok().flatten().map(|s| s.value as u64);
+    let mut available = model.kernel_ram_size.saturating_sub(occupied);
+    if let Some(top) = stack_top {
+        if top >= model.kernel_ram_base && top <= model.kernel_ram_base + model.kernel_ram_size {
+            available = available.min(top - model.kernel_ram_base);
+        }
+        let end = model.kernel_ram_base + model.kernel_ram_size;
+        if let Some(below) = elf.sections.iter().find(|x| x.is_alloc() && x.size > 0 && (x.addr as u64) >= model.kernel_ram_base && (x.addr as u64) < end && (x.addr as u64) < top) {
+            violations.push(Violation {
+                rule: "R16.5",
+                message: format!("the Kernel's main stack is not at the bottom of the Kernel's RAM: section `{}` at 0x{:08x} lies below `_stack_start` (0x{top:08x}), where an overflow of the stack would overwrite it", below.name, below.addr),
+            });
+        }
+    } else {
+        notes.push("the binary has no symbol `_stack_start`: the place of the Kernel's main stack was not checked (R16.5)".to_string());
+    }
     let ok = msp_bound <= available;
     let mut terms = vec![format!("worst Kernel entry point `{}`: {}", worst.0, worst.1)];
     terms.extend(bound_terms);
     terms.push(format!("Kernel RAM {} minus {occupied} of the sections placed in it", model.kernel_ram_size));
+    if let Some(top) = stack_top {
+        terms.push(format!("the main stack below `_stack_start` (0x{top:08x}), down to the bottom of the Kernel's RAM"));
+    }
     if !ok {
         violations.push(Violation { rule: "R37.2", message: format!("Kernel MSP: {available} bytes available, worst case {msp_bound} ({})", terms.join("; ")) });
     }

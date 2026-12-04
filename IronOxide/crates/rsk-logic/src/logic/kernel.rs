@@ -2362,6 +2362,35 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         let s = old.slots.slots[cfg.slot_deadline[t] as int];
         &&& self.inv(cfg) && self.history_extends(old) && self.timing.unmasked_only(&old.timing)
         &&& !(s.armed && s.kind == SLOT_DEADLINE && s.at as int <= Self::observed(old.now, now)) ==> self.unchanged_but_log(old)
+        // 2026-12-03 (the audit's finding: the overdue case said nothing):
+        // with the deadline event armed and due, `self` is the deadline
+        // miss of `t` (`deadline_missed`) on `old` as observed.
+        &&& s.armed && s.kind == SLOT_DEADLINE && s.at as int <= Self::observed(old.now, now)
+            ==> exists|o: Self| #[trigger] o.observed_from(old) && o.now as int == Self::observed(old.now, now)
+                && self.deadline_missed(&o, cfg, t, cfg.slot_deadline[t] as int)
+    }
+
+    /// R9.6, R14.6 (2026-12-03): `self` is `old` with slot `i` disarmed and
+    /// `EV_DEADLINE_MISS` the log's newest entry, against Task `t` and
+    /// Partition `p`; nothing else of the scheduling state has changed.
+    pub open spec fn miss_logged(&self, old: &Self, t: int, p: int, i: int) -> bool {
+        &&& self.log.view().len() > 0
+        &&& self.log.view().last().kind == EV_DEADLINE_MISS && self.log.view().last().task as int == t
+            && self.log.view().last().partition as int == p
+        &&& self.sched == old.sched && self.timing == old.timing && self.budget == old.budget
+        &&& self.stopped == old.stopped && self.safe_state == old.safe_state && self.started == old.started && self.now == old.now
+        &&& !self.slots.armed(i)
+        &&& forall|j: int| 0 <= j < NS && j != i ==> self.slots.slots[j] == old.slots.slots[j]
+    }
+
+    /// R9.6 (2026-12-03): what a deadline miss of Task `t` with deadline
+    /// slot `i` does, in its order: the slot is disarmed and the miss
+    /// recorded against `t` and its Partition (`miss_logged`), then that
+    /// Partition's declared deadline response is applied.
+    pub open spec fn deadline_missed(&self, old: &Self, cfg: &Config<NT, NR, NP>, t: int, i: int) -> bool {
+        let p = cfg.tasks[t].partition as int;
+        exists|mid: Self| #[trigger] mid.miss_logged(old, t, p, i)
+            && self.response_applied(&mid, cfg, p, cfg.partitions[p].deadline_response, t)
     }
 
     /// The outcome of the Release_Source event of Sporadic_Task `t` at
@@ -2399,6 +2428,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).mit_spaced(old(self), cfg),
     {
         self.observe(cfg, now);
+        let ghost seen = *self;
         proof {
             assert(cfg.slot_ok(t as int));
         }
@@ -3220,6 +3250,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).inv(cfg), final(self).history_extends(old(self)), final(self).timing.unmasked_only(&old(self).timing),
             final(self).budget.only_reset_from(&old(self).budget),
             final(self).periodic_env(old(self), cfg, i as int),
+            // 2026-12-03: the slot disarmed, the miss recorded, the response applied.
+            final(self).deadline_missed(old(self), cfg, t as int, i as int),
     {
         self.slots.disarm(i);
         proof {
@@ -3235,6 +3267,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         let response = cfg.partitions[partition as usize].deadline_response;
         self.apply_response(cfg, partition, response, EV_DEADLINE_MISS, t);
         proof {
+            assert(before.miss_logged(old(self), t as int, partition as int, i as int));
             self.lemma_response_keeps_timing(&before, cfg, partition as int, response, t as int);
             Self::lemma_kept_trans(old(self), &before, self, cfg, i as int, -1);
         }
@@ -3392,6 +3425,17 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         }
     }
 
+    /// R42.4, R14.6 (2026-12-03): what a fault raised against Task `t`
+    /// does, in its order (`fault_recorded` for a Task that is not the
+    /// executing one). First its event is recorded on the state as found,
+    /// against `t` and `t`'s Partition; then that Partition's declared
+    /// fault response is applied.
+    pub open spec fn fault_of_recorded(&self, old: &Self, cfg: &Config<NT, NR, NP>, kind: u8, t: int) -> bool {
+        let p = cfg.tasks[t].partition as int;
+        exists|mid: Self| #[trigger] mid.event_pushed(old, kind, t, p)
+            && self.response_applied(&mid, cfg, p, cfg.partitions[p].fault_response, t)
+    }
+
     /// R42.4 (task 21.4): a fault attributed to Task `t`'s Partition by a
     /// Job of another Partition: the receiver of a message `t` sent whose
     /// validation function rejected it. The event is recorded against `t`
@@ -3409,6 +3453,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
                 cfg.partitions[cfg.tasks[t as int].partition as int].fault_response,
                 t as int),
             final(self).timing.unmasked_only(&old(self).timing), final(self).mit_spaced(old(self), cfg),
+            // R42.4 (2026-12-03): the event is recorded first, against `t`.
+            final(self).fault_of_recorded(old(self), cfg, kind, t as int),
     {
         let prs = fault_prs(kind);
         proof {
@@ -3420,6 +3466,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         let response = cfg.partitions[partition as usize].fault_response;
         self.apply_response(cfg, partition, response, kind, t);
         proof {
+            assert(mid.event_pushed(old(self), kind, t as int, partition as int));
             self.lemma_same_but_log(&mid, old(self), cfg, partition as int, response, t as int);
             self.lemma_response_keeps_timing(&mid, cfg, partition as int, response, t as int);
         }

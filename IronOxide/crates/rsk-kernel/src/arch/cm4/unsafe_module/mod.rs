@@ -245,6 +245,17 @@ unsafe impl Sync for ArchCell {}
 
 static ARCH_STATE: ArchCell = ArchCell(UnsafeCell::new(ArchState::new()));
 
+/// The time base's 64-bit extension, apart from the Kernel_Arch state
+/// (2026-12-03): the read of the time base writes it, and an entry core
+/// holds `ARCH_STATE` as `&mut` across that read.
+struct TimeCell(UnsafeCell<super::plan::TimeExt>);
+
+// SAFETY (UJ-006): as `ArchCell`: single-core, accessed only at the Kernel
+// level or with PRIMASK held, and no reference to it outlives `extend`.
+unsafe impl Sync for TimeCell {}
+
+static TIME_EXT: TimeCell = TimeCell(UnsafeCell::new(super::plan::TimeExt::new()));
+
 /// The RAM trace ring (feature `trace-ram`): `TRACE_RING[0]` is the count
 /// of entries written (the ring holds the last `TRACE_RING_LEN`), followed
 /// by triples (tag | value, time-base low word, time-base high word). The
@@ -1155,16 +1166,20 @@ pub fn events_expect(kinds: u32, task: u8, forbidden_partitions: u32) {
 }
 
 /// Clears the mirror and the freeze (at boot, so that a run's record is
-/// its own); the expectation stays.
+/// its own); the expectation stays: the kinds, the Task and, since
+/// 2026-12-03, the forbidden Partitions (the audit's finding: word 7 was
+/// cleared with the rest, so a configuration's "any event of this
+/// Partition freezes the trace" held from the reset to instant 0 only).
 #[cfg(feature = "trace-ram")]
 pub fn events_reset() {
     let e = events();
-    let (kinds, task) = (e[5], e[6]);
+    let (kinds, task, forbidden) = (e[5], e[6], e[7]);
     *e = [0; EVENTS_WORDS];
     e[0] = EVENTS_MAGIC;
     e[1] = EVENTS_LEN as u32;
     e[5] = kinds;
     e[6] = task;
+    e[7] = forbidden;
 }
 
 /// The sequence number the mirror has seen up to (the next event to copy).
@@ -1221,11 +1236,13 @@ pub fn arch_state() -> &'static mut ArchState {
 }
 
 /// Extends a 32-bit counter reading to the 64-bit time base (HW-12,
-/// DD-05): the verified `ArchState::extend` (plan.rs) on the Kernel_Arch
-/// state. Readings happen at least once per housekeeping period, which is
+/// DD-05): the verified `TimeExt::extend` (plan.rs) on the extension's own
+/// static. Readings happen at least once per housekeeping period, which is
 /// far shorter than a wrap.
 pub fn extend(low: u32) -> u64 {
-    arch_state().extend(low)
+    // SAFETY (UJ-006): as UJ-004; the reference does not leave this call,
+    // and nothing else refers to `TIME_EXT`.
+    unsafe { (*TIME_EXT.0.get()).extend(low) }
 }
 
 /// The initial exception frame of a Job (HW-06): R0-R3 and R12 zero, LR

@@ -159,7 +159,7 @@ evidence = "vstd's specification of `str::chars` (the iterator's remaining eleme
 # functions (`reads`, `then`), which for `Clock` are uninterpreted
 # functions of a ghost value: no property of them is assumed, and the
 # drivers' statements say only which reading was extended. The rule behind
-# it is proven since 2026-11-21 (`ArchState::extend`, plan.rs).
+# it is proven since 2026-11-21 (`TimeExt::extend`, plan.rs; `ArchState::extend` until 2026-12-03).
 
 [[assumption]]
 file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
@@ -186,8 +186,8 @@ evidence = "Kani harnesses uj_001_mmio_addresses_valid (the address is a byte of
 file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
 construct = "#[verifier::external_body]"
 item = "extend"
-why = "The extension of the 32-bit counter reading to 64 bits reads and writes the Kernel_Arch state through unsafe_module::extend (UJ-006), which since 2026-11-21 only calls the verified `ArchState::extend` (plan.rs) on that state. The trait method itself still has no specification: the drivers' postconditions hold for whatever instant it returns, and the link from the static state to the verified method is the one-line body."
-evidence = "`ArchState::extend`'s contract (Verus): a reading taken less than one counter period after the previous one yields the true instant, across the wrap (`counter_reads`; mutants time-base-wrap-not-counted and time-base-wrap-counted-on-an-equal-reading). Its premise, consecutive readings less than a period apart, rests on the housekeeping slot (`lemma_housekeeping_within_a_period` for the numbers) and on the timer entry running, which the hour-long rig runs exercise across 13 wraps (R9.5). `arm` and `rearm` state their pending decision on the returned instant, whatever it is."
+why = "The extension of the 32-bit counter reading to 64 bits reads and writes the extension's two words through unsafe_module::extend (UJ-006), which only calls the verified `TimeExt::extend` (plan.rs; `ArchState::extend` from 2026-11-21 to 2026-12-03). Since 2026-12-03 the two words are a value of their own in a static of their own: until then they were fields of the Kernel_Arch state, and the read of the time base wrote them through a second mutable reference to that state while the calling entry core held the first (the audit's finding: an aliasing violation, and a write the cores' contracts over their `state` did not see). `KernelArch::now` still takes `&self` and still writes those two words; no core's `state` and no contract holds them. The trait method itself still has no specification: the drivers' postconditions hold for whatever instant it returns, and the link from the static to the verified method is the one-line body."
+evidence = "`TimeExt::extend`'s contract (Verus): a reading taken less than one counter period after the previous one yields the true instant, across the wrap (`counter_reads`; mutants time-base-wrap-not-counted and time-base-wrap-counted-on-an-equal-reading). Its premise, consecutive readings less than a period apart, rests on the housekeeping slot (`lemma_housekeeping_within_a_period` for the numbers) and on the timer entry running, which the hour-long rig runs exercise across 13 wraps (R9.5). `arm` and `rearm` state their pending decision on the returned instant, whatever it is."
 
 # 2026-11-26: the Partition API (`rsk`) is verified (`cargo verus verify -p
 # rsk`). Its wrappers are proven over the supervisor-call stubs and the

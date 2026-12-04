@@ -44,7 +44,7 @@ def SpacedFrom (lat : Nat) : Nat → Nat → List (U32 × U64) → List Nat → 
   | _, _, _, _ => False
 
 /-- Such a sequence meets the premise of the wrap extension. -/
-theorem spaced_reads {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.ArchState}
+theorem spaced_reads {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.TimeExt}
     {rs : List (U32 × U64)} (h : Extends s rs s') :
     ∀ hi ats, hi ≤ stime s → SpacedFrom lat (stime s) hi rs ats → ReadsFrom (stime s) rs ats := by
   induction h with
@@ -68,7 +68,7 @@ stands for an instant not before `hi`, if each reading is taken at most
 `2,000,000 + lat` ticks after the largest value returned so far, with
 `lat` at most 4,290,000,000 ticks, every value the extension returns is
 the true instant of its reading. -/
-theorem extends_true_spaced {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.ArchState}
+theorem extends_true_spaced {lat : Nat} (hl : lat ≤ 4290000000) {s s' : plan.TimeExt}
     {rs : List (U32 × U64)} (h : Extends s rs s') {hi : Nat} {ats : List Nat}
     (hhi : hi ≤ stime s) (hr : SpacedFrom lat (stime s) hi rs ats) :
     List.map (fun r => r.2.val) rs = ats :=

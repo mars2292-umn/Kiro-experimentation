@@ -570,8 +570,12 @@ fn boot_checks_report_each_failed_check() {
     // DD-08 (audit finding 3): the PPI channel enables read back after the boot clear.
     let chen: u32 = kani::any();
     sim::write(addr::NRF_PPI_CHEN, chen);
+    // R12.1 (2026-12-03): the floating-point context-preservation settings.
+    let fpccr: u32 = kani::any();
+    sim::write(addr::FPCCR, fpccr);
     let expect = BootExpect { priority_bits: kani::any(), cpuid: kani::any(), hfclk_xtal: kani::any(), fpu_needed: kani::any() };
     let failed = hw::boot_checks(&expect);
+    assert!((failed & (1 << 17) != 0) == (expect.fpu_needed && (fpccr >> 30) != 0b10));
     assert!((failed & 1 != 0) == ((cpuid >> 24) != 0x41));
     assert!((failed & (1 << 1) != 0) == ((cpuid >> 4) & 0xFFF != 0xC24));
     assert!((failed & (1 << 2) != 0) == ((mpu_type >> 8) & 0xFF != 8));
@@ -583,8 +587,8 @@ fn boot_checks_report_each_failed_check() {
     assert!((failed & (1 << 11) != 0) == (icache & 1 != 0));
     assert!((failed & (1 << 12) != 0) == (expect.fpu_needed && mvfr0 == 0));
     assert!((failed & (1 << 14) != 0) == (chen != 0));
-    // Bits 5 to 7, 13 and 15 are the caller's; nothing else is reported.
-    assert!(failed & !0b101_1111_0001_1111 == 0);
+    // Bits 5 to 7, 13, 15 and 16 are the caller's; nothing else is reported.
+    assert!(failed & !0b10_0101_1111_0001_1111 == 0);
     // The DWT was made readable for its check (DEMCR.TRCENA).
     assert!(sim::read(addr::DEMCR) & (1 << 24) != 0);
 }
@@ -604,6 +608,8 @@ fn boot_info_reports_debugger_and_watchdog() {
     let info = hw::boot_info();
     assert!((info & hw::BOOT_INFO_DEBUGGER != 0) == (dhcsr & 1 != 0));
     assert!((info & hw::BOOT_INFO_WATCHDOG_RESET != 0) == (reasons & 1 == 0 && reasons & 2 != 0));
+    // R16.5 (2026-12-03): a lockup reset, ignored beside RESETPIN like the watchdog's.
+    assert!((info & hw::BOOT_INFO_LOCKUP_RESET != 0) == (reasons & 1 == 0 && reasons & 8 != 0));
     assert!(info & !3 == 0);
     assert!(sim::write_count() - before == (reasons != 0) as u32);
 }

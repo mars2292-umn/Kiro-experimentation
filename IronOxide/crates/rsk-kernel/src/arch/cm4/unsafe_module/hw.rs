@@ -944,6 +944,13 @@ pub fn boot_checks(expect: &BootExpect) -> u32 {
     if expect.fpu_needed && mmio_read(addr::MVFR0) == 0 {
         failed |= 1 << 12;
     }
+    // R12.1 (2026-12-03): the context-preservation settings of R11.2, read
+    // back after `boot_core` wrote them (its first action): automatic state
+    // preservation on (ASPEN, bit 31), lazy stacking off (LSPEN, bit 30;
+    // DD-04, erratum 776924). Until this date nothing read them.
+    if expect.fpu_needed && (mmio_read(addr::FPCCR) >> 30) != 0b10 {
+        failed |= 1 << 17;
+    }
     failed
 }
 
@@ -966,6 +973,13 @@ pub fn boot_info() -> u32 {
         if reasons & 1 == 0 && reasons & (1 << 1) != 0 {
             info |= BOOT_INFO_WATCHDOG_RESET;
         }
+        // RESETREAS.LOCKUP (bit 3; 2026-12-03): the core locked up, which
+        // is what an overflow of the Kernel's main stack ends in (R16.5:
+        // the stack is at the bottom of RAM, the first access below it
+        // faults, and no handler can be entered on that stack).
+        if reasons & 1 == 0 && reasons & (1 << 3) != 0 {
+            info |= BOOT_INFO_LOCKUP_RESET;
+        }
         if reasons != 0 {
             mmio_write(addr::NRF_RESETREAS, reasons);
         }
@@ -975,6 +989,7 @@ pub fn boot_info() -> u32 {
 
 pub const BOOT_INFO_DEBUGGER: u32 = 1;
 pub const BOOT_INFO_WATCHDOG_RESET: u32 = 2;
+pub const BOOT_INFO_LOCKUP_RESET: u32 = 4;
 
 // -------------------------------------------------------------- watchdog
 

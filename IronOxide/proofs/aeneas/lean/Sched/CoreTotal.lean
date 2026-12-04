@@ -326,6 +326,11 @@ theorem max_irqs : arch.cm4.entry.MAX_IRQS = 496#u16 := by
   unfold arch.cm4.entry.BOOT_FAIL_DMA_WINDOW
   step*
 
+-- 2026-12-03: the lockup-reset failure bit (R16.5).
+@[step] theorem boot_fail_lockup_t : arch.cm4.entry.BOOT_FAIL_LOCKUP_RESET ⦃ _ => True ⦄ := by
+  unfold arch.cm4.entry.BOOT_FAIL_LOCKUP_RESET
+  step*
+
 theorem wd_periods : arch.cm4.entry.WATCHDOG_HOUSEKEEPING_PERIODS = 4#u64 := by
   unfold arch.cm4.entry.WATCHDOG_HOUSEKEEPING_PERIODS; rfl
 
@@ -717,6 +722,9 @@ before `validate` and `init`. A boot that passes its checks (the result
     arch.cm4.entry.boot_core ki ai ti k hw tables state ⦃ r => r.1 = true → okT r.2.1 ⦄ := by
   unfold arch.cm4.entry.boot_core
   simp only [max_irqs]
+  -- 2026-12-03: the floating-point configuration is the boot's first action.
+  step as ⟨ fz ⟩
+  step as ⟨ hw0 ⟩
   step as ⟨ hw1 ⟩
   refine WP.spec_bind (KOpsT.validate (okT := okT) k) (fun b hb => ?_)
   split

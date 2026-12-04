@@ -1149,8 +1149,8 @@ note = "the timer's near-counter compare rule, revised from the board's behaviou
 file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
 name = "extend"
 tool = "verus"
-says = "Given a 32-bit counter reading, the function changes only the wrap count and the last reading of the Kernel_Arch state. For every true instant that lies at or after the instant the state stood for, less than one counter period (2^32 ticks) after it and below 2^64, and whose low 32 bits are the reading, the result is that instant and the state stands for it afterwards."
-reviewed = "cde9f8794a42703b"
+says = "Given a 32-bit counter reading, the function changes only the wrap count and the last reading, which since 2026-12-03 are a value of their own (`TimeExt`), no longer fields of the Kernel_Arch state. For every true instant that lies at or after the instant the state stood for, less than one counter period (2^32 ticks) after it and below 2^64, and whose low 32 bits are the reading, the result is that instant and the state stands for it afterwards."
+reviewed = "31a34bef0061f554"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/cm4/plan.rs"
@@ -1266,8 +1266,8 @@ reviewed = "c5f501ec02a7b23f"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, and every interrupt vector has its priority and its enable as the tables say. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call. In both cases (since 2026-11-29) the interrupt mask PRIMASK is as it was when boot was called and no action of the boot has cleared it."
-reviewed = "5e4c39ef172b728e"
+says = "If boot reports success: the Kernel's invariant holds, the hardware model has every boot setting made, the entry code's own invariant holds with no Job in progress, the loaded MPU view matches the record, the vector tables are consistent, every interrupt vector has its priority and its enable as the tables say, and (since 2026-12-03) every EasyDMA channel's pointer and count register was found in a read-only window of its Partition. If it reports failure: no interrupt has been enabled or pended, no timer compare armed, and the time base not started; and (since 2026-11-21) either the Kernel is in its safe state or the Kernel's state is exactly what it was before the call. In both cases (since 2026-11-29) the interrupt mask PRIMASK is as it was when boot was called and no action of the boot has cleared it."
+reviewed = "a426accb35f0880c"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/bound.rs"
@@ -2622,8 +2622,8 @@ reviewed = "35e65081982f82d7"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "boot_core"
 tool = "verus"
-says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables and every vector with its priority and enable; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched; in both cases PRIMASK is as it was at the call and no action of the boot has cleared it (since 2026-11-29)."
-reviewed = "5e4c39ef172b728e"
+says = "Stated for any Kernel binding, any implementor of the hardware interface and any tables: a successful boot leaves the Kernel's invariant, the boot flags of the model, the entry invariant, matching vector tables, every vector with its priority and enable, and (since 2026-12-03) every EasyDMA channel's pointer and count register in a read-only window of its Partition; a failed boot has enabled or pended no interrupt, armed no compare and not started the time base, and leaves the Kernel in its safe state or untouched; in both cases PRIMASK is as it was at the call and no action of the boot has cleared it (since 2026-11-29)."
+reviewed = "a426accb35f0880c"
 
 [[row.other]]
 kind = "checked"

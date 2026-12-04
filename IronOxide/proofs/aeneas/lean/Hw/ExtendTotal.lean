@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result
 file whose accesses return (`RegsT`) and, for the three drivers of the
 time base that extend a reading, over an extension that returns
 (`ExtendT`). `Hw/TimeBaseProofs.lean` proves that the extension the Kernel
-has (`ArchState::extend`, here `archExtend`) returns for every state and
+has (`TimeExt::extend`, here `archExtend`) returns for every state and
 reading (`extend_total`). The two were not joined: `ExtendT` stayed a
 class with no instance. Here:
 
@@ -31,7 +31,7 @@ open rsk_kernel rsk_kernel.arch.cm4 rsk_kernel.arch.cm4.drivers
 instance archExtend_t : ExtendT archExtend where
   extend := fun e low => by
     obtain ⟨t, s', h⟩ := extend_total e low
-    show plan.ArchState.extend e low ⦃ _ => True ⦄
+    show plan.TimeExt.extend e low ⦃ _ => True ⦄
     rw [h]
     simp only [WP.spec_ok]
 
@@ -42,15 +42,15 @@ instance model_regst_tb : RegsT model where
   write_u8 := fun r a v => by simp only [model, WP.spec_ok]
 
 /-- **The time base's read returns.** -/
-theorem timer0_now_total (r : RegFile) (e : plan.ArchState) :
+theorem timer0_now_total (r : RegFile) (e : plan.TimeExt) :
     timer0.now model archExtend r e ⦃ _ => True ⦄ := timer0_now_t r e
 
 /-- **Arming the timer returns.** -/
-theorem timer0_arm_total (r : RegFile) (e : plan.ArchState) («at» : U64) :
+theorem timer0_arm_total (r : RegFile) (e : plan.TimeExt) («at» : U64) :
     timer0.arm model archExtend r e «at» ⦃ _ => True ⦄ := timer0_arm_t r e «at»
 
 /-- **Re-arming the timer returns.** -/
-theorem timer0_rearm_total (r : RegFile) (e : plan.ArchState) («at» : U64) :
+theorem timer0_rearm_total (r : RegFile) (e : plan.TimeExt) («at» : U64) :
     timer0.rearm model archExtend r e «at» ⦃ _ => True ⦄ := timer0_rearm_t r e «at»
 
 end Hw

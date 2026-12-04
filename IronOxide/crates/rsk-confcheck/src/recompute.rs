@@ -127,8 +127,16 @@ pub fn check_vectors(m: &Model, address: u32, words: &[u32], symbol: &dyn Fn(&st
         out.require(".vector_table[0]", false, "the top of the Kernel's RAM within 32 bits", "beyond");
         return;
     };
-    let mut expected = vec![top];
-    let mut names: Vec<String> = vec!["the initial main stack pointer".to_string()];
+    // The initial main stack pointer (2026-12-03): since the Kernel's
+    // stack is at the bottom of the Kernel's RAM with its data above it
+    // (R16.5), the pointer is no longer the top of that RAM but a place
+    // inside it, 8-byte aligned (the procedure call standard), which the
+    // linker computes from the sizes of the data sections. That the data
+    // lies above it is the Link_Checker's rule on the stack's place.
+    let base = u32::try_from(m.kernel_ram.base).unwrap_or(u32::MAX);
+    let sp_ok = words.first().is_some_and(|w| *w > base && *w <= top && w % 8 == 0);
+    let mut expected = vec![if sp_ok { words[0] } else { top }];
+    let mut names: Vec<String> = vec![format!("the initial main stack pointer, inside the Kernel's RAM (above 0x{base:08x}, at most 0x{top:08x}) and 8-byte aligned")];
     let mut handler = |name: Option<&str>, out: &mut Outcome| match name {
         None => (0, "reserved".to_string()),
         Some(n) => match symbol(n) {
@@ -1054,9 +1062,15 @@ mod tests {
         t[16 + 5] = at("rsk_default_entry");
         assert!(run(base, &t, &symbol)[0].starts_with(".vector_table[21]"));
         assert!(run(base, &good[..good.len() - 1], &symbol)[0].starts_with(".vector_table length"));
+        // 2026-12-03: the stack pointer is a place inside the Kernel's RAM,
+        // 8-byte aligned (until this date: its top, and nothing else).
         let mut t = good.clone();
         t[0] -= 8;
-        assert!(run(base, &t, &symbol)[0].contains("the initial main stack pointer"));
+        assert!(run(base, &t, &symbol).is_empty());
+        for bad in [top + 8, top - 4, m.kernel_ram.base as u32, 0] {
+            t[0] = bad;
+            assert!(run(base, &t, &symbol)[0].contains("the initial main stack pointer"), "{bad:#x}");
+        }
         assert!(run(base + 0x100, &good, &symbol)[0].starts_with(".vector_table address"));
         let without = |n: &str| if n == "rsk_nmi_entry" { None } else { symbol(n) };
         assert!(run(base, &good, &without).iter().any(|d| d.starts_with("handler `rsk_nmi_entry`")));
