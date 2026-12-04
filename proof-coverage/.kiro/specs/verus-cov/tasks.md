@@ -656,13 +656,13 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 28. Build the VS Code editor extension in `editors/vscode/`
-  - [ ] 28.1 Set up the extension project
+  - [x] 28.1 Set up the extension project
     - `package.json` (`engines.vscode`, activation on a workspace containing a report file, the commands, settings and theme colours of the design), `tsconfig.json`, npm scripts `build`, `test` and `package`, `.vscodeignore`, and a `.gitignore` for `node_modules/` and `out/`
     - The pure modules `report.ts`, `columns.ts`, `classify.ts` and `stale.ts` import nothing from `vscode`; mocha runs their tests under plain Node
     - `engines.vscode` `^1.131.0`, using only APIs available in 1.131.0, so the extension installs in Kiro 1.4.62 as well as VS Code
     - _Requirements: 23.20_ (design: [Editor Extension](design.md#editor-extension), Location and stack)
 
-  - [ ] 28.2 Implement report reading in `report.ts`
+  - [x] 28.2 Implement report reading in `report.ts`
     - Read a report, accept schema major version 2 and ignore unknown fields, refuse other versions with a message naming the version
     - `verification_failed` reports yield no elements and a failed state for the status bar
     - Resolve span files against `target_crate_root` (absolute paths kept), resolve symbolic links, and index elements by file; when two reports cover a file the newer report file wins
@@ -670,20 +670,20 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Unit tests: relative and absolute paths, two reports for one file, refused versions, a failed report, unmapped counts
     - _Requirements: 23.1, 23.12, 23.15, 23.16_
 
-  - [ ] 28.3 Implement column conversion in `columns.ts`
+  - [x] 28.3 Implement column conversion in `columns.ts`
     - `unicode_scalar_values`, `utf8_bytes` and `utf16_code_units` to UTF-16 code units from the line's text; a tab is one unit; exclusive ends
     - A column past the line end is clamped; a line past the document end drops the element and counts it as out of range
     - Unit tests: each unit with `é`, a character outside the Basic Multilingual Plane, and a tab; clamping; out-of-range lines
     - _Requirements: 23.9, 23.10, 23.11_
 
-  - [ ] 28.4 Implement classification in `classify.ts`
+  - [x] 28.4 Implement classification in `classify.ts`
     - The colour table: red for `exec_statement` unused or redundant and for any `not_verified`; orange for `trusted`; grey for the other kinds unused or redundant; nothing for `necessary` and `assumed_necessary`; grey suppressed when `showUnusedProof` is off
     - Segments: each character gets the colour of the innermost element containing it (outer ranges minus inner ones); equal spans form one segment in the most severe colour and keep every element for the hover
     - Per-line gutter and scrollbar colour: the most severe on the line
     - Unit tests: every kind and status, nested spans both ways (covered inside uncovered, uncovered inside covered), equal spans, the line marks
     - _Requirements: 23.2, 23.3, 23.5, 23.6, 23.7, 23.8_
 
-  - [ ] 28.5 Implement the out-of-date rule in `stale.ts`
+  - [x] 28.5 Implement the out-of-date rule in `stale.ts`
     - Dimmed when the document has unsaved changes, or when the file's modification time is later than the report file's modification time minus `run_metadata.total_run_ms`
     - Unit tests: just before, at and just after the estimated run start; unsaved changes alone
     - _Requirements: 23.14_

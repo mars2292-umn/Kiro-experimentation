@@ -1,0 +1,182 @@
+{
+  "name": "verus-cov",
+  "displayName": "Verus_Cov",
+  "description": "Highlights the code and proof text that no Verus proof needed, from a verus-cov coverage report.",
+  "version": "0.1.0",
+  "publisher": "verus-cov",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.131.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/verus-cov-report.json"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "verusCov.toggle",
+        "title": "Toggle Highlights",
+        "category": "Verus_Cov"
+      },
+      {
+        "command": "verusCov.switchCategory",
+        "title": "Switch Between Spec and Safety",
+        "category": "Verus_Cov"
+      },
+      {
+        "command": "verusCov.nextUncovered",
+        "title": "Go to Next Uncovered Code",
+        "category": "Verus_Cov"
+      },
+      {
+        "command": "verusCov.previousUncovered",
+        "title": "Go to Previous Uncovered Code",
+        "category": "Verus_Cov"
+      },
+      {
+        "command": "verusCov.reload",
+        "title": "Reload Coverage Reports",
+        "category": "Verus_Cov"
+      },
+      {
+        "command": "verusCov.run",
+        "title": "Run verus-cov",
+        "category": "Verus_Cov"
+      }
+    ],
+    "configuration": {
+      "title": "Verus_Cov",
+      "properties": {
+        "verusCov.reportFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/verus-cov-report.json"
+          ],
+          "markdownDescription": "Glob patterns of the coverage reports to read. Files under `target/` and `node_modules/` are never read."
+        },
+        "verusCov.category": {
+          "type": "string",
+          "enum": [
+            "spec",
+            "safety"
+          ],
+          "enumDescriptions": [
+            "Goals of your specification: ensures clauses, asserts, loop invariants, the requires of called functions.",
+            "Safety goals: arithmetic overflow, division by zero, index bounds, termination."
+          ],
+          "default": "spec",
+          "description": "The goal category whose statuses are highlighted."
+        },
+        "verusCov.showUnusedProof": {
+          "type": "boolean",
+          "default": true,
+          "description": "Highlight in grey the proof text (asserts, lemma calls, invariants, requires and ensures clauses) that no proof needed."
+        },
+        "verusCov.command": {
+          "type": "string",
+          "default": "verus-cov",
+          "description": "The verus-cov executable that the Run verus-cov command starts."
+        },
+        "verusCov.arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "The arguments given to `verus-cov` by the Run verus-cov command, for example `[\"src/lib.rs\", \"--crate-type=lib\"]`."
+        },
+        "verusCov.workingDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "The directory the Run verus-cov command runs in. Empty means the first workspace folder."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "verusCov.uncoveredBackground",
+        "description": "Background of exec code that no ensures clause depends on, and of code Verus never checks.",
+        "defaults": {
+          "dark": "#f1484840",
+          "light": "#e5141433",
+          "highContrast": "#ff000066",
+          "highContrastLight": "#d0000044"
+        }
+      },
+      {
+        "id": "verusCov.trustedBackground",
+        "description": "Background of trusted elements: assume, admit, and the contracts of external_body functions.",
+        "defaults": {
+          "dark": "#e8a23240",
+          "light": "#d9800033",
+          "highContrast": "#ffa50066",
+          "highContrastLight": "#b8600044"
+        }
+      },
+      {
+        "id": "verusCov.unusedProofBackground",
+        "description": "Background of proof text that no proof needed.",
+        "defaults": {
+          "dark": "#8080802e",
+          "light": "#80808026",
+          "highContrast": "#a0a0a055",
+          "highContrastLight": "#60606033"
+        }
+      },
+      {
+        "id": "verusCov.uncoveredBackgroundDimmed",
+        "description": "Background of uncovered code in a file that may be newer than its coverage report.",
+        "defaults": {
+          "dark": "#f1484818",
+          "light": "#e5141414",
+          "highContrast": "#ff000030",
+          "highContrastLight": "#d0000020"
+        }
+      },
+      {
+        "id": "verusCov.trustedBackgroundDimmed",
+        "description": "Background of trusted elements in a file that may be newer than its coverage report.",
+        "defaults": {
+          "dark": "#e8a23218",
+          "light": "#d9800014",
+          "highContrast": "#ffa50030",
+          "highContrastLight": "#b8600020"
+        }
+      },
+      {
+        "id": "verusCov.unusedProofBackgroundDimmed",
+        "description": "Background of unused proof text in a file that may be newer than its coverage report.",
+        "defaults": {
+          "dark": "#80808012",
+          "light": "#80808010",
+          "highContrast": "#a0a0a028",
+          "highContrastLight": "#60606018"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && mocha",
+    "package": "npm run build && vsce package"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.7",
+    "@types/vscode": "1.125.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "ajv": "^8.20.0",
+    "mocha": "^12.0.3",
+    "typescript": "^7.0.2"
+  }
+}

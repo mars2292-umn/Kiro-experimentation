@@ -991,7 +991,7 @@ Added on the user's word on 2026-12-04. A VS Code extension highlights, in the e
 
 - `editors/vscode/` in this repository, written in TypeScript and compiled with `tsc`. It has no runtime dependencies: the report is JSON and Node parses it.
 - Development dependencies: `typescript`, `@types/vscode`, `@types/node`, `mocha`, `ajv` (fixture reports are checked against the published schema), `@vscode/test-electron` (extension tests) and `@vscode/vsce` (packaging).
-- `engines.vscode` is `^1.131.0`, so the extension installs in Kiro 1.4.62 (built on VS Code 1.131.0) as well as in current VS Code (Requirement 23.20). Only APIs available in 1.131.0 are used.
+- `engines.vscode` is `^1.131.0`, so the extension installs in Kiro 1.4.62 (built on VS Code 1.131.0) as well as in current VS Code (Requirement 23.20). Only APIs available in 1.131.0 are used. `@types/vscode` is pinned to 1.125.0, the newest release of those types not later than 1.131.0, so the compiler rejects any later API.
 - It is not a Cargo workspace member. `cargo test` does not build it; `npm test` in `editors/vscode/` does.
 - The modules are split so that the logic can be tested without VS Code. The first four import nothing from `vscode`:
 
