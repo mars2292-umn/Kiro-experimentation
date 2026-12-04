@@ -595,59 +595,59 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [ ] 24. Checkpoint - End-to-end pipeline wired
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 25. Write integration tests on Verus fixture crates
+- [x] 25. Write integration tests on Verus fixture crates
   - [x] 25.1 Implement the integration harness and a smoke test
     - Harness in `crates/verus-cov-cli/tests/integration/` that builds the `verus-cov` binary, runs it on a fixture crate in `tests/fixtures/`, and runs only when `VERUS_COV_INTEGRATION=1` and Verus is installed
     - Fixture `tests/fixtures/verified_basic/` and a smoke test: exit code 0, schema-valid verified report, Report_Parser reads it
     - _Requirements: 1.6, 16.4, 16.11_
 
-  - [ ] 25.2 Write an integration test for Necessary and Not_Covered statuses
+  - [x] 25.2 Write an integration test for Necessary and Not_Covered statuses
     - Fixture `dead_assert/`: a needed proof statement is Necessary or Assumed_Necessary; an unneeded assert is Redundant or Unused with an unsat supporting Check_Record
     - _Requirements: 8.5, 8.7, 10.2, 21.1_
 
-  - [ ] 25.3 Write an integration test for verification failure
+  - [x] 25.3 Write an integration test for verification failure
     - Fixture `failing/`: Verification_Failure exit code, verification_failed report with Failed_Obligations, no Check_Record, summary content
     - _Requirements: 2.1, 2.2, 2.3, 2.5, 2.7_
 
-  - [ ] 25.4 Write an integration test for unsupported configurations
+  - [x] 25.4 Write an integration test for unsupported configurations
     - An argument on the deny-list and a shim `verus` executable that reports an unsupported version: Unsupported_Configuration exit code, no report, existing report file unchanged
     - _Requirements: 20.1, 20.2, 20.5, 20.6, 20.7_
 
-  - [ ] 25.5 Write an integration test for macro spans
+  - [x] 25.5 Write an integration test for macro spans
     - Fixture `macro_spans/`: a macro_rules element mapped direct, a user macro element mapped to its invocation site, and an unmapped element with a Diagnostic
     - _Requirements: 17.4, 17.5, 17.6_
 
-  - [ ] 25.6 Write an integration test for assume and admit
+  - [x] 25.6 Write an integration test for assume and admit
     - Fixture `assume_admit/`: Contains_Assume class, Trusted elements, Trusted_Base counts, and the covering-obligation list of each Trusted element
     - _Requirements: 3.5, 3.7, 3.8, 13.1, 13.2, 13.4_
 
-  - [ ] 25.7 Write an integration test for external_body
+  - [x] 25.7 Write an integration test for external_body
     - Fixture `external_body/`: External_Body class, Trusted requires and ensures, Not_Verified body elements, body line counts
     - _Requirements: 3.4, 3.9, 3.13, 13.5_
 
-  - [ ] 25.8 Write an integration test for unsatisfiable preconditions
+  - [x] 25.8 Write an integration test for unsatisfiable preconditions
     - Fixture `unsat_preconditions/`: one unsatisfiable_preconditions warning with all requires-clause spans and the Check_Record identifier, statuses unchanged
     - _Requirements: 14.1, 14.3_
 
-  - [ ] 25.9 Write an integration test for body-independent postconditions
+  - [x] 25.9 Write an integration test for body-independent postconditions
     - Fixture `body_independent/`: one prelude_only and one requires_only body_independent_postcondition warning
     - _Requirements: 15.1, 15.2, 15.3, 15.4_
 
-  - [ ] 25.10 Write an integration test for determinism
+  - [x] 25.10 Write an integration test for determinism
     - Two runs on `verified_basic/` that differ only in the report output path produce reports equal as JSON after Timing_Fields are removed; one pair with an explicit Time_Budget and one pair with the default Time_Budget, which the report records as a setting apart from the Time_Budget in effect
     - _Requirements: 19.3, 19.5, 19.8_
 
-  - [ ] 25.11 Write an integration test for source-file immutability
+  - [x] 25.11 Write an integration test for source-file immutability
     - Fixture source checksums are unchanged after Success, Verification_Failure, Usage_Error, and Report_Write_Failure runs, including an output path that names a source file
     - _Requirements: 1.8, 1.9, 1.13_
 
-- [ ] 26. Implement the overhead benchmark harness
-  - [ ] 26.1 Implement the Overhead_Ratio harness in `bench/overhead/`
+- [x] 26. Implement the overhead benchmark harness
+  - [x] 26.1 Implement the Overhead_Ratio harness in `bench/overhead/`
     - Read the Benchmark_Set from a config file (D-4 placeholder: the fixture crates, replaceable by user-chosen crates) with Verus_Arguments per crate
     - Per crate: one unmeasured warm-up run of each side, then 5 measured CLI runs with the Default_Settings and 5 measured Verus runs, alternating, timed from process start to exit; report the ratio of medians, undefined when any CLI run does not exit with Success; record Verus and Z3 versions; exit non-zero when a defined ratio is 10 or more
     - _Requirements: 22.1_
 
-  - [ ] 26.2 Write unit tests for the harness
+  - [x] 26.2 Write unit tests for the harness
     - Median computation, run alternation order, the undefined-ratio rule, threshold check
     - _Requirements: 22.1_
 

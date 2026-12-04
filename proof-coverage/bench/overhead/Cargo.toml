@@ -1,0 +1,24 @@
+# The Overhead_Ratio harness (task 26.1, Requirement 22.1). It is not a
+# member of the proof-coverage workspace (the workspace excludes `bench`):
+# it runs the built `verus-cov` binary and Verus as processes, and links no
+# workspace crate. The empty [workspace] table keeps Cargo from looking for
+# a workspace above it.
+[package]
+name = "verus-cov-overhead"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "overhead"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+proptest = "1.12.0"
+
+[workspace]

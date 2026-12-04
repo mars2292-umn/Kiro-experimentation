@@ -283,15 +283,19 @@ impl<'a> BodyWalker<'a> {
         self.file = saved_file;
     }
 
+    /// `span` is the whole statement, its `;` included, and is the span of
+    /// a statement element; the invocation site (Requirement 17.4: the macro
+    /// path through the closing delimiter) is the macro's own span.
     fn stmt_macro(&mut self, mac: &vs::Macro, span: Span) {
         let name = macro_name(mac);
+        let site = mac.span();
         if PROOF_MACROS.contains(&name.as_str()) {
             match parse_block(vs::rejoin_tokens(mac.tokens.clone())) {
                 Ok(b) => self.with_ghost(|w| w.block(&b)),
                 Err(_) => {
                     let kind = self.statement_kind(true);
                     self.statement(kind, span, |_| {});
-                    self.uninspected(&name, span);
+                    self.uninspected(&name, site);
                 }
             }
             return;
@@ -301,24 +305,24 @@ impl<'a> BodyWalker<'a> {
                 match parse_block(vs::rejoin_tokens(tokens)) {
                     // A macro invocation that only wraps statements is not an
                     // element; the statements it expands to are.
-                    Ok(b) => self.in_expansion(&name, span, file, |w| w.block(&b)),
+                    Ok(b) => self.in_expansion(&name, site, file, |w| w.block(&b)),
                     Err(_) => {
                         let kind = self.statement_kind(false);
                         self.statement(kind, span, |_| {});
-                        self.uninspected(&name, span);
+                        self.uninspected(&name, site);
                     }
                 }
             }
             Some(Expansion::NotExpandable) => {
                 let kind = self.statement_kind(false);
                 self.statement(kind, span, |_| {});
-                self.uninspected(&name, span);
+                self.uninspected(&name, site);
             }
             None => {
                 let kind = self.statement_kind(PROOF_STATEMENT_MACROS.contains(&name.as_str()));
                 self.statement(kind, span, |_| {});
                 if !KNOWN_SAFE_MACROS.contains(&name.as_str()) {
-                    self.uninspected(&name, span);
+                    self.uninspected(&name, site);
                 }
             }
         }

@@ -1,0 +1,15 @@
+{
+  "comment": "D-4 placeholder Benchmark_Set: the fixture crates of proof-coverage/tests/fixtures that verify. Replace or extend it with user-chosen crates; dir is relative to this file. Fixtures that are meant to fail verification (failing/) do not belong here, since their Overhead_Ratio is undefined by definition.",
+  "crates": [
+    {
+      "name": "verified_basic",
+      "dir": "../../tests/fixtures/verified_basic",
+      "verus_args": ["src/lib.rs", "--crate-type=lib"]
+    },
+    {
+      "name": "labeling",
+      "dir": "../../tests/fixtures/labeling",
+      "verus_args": ["src/lib.rs", "--crate-type=lib"]
+    }
+  ]
+}

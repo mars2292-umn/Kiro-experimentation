@@ -13,5 +13,15 @@
 //! VERUS_COV_INTEGRATION=1 cargo test -p verus-cov-cli --test integration
 //! ```
 
+mod assume_admit;
+mod body_independent;
+mod dead_assert;
+mod determinism;
+mod external_body;
+mod failing;
 mod harness;
+mod macro_spans;
 mod smoke;
+mod source_immutability;
+mod unsat_preconditions;
+mod unsupported_config;
