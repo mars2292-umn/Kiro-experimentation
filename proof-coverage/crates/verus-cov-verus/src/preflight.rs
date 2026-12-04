@@ -9,15 +9,21 @@
 //! 3. locates Z3 in Verus's order ([`pinned::Z3_LOOKUP_ORDER`]), reads its
 //!    version by sending `(get-info :version)` to it, as Verus does, and
 //!    computes the SHA-256 of the executable;
-//! 4. rejects a Verus or Z3 version that is not in [`pinned`]'s lists.
+//! 4. rejects a Verus or Z3 version that is not in [`pinned`]'s lists, and
+//!    a build of a supported Verus that its integration approach cannot use
+//!    ([`pinned::supported_build`]): the release build where the patched one
+//!    is needed, or a modified build whose `PATCH_SHA256` file (written by
+//!    `primary-patch/build.sh` beside the executable) is missing or names
+//!    another patch than the committed one.
 //!
 //! The parsing steps are pure functions; the process steps take the
 //! environment as a [`ToolEnv`] value, so tests can point them at fake
 //! executables.
 
 use crate::pinned::{
-    self, SUPPORTED_VERUS, SUPPORTED_Z3_VERSIONS, SupportedVerus, Z3_ARGS, Z3_EXECUTABLE,
-    Z3_LOOKUP_ORDER, Z3_PATH_ENV, Z3_VERSION_COMMAND, Z3Location,
+    self, BuildRefusal, PATCH_SHA256_FILE, SUPPORTED_VERUS, SUPPORTED_Z3_VERSIONS, SupportedVerus,
+    VERUS_PATCH_SHA256, VerusBuild, Z3_ARGS, Z3_EXECUTABLE, Z3_LOOKUP_ORDER, Z3_PATH_ENV,
+    Z3_VERSION_COMMAND, Z3Location,
 };
 use crate::unsupported_args::{FoundDeniedArgument, find_denied_arguments};
 use sha2::{Digest, Sha256};
@@ -26,6 +32,7 @@ use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use verus_cov_core::driver_api::{PreflightError, SolverVersions};
 use verus_cov_model::defaults::VERUS_EXECUTABLE;
 
@@ -205,19 +212,40 @@ pub fn detect_z3_version(z3: &Path) -> Result<String, PreflightError> {
 
 /// The Verus and Z3 versions, the Z3 executable, and its hash.
 pub fn detect_versions(verus: &Path, env: &ToolEnv) -> Result<SolverVersions, PreflightError> {
+    detect_versions_timed(verus, env).map(|(v, _)| v)
+}
+
+/// [`detect_versions`], with the wall-clock time of the Verus invocation it
+/// made (`verus --version --output-json`; Requirement 22.2).
+pub fn detect_versions_timed(
+    verus: &Path,
+    env: &ToolEnv,
+) -> Result<(SolverVersions, Duration), PreflightError> {
+    let start = Instant::now();
     let (verus_version, verus_commit) = detect_verus_version(verus)?;
+    let verus_time = start.elapsed();
     let (z3_path, _) = locate_z3(env, verus)?;
     let z3_version = detect_z3_version(&z3_path)?;
     let z3_sha256 = sha256_file(&z3_path).map_err(|e| PreflightError::Z3VersionUnknown {
         reason: format!("could not read {}: {e}", z3_path.display()),
     })?;
-    Ok(SolverVersions {
-        verus_version,
-        verus_commit,
-        z3_version,
-        z3_path,
-        z3_sha256,
-    })
+    Ok((
+        SolverVersions {
+            verus_version,
+            verus_commit,
+            z3_version,
+            z3_path,
+            z3_sha256,
+        },
+        verus_time,
+    ))
+}
+
+/// The content of the [`PATCH_SHA256_FILE`] beside the Verus executable (its
+/// real path, after symbolic links, as for the Z3 lookup), if readable.
+pub fn patch_sha256_beside(verus: &Path) -> Option<String> {
+    let real = std::fs::canonicalize(verus).ok()?;
+    std::fs::read_to_string(real.parent()?.join(PATCH_SHA256_FILE)).ok()
 }
 
 // ---------------------------------------------------------------------------
@@ -237,6 +265,23 @@ pub enum PreflightFailure {
     Detection(PreflightError),
     /// Requirement 20.1.
     UnsupportedVerus { version: String, commit: String },
+    /// The release build of a supported version whose integration approach
+    /// needs the patched build (Requirement 20.1: only the patched build of
+    /// that version is supported).
+    ReleaseNeedsPatch {
+        version: String,
+        commit: String,
+        verus: PathBuf,
+    },
+    /// A modified build of a supported commit that is not the patched build
+    /// of the committed patch: its [`PATCH_SHA256_FILE`] is missing
+    /// (`found` is `None`) or holds another hash.
+    PatchMismatch {
+        version: String,
+        commit: String,
+        verus: PathBuf,
+        found: Option<String>,
+    },
     /// Requirement 20.5.
     UnsupportedZ3 { version: String, z3_path: PathBuf },
 }
@@ -255,15 +300,44 @@ impl fmt::Display for PreflightFailure {
                 Ok(())
             }
             PreflightFailure::Detection(e) => write!(f, "{e}"),
-            PreflightFailure::UnsupportedVerus { version, commit } => {
+            PreflightFailure::UnsupportedVerus { version, commit } => write!(
+                f,
+                "unsupported Verus version {version} (commit {commit}); supported: {}",
+                supported_list()
+            ),
+            PreflightFailure::ReleaseNeedsPatch {
+                version,
+                commit,
+                verus,
+            } => write!(
+                f,
+                "Verus {version} (commit {commit}) at {} is the release build; Verus_Cov needs \
+                 the patched build of this commit (crates/verus-cov-verus/primary-patch/build.sh) \
+                 first on the search path. Supported: {}",
+                verus.display(),
+                supported_list()
+            ),
+            PreflightFailure::PatchMismatch {
+                version,
+                commit,
+                verus,
+                found,
+            } => {
                 write!(
                     f,
-                    "unsupported Verus version {version} (commit {commit}); supported:"
+                    "Verus {version} (commit {commit}) at {} is a modified build, but not the \
+                     patched build Verus_Cov supports: ",
+                    verus.display()
                 )?;
-                for v in SUPPORTED_VERUS {
-                    write!(f, "\n  {} (commit {})", v.version, v.commit)?;
+                match found {
+                    None => write!(f, "there is no {PATCH_SHA256_FILE} file beside it")?,
+                    Some(h) => write!(
+                        f,
+                        "its {PATCH_SHA256_FILE} is {h:?}, not {VERUS_PATCH_SHA256} \
+                         (rebuild it with crates/verus-cov-verus/primary-patch/build.sh)"
+                    )?,
                 }
-                Ok(())
+                write!(f, ". Supported: {}", supported_list())
             }
             PreflightFailure::UnsupportedZ3 { version, z3_path } => write!(
                 f,
@@ -277,22 +351,60 @@ impl fmt::Display for PreflightFailure {
 
 impl std::error::Error for PreflightFailure {}
 
-/// The supported Verus entry for detected versions, or why they are
-/// unsupported (Requirements 20.1, 20.5).
-pub fn check_versions(v: &SolverVersions) -> Result<&'static SupportedVerus, PreflightFailure> {
-    let entry = pinned::supported_verus(&v.verus_version, &v.verus_commit).ok_or_else(|| {
-        PreflightFailure::UnsupportedVerus {
-            version: v.verus_version.clone(),
-            commit: v.verus_commit.clone(),
-        }
-    })?;
+/// The supported versions, one line each.
+fn supported_list() -> String {
+    SUPPORTED_VERUS
+        .iter()
+        .map(|v| match v.approach {
+            pinned::IntegrationApproach::PatchedVerus => format!(
+                "{}{} (commit {}, the patched build)",
+                v.version,
+                pinned::PATCHED_VERSION_SUFFIX,
+                v.commit
+            ),
+            pinned::IntegrationApproach::SmtTextCapture => {
+                format!("{} (commit {})", v.version, v.commit)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The supported Verus entry and build for detected versions, or why they
+/// are unsupported (Requirements 20.1, 20.5). `verus` is the executable that
+/// reported them and `patch_sha256` the content of the [`PATCH_SHA256_FILE`]
+/// beside it ([`patch_sha256_beside`]).
+pub fn check_versions(
+    v: &SolverVersions,
+    verus: &Path,
+    patch_sha256: Option<&str>,
+) -> Result<(&'static SupportedVerus, VerusBuild), PreflightFailure> {
+    let found = pinned::supported_build(&v.verus_version, &v.verus_commit, patch_sha256).map_err(
+        |refusal| match refusal {
+            BuildRefusal::UnsupportedVersion => PreflightFailure::UnsupportedVerus {
+                version: v.verus_version.clone(),
+                commit: v.verus_commit.clone(),
+            },
+            BuildRefusal::ReleaseNeedsPatch(_) => PreflightFailure::ReleaseNeedsPatch {
+                version: v.verus_version.clone(),
+                commit: v.verus_commit.clone(),
+                verus: verus.to_path_buf(),
+            },
+            BuildRefusal::PatchMismatch { found, .. } => PreflightFailure::PatchMismatch {
+                version: v.verus_version.clone(),
+                commit: v.verus_commit.clone(),
+                verus: verus.to_path_buf(),
+                found,
+            },
+        },
+    )?;
     if !pinned::z3_version_supported(&v.z3_version) {
         return Err(PreflightFailure::UnsupportedZ3 {
             version: v.z3_version.clone(),
             z3_path: v.z3_path.clone(),
         });
     }
-    Ok(entry)
+    Ok(found)
 }
 
 /// What a passed preflight found.
@@ -303,6 +415,12 @@ pub struct Preflight {
     pub versions: SolverVersions,
     /// The pinned entry, with the integration approach for this Verus.
     pub supported: &'static SupportedVerus,
+    /// Which build of it is installed: [`VerusBuild::Patched`] exactly when
+    /// the approach is [`pinned::IntegrationApproach::PatchedVerus`].
+    pub build: VerusBuild,
+    /// The wall-clock time of the Verus invocation the preflight made
+    /// (Requirement 22.2).
+    pub verus_time: Duration,
 }
 
 /// The whole preflight, in the order of the module documentation: the
@@ -313,12 +431,16 @@ pub fn preflight(verus_args: &[OsString], env: &ToolEnv) -> Result<Preflight, Pr
         return Err(PreflightFailure::UnsupportedArguments(denied));
     }
     let verus = locate_verus(env).map_err(PreflightFailure::Detection)?;
-    let versions = detect_versions(&verus, env).map_err(PreflightFailure::Detection)?;
-    let supported = check_versions(&versions)?;
+    let (versions, verus_time) =
+        detect_versions_timed(&verus, env).map_err(PreflightFailure::Detection)?;
+    let patch = patch_sha256_beside(&verus);
+    let (supported, build) = check_versions(&versions, &verus, patch.as_deref())?;
     Ok(Preflight {
         verus,
         versions,
         supported,
+        build,
+        verus_time,
     })
 }
 
@@ -377,17 +499,48 @@ mod tests {
     #[test]
     fn version_support_checks() {
         let v = &SUPPORTED_VERUS[0];
+        let verus = Path::new("/opt/verus/verus");
+        let hash = Some(VERUS_PATCH_SHA256);
         let ok = SolverVersions {
-            verus_version: v.version.into(),
+            verus_version: format!("{}{}", v.version, pinned::PATCHED_VERSION_SUFFIX),
             verus_commit: v.commit.into(),
             z3_version: "4.16.0".into(),
             z3_path: "/opt/z3".into(),
             z3_sha256: "00".into(),
         };
-        assert_eq!(check_versions(&ok).unwrap(), v);
+        assert_eq!(
+            check_versions(&ok, verus, hash).unwrap(),
+            (v, VerusBuild::Patched)
+        );
+        // The release build, and modified builds that are not the patched
+        // one, are Unsupported_Configuration with the reason.
+        let mut release = ok.clone();
+        release.verus_version = v.version.into();
+        let e = check_versions(&release, verus, hash).unwrap_err();
+        assert!(
+            matches!(e, PreflightFailure::ReleaseNeedsPatch { .. }),
+            "{e:?}"
+        );
+        let shown = e.to_string();
+        assert!(
+            shown.contains("release build") && shown.contains("build.sh"),
+            "{shown}"
+        );
+        let e = check_versions(&ok, verus, None).unwrap_err();
+        assert!(e.to_string().contains("no PATCH_SHA256"), "{e}");
+        let e = check_versions(&ok, verus, Some("abc\n")).unwrap_err();
+        assert_eq!(
+            e,
+            PreflightFailure::PatchMismatch {
+                version: ok.verus_version.clone(),
+                commit: v.commit.into(),
+                verus: verus.into(),
+                found: Some("abc".into()),
+            }
+        );
         let mut bad = ok.clone();
         bad.verus_commit = "0123".into();
-        let e = check_versions(&bad).unwrap_err();
+        let e = check_versions(&bad, verus, hash).unwrap_err();
         assert!(matches!(e, PreflightFailure::UnsupportedVerus { .. }));
         let shown = e.to_string();
         assert!(
@@ -396,7 +549,7 @@ mod tests {
         );
         let mut bad = ok.clone();
         bad.z3_version = "4.15.9".into();
-        let shown = check_versions(&bad).unwrap_err().to_string();
+        let shown = check_versions(&bad, verus, hash).unwrap_err().to_string();
         assert!(
             shown.contains("4.15.9") && shown.contains("4.16.0"),
             "{shown}"
@@ -427,6 +580,26 @@ mod tests {
             ),
             "{e:?}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_patch_hash_is_read_beside_the_real_executable() {
+        let dir = std::env::temp_dir().join(format!("verus-cov-patch-{}", std::process::id()));
+        let (build, bin) = (dir.join("build"), dir.join("bin"));
+        std::fs::create_dir_all(&build).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(build.join("verus"), b"").unwrap();
+        std::os::unix::fs::symlink(build.join("verus"), bin.join("verus")).unwrap();
+        assert_eq!(patch_sha256_beside(&bin.join("verus")), None);
+        std::fs::write(build.join(PATCH_SHA256_FILE), "abc\n").unwrap();
+        // Through the link, as the Z3 lookup reads `z3` beside the real path.
+        assert_eq!(
+            patch_sha256_beside(&bin.join("verus")).as_deref(),
+            Some("abc\n")
+        );
+        assert_eq!(patch_sha256_beside(&dir.join("missing")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

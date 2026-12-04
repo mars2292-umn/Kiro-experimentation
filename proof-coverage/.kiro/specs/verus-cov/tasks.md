@@ -315,14 +315,14 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 34: Precondition vacuity emits a warning exactly on unsat and changes no status**
     - **Validates: Requirements 14.3, 14.4, 14.5**
 
-- [ ] 12. Wire the Core_Analyzer
+- [x] 12. Wire the Core_Analyzer
   - [x] 12.1 Implement `CoreAnalyzer::analyze` in `crates/verus-cov-core/src/analyzer.rs`
     - Process obligations in the D-3 order from `defaults.rs`: open one session per obligation, run the Initial_Check, Confirmation_Check, and Shrinking_Pass, then assign Obligation_Statuses and Element_Statuses, then run the Vacuity_Checker
     - Functions with constructs the Core_Analyzer cannot check per obligation: Assumed_Necessary with unsupported_feature, one Diagnostic per construct, continue with other functions
     - Pass the same Solver_Seed to every Check; return `AnalysisResult` or an internal error from a violated invariant
     - _Requirements: 7.1, 8.1, 11.1, 11.7, 11.9, 19.1, 19.5_
 
-  - [ ] 12.2 Write unit tests for Core_Analyzer edge cases
+  - [x] 12.2 Write unit tests for Core_Analyzer edge cases
     - Empty Initial_Core, unsat with a smaller returned core, zero Time_Budget, shrinking disabled, unsupported-construct function, all checks unknown
     - _Requirements: 8.6, 8.13, 9.6, 11.7, 11.9_
 
@@ -573,7 +573,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - **Property 3: Exit_Status to exit-code mapping is injective and in range**
     - **Validates: Requirements 1.7**
 
-  - [ ] 23.6 Implement the pipeline in `crates/verus-cov-cli/src/pipeline.rs` and `main.rs`
+  - [x] 23.6 Implement the pipeline in `crates/verus-cov-cli/src/pipeline.rs` and `main.rs`
     - Order: parse options, preflight, run Verus, then either the verification_failed path (Trust_Mapper, report, summary, no Check) or the verified path (Trust_Mapper, Labeler through the driver, Core_Analyzer, Vacuity_Checker, report, atomic write, summary)
     - Compute the default Time_Budget from the measured Verus time when the option is absent; measure total run time
     - Map every outcome to its Exit_Status per the design table: no report and no summary for Usage_Error, Verus_Error, Unsupported_Configuration, and Internal_Error; Verification_Failure takes precedence over a report write failure and still prints the summary; never write a Source_File

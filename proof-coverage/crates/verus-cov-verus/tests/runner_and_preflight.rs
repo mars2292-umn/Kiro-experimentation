@@ -19,7 +19,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use verus_cov_core::driver_api::{PreflightError, VerusResult};
 use verus_cov_model::source::SourceModel;
-use verus_cov_verus::pinned::{IntegrationApproach, SUPPORTED_VERUS, Z3Location};
+use verus_cov_verus::pinned::{
+    IntegrationApproach, PATCH_SHA256_FILE, PATCHED_VERSION_SUFFIX, SUPPORTED_VERUS,
+    VERUS_PATCH_SHA256, VerusBuild, Z3Location,
+};
 use verus_cov_verus::preflight::{
     self, PreflightFailure, ToolEnv, locate_z3, parse_verus_version, parse_z3_version,
 };
@@ -301,18 +304,19 @@ fn a_verified_run_is_handed_back_and_a_missing_verus_cannot_start() {
     ));
 }
 
-/// A tools directory with a fake `verus` printing the canned version and,
-/// when `z3_version` is given, a fake `z3` that answers `(get-info :version)`
-/// only when started as Verus starts it.
+/// A tools directory with a fake patched `verus` (the canned version with
+/// [`PATCHED_VERSION_SUFFIX`], and the committed patch's hash in
+/// [`PATCH_SHA256_FILE`] beside it) and, when `z3_version` is given, a fake
+/// `z3` that answers `(get-info :version)` only when started as Verus starts
+/// it.
 fn fake_tools(dir: &Path, z3_version: Option<&str>) -> PathBuf {
-    script(
-        dir,
-        "verus",
-        &format!(
-            "[ \"$1 $2\" = '--version --output-json' ] || exit 9\ncat {}\n",
-            sh_quote(&data_path("version.json"))
-        ),
-    );
+    version_verus(dir, PATCHED_VERSION_SUFFIX);
+    std::fs::write(
+        dir.join(PATCH_SHA256_FILE),
+        format!("{VERUS_PATCH_SHA256}\n"),
+    )
+    .unwrap();
+
     if let Some(v) = z3_version {
         script(
             dir,
@@ -327,6 +331,24 @@ fn fake_tools(dir: &Path, z3_version: Option<&str>) -> PathBuf {
     dir.to_path_buf()
 }
 
+/// A fake `verus` printing the canned version with `suffix` appended.
+fn version_verus(dir: &Path, suffix: &str) {
+    let release = SUPPORTED_VERUS[0].version;
+    let json = String::from_utf8(data("version.json"))
+        .unwrap()
+        .replace(&format!("\"{release}\""), &format!("\"{release}{suffix}\""));
+    let file = dir.join("version.json");
+    std::fs::write(&file, json).unwrap();
+    script(
+        dir,
+        "verus",
+        &format!(
+            "[ \"$1 $2\" = '--version --output-json' ] || exit 9\ncat {}\n",
+            sh_quote(&file)
+        ),
+    );
+}
+
 #[test]
 fn preflight_with_fake_tools() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -339,6 +361,7 @@ fn preflight_with_fake_tools() {
     let p = preflight::preflight(&[], &env).unwrap();
     assert_eq!(p.verus, bin.join("verus"));
     assert_eq!(p.supported, &SUPPORTED_VERUS[0]);
+    assert_eq!(p.build, VerusBuild::Patched);
     assert_eq!(p.versions.z3_version, "4.16.0");
     // Found beside Verus, the real path of the directory.
     assert_eq!(
@@ -350,6 +373,40 @@ fn preflight_with_fake_tools() {
         preflight::sha256_file(&bin.join("z3")).unwrap()
     );
     assert_eq!(p.versions.z3_sha256.len(), 64);
+}
+
+#[test]
+fn preflight_refuses_the_release_build_and_other_modified_builds() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let tmp = CaptureDir::new().unwrap();
+    let bin = fake_tools(tmp.path(), Some("4.16.0"));
+    let env = ToolEnv {
+        path: Some(bin.clone().into_os_string()),
+        z3_path: None,
+    };
+    // The patch file of another patch revision.
+    std::fs::write(bin.join(PATCH_SHA256_FILE), "0000\n").unwrap();
+    let e = preflight::preflight(&[], &env).unwrap_err();
+    assert!(
+        matches!(&e, PreflightFailure::PatchMismatch { found: Some(h), .. } if h == "0000"),
+        "{e:?}"
+    );
+    // No patch file: a Verus modified some other way.
+    std::fs::remove_file(bin.join(PATCH_SHA256_FILE)).unwrap();
+    let e = preflight::preflight(&[], &env).unwrap_err();
+    assert!(
+        matches!(&e, PreflightFailure::PatchMismatch { found: None, .. }),
+        "{e:?}"
+    );
+    // The release build of the pinned version, even with the patch file.
+    std::fs::write(bin.join(PATCH_SHA256_FILE), VERUS_PATCH_SHA256).unwrap();
+    version_verus(&bin, "");
+    let e = preflight::preflight(&[], &env).unwrap_err();
+    assert!(
+        matches!(&e, PreflightFailure::ReleaseNeedsPatch { .. }),
+        "{e:?}"
+    );
+    assert!(e.to_string().contains("release build"), "{e}");
 }
 
 #[test]
@@ -426,23 +483,51 @@ fn real_tools() -> Option<(PathBuf, PathBuf)> {
     (verus.is_file() && z3.is_file()).then_some((verus, z3))
 }
 
-#[test]
-fn real_preflight_accepts_the_pinned_tools() {
-    let Some((verus, z3)) = real_tools() else {
-        eprintln!("skipped: VERUS and VERUS_Z3_PATH are not set to installed tools");
-        return;
-    };
+/// A search path with `verus`'s directory first.
+fn path_with(verus: &Path) -> OsString {
     let mut path = OsString::from(verus.parent().unwrap());
     if let Some(p) = std::env::var_os("PATH") {
         path.push(":");
         path.push(p);
     }
+    path
+}
+
+#[test]
+fn real_preflight_refuses_the_release_build() {
+    let Some((verus, z3)) = real_tools() else {
+        eprintln!("skipped: VERUS and VERUS_Z3_PATH are not set to installed tools");
+        return;
+    };
     let env = ToolEnv {
-        path: Some(path),
+        path: Some(path_with(&verus)),
+        z3_path: Some(z3.into_os_string()),
+    };
+    let e = preflight::preflight(&[], &env).unwrap_err();
+    assert!(
+        matches!(&e, PreflightFailure::ReleaseNeedsPatch { version, .. }
+            if version == SUPPORTED_VERUS[0].version),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn real_preflight_accepts_the_patched_build() {
+    let Some((_, z3)) = real_tools() else {
+        eprintln!("skipped: VERUS and VERUS_Z3_PATH are not set to installed tools");
+        return;
+    };
+    let Some(patched) = std::env::var_os("VERUS_COV_PATCHED_VERUS").map(PathBuf::from) else {
+        eprintln!("skipped: VERUS_COV_PATCHED_VERUS is not set");
+        return;
+    };
+    let env = ToolEnv {
+        path: Some(path_with(&patched)),
         z3_path: Some(z3.clone().into_os_string()),
     };
     let p = preflight::preflight(&[], &env).unwrap();
     assert_eq!(p.supported, &SUPPORTED_VERUS[0]);
+    assert_eq!(p.build, VerusBuild::Patched);
     assert_eq!(p.versions.z3_version, "4.16.0");
     assert_eq!(p.versions.z3_path, z3);
 }

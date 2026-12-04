@@ -43,6 +43,87 @@ pub const SUPPORTED_VERUS: &[SupportedVerus] = &[SupportedVerus {
     approach: IntegrationApproach::PatchedVerus,
 }];
 
+/// Which build of a supported Verus version is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerusBuild {
+    /// The release build: `verus --version` reports the version exactly.
+    Release,
+    /// The build of `primary-patch/build.sh`: the pinned commit with
+    /// `primary-patch/verus.patch` applied. vargo appends
+    /// [`PATCHED_VERSION_SUFFIX`] to the version of a build from a modified
+    /// tree; the commit stays the pinned one.
+    Patched,
+}
+
+/// The suffix vargo appends to the version of a build from a modified tree.
+pub const PATCHED_VERSION_SUFFIX: &str = ".dirty";
+
+/// The file `primary-patch/build.sh` writes beside the patched Verus: the
+/// SHA-256 (lower-case hex) of the patch the build applied.
+pub const PATCH_SHA256_FILE: &str = "PATCH_SHA256";
+
+/// SHA-256 of `primary-patch/verus.patch`, the patch whose sidecar the
+/// primary driver reads. A Verus reporting [`PATCHED_VERSION_SUFFIX`] is
+/// accepted only when its [`PATCH_SHA256_FILE`] holds this hash, so a Verus
+/// modified in any other way, or built from another revision of the patch,
+/// is refused. A test checks the constant against the committed patch:
+/// changing the patch means updating it (and rebuilding).
+pub const VERUS_PATCH_SHA256: &str =
+    "f281b7dba44cbb5e7551a613b821dfd03592d91569698372fa9a22e3d95cd273";
+
+/// Why a detected Verus is not usable, when its version and commit name a
+/// supported entry or its patched build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuildRefusal {
+    /// The version and commit match no supported entry.
+    UnsupportedVersion,
+    /// The release build of an entry whose approach needs the patched build.
+    ReleaseNeedsPatch(&'static SupportedVerus),
+    /// A modified build of a supported commit whose [`PATCH_SHA256_FILE`] is
+    /// missing or holds another hash (`found`).
+    PatchMismatch {
+        entry: &'static SupportedVerus,
+        found: Option<String>,
+    },
+}
+
+/// The supported entry and build for what `verus --version --output-json`
+/// reports, given the content of [`PATCH_SHA256_FILE`] beside the executable
+/// (`None` when absent or unreadable).
+///
+/// - The exact version and commit of an entry: its release build, usable
+///   only for [`IntegrationApproach::SmtTextCapture`].
+/// - The version with [`PATCHED_VERSION_SUFFIX`] and the same commit, for an
+///   entry with [`IntegrationApproach::PatchedVerus`]: the patched build,
+///   usable only when the patch hash is [`VERUS_PATCH_SHA256`].
+/// - Anything else is unsupported.
+pub fn supported_build(
+    version: &str,
+    commit: &str,
+    patch_sha256: Option<&str>,
+) -> Result<(&'static SupportedVerus, VerusBuild), BuildRefusal> {
+    if let Some(entry) = supported_verus(version, commit) {
+        return match entry.approach {
+            IntegrationApproach::SmtTextCapture => Ok((entry, VerusBuild::Release)),
+            IntegrationApproach::PatchedVerus => Err(BuildRefusal::ReleaseNeedsPatch(entry)),
+        };
+    }
+    let entry = version
+        .strip_suffix(PATCHED_VERSION_SUFFIX)
+        .and_then(|v| supported_verus(v, commit))
+        .filter(|e| e.approach == IntegrationApproach::PatchedVerus)
+        .ok_or(BuildRefusal::UnsupportedVersion)?;
+    let found = patch_sha256.map(str::trim);
+    if found == Some(VERUS_PATCH_SHA256) {
+        Ok((entry, VerusBuild::Patched))
+    } else {
+        Err(BuildRefusal::PatchMismatch {
+            entry,
+            found: found.map(str::to_owned),
+        })
+    }
+}
+
 /// The supported Z3 versions: the one this Verus accepts (`Z3_VERSION` in
 /// `cargo-verus-toolchains/src/external_deps.rs`).
 pub const SUPPORTED_Z3_VERSIONS: &[&str] = &["4.16.0"];
@@ -572,6 +653,73 @@ mod tests {
         assert!(z3_version_supported("4.16.0"));
         assert!(!z3_version_supported("4.15.9"));
         assert!(!z3_version_supported("4.16.0 - 64 bit"));
+    }
+
+    #[test]
+    fn the_patch_hash_is_the_committed_patch() {
+        use sha2::{Digest, Sha256};
+        let patch = include_bytes!("../primary-patch/verus.patch");
+        let hex: String = Sha256::digest(patch)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(
+            hex, VERUS_PATCH_SHA256,
+            "primary-patch/verus.patch changed: update VERUS_PATCH_SHA256 and rebuild the \
+             patched Verus"
+        );
+    }
+
+    #[test]
+    fn builds() {
+        let v = &SUPPORTED_VERUS[0];
+        assert_eq!(v.approach, IntegrationApproach::PatchedVerus);
+        let dirty = format!("{}{PATCHED_VERSION_SUFFIX}", v.version);
+        // The patched build with the committed patch.
+        assert_eq!(
+            supported_build(&dirty, v.commit, Some(VERUS_PATCH_SHA256)),
+            Ok((v, VerusBuild::Patched))
+        );
+        // build.sh writes the hash with a line feed.
+        let with_newline = format!("{VERUS_PATCH_SHA256}\n");
+        assert_eq!(
+            supported_build(&dirty, v.commit, Some(&with_newline)),
+            Ok((v, VerusBuild::Patched))
+        );
+        // A modified build without the file, or built from another patch.
+        assert_eq!(
+            supported_build(&dirty, v.commit, None),
+            Err(BuildRefusal::PatchMismatch {
+                entry: v,
+                found: None
+            })
+        );
+        assert_eq!(
+            supported_build(&dirty, v.commit, Some("00ff")),
+            Err(BuildRefusal::PatchMismatch {
+                entry: v,
+                found: Some("00ff".into())
+            })
+        );
+        // The release build of an entry that needs the patch.
+        assert_eq!(
+            supported_build(v.version, v.commit, Some(VERUS_PATCH_SHA256)),
+            Err(BuildRefusal::ReleaseNeedsPatch(v))
+        );
+        // A modified build of another commit, another suffix, or another
+        // version: unsupported, whatever the hash.
+        for (version, commit) in [
+            (dirty.as_str(), "0123"),
+            (&*format!("{}.patched", v.version), v.commit),
+            ("0.2026.10.05.426d8b0.dirty", v.commit),
+            ("0.2026.10.04.426d8b0.dirty.dirty", v.commit),
+        ] {
+            assert_eq!(
+                supported_build(version, commit, Some(VERUS_PATCH_SHA256)),
+                Err(BuildRefusal::UnsupportedVersion),
+                "{version} {commit}"
+            );
+        }
     }
 
     /// The goals of Spike 4's reproducer, with the kind its Decision gives.
