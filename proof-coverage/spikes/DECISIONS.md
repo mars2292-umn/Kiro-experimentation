@@ -1,0 +1,180 @@
+# Spike decisions
+
+The Decision sections of the seven spikes (tasks 2.1 to 2.7), for Verus
+0.2026.10.04.426d8b0 (commit `426d8b01e7ffb910a36c15e1f870ff985bb61eef`) and
+Z3 4.16.0 on macOS arm64. Each spike's `FINDINGS.md` has the evidence, and
+anything there that disagrees with this summary wins.
+
+## Status
+
+On 2026-12-03 the user adopted every spike recommendation, including the ones
+each spike marked as the user's call. The changes are already in place:
+
+- **Requirements:** `requirements.md`, with the Decisions Needed entries D-5,
+  D-6, D-13, D-15, D-17, D-22 and D-25 marked resolved.
+- **Design:** `design.md`, including the "Corrections from the spikes" block
+  after F11.
+- **Defaults:** `crates/verus-cov-model/src/defaults.rs` (task 1.2).
+- **Pinned configuration:** `crates/verus-cov-verus/src/pinned.rs` (task 2.8).
+
+Where the spikes disagreed, or left a choice open, the following were chosen
+on the same go-ahead:
+
+| Question | Chosen | Alternative not taken |
+|---|---|---|
+| Span of a macro_rules element (Spike 1, Spike 7) | the outermost invocation site, with the definition span kept | the span inside the macro definition |
+| Solver context per Check (Spike 2 measured with push/pop, Spike 3) | a fresh context, using `(reset)` and re-sending the query | push/pop in a shared session |
+| Arch-dependent `bit_vector` goals (Spike 5) | Option A: one Proof_Obligation per pointer width | Option B: one obligation with two queries |
+| Division by zero (Spike 4) | a new Safety kind, `division_by_zero` | folding it into arithmetic_overflow |
+| `--no-external-by-default` (Spike 7) | deny-listed | honoured by the Trust_Mapper |
+| Macro expansion gap in the Trust_Mapper (Spike 7, choice (b)) | front-end assume and admit sites used as input (Requirement 3.2) | syntax only, with a macro allow-list |
+
+Two items were added while encoding `pinned.rs` and the CLI. The spikes did
+not decide them:
+
+- **`--error-format` is on the deny-list.** Verus_Cov adds
+  `--error-format=json` (Spike 4). A user's own value would conflict with it.
+  Whether Verus rejects the duplicate, as it does for `--log-dir`, was not
+  tested.
+- **The option names of D-9** are `--verus-cov-shrinking`,
+  `--verus-cov-cost-multiplier`, `--verus-cov-time-budget`,
+  `--verus-cov-seed` and `--verus-cov-output`, each written
+  `--verus-cov-<name>=<value>`. See `crates/verus-cov-cli/src/args.rs`.
+
+## Spike 1: hypothesis labeling (OQ-1, OQ-2, OQ-4, OQ-5, OQ-6)
+
+- **Approach:** the primary approach, a patched Verus. The SMT-text fallback is
+  documented, but not selected: no query carries a source location, so every
+  hypothesis would be unattributed.
+- **Labeling:**
+  - Hypotheses are attributed through VIR span ids. A `StmtX::CovLabel` wrapper
+    makes `var_to_const` emit `(=> L h)`, or `(=> (and L1 .. Ln) h)` when a
+    hypothesis has several owners (about 5% of hypotheses).
+  - Requires axioms are guarded, and so are local callees' ensures clauses,
+    inside `ens%`.
+  - A user's `assume(false)` becomes `assume (not L)`.
+  - Verdicts are unchanged with every Label enabled, on the spike crate and 20
+    Verus examples.
+- **Granularity:**
+  - `if`/`match`, loops, `return e` and tails are each one element.
+  - Blocks, `proof {}` and macro wrappers are transparent.
+  - A whole `&&` chain is one element, and each clause of a comma-separated
+    list is its own element.
+  - The decreases clause is a Source_Element.
+  - `let` statements use rustc's span for the whole statement.
+- **Macros:** the span is the invocation site (`source_callsite`). The
+  definition span and the expansion chain are kept.
+
+## Spike 2: resource accounting (OQ-7, D-13, D-25)
+
+- **Baseline_Cost:** measured on the labeled per-goal Initial_Check, as the
+  `rlimit-count` difference across `check-sat-assuming`.
+- **Per-Check limit:**
+  - Send `(set-option :rlimit N)` just before `check-sat-assuming`, and
+    `(set-option :rlimit 0)` just after Z3 answers.
+  - Never send a computed limit of 0, because Z3 reads 0 as unlimited. "No
+    limit" is recorded as null.
+  - The Initial_Check's L is the `rlimit` that Verus set for the query.
+- **Results from `:reason-unknown`:**
+  - `canceled`, `max. resource limit exceeded` or `unknown`:
+    resource_limit_exceeded.
+  - `(incomplete …`: unknown.
+  - `interrupted from keyboard`: stopped.
+- **D-13:** Minimum_Resource_Limit is 10,000, so the limit is
+  max(10,000, ceil(m × B)).
+- **D-25:** the Initial_Check limit is max(2L, L + 100,000). With tight limits
+  it gave 0 divergences, against 6 to 15 out of 776 for a headroom of 1.
+
+## Spike 3: determinism (OQ-8, OQ-13, OQ-18)
+
+- **Fresh context per Check:**
+  - Use `(reset)` and re-send the query. It was identical to a new process in
+    every measurement and costs 15 to 25 ms per Check.
+  - The labeled query is never inside `push`.
+- **Solver settings:** no `smt.threads` and no Z3 `timeout`. The Time_Budget
+  is enforced by stopping the process.
+- **Seed:**
+  - Only `smt.random_seed` matters. Seeds s and s + 2^31 give identical runs,
+    so the accepted range is 0 to 2,147,483,647.
+  - The default is 0, which is also the Normal_Verus_Run's seed.
+- **Requirement 19.5:** guaranteed for the same machine and the same Z3
+  binary. The report records the Z3 SHA-256 and the OS and architecture.
+- **Not measured:** cross-machine agreement.
+
+## Spike 4: goal kinds and result reporting (OQ-10, OQ-11, OQ-17)
+
+- **Classifier:** by error note, plus the callee for `precondition not
+  satisfied`. Index callees count as bounds (D-6). The table is
+  `GOAL_NOTE_RULES` and `INDEX_CALLEES` in `pinned.rs`.
+- **Goals and queries:**
+  - A goal is a (query, goal label) pair. Its Obligation_Query disables the
+    query's other goal labels, and the goal label never enters a core.
+  - Recommends and expand-errors queries yield no Proof_Obligations.
+- **Result classification:**
+  - Verified: exit 0, parseable JSON and no errors.
+  - Verification failure: exit 1, and every error diagnostic is a goal note
+    or an rlimit message.
+  - Anything else is a Verus error.
+  - `--output-json` alone cannot tell a failure from a Verus error, so
+    `--error-format=json` is added.
+- **rlimit failures:** a whole-query rlimit failure has the function as its
+  Goal_Element (Requirement 2.3).
+
+## Spike 5: query management (OQ-12)
+
+- **Added flags:** no thread, spinoff, pruning or multiple-errors flag. Only
+  capture arguments are added: `--output-json` when it is absent,
+  `--error-format=json` and `--emit=dep-info=<path>`. The fallback also adds
+  `--log smt` and `--log-dir <dir>`.
+- **Repeated goals:** a goal's query is the `CheckValid` query as it stood at
+  its first `check-sat`. Re-checks, recommends, expand-errors and
+  profile-rerun queries are ignored.
+- **Pruning:** treated as part of the query.
+- **Deny-list:**
+  - `--log-dir`, `--profile`, `--profile-all`.
+  - `-V capture-profiles`, `-V debug`, `-V axiom-usage-info`, `-V cvc5`.
+
+## Spike 6: Prelude and Precondition_Checks (OQ-3, OQ-14)
+
+- **Prelude rule:** Requirement 5.10, including `fuel_defaults` and type
+  invariants. It left 0 Unattributed_Hypotheses per query on the spike crate.
+- **Precondition_Check:** the function's main body query without the negated
+  goal (Requirement 14.1). `satisfiable` will almost never be reported:
+  unknown with reason "incomplete quantifiers" is the normal outcome.
+
+## Spike 7: source model and trust (OQ-5, OQ-15, OQ-16)
+
+- **SourceModel:**
+  - The Source_File set comes from `--emit=dep-info`.
+  - Each file is parsed with `verus_syn` pinned to the Verus commit, falling
+    back to `syn` where needed.
+  - The macro-expansion gap is closed with the front end's assume and admit
+    sites.
+- **Known attributes:** `known_attributes.txt`.
+- **ExclusionSet:** the `user_filter.rs` rules applied to the Verus arguments.
+- **Supported versions:**
+  - Verus: exactly the pinned one, matched on version and commit.
+  - Z3: exactly 4.16.0, checked with `(get-info :version)` before Verus starts.
+    Verus itself only panics at its first query.
+- **Locating Z3:** in Verus's order: `VERUS_Z3_PATH`, then `z3` beside
+  `verus`, then `PATH`. The same binary is passed to Verus and used for every
+  Check.
+- **Deny-list:**
+  - `-V no-solver-version-check`, `-V allow-inline-air`,
+    `-V ignore-unexpected-smt`.
+  - `--no-lifetime`, `--no-erasure-check`, `--no-external-by-default`.
+
+## Still open
+
+- **Cross-machine determinism** of `rlimit-count` (Spike 3).
+- **Labeling not tested:** spec function bodies and bit-vector or nonlinear
+  queries under labels (Spikes 1, 3 and 5).
+- **Notes the classifier does not list** (type invariant, open_invariant,
+  no_unwind, atomic update, union variant) are classified as Unclassified with
+  a Diagnostic. In a failing run, a diagnostic with such a note is not in
+  Spike 4's goal-note table. Task 22.x must decide whether it is a
+  Failed_Obligation or a Verus error.
+- **Untested argument interactions:** a user's `--smt-option
+  smt.random_seed=…` changes Verus's seed but not Verus_Cov's, and could cause
+  Instrumentation_Divergences. It is not deny-listed. Whether a user's
+  `--emit` conflicts with the added `--emit=dep-info` was also not tested.

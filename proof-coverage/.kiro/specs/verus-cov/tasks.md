@@ -94,7 +94,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Write `FINDINGS.md` with a Decision section: the SourceModel extraction method, the known-attribute list, the exclusion detection method, and the supported version lists
     - _Requirements: 3.1, 3.5, 3.11, 3.12, 3.14, 4.2, 5.1, 20.1, 20.5_
 
-  - [ ] 2.8 Record spike decisions in code
+  - [x] 2.8 Record spike decisions in code
     - Write `spikes/DECISIONS.md` that summarizes the Decision section of each spike
     - Encode the pinned Verus version or revision, the pinned Verus configuration flags, the supported Verus and Z3 version lists, and the selected integration approach per Verus version in `crates/verus-cov-verus/src/pinned.rs`
     - Encode the goal classifier table of Spike 4 (note strings, indexing callees) and the Verus deny-list with reasons (Spikes 5 and 7) in `pinned.rs`
@@ -124,7 +124,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - `ProofObligation` (with the nullable target pointer width of Requirement 6.1), `InstrumentationDivergence`, `FailedObligation`
     - _Requirements: 6.2, 6.3, 6.4, 7.7, 14.7, 16.7, 19.4_
 
-  - [ ] 4.4 Implement status types (`status.rs`)
+  - [x] 4.4 Implement status types (`status.rs`)
     - `StatusReason`, `ObligationStatus`, `ElementStatus`, `ObligationStatusEntry` with a supporting Check_Record identifier, `ElementStatusEntry`
     - Covered and Not_Covered helpers
     - _Requirements: 10.6, 11.1, 11.2_
@@ -551,7 +551,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - _Requirements: 5.5, 7.6_
 
 - [ ] 23. Implement the CLI and wire the pipeline
-  - [ ] 23.1 Implement argument separation and option validation in `crates/verus-cov-cli/src/args.rs`
+  - [x] 23.1 Implement argument separation and option validation in `crates/verus-cov-cli/src/args.rs`
     - `split_arguments` by the D-9 rule from `defaults.rs`: tokens before `--` with the reserved prefix are Verus_Cov_Options, every other token and every token after `--` is a Verus_Argument, byte-identical and in order
     - Report every unrecognized option, missing value, duplicate, and out-of-range value with the accepted values; fill absent options from the Default_Settings; parse the duration format
     - _Requirements: 1.2, 1.3, 1.4, 1.11, 8.12, 9.5, 19.2, 19.7_
