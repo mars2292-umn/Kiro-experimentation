@@ -19,8 +19,8 @@ use verus_cov_model::status::{ElementStatus, ObligationStatus, ObligationStatusE
 
 /// The fixture's crate root file, and its name as the report's spans give it
 /// (paths are relative to the Target_Crate_Root, the directory of that file).
-const ROOT_FILE: &str = "src/lib.rs";
-const SPAN_FILE: &str = "lib.rs";
+pub(crate) const ROOT_FILE: &str = "src/lib.rs";
+pub(crate) const SPAN_FILE: &str = "lib.rs";
 
 /// The 1-based lines of `ROOT_FILE` in the fixture that end with `marker`.
 fn marker_lines(fixture: &Fixture, marker: &str) -> Vec<u32> {
@@ -33,7 +33,7 @@ fn marker_lines(fixture: &Fixture, marker: &str) -> Vec<u32> {
 }
 
 /// The one line marked with `marker`.
-fn marker_line(fixture: &Fixture, marker: &str) -> u32 {
+pub(crate) fn marker_line(fixture: &Fixture, marker: &str) -> u32 {
     match marker_lines(fixture, marker).as_slice() {
         [line] => *line,
         other => panic!("expected one `{marker}` line, found {other:?}"),
@@ -41,7 +41,7 @@ fn marker_line(fixture: &Fixture, marker: &str) -> u32 {
 }
 
 /// The one Source_Element of `kind` whose span lies on `line`.
-fn element_on_line(report: &CoverageReport, line: u32, kind: ElementKind) -> ElementId {
+pub(crate) fn element_on_line(report: &CoverageReport, line: u32, kind: ElementKind) -> ElementId {
     let found: Vec<&ElementId> = report
         .source_elements
         .iter()
@@ -59,7 +59,10 @@ fn element_on_line(report: &CoverageReport, line: u32, kind: ElementKind) -> Ele
     }
 }
 
-fn check<'r>(report: &'r CoverageReport, entry: &ObligationStatusEntry) -> &'r CheckRecord {
+pub(crate) fn check<'r>(
+    report: &'r CoverageReport,
+    entry: &ObligationStatusEntry,
+) -> &'r CheckRecord {
     let id = entry
         .supporting_check
         .as_ref()
@@ -72,7 +75,10 @@ fn check<'r>(report: &'r CoverageReport, entry: &ObligationStatusEntry) -> &'r C
         .unwrap_or_else(|| panic!("the supporting Check_Record {id} is not in the report"))
 }
 
-fn statuses_of<'r>(report: &'r CoverageReport, e: &ElementId) -> Vec<&'r ObligationStatusEntry> {
+pub(crate) fn statuses_of<'r>(
+    report: &'r CoverageReport,
+    e: &ElementId,
+) -> Vec<&'r ObligationStatusEntry> {
     report
         .obligation_statuses
         .iter()
@@ -81,7 +87,7 @@ fn statuses_of<'r>(report: &'r CoverageReport, e: &ElementId) -> Vec<&'r Obligat
         .collect()
 }
 
-fn obligation<'r>(report: &'r CoverageReport, id: &ObligationId) -> &'r ProofObligation {
+pub(crate) fn obligation<'r>(report: &'r CoverageReport, id: &ObligationId) -> &'r ProofObligation {
     report
         .obligations
         .iter()
@@ -90,7 +96,11 @@ fn obligation<'r>(report: &'r CoverageReport, id: &ObligationId) -> &'r ProofObl
         .unwrap_or_else(|| panic!("no obligation {id}"))
 }
 
-fn element_status(report: &CoverageReport, e: &ElementId, c: ObligationCategory) -> ElementStatus {
+pub(crate) fn element_status(
+    report: &CoverageReport,
+    e: &ElementId,
+    c: ObligationCategory,
+) -> ElementStatus {
     let found: Vec<ElementStatus> = report
         .element_statuses
         .iter()
@@ -105,7 +115,7 @@ fn element_status(report: &CoverageReport, e: &ElementId, c: ObligationCategory)
 }
 
 /// A run with the Default_Settings: Success and a verified report.
-fn run(fixture: &Fixture, tools: &Tools) -> CoverageReport {
+pub(crate) fn run(fixture: &Fixture, tools: &Tools) -> CoverageReport {
     let out = fixture.run(tools).output();
     out.assert_exit(ExitStatus::Success);
     let report = out.report();

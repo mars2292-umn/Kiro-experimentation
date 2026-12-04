@@ -19,9 +19,12 @@ It extends Spike 1's prototype (`spikes/01-hypothesis-labeling/verus.patch`).
 Everything is off unless `VERUS_COV_DIR` names the sidecar directory; with it
 unset the SMT sent to Z3 is byte-identical to the release's.
 
-- **vir** (`vir/src/cov.rs`, `sst_to_air.rs`, `sst_to_air_func.rs`): the
-  Source_Elements of each function from VIR, one Bool Label `cov%v<span id>`
-  each; every SST statement is wrapped in a `CovLabel` of its owning elements
+- **vir** (`vir/src/cov.rs`, `sst_to_air.rs`, `sst_to_air_func.rs`,
+  `bitvector_to_air.rs`): the Source_Elements of each function from VIR,
+  including the requires and ensures clauses of closures and the requires
+  clauses of assert-by proofs with a query of their own (kinds
+  `body_requires`, `body_ensures`), one Bool Label `cov%v<span id>` each;
+  each requires axiom of a bit-vector query is guarded as `(=> L r)`; every SST statement is wrapped in a `CovLabel` of its owning elements
   (the statement's owner plus the owners of the hypothesis's expressions);
   requires axioms and local callees' ensures inside `ens%` are guarded; a
   user's `assume(false)` becomes `assume (not L)`.

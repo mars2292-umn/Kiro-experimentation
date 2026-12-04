@@ -14,6 +14,7 @@
 //! ```
 
 mod assume_admit;
+mod body_clauses;
 mod body_independent;
 mod dead_assert;
 mod determinism;

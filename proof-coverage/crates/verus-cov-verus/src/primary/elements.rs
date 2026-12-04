@@ -35,8 +35,8 @@ pub struct ElementMapping {
 fn compatible(vir: VirElementKind, sm: ElementKind) -> bool {
     use VirElementKind as V;
     match vir {
-        V::Requires => sm == ElementKind::RequiresClause,
-        V::Ensures | V::EnsuresDefault => sm == ElementKind::EnsuresClause,
+        V::Requires | V::BodyRequires => sm == ElementKind::RequiresClause,
+        V::Ensures | V::EnsuresDefault | V::BodyEnsures => sm == ElementKind::EnsuresClause,
         V::Decreases | V::LoopDecreases => sm == ElementKind::DecreasesClause,
         V::Invariant => sm == ElementKind::LoopInvariantClause,
         V::StmtDecl | V::StmtExpr | V::StmtExprAssume | V::Tail => {
@@ -147,4 +147,33 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The clauses of closures and assert-by proofs map to the SourceModel's
+    /// requires and ensures clauses, which hold them as Body_Elements; a
+    /// VIR element that mapped to nothing would lose its Label.
+    #[test]
+    fn body_clause_kinds_map_to_clauses() {
+        assert!(compatible(
+            VirElementKind::BodyRequires,
+            ElementKind::RequiresClause
+        ));
+        assert!(compatible(
+            VirElementKind::BodyEnsures,
+            ElementKind::EnsuresClause
+        ));
+        for sm in [
+            ElementKind::ExecStatement,
+            ElementKind::ProofStatement,
+            ElementKind::LoopInvariantClause,
+            ElementKind::DecreasesClause,
+        ] {
+            assert!(!compatible(VirElementKind::BodyRequires, sm), "{sm:?}");
+            assert!(!compatible(VirElementKind::BodyEnsures, sm), "{sm:?}");
+        }
+    }
 }

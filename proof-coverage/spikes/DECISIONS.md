@@ -353,11 +353,54 @@ The user adopted these recommendations on 2026-12-03.
   `primary_driver::goals_carry_temporaries_and_expansion_chains`; the real
   build was restored.
 
+## Decided 2026-12-04: requires clauses inside a function body
+
+- **The bug.** The requires clause of an `assert ... by (nonlinear_arith)`
+  proof was reported Unused with reason no_hypothesis_occurrence, although
+  the nonlinear query cannot prove its goal without it: a wrong
+  Not_Covered claim. The SourceModel holds the requires and ensures clauses
+  of closures and of assert-by proofs as Body_Elements (5.1), but the patch
+  made no VIR element for them, so no query carried their Labels. Their
+  hypotheses went to the enclosing statement instead: the nonlinear query's
+  to the assert statement, which so covered its own goal; a closure's
+  requires to its `let` statement. A `bit_vector` proof's requires (an
+  assert-by's, or a whole proof function's) were unguarded axioms of the
+  bit-vector query, so every such query had an Unattributed_Hypothesis,
+  which made every Spec element of the crate Assumed_Necessary and hid the
+  bug in crates that also used `bit_vector`.
+- **The fix, in the patch.** `vir::cov::function_elements` makes an element
+  of each requires clause of an assert-by proof with its own query (kind
+  `body_requires`) and of each requires and ensures clause of a closure
+  (`body_requires`, `body_ensures`); the owner map then gives their spans
+  to them, as the innermost elements. `bv_to_queries` guards each requires
+  axiom of a bit-vector query as `(=> L r)` with its element's Label,
+  declared in the query; the function-level `by (bit_vector)` path computes
+  the owner map before its early return (`cov_function_owner`). Sidecar
+  version 4 adds the two kinds; the primary driver maps them to the
+  SourceModel's requires and ensures clauses. Patch SHA-256 `8f3c5146…`.
+- **The fallback needs no change.** It never attributed these clauses: a
+  nonlinear query's requires are body hypotheses inside the negated goal
+  (Unattributed_Hypotheses), and a bit-vector query's are bit-vector
+  expressions that never equal the `req%` conjuncts it matches. Both stay
+  unattributed, which claims nothing Not_Covered.
+- **Tests.** New fixture `tests/fixtures/body_clauses` and integration test
+  `body_clauses.rs`: each needed clause is Necessary, two unneeded ones are
+  Redundant or Unused with unsat backing, no query has an unattributed
+  hypothesis, and the nonlinear assert's own goal does not have the assert
+  in its Final_Core. A patch mutant without the new elements was built and
+  failed all three tests; the real build was restored.
+- **Seen, not changed.** Verus reports the ensures goal of a proof function
+  checked `by (bit_vector)` as "bitvector assertion not satisfied", so the
+  goal is classified as an assertion, not a postcondition, and gets no
+  body-independence check (Requirement 15). Both are Spec, so coverage is
+  unaffected.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
-- **Labeling not tested:** spec function bodies and bit-vector or nonlinear
-  queries under labels (Spikes 1, 3 and 5).
+- **Labeling not tested:** spec function bodies under labels (Spikes 1, 3
+  and 5). Bit-vector and nonlinear queries are tested since 2026-12-04
+  (`tests/fixtures/body_clauses`).
 - **The list of unlisted goal notes is not proven complete.** It was taken
   from the Verus source at the pinned commit. Task 22 integration tests
   should add any note they find.

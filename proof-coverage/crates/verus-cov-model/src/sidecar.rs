@@ -54,8 +54,9 @@ use std::fmt;
 
 /// The version of the format below. A reader rejects any other version.
 /// Version 2 added the goals' `source_callsite` and `expansion_chain`;
-/// version 3 the functions' `outside_trait_requires`.
-pub const SIDECAR_VERSION: u32 = 3;
+/// version 3 the functions' `outside_trait_requires`; version 4 the element
+/// kinds `body_requires` and `body_ensures`.
+pub const SIDECAR_VERSION: u32 = 4;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
@@ -223,6 +224,11 @@ pub enum VirElementKind {
     Invariant,
     /// A loop decreases clause.
     LoopDecreases,
+    /// A requires clause of a closure, or of an assert-by proof that Verus
+    /// checks in a query of its own (`nonlinear_arith`, `bit_vector`).
+    BodyRequires,
+    /// An ensures clause of a closure.
+    BodyEnsures,
 }
 
 /// One Source_Element of a function, as a VIR node with a span id.

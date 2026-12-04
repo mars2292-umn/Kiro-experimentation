@@ -1135,7 +1135,7 @@ index 587b473..53751d9 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index 71d4a33..358e4fd 100644
+index 71d4a33..613100f 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1015,6 +1015,7 @@ impl Verifier {
@@ -1220,7 +1220,7 @@ index 71d4a33..358e4fd 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3392,3 +3423,268 @@ impl VerifierCallbacksEraseMacro {
+@@ -3392,3 +3423,270 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1363,6 +1363,8 @@ index 71d4a33..358e4fd 100644
 +                "tail" => sc::VirElementKind::Tail,
 +                "invariant" => sc::VirElementKind::Invariant,
 +                "loop_decreases" => sc::VirElementKind::LoopDecreases,
++                "body_requires" => sc::VirElementKind::BodyRequires,
++                "body_ensures" => sc::VirElementKind::BodyEnsures,
 +                other => panic!("Verus_Cov: unknown element kind {}", other),
 +            };
 +            let (span, callsite, from_expansion, chain) = match from_raw_span(&el.span.raw_span) {
@@ -1489,19 +1491,88 @@ index 71d4a33..358e4fd 100644
 +        (None, vec![])
 +    }
 +}
+diff --git a/source/vir/src/bitvector_to_air.rs b/source/vir/src/bitvector_to_air.rs
+index 48efceb..900224e 100644
+--- a/source/vir/src/bitvector_to_air.rs
++++ b/source/vir/src/bitvector_to_air.rs
+@@ -24,11 +24,17 @@ use std::convert::TryInto;
+ use std::ops::Sub;
+ use std::sync::Arc;
+ 
++/// `cov` (Verus_Cov) maps span ids to the ids of their owning Source_Elements: each
++/// requires clause with an owner becomes the axiom `(=> L r)` for its element's Label
++/// L (vir::cov::label_of), declared in the query. It is empty when Verus_Cov is off.
+ pub(crate) fn bv_to_queries(
+     ctx: &Ctx,
+     reqs: &Vec<Exp>,
+     enss: &Vec<Exp>,
++    cov: &HashMap<u64, u64>,
+ ) -> Result<Vec<(Query, String)>, VirErr> {
++    let req_labels: Vec<Option<Ident>> =
++        reqs.iter().map(|e| cov.get(&e.span.id).map(|el| crate::cov::label_of(*el))).collect();
+     let mut id_idx = 0;
+     let reqs = vec_map_result(reqs, |e| bv_maybe_split(ctx, &mut id_idx, e))?;
+     let enss = vec_map_result(enss, |e| bv_maybe_split(ctx, &mut id_idx, e))?;
+@@ -36,9 +42,12 @@ pub(crate) fn bv_to_queries(
+     let needs_specialization = reqs.iter().chain(enss.iter()).any(|v| v.len() > 1);
+ 
+     if needs_specialization {
+-        Ok(vec![make_query(&reqs, &enss, Some(32)), make_query(&reqs, &enss, Some(64))])
++        Ok(vec![
++            make_query(&reqs, &req_labels, &enss, Some(32)),
++            make_query(&reqs, &req_labels, &enss, Some(64)),
++        ])
+     } else {
+-        Ok(vec![make_query(&reqs, &enss, None)])
++        Ok(vec![make_query(&reqs, &req_labels, &enss, None)])
+     }
+ }
+ 
+@@ -51,6 +60,7 @@ pub struct BvSpecialized {
+ 
+ fn make_query(
+     reqs: &Vec<Vec<BvSpecialized>>,
++    req_labels: &Vec<Option<Ident>>,
+     enss: &Vec<Vec<BvSpecialized>>,
+     sp: Option<u32>,
+ ) -> (Query, String) {
+@@ -100,8 +110,19 @@ fn make_query(
+         }
+     }
+ 
+-    for req in requires_air.iter() {
+-        local.push(mk_unnamed_axiom(req.clone()));
++    for (req, label) in requires_air.iter().zip(req_labels.iter()) {
++        // Verus_Cov: guard the requires clause with its element's Label
++        match label {
++            Some(l) => {
++                if !all_decls_map.contains_key(l) {
++                    all_decls_map.insert(l.clone(), bool_typ());
++                    local.push(Arc::new(DeclX::Const(l.clone(), bool_typ())));
++                }
++                let guard = Arc::new(ExprX::Var(l.clone()));
++                local.push(mk_unnamed_axiom(mk_implies(&guard, req)));
++            }
++            None => local.push(mk_unnamed_axiom(req.clone())),
++        }
+     }
+ 
+     let mut air_body: Vec<air::ast::Stmt> = Vec::new();
 diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
 new file mode 100644
-index 0000000..9628a6e
+index 0000000..85881b8
 --- /dev/null
 +++ b/source/vir/src/cov.rs
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,281 @@
 +//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
 +//! to them.
 +//!
 +//! A Source_Element is identified by the `Span::id` of its VIR node (rust_verify gives
 +//! every VIR node span a fresh id, and lowering to SST copies spans, so the id survives).
 +//! Elements: each requires clause, each ensures clause, each statement of every block,
-+//! each block tail expression, each loop invariant clause and each loop decreases expression.
++//! each block tail expression, each loop invariant clause and each loop decreases expression,
++//! and the requires and ensures clauses of closures and of assert-by proofs with their own
++//! query (kinds `body_requires`, `body_ensures`).
 +//! A span id is owned by the innermost element whose VIR subtree contains a node with
 +//! that id.
 +//!
@@ -1585,6 +1656,22 @@ index 0000000..9628a6e
 +                        }
 +                        for d in decrease.iter() {
 +                            push(acc, "loop_decreases", Root::Expr(d.clone()));
++                        }
++                    }
++                    // the requires clauses of an assert-by proof with its own query
++                    // (nonlinear_arith, bit_vector): the hypotheses of that query
++                    ExprX::AssertQuery { requires, .. } => {
++                        for r in requires.iter() {
++                            push(acc, "body_requires", Root::Expr(r.clone()));
++                        }
++                    }
++                    // a closure's requires (assumed in its body) and ensures
++                    ExprX::NonSpecClosure { requires, ensures, .. } => {
++                        for r in requires.iter() {
++                            push(acc, "body_requires", Root::Expr(r.clone()));
++                        }
++                        for e in ensures.iter() {
++                            push(acc, "body_ensures", Root::Expr(e.clone()));
 +                        }
 +                    }
 +                    _ => {}
@@ -1771,7 +1858,7 @@ index 836848b..f5c528c 100644
  mod triggers;
  mod triggers_auto;
 diff --git a/source/vir/src/sst_to_air.rs b/source/vir/src/sst_to_air.rs
-index 5edb6ba..1fe52fd 100644
+index 5edb6ba..a8e8cb9 100644
 --- a/source/vir/src/sst_to_air.rs
 +++ b/source/vir/src/sst_to_air.rs
 @@ -1651,6 +1651,10 @@ struct State {
@@ -1785,7 +1872,7 @@ index 5edb6ba..1fe52fd 100644
  }
  
  impl State {
-@@ -1890,7 +1894,76 @@ fn call_args_to_air(
+@@ -1890,7 +1894,98 @@ fn call_args_to_air(
      Ok(())
  }
  
@@ -1850,6 +1937,28 @@ index 5edb6ba..1fe52fd 100644
 +    }
 +}
 +
++/// Verus_Cov: for the function being verified (of the crate being verified, when
++/// Verus_Cov is enabled), one label const per element other than its ensures
++/// clauses (ensures labels are global, declared with the ens% axiom), and the
++/// map from span id to owning element id; nothing otherwise
++fn cov_function_owner(ctx: &Ctx) -> (Vec<Decl>, HashMap<u64, u64>) {
++    let function = match (&ctx.fun, crate::cov::enabled()) {
++        (Some(f), true) if f.current_fun.path.krate == ctx.global.crate_name => {
++            ctx.func_map.get(&f.current_fun)
++        }
++        _ => None,
++    };
++    let Some(function) = function else {
++        return (vec![], HashMap::new());
++    };
++    let decls = crate::cov::function_elements(function)
++        .iter()
++        .filter(|el| el.kind != "ensures" && el.kind != "ensures_default")
++        .map(|el| Arc::new(DeclX::Const(crate::cov::label_of(el.id), bool_typ())))
++        .collect();
++    (decls, crate::cov::owner_map(function))
++}
++
 +/// Verus_Cov: guard an assumption with the label of the element that owns `span`
 +fn cov_wrap_span(state: &State, span: &Span, stmt: Stmt) -> Stmt {
 +    match state.cov_owner.get(&span.id) {
@@ -1862,7 +1971,7 @@ index 5edb6ba..1fe52fd 100644
      let typ_to_ids = |typ| typ_to_ids(ctx, typ);
      let expr_ctxt = &ExprCtxt::new();
      let result = match &stm.x {
-@@ -2160,8 +2233,10 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2160,8 +2255,10 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
                      let ret_exp: &Arc<SpannedTyped<ExpX>> =
                          ret_exp.as_ref().expect("if dest is provided, expr must be provided");
  
@@ -1874,12 +1983,14 @@ index 5edb6ba..1fe52fd 100644
  
                      // if return value exists, check if we need to emit additional assumes for nested opaque types
                      let ret_op = ctx
-@@ -2265,6 +2340,15 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2265,6 +2362,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
  
              state.push_scope();
              let proof_stmts: Vec<Stmt> = stm_to_stmts(ctx, state, body)?;
-+            // Verus_Cov: the assumptions of the separate assert-by query (its
-+            // requires) belong to the enclosing element (the assert-by statement)
++            // Verus_Cov: the requires clauses of the assert-by proof are elements of
++            // their own (vir::cov, kind body_requires), whose CovLabels sit inside
++            // this one; any other assumption of the separate assert-by query belongs
++            // to the enclosing element (the assert-by statement)
 +            let proof_stmts: Vec<Stmt> = match state.cov_stack.last() {
 +                Some(e) => vec![Arc::new(StmtX::CovLabel(
 +                    Arc::new(vec![crate::cov::label_of(*e)]),
@@ -1890,7 +2001,16 @@ index 5edb6ba..1fe52fd 100644
              state.pop_scope();
              let mut air_body: Vec<Stmt> = Vec::new();
              air_body.append(&mut proof_stmts.clone());
-@@ -2318,7 +2402,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2296,7 +2404,7 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+                 unimplemented!("AssertBitVector is unsupported in debugger mode");
+             }
+ 
+-            let queries = bv_to_queries(ctx, requires, ensures)?;
++            let queries = bv_to_queries(ctx, requires, ensures, &state.cov_owner)?;
+ 
+             for (query, error_desc) in queries.into_iter() {
+                 state.commands.push(CommandsWithContextX::new(
+@@ -2318,7 +2426,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
              if ctx.debug {
                  state.map_span(&stm, SpanKind::Full);
              }
@@ -1909,7 +2029,7 @@ index 5edb6ba..1fe52fd 100644
          }
          StmX::Assign { lhs: Dest { dest, is_init: true }, rhs } => {
              let x = loc_is_var(dest).expect("is_init assign dest must be a variable");
-@@ -2824,8 +2918,9 @@ fn loop_to_stmts(
+@@ -2824,8 +2942,9 @@ fn loop_to_stmts(
  
      // Assume invariants for the beginning of the loop body.
      // (These need to go after the above Havoc statements.)
@@ -1921,7 +2041,7 @@ index 5edb6ba..1fe52fd 100644
      }
      for dec in decrease_init.iter() {
          air_body.append(&mut stm_to_stmts(ctx, state, dec)?);
-@@ -2910,6 +3005,14 @@ fn loop_to_stmts(
+@@ -2910,6 +3029,14 @@ fn loop_to_stmts(
      };
      if loop_isolation {
          let assertion = assertion.clone();
@@ -1936,7 +2056,7 @@ index 5edb6ba..1fe52fd 100644
          let query = Arc::new(QueryX { local: Arc::new(local), assertion });
          let loop_cmd_context = CommandsWithContextX::new(
              ctx.fun.as_ref().expect("asserts are expected to be in a function").current_fun.clone(),
-@@ -2942,9 +3045,9 @@ fn loop_to_stmts(
+@@ -2942,9 +3069,9 @@ fn loop_to_stmts(
      if loop_isolation {
          stmts.push(Arc::new(StmtX::Snapshot(snapshot_ident(SNAPSHOT_LOOP))));
          modified_vars.emit_havocs(ctx, SNAPSHOT_LOOP, &mut stmts);
@@ -1948,32 +2068,26 @@ index 5edb6ba..1fe52fd 100644
          }
      }
      if let Some(cond_stmts) = &cond_stmts {
-@@ -3176,9 +3279,35 @@ pub(crate) fn body_stm_to_air(
+@@ -3114,7 +3241,10 @@ pub(crate) fn body_stm_to_air(
+             panic!("Error: integer_ring and bit_vector should not be used together");
+         }
+ 
+-        let queries = bv_to_queries(ctx, reqs, &post_condition.ens_exps)?;
++        // Verus_Cov: the requires clauses are the hypotheses of the bit-vector
++        // queries, guarded by their elements' labels
++        let (_, cov_owner) = cov_function_owner(ctx);
++        let queries = bv_to_queries(ctx, reqs, &post_condition.ens_exps, &cov_owner)?;
+         let mut commands = vec![];
+ 
+         for (query, error_desc) in queries.into_iter() {
+@@ -3176,9 +3306,17 @@ pub(crate) fn body_stm_to_air(
          local_shared.push(Arc::new(DeclX::Axiom(air::ast::Axiom { named: None, expr: e })));
      }
  
 +    // Verus_Cov: the function's elements and one label const per element
 +    // (ensures labels are global, declared with the ens% axiom)
-+    let cov_owner: HashMap<u64, u64> = match (&ctx.fun, crate::cov::enabled()) {
-+        (Some(f), true) if f.current_fun.path.krate == ctx.global.crate_name => {
-+            match ctx.func_map.get(&f.current_fun) {
-+                Some(function) => {
-+                    let elems = crate::cov::function_elements(function);
-+                    for el in elems.iter() {
-+                        if el.kind != "ensures" && el.kind != "ensures_default" {
-+                            local_shared.push(Arc::new(DeclX::Const(
-+                                crate::cov::label_of(el.id),
-+                                bool_typ(),
-+                            )));
-+                        }
-+                    }
-+                    crate::cov::owner_map(function)
-+                }
-+                None => HashMap::new(),
-+            }
-+        }
-+        _ => HashMap::new(),
-+    };
++    let (cov_decls, cov_owner) = cov_function_owner(ctx);
++    local_shared.extend(cov_decls);
 +    let cov_owner = Arc::new(cov_owner);
 +
      let mut local = local_shared.clone();
@@ -1984,7 +2098,7 @@ index 5edb6ba..1fe52fd 100644
          local_shared,
          local_decls_decreases_init: local_decls_decreases_init.clone(),
          commands: Vec::new(),
-@@ -3227,6 +3356,11 @@ pub(crate) fn body_stm_to_air(
+@@ -3227,6 +3365,11 @@ pub(crate) fn body_stm_to_air(
      for req in reqs.iter() {
          let expr_ctxt = &ExprCtxt::new_mode(ExprMode::BodyPre);
          let e = exp_to_expr(ctx, &req, expr_ctxt)?;
