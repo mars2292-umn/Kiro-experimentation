@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(d.queued(), 2);
         assert!(matches!(
             d.run(&args(&["x"]), &cfg()),
-            VerusResult::VerusError { stderr } if stderr == "error: unknown flag"
+            VerusResult::VerusError { stderr } if stderr == b"error: unknown flag"
         ));
         assert!(matches!(
             d.run(&args(&["y"]), &cfg()),

@@ -157,7 +157,10 @@ pub struct VerifiedRun {
     pub outside_trait_requires: BTreeMap<FunctionId, usize>,
     /// The constructs for which no per-obligation Checks can be produced
     /// (Requirement 11.7); every Proof_Obligation of their functions gets
-    /// Assumed_Necessary with unsupported_feature.
+    /// Assumed_Necessary with unsupported_feature. Both drivers leave it
+    /// empty: in the pinned Verus every goal sent to Z3 can be checked per
+    /// obligation, and goals proven without Z3 are not Proof_Obligations
+    /// (DECISIONS.md, 2026-12-04).
     pub unsupported_constructs: Vec<UnsupportedConstruct>,
     pub query_access: Box<dyn QueryAccess>,
 }
@@ -198,9 +201,10 @@ pub enum VerusResult {
         source_model: SourceModel,
     },
     /// Verus rejected its arguments or failed otherwise; its error output,
-    /// untruncated (Requirement 1.5).
+    /// untruncated and byte for byte, UTF-8 or not (Requirement 1.5). A
+    /// driver's own message, when it adds one, is UTF-8 text.
     VerusError {
-        stderr: String,
+        stderr: Vec<u8>,
     },
     /// Verus could not be started (Requirement 1.12).
     CannotStartVerus {

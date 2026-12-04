@@ -129,7 +129,9 @@ fn canned_usage_and_mode_errors_are_verus_errors_with_stderr_untruncated() {
     for case in ["usage", "mode_error"] {
         let stderr = String::from_utf8(data(&format!("{case}.stderr"))).unwrap();
         match classify_case(case) {
-            RunOutcome::VerusError { stderr: got } => assert_eq!(got, stderr, "{case}"),
+            RunOutcome::VerusError { stderr: got } => {
+                assert_eq!(got, stderr.as_bytes(), "{case}")
+            }
             other => panic!("{case}: {other:?}"),
         }
     }

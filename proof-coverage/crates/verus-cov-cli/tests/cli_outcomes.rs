@@ -793,7 +793,7 @@ fn a_mebibyte_of_verus_error_output_is_passed_through_whole() {
         let modified = c.previous_report(REPORT_OUTPUT_PATH);
         let mut driver = MockVerusDriver::new();
         driver.result(VerusResult::VerusError {
-            stderr: stderr.clone(),
+            stderr: stderr.clone().into_bytes(),
         });
         let tools = MockTools::new(driver, MockSolver::new());
         let out = run(&c, &tools, &["src/lib.rs", "--bad-flag"]);
@@ -816,12 +816,13 @@ fn verus_error_output_that_is_not_utf8_is_not_truncated() {
     };
     let c = Crate::new();
     let mut driver = MockVerusDriver::new();
+    assert_eq!(stderr, bytes, "the runner keeps Verus's bytes");
     driver.result(VerusResult::VerusError {
         stderr: stderr.clone(),
     });
     let tools = MockTools::new(driver, MockSolver::new());
     let out = run(&c, &tools, &["src/lib.rs"]);
-    assert_passed_through(&out, stderr.as_bytes());
+    assert_passed_through(&out, &stderr);
     // Every valid part, the end marker included, is there; nothing is lost
     // after an invalid byte.
     let shown = out.err();
@@ -835,21 +836,23 @@ fn verus_error_output_that_is_not_utf8_is_not_truncated() {
     assert!(shown.contains(&"z".repeat(200_000)));
 }
 
-/// The strict reading of Requirement 1.5: Verus's error bytes reach standard
-/// error unchanged. The driver result holds Verus's standard error as a
-/// `String` (`runner::classify` converts it with `from_utf8_lossy`), so bytes
-/// that are not UTF-8 come out as U+FFFD. The requirement text asks only for
-/// no truncation, which the test above checks.
+/// Requirement 1.5, byte for byte: Verus's error output that is not UTF-8
+/// reaches standard error unchanged, from the runner's classification
+/// through the pipeline, with no U+FFFD substituted.
 #[test]
-#[ignore = "known gap: VerusResult::VerusError holds a String, so the runner \
-            replaces non-UTF-8 bytes of Verus's standard error with U+FFFD; \
-            Requirement 1.5 asks only for no truncation"]
 fn verus_error_output_bytes_are_passed_through_unchanged() {
-    let bytes = b"error: \xff\xfe end".to_vec();
+    let bytes = b"error: \xff\xfe end \xe2\x9c".to_vec();
     let RunOutcome::VerusError { stderr } = classify(Some(1), b"", &bytes) else {
         panic!("not a Verus error");
     };
-    assert_eq!(stderr.as_bytes(), &bytes[..]);
+    assert_eq!(stderr, bytes);
+    let c = Crate::new();
+    let mut driver = MockVerusDriver::new();
+    driver.result(VerusResult::VerusError { stderr });
+    let tools = MockTools::new(driver, MockSolver::new());
+    let out = run(&c, &tools, &["src/lib.rs"]);
+    assert_passed_through(&out, &bytes);
+    assert_eq!(&out.stderr[..bytes.len()], &bytes[..]);
 }
 
 // ---------------------------------------------------------------------------

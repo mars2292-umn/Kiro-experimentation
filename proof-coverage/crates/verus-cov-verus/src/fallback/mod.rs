@@ -73,8 +73,8 @@ impl FallbackRun {
             source_model: self.source_model,
             obligations: self.capture.enumeration.obligations,
             function_rlimits: self.capture.function_rlimits,
-            // Neither is read from the SMT log yet.
-            outside_trait_requires: Default::default(),
+            outside_trait_requires: self.capture.outside_trait_requires,
+            // The SMT log names no construct of Requirement 11.7.
             unsupported_constructs: Vec::new(),
             query_access: Box::new(self.capture.queries),
         }
@@ -120,7 +120,7 @@ impl FallbackDriver {
             _ => String::new(),
         };
         let error = |reason: String| VerusResult::VerusError {
-            stderr: format!("{stderr}verus-cov (fallback driver): {reason}\n"),
+            stderr: format!("{stderr}verus-cov (fallback driver): {reason}\n").into_bytes(),
         };
         let crate_name = args
             .crate_name

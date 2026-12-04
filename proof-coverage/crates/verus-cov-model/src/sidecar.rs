@@ -53,8 +53,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// The version of the format below. A reader rejects any other version.
-/// Version 2 added the goals' `source_callsite` and `expansion_chain`.
-pub const SIDECAR_VERSION: u32 = 2;
+/// Version 2 added the goals' `source_callsite` and `expansion_chain`;
+/// version 3 the functions' `outside_trait_requires`.
+pub const SIDECAR_VERSION: u32 = 3;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
@@ -192,6 +193,12 @@ pub struct FunctionElements {
     pub span: Option<String>,
     /// Outer elements before the elements inside them.
     pub elements: Vec<VirElement>,
+    /// For a trait method implementation whose trait method is declared in
+    /// another crate, the number of requires clauses of that declaration,
+    /// which the function inherits and which are not Source_Elements
+    /// (Requirements 14.1, 15.7); `None` for any other function, or when the
+    /// declaration is not in Verus's crate.
+    pub outside_trait_requires: Option<u32>,
 }
 
 /// The kind of a VIR element (Spike 1, Decision 3).

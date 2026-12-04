@@ -637,7 +637,7 @@ fn a_verus_error_passes_its_output_through_untruncated() {
     let long: String = (0..20_000).map(|i| format!("error line {i}\n")).collect();
     let mut driver = MockVerusDriver::new();
     driver.result(VerusResult::VerusError {
-        stderr: long.clone(),
+        stderr: long.clone().into_bytes(),
     });
     let tools = MockTools::new(driver, MockSolver::new());
     let out = run(&c, &tools, &["src/lib.rs", "--bad-verus-flag"]);

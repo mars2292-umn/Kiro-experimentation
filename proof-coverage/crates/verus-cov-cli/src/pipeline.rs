@@ -291,9 +291,9 @@ impl Run<'_> {
         };
         match result {
             VerusResult::VerusError { stderr } => {
-                // Untruncated (Requirement 1.5).
-                let _ = self.err.write_all(stderr.as_bytes());
-                if !stderr.is_empty() && !stderr.ends_with('\n') {
+                // Untruncated and unchanged, byte for byte (Requirement 1.5).
+                let _ = self.err.write_all(&stderr);
+                if !stderr.is_empty() && !stderr.ends_with(b"\n") {
                     let _ = writeln!(self.err);
                 }
                 self.say("Verus ended with an error; no coverage was computed");

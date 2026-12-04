@@ -37,7 +37,9 @@ unset the SMT sent to Z3 is byte-identical to the release's.
   its goals (label, note, callee, span) and `rlimit`.
 - **rust_verify** (`verifier.rs`): enables the recording per AIR context,
   passes the section and query names, and writes `elements.json` (elements
-  with spans, `source_callsite` and expansion chains) and one
+  with spans, `source_callsite` and expansion chains, and for a trait method
+  implementation whose declaration is in another crate the number of
+  requires clauses it inherits, `outside_trait_requires`) and one
   `queries-<bucket>.json` per AIR context (spun-off queries get their own
   file, named as the SMT log names them). Each goal gets its span's
   `source_callsite` and expansion chain too: rustc's syntax contexts can be

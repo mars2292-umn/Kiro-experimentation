@@ -319,6 +319,40 @@ The user adopted these recommendations on 2026-12-03.
   its invocation with the definition span kept, and the
   `assert_seqs_equal!` goals are at that invocation.
 
+## Decided 2026-12-04: the remaining open items
+
+- **Inherited requires of traits from other crates.** Neither driver filled
+  `outside_trait_requires`, so a function implementing a trait method
+  declared outside the Target_Crate (such as vstd's
+  `ResourceAlgebra::valid_op`) got no Precondition_Check: with no requires
+  span the Vacuity_Checker skipped it (Requirements 14.1, 15.7). The patch
+  now writes, per function, the number of requires clauses of the trait
+  method declaration it implements when that declaration is in another
+  crate (sidecar version 3), and the primary driver fills the map.
+  The fallback finds the declaration by name in the log's `Function-Specs`
+  sections and counts the conjuncts of its `req%` definition; when the name
+  matches more than one path of another crate, or a definition is not fully
+  labeled, it leaves the function out. New fixture
+  `tests/fixtures/inherited_requires`; patch SHA-256 `5229c8c2…`.
+- **Unsupported constructs stay empty, on purpose.** Requirement 11.7 covers
+  a construct for which no per-obligation Checks can be produced. In the
+  pinned Verus every goal sent to Z3 is captured with its query and can be
+  checked, in both drivers: hypotheses that cannot be attributed are
+  Unattributed_Hypotheses (5.7), not unsupported. Goals Verus proves
+  without Z3 (`integer_ring` through Singular, `by (compute)`) are not
+  Proof_Obligations (6.1). So no construct triggers 11.7 today; the field
+  stays as the place for one if a future Verus version needs it.
+- **Verus's error output is passed through as bytes.** The error variant
+  held a String, so non-UTF-8 bytes became U+FFFD; it now holds the bytes,
+  and the CLI writes them unchanged (Requirement 1.5).
+- **Smaller items.** The two unit-level proptests that ran 64 cases now run
+  at least 100. The generator check now catches a writer that drops the
+  definition spans of Failed_Obligations. A deliberate regression in the
+  patch (the temporaries rule turned off) was built and caught by
+  `dead_assert::the_dead_assert_is_not_covered` and
+  `primary_driver::goals_carry_temporaries_and_expansion_chains`; the real
+  build was restored.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

@@ -393,3 +393,39 @@ fn goals_carry_temporaries_and_expansion_chains() {
         Some(marked_line(&text, "definition"))
     );
 }
+
+/// The requires clauses a trait method impl inherits from a declaration in
+/// vstd reach the VerifiedRun (Requirements 14.1, 15.7), on the
+/// `inherited_requires` integration fixture: each `valid_op` inherits one
+/// clause from `ResourceAlgebra::valid_op`; the other methods inherit none.
+#[test]
+fn inherited_requires_of_an_outside_trait_method() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/inherited_requires/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let got: Vec<(String, usize)> = run
+        .outside_trait_requires
+        .iter()
+        .map(|(id, n)| {
+            let f = run
+                .source_model
+                .function(id)
+                .expect("a SourceModel function");
+            (f.rust_path.clone(), *n)
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "crate::<Always as ResourceAlgebra>::valid_op".to_string(),
+                1
+            ),
+            ("crate::<Never as ResourceAlgebra>::valid_op".to_string(), 1),
+        ]
+    );
+}

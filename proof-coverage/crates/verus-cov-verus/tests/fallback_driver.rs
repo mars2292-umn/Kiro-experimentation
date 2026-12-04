@@ -272,7 +272,9 @@ fn live_run(verus: &Path, z3: &Path, source: &Path, work: &str) -> FallbackRun {
     };
     match driver.run_capture(&args, &cfg).map_err(|e| *e) {
         Ok(run) => run,
-        Err(VerusResult::VerusError { stderr }) => panic!("Verus error:\n{stderr}"),
+        Err(VerusResult::VerusError { stderr }) => {
+            panic!("Verus error:\n{}", String::from_utf8_lossy(&stderr))
+        }
         Err(other) => panic!("{other:?}"),
     }
 }
@@ -463,5 +465,46 @@ fn live_prelude_crate_replays_without_divergence() {
             "crate::m2::contra_broadcast_mod",
             "crate::m3::contra_vec",
         ])
+    );
+}
+
+/// The fallback finds the requires clauses a trait method impl inherits from
+/// vstd's `ResourceAlgebra::valid_op` by the declaration's `req%` definition
+/// (Requirements 14.1, 15.7), on the `inherited_requires` integration
+/// fixture.
+#[test]
+fn live_inherited_requires_of_an_outside_trait_method() {
+    let Some((verus, z3)) = tools() else {
+        eprintln!("skipped: VERUS or VERUS_Z3_PATH is not set (source .tools/env.sh)");
+        return;
+    };
+    let run = live_run(
+        &verus,
+        &z3,
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/inherited_requires/src/lib.rs"),
+        "fallback_inherited_requires",
+    );
+    let got: Vec<(String, usize)> = run
+        .capture
+        .outside_trait_requires
+        .iter()
+        .map(|(id, n)| {
+            let f = run
+                .source_model
+                .function(id)
+                .expect("a SourceModel function");
+            (f.rust_path.clone(), *n)
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "crate::<Always as ResourceAlgebra>::valid_op".to_string(),
+                1
+            ),
+            ("crate::<Never as ResourceAlgebra>::valid_op".to_string(), 1),
+        ]
     );
 }

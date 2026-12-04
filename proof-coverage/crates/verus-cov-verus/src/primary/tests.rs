@@ -103,6 +103,7 @@ fn sidecar(m: &SourceModel) -> Sidecar {
                 el(6, VirElementKind::Tail, verus_text(&tail)),
                 el(7, VirElementKind::StmtExpr, "other.rs:1:1: 1:2 (#0)".into()),
             ],
+            outside_trait_requires: None,
         }],
     };
     let context = "(set-option :auto_config false)\n(declare-const cov%v3 Bool)\n\
@@ -333,6 +334,34 @@ fn function_rlimits_and_verified_run() {
     assert_eq!(
         run.function_rlimits[&FunctionId::new("crate::f")],
         30_000_000
+    );
+    assert!(run.outside_trait_requires.is_empty());
+}
+
+#[test]
+fn outside_trait_requires_of_mapped_functions() {
+    let m = model();
+    let with = |n: Option<u32>| {
+        let mut s = sidecar(&m);
+        s.elements.functions[0].outside_trait_requires = n;
+        verified_run(s, m.clone()).unwrap().outside_trait_requires
+    };
+    assert_eq!(
+        with(Some(2)).into_iter().collect::<Vec<_>>(),
+        [(FunctionId::new("crate::f"), 2)]
+    );
+    // None and zero inherit nothing; an unmapped function is left out.
+    assert!(with(None).is_empty());
+    assert!(with(Some(0)).is_empty());
+    let mut s = sidecar(&m);
+    s.elements.functions[0].function = "lib::nowhere".into();
+    s.elements.functions[0].span = None;
+    s.elements.functions[0].outside_trait_requires = Some(1);
+    assert!(
+        PrimaryQueries::new(s, &m)
+            .unwrap()
+            .outside_trait_requires()
+            .is_empty()
     );
 }
 

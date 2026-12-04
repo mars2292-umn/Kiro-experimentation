@@ -256,8 +256,9 @@ pub enum RunOutcome {
     Verified { output: VerusOutput, stderr: String },
     /// Verus reported Failed_Obligations, in its order.
     VerificationFailed { failed: Vec<RawFailedObligation> },
-    /// Any other end: Verus's standard error, untruncated (Requirement 1.5).
-    VerusError { stderr: String },
+    /// Any other end: Verus's standard error, untruncated and unchanged
+    /// (Requirement 1.5).
+    VerusError { stderr: Vec<u8> },
     /// Verus could not be started (Requirement 1.12).
     CannotStartVerus { os_error: String },
 }
@@ -389,7 +390,7 @@ fn diagnostics(stderr: &[u8]) -> Option<Vec<Diagnostic>> {
 /// standard output and standard error.
 pub fn classify(exit_code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> RunOutcome {
     let verus_error = || RunOutcome::VerusError {
-        stderr: String::from_utf8_lossy(stderr).into_owned(),
+        stderr: stderr.to_vec(),
     };
     let Ok(output) = serde_json::from_slice::<VerusOutput>(stdout) else {
         return verus_error();
@@ -782,7 +783,7 @@ mod tests {
         ] {
             let got = classify(code, json.as_bytes(), err.as_bytes());
             assert!(
-                matches!(&got, RunOutcome::VerusError { stderr } if stderr == err),
+                matches!(&got, RunOutcome::VerusError { stderr } if stderr == err.as_bytes()),
                 "{code:?} {json} {err}: {got:?}"
             );
         }

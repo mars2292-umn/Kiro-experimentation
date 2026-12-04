@@ -1135,7 +1135,7 @@ index 587b473..53751d9 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index 71d4a33..e48210f 100644
+index 71d4a33..358e4fd 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1015,6 +1015,7 @@ impl Verifier {
@@ -1220,7 +1220,7 @@ index 71d4a33..e48210f 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3392,3 +3423,254 @@ impl VerifierCallbacksEraseMacro {
+@@ -3392,3 +3423,268 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1338,6 +1338,9 @@ index 71d4a33..e48210f 100644
 +) {
 +    use verus_cov_model::sidecar as sc;
 +    let text = |sp: rustc_span::Span| source_map.span_to_diagnostic_string(sp);
++    // every function by name, for the trait method declarations of other crates
++    let by_name: HashMap<&vir::ast::Fun, &vir::ast::Function> =
++        krate.functions.iter().map(|f| (&f.x.name, f)).collect();
 +    let mut functions = Vec::new();
 +    for function in krate.functions.iter() {
 +        if function.x.name.path.krate != global_ctx.crate_name
@@ -1383,10 +1386,21 @@ index 71d4a33..e48210f 100644
 +            });
 +        }
 +        cov_record_expanded_spans(function, source_map);
++        // the requires clauses a trait method impl inherits from a declaration
++        // in another crate (they are not Source_Elements of this crate)
++        let outside_trait_requires = match &function.x.kind {
++            vir::ast::FunctionKind::TraitMethodImpl { method, .. }
++                if method.path.krate != global_ctx.crate_name =>
++            {
++                by_name.get(method).map(|decl| decl.x.require.len() as u32)
++            }
++            _ => None,
++        };
 +        functions.push(sc::FunctionElements {
 +            function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
 +            span: Some(function.span.as_string.clone()),
 +            elements,
++            outside_trait_requires,
 +        });
 +    }
 +    let file = sc::ElementsFile {

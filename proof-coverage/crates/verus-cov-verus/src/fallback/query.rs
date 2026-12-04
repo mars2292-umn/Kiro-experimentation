@@ -148,6 +148,10 @@ pub struct FallbackCapture {
     pub enumeration: Enumeration,
     /// For each function, the largest `rlimit` of its queries.
     pub function_rlimits: BTreeMap<FunctionId, u64>,
+    /// The requires clauses inherited from trait method declarations of
+    /// other crates, where the log settles them
+    /// ([`attribution::outside_trait_requires`]).
+    pub outside_trait_requires: BTreeMap<FunctionId, usize>,
     pub queries: FallbackQueries,
 }
 
@@ -222,10 +226,11 @@ impl FallbackCapture {
             .iter()
             .map(|f| attribution::context_pieces(f, &krate).map_err(|e| format!("{}: {e}", f.name)))
             .collect::<Result<Vec<_>, _>>()?;
-        let requires = files
+        let requires: Vec<_> = files
             .iter()
             .map(attribution::requires_definitions)
             .collect();
+        let outside_trait_requires = attribution::outside_trait_requires(&krate, &requires);
         let mut first: BTreeMap<QueryKey, QueryRecord> = BTreeMap::new();
         for q in records {
             first.entry(q.key.clone()).or_insert(q);
@@ -233,6 +238,7 @@ impl FallbackCapture {
         Ok(FallbackCapture {
             enumeration,
             function_rlimits,
+            outside_trait_requires,
             queries: FallbackQueries {
                 crate_name: crate_name.to_owned(),
                 model,

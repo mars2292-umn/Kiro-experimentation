@@ -837,7 +837,7 @@ fn simple_analysis(m: &SourceModel, t: &TrustMap) -> AnalysisResult {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(128))]
 
     /// For generated source models, both kinds of report validate against
     /// the schema and parse back to themselves.

@@ -161,8 +161,8 @@ pub fn verified_run(
     Ok(VerifiedRun {
         obligations: queries.enumeration().obligations.clone(),
         function_rlimits: queries.function_rlimits(),
-        // Neither is in the sidecar yet.
-        outside_trait_requires: Default::default(),
+        outside_trait_requires: queries.outside_trait_requires(),
+        // The sidecar names no construct of Requirement 11.7.
         unsupported_constructs: Vec::new(),
         source_model,
         query_access: Box::new(queries),
@@ -242,7 +242,8 @@ impl VerusDriver for PrimaryDriver {
             Ok(c) => c,
             Err(e) => {
                 return VerusResult::VerusError {
-                    stderr: format!("cannot create a temporary directory for Verus's output: {e}"),
+                    stderr: format!("cannot create a temporary directory for Verus's output: {e}")
+                        .into_bytes(),
                 };
             }
         };
@@ -257,7 +258,8 @@ impl VerusDriver for PrimaryDriver {
             Err(e) => VerusResult::VerusError {
                 stderr: format!(
                     "Verus verified the crate, but its coverage sidecar is unusable: {e}"
-                ),
+                )
+                .into_bytes(),
             },
         }
     }

@@ -20,6 +20,7 @@ mod determinism;
 mod external_body;
 mod failing;
 mod harness;
+mod inherited_requires;
 mod macro_spans;
 mod smoke;
 mod source_immutability;

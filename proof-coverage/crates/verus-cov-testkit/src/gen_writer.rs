@@ -639,3 +639,53 @@ fn case_from_source(
         failed,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::TestRunner;
+
+    /// The Failed_Obligations of a report-derived case carry the candidates
+    /// that select the report's span, mark and definition span again: a
+    /// failed goal from a macro_rules expansion has its definition span as
+    /// its own span, under a macro_rules invocation at the report's span
+    /// (Requirement 17.4). Over many draws such goals occur.
+    #[test]
+    fn failed_candidates_keep_the_definition_span() {
+        let mut runner = TestRunner::deterministic();
+        let strategy = coverage_report(ReportParams::default());
+        let mut with_definition = 0;
+        for _ in 0..400 {
+            let r = strategy.new_tree(&mut runner).unwrap().current();
+            let shuffle = any::<prop::sample::Index>()
+                .new_tree(&mut runner)
+                .unwrap()
+                .current();
+            let raw = raw_failures(&r, shuffle);
+            let failed = r.failed_obligations.as_deref().unwrap_or_default();
+            assert_eq!(raw.len(), failed.len());
+            for x in &raw {
+                let f = &failed[x.verus_order as usize];
+                let Some(def) = &f.definition_span else {
+                    continue;
+                };
+                with_definition += 1;
+                assert_eq!(f.span_mark, SpanMark::MacroInvocationSite, "{f:?}");
+                assert_eq!(x.span.span.as_ref(), Some(def), "{f:?}");
+                assert!(
+                    x.span
+                        .invocation_chain
+                        .iter()
+                        .any(|m| m.is_macro_rules && m.span == f.span),
+                    "{f:?}: {:?}",
+                    x.span
+                );
+            }
+        }
+        assert!(
+            with_definition > 0,
+            "no Failed_Obligation with a definition span was generated"
+        );
+    }
+}

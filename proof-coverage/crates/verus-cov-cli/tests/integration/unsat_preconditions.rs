@@ -438,7 +438,7 @@ impl<'a> Facts<'a> {
     /// A Precondition_Check record of `function` (14.1, 14.2, 14.7): no
     /// Proof_Obligation, no Label enabled, unsat for the warning, and the
     /// largest Normal_Verus_Run limit of the function's queries.
-    fn assert_precondition_record(&self, record: &CheckRecord, function: &FunctionId) {
+    pub(crate) fn assert_precondition_record(&self, record: &CheckRecord, function: &FunctionId) {
         assert_eq!(record.kind, CheckKind::Precondition);
         assert_eq!(record.function.as_ref(), Some(function));
         assert_eq!(record.obligation, None);

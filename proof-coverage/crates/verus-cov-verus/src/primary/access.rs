@@ -195,6 +195,24 @@ impl PrimaryQueries {
         out
     }
 
+    /// For each function implementing a trait method declared in another
+    /// crate, the number of requires clauses it inherits from that
+    /// declaration, as the patched Verus counted them; absent when none or
+    /// when the function maps to no SourceModel function (Requirements 14.1,
+    /// 15.7).
+    pub fn outside_trait_requires(&self) -> BTreeMap<FunctionId, usize> {
+        self.sidecar
+            .elements
+            .functions
+            .iter()
+            .filter_map(|f| {
+                let n = f.outside_trait_requires.filter(|&n| n > 0)?;
+                let id = self.mapping.functions.get(&f.function)?;
+                Some((id.clone(), n as usize))
+            })
+            .collect()
+    }
+
     fn goal(&self, ob: &ObligationId) -> Result<(&QueryFile, &SidecarQuery, u32), QueryError> {
         let at = self.goals.get(ob).ok_or_else(|| QueryError::Unavailable {
             reason: format!("no query for Proof_Obligation {}", ob.as_str()),

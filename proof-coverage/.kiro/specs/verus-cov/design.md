@@ -172,7 +172,7 @@ Runs Verus and yields the verification result and, on success, the per-obligatio
 enum VerusResult {
     Verified(VerifiedRun),              // obligations + source model available
     VerificationFailed(Vec<FailedObligation>),
-    VerusError { stderr: String },      // Req 1.5
+    VerusError { stderr: Vec<u8> },     // Req 1.5: the bytes, unchanged
     CannotStartVerus { os_error: String }, // Req 1.12
 }
 

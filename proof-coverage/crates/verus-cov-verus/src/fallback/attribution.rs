@@ -46,6 +46,19 @@
 //!   are all Unattributed_Hypotheses, since nothing in the log names the
 //!   statement they come from.
 //!
+//! # Requires inherited from a trait method of another crate
+//!
+//! A function that implements a trait method declared outside the
+//! Target_Crate inherits that declaration's requires clauses, which are not
+//! Source_Elements; the Precondition_Check needs their number (Requirements
+//! 14.1, 15.7). Nothing in the log ties the implementation's query to the
+//! declaration, so [`outside_trait_requires`] finds the declaration by name:
+//! the one `Function-Specs` path of another crate ending in
+//! `::<trait>::<method>` with a `req%` definition, counting its labeled
+//! conjuncts. Two candidate paths (traits of the same name in two crates),
+//! an unlabeled or inconsistent definition, or none at all leave the
+//! function out, so its Precondition_Check lists only its own requires.
+//!
 //! # Matching `ens%` conjuncts to ensures clauses
 //!
 //! `req_ens_to_air` (`vir/src/sst_to_air_func.rs`) defines `ens%f` as
@@ -69,8 +82,8 @@ use crate::obligations::PathResolver;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use verus_cov_core::labeler::Assertion;
-use verus_cov_model::ids::ElementId;
-use verus_cov_model::source::{ElementKind, SourceFunction, SourceModel};
+use verus_cov_model::ids::{ElementId, FunctionId};
+use verus_cov_model::source::{ElementKind, SourceFunction, SourceModel, TraitDeclaration};
 
 /// What the classification needs to know about the Target_Crate.
 pub(crate) struct Crate<'a> {
@@ -242,6 +255,52 @@ pub(crate) fn requires_definitions(file: &LogFile) -> BTreeMap<String, Option<Ve
             && d.predicate.starts_with("req%")
         {
             out.insert(path.to_owned(), req_conjuncts(&file.text, d.body));
+        }
+    }
+    out
+}
+
+/// For each function of the Target_Crate that implements a trait method
+/// declared outside the Target_Crate, the number of requires clauses it
+/// inherits from that declaration (Requirements 14.1, 15.7), when the log
+/// settles it without doubt: among the `req%` definitions of `requires`
+/// ([`requires_definitions`] of every file), exactly one function path of
+/// another crate ends in `::<trait>::<method>`, where `<trait>` is the last
+/// segment of the trait path as written, and every definition of that path
+/// has all its conjuncts labeled, in the same number. Otherwise, and when
+/// that number is zero, the function is left out.
+pub(crate) fn outside_trait_requires(
+    krate: &Crate<'_>,
+    requires: &[BTreeMap<String, Option<Vec<String>>>],
+) -> BTreeMap<FunctionId, usize> {
+    let mut out = BTreeMap::new();
+    for f in &krate.model.functions {
+        let Some(link) = &f.implements else {
+            continue;
+        };
+        if link.declaration != TraitDeclaration::OutsideTargetCrate {
+            continue;
+        }
+        let written = link.trait_path.split('<').next().unwrap_or_default();
+        let Some(name) = written.rsplit("::").next().filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        let suffix = format!("::{name}::{}", link.method);
+        let mut found: BTreeMap<&str, BTreeSet<Option<usize>>> = BTreeMap::new();
+        for (path, conjuncts) in requires.iter().flatten() {
+            if path.ends_with(&suffix) && !krate.is_own(path) {
+                found
+                    .entry(path.as_str())
+                    .or_default()
+                    .insert(conjuncts.as_ref().map(Vec::len));
+            }
+        }
+        let mut paths = found.into_values();
+        if let (Some(counts), None) = (paths.next(), paths.next())
+            && let [Some(n)] = counts.into_iter().collect::<Vec<_>>()[..]
+            && n > 0
+        {
+            out.insert(f.id.clone(), n);
         }
     }
     out
@@ -744,7 +803,7 @@ mod tests {
 
     use verus_cov_model::ids::FunctionId;
     use verus_cov_model::source::{
-        DeclarationForm, FunctionMode, SourceModelElement, SpanCandidates,
+        DeclarationForm, FunctionMode, SourceModelElement, SpanCandidates, TraitLink,
     };
 
     /// `crate::<name>` with `req` requires and `ens` ensures clauses.
@@ -908,5 +967,84 @@ mod tests {
             assert_eq!(class(&m, s, "(> x 0)"), "U", "{s}");
         }
         assert_eq!(class(&m, "Function-Axioms lib::s", "(> x 0)"), "P");
+    }
+
+    #[test]
+    fn inherited_requires_of_outside_trait_methods() {
+        let mut m = model(&[("Never::valid_op", 0, 0, false), ("local", 0, 0, false)]);
+        let link = |path: &str, declaration| TraitLink {
+            trait_path: path.into(),
+            method: "valid_op".into(),
+            declaration,
+        };
+        m.functions[0].implements = Some(link(
+            "ResourceAlgebra",
+            TraitDeclaration::OutsideTargetCrate,
+        ));
+        m.functions[1].implements = Some(link(
+            "ResourceAlgebra",
+            TraitDeclaration::InTargetCrate {
+                function: FunctionId::new("crate::other"),
+            },
+        ));
+        let resolver = PathResolver::new(&m, "lib");
+        let krate = Crate {
+            name: "lib",
+            model: &m,
+            resolver: &resolver,
+        };
+        let defs = |entries: &[(&str, Option<usize>)]| -> BTreeMap<String, Option<Vec<String>>> {
+            entries
+                .iter()
+                .map(|(p, n)| (p.to_string(), n.map(|n| vec!["c".to_string(); n])))
+                .collect()
+        };
+        let trait_path = "vstd::resource::algebra::ResourceAlgebra::valid_op";
+        let got = outside_trait_requires(&krate, &[defs(&[(trait_path, Some(1))])]);
+        assert_eq!(
+            got.into_iter().collect::<Vec<_>>(),
+            [(FunctionId::new("crate::Never::valid_op"), 1)]
+        );
+        // A generic or qualified trait path names the same trait.
+        m.functions[0].implements = Some(link(
+            "vstd::resource::algebra::ResourceAlgebra<u8>",
+            TraitDeclaration::OutsideTargetCrate,
+        ));
+        let krate = Crate {
+            name: "lib",
+            model: &m,
+            resolver: &resolver,
+        };
+        assert_eq!(
+            outside_trait_requires(&krate, &[defs(&[(trait_path, Some(2))])]).len(),
+            1
+        );
+        // In doubt: two candidate paths, an unlabeled definition, disagreeing
+        // definitions, the crate's own path, or no requires at all.
+        for files in [
+            vec![defs(&[
+                (trait_path, Some(1)),
+                ("other::ResourceAlgebra::valid_op", Some(1)),
+            ])],
+            vec![defs(&[(trait_path, None)])],
+            vec![
+                defs(&[(trait_path, Some(1))]),
+                defs(&[(trait_path, Some(2))]),
+            ],
+            vec![defs(&[("lib::ResourceAlgebra::valid_op", Some(1))])],
+            vec![defs(&[(trait_path, Some(0))])],
+            vec![],
+        ] {
+            assert!(
+                outside_trait_requires(&krate, &files).is_empty(),
+                "{files:?}"
+            );
+        }
+        // Two files agreeing settle it.
+        let files = [
+            defs(&[(trait_path, Some(1))]),
+            defs(&[(trait_path, Some(1))]),
+        ];
+        assert_eq!(outside_trait_requires(&krate, &files).len(), 1);
     }
 }
