@@ -334,7 +334,8 @@ fn api_misuse_is_rejected_by_the_type_system() {
     let (ok, text) = check("api_tables_valid");
     assert!(ok, "well-formed tables must pass the build-time validation:\n{text}");
     let cases: &[(&str, &[&str])] = &[
-        ("api_reentry", &["error[E0499]", "cannot borrow `cx.state` as mutable more than once"]),
+        // 2026-12-04: a role's slot cannot be entered twice either.
+        ("api_reentry", &["error[E0499]", "cannot borrow `cx.state` as mutable more than once", "cannot borrow `cx.ping` as mutable more than once"]),
         ("api_escape", &["lifetime may not live long enough"]),
         ("api_undeclared", &["error[E0609]", "no field `other` on type `Beta`"]),
         // Audit of 2026-12-03: the cells are private to the Job wrappers;
@@ -347,7 +348,8 @@ fn api_misuse_is_rejected_by_the_type_system() {
         ("api_protocol_reuse", &["error[E0382]", "use of moved value: `a`"]),
         // Task 21.4 (R42.1): the `Plain` derive.
         ("api_plain_fields", &["error[E0277]", "`&'static u32: Plain` is not satisfied", "`bool: Plain` is not satisfied"]),
-        ("api_plain_enum", &["R42.1: `Plain` cannot be derived for an enum", "R42.1: a `Plain` message type must be `#[repr(C)]` or `#[repr(transparent)]`"]),
+        // 2026-12-04: nor on a struct with padding bytes or a generic one.
+        ("api_plain_enum", &["R42.1: `Plain` cannot be derived for an enum", "R42.1: a `Plain` message type must be `#[repr(C)]` or `#[repr(transparent)]`", "R42.1: a `Plain` message type must have no padding bytes", "R42.1: a `Plain` message type cannot be generic"]),
         // Task 21.6 (R41.3, A-P8): the `after` gating of Protocol roles; each
         // member carries its own `rsk::app!` declaration, which the Generator
         // refuses.

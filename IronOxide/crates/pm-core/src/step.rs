@@ -72,6 +72,11 @@
 //! `Paced` event arms it from the state; and the report of a ventricular
 //! Pace that had been accounted arms the atrial Pace the ventricular event
 //! made pending.
+//!
+//! Only a Pace a compare can have delivered is accounted (`account`,
+//! finding B52, 2026-12-04): not the Pace of an unconfirmed Chamber, whose
+//! compare is spent, and not the atrial Pace while the ventricle is
+//! unconfirmed, which nothing has armed yet.
 
 use crate::event::{Arming, Battery, Command, Event, Marker, Pace};
 #[cfg(creusot)]
@@ -795,10 +800,24 @@ fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *st) ==> p2_atrium(*p, ^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
+// 2026-12-04 (finding B52): a Pace no compare can have delivered is not accounted.
+#[cfg_attr(creusot, creusot_std::macros::ensures((match c { Chamber::A => (*st).chamber@[0].unconfirmed || (*st).chamber@[1].unconfirmed, Chamber::V => (*st).chamber@[1].unconfirmed }) ==> ^st == *st))]
 #[inline(always)]
 fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
     let pending = st.chamber[c.index()].pending;
-    if pending.armed && instant.is_at_or_after(pending.at) {
+    // 2026-12-04 (finding B52): only a Pace a compare can have delivered
+    // is accounted. A Chamber whose Pace has fired and is not yet reported
+    // has no compare armed (its report arms the next one), so the Pace it
+    // has pending cannot have been delivered. And the atrial Pace of a
+    // ventricular Pace that is not yet reported was made pending by that
+    // Pace's accounting with nothing armed for it (the ventricular report
+    // arms it). Until this date both were accounted once their instants
+    // had passed: the first recorded Paces that never happened for as long
+    // as a report was missing, and the second left the atrium unconfirmed
+    // with no report to come, so that no atrial Pace was armed again.
+    let spent = st.chamber[c.index()].unconfirmed;
+    let unarmed = matches!(c, Chamber::A) && st.chamber[Chamber::V.index()].unconfirmed;
+    if pending.armed && instant.is_at_or_after(pending.at) && !spent && !unarmed {
         apply_pace(p, st, c, pending.at);
         st.chamber[c.index()].unconfirmed = true;
     }

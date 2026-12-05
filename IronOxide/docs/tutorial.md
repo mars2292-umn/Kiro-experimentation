@@ -805,7 +805,7 @@ Each role's state lives in a slot in the Task's context. A Job takes it out, per
 
 <!-- compiled by xtask/tests/tutorial.rs: ex5c-alpha -->
 ```rust
-pub fn alpha(cx: rsk_ctx::Alpha) {
+pub fn alpha(mut cx: rsk_ctx::Alpha) {
     use rsk_roles::ping_a::{NotReceived, NotSent, RecvS1, State};
     let next = match cx.ping.take(State::Empty) {
         State::S0(a) => match a.send_req(1) {

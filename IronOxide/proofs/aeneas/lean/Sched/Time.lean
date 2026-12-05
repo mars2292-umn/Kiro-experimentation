@@ -429,6 +429,7 @@ macro_rules
 
 /-! ## The reading: one per timer entry -/
 
+set_option maxHeartbeats 2000000 in
 /-- `Kernel::periodic_release` leaves the reading. -/
 theorem periodic_release_now {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {t : U8} {i : Usize}

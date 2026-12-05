@@ -5,7 +5,7 @@
 
 api_decl::rsk_partition_part0!();
 
-pub fn alpha(cx: rsk_ctx::Alpha) {
+pub fn alpha(mut cx: rsk_ctx::Alpha) {
     use rsk_roles::ping_a::{NotSent, State};
     let next = match cx.ping.take(State::Empty) {
         State::S0(a) => {
@@ -21,7 +21,7 @@ pub fn alpha(cx: rsk_ctx::Alpha) {
     cx.ping.store(next);
 }
 
-pub fn beta(cx: rsk_ctx::Beta) {
+pub fn beta(mut cx: rsk_ctx::Beta) {
     cx.ping.store(rsk_roles::ping_b::State::Empty);
 }
 

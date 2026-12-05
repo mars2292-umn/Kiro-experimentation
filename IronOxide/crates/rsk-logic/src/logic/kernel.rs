@@ -1026,7 +1026,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
                 let nominal = old.timing.nominal[t] as int;
                 let within = nominal + cfg.tasks[t].deadline as int <= cfg.operating_duration as int;
                 &&& (old.sched.release[t] == REL_NONE && !old.stopped[p] && within
-                    ==> exists|k: int| old.history@.len() <= k < v.history@.len() && #[trigger] v.release_step(k, t) && v.history@[k].arg == nominal)
+                    ==> (exists|k: int| old.history@.len() <= k < v.history@.len() && #[trigger] v.release_step(k, t) && v.history@[k].arg == nominal) || v.safe_state)
                 &&& (old.sched.release[t] != REL_NONE && !old.stopped[p] && within
                     ==> v.mit_violations[p] >= Self::incremented(old.mit_violations[p])
                         || v.reinit_partition[p] || v.stopped[p] || v.safe_state)
@@ -1047,7 +1047,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         let p = cfg.tasks[t].partition as int;
         let nominal = old.timing.nominal[t] as int;
         let within = nominal + cfg.tasks[t].deadline as int <= cfg.operating_duration as int;
-        if old.sched.release[t] == REL_NONE && !old.stopped[p] && within {
+        if old.sched.release[t] == REL_NONE && !old.stopped[p] && within && !v.safe_state {
             let k = choose|k: int| old.history@.len() <= k < v.history@.len() && #[trigger] v.release_step(k, t) && v.history@[k].arg == nominal;
             assert(new.release_step(k, t));
         }
@@ -3031,7 +3031,8 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     /// R9.1, R9.2, R9.7, R9.8: the nominal instant of Periodic_Task `t`
     /// arrived. The Release becomes pending unless one is already pending
     /// (discard with MIT_Violation), and the next nominal instant is armed.
-    #[verifier::rlimit(40)]
+    // 2026-12-04: 40 until the safe-state branch.
+    #[verifier::rlimit(120)]
     #[verifier::spinoff_prover]
     fn periodic_release(&mut self, cfg: &Config<NT, NR, NP>, t: u8, i: usize)
         requires old(self).inv(cfg), (t as int) < NT, i < NS,
@@ -3076,8 +3077,17 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         // R9.9: a Job whose absolute deadline lies beyond the operating
         // duration can never complete within it; its Release is not made.
         let within_duration = nominal + cfg.tasks[t as usize].deadline <= cfg.operating_duration;
+        // 2026-12-04 (the audit's low finding): no Release is made in the
+        // safe state (R9.9, R14.4). `timer_event` tests the safe state once,
+        // at its entry; a slot served earlier in the same entry can enter it
+        // (a Deadline miss or an Overrun whose response is the safe state,
+        // the end of the operating duration), and until this date a release
+        // slot due at the same entry still made its Release pending, armed
+        // the Task's deadline slot and recorded the Release after the safe
+        // state. The nominal instant advances as for a stopped Partition;
+        // a Release already pending is discarded as before (R9.8).
         if !self.stopped[partition as usize] && within_duration {
-            if self.sched.release[t as usize] == REL_NONE {
+            if self.sched.release[t as usize] == REL_NONE && !self.safe_state {
                 if self.sched.job[t as usize] != JOB_NONE {
                     // R9.7: the previous Job has not completed; the Release waits.
                     self.push_event(cfg, EV_RELEASE_OVERLAP, t, partition, PRS_RELEASE, 0);
@@ -3107,13 +3117,19 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
                     // Every other Periodic_Task is kept: only t's deadline slot was armed.
                     Self::lemma_env_slots(old(self), self, cfg, i as int, cfg.slot_deadline[t as int] as int);
                 }
-            } else {
+            } else if self.sched.release[t as usize] != REL_NONE {
                 // R9.8: a Release is already pending; discard this one.
                 let ghost before = *self;
                 self.mit_violation(cfg, t, partition, t);
                 proof {
                     self.lemma_violation_keeps_timing(&before, cfg, partition as int, t as int);
                     assert(before == *old(self));
+                }
+            } else {
+                // The safe state: nothing is made.
+                proof {
+                    assert(*self == *old(self) && self.safe_state);
+                    Self::lemma_env_slots(old(self), self, cfg, i as int, i as int);
                 }
             }
         } else {

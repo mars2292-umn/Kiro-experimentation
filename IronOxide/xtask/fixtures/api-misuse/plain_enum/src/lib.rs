@@ -1,6 +1,8 @@
 //! R42.1 (task 21.4): `Plain` cannot be derived for an enum (not every bit
 //! pattern of its size is a value) nor for a struct without a `#[repr(C)]`
-//! or `#[repr(transparent)]` layout; the derive names the rule.
+//! or `#[repr(transparent)]` layout; the derive names the rule. Since
+//! 2026-12-04 nor for a struct with padding bytes (they would cross the
+//! Partition boundary undefined) nor for a generic struct.
 #![no_std]
 #![forbid(unsafe_code)]
 
@@ -18,11 +20,24 @@ pub struct Unlaid {
     pub seq: u32,
 }
 
-pub fn alpha(cx: rsk_ctx::Alpha) {
+#[derive(Clone, Copy, rsk::Plain)]
+#[repr(C)]
+pub struct Padded {
+    pub tag: u8,
+    pub value: u32,
+}
+
+#[derive(Clone, Copy, rsk::Plain)]
+#[repr(C)]
+pub struct Generic<T: Copy> {
+    pub value: T,
+}
+
+pub fn alpha(mut cx: rsk_ctx::Alpha) {
     cx.ping.store(rsk_roles::ping_a::State::Empty);
 }
 
-pub fn beta(cx: rsk_ctx::Beta) {
+pub fn beta(mut cx: rsk_ctx::Beta) {
     cx.ping.store(rsk_roles::ping_b::State::Empty);
 }
 

@@ -34,7 +34,7 @@ pub fn alpha(mut cx: rsk_ctx::Alpha) {
 }
 
 #[cfg_attr(creusot, rsk::creusot_std::macros::requires(rsk_spec::beta_pre(&cx)))]
-pub fn beta(cx: rsk_ctx::Beta) {
+pub fn beta(mut cx: rsk_ctx::Beta) {
     {
         use rsk_roles::ping_b::State;
         let state = cx.ping.take(State::Empty);

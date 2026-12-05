@@ -563,8 +563,8 @@ reviewed = "a10665dcfddd9f8d"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "dma_write_core"
 tool = "verus"
-says = "The Kernel's invariant is preserved. If the write is performed: the channel exists and belongs to the Partition of the Job on top; the offset is a word inside the 4 KiB window; the register addressed is `dma_reg_unmediated`; the model's record of register writes has exactly one more entry, that register and that value; and the Kernel's state is as before. If it is refused, the record is unchanged. Either way the record of programmed transfers is unchanged: this service never programs a transfer."
-reviewed = "61059435d914800a"
+says = "The Kernel's invariant is preserved. If the write is performed: the channel exists and belongs to the Partition of the Job on top; the offset is a word inside the 4 KiB window; the register addressed is `dma_reg_unmediated`; the model's record of register writes has exactly one more entry, that register and that value; and the Kernel's state is as before. If it is refused, the record is unchanged. Either way the record of programmed transfers is unchanged: this service never programs a transfer. Since 2026-12-04: a performed write to the ENABLE register carries 0 or the SPIM mode and no other value."
+reviewed = "bbbb9ecf34d9babb"
 
 [[row.statement]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
@@ -1482,8 +1482,8 @@ reviewed = "22f1897f6900f174"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "endpoint_recv_core"
 tool = "verus"
-says = "The invariants are preserved; a receive that is not refused leaves the Kernel's state exactly as it was; if it succeeds, it takes the oldest label of the channel's sequence and delivers that word first, and (2026-11-21) changes no word outside the receiver's buffer and, under the layout premise, delivers every word of the oldest message and leaves the other messages in order (`recv_message_ok`, see R39); the charge point is not moved. The peer-state flag of the role is treated as in the send: reported only when set, cleared by the report, and a receive that goes ahead found it clear."
-reviewed = "f763c49ce0d37f57"
+says = "The invariants are preserved; a receive that is not refused leaves the Kernel's state exactly as it was; if it succeeds, it takes the oldest label of the channel's sequence and delivers that word first, and (2026-11-21) changes no word outside the receiver's buffer and, under the layout premise, delivers every word of the oldest message and leaves the other messages in order (`recv_message_ok`, see R39); the charge point is not moved. The peer-state flag of the role is treated as in the send: reported only when set, cleared by the report, and a receive that goes ahead found it clear. Since 2026-12-04: a receive that is refused leaves every channel and every delivery mark as it was."
+reviewed = "07df53c10b4a6110"
 
 [[row.statement]]
 file = "crates/rsk-logic/src/logic/endpoint.rs"
@@ -1856,7 +1856,7 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "endpoint_recv_core"
 tool = "verus"
 says = "The same three clauses for a receive: the report only when the role's flag was set, with that flag cleared and nothing else changed; no message delivered to a role whose flag is set; the flags unchanged unless reported."
-reviewed = "f763c49ce0d37f57"
+reviewed = "07df53c10b4a6110"
 
 [[row.statement]]
 file = "proofs/aeneas/lean/Sched/EndpointReinit.lean"

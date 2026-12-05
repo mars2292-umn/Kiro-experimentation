@@ -1994,7 +1994,8 @@ fn dma_disarm_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A
 /// window (those are programmed by `dma_request_core` alone, after the
 /// buffer check of R17.1; list mode stays off); anything else is refused
 /// before any register is written and is a spatial violation of the
-/// Partition (R17.2). Tasks (START, STOP), events, shortcuts, ENABLE,
+/// Partition (R17.2). Tasks (START, STOP), events, shortcuts, ENABLE
+/// (with the values of `dma_enable_ok` only, since 2026-12-04),
 /// FREQUENCY, CONFIG, and pin selection are what a Partition drives this
 /// way. Returns whether the write was performed.
 /// R17.3: the register the write service addresses for channel `i` and
@@ -2012,6 +2013,32 @@ pub open spec fn dma_reg_unmediated<T: Tables>(tables: &T, i: int, reg: u32) -> 
         && (#[trigger] spec_dma_of(tables, j)).ptr & 0xFFFF_F000 == spec_dma_of(tables, i).ptr & 0xFFFF_F000
         ==> reg != spec_dma_of(tables, j).ptr && reg != spec_dma_of(tables, j).maxcnt
             && reg != spec_dma_of(tables, j).lists[0] && reg != spec_dma_of(tables, j).lists[1]
+}
+
+/// The ENABLE register of an nRF serial peripheral (PS 6.26: offset 0x500)
+/// and the value that selects the SPI master with EasyDMA.
+pub const DMA_ENABLE_OFFSET: u32 = 0x500;
+pub const DMA_ENABLE_SPIM: u32 = 7;
+
+/// R17.5, R17.6 (2026-12-04, the audit's low finding): what a Partition
+/// may write to the ENABLE register of the window: 0 (disabled) or the
+/// SPIM mode. The serial peripherals of the nRF52 share a register block
+/// between the SPI master, the SPI slave and the two-wire modes, selected
+/// by ENABLE, with the EasyDMA pointer and count registers at the same
+/// offsets. The channel tables describe the SPIM class alone
+/// (`rsk_gen::target::SPIM_DMA`): the stop task the Kernel triggers at a
+/// Partition's stop or restart is SPIM's and ends no transfer of another
+/// mode, and the lending library reads ENABLE != 7 as "no transfer". Until
+/// this date any value was written.
+pub open spec fn spec_dma_enable_ok(offset: u32, value: u32) -> bool {
+    offset == DMA_ENABLE_OFFSET ==> value == 0 || value == DMA_ENABLE_SPIM
+}
+
+#[verifier::when_used_as_spec(spec_dma_enable_ok)]
+fn dma_enable_ok(offset: u32, value: u32) -> (ok: bool)
+    ensures ok == spec_dma_enable_ok(offset, value),
+{
+    offset != DMA_ENABLE_OFFSET || value == 0 || value == DMA_ENABLE_SPIM
 }
 
 // In a solver instance of its own, as the two functions before it.
@@ -2032,6 +2059,9 @@ fn dma_write_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             && old(k).spec_part()[old(k).spec_stack(old(k).spec_depth() - 1)] == spec_dma_of(tables, i as int).partition as int,
         ok ==> offset < 0x1000 && offset % 4 == 0,
         ok ==> dma_reg_unmediated(tables, i as int, dma_write_reg(tables, i as int, offset)),
+        // 2026-12-04 (the audit's low finding): the ENABLE register takes
+        // "disabled" or the SPIM mode and no other value (`dma_enable_ok`).
+        ok ==> dma_enable_ok(offset, value),
         ok ==> final(hw).hw().dma_writes == old(hw).hw().dma_writes.push((dma_write_reg(tables, i as int, offset) as int, value as int)),
         !ok ==> final(hw).hw().dma_writes == old(hw).hw().dma_writes,
         final(hw).hw().dma == old(hw).hw().dma,
@@ -2072,7 +2102,7 @@ fn dma_write_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
             }
             j += 1;
         }
-        accepted = owned && d.ptr != 0 && !mediated;
+        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);
         proof {
             k.lemma_stack_rising();
         }
@@ -2651,6 +2681,8 @@ fn channel_pop(state: &mut ArchState, ch: usize, cap: u8) -> (slot: Option<u8>)
             && final(state).fifos[ch as int] == channel_before(old(state).fifos[ch as int], cap as int),
         forall|c: int| 0 <= c < MAX_CHANNELS && c != ch ==> final(state).fifos[c] == old(state).fifos[c],
         final(state).peer_changed == old(state).peer_changed,
+        // 2026-12-04: nor a delivery mark.
+        final(state).delivered == old(state).delivered,
         super::plan::arch_frame(*final(state), *old(state)),
         // HW-13 (2026-11-15): the charge point of the executing Job's cycle segment is not moved.
         floors_kept(*old(state), *final(state)),
@@ -3461,6 +3493,9 @@ fn endpoint_send_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
 /// The receive service (task 21.2; R40.4, R42.2): takes the oldest message
 /// of the role's incoming channel, the other role's outgoing one, and
 /// copies it into the Partition; an empty channel returns `ENDPOINT_EMPTY`.
+// 2026-12-04: with the clause on a refused receive the default budget no
+// longer suffices.
+#[verifier::rlimit(40)]
 #[verifier::spinoff_prover]
 fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, arg: u32, ptr: u32, len: u32) -> (r: (u32, Ghost<int>))
     requires old(k).inv(),
@@ -3502,6 +3537,12 @@ fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
             && *final(k) == *old(k) && final(hw).hw() == old(hw).hw(),
         r.0 != ENDPOINT_PEER && r.0 != ENDPOINT_REFUSED ==> 0 <= spec_role_slot(arg) < MAX_ROLE_SLOTS && !old(state).peer_changed[spec_role_slot(arg)],
         r.0 != ENDPOINT_PEER ==> final(state).peer_changed == old(state).peer_changed,
+        // 2026-12-04 (the audit's low finding): a receive that is refused
+        // leaves every channel as it was, as a refused send does. Until
+        // this date a refusal after the oldest slot was taken (a slot
+        // outside the Endpoint storage, which the Config_Checker's placement
+        // check excludes) lost that message.
+        r.0 == ENDPOINT_REFUSED ==> (forall|c: int| 0 <= c < MAX_CHANNELS ==> #[trigger] final(state).fifos[c] == old(state).fifos[c]) && final(state).delivered == old(state).delivered,
 {
     let (e, role, from, cfg) = match endpoint_args(k, tables, arg, ptr, len) {
         Some(a) => a,
@@ -3522,6 +3563,7 @@ fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
     }
     // The channel from `from` to `role` (task 21.7).
     let ch = channel_index(e, from, role);
+    let saved = state.fifos[ch];
     let slot = match channel_pop(state, ch, cfg.capacity) {
         Some(s) => s,
         None => return (ENDPOINT_EMPTY, ghost_int(0)),
@@ -3553,6 +3595,16 @@ fn endpoint_recv_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mu
             (ENDPOINT_OK, ghost_int(first))
         }
         None => {
+            let ghost popped = *state;
+            state.fifos[ch] = saved;
+            proof {
+                assert(saved == old(state).fifos[ch as int]);
+                assert forall|c: int| 0 <= c < MAX_CHANNELS implies #[trigger] state.fifos[c] == old(state).fifos[c] by {
+                    if c != ch as int {
+                        assert(state.fifos[c] == popped.fifos[c]);
+                    }
+                }
+            }
             k.fault(EV_API_MISUSE, false);
             (ENDPOINT_REFUSED, ghost_int(0))
         }

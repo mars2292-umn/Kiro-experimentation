@@ -19,11 +19,11 @@ pub struct Flagged {
     pub armed: bool,
 }
 
-pub fn alpha(cx: rsk_ctx::Alpha) {
+pub fn alpha(mut cx: rsk_ctx::Alpha) {
     cx.ping.store(rsk_roles::ping_a::State::Empty);
 }
 
-pub fn beta(cx: rsk_ctx::Beta) {
+pub fn beta(mut cx: rsk_ctx::Beta) {
     cx.ping.store(rsk_roles::ping_b::State::Empty);
 }
 

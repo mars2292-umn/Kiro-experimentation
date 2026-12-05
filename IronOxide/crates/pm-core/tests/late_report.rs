@@ -2,22 +2,17 @@
 //! 2026-12-04): what `step` does when the report of a Pace that has fired
 //! is given only after later events.
 //!
-//! The statement the finding asked for, "a Chamber the state holds
-//! unconfirmed has a Pace armed or forced in the driver", is false of
-//! `step` by itself, and the second test here is the sequence that shows
-//! it (it is ignored: it fails, and is kept as the reproduction of an open
-//! finding). In a Mode that paces both Chambers the atrial Pace is made
+//! Finding B52: in a Mode that paces both Chambers the atrial Pace is made
 //! pending by the ventricular one. A ventricular Pace accounted at a tick,
 //! before its report, makes the atrial Pace pending with nothing armed for
-//! it (the report arms it: "the atrial Pace it made pending was armed by
-//! nothing yet", `step`). If a second event later than that atrial instant
-//! comes before the ventricular report, the atrial Pace is accounted as
-//! delivered, though no compare was armed for it; the atrium is then
-//! unconfirmed with no report to come, the ventricular report does not arm
-//! an unconfirmed Chamber, and no atrial Pace is armed again. It takes a
-//! ventricular report later than the ventriculoatrial interval (850 ms
-//! with the nominal set), which the Application excludes by the `pace`
-//! Task's Deadline and not by anything in `step`.
+//! it (the report arms it). Until 2026-12-04 a second event later than
+//! that atrial instant, come before the ventricular report, accounted the
+//! atrial Pace as delivered though no compare was armed for it: the atrium
+//! was unconfirmed with no report to come and no atrial Pace was armed
+//! again (0 atrial Paces in five seconds, run on that date). And a Chamber
+//! whose report was missing past its next instant had that next Pace
+//! accounted too, a Pace that never happened. `step` now accounts only a
+//! Pace a compare can have delivered.
 #![forbid(unsafe_code)]
 
 use pm_core::*;
@@ -106,14 +101,39 @@ fn pacing_goes_on_after_a_late_atrial_report() {
     assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
 }
 
-/// A late ventricular report: the open finding. As `step` stands the
-/// atrium is left unconfirmed with no compare armed and is not paced again
-/// (0 atrial Paces in the five seconds, 2026-12-04); this test states what
-/// should hold and fails until `step` is changed.
+/// A late ventricular report (the sequence of finding B52): the report
+/// arms the atrial Pace the accounting made pending, and both Chambers go
+/// on pacing.
 #[test]
-#[ignore = "open finding of 2026-12-04: fails as `step` stands"]
 fn pacing_goes_on_after_a_late_ventricular_report() {
     let (a, v, s) = run(1);
     assert!(a >= 4 && v >= 4, "atrial {a}, ventricular {v}");
     assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
+}
+
+/// A ventricular report missing for two and a half seconds, a tick every
+/// 20 ms: the state accounts the Pace that fired and no other (its next
+/// instants pass with no compare armed), and once the report is given both
+/// Chambers pace again.
+#[test]
+fn no_pace_is_accounted_that_no_compare_delivered() {
+    let p = Params { mode: Mode::DDD, ..Params::NOMINAL };
+    let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
+    let mut drv: Compares = [None, None];
+    apply(&mut s, &mut drv, tick(0));
+    // The atrial Pace at its instant, reported; the ventricular one fires and is not reported.
+    let ta = drv[0].take().expect("an atrial compare");
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::A, at: Micros(ta) });
+    let tv = drv[1].take().expect("a ventricular compare");
+    let mut t = tv + 10_000;
+    while t < tv + 2_500_000 {
+        apply(&mut s, &mut drv, tick(t));
+        assert_eq!(drv, [None, None], "nothing is armed while the report is missing");
+        assert!(s.chamber[1].unconfirmed && !s.chamber[0].unconfirmed);
+        assert_eq!(s.chamber[1].last.0, tv, "the last ventricular event is the Pace that fired");
+        t += 20_000;
+    }
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::V, at: Micros(tv) });
+    assert!(!s.chamber[1].unconfirmed);
+    assert!(drv[0].is_some() && drv[1].is_some(), "the report arms both Chambers: {drv:?}");
 }

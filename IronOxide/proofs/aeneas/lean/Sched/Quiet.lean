@@ -205,7 +205,11 @@ theorem dma_write_core_true {k k' : K} {hw hw' : A} {tables : T} {i : Usize} {p 
     k' = k := by
   unfold _root_.rsk_kernel.arch.cm4.entry.dma_write_core at h
   peel h
-  all_goals simp_all
+  all_goals first
+    | rfl
+    | exact absurd rfl (by assumption : ¬true = true)
+    | exact Bool.noConfusion (by assumption : false = true)
+    | simp_all
 
 /-- A receive that is not refused leaves the Kernel as it found it. -/
 theorem endpoint_recv_core_same {k k' : K} {hw hw' : A} {tables : T}

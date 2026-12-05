@@ -80,7 +80,8 @@ fn expand(input: TokenStream2) -> TokenStream2 {
 /// size is a value of it (the primitives and arrays of `Plain` types are
 /// the base cases; `bool`, `char`, enums, and references are not `Plain`,
 /// and a field of such a type is a trait-bound error naming it). Enums,
-/// unions, and structs without a defined layout are rejected: the bytes
+/// unions, generic structs, structs with padding bytes (2026-12-04) and
+/// structs without a defined layout are rejected: the bytes
 /// cross a Partition boundary as the Kernel copies them, so their layout
 /// is part of the interface. The `unsafe impl` is the derive's, inside the
 /// `rsk` boundary (PR-20): a Partition crate keeps `#![forbid(unsafe_code)]`.
@@ -123,6 +124,16 @@ mod plain {
         if !layout {
             return Err(syn::Error::new_spanned(name, "R42.1: a `Plain` message type must be `#[repr(C)]` or `#[repr(transparent)]`: its bytes cross a Partition boundary as the Kernel copies them, so their layout is part of the interface"));
         }
+        // 2026-12-04 (the audit's finding): no padding. The message is
+        // written into the word buffer as a value of its type, which leaves
+        // padding bytes undefined, and the Kernel copies every byte of the
+        // buffer to the receiving Partition. The size must be the sum of
+        // the fields' sizes; the test is a constant of the deriving crate,
+        // so a generic type, whose layout is not known here, is refused.
+        if !input.generics.params.is_empty() {
+            return Err(syn::Error::new_spanned(&input.generics, "R42.1: a `Plain` message type cannot be generic: that it has no padding bytes cannot be checked where it is declared"));
+        }
+        let sizes = fields.iter().map(|ty| quote!(+ ::core::mem::size_of::<#ty>()));
         let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
         let mut bounds = Vec::new();
         for ty in &fields {
@@ -138,13 +149,18 @@ mod plain {
         // `#[repr(C)]` or `#[repr(transparent)]` struct whose every field is
         // `Plain` (the where-clause and the field assertions make the
         // compiler check it in the deriving crate): the bytes are those of
-        // `Plain` fields and padding, every bit pattern of which is a value,
-        // and no field holds a reference, pointer, or interior mutability.
+        // `Plain` fields, every bit pattern of which is a value, with no
+        // padding between or after them (the size assertion below), and no
+        // field holds a reference, pointer, or interior mutability.
         Ok(quote! {
             const _: () = {
                 fn __rsk_plain_field<T: ::rsk::Plain>() {}
                 #[allow(dead_code)]
                 fn __rsk_plain_fields #impl_generics () #where_all { #(#checks)* }
+                assert!(
+                    ::core::mem::size_of::<#name>() == 0 #(#sizes)*,
+                    "R42.1: a `Plain` message type must have no padding bytes: order or widen its fields so that its size is the sum of theirs"
+                );
             };
             unsafe impl #impl_generics ::rsk::Plain for #name #ty_generics #where_all {}
         })

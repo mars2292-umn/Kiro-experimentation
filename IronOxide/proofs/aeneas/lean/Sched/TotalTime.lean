@@ -546,26 +546,34 @@ theorem periodic_release_kt (t : U8) (i : Usize) (hk : KT k) (hc : CT cfg NS)
       · split
         · step as ⟨ i8, hi8 ⟩
           split
-          · step as ⟨ i10, hi10 ⟩
-            refine WP.spec_bind
-              (Pₘ := fun self2 : logic.kernel.Kernel NT NR NP NL NS NE => KT self2) ?_
-              (fun self2 h2 => ?_)
-            · split
-              · refine WP.spec_bind prs_release_total (fun i11 _ => ?_)
-                exact WP.spec_mono (push_kt k cfg _ _ _ _ _ hk) (fun _ h => h.1)
+          · split
+            · step as ⟨ i10, hi10 ⟩
+              split
+              · exact mit_violation_kt k cfg t tc.partition t hk hc hpart ht
               · exact (WP.spec_ok _).mpr hk
-            · refine WP.spec_bind (make_pending_spec cfg self2.sched t ht h2.ki.s) (fun s hs => ?_)
-              refine WP.spec_bind (periodic_due_spec cfg self2.timing t nominal ht h2.tm)
-                (fun t1 ht1 => ?_)
-              step as ⟨ tc3, htc3 ⟩
-              have hdl3 := dl_le hc htc3
-              step as ⟨ deadline, hdeadline ⟩
-              step as ⟨ i13, hi13 ⟩
-              simp only [U8.cast_Usize_val_eq] at hi13
-              refine WP.spec_bind (arm_spec self2.slots _ _ _ _ (dl_slot hc.ci.ok ht hi13))
-                (fun s1 _ => ?_)
-              exact (WP.spec_ok _).mpr ⟨⟨hs, h2.ki.l, h2.ki.n⟩, ht1⟩
-          · exact mit_violation_kt k cfg t tc.partition t hk hc hpart ht
+            · step as ⟨ i10, hi10 ⟩
+              refine WP.spec_bind
+                (Pₘ := fun self2 : logic.kernel.Kernel NT NR NP NL NS NE => KT self2) ?_
+                (fun self2 h2 => ?_)
+              · split
+                · refine WP.spec_bind prs_release_total (fun i11 _ => ?_)
+                  exact WP.spec_mono (push_kt k cfg _ _ _ _ _ hk) (fun _ h => h.1)
+                · exact (WP.spec_ok _).mpr hk
+              · refine WP.spec_bind (make_pending_spec cfg self2.sched t ht h2.ki.s) (fun s hs => ?_)
+                refine WP.spec_bind (periodic_due_spec cfg self2.timing t nominal ht h2.tm)
+                  (fun t1 ht1 => ?_)
+                step as ⟨ tc3, htc3 ⟩
+                have hdl3 := dl_le hc htc3
+                step as ⟨ deadline, hdeadline ⟩
+                step as ⟨ i13, hi13 ⟩
+                simp only [U8.cast_Usize_val_eq] at hi13
+                refine WP.spec_bind (arm_spec self2.slots _ _ _ _ (dl_slot hc.ci.ok ht hi13))
+                  (fun s1 _ => ?_)
+                exact (WP.spec_ok _).mpr ⟨⟨hs, h2.ki.l, h2.ki.n⟩, ht1⟩
+          · step as ⟨ i10, hi10 ⟩
+            split
+            · exact mit_violation_kt k cfg t tc.partition t hk hc hpart ht
+            · exact (WP.spec_ok _).mpr hk
         · exact (WP.spec_ok _).mpr hk
     · refine WP.spec_bind (advance_periodic_spec cfg self1.timing t ht hc h1.tm) (fun p hp => ?_)
       obtain ⟨o, t1⟩ := p

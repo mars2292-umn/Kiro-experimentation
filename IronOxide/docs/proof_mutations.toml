@@ -1908,17 +1908,35 @@ expect = ["entry.rs", "postcondition not satisfied"]
 id = "dma-write-reaches-a-pointer-register"
 kills = "dma_write_core: dma_reg_unmediated (R17.3: the register-write service never writes a pointer, count or list-mode register of a channel)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "        accepted = owned && d.ptr != 0 && !mediated;\n"
-replace = "        accepted = owned && d.ptr != 0;\n"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
+replace = "        accepted = owned && d.ptr != 0 && dma_enable_ok(offset, value);\n"
 expect = ["entry.rs", "postcondition not satisfied"]
 
 [[mutation]]
 id = "dma-write-serves-another-partitions-channel"
 kills = "dma_write_core: the channel is the executing Job's own Partition's (R17.3, R16.2)"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "        accepted = owned && d.ptr != 0 && !mediated;\n"
-replace = "        accepted = d.ptr != 0 && !mediated;\n"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
+replace = "        accepted = d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
 expect = ["entry.rs", "postcondition not satisfied"]
+
+# 2026-12-04: the audit's low findings closed in the Kernel.
+
+[[mutation]]
+id = "dma-write-takes-any-enable-value"
+kills = "dma_write_core: ok ==> dma_enable_ok (R17.5, R17.6: the ENABLE register takes 0 or the SPIM mode)"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        accepted = owned && d.ptr != 0 && !mediated && dma_enable_ok(offset, value);\n"
+replace = "        accepted = owned && d.ptr != 0 && !mediated;\n"
+expect = ["entry.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "endpoint-recv-refused-with-the-slot-taken"
+kills = "endpoint_recv_core: a receive that is refused leaves every channel as it was (R39.4)"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            let ghost popped = *state;\n            state.fifos[ch] = saved;\n"
+replace = "            let ghost popped = *state;\n"
+expect = ["entry.rs", "assertion failed"]
 
 # Postconditions the requirements_evidence rows exposed as missing (R40.5, R40.6, R12.2; 2026-11-16).
 
