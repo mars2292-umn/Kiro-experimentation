@@ -16,7 +16,11 @@
 //! statement, so the rule finds the statement. Elements that map to the
 //! same SourceModel element (a `proof!` wrapper and the statement it wraps)
 //! share its Label. A VIR element with no counterpart is unmapped: its
-//! Label is dropped from the queries, so its Hypotheses are unattributed.
+//! Label is dropped from the queries, so its Hypotheses are unattributed,
+//! except those of a function a standard-library `#[derive]` produced (the
+//! `clone` of `#[derive(Clone)]`, whose ensures Verus synthesizes): Verus
+//! synthesizes that function, so its assertions are Prelude by Requirement
+//! 5.10 (`ElementMapping::derived`).
 
 use super::paths::abs_span;
 use crate::obligations::PathResolver;
@@ -34,6 +38,10 @@ pub struct ElementMapping {
     pub by_label: BTreeMap<String, ElementId>,
     /// Patch Labels with no SourceModel element.
     pub unmapped: BTreeSet<String>,
+    /// The unmapped Labels of elements a standard-library `#[derive]`
+    /// produced: parts of a function Verus synthesizes, whose assertions
+    /// are Prelude by Requirement 5.10.
+    pub derived: BTreeSet<String>,
     /// Verus's function names and the SourceModel functions they resolve to.
     pub functions: BTreeMap<String, FunctionId>,
 }
@@ -49,6 +57,18 @@ fn compatible(vir: VirElementKind, sm: ElementKind) -> bool {
             matches!(sm, ElementKind::ExecStatement | ElementKind::ProofStatement)
         }
     }
+}
+
+/// Whether a VIR element comes from a standard-library `#[derive]` (its
+/// expansion chain holds a derive defined in `core`), such as the `clone`
+/// Verus synthesizes for `#[derive(Clone)]`.
+fn from_std_derive(e: &VirElement) -> bool {
+    e.expansion_chain.iter().any(|x| {
+        x.kind.starts_with("Macro(Derive,")
+            && x.def_site
+                .as_deref()
+                .is_some_and(|d| d.contains("/library/core/"))
+    })
 }
 
 /// The SourceModel anchor: the outermost macro_rules invocation, else the
@@ -183,6 +203,9 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
                     out.by_label.insert(e.label.clone(), id);
                 }
                 None => {
+                    if from_std_derive(e) {
+                        out.derived.insert(e.label.clone());
+                    }
                     out.unmapped.insert(e.label.clone());
                 }
             }
@@ -345,5 +368,50 @@ mod tests {
         );
         // Not from an expansion: its span is its own, and nothing holds it.
         assert_eq!(mapping.unmapped, BTreeSet::from(["cov%v2".to_owned()]));
+        assert!(mapping.derived.is_empty());
+    }
+
+    /// The `clone` Verus synthesizes for `#[derive(Clone)]` has no
+    /// SourceModel element; its Labels are unmapped and marked derived. A
+    /// derive defined outside `core` is not marked.
+    #[test]
+    fn std_derive_elements_are_marked_derived() {
+        use verus_cov_model::sidecar::{Expansion, FunctionElements, SIDECAR_VERSION};
+        let derive = |id: u64, def_site: &str| VirElement {
+            vir_id: id,
+            label: format!("cov%v{id}"),
+            kind: VirElementKind::Ensures,
+            depth: 0,
+            span: Some("src/lib.rs:3:10: 3:15".into()),
+            source_callsite: Some("src/lib.rs:3:10: 3:15".into()),
+            from_expansion: true,
+            expansion_chain: vec![Expansion {
+                kind: "Macro(Derive, \"Clone\")".into(),
+                macro_name: Some("Clone".into()),
+                is_macro_rules: false,
+                call_site: Some("src/lib.rs:3:10: 3:15".into()),
+                def_site: Some(def_site.into()),
+            }],
+        };
+        let elements = ElementsFile {
+            version: SIDECAR_VERSION,
+            crate_name: "lib".into(),
+            working_dir: "/w".into(),
+            functions: vec![FunctionElements {
+                function: "lib::S::clone".into(),
+                span: None,
+                elements: vec![
+                    derive(1, "/rustc/0000/library/core/src/clone.rs:289:1: 289:16"),
+                    derive(2, "/x/my_derive/src/lib.rs:1:1: 1:10"),
+                ],
+                outside_trait_requires: None,
+            }],
+        };
+        let mapping = map_elements(&elements, &SourceModel::default());
+        assert_eq!(
+            mapping.unmapped,
+            BTreeSet::from(["cov%v1".to_owned(), "cov%v2".to_owned()])
+        );
+        assert_eq!(mapping.derived, BTreeSet::from(["cov%v1".to_owned()]));
     }
 }

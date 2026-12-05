@@ -498,6 +498,44 @@ test, and each test failed with its fix reverted.
   - An assert-by with no requires gets `requires true` from rust_to_vir,
     spanned as the whole assert; the patch makes no element of it.
 
+## Decided 2026-12-04: Unattributed_Hypotheses of a real crate
+
+A run on a verified ELF reader of about 1,900 lines found two kinds of
+assertion that Requirement 5.10 already makes Prelude but the tool counted
+as Unattributed_Hypotheses. Together they put every obligation of the crate
+at `assumed_necessary` (`unattributed_hypothesis`).
+
+- **The axiom AIR gives a `choose`** (`closure::simplify_choose`):
+  `forall holes {%%choose%%N(holes)}. (exists ..) ==> (exists .. &&
+  %%choose%%N(holes) == x)`, with no qid. It defines the fresh function
+  `%%choose%%N` and constrains nothing else, so it is a closure background
+  axiom: Prelude, in the patch (`air/src/cov.rs`, `is_choose_definition`)
+  and in the fallback (`is_choose_axiom`). Only this shape is accepted: one
+  pattern, a single `%%choose%%` application, no qid.
+- **The `clone` that Verus synthesizes for `#[derive(Clone)]`**: its ensures
+  (`%return == self`) gets a patch Label, but the SourceModel has no element
+  for it, so the Label is unmapped and the Hypothesis has no owner, in every
+  query of the module. It is "a function that Verus synthesizes", so an
+  assertion guarded only by Labels of elements from a `core` derive
+  (`ElementMapping::derived`) is Prelude. A derive defined outside `core`
+  (a user's proc macro) is not covered: its code may be the user's own
+  specification. The fallback has the same gap and keeps it: nothing in
+  Verus's SMT log says that a function came from a derive.
+
+## Decided 2026-12-04: crates in a Cargo workspace
+
+- A crate whose `Cargo.toml` takes vstd with `default-features = false` is
+  verified by `cargo verus` against a vstd without `std` and `alloc`; a direct
+  `verus` run takes the root's vstd, which has both. A 20,000-line kernel
+  crate failed a loop invariant under the larger vstd that it proves under
+  the smaller one. `primary-patch/build-nostd-root.sh` makes a second
+  patched root with the smaller vstd; the README gives the rest of the
+  command line (exported Verus dependencies, `--extern`, `--import`,
+  features, `CARGO_PKG_*`).
+- A failing run whose standard error also holds Z3's own warnings
+  (`WARNING: (l,c): 'not' cannot be used in patterns.`) is a verification
+  failure (exit 1), not a Verus error (exit 3): the runner skips those lines.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
@@ -507,5 +545,18 @@ test, and each test failed with its fix reverted.
 - **The list of unlisted goal notes is not proven complete.** It was taken
   from the Verus source at the pinned commit. Task 22 integration tests
   should add any note they find.
+- **The Labels can change Verus's verdict.** With the sidecar on, the same
+  kernel crate fails two goals that the release proves, on every run: in
+  one module the release verifies all 229 queries and the labelled run 227.
+  The two are a loop invariant (Z3 unknown) and a loop query over its
+  rlimit. Replaying the logged query, Z3 4.16 proves the invariant
+  only with the Labels asserted and unsat cores off, but asserting them
+  makes another function's postconditions fail instead. Removing the guards
+  from what Z3 sees does not give the release's text either: a guarded
+  `assume true` is no longer folded away, and a user's `assume(false)` is
+  `assume (not L)`. The verdict would need its own run without the sidecar,
+  with the goals that fail only under the Labels reported as
+  Instrumentation_Divergences (Requirements 1 and 7 to be amended). Not
+  decided.
 - **A user's `--emit`** may conflict with the added `--emit=dep-info`. This is
   not tested. Task 22 tests it; if it conflicts, `--emit` joins the deny-list.

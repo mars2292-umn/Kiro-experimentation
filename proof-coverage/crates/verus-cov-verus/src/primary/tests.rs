@@ -270,6 +270,36 @@ fn obligations_and_their_attribution() {
     assert_eq!(guards, [1, 0, 0, 1, 1, 0, 0, 0, 0]);
 }
 
+/// An assertion guarded only by Labels of a function Verus synthesizes for
+/// a standard-library `#[derive]` is Prelude (Requirement 5.10), not an
+/// Unattributed_Hypothesis; one that also carries another unmapped Label
+/// stays unattributed.
+#[test]
+fn assertions_of_a_derived_function_are_prelude() {
+    let m = model();
+    let mut sc = sidecar(&m);
+    let derived = &mut sc.elements.functions[0].elements[4];
+    assert_eq!(derived.label, "cov%v7");
+    derived.from_expansion = true;
+    derived.expansion_chain = vec![Expansion {
+        kind: "Macro(Derive, \"Clone\")".into(),
+        macro_name: Some("Clone".into()),
+        is_macro_rules: false,
+        call_site: Some("other.rs:1:1: 1:2".into()),
+        def_site: Some("/rustc/0000/library/core/src/clone.rs:289:1: 289:16".into()),
+    }];
+    let q = PrimaryQueries::new(sc, &m).unwrap();
+    assert!(q.mapping().derived.contains("cov%v7"));
+    let ob = &q.enumeration().obligations[0].id;
+    // Only the Uncertain assertion is left.
+    assert_eq!(q.hypotheses(ob).unwrap().unattributed_hypotheses, 1);
+    // The guards are those of the plain fixture: the derived Labels guard
+    // nothing either way, and the mapped cov%v5 still guards its assertion.
+    let lq = q.labeled(ob).unwrap();
+    let guards: Vec<usize> = lq.assertions.iter().map(|a| a.guard.len()).collect();
+    assert_eq!(guards, [1, 0, 0, 1, 1, 0, 0, 0, 0]);
+}
+
 #[test]
 fn obligation_query_disables_the_other_goals_and_renames_labels() {
     let m = model();

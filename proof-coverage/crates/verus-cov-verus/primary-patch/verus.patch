@@ -282,10 +282,10 @@ index 6305861..ec644ca 100644
          self.air_final_log.log_query(&query);
 diff --git a/source/air/src/cov.rs b/source/air/src/cov.rs
 new file mode 100644
-index 0000000..ebc4860
+index 0000000..d302f5a
 --- /dev/null
 +++ b/source/air/src/cov.rs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,265 @@
 +//! Verus_Cov (task 22.6): attribution of the assertions of a query.
 +//!
 +//! Labels: Bool consts named `cov%v<n>` (`verus_cov_model::sidecar::vir_label`),
@@ -301,7 +301,8 @@ index 0000000..ebc4860
 +//!   of the goals that use the temporary, like a precondition definition,
 +//!   so Prelude with origin `temporary` (`is_temporary_definition`);
 +//! - unguarded and of a Prelude form (fuel, type invariants and parameter
-+//!   type constraints, type-parameter bounds, closure and array axioms):
++//!   type constraints, type-parameter bounds, closure axioms including
++//!   those of `choose`, array axioms):
 +//!   Prelude;
 +//! - unguarded outside any query: by the section Verus emits it in. The
 +//!   ensures definitions and broadcast lemmas of the crate's own functions are
@@ -403,7 +404,8 @@ index 0000000..ebc4860
 +
 +/// Whether an unguarded assumption is of a Prelude form (Requirement 5.10):
 +/// fuel settings, type invariants and parameter type constraints,
-+/// type-parameter bounds, and the closure and array background axioms.
++/// type-parameter bounds, and the closure (including `choose`) and array
++/// background axioms.
 +pub(crate) fn prelude_form(expr: &Expr) -> bool {
 +    match &**expr {
 +        ExprX::Const(Constant::Bool(true)) => true,
@@ -425,6 +427,9 @@ index 0000000..ebc4860
 +                    || qid.contains("%%hole%%")
 +                    || **qid == crate::def::ARRAY_QID
 +            }
++            BindX::Quant(crate::ast::Quant::Forall, _, triggers, None) => {
++                is_choose_definition(triggers)
++            }
 +            _ => false,
 +        },
 +        _ => {
@@ -439,6 +444,21 @@ index 0000000..ebc4860
 +            hole
 +        }
 +    }
++}
++
++/// Whether a quantifier with these triggers is the axiom that closure
++/// lifting gives a `choose` (`closure::simplify_choose`):
++/// `forall holes {%%choose%%N(holes)}. (exists x. c) ==> (exists x. c && %%choose%%N(holes) == x)`.
++/// It is the definition of the fresh function `%%choose%%N`, so it
++/// constrains nothing else: a closure axiom, Prelude by Requirement 5.10.
++fn is_choose_definition(triggers: &crate::ast::Triggers) -> bool {
++    matches!(
++        &triggers[..],
++        [trigger] if matches!(
++            &trigger[..],
++            [call] if matches!(&**call, ExprX::Apply(f, _) if f.starts_with(crate::def::CHOOSE))
++        )
++    )
 +}
 +
 +/// Whether an axiom `(forall .. (= (ens%f ..) body))` defines the ensures

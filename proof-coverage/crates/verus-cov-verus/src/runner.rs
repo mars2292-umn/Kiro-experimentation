@@ -372,12 +372,31 @@ impl Diagnostic {
     }
 }
 
-/// The diagnostics of standard error, or `None` if a non-empty line is not a
-/// JSON diagnostic.
+/// Whether a line of standard error is a warning Z3 printed while reading a
+/// query, `WARNING: (<line>,<column>): <message>` (such as `'not' cannot be
+/// used in patterns`, for a trigger that contains a negation). Z3 writes it
+/// to the standard error Verus shares with it; it says nothing about the
+/// verdict.
+fn is_z3_warning(line: &str) -> bool {
+    line.strip_prefix("WARNING: (")
+        .and_then(|rest| rest.split_once("): "))
+        .and_then(|(at, _)| at.split_once(','))
+        .is_some_and(|(l, c)| {
+            [l, c]
+                .iter()
+                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// The diagnostics of standard error, or `None` if a non-empty line is
+/// neither a JSON diagnostic nor a Z3 warning ([`is_z3_warning`]).
 fn diagnostics(stderr: &[u8]) -> Option<Vec<Diagnostic>> {
     let text = std::str::from_utf8(stderr).ok()?;
     let mut v = Vec::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+    for line in text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !is_z3_warning(l))
+    {
         let d: Diagnostic = serde_json::from_str(line).ok()?;
         if d.message_type.as_deref().is_none_or(|t| t == "diagnostic") {
             v.push(d);
@@ -799,6 +818,28 @@ mod tests {
             classify(Some(1), ERR_JSON.as_bytes(), noisy.as_bytes()),
             RunOutcome::VerusError { .. }
         ));
+        // Z3's warnings about a query's patterns are not Verus output: a
+        // failing run that has them is still a verification failure.
+        let z3 = format!("WARNING: (21673,11): 'not' cannot be used in patterns.\n{failed}");
+        assert!(matches!(
+            classify(Some(1), ERR_JSON.as_bytes(), z3.as_bytes()),
+            RunOutcome::VerificationFailed { .. }
+        ));
+        for not_z3 in [
+            "WARNING: something",
+            "WARNING: (1,x): m",
+            "WARNING: (,2): m",
+            "WARNING: (1,2) m",
+        ] {
+            let noisy = format!("{not_z3}\n{failed}");
+            assert!(
+                matches!(
+                    classify(Some(1), ERR_JSON.as_bytes(), noisy.as_bytes()),
+                    RunOutcome::VerusError { .. }
+                ),
+                "{not_z3}"
+            );
+        }
     }
 
     #[test]

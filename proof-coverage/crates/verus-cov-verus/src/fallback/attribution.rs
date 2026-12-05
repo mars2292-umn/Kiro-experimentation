@@ -31,6 +31,9 @@
 //!   `_nondefault_fuel`) is Prelude.
 //! - AIR's axiom for an array literal (qid `__AIR_ARRAY_QID__`), which
 //!   defines a fresh function by the literal's elements, is Prelude.
+//! - AIR's axiom for a `choose` (no qid, the one pattern a `%%choose%%N`
+//!   application), which defines that fresh function by Hilbert choice, is
+//!   Prelude.
 //! - The requires: when the function has R requires clauses of its own in
 //!   the SourceModel and the last R local assertions equal, in order and in
 //!   [`super::sexp::normal_form`], the conjuncts of the function's `req%`
@@ -604,6 +607,28 @@ fn is_array_axiom(text: &str, x: &Node) -> bool {
     forall_qid(text, x) == Some("__AIR_ARRAY_QID__")
 }
 
+/// AIR's axiom for a `choose` (`air::closure::simplify_choose`):
+/// `(forall ((%%hole%%0 ..) ..) (! (=> (exists ..) (exists ..)) :pattern
+/// ((%%choose%%N %%hole%%0 ..))))`, with no qid. It defines the fresh
+/// function `%%choose%%N` and constrains nothing else.
+fn is_choose_axiom(text: &str, x: &Node) -> bool {
+    let Some([q, _, inner]) = x.list() else {
+        return false;
+    };
+    let Some([bang, _, attrs @ ..]) = inner.list() else {
+        return false;
+    };
+    if q.atom(text) != Some("forall") || bang.atom(text) != Some("!") {
+        return false;
+    }
+    // Exactly one attribute: the pattern, with no qid.
+    let [key, pattern] = attrs else {
+        return false;
+    };
+    key.atom(text) == Some(":pattern")
+        && matches!(pattern.list(), Some([call]) if call.head(text).is_some_and(|h| h.starts_with("%%choose%%")))
+}
+
 /// A type constraint or bound that a user cannot write.
 fn is_generated_constraint(text: &str, x: &Node) -> bool {
     match x.head(text) {
@@ -687,6 +712,7 @@ pub(crate) fn local_query(
                 },
                 None if is_generated_constraint(text, x)
                     || is_array_axiom(text, x)
+                    || is_choose_axiom(text, x)
                     || (requires_known && is_nat_bound(text, x, None)) =>
                 {
                     Assertion::Prelude(term(text, x))
@@ -808,6 +834,23 @@ mod tests {
         assert!(is_array_axiom(a, &node(a)));
         assert!(!is_array_axiom(f, &node(f)));
         assert!(!is_fuel_switch(a, &node(a)));
+        // A choose axiom, as Verus prints one for `choose|j: int| 0 <= j < n`.
+        let c = "(forall ((%%hole%%0 Int) (%%hole%%1 Int)) (! (=> (exists ((j$1 Poly)) \
+            (! (and (<= %%hole%%0 (%I j$1)) (< (%I j$1) %%hole%%1)) :pattern ((%I j$1)) \
+            :qid user_lib__f_3 :skolemid skolem_user_lib__f_3)) (exists ((j$1 Poly)) \
+            (! (and (and (<= %%hole%%0 (%I j$1)) (< (%I j$1) %%hole%%1)) \
+            (= (%%choose%%0 %%hole%%0 %%hole%%1) j$1)) :pattern ((%I j$1))))) \
+            :pattern ((%%choose%%0 %%hole%%0 %%hole%%1))))";
+        assert!(is_choose_axiom(c, &node(c)));
+        assert!(!is_choose_axiom(a, &node(a)));
+        assert!(!is_choose_axiom(f, &node(f)));
+        // A user's quantifier, even one triggered on a choose function, is not.
+        let with_qid = "(forall ((x Int)) (! (> (%%choose%%0 x) 0) :pattern ((%%choose%%0 x)) :qid user_lib__g_1))";
+        assert!(!is_choose_axiom(with_qid, &node(with_qid)));
+        let other = "(forall ((x Int)) (! (> (f x) 0) :pattern ((f x))))";
+        assert!(!is_choose_axiom(other, &node(other)));
+        let two = "(forall ((x Int)) (! (> (%%choose%%0 x) 0) :pattern ((%%choose%%0 x) (g x))))";
+        assert!(!is_choose_axiom(two, &node(two)));
         for c in [
             "(uInv 8 a!)",
             "(iInv SZ a!)",

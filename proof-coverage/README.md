@@ -347,6 +347,70 @@ refused (exit code 4): `--log-dir`, `--error-format`, `--profile`,
 `verus-cov` runs the `verus` command, not `cargo verus`. Give it the
 arguments you would pass to `verus` directly.
 
+### Crates with dependencies
+
+A crate that depends only on vstd needs only its root file. A crate in a
+Cargo workspace with other dependencies needs, on the `verus` command line,
+what `cargo verus` would give it:
+
+1. **The vstd features.** `verus` takes vstd from its own directory, built
+   with the `std` feature. If the crate's `Cargo.toml` takes vstd with
+   `default-features = false`, `cargo verus` verifies it against a smaller
+   vstd, and its proofs may need that one: the larger vstd adds lemmas and
+   broadcast groups, which change what Z3 does. Build a patched Verus with
+   the smaller vstd and put it first on `PATH` for that crate:
+
+   ```sh
+   crates/verus-cov-verus/primary-patch/build-nostd-root.sh   # --alloc for features = ["alloc"]
+   export PATH="$PWD/.tools/verus-cov-patched-nostd:$PATH"
+   ```
+
+2. **Verified dependencies** (`[package.metadata.verus] verify = true`).
+   Export each one with the same `verus`, a dependency before the crates
+   that use it, into a directory of your choice (`$DEPS`). This compiles it
+   and writes its Verus metadata, without verifying it:
+
+   ```sh
+   (cd ../dep && verus src/lib.rs --crate-type=lib --crate-name=dep --edition=2021 \
+       --no-verify --compile --export "$DEPS/dep.vir" --out-dir "$DEPS")
+   ```
+
+   Then pass `--extern dep=$DEPS/libdep.rlib --import dep=$DEPS/dep.vir`.
+   Pass `--import` also for a verified crate that the crate reaches only
+   through a dependency's re-export.
+
+3. **Other dependencies** (`serde_json`, proc macros). Build them with the
+   patched `cargo verus`, which compiles every crate with the patched
+   Verus's compiler, into a target directory of their own:
+
+   ```sh
+   CARGO_TARGET_DIR=/tmp/vc-target cargo verus check -p <crate> -- --no-verify
+   ```
+
+   Then pass `-L dependency=/tmp/vc-target/debug/deps` and, for each,
+   `--extern name=/tmp/vc-target/debug/deps/libname-<hash>.rmeta` (for a
+   proc macro, its `.dylib` or `.so`).
+
+4. **Features and environment.** Pass each enabled feature, the default ones
+   included, as `--cfg 'feature="name"'`, and set the `CARGO_PKG_*`
+   variables the crate reads with `env!`.
+
+For example, a crate `kernel` that uses the verified crate `logic`, both
+taking vstd without its default features:
+
+```sh
+export PATH="$PWD/.tools/verus-cov-patched-nostd:$PATH"
+(cd ../logic && verus src/lib.rs --crate-type=lib --crate-name=logic --edition=2021 \
+    --no-verify --compile --export "$DEPS/logic.vir" --out-dir "$DEPS")
+CARGO_PKG_VERSION=0.1.0 verus-cov src/lib.rs --crate-type=lib --crate-name=kernel \
+    --edition=2021 --cfg 'feature="board-a"' \
+    --extern logic="$DEPS/liblogic.rlib" --import logic="$DEPS/logic.vir"
+```
+
+Check the command with `verus` first (the same arguments without the
+`--verus-cov-` ones): it should report the same counts as `cargo verus focus
+-p <crate>`, which verifies the crate without its dependencies.
+
 ## Exit codes
 
 | Code | Meaning |
