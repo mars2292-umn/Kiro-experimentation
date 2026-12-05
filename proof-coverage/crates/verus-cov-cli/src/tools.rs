@@ -80,7 +80,7 @@ impl Tools for SystemTools {
     fn solver<'q>(
         &self,
         versions: &SolverVersions,
-        queries: &'q dyn QueryAccess,
+        queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q> {
         Box::new(Z3Provider::new(versions.z3_path.clone(), queries))
     }

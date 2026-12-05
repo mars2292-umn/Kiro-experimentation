@@ -12,9 +12,10 @@
 // outcome is a fixed function of the enabled Label set, and a set of
 // Verus_Cov_Options. The case runs through `pipeline::run` twice, in the same
 // directory, with different clock behaviour: a different Verus time (so the
-// D-2 default Time_Budget in effect differs), a different preflight time and
-// different Check durations. Everything else, the scripted resources
-// included, is the same, as Requirement 19.5 assumes.
+// D-2 default Time_Budget in effect differs), a different preflight time,
+// different Check durations and a different number of Jobs (1, 2 or 4: the
+// obligations run on that many workers). Everything else, the scripted
+// resources included, is the same, as Requirement 19.5 assumes.
 //
 // The Timing_Fields removed before the comparison are listed in
 // `TIMING_FIELDS` from the requirements (glossary Timing_Field: "a field that
@@ -168,6 +169,8 @@ struct Timing {
     preflight_ms: u64,
     /// Every scripted Check duration is multiplied by this.
     scale: u32,
+    /// The `--verus-cov-jobs` value: the report must not depend on it.
+    jobs: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -206,11 +209,18 @@ fn fail_mode() -> impl Strategy<Value = Fail> {
 
 fn timing(tight: bool) -> impl Strategy<Value = Timing> {
     let verus = if tight { 50u64..400 } else { 2_000u64..20_000 };
-    (verus, 0u64..60, 1u32..=7).prop_map(|(verus_ms, preflight_ms, scale)| Timing {
-        verus_ms,
-        preflight_ms,
-        scale,
-    })
+    (
+        verus,
+        0u64..60,
+        1u32..=7,
+        prop::sample::select(vec![1usize, 2, 4]),
+    )
+        .prop_map(|(verus_ms, preflight_ms, scale, jobs)| Timing {
+            verus_ms,
+            preflight_ms,
+            scale,
+            jobs,
+        })
 }
 
 fn case() -> impl Strategy<Value = Case> {
@@ -513,7 +523,7 @@ impl Tools for MockTools {
     fn solver<'q>(
         &self,
         _versions: &SolverVersions,
-        _queries: &'q dyn QueryAccess,
+        _queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q> {
         Box::new(self.solver.clone())
     }
@@ -598,8 +608,8 @@ struct RunOut {
     calls: Vec<(CallKind, bool, u32)>,
 }
 
-fn argv(case: &Case, output: &str) -> Vec<OsString> {
-    let mut v = Vec::new();
+fn argv(case: &Case, jobs: usize, output: &str) -> Vec<OsString> {
+    let mut v = vec![format!("--verus-cov-jobs={jobs}")];
     if let Some(seed) = case.seed {
         v.push(format!("--verus-cov-seed={seed}"));
     }
@@ -630,7 +640,13 @@ fn run_once(case: &Case, fx: &Fixture, t: Timing, output: &str) -> RunOut {
         platform_arch: "testarch".into(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = pipeline::run(&argv(case, output), &tools, &ctx, &mut out, &mut err);
+    let status = pipeline::run(
+        &argv(case, t.jobs, output),
+        &tools,
+        &ctx,
+        &mut out,
+        &mut err,
+    );
     let path: PathBuf = fx.cwd().join(output);
     let report = std::fs::read(&path)
         .ok()

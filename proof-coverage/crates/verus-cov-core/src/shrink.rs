@@ -57,7 +57,7 @@ pub enum Shrinking<'b> {
     /// Assumed_Necessary with shrinking_disabled (Requirements 9.1, 9.6).
     Disabled,
     /// Shrink_Checks run while `budget` lasts.
-    Enabled { budget: &'b mut TimeBudget },
+    Enabled { budget: &'b TimeBudget },
 }
 
 /// The inputs of one Shrinking_Pass.
@@ -279,7 +279,7 @@ pub fn run_shrinking_pass(
         let mut enabled = working.clone();
         enabled.remove(label);
         let outcome = session.check_with_labels(&enabled, Some(limit), input.settings.seed);
-        budget.end_shrink_check(permit, outcome.duration);
+        budget.end_shrink_check(permit);
 
         let check = check_ids::shrink(input.obligation, index);
         records.push(CheckRecord::for_obligation(

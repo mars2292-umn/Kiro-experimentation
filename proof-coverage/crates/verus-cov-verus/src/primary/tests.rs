@@ -289,7 +289,7 @@ fn assertions_of_a_derived_function_are_prelude() {
         def_site: Some("/rustc/0000/library/core/src/clone.rs:289:1: 289:16".into()),
     }];
     let q = PrimaryQueries::new(sc, &m).unwrap();
-    assert!(q.mapping().derived.contains("cov%v7"));
+    assert!(q.mapping().prelude.contains("cov%v7"));
     let ob = &q.enumeration().obligations[0].id;
     // Only the Uncertain assertion is left.
     assert_eq!(q.hypotheses(ob).unwrap().unattributed_hypotheses, 1);

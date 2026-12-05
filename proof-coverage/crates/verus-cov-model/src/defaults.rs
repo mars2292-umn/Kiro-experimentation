@@ -30,6 +30,19 @@ pub const SOLVER_SEED: u32 = 0;
 /// stops at 2^31 − 1 (Spike 3, adopted 2026-12-03).
 pub const SOLVER_SEED_MAX: u32 = 2_147_483_647;
 
+/// The largest accepted number of Jobs (Requirement 1.11).
+pub const JOBS_MAX: usize = 1024;
+
+/// The number of Jobs when the option is absent: the machine's available
+/// parallelism, as Verus's own `--num-threads` default, and 1 when it cannot
+/// be read. Results do not depend on it unless the Time_Budget runs out
+/// (Spike 3), so it is not recorded in the Coverage_Report.
+pub fn jobs() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(JOBS_MAX)
+}
+
 /// The report output path when the option is absent (Requirement 1.3).
 pub const REPORT_OUTPUT_PATH: &str = "verus-cov-report.json";
 

@@ -171,7 +171,7 @@ impl Tools for MockTools {
     fn solver<'q>(
         &self,
         _versions: &SolverVersions,
-        _queries: &'q dyn QueryAccess,
+        _queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q> {
         self.solvers.fetch_add(1, Ordering::SeqCst);
         match &self.solver {
@@ -589,6 +589,7 @@ fn malformed_rows() -> Vec<Row> {
             OptionName::CostMultiplier => "3",
             OptionName::TimeBudget => "10s",
             OptionName::SolverSeed => "1",
+            OptionName::Jobs => "2",
             OptionName::Output => "r.json",
         };
         let twice: &'static str = format!("{flag}={good}").leak();
@@ -614,6 +615,7 @@ fn malformed_rows() -> Vec<Row> {
                 " 1",
                 "0x10",
             ],
+            OptionName::Jobs => &["", "0", "-1", "1025", "1.5", "+2", " 2", "two", "0x2"],
             OptionName::Output => &[""],
         };
         for v in bad {

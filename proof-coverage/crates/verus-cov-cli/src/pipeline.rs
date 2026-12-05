@@ -60,13 +60,12 @@
 
 use crate::args::{UsageError, VerusCovOptions, split_arguments};
 use crate::exit::ExitStatus;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use verus_cov_core::analyzer::{AnalyzerInput, AnalyzerSettings, CoreAnalyzer, SpanAccess};
 use verus_cov_core::budget::{Clock, SystemClock, TimeBudget};
@@ -131,7 +130,7 @@ pub trait Tools {
     fn solver<'q>(
         &self,
         versions: &SolverVersions,
-        queries: &'q dyn QueryAccess,
+        queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q>;
 }
 
@@ -463,7 +462,7 @@ impl Run<'_> {
     ) -> Result<Ended, ExitStatus> {
         let source = &run.source_model;
         let target = self.target(c, source)?;
-        let selector = RefCell::new(self.selector(&target, source));
+        let selector = Mutex::new(self.selector(&target, source));
 
         let analysis = {
             let spans = SelectedSpans::new(&selector, run, &target.exclusions);
@@ -481,14 +480,15 @@ impl Run<'_> {
                 },
             );
             let budget_limit = budget_duration(time_budget_seconds(c.options, c.run_time));
-            let mut budget = TimeBudget::new(budget_limit, Arc::clone(&self.ctx.clock));
+            let budget = TimeBudget::new(budget_limit, Arc::clone(&self.ctx.clock));
             let mut solver = tools.solver(c.versions, run.query_access.as_ref());
             let settings = AnalyzerSettings {
                 seed: c.options.solver_seed,
                 cost_multiplier: c.options.cost_multiplier,
                 shrinking_enabled: c.options.shrinking_enabled,
+                jobs: c.options.jobs,
             };
-            CoreAnalyzer::new(settings).analyze(&input, solver.as_mut(), &mut budget)
+            CoreAnalyzer::new(settings).analyze(&input, solver.as_mut(), &budget)
         }
         .map_err(|e| self.internal(e))?;
 
@@ -508,7 +508,7 @@ impl Run<'_> {
                     precondition_checks: &analysis.precondition_checks,
                 }),
             },
-            selector.into_inner(),
+            selector.into_inner().unwrap(),
         )
         .map_err(|e| self.internal(format_args!("the Coverage_Report: {e}")))?;
         let (given, path) = self.output_paths(c);
@@ -571,7 +571,7 @@ fn write_failure(e: &verus_cov_report::atomic::ReportWriteError, given: &Path) -
 /// asks for driver candidates without saying whose they are; the selection's
 /// result depends on the candidates only, so equal candidates share it.
 struct SelectedSpans<'s, R> {
-    selector: &'s RefCell<SpanSelector<R>>,
+    selector: &'s Mutex<SpanSelector<R>>,
     /// By the candidates' own span, then by equality.
     candidates: BTreeMap<Option<SourceSpan>, Vec<(SpanCandidates, PickedSpan)>>,
     elements: BTreeMap<ElementId, Option<SourceSpan>>,
@@ -580,7 +580,7 @@ struct SelectedSpans<'s, R> {
 
 impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
     fn new(
-        selector: &'s RefCell<SpanSelector<R>>,
+        selector: &'s Mutex<SpanSelector<R>>,
         run: &VerifiedRun,
         exclusions: &ExclusionSet,
     ) -> Self {
@@ -604,7 +604,7 @@ impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
         for c in &run.unsupported_constructs {
             s.remember(Subject::Function(c.function.as_str()), &c.span);
         }
-        let mut sel = selector.borrow_mut();
+        let mut sel = selector.lock().unwrap();
         for e in &run.source_model.elements {
             let span = sel.select(Subject::Element(e.id.as_str()), &e.span).span;
             s.elements.insert(e.id.clone(), span);
@@ -618,7 +618,7 @@ impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
     }
 
     fn remember(&mut self, subject: Subject<'_>, cands: &SpanCandidates) {
-        let picked = self.selector.borrow_mut().select(subject, cands);
+        let picked = self.selector.lock().unwrap().select(subject, cands);
         let group = self.candidates.entry(cands.span.clone()).or_default();
         if !group.iter().any(|(c, _)| c == cands) {
             group.push((cands.clone(), picked_span(picked)));
@@ -636,7 +636,8 @@ impl<'s, R: verus_cov_report::spans::SourceReader> SelectedSpans<'s, R> {
         // Not reached: the analysis asks only for the candidates above.
         let picked = self
             .selector
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .select(Subject::Function(""), cands);
         picked_span(picked)
     }

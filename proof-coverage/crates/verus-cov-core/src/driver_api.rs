@@ -168,7 +168,7 @@ pub struct VerifiedRun {
     /// each is a Proof_Obligation like any other: an Initial_Check that does
     /// not return unsat makes it an Instrumentation_Divergence (7.6).
     pub label_only_failures: Vec<RawFailedObligation>,
-    pub query_access: Box<dyn QueryAccess>,
+    pub query_access: Box<dyn QueryAccess + Send + Sync>,
 }
 
 /// A Verus construct in a function for which the Core_Analyzer cannot

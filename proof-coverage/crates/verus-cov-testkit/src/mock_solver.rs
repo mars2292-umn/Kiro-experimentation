@@ -301,6 +301,11 @@ impl SolverProvider for MockSolver {
             log: Arc::clone(&self.log),
         }))
     }
+
+    /// A clone: the same scripts, clock and call log.
+    fn fork(&self) -> Option<Box<dyn SolverProvider + Send + '_>> {
+        Some(Box::new(self.clone()))
+    }
 }
 
 struct MockSession {
@@ -556,18 +561,18 @@ mod tests {
                     .resources(400),
             ),
         );
-        let mut budget = TimeBudget::new(Duration::from_secs(6), Arc::new(clock.clone()));
+        let budget = TimeBudget::new(Duration::from_secs(6), Arc::new(clock.clone()));
         let mut s = open(&mut solver, "o");
 
         let permit = budget.begin_shrink_check(&s.interrupt_handle()).unwrap();
         let first = s.check_with_labels(&labels(["a"]), Some(1000), 0);
-        budget.end_shrink_check(permit, first.duration);
+        budget.end_shrink_check(permit);
         assert_eq!(first.result, CheckResult::Sat);
         assert_eq!(clock.now(), Duration::from_secs(4));
 
         let permit = budget.begin_shrink_check(&s.interrupt_handle()).unwrap();
         let second = s.check_with_labels(&labels(["b"]), Some(1000), 0);
-        budget.end_shrink_check(permit, second.duration);
+        budget.end_shrink_check(permit);
         assert_eq!(second.result, CheckResult::Stopped);
         assert_eq!(
             second.duration,

@@ -197,6 +197,13 @@ pub struct SmtQuery {
 /// Opens one solver session per query (design, Core_Analyzer).
 pub trait SolverProvider {
     fn open(&mut self, query: QueryRef<'_>) -> Result<Box<dyn SolverSession>, QueryError>;
+
+    /// A provider for another worker of the run, whose sessions give the
+    /// same results as this one's, or `None` when this provider cannot be
+    /// shared: the Core_Analyzer then checks on one worker.
+    fn fork(&self) -> Option<Box<dyn SolverProvider + Send + '_>> {
+        None
+    }
 }
 
 #[cfg(test)]

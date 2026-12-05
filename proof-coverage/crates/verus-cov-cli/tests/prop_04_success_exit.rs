@@ -141,7 +141,7 @@ impl Tools for CaseTools {
     fn solver<'q>(
         &self,
         _versions: &SolverVersions,
-        _queries: &'q dyn QueryAccess,
+        _queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q> {
         Box::new(self.solver.clone())
     }

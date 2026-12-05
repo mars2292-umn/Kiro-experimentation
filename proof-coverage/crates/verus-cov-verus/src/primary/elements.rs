@@ -22,7 +22,8 @@
 //! except those of a function a standard-library `#[derive]` produced (the
 //! `clone` of `#[derive(Clone)]`, whose ensures Verus synthesizes): Verus
 //! synthesizes that function, so its assertions are Prelude by Requirement
-//! 5.10 (`ElementMapping::derived`).
+//! 5.10 (`ElementMapping::prelude`). So are the elements of a const's value,
+//! its definition: a const's only elements are its ensures clauses.
 
 use super::paths::abs_span;
 use crate::obligations::PathResolver;
@@ -30,7 +31,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use verus_cov_model::ids::{ElementId, FunctionId};
 use verus_cov_model::sidecar::{ElementsFile, Expansion, VerusSpan, VirElement, VirElementKind};
-use verus_cov_model::source::{ElementKind, SourceModel, SourceModelElement, SpanCandidates};
+use verus_cov_model::source::{
+    DeclarationForm, ElementKind, SourceModel, SourceModelElement, SpanCandidates,
+};
 use verus_cov_model::span::SourceSpan;
 
 /// The VIR-to-SourceModel correspondence of one run.
@@ -40,10 +43,11 @@ pub struct ElementMapping {
     pub by_label: BTreeMap<String, ElementId>,
     /// Patch Labels with no SourceModel element.
     pub unmapped: BTreeSet<String>,
-    /// The unmapped Labels of elements a standard-library `#[derive]`
-    /// produced: parts of a function Verus synthesizes, whose assertions
-    /// are Prelude by Requirement 5.10.
-    pub derived: BTreeSet<String>,
+    /// The unmapped Labels whose assertions are Prelude by Requirement 5.10:
+    /// the elements a standard-library `#[derive]` produced (parts of a
+    /// function Verus synthesizes) and every element of a const's value
+    /// (its definition).
+    pub prelude: BTreeSet<String>,
     /// Verus's function names and the SourceModel functions they resolve to.
     pub functions: BTreeMap<String, FunctionId>,
 }
@@ -171,7 +175,18 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
         if let Some(id) = &function {
             out.functions.insert(f.function.clone(), id.clone());
         }
+        let is_const = function
+            .as_ref()
+            .and_then(|id| model.function(id))
+            .is_some_and(|m| m.form == DeclarationForm::ConstItem);
         for e in &f.elements {
+            // A const's value is its definition (Requirement 5.10); only its
+            // ensures clauses are elements.
+            if is_const && e.kind != VirElementKind::Ensures {
+                out.prelude.insert(e.label.clone());
+                out.unmapped.insert(e.label.clone());
+                continue;
+            }
             let map_at = |anchor: SourceSpan| {
                 let around: Vec<(&SourceModelElement, &SourceSpan)> = model
                     .elements
@@ -236,7 +251,7 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
                 }
                 None => {
                     if from_std_derive(&e.expansion_chain) {
-                        out.derived.insert(e.label.clone());
+                        out.prelude.insert(e.label.clone());
                     }
                     out.unmapped.insert(e.label.clone());
                 }
@@ -400,7 +415,7 @@ mod tests {
         );
         // Not from an expansion: its span is its own, and nothing holds it.
         assert_eq!(mapping.unmapped, BTreeSet::from(["cov%v2".to_owned()]));
-        assert!(mapping.derived.is_empty());
+        assert!(mapping.prelude.is_empty());
     }
 
     /// A body that is one expression, `{ with(cell, |s| { a; b }) }`, whose
@@ -501,6 +516,6 @@ mod tests {
             mapping.unmapped,
             BTreeSet::from(["cov%v1".to_owned(), "cov%v2".to_owned()])
         );
-        assert_eq!(mapping.derived, BTreeSet::from(["cov%v1".to_owned()]));
+        assert_eq!(mapping.prelude, BTreeSet::from(["cov%v1".to_owned()]));
     }
 }

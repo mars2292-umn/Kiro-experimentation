@@ -39,7 +39,7 @@ use verus_cov_model::span::{SourceSpan, SpanMark};
 
 /// The span selection the caller supplies (Requirement 17; the report
 /// crate's selector in the pipeline).
-pub type SelectSpan<'a> = &'a dyn Fn(&SpanCandidates) -> PickedSpan;
+pub type SelectSpan<'a> = &'a (dyn Fn(&SpanCandidates) -> PickedSpan + Sync);
 
 /// What the caller's span selection gives for one set of candidates.
 #[derive(Debug, Clone, PartialEq, Eq)]

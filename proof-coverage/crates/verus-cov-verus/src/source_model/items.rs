@@ -142,6 +142,44 @@ pub(super) struct Walker<'r> {
     incomplete: bool,
 }
 
+/// The parts of a `const` item that `Walker::add_const` reads, from a
+/// free `const` or an associated one.
+struct ConstParts<'a> {
+    attrs: &'a [vs::Attribute],
+    mode: &'a vs::FnMode,
+    ident: &'a vs::Ident,
+    ensures: &'a Option<vs::Ensures>,
+    block: Option<&'a vs::Block>,
+    expr: Option<&'a vs::Expr>,
+    span: Span,
+}
+
+impl<'a> ConstParts<'a> {
+    fn item(k: &'a vs::ItemConst) -> Self {
+        Self {
+            attrs: &k.attrs,
+            mode: &k.mode,
+            ident: &k.ident,
+            ensures: &k.ensures,
+            block: k.block.as_deref(),
+            expr: k.expr.as_deref(),
+            span: k.span(),
+        }
+    }
+
+    fn impl_item(k: &'a vs::ImplItemConst) -> Self {
+        Self {
+            attrs: &k.attrs,
+            mode: &k.mode,
+            ident: &k.ident,
+            ensures: &k.ensures,
+            block: k.block.as_deref(),
+            expr: k.expr.as_deref(),
+            span: k.span(),
+        }
+    }
+}
+
 impl<'r> Walker<'r> {
     pub(super) fn run(config: &ExtractConfig, reader: &'r dyn SourceReader) -> Extraction {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -330,6 +368,10 @@ impl<'r> Walker<'r> {
                             let body = f.semi_token.is_none().then_some(&f.block);
                             self.add_fn(&f.sig, &f.attrs, body, FnKind::ImplMethod, &c, f.span());
                         }
+                        vs::ImplItem::Const(k) if cfg_enabled(&k.attrs, &self.cfgs) => {
+                            self.trusted_item(&k.attrs, &k.ident, &c, k.span(), false);
+                            self.add_const(ConstParts::impl_item(k), &c);
+                        }
                         vs::ImplItem::Macro(m) => {
                             let name = macro_name(&m.mac);
                             self.note(
@@ -351,7 +393,7 @@ impl<'r> Walker<'r> {
             }
             vs::Item::Const(k) if cfg_enabled(&k.attrs, &self.cfgs) => {
                 self.trusted_item(&k.attrs, &k.ident, ctx, k.span(), false);
-                self.add_const(k, ctx);
+                self.add_const(ConstParts::item(k), ctx);
             }
             vs::Item::Struct(s) if cfg_enabled(&s.attrs, &self.cfgs) => {
                 self.trusted_item(&s.attrs, &s.ident, ctx, s.span(), true)
@@ -891,6 +933,16 @@ impl<'r> Walker<'r> {
                 Self::cands(ctx, e.span()),
             );
         }
+        // The `when` condition of a decreases clause: Verus makes it a
+        // requires clause of the spec function (the function is defined only
+        // where it holds) and assumes it in the termination check.
+        if let Some((_, w)) = spec.decreases.as_ref().and_then(|d| d.when.as_ref()) {
+            els.add(
+                ElementKind::RequiresClause,
+                false,
+                Self::cands(ctx, w.span()),
+            );
+        }
 
         let output = match body {
             Some(b) => {
@@ -973,26 +1025,30 @@ impl<'r> Walker<'r> {
 
     /// A `const` item with a value inside `verus!` (not external_body):
     /// Verus checks its value, and its `ensures` if it has one, as a
-    /// function body, so it is a function whose elements are those clauses
-    /// and the statements of the value. An expression value is one
-    /// statement. Never flagged for a missing ensures clause (4.5).
-    fn add_const(&mut self, k: &vs::ItemConst, ctx: &Ctx) {
+    /// function body, so it is a function that owns those goals. Its
+    /// elements are its ensures clauses only: the value is the const's
+    /// definition, which every user of the const relies on through an
+    /// assertion that is Prelude (Requirement 5.10), so no claim that the
+    /// value is unused could hold. Never flagged for a missing ensures
+    /// clause (4.5). An associated const in an inherent or trait impl is the
+    /// same, under the impl's path prefix.
+    fn add_const(&mut self, k: ConstParts<'_>, ctx: &Ctx) {
         if !ctx.in_verus {
             return;
         }
-        let own = self.attributes(&k.attrs, AttributeOrigin::Function, ctx);
+        let own = self.attributes(k.attrs, AttributeOrigin::Function, ctx);
         if own.iter().any(|a| a.path == "verifier::external_body") {
             return;
         }
-        let block = match (&k.block, &k.expr) {
-            (Some(b), _) => (**b).clone(),
+        let block = match (k.block, k.expr) {
+            (Some(b), _) => b.clone(),
             (None, Some(e)) => vs::Block {
                 brace_token: Default::default(),
-                stmts: vec![vs::Stmt::Expr((**e).clone(), None)],
+                stmts: vec![vs::Stmt::Expr(e.clone(), None)],
             },
             (None, None) => return,
         };
-        let body_span = match (&k.block, &k.expr) {
+        let body_span = match (k.block, k.expr) {
             (Some(b), _) => span_in(&ctx.file, b.brace_token.span.join()),
             (_, Some(e)) => span_in(&ctx.file, e.span()),
             _ => None,
@@ -1017,8 +1073,12 @@ impl<'r> Walker<'r> {
                 Self::cands(ctx, e.span()),
             );
         }
+        // The value is walked for its assume sites and statement attributes,
+        // but its statements are no elements: the value is the const's
+        // definition, Prelude by Requirement 5.10.
+        let mut value = FnElements::new(id.clone());
         let mut walker = BodyWalker::new(
-            &mut els,
+            &mut value,
             &self.macros,
             &self.texts,
             &self.cfgs,
@@ -1045,7 +1105,7 @@ impl<'r> Walker<'r> {
             attributes,
             has_body: true,
             body_span,
-            span: Self::cands(ctx, k.span()),
+            span: Self::cands(ctx, k.span),
             parent_function: ctx.parent_function.clone(),
             is_trait_method_declaration: false,
             implements: None,

@@ -71,6 +71,11 @@ impl Fake {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let mut arms = String::new();
+        let log = dir.join("log");
+        // Logged once a check that waits for a signal has set up its signal
+        // handling: `interrupted_check` waits for it, so its interrupt never
+        // meets the shell before the trap is in place.
+        let solving = format!("printf 'SOLVING\\n' >> '{}'", log.display());
         for (i, a) in answers.iter().enumerate() {
             let body = match a {
                 Answer::Reply {
@@ -83,18 +88,21 @@ impl Fake {
                      printf '%s\\n' '{verdict}'"
                 ),
                 Answer::Die => "exit 0".into(),
-                Answer::Hang => "exec sleep 30".into(),
+                Answer::Hang => format!("{solving}; exec sleep 30"),
+                // `wait` returns as soon as the trapped SIGINT arrives, so
+                // the answer does not wait on a polling loop's next turn,
+                // which a loaded machine can delay past the SIGINT grace.
                 Answer::Interruptible { cost } => format!(
-                    "int=0; trap 'int=1' INT; \
-                     while [ \"$int\" = 0 ]; do sleep 0.02; done; trap - INT; \
+                    "int=0; trap 'int=1' INT; sleep 30 & p=$!; {solving}; \
+                     while [ \"$int\" = 0 ]; do wait $p; done; \
+                     kill $p 2>/dev/null; trap - INT; \
                      count=$((count+{cost})); reason='canceled'; \
                      printf '%s\\n' unknown"
                 ),
-                Answer::IgnoresInterrupt => "trap '' INT; exec sleep 30".into(),
+                Answer::IgnoresInterrupt => format!("trap '' INT; {solving}; exec sleep 30"),
             };
             arms.push_str(&format!("      {i}) {body} ;;\n"));
         }
-        let log = dir.join("log");
         let n = dir.join("n");
         let script = format!(
             r#"#!/bin/sh
@@ -138,7 +146,7 @@ done
         fs::read_to_string(self.dir.join("log"))
             .unwrap_or_default()
             .lines()
-            .filter(|l| !l.starts_with("(echo ") && *l != "START")
+            .filter(|l| !l.starts_with("(echo ") && *l != "START" && *l != "SOLVING")
             .map(str::to_owned)
             .collect()
     }
@@ -290,10 +298,11 @@ fn a_dead_process_is_a_solver_error_and_is_restarted() {
 }
 
 /// Interrupt `s`'s Check, on another thread as the Time_Budget's timer
-/// does, `after` the fake has received the check command (it logs each line
-/// before acting on it), so the stop meets a solving Check however slowly
-/// the preparation ran. Returns the Check and the time from the interrupt
-/// to its end.
+/// does, `after` the fake has started solving it (it logs `SOLVING` once its
+/// signal handling is in place), so the stop meets a solving Check however
+/// slowly the preparation ran and however loaded the machine is. Returns
+/// the Check and the time from the interrupt to its end. Only for the
+/// answers that log `SOLVING`: `Hang`, `Interruptible`, `IgnoresInterrupt`.
 fn interrupted_check(
     fake: &Fake,
     s: &mut Z3Session,
@@ -302,9 +311,9 @@ fn interrupted_check(
 ) -> (CheckOutcome, Duration) {
     let handle = s.interrupt_handle();
     let log = fake.dir.join("log");
-    let checks_before = check_commands(&log);
+    let solving_before = solving(&log);
     let t = std::thread::spawn(move || {
-        while check_commands(&log) == checks_before {
+        while solving(&log) == solving_before {
             std::thread::sleep(Duration::from_millis(5));
         }
         std::thread::sleep(after);
@@ -317,11 +326,11 @@ fn interrupted_check(
     (o, end.saturating_duration_since(interrupted_at))
 }
 
-fn check_commands(log: &Path) -> usize {
+fn solving(log: &Path) -> usize {
     fs::read_to_string(log)
         .unwrap_or_default()
         .lines()
-        .filter(|l| l.starts_with("(check-sat"))
+        .filter(|l| *l == "SOLVING")
         .count()
 }
 

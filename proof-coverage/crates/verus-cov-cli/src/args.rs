@@ -24,6 +24,7 @@
 //! | `--verus-cov-cost-multiplier=<n>`     | a decimal number greater than 0          | `3`               |
 //! | `--verus-cov-time-budget=<d>`         | a decimal number greater than 0 and a unit `s`, `m` or `h` | 6 × the Verus time, at most 15 minutes |
 //! | `--verus-cov-seed=<n>`                | an integer from 0 to 2147483647          | `0`               |
+//! | `--verus-cov-jobs=<n>`                | an integer from 1 to 1024                | the number of CPUs |
 //! | `--verus-cov-output=<path>`           | a non-empty path                         | `verus-cov-report.json` |
 //!
 //! A decimal number is one or more ASCII digits, optionally followed by `.`
@@ -46,16 +47,18 @@ pub enum OptionName {
     CostMultiplier,
     TimeBudget,
     SolverSeed,
+    Jobs,
     Output,
 }
 
 impl OptionName {
     /// Every option, in the order the documentation lists them.
-    pub const ALL: [OptionName; 5] = [
+    pub const ALL: [OptionName; 6] = [
         OptionName::Shrinking,
         OptionName::CostMultiplier,
         OptionName::TimeBudget,
         OptionName::SolverSeed,
+        OptionName::Jobs,
         OptionName::Output,
     ];
 
@@ -66,6 +69,7 @@ impl OptionName {
             OptionName::CostMultiplier => "cost-multiplier",
             OptionName::TimeBudget => "time-budget",
             OptionName::SolverSeed => "seed",
+            OptionName::Jobs => "jobs",
             OptionName::Output => "output",
         }
     }
@@ -84,6 +88,7 @@ impl OptionName {
                 "a decimal number greater than 0 followed by s, m or h, such as 90s, 15m or 1.5h"
             }
             OptionName::SolverSeed => "an integer from 0 to 2147483647",
+            OptionName::Jobs => "an integer from 1 to 1024",
             OptionName::Output => "a non-empty path",
         }
     }
@@ -102,6 +107,7 @@ pub enum OptionValue {
     /// Seconds.
     TimeBudget(f64),
     SolverSeed(u32),
+    Jobs(usize),
     Output(PathBuf),
 }
 
@@ -123,6 +129,7 @@ pub fn parse_value(option: OptionName, value: &OsStr) -> Option<OptionValue> {
         }
         OptionName::TimeBudget => parse_duration(value).map(OptionValue::TimeBudget),
         OptionName::SolverSeed => parse_seed(value).map(OptionValue::SolverSeed),
+        OptionName::Jobs => parse_jobs(value).map(OptionValue::Jobs),
         OptionName::Output => unreachable!("handled above"),
     }
 }
@@ -167,6 +174,20 @@ pub fn parse_seed(s: &str) -> Option<u32> {
     (v <= defaults::SOLVER_SEED_MAX).then_some(v)
 }
 
+/// A number of Jobs: one or more ASCII digits with a value from 1 to
+/// [`defaults::JOBS_MAX`].
+pub fn parse_jobs(s: &str) -> Option<usize> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let trimmed = s.trim_start_matches('0');
+    if trimmed.is_empty() || trimmed.len() > 4 {
+        return None;
+    }
+    let v: usize = trimmed.parse().ok()?;
+    (v <= defaults::JOBS_MAX).then_some(v)
+}
+
 /// The Verus_Cov_Options in effect for a run: supplied values, and the
 /// Default_Settings for absent options (Requirement 1.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -177,6 +198,8 @@ pub struct VerusCovOptions {
     /// the D-2 default rule.
     pub time_budget: TimeBudgetSetting,
     pub solver_seed: u32,
+    /// The number of Proof_Obligations checked at once.
+    pub jobs: usize,
     pub report_output_path: PathBuf,
 }
 
@@ -188,6 +211,7 @@ impl Default for VerusCovOptions {
             cost_multiplier: defaults::COST_MULTIPLIER,
             time_budget: defaults::TIME_BUDGET,
             solver_seed: defaults::SOLVER_SEED,
+            jobs: defaults::jobs(),
             report_output_path: PathBuf::from(defaults::REPORT_OUTPUT_PATH),
         }
     }
@@ -202,6 +226,7 @@ impl VerusCovOptions {
                 self.time_budget = TimeBudgetSetting::Seconds { seconds }
             }
             OptionValue::SolverSeed(s) => self.solver_seed = s,
+            OptionValue::Jobs(n) => self.jobs = n,
             OptionValue::Output(p) => self.report_output_path = p,
         }
     }

@@ -252,10 +252,11 @@ impl PrimaryQueries {
                     }
                     HypothesisClass::Uncertain => Assertion::Uncertain(g),
                     // Guarded only by Labels of a function Verus synthesizes
-                    // for a `#[derive]`: Prelude by Requirement 5.10.
+                    // for a `#[derive]` or of a const's value: Prelude by
+                    // Requirement 5.10.
                     HypothesisClass::Hypothesis
                         if !h.labels.is_empty()
-                            && h.labels.iter().all(|l| self.mapping.derived.contains(l)) =>
+                            && h.labels.iter().all(|l| self.mapping.prelude.contains(l)) =>
                     {
                         Assertion::Prelude(g)
                     }

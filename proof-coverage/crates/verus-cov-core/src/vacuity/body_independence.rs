@@ -9,7 +9,8 @@
 //! A function that Verus checks in bit-vector mode is exempt (Requirement
 //! 15.8): Verus proves its ensures clauses from its requires clauses alone
 //! and never uses its body, so the warning would hold of every such
-//! function and say nothing.
+//! function and say nothing. So is a const: its value is its definition,
+//! which is Prelude (Requirement 5.10), so it has no body elements.
 
 use crate::driver_api::HypothesisMap;
 use std::collections::BTreeSet;
@@ -18,7 +19,9 @@ use verus_cov_model::diagnostic::{Diagnostic, DiagnosticKind};
 use verus_cov_model::ids::{CheckId, ElementId, FunctionId, ObligationId};
 use verus_cov_model::obligation::{ObligationKind, ProofObligation};
 use verus_cov_model::report::{BodyIndependenceDetail, RequiresClauseRef, VacuityWarning};
-use verus_cov_model::source::{ElementKind, SourceFunction, SourceModel, TraitDeclaration};
+use verus_cov_model::source::{
+    DeclarationForm, ElementKind, SourceFunction, SourceModel, TraitDeclaration,
+};
 use verus_cov_model::span::SourceSpan;
 
 /// What the check needs besides the obligations. Spans are passed in already
@@ -98,12 +101,14 @@ pub fn check_body_independence(
         if ob.kind != ObligationKind::Postcondition {
             continue;
         }
-        // Requirement 15.8: the body of a bit-vector function is not used.
+        // Requirement 15.8: the body of a bit-vector function is not used,
+        // and the value of a const is its definition, which is Prelude
+        // (Requirement 5.10): neither has body elements to find in a core.
         if ob
             .owning_function
             .as_ref()
             .and_then(|f| input.source.function(f))
-            .is_some_and(|f| f.bit_vector)
+            .is_some_and(|f| f.bit_vector || f.form == DeclarationForm::ConstItem)
         {
             continue;
         }
@@ -335,6 +340,8 @@ mod tests {
         t_m.is_trait_method_declaration = true;
         let mut bv = function("bv", &["br", "be"]);
         bv.bit_vector = true;
+        let mut k = function("k", &["ke"]);
+        k.form = DeclarationForm::ConstItem;
         let mut m = SourceModel {
             functions: vec![
                 function("f", &["r1", "r2", "e1", "s1", "cr"]),
@@ -342,6 +349,7 @@ mod tests {
                 h,
                 t_m,
                 bv,
+                k,
             ],
             elements: vec![
                 element("r2", ElementKind::RequiresClause, "f"),
@@ -357,6 +365,7 @@ mod tests {
                 element("tr", ElementKind::RequiresClause, "t_m"),
                 element("br", ElementKind::RequiresClause, "bv"),
                 element("be", ElementKind::EnsuresClause, "bv"),
+                element("ke", ElementKind::EnsuresClause, "k"),
             ],
             ..Default::default()
         };
@@ -752,5 +761,15 @@ mod tests {
         }
         let out = run(case(Some("f"), Some(&["r1"]), &[], 0));
         assert_eq!(out.warnings.len(), 1);
+    }
+
+    /// A const's ensures clause is exempt: its value is its definition,
+    /// which is Prelude, so its Final_Core never holds a body element.
+    #[test]
+    fn consts_are_exempt() {
+        for core in [Some(&[][..]), None] {
+            let out = run(case(Some("k"), core, &[], 0));
+            assert_eq!(out, BodyIndependenceOutcome::default(), "{core:?}");
+        }
     }
 }

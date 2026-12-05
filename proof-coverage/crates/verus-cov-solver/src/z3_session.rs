@@ -46,16 +46,17 @@ use verus_cov_model::check::CheckResult;
 use verus_cov_model::defaults::MAXIMUM_RESOURCE_LIMIT;
 
 /// Opens one [`Z3Session`] per query, with the query text from the
-/// Verus_Driver's [`QueryAccess`].
+/// Verus_Driver's [`QueryAccess`]. It forks, so the Core_Analyzer can check
+/// several obligations at once.
 pub struct Z3Provider<'q> {
     z3_path: PathBuf,
-    queries: &'q dyn QueryAccess,
+    queries: &'q (dyn QueryAccess + Sync),
 }
 
 impl<'q> Z3Provider<'q> {
     /// A provider that runs the Z3 executable at `z3_path`: the one the
     /// preflight found and passed to Verus (Spike 7).
-    pub fn new(z3_path: impl Into<PathBuf>, queries: &'q dyn QueryAccess) -> Self {
+    pub fn new(z3_path: impl Into<PathBuf>, queries: &'q (dyn QueryAccess + Sync)) -> Self {
         Self {
             z3_path: z3_path.into(),
             queries,
@@ -67,6 +68,16 @@ impl SolverProvider for Z3Provider<'_> {
     fn open(&mut self, query: QueryRef<'_>) -> Result<Box<dyn SolverSession>, QueryError> {
         let text = self.queries.query(query)?;
         Ok(Box::new(Z3Session::start(&self.z3_path, text)?))
+    }
+
+    /// Another provider over the same Z3 and queries: each of its sessions
+    /// runs its own Z3 process, and a Check's result depends only on its
+    /// query, Labels, limit and seed (Spike 3).
+    fn fork(&self) -> Option<Box<dyn SolverProvider + Send + '_>> {
+        Some(Box::new(Z3Provider {
+            z3_path: self.z3_path.clone(),
+            queries: self.queries,
+        }))
     }
 }
 

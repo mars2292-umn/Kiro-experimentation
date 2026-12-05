@@ -57,6 +57,17 @@ fn oracle_seed(s: &str) -> Option<u32> {
     (v <= SEED_MAX).then_some(v as u32)
 }
 
+/// A number of Jobs by the documented grammar: ASCII digits, 1 to 1024.
+fn oracle_jobs(s: &str) -> Option<usize> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let v = s.bytes().fold(0u128, |acc, b| {
+        (acc * 10 + u128::from(b - b'0')).min(1_000_000)
+    });
+    (1..=1024).contains(&v).then_some(v as usize)
+}
+
 /// The value the documented set gives `value` for `option`, or `None` if
 /// `value` is outside it.
 fn oracle(option: OptionName, value: &OsStr) -> Option<OptionValue> {
@@ -73,6 +84,7 @@ fn oracle(option: OptionName, value: &OsStr) -> Option<OptionValue> {
         OptionName::CostMultiplier => oracle_decimal(s).map(OptionValue::CostMultiplier),
         OptionName::TimeBudget => oracle_duration(s).map(OptionValue::TimeBudget),
         OptionName::SolverSeed => oracle_seed(s).map(OptionValue::SolverSeed),
+        OptionName::Jobs => oracle_jobs(s).map(OptionValue::Jobs),
         OptionName::Output => unreachable!(),
     }
 }
@@ -88,7 +100,7 @@ fn value() -> BoxedStrategy<OsString> {
             "enabled", "disabled", "Enabled", "enabled ", "on", "true", "",
             "0", "00", "0.0", "0s", "0.000h", "-1", "+1", "1e3", "1E3", "inf", "nan", "NaN",
             ".5", "5.", "1.2.3", "1,5", " 1", "1 ", "1s ", "1 s", "1ms", "1S",
-            "2147483647", "2147483648", "002147483647", "4294967296", "18446744073709551616",
+            "2147483647", "2147483648", "002147483647", "1024", "1025", "01024", "4294967296", "18446744073709551616",
             "１", "٣",
         ])
         .prop_map(str::to_owned),
@@ -148,6 +160,7 @@ proptest! {
                         TimeBudgetSetting::Seconds { seconds: s }
                     ),
                     OptionValue::SolverSeed(s) => prop_assert_eq!(opts.solver_seed, s),
+                    OptionValue::Jobs(n) => prop_assert_eq!(opts.jobs, n),
                     OptionValue::Output(p) => prop_assert_eq!(opts.report_output_path, p),
                 }
             }
@@ -183,4 +196,10 @@ fn boundary_values() {
     assert!(accepts(Output, " "));
     assert!(!accepts(Output, ""));
     assert!(!accepts(Shrinking, "ENABLED"));
+    assert!(accepts(Jobs, "1"));
+    assert!(accepts(Jobs, "1024"));
+    assert!(accepts(Jobs, "0001"));
+    assert!(!accepts(Jobs, "0"));
+    assert!(!accepts(Jobs, "1025"));
+    assert!(!accepts(Jobs, "00000"));
 }

@@ -340,9 +340,10 @@ starts with `--verus-cov-`.
 |---|---|---|
 | `--verus-cov-output=<path>` | `verus-cov-report.json` | Where to write the report. |
 | `--verus-cov-shrinking=enabled\|disabled` | `enabled` | `disabled` skips the one-at-a-time removal pass. Much faster; elements in Z3's first proof are reported `assumed_necessary` instead of `necessary` or `redundant`. |
-| `--verus-cov-time-budget=<n>s\|m\|h` | 6 × the time Verus took, at most 15 minutes | Total time for the removal pass. When it runs out, the rest is reported `assumed_necessary` with reason `budget_exhausted`. |
+| `--verus-cov-time-budget=<n>s\|m\|h` | 6 × the time Verus took, at most 15 minutes | Wall-clock time for the removal pass: time during which at least one removal check is running. When it runs out, the rest is reported `assumed_necessary` with reason `budget_exhausted`. |
 | `--verus-cov-cost-multiplier=<n>` | `3` | Z3 effort allowed for each removal check, as a multiple of what the goal's first proof cost. Larger values give fewer `unknown` and `resource_limit_exceeded` results, at the cost of time. |
 | `--verus-cov-seed=<n>` | `0` | The Z3 random seed for every check (0 to 2147483647). |
+| `--verus-cov-jobs=<n>` | the number of CPUs | How many goals are checked at once, each in its own Z3 process (1 to 1024). The report does not depend on it unless the time budget runs out. |
 
 Some Verus arguments conflict with how the tool drives Verus and Z3, and are
 refused (exit code 4): `--log-dir`, `--error-format`, `--profile`,
@@ -466,9 +467,10 @@ Check the command with `verus` first (the same arguments without the
 Runs are reproducible. Given the same sources, arguments, options, tool
 versions and machine, two runs produce the same report except for the fields
 the schema marks as timing fields, provided the time budget was not
-exhausted. The report records everything that went into the run in
-`run_metadata`: tool versions, the Z3 binary's SHA-256, arguments, seed and
-settings.
+exhausted. The number of jobs does not change the report either, so a CI
+machine with fewer cores gives the same answer, only later. The report
+records everything that went into the run in `run_metadata`: tool versions,
+the Z3 binary's SHA-256, arguments, seed and settings.
 
 To fail a job when spec coverage drops below a threshold:
 
@@ -550,7 +552,10 @@ marked `unmapped`.
    independence.
 
 Every check runs under a Z3 resource limit derived from the goal's original
-cost, with a fixed seed. Every check and its result is recorded in the report.
+cost, with a fixed seed, in a fresh Z3 context, so its answer does not
+depend on the checks before it. Goals are checked in parallel, one Z3
+process per worker (`--verus-cov-jobs`). Every check and its result is
+recorded in the report.
 
 ## Limitations
 
@@ -564,6 +569,14 @@ cost, with a fixed seed. Every check and its result is recorded in the report.
   analyzed, and neither are the goals of code Verus generates for a
   standard-library `#[derive]` (such as a derived `clone`).
 - A crate where a goal fails only with the labels costs one more Verus run.
+- It is slow: each goal costs two checks plus one per element in its first
+  proof, each re-sending the whole query to Z3 (Z3 has no way to reuse a
+  parsed query without letting earlier checks change later answers). The
+  checks run on `--verus-cov-jobs` workers, one per core by default. On a 14-core
+  laptop, runs on eight crates took from 4 to 25 times as long as Verus:
+  the ratio is lowest for crates whose own verification is slow (a
+  20,000-line crate Verus checks in 3 minutes took 11) and highest for
+  crates Verus checks in a few seconds.
 - `redundant` and `unused` are about switching an element's assumption off,
   not deleting its text: an assert that only supplies a trigger term can be
   reported unused and still be needed (see "How far to trust each answer").

@@ -74,6 +74,8 @@ use crate::vacuity::body_independence::{
 use crate::vacuity::precondition::{PreconditionInput, run_precondition_checks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use verus_cov_model::analysis::AnalysisResult;
 use verus_cov_model::check::{CheckKind, CheckOutcomeData, CheckRecord, CheckResult};
 use verus_cov_model::defaults::{self, OBLIGATION_ORDER, ObligationOrder, initial_check_limit};
@@ -92,6 +94,9 @@ pub struct AnalyzerSettings {
     /// Finite and greater than 0 (Requirement 1.11).
     pub cost_multiplier: f64,
     pub shrinking_enabled: bool,
+    /// The number of obligations checked at once. More than 1 takes effect
+    /// only when the provider forks ([`SolverProvider::fork`]).
+    pub jobs: usize,
 }
 
 impl Default for AnalyzerSettings {
@@ -101,6 +106,7 @@ impl Default for AnalyzerSettings {
             seed: defaults::SOLVER_SEED,
             cost_multiplier: defaults::COST_MULTIPLIER,
             shrinking_enabled: defaults::SHRINKING_ENABLED,
+            jobs: 1,
         }
     }
 }
@@ -112,9 +118,9 @@ pub struct SpanAccess<'a> {
     /// The span selection for driver candidates (goals, constructs).
     pub select: SelectSpan<'a>,
     /// The selected Source_Span of a Source_Element (null when unmapped).
-    pub element: &'a dyn Fn(&ElementId) -> Option<SourceSpan>,
+    pub element: &'a (dyn Fn(&ElementId) -> Option<SourceSpan> + Sync),
     /// The selected Source_Span of a function (null when unmapped).
-    pub function: &'a dyn Fn(&FunctionId) -> Option<SourceSpan>,
+    pub function: &'a (dyn Fn(&FunctionId) -> Option<SourceSpan> + Sync),
 }
 
 impl fmt::Debug for SpanAccess<'_> {
@@ -132,7 +138,7 @@ pub struct AnalyzerInput<'a> {
     pub exclusions: &'a ExclusionSet,
     /// The goals the Verus_Driver found.
     pub obligations: &'a [RawObligation],
-    pub query_access: &'a dyn QueryAccess,
+    pub query_access: &'a (dyn QueryAccess + Sync),
     /// The largest Normal_Verus_Run resource limit of each function's queries
     /// (Requirement 14.2).
     pub function_rlimits: &'a BTreeMap<FunctionId, u64>,
@@ -289,7 +295,7 @@ impl CoreAnalyzer {
         &self,
         input: &AnalyzerInput<'_>,
         solver: &mut dyn SolverProvider,
-        budget: &mut TimeBudget,
+        budget: &TimeBudget,
     ) -> Result<Analysis, AnalyzerError> {
         let mut result = AnalysisResult::default();
 
@@ -321,17 +327,20 @@ impl CoreAnalyzer {
         };
         let mut analyzed = Vec::with_capacity(obligations.len());
         let mut undetermined = BTreeSet::new();
-        for ob in obligations {
-            let unsupported = ob
-                .obligation
-                .owning_function
-                .as_ref()
-                .is_some_and(|f| unsupported_functions.contains(f));
-            let a = if unsupported {
-                self.unsupported(input, ob, &mut result)?
-            } else {
-                self.checked(input, ob, solver, budget, &settings, &mut result)?
-            };
+        // Each obligation's additions are merged in the D-3 order, so the
+        // result does not depend on how many workers ran them (Spike 3: a
+        // Check is a function of its query, Labels, limit and seed only).
+        let done = self.each_obligation(
+            input,
+            obligations,
+            &unsupported_functions,
+            solver,
+            budget,
+            &settings,
+        );
+        for d in done {
+            let (a, part) = d?;
+            merge(&mut result, part);
             // 11.9: Hypotheses that could not be determined.
             if a.hypotheses.is_none() {
                 undetermined.insert(a.obligation.id.clone());
@@ -397,6 +406,43 @@ impl CoreAnalyzer {
         })
     }
 
+    /// Analyze every obligation: on `jobs` workers, each with a provider
+    /// forked from `solver`, when `jobs` is more than 1 and `solver` forks;
+    /// otherwise one after another on `solver`. Each obligation's result
+    /// comes with what it adds to the run, in the order of `obligations`.
+    fn each_obligation(
+        &self,
+        input: &AnalyzerInput<'_>,
+        obligations: Vec<IdentifiedObligation>,
+        unsupported_functions: &BTreeSet<FunctionId>,
+        solver: &mut dyn SolverProvider,
+        budget: &TimeBudget,
+        settings: &CheckSettings,
+    ) -> Vec<Result<(Analyzed, AnalysisResult), AnalyzerError>> {
+        let one = |ob: IdentifiedObligation, solver: &mut dyn SolverProvider| {
+            let mut part = AnalysisResult::default();
+            let unsupported = ob
+                .obligation
+                .owning_function
+                .as_ref()
+                .is_some_and(|f| unsupported_functions.contains(f));
+            let a = if unsupported {
+                self.unsupported(input, ob, &mut part)
+            } else {
+                self.checked(input, ob, solver, budget, settings, &mut part)
+            };
+            a.map(|a| (a, part))
+        };
+        let jobs = self.settings.jobs.min(obligations.len());
+        if jobs > 1 {
+            let forks: Option<Vec<_>> = (0..jobs).map(|_| solver.fork()).collect();
+            if let Some(forks) = forks {
+                return on_workers(forks, obligations, &one);
+            }
+        }
+        obligations.into_iter().map(|ob| one(ob, solver)).collect()
+    }
+
     /// An obligation subject to Requirement 11.7: no Check.
     fn unsupported(
         &self,
@@ -441,7 +487,7 @@ impl CoreAnalyzer {
         input: &AnalyzerInput<'_>,
         ob: IdentifiedObligation,
         solver: &mut dyn SolverProvider,
-        budget: &mut TimeBudget,
+        budget: &TimeBudget,
         settings: &CheckSettings,
         result: &mut AnalysisResult,
     ) -> Result<Analyzed, AnalyzerError> {
@@ -504,9 +550,7 @@ impl CoreAnalyzer {
                 confirmation_check,
             } => {
                 let shrinking = if self.settings.shrinking_enabled {
-                    Shrinking::Enabled {
-                        budget: &mut *budget,
-                    }
+                    Shrinking::Enabled { budget }
                 } else {
                     Shrinking::Disabled
                 };
@@ -562,6 +606,63 @@ fn check_labels(obligation: &ObligationId, map: &HypothesisMap) -> Result<(), An
             obligation: obligation.clone(),
         })
     }
+}
+
+/// Run `one` on every obligation, one worker per provider in `forks`, each
+/// taking the next obligation not yet taken; the results in the order of
+/// `obligations`.
+fn on_workers<T: Send>(
+    forks: Vec<Box<dyn SolverProvider + Send + '_>>,
+    obligations: Vec<IdentifiedObligation>,
+    one: &(dyn Fn(IdentifiedObligation, &mut dyn SolverProvider) -> T + Sync),
+) -> Vec<T> {
+    let n = obligations.len();
+    let queue: Vec<Mutex<Option<IdentifiedObligation>>> = obligations
+        .into_iter()
+        .map(|o| Mutex::new(Some(o)))
+        .collect();
+    let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for mut fork in forks {
+            let (queue, slots, next) = (&queue, &slots, &next);
+            s.spawn(move || {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= n {
+                        break;
+                    }
+                    let ob = queue[i].lock().unwrap().take().expect("taken once");
+                    let r = one(ob, fork.as_mut());
+                    *slots[i].lock().unwrap() = Some(r);
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| m.into_inner().unwrap().expect("every obligation ran"))
+        .collect()
+}
+
+/// Add what one obligation's analysis recorded to the run's result.
+fn merge(result: &mut AnalysisResult, part: AnalysisResult) {
+    let AnalysisResult {
+        obligations,
+        check_records,
+        obligation_statuses,
+        element_statuses,
+        divergences,
+        unlabelable,
+        diagnostics,
+        time_budget_exhausted: _,
+    } = part;
+    debug_assert!(obligations.is_empty() && element_statuses.is_empty());
+    result.check_records.extend(check_records);
+    result.obligation_statuses.extend(obligation_statuses);
+    result.divergences.extend(divergences);
+    result.unlabelable.extend(unlabelable);
+    result.diagnostics.extend(diagnostics);
 }
 
 /// The unlabelable elements of a query and their Requirement 5.6

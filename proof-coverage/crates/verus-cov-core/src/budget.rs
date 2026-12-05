@@ -1,10 +1,13 @@
 //! Time_Budget accounting (task 8.1; Requirements 7.10, 9.1 to 9.8).
 //!
-//! The Time_Budget bounds the sum of the wall-clock durations of all
-//! Shrink_Checks of a run, counting the elapsed time of the Shrink_Check in
-//! progress (Requirement 9.2). Initial_Checks, Confirmation_Checks and
-//! Precondition_Checks are not charged (Requirement 7.10, 14.2): they never
-//! go through [`TimeBudget`].
+//! The Time_Budget bounds the elapsed wall-clock time during which at least
+//! one Shrink_Check of the run is in progress, counting the busy period in
+//! progress (Requirement 9.2). With one worker that is the sum of the
+//! Shrink_Check durations; with several, overlapping Checks are charged once.
+//! Initial_Checks, Confirmation_Checks and Precondition_Checks are not
+//! charged (Requirement 7.10, 14.2): they never go through [`TimeBudget`],
+//! though time one of them spends while another worker's Shrink_Check runs
+//! is inside a busy period.
 //!
 //! The Shrinking_Pass (task 8.2) brackets each Shrink_Check:
 //!
@@ -14,13 +17,14 @@
 //!     // budget_exhausted (9.3)
 //! };
 //! let outcome = session.check_with_labels(&enabled, limit, seed);
-//! budget.end_shrink_check(permit, outcome.duration);
+//! budget.end_shrink_check(permit);
 //! ```
 //!
-//! [`TimeBudget::begin_shrink_check`] schedules a timer on the injected
-//! [`Clock`] for the moment the budget runs out. If the Check is still running
-//! then, the timer marks the budget exhausted and interrupts the Check through
-//! its [`InterruptHandle`], so the session returns `Stopped` within
+//! The first Shrink_Check of a busy period schedules a timer on the injected
+//! [`Clock`] for the moment the budget runs out. If the period is still going
+//! then, the timer marks the budget exhausted and interrupts every Check in
+//! progress through its [`InterruptHandle`], so each session returns
+//! `Stopped` within
 //! [`TIME_BUDGET_STOP_LATENCY`] (Requirement 9.2). The [`SystemClock`] runs the
 //! timer on a thread; the [`SimulatedClock`] runs it when a test advances the
 //! clock past its time, so tests need neither threads nor wall-clock time.
@@ -233,22 +237,38 @@ impl fmt::Debug for SimulatedClock {
 #[derive(Debug)]
 #[must_use = "pass the permit to end_shrink_check"]
 pub struct ShrinkPermit {
-    started: Duration,
-    /// Fires when the budget runs out during this Check; cancelled on drop.
-    _deadline: Timer,
+    id: u64,
 }
 
-/// The Time_Budget of one run.
+/// The accounting a [`TimeBudget`] shares with its deadline timer.
+#[derive(Default)]
+struct Account {
+    /// The charged time of the busy periods that have ended.
+    spent: Duration,
+    /// When the busy period in progress began: some Shrink_Check has been
+    /// in progress ever since.
+    busy_since: Option<Duration>,
+    /// The interrupt handles of the Shrink_Checks in progress, by permit.
+    running: BTreeMap<u64, InterruptHandle>,
+    next_id: u64,
+    /// The number of busy periods begun; a deadline timer acts only in the
+    /// period it was scheduled for.
+    period: u64,
+    /// Fires when the budget runs out during the busy period in progress.
+    deadline: Option<Timer>,
+}
+
+/// The Time_Budget of one run. It is shared by the workers of the run
+/// (`&TimeBudget` is `Sync`), and charges the elapsed wall-clock time during
+/// which at least one Shrink_Check is in progress (Requirement 9.2): with
+/// one worker, the sum of the Shrink_Check durations.
 pub struct TimeBudget {
     limit: Duration,
     clock: Arc<dyn Clock>,
-    /// The charged durations of finished Shrink_Checks.
-    spent: Duration,
+    account: Arc<Mutex<Account>>,
     /// Set when the budget is reached, by the deadline timer or at the end of
-    /// a Check. Shared with the timer.
+    /// a busy period.
     exhausted: Arc<AtomicBool>,
-    /// When the Shrink_Check in progress started, if one is.
-    in_progress: Option<Duration>,
 }
 
 impl TimeBudget {
@@ -258,9 +278,8 @@ impl TimeBudget {
         Self {
             limit,
             clock,
-            spent: Duration::ZERO,
+            account: Arc::new(Mutex::new(Account::default())),
             exhausted: Arc::new(AtomicBool::new(limit.is_zero())),
-            in_progress: None,
         }
     }
 
@@ -268,17 +287,17 @@ impl TimeBudget {
         self.limit
     }
 
-    /// Shrink_Check time so far, including the elapsed time of the Check in
-    /// progress (Requirement 9.2).
+    /// Shrink_Check time so far, including the busy period in progress
+    /// (Requirement 9.2).
     pub fn spent(&self) -> Duration {
-        self.spent
-            + self
-                .in_progress
+        let a = self.account.lock().unwrap();
+        a.spent
+            + a.busy_since
                 .map_or(Duration::ZERO, |t| self.clock.now().saturating_sub(t))
     }
 
-    /// Whether the budget is exhausted: the sum of Shrink_Check durations,
-    /// counting the Check in progress, has reached the limit.
+    /// Whether the budget is exhausted: the charged Shrink_Check time,
+    /// counting the busy period in progress, has reached the limit.
     pub fn is_exhausted(&self) -> bool {
         if self.spent() >= self.limit {
             self.exhausted.store(true, Ordering::SeqCst);
@@ -289,48 +308,89 @@ impl TimeBudget {
     /// Start a Shrink_Check whose session is stopped through `handle` if the
     /// budget runs out while it runs. `None` if the budget is exhausted: no
     /// Shrink_Check may start (Requirement 9.7).
-    ///
-    /// # Panics
-    /// If a Shrink_Check is already in progress: the Shrinking_Pass runs one
-    /// at a time.
-    pub fn begin_shrink_check(&mut self, handle: &InterruptHandle) -> Option<ShrinkPermit> {
-        assert!(
-            self.in_progress.is_none(),
-            "a Shrink_Check is already in progress"
-        );
-        if self.is_exhausted() {
-            return None;
+    pub fn begin_shrink_check(&self, handle: &InterruptHandle) -> Option<ShrinkPermit> {
+        let (id, deadline) = {
+            let mut a = self.account.lock().unwrap();
+            // Between busy periods the charged time is `spent`; during one,
+            // the deadline timer marks the budget exhausted when it runs out.
+            if a.busy_since.is_none() && a.spent >= self.limit {
+                self.exhausted.store(true, Ordering::SeqCst);
+            }
+            if self.exhausted.load(Ordering::SeqCst) {
+                return None;
+            }
+            let id = a.next_id;
+            a.next_id += 1;
+            a.running.insert(id, handle.clone());
+            let deadline = if a.busy_since.is_none() {
+                let now = self.clock.now();
+                a.busy_since = Some(now);
+                a.period += 1;
+                Some((a.period, now.saturating_add(self.limit - a.spent)))
+            } else {
+                None
+            };
+            (id, deadline)
+        };
+        // Scheduled outside the lock: another worker may have moved the
+        // clock past the deadline since `now` was read, and a clock runs a
+        // due action at once, which takes the lock.
+        if let Some((period, at)) = deadline {
+            let timer = self.clock.schedule(at, self.deadline_action(period));
+            let mut a = self.account.lock().unwrap();
+            if a.period == period && a.busy_since.is_some() {
+                a.deadline = Some(timer);
+            } else {
+                // The period ended meanwhile: cancel outside the lock.
+                drop(a);
+                drop(timer);
+            }
         }
-        let started = self.clock.now();
-        let remaining = self.limit - self.spent;
+        Some(ShrinkPermit { id })
+    }
+
+    /// The deadline of busy period `period`: exhaust the budget and interrupt
+    /// every Shrink_Check in progress, if that period is still in progress.
+    fn deadline_action(&self, period: u64) -> Action {
         let exhausted = Arc::clone(&self.exhausted);
-        let handle = handle.clone();
-        let deadline = self.clock.schedule(
-            started.saturating_add(remaining),
-            Box::new(move || {
+        let account = Arc::downgrade(&self.account);
+        Box::new(move || {
+            let Some(account) = account.upgrade() else {
+                return;
+            };
+            let handles: Vec<InterruptHandle> = {
+                let a = account.lock().unwrap();
+                if a.period != period || a.busy_since.is_none() {
+                    return;
+                }
                 exhausted.store(true, Ordering::SeqCst);
-                handle.interrupt();
-            }),
-        );
-        self.in_progress = Some(started);
-        Some(ShrinkPermit {
-            started,
-            _deadline: deadline,
+                a.running.values().cloned().collect()
+            };
+            for h in handles {
+                h.interrupt();
+            }
         })
     }
 
-    /// End the Shrink_Check of `permit`, charging `duration`, the duration its
-    /// Check_Record records, so the charged sum equals the recorded sum. A
-    /// Check that reaches the limit exhausts the budget.
-    pub fn end_shrink_check(&mut self, permit: ShrinkPermit, duration: Duration) {
-        debug_assert_eq!(self.in_progress, Some(permit.started));
-        self.in_progress = None;
-        // Dropping the permit cancels its deadline timer.
-        drop(permit);
-        self.spent += duration;
-        if self.spent >= self.limit {
-            self.exhausted.store(true, Ordering::SeqCst);
-        }
+    /// End the Shrink_Check of `permit`. The last Shrink_Check in progress
+    /// ends the busy period, which is charged; a busy period that reaches
+    /// the limit exhausts the budget.
+    pub fn end_shrink_check(&self, permit: ShrinkPermit) {
+        let deadline = {
+            let mut a = self.account.lock().unwrap();
+            a.running.remove(&permit.id);
+            if !a.running.is_empty() {
+                return;
+            }
+            let since = a.busy_since.take().expect("a busy period in progress");
+            a.spent += self.clock.now().saturating_sub(since);
+            if a.spent >= self.limit {
+                self.exhausted.store(true, Ordering::SeqCst);
+            }
+            a.deadline.take()
+        };
+        // Cancelled outside the lock: the timer may be waiting for it.
+        drop(deadline);
     }
 }
 
@@ -340,7 +400,7 @@ impl fmt::Debug for TimeBudget {
             .field("limit", &self.limit)
             .field("spent", &self.spent())
             .field("exhausted", &self.exhausted.load(Ordering::SeqCst))
-            .field("in_progress", &self.in_progress.is_some())
+            .field("in_progress", &self.account.lock().unwrap().running.len())
             .finish()
     }
 }
@@ -359,12 +419,12 @@ mod tests {
     }
 
     /// One simulated Shrink_Check of `d`: the clock moves until `d` or until
-    /// the deadline interrupts it, and the moved time is charged.
-    fn run_check(b: &mut TimeBudget, clock: &SimulatedClock, d: Duration) -> Option<bool> {
+    /// the deadline interrupts it, and the time it moved is charged.
+    fn run_check(b: &TimeBudget, clock: &SimulatedClock, d: Duration) -> Option<bool> {
         let handle = InterruptHandle::new();
         let permit = b.begin_shrink_check(&handle)?;
-        let moved = clock.advance_until(d, || handle.is_interrupted());
-        b.end_shrink_check(permit, moved);
+        clock.advance_until(d, || handle.is_interrupted());
+        b.end_shrink_check(permit);
         Some(handle.is_interrupted())
     }
 
@@ -374,39 +434,39 @@ mod tests {
     fn the_largest_limit_does_not_overflow() {
         let clock = SimulatedClock::new();
         clock.advance(secs(5));
-        let mut b = TimeBudget::new(Duration::MAX, Arc::new(clock.clone()));
-        assert_eq!(run_check(&mut b, &clock, secs(3)), Some(false));
+        let b = TimeBudget::new(Duration::MAX, Arc::new(clock.clone()));
+        assert_eq!(run_check(&b, &clock, secs(3)), Some(false));
         assert!(!b.is_exhausted());
     }
 
     #[test]
     fn durations_add_up_until_the_limit() {
-        let (mut b, clock) = budget(10);
-        assert_eq!(run_check(&mut b, &clock, secs(3)), Some(false));
-        assert_eq!(run_check(&mut b, &clock, secs(4)), Some(false));
+        let (b, clock) = budget(10);
+        assert_eq!(run_check(&b, &clock, secs(3)), Some(false));
+        assert_eq!(run_check(&b, &clock, secs(4)), Some(false));
         assert_eq!(b.spent(), secs(7));
         assert!(!b.is_exhausted());
         // The third Check is cut at the limit: 3 s of its 5 s.
-        assert_eq!(run_check(&mut b, &clock, secs(5)), Some(true));
+        assert_eq!(run_check(&b, &clock, secs(5)), Some(true));
         assert_eq!(b.spent(), secs(10));
         assert!(b.is_exhausted());
         // No further Shrink_Check starts (9.7).
-        assert_eq!(run_check(&mut b, &clock, secs(1)), None);
+        assert_eq!(run_check(&b, &clock, secs(1)), None);
         assert_eq!(clock.pending_timers(), 0);
     }
 
     #[test]
     fn a_check_ending_exactly_at_the_limit_exhausts_the_budget() {
-        let (mut b, clock) = budget(4);
+        let (b, clock) = budget(4);
         // The deadline timer and the end coincide; either way it is exhausted.
-        run_check(&mut b, &clock, secs(4)).unwrap();
+        run_check(&b, &clock, secs(4)).unwrap();
         assert!(b.is_exhausted());
         assert!(b.begin_shrink_check(&InterruptHandle::new()).is_none());
     }
 
     #[test]
     fn the_check_in_progress_counts() {
-        let (mut b, clock) = budget(5);
+        let (b, clock) = budget(5);
         let handle = InterruptHandle::new();
         let permit = b.begin_shrink_check(&handle).unwrap();
         clock.advance(secs(3));
@@ -416,18 +476,18 @@ mod tests {
         clock.advance(secs(2));
         assert!(handle.is_interrupted(), "interrupted at the limit");
         assert!(b.is_exhausted());
-        b.end_shrink_check(permit, secs(5));
+        b.end_shrink_check(permit);
         assert_eq!(b.spent(), secs(5));
     }
 
     #[test]
     fn a_finished_check_cancels_its_deadline() {
-        let (mut b, clock) = budget(5);
+        let (b, clock) = budget(5);
         let handle = InterruptHandle::new();
         let permit = b.begin_shrink_check(&handle).unwrap();
         assert_eq!(clock.pending_timers(), 1);
         clock.advance(secs(1));
-        b.end_shrink_check(permit, secs(1));
+        b.end_shrink_check(permit);
         assert_eq!(clock.pending_timers(), 0);
         // Time outside Shrink_Checks (Initial and Confirmation checks, 7.10)
         // is not charged.
@@ -439,17 +499,102 @@ mod tests {
 
     #[test]
     fn zero_limit_is_exhausted_from_the_start() {
-        let (mut b, _clock) = budget(0);
+        let (b, _clock) = budget(0);
         assert!(b.is_exhausted());
         assert!(b.begin_shrink_check(&InterruptHandle::new()).is_none());
     }
 
+    /// Overlapping Shrink_Checks are charged once: the budget counts the
+    /// time during which at least one is in progress (9.2).
     #[test]
-    #[should_panic(expected = "already in progress")]
-    fn one_shrink_check_at_a_time() {
-        let (mut b, _clock) = budget(5);
-        let _p = b.begin_shrink_check(&InterruptHandle::new()).unwrap();
-        let _q = b.begin_shrink_check(&InterruptHandle::new());
+    fn overlapping_checks_are_charged_once() {
+        let (b, clock) = budget(10);
+        let (h1, h2) = (InterruptHandle::new(), InterruptHandle::new());
+        let p1 = b.begin_shrink_check(&h1).unwrap();
+        clock.advance(secs(1));
+        let p2 = b.begin_shrink_check(&h2).unwrap();
+        clock.advance(secs(2));
+        b.end_shrink_check(p1);
+        assert_eq!(b.spent(), secs(3));
+        clock.advance(secs(1));
+        b.end_shrink_check(p2);
+        assert_eq!(b.spent(), secs(4));
+        assert_eq!(clock.pending_timers(), 0);
+        // Time with no Shrink_Check in progress is not charged.
+        clock.advance(secs(50));
+        assert_eq!(b.spent(), secs(4));
+        assert!(!b.is_exhausted());
+    }
+
+    /// When the budget runs out, every Shrink_Check in progress is
+    /// interrupted, and none starts after (9.2, 9.7).
+    #[test]
+    fn the_deadline_interrupts_every_check_in_progress() {
+        let (b, clock) = budget(5);
+        let (h1, h2) = (InterruptHandle::new(), InterruptHandle::new());
+        let p1 = b.begin_shrink_check(&h1).unwrap();
+        clock.advance(secs(2));
+        let p2 = b.begin_shrink_check(&h2).unwrap();
+        clock.advance(secs(3));
+        assert!(h1.is_interrupted() && h2.is_interrupted());
+        assert!(b.is_exhausted());
+        assert!(b.begin_shrink_check(&InterruptHandle::new()).is_none());
+        b.end_shrink_check(p2);
+        b.end_shrink_check(p1);
+        assert_eq!(b.spent(), secs(5));
+    }
+
+    /// A clock that another worker moves past the deadline between the
+    /// budget's reading of `now` and its scheduling of the deadline.
+    struct LateClock(SimulatedClock, Duration);
+
+    impl Clock for LateClock {
+        fn now(&self) -> Duration {
+            self.0.now()
+        }
+        fn schedule(&self, at: Duration, action: Action) -> Timer {
+            self.0.advance(self.1);
+            self.0.schedule(at, action)
+        }
+    }
+
+    /// A deadline already due when it is scheduled runs at once, and must
+    /// neither deadlock on the budget's lock nor be lost.
+    #[test]
+    fn a_deadline_due_when_scheduled_exhausts_the_budget() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let clock = LateClock(SimulatedClock::new(), secs(10));
+            let b = TimeBudget::new(secs(5), Arc::new(clock));
+            let handle = InterruptHandle::new();
+            let permit = b.begin_shrink_check(&handle).unwrap();
+            let interrupted = handle.is_interrupted();
+            b.end_shrink_check(permit);
+            tx.send((interrupted, b.is_exhausted())).unwrap();
+        });
+        let got = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("begin_shrink_check deadlocked");
+        assert_eq!(got, (true, true));
+    }
+
+    /// Workers on threads share one budget.
+    #[test]
+    fn the_budget_is_shared_by_threads() {
+        let b = TimeBudget::new(secs(3600), Arc::new(SystemClock::new()));
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..50 {
+                        let p = b.begin_shrink_check(&InterruptHandle::new()).unwrap();
+                        std::thread::yield_now();
+                        b.end_shrink_check(p);
+                    }
+                });
+            }
+        });
+        assert!(!b.is_exhausted());
+        assert!(b.spent() < secs(60));
     }
 
     #[test]
@@ -514,7 +659,7 @@ mod tests {
     #[test]
     fn system_clock_budget_interrupts_a_running_check() {
         let clock = Arc::new(SystemClock::new());
-        let mut b = TimeBudget::new(Duration::from_millis(20), clock);
+        let b = TimeBudget::new(Duration::from_millis(20), clock);
         let handle = InterruptHandle::new();
         let permit = b.begin_shrink_check(&handle).unwrap();
         let start = Instant::now();
@@ -525,7 +670,7 @@ mod tests {
             );
             std::thread::yield_now();
         }
-        b.end_shrink_check(permit, start.elapsed());
+        b.end_shrink_check(permit);
         assert!(b.is_exhausted());
     }
 }

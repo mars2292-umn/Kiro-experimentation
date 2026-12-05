@@ -677,6 +677,73 @@ Follow-ups from the run on a real Cargo workspace, on the user's word.
   `--message-format`, so they go first. Build scripts' `OUT_DIR` and binary
   targets are not handled; the README keeps the recipe for them.
 
+## Decided 2026-12-05: Jobs, a busy-time Time_Budget, `via` and impl consts
+
+The items left open by the previous entry, on the user's word.
+
+- **Jobs (Requirement 25).** Each Check already ran in a fresh Z3 context
+  (Spike 3), so contexts cannot be reused to save time, but obligations can
+  be checked at the same time. `--verus-cov-jobs=<n>` (default: the
+  machine's available parallelism, 1 to 1,024) runs whole obligations on
+  `n` workers. Each worker's solver comes from `SolverProvider::fork`; a
+  provider that cannot fork runs one job. Obligations start in ascending
+  identifier order and their results merge in that order, so a report
+  whose Time_Budget was not exhausted is the same for any number of jobs
+  (property 44 now draws 1, 2 or 4 jobs). On a 15,000-line generator crate
+  the run took 87 s instead of 646 s, and its 11,092 Check results were
+  identical. A 20,000-line kernel crate took 654 s instead of 3,201 s, and
+  its 30-minute Time_Budget no longer ran out.
+- **The Time_Budget is busy time (9.2 changed).** It counts wall-clock time
+  during which at least one Shrink_Check runs. With one job that is the old
+  sum of durations. Charging the sum on many jobs would cut each job's
+  shrinking by the number of jobs. When the budget runs out, every Shrink
+  Check in progress is interrupted. The deadline is scheduled outside the
+  budget's lock and acts only in the busy period it was set for: another
+  worker can move the clock past it before it is scheduled, and the
+  simulated clock then runs it at once. Scheduled under the lock, that
+  hung property 44 (test `a_deadline_due_when_scheduled_exhausts_the_budget`).
+  D-3 is partly resolved: with several
+  jobs, the unshrunk obligations are the last ones started on every job,
+  not the tail of one sequence.
+- **Measured overhead** (14-core laptop, total run over Verus's own wall
+  time): kernel crate 3.7x, link checker 3.9x, kernel-logic crate 6.6x,
+  Partition API crate 8.2x, configuration checker 12.7x, protocol checker
+  18.4x, generator 24x, timing analyzer 24.6x. The ratio is high where
+  Verus itself takes only a few seconds. The README gives the range.
+- **`decreases .. via f` is attributed.** Verus inlines the `via` function's
+  body into the spec function's termination query (`ast_to_sst_func`,
+  `decrease_by`), with that function's span ids. When `f` is in the
+  Target_Crate, `cov_function_owner` now declares the Labels of `f`'s
+  non-ensures elements in the spec function's queries and maps their span
+  ids (fixture `via_decreases`). The protocol checker had 6,537 elements at
+  `assumed_necessary` from the one such termination goal (11.4). It now
+  reports 76.00% spec and 18.55% safety coverage, with 251 spec and 91
+  safety elements Redundant and 1,237 and 4,959 Unused. A `decreases ..
+  when c` condition is a requires in VIR, so it is now a RequiresClause
+  element in the SourceModel.
+- **A const's value is Prelude (5.10), and associated consts are handled.**
+  Last round made a const's value statements Source_Elements. That was
+  wrong: Verus puts a const's value into every query that uses the const
+  as its definition, so reporting a value statement as unused would invite
+  deleting the definition. Like a spec function's body, the value is now
+  Prelude. A const's elements are its ensures clauses only, and the
+  Body-Independence check exempts `ConstItem` like `bit_vector`. A const
+  in an `impl` block (`impl S { const K: T = ..; }`) is now a function of
+  form ConstItem like a free one (fixture `impl_const`).
+- **The flaky solver test** (`fake_z3_session`, interrupt cases, 2 failures
+  in 40 under load) polled the fake Z3's log, and under load the poll
+  could miss the 0.5 s window before the session's SIGINT watchdog fired.
+  The fake now traps the interrupt around a `wait` on a child `sleep`, and
+  logs that it is solving only after the trap is set; the test waits for
+  that line. 0 failures in 40 runs at load 45, and the file's tests take
+  0.8 s instead of 5.2 s.
+- **State of the seven workspace crates after these changes** (the generator
+  was measured earlier the same day). None records an
+  `unattributed_hypothesis` reason, and none exhausted its Time_Budget.
+  Spec coverage is 69% to 76%, safety coverage 3% to 26%. The reasons left
+  are unconfirmed cores, resource limits, instrumentation divergences and
+  incomplete checks, not missing Labels.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

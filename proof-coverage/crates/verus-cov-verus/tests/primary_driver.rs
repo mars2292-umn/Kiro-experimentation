@@ -549,17 +549,125 @@ fn generated_query_axioms_are_prelude() {
     }
 }
 
-/// A `const` item's value is a Source_Element of a function for the const
-/// (Requirements 3.1, 5.2), on the `const_item` fixture: the const's goals
-/// have no Unattributed_Hypothesis and are owned by it.
+/// A `const` item is a function that owns the goals of its value, and the
+/// value is its definition, Prelude by Requirement 5.10 (Requirements 3.1,
+/// 5.2), on the `const_item` fixture: the const's goals have no
+/// Unattributed_Hypothesis and label no element.
 #[test]
-fn a_const_value_is_an_element() {
+fn a_const_value_is_prelude() {
     let (verus, z3) = match tools() {
         Ok(t) => t,
         Err(why) => return eprintln!("skipped: {why}"),
     };
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/const_item/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let postconditions = run
+        .obligations
+        .iter()
+        .filter(|o| o.kind == verus_cov_model::obligation::ObligationKind::Postcondition)
+        .count();
+    assert_eq!(postconditions, 1, "{:#?}", run.obligations);
+    for o in &run.obligations {
+        let owner = o
+            .owning_function
+            .as_ref()
+            .and_then(|f| run.source_model.function(f))
+            .map(|f| f.rust_path.clone());
+        assert!(
+            matches!(owner.as_deref(), Some("crate::MASK" | "crate::SHIFTED")),
+            "{}: {owner:?}",
+            o.id.as_str()
+        );
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+        // Only ensures clauses: no part of the value is an element.
+        for e in map.labels.keys() {
+            let kind = run.source_model.element(e).map(|e| e.kind);
+            assert_eq!(
+                kind,
+                Some(verus_cov_model::source::ElementKind::EnsuresClause),
+                "{}",
+                e.as_str()
+            );
+        }
+    }
+}
+
+/// The body of a `via` function is checked inside the termination query of
+/// the spec function that names it, and its statements are attributed to
+/// the `via` function's elements (Requirements 5.2, 15.7), on the
+/// `via_decreases` fixture: the termination goal of `down` has no
+/// Unattributed_Hypothesis and labels the lemma call.
+#[test]
+fn a_via_function_body_is_attributed_to_its_elements() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/via_decreases/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let model = &run.source_model;
+    let path_of =
+        |f: &verus_cov_model::ids::FunctionId| model.function(f).map(|f| f.rust_path.clone());
+    let lemma_call: Vec<_> = model
+        .elements
+        .iter()
+        .filter(|e| {
+            e.function
+                .as_ref()
+                .and_then(path_of)
+                .is_some_and(|p| p == "crate::down_decreases")
+                && e.span.span.as_ref().is_some_and(|s| s.start_line() == 29)
+        })
+        .map(|e| e.id.clone())
+        .collect();
+    assert_eq!(lemma_call.len(), 1, "{:#?}", model.elements);
+    let down: Vec<_> = run
+        .obligations
+        .iter()
+        .filter(|o| {
+            o.owning_function
+                .as_ref()
+                .and_then(path_of)
+                .is_some_and(|p| p == "crate::down")
+        })
+        .collect();
+    assert!(!down.is_empty(), "{:#?}", run.obligations);
+    for o in &run.obligations {
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+    }
+    for o in down {
+        let map = run.query_access.hypotheses(&o.id).expect("a map");
+        assert!(
+            map.labels.contains_key(&lemma_call[0]),
+            "{}: {:?}",
+            o.id.as_str(),
+            map.labels
+        );
+    }
+}
+
+/// The value of an associated const is checked as a function body, like a
+/// free const's (Requirements 3, 5.10), on the `impl_const` fixture: its
+/// goals belong to the const, have no Unattributed_Hypothesis and label no
+/// element.
+#[test]
+fn an_associated_const_value_is_prelude() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/impl_const/src/lib.rs");
     let run = run(&verus, &z3, &root);
     assert!(!run.obligations.is_empty());
     for o in &run.obligations {
@@ -568,11 +676,17 @@ fn a_const_value_is_an_element() {
             .as_ref()
             .and_then(|f| run.source_model.function(f))
             .map(|f| f.rust_path.clone());
-        assert_eq!(owner.as_deref(), Some("crate::MASK"), "{}", o.id.as_str());
+        assert_eq!(
+            owner.as_deref(),
+            Some("crate::Flags::MASK"),
+            "{}",
+            o.id.as_str()
+        );
         let map = run
             .query_access
             .hypotheses(&o.id)
             .expect("a Hypothesis map");
         assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+        assert!(map.labels.is_empty(), "{:?}", map.labels);
     }
 }

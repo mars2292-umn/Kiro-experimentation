@@ -734,6 +734,25 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Fixtures `local_trait_requires`, `body_broadcast_use`, `prelude_axioms`, `const_item` with `primary_driver` tests; unit tests
   - _Requirements: 3.1, 5.2, 5.10, 11.4_
 
+- [x] 32. Check several Proof_Obligations at once (Requirement 25, added on the user's word on 2026-12-05)
+  - [x] 32.1 Share the Time_Budget between workers
+    - `TimeBudget` takes `&self` and charges the busy time: the wall-clock time during which at least one Shrink_Check runs; the deadline interrupts every Shrink_Check in progress
+    - Unit tests: overlapping checks charged once, every check interrupted, threads sharing one budget
+    - _Requirements: 9.2, 9.7, 25.4_
+  - [x] 32.2 Run obligations on workers
+    - `SolverProvider::fork`; the Core_Analyzer runs each obligation on the next free worker and merges what each adds in the D-3 order; `--verus-cov-jobs=<n>` (1 to 1024, default the available parallelism)
+    - Property 44 runs its two pipelines with 1, 2 or 4 Jobs and compares the reports
+    - _Requirements: 1.11, 25.1 to 25.3_
+
+- [x] 33. Attribute the last Hypotheses of the real workspace (on the user's word, 2026-12-05)
+  - Patch: the body of a `via` function is labelled with that function's elements in the termination query that inlines it
+  - SourceModel: an associated const is a function like a free one; a const's value is its definition, Prelude by 5.10, so its only elements are its ensures clauses, and it is exempt from the body-independence check; the `when` condition of a decreases clause is a requires clause
+  - Fixtures `via_decreases`, `impl_const`, `const_item` (an `exec const` with an ensures clause) with `primary_driver` tests; unit tests
+  - _Requirements: 3.1, 5.2, 5.10, 11.4, 15.8_
+
+- [x] 34. Make the fake Z3's interrupt test independent of load
+  - The fake logs `SOLVING` once its signal handling is in place and answers a SIGINT from `wait`, not a polling loop; the test interrupts only after `SOLVING`
+
 ## Notes
 
 - No task is optional. The soundness property tests, Properties 19 and 20 (tasks 8.3, 8.4), 24 and 25 (tasks 9.2, 9.3), and 27 and 28 (tasks 10.2, 10.3), must never be dropped, whatever else is cut.
@@ -771,7 +790,9 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     { "id": 19, "tasks": ["28.8", "28.9"] },
     { "id": 20, "tasks": ["30.1"] },
     { "id": 21, "tasks": ["30.2"] },
-    { "id": 22, "tasks": ["31"] }
+    { "id": 22, "tasks": ["31"] },
+    { "id": 23, "tasks": ["32.1", "33", "34"] },
+    { "id": 24, "tasks": ["32.2"] }
   ]
 }
 ```

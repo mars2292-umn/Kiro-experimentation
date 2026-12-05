@@ -1945,7 +1945,7 @@ index 836848b..f5c528c 100644
  mod triggers;
  mod triggers_auto;
 diff --git a/source/vir/src/sst_to_air.rs b/source/vir/src/sst_to_air.rs
-index 5edb6ba..aaa82a6 100644
+index 5edb6ba..4f29f90 100644
 --- a/source/vir/src/sst_to_air.rs
 +++ b/source/vir/src/sst_to_air.rs
 @@ -1651,6 +1651,10 @@ struct State {
@@ -1959,7 +1959,7 @@ index 5edb6ba..aaa82a6 100644
  }
  
  impl State {
-@@ -1890,7 +1894,124 @@ fn call_args_to_air(
+@@ -1890,7 +1894,145 @@ fn call_args_to_air(
      Ok(())
  }
  
@@ -2069,6 +2069,27 @@ index 5edb6ba..aaa82a6 100644
 +            }
 +        }
 +    }
++    // A spec function proven to terminate `via` a proof function takes that
++    // function's body into its termination check (ast_to_sst_func,
++    // `decrease_by`), so the body carries the via function's span ids: its
++    // elements own them, and their labels are declared here.
++    if let Some(via) = &function.x.decrease_by {
++        let via = match via.path.krate == ctx.global.crate_name {
++            true => ctx.func_map.get(via),
++            false => None,
++        };
++        if let Some(via) = via {
++            for el in crate::cov::function_elements(via)
++                .iter()
++                .filter(|el| el.kind != "ensures" && el.kind != "ensures_default")
++            {
++                decls.push(Arc::new(DeclX::Const(crate::cov::label_of(el.id), bool_typ())));
++            }
++            for (span_id, el) in crate::cov::owner_map(via) {
++                owner.entry(span_id).or_insert(el);
++            }
++        }
++    }
 +    (decls, owner)
 +}
 +
@@ -2084,7 +2105,7 @@ index 5edb6ba..aaa82a6 100644
      let typ_to_ids = |typ| typ_to_ids(ctx, typ);
      let expr_ctxt = &ExprCtxt::new();
      let result = match &stm.x {
-@@ -2160,8 +2281,10 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2160,8 +2302,10 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
                      let ret_exp: &Arc<SpannedTyped<ExpX>> =
                          ret_exp.as_ref().expect("if dest is provided, expr must be provided");
  
@@ -2096,7 +2117,7 @@ index 5edb6ba..aaa82a6 100644
  
                      // if return value exists, check if we need to emit additional assumes for nested opaque types
                      let ret_op = ctx
-@@ -2265,6 +2388,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2265,6 +2409,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
  
              state.push_scope();
              let proof_stmts: Vec<Stmt> = stm_to_stmts(ctx, state, body)?;
@@ -2114,7 +2135,7 @@ index 5edb6ba..aaa82a6 100644
              state.pop_scope();
              let mut air_body: Vec<Stmt> = Vec::new();
              air_body.append(&mut proof_stmts.clone());
-@@ -2296,7 +2430,7 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2296,7 +2451,7 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
                  unimplemented!("AssertBitVector is unsupported in debugger mode");
              }
  
@@ -2123,7 +2144,7 @@ index 5edb6ba..aaa82a6 100644
  
              for (query, error_desc) in queries.into_iter() {
                  state.commands.push(CommandsWithContextX::new(
-@@ -2318,7 +2452,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
+@@ -2318,7 +2473,17 @@ fn stm_to_stmts(ctx: &Ctx, state: &mut State, stm: &Stm) -> Result<Vec<Stmt>, Vi
              if ctx.debug {
                  state.map_span(&stm, SpanKind::Full);
              }
@@ -2142,7 +2163,7 @@ index 5edb6ba..aaa82a6 100644
          }
          StmX::Assign { lhs: Dest { dest, is_init: true }, rhs } => {
              let x = loc_is_var(dest).expect("is_init assign dest must be a variable");
-@@ -2824,8 +2968,9 @@ fn loop_to_stmts(
+@@ -2824,8 +2989,9 @@ fn loop_to_stmts(
  
      // Assume invariants for the beginning of the loop body.
      // (These need to go after the above Havoc statements.)
@@ -2154,7 +2175,7 @@ index 5edb6ba..aaa82a6 100644
      }
      for dec in decrease_init.iter() {
          air_body.append(&mut stm_to_stmts(ctx, state, dec)?);
-@@ -2910,6 +3055,14 @@ fn loop_to_stmts(
+@@ -2910,6 +3076,14 @@ fn loop_to_stmts(
      };
      if loop_isolation {
          let assertion = assertion.clone();
@@ -2169,7 +2190,7 @@ index 5edb6ba..aaa82a6 100644
          let query = Arc::new(QueryX { local: Arc::new(local), assertion });
          let loop_cmd_context = CommandsWithContextX::new(
              ctx.fun.as_ref().expect("asserts are expected to be in a function").current_fun.clone(),
-@@ -2942,9 +3095,9 @@ fn loop_to_stmts(
+@@ -2942,9 +3116,9 @@ fn loop_to_stmts(
      if loop_isolation {
          stmts.push(Arc::new(StmtX::Snapshot(snapshot_ident(SNAPSHOT_LOOP))));
          modified_vars.emit_havocs(ctx, SNAPSHOT_LOOP, &mut stmts);
@@ -2181,7 +2202,7 @@ index 5edb6ba..aaa82a6 100644
          }
      }
      if let Some(cond_stmts) = &cond_stmts {
-@@ -3114,7 +3267,10 @@ pub(crate) fn body_stm_to_air(
+@@ -3114,7 +3288,10 @@ pub(crate) fn body_stm_to_air(
              panic!("Error: integer_ring and bit_vector should not be used together");
          }
  
@@ -2193,7 +2214,7 @@ index 5edb6ba..aaa82a6 100644
          let mut commands = vec![];
  
          for (query, error_desc) in queries.into_iter() {
-@@ -3176,9 +3332,17 @@ pub(crate) fn body_stm_to_air(
+@@ -3176,9 +3353,17 @@ pub(crate) fn body_stm_to_air(
          local_shared.push(Arc::new(DeclX::Axiom(air::ast::Axiom { named: None, expr: e })));
      }
  
@@ -2211,7 +2232,7 @@ index 5edb6ba..aaa82a6 100644
          local_shared,
          local_decls_decreases_init: local_decls_decreases_init.clone(),
          commands: Vec::new(),
-@@ -3227,6 +3391,11 @@ pub(crate) fn body_stm_to_air(
+@@ -3227,6 +3412,11 @@ pub(crate) fn body_stm_to_air(
      for req in reqs.iter() {
          let expr_ctxt = &ExprCtxt::new_mode(ExprMode::BodyPre);
          let e = exp_to_expr(ctx, &req, expr_ctxt)?;

@@ -176,8 +176,57 @@ pub const TRUSTED: u64 = 7;
         ids(&x)
     );
     assert_eq!(f(&x, "crate::MASK").form, DeclarationForm::ConstItem);
-    assert_eq!(shape(&x, "crate::MASK"), [(Exec, 4)]);
-    assert_eq!(shape(&x, "crate::BLOCK"), [(Ens, 6), (Exec, 8), (Exec, 9)]);
+    // The value is the const's definition: only ensures clauses are elements.
+    assert!(shape(&x, "crate::MASK").is_empty());
+    assert_eq!(shape(&x, "crate::BLOCK"), [(Ens, 6)]);
+}
+
+#[test]
+fn an_associated_const_with_a_value_is_a_function() {
+    let x = lib("use vstd::prelude::*;
+verus! {
+pub struct Flags;
+impl Flags {
+    pub const MASK: u64 = (1u64 << 29) | (1u64 << 22);
+    #[cfg(feature = \"off\")]
+    pub const OFF: u64 = 1;
+    #[verifier::external_body]
+    pub const TRUSTED: u64 = 7;
+}
+pub trait Width { const BITS: u32; }
+impl Width for Flags {
+    const BITS: u32 = 8u32 * 4;
+}
+}
+");
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    assert!(
+        !ids(&x).contains(&"crate::Flags::OFF") && !ids(&x).contains(&"crate::Flags::TRUSTED"),
+        "{:?}",
+        ids(&x)
+    );
+    assert_eq!(f(&x, "crate::Flags::MASK").form, DeclarationForm::ConstItem);
+    assert!(shape(&x, "crate::Flags::MASK").is_empty());
+    assert_eq!(
+        f(&x, "crate::<Flags as Width>::BITS").form,
+        DeclarationForm::ConstItem
+    );
+}
+
+/// The `when` condition of a decreases clause is a requires clause: Verus
+/// makes it one, and assumes it in the termination check.
+#[test]
+fn a_when_condition_is_a_requires_clause() {
+    let x = verus(
+        "spec fn f(n: nat) -> nat
+    decreases n,
+    when n < 100
+{
+    if n > 0 { f((n - 1) as nat) } else { 0 }
+}",
+    );
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    assert_eq!(shape(&x, "crate::f")[..2], [(Dec, 4), (Req, 5)]);
 }
 
 #[test]
