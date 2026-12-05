@@ -1,5 +1,5 @@
 //! The primary Verus_Driver (task 22.6; design, Verus_Driver; Spikes 1, 4,
-//! 5 and 6; Requirements 5.2 to 5.8, 5.10, 6.1, 14.1, 14.6).
+//! 5 and 6; Requirements 2.9, 5.2 to 5.8, 5.10, 6.1, 14.1, 14.6).
 //!
 //! It runs the patched Verus that `primary-patch/build.sh` builds from the
 //! pinned commit, as a child process, with the sidecar directory set
@@ -32,6 +32,15 @@
 //!
 //! The run adds only the capture arguments of `runner.rs`; the sidecar
 //! directory is passed in the environment.
+//!
+//! The Labels change the SMT text Verus sends to Z3, and on a large crate
+//! that can change Verus's verdict on a goal (DECISIONS.md, 2026-12-04).
+//! So when the labelled run reports Failed_Obligations, the driver runs the
+//! same Verus again without the sidecar directory, which turns the patch
+//! off, and takes the verdict from that run (Requirement 2.9). If it
+//! verifies, the result is built from the labelled run's sidecar, which
+//! Verus writes for a failing run too, and the goals that failed only with
+//! Labels are handed on as `label_only_failures`.
 
 pub mod access;
 pub mod elements;
@@ -40,7 +49,7 @@ mod smt;
 
 use crate::pinned::IntegrationApproach;
 use crate::preflight::{self, ToolEnv};
-use crate::runner::{self, CaptureDir, VerusInvocation, VerusRun};
+use crate::runner::{self, CaptureDir, RunOutcome, VerusInvocation, VerusRun};
 use crate::source_model::{self, ExtractConfig, FsReader};
 use std::ffi::OsString;
 use std::fmt;
@@ -164,6 +173,7 @@ pub fn verified_run(
         outside_trait_requires: queries.outside_trait_requires(),
         // The sidecar names no construct of Requirement 11.7.
         unsupported_constructs: Vec::new(),
+        label_only_failures: Vec::new(),
         source_model,
         query_access: Box::new(queries),
     })
@@ -181,6 +191,27 @@ pub fn run_patched(
     z3_path: &Path,
     capture: CaptureDir,
 ) -> VerusRun {
+    run_child(verus, verus_args, z3_path, capture, true)
+}
+
+/// Runs the patched Verus once without the sidecar directory: Verus with no
+/// Labels and no sidecar, as an unpatched Verus runs (the verdict run).
+pub fn run_unlabelled(
+    verus: &Path,
+    verus_args: &[OsString],
+    z3_path: &Path,
+    capture: CaptureDir,
+) -> VerusRun {
+    run_child(verus, verus_args, z3_path, capture, false)
+}
+
+fn run_child(
+    verus: &Path,
+    verus_args: &[OsString],
+    z3_path: &Path,
+    capture: CaptureDir,
+    labelled: bool,
+) -> VerusRun {
     let invocation = VerusInvocation {
         verus,
         verus_args,
@@ -189,9 +220,15 @@ pub fn run_patched(
     };
     let dir = sidecar_dir(&capture);
     let mut cmd = invocation.command(&capture);
-    cmd.env(SIDECAR_DIR_ENV, &dir);
+    let ready = if labelled {
+        cmd.env(SIDECAR_DIR_ENV, &dir);
+        std::fs::create_dir_all(&dir)
+    } else {
+        cmd.env_remove(SIDECAR_DIR_ENV);
+        Ok(())
+    };
     let start = Instant::now();
-    let output = std::fs::create_dir_all(&dir).and_then(|()| cmd.output());
+    let output = ready.and_then(|()| cmd.output());
     let wall_time = start.elapsed();
     let outcome = match output {
         Ok(out) => runner::classify(out.status.code(), &out.stdout, &out.stderr),
@@ -238,23 +275,45 @@ impl VerusDriver for PrimaryDriver {
     }
 
     fn run(&self, verus_args: &[OsString], cfg: &DriverConfig) -> VerusResult {
-        let capture = match CaptureDir::new() {
+        let capture = match new_capture() {
             Ok(c) => c,
-            Err(e) => {
-                return VerusResult::VerusError {
-                    stderr: format!("cannot create a temporary directory for Verus's output: {e}")
-                        .into_bytes(),
+            Err(e) => return capture_error(e),
+        };
+        let VerusRun {
+            outcome,
+            wall_time,
+            capture,
+        } = run_patched(&self.verus, verus_args, &cfg.z3_path, capture);
+        let (capture, label_only_failures) = match outcome {
+            RunOutcome::VerificationFailed { failed } => {
+                // Requirement 2.9: the verdict is the unlabelled run's.
+                let verdict = match new_capture() {
+                    Ok(c) => run_unlabelled(&self.verus, verus_args, &cfg.z3_path, c),
+                    Err(e) => return capture_error(e),
                 };
+                if let Ok(result) = verdict.finish_unverified(|dep| self.source_model(dep)) {
+                    return result;
+                }
+                (capture, failed)
+            }
+            outcome => {
+                let run = VerusRun {
+                    outcome,
+                    wall_time,
+                    capture,
+                };
+                match run.finish_unverified(|dep| self.source_model(dep)) {
+                    Ok(result) => return result,
+                    Err(run) => (run.capture, Vec::new()),
+                }
             }
         };
-        let run = run_patched(&self.verus, verus_args, &cfg.z3_path, capture);
-        let run = match run.finish_unverified(|dep| self.source_model(dep)) {
-            Ok(result) => return result,
-            Err(run) => run,
-        };
-        let model = self.source_model(&run.capture.dep_info_path());
-        match read_sidecar(&sidecar_dir(&run.capture)).and_then(|s| verified_run(s, model)) {
-            Ok(v) => VerusResult::Verified(v),
+        let model = self.source_model(&capture.dep_info_path());
+        match read_sidecar(&sidecar_dir(&capture)).and_then(|s| verified_run(s, model)) {
+            Ok(mut v) => {
+                v.label_only_failures = label_only_failures;
+                VerusResult::Verified(v)
+            }
             Err(e) => VerusResult::VerusError {
                 stderr: format!(
                     "Verus verified the crate, but its coverage sidecar is unusable: {e}"
@@ -262,6 +321,19 @@ impl VerusDriver for PrimaryDriver {
                 .into_bytes(),
             },
         }
+    }
+}
+
+/// A fresh capture directory, or the Verus_Error that reports why not.
+fn new_capture() -> Result<CaptureDir, String> {
+    CaptureDir::new()
+        .map_err(|e| format!("cannot create a temporary directory for Verus's output: {e}"))
+}
+
+/// The Verus_Error of a failed [`new_capture`].
+fn capture_error(message: String) -> VerusResult {
+    VerusResult::VerusError {
+        stderr: message.into_bytes(),
     }
 }
 

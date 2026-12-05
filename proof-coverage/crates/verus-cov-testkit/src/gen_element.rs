@@ -16,12 +16,14 @@
 //!   function subject to Requirement 11.7, and an unsat Initial_Check and
 //!   Confirmation_Check forced on every obligation, so whole categories are
 //!   clean and Redundant, Unused and no_hypothesis_occurrence occur;
-//! - about a third are *promotion* cases: no Unattributed_Hypothesis, but
-//!   functions subject to 11.7 (half of them) and some obligations with an
-//!   arbitrary Initial_Check, up to six obligations so that categories are shared,
-//!   and no 11.9 obligation, so the overrides of 11.11 replace Redundant
-//!   and Unused statuses; the rest use G-status's defaults, which reach
-//!   11.4 most;
+//! - about a third have no Unattributed_Hypothesis and up to six
+//!   obligations, so that categories are shared, and some obligations with
+//!   an arbitrary Initial_Check: in half of them functions are subject to
+//!   11.7 and there is no 11.9 obligation, so the overrides of 11.11
+//!   replace Redundant and Unused statuses; in the other half nothing is
+//!   subject to 11.7, so a diverging obligation stands beside clean ones
+//!   and promotes nothing outside its own query; the rest use G-status's
+//!   defaults, which reach 11.4 most;
 //! - every Trust_Class occurs, with excluded_by_arguments on some
 //!   Not_Verified elements; Trusted and Not_Verified elements keep the
 //!   Obligation_Statuses their Labels get;
@@ -110,8 +112,8 @@ fn clean_params(base: StatusParams) -> StatusParams {
     }
 }
 
-/// The G-status weights of a promotion case: with functions subject to
-/// 11.7, or with none so that divergence decides.
+/// The G-status weights of a promotion case, with functions subject to
+/// 11.7, or of a divergent case, with none.
 fn promotion_params(base: StatusParams, unsupported: bool) -> StatusParams {
     StatusParams {
         obligations: ObligationParams {
@@ -132,8 +134,8 @@ pub enum CaseKind {
     Clean,
     /// A promotion case with functions subject to 11.7.
     PromotionUnsupported,
-    /// A promotion case without them.
-    PromotionDivergence,
+    /// A case without them, where some Initial_Checks diverge.
+    Divergent,
     Default,
 }
 
@@ -216,14 +218,14 @@ pub fn element_case(params: ElementParams) -> impl Strategy<Value = ElementCase>
     prop_oneof![
         weight(params.clean_probability) => Just(CaseKind::Clean),
         weight(params.promotion_probability / 2.0) => Just(CaseKind::PromotionUnsupported),
-        weight(params.promotion_probability / 2.0) => Just(CaseKind::PromotionDivergence),
+        weight(params.promotion_probability / 2.0) => Just(CaseKind::Divergent),
         weight(other) => Just(CaseKind::Default),
     ]
     .prop_flat_map(move |kind| {
         let p = match kind {
             CaseKind::Clean => clean_params(params.status),
             CaseKind::PromotionUnsupported => promotion_params(params.status, true),
-            CaseKind::PromotionDivergence => promotion_params(params.status, false),
+            CaseKind::Divergent => promotion_params(params.status, false),
             CaseKind::Default => params.status,
         };
         (Just(kind), status_case(p))
@@ -336,16 +338,17 @@ pub struct CategoryState {
     pub unattributed: bool,
     /// One is subject to 11.7.
     pub unsupported: bool,
-    /// One has an Initial_Check result other than unsat.
-    pub not_unsat: bool,
+    /// One has an Initial_Check result other than unsat. That promotes
+    /// nothing outside its own query; tests count the cases it occurs in.
+    pub divergent: bool,
 }
 
 impl CategoryState {
     /// The condition shared by 11.3, 11.10 and 21.2: every obligation of the
-    /// category had an unsat Initial_Check, is not subject to 11.7 and has
-    /// zero Unattributed_Hypotheses (vacuously true with no obligation).
+    /// category is not subject to 11.7 and has zero Unattributed_Hypotheses
+    /// (vacuously true with no obligation).
     pub fn clean(self) -> bool {
-        !self.unattributed && !self.unsupported && !self.not_unsat
+        !self.unattributed && !self.unsupported
     }
 }
 
@@ -369,7 +372,7 @@ pub fn category_states(run: &ElementRun) -> BTreeMap<ObligationCategory, Categor
             s.unsupported = true;
         }
         if o.initial_check != Some(CheckResult::Unsat) {
-            s.not_unsat = true;
+            s.divergent = true;
         }
     }
     out
@@ -393,8 +396,6 @@ pub enum ElementBranch {
     Unattributed(bool),
     /// 11.11 with unsupported_feature, likewise.
     Unsupported(bool),
-    /// 11.11 with instrumentation_divergence, likewise.
-    Divergence(bool),
     /// 11.2: Redundant.
     Redundant,
     /// 11.2: Unused without a reason.
@@ -474,12 +475,6 @@ fn checked(own: &[ObligationStatus], state: CategoryState) -> ExpectedElement {
         return ExpectedElement {
             status: assumed(StatusReason::UnsupportedFeature),
             branch: ElementBranch::Unsupported(has),
-        };
-    }
-    if state.not_unsat {
-        return ExpectedElement {
-            status: assumed(StatusReason::InstrumentationDivergence),
-            branch: ElementBranch::Divergence(has),
         };
     }
     // 11.2 for Redundant and Unused; else 11.3.

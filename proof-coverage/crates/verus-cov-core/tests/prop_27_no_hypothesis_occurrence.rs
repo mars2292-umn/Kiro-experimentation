@@ -118,7 +118,6 @@ proptest! {
                         Some(
                             StatusReason::UnattributedHypothesis
                                 | StatusReason::UnsupportedFeature
-                                | StatusReason::InstrumentationDivergence
                         )
                     ),
                     "{:?} in {:?}", e, states[&e.category]

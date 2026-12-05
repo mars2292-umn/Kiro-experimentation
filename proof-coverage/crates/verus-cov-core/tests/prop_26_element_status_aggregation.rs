@@ -24,8 +24,8 @@ use verus_cov_model::ids::ElementId;
 use verus_cov_model::obligation::ObligationCategory;
 use verus_cov_model::status::ElementStatusEntry;
 use verus_cov_testkit::gen_element::{
-    ElementBranch, ElementParams, REASON_ORDER_11_8, element_case, reference_element_statuses,
-    run_element_case,
+    ElementBranch, ElementParams, REASON_ORDER_11_8, category_states, element_case,
+    reference_element_statuses, run_element_case,
 };
 
 fn category_rank(c: ObligationCategory) -> usize {
@@ -87,13 +87,20 @@ fn every_branch_is_reached() {
     let mut runner = TestRunner::deterministic();
     let strategy = element_case(ElementParams::default());
     let mut hits: BTreeMap<ElementBranch, usize> = BTreeMap::new();
+    // Redundant or Unused beside a diverging obligation of the category.
+    let mut beside_divergence = 0;
     for _ in 0..1024 {
         let case = strategy.new_tree(&mut runner).unwrap().current();
         let run = run_element_case(&case);
-        for e in reference_element_statuses(&run).values() {
+        let states = category_states(&run);
+        for ((_, category), e) in reference_element_statuses(&run) {
             *hits.entry(e.branch).or_insert(0) += 1;
+            if states[&category].divergent && e.status.is_not_covered() {
+                beside_divergence += 1;
+            }
         }
     }
+    assert!(beside_divergence >= 10, "{beside_divergence}");
     let mut wanted = vec![
         ElementBranch::Trusted,
         ElementBranch::NotVerifiedExcluded,
@@ -103,8 +110,6 @@ fn every_branch_is_reached() {
         ElementBranch::Unattributed(false),
         ElementBranch::Unsupported(true),
         ElementBranch::Unsupported(false),
-        ElementBranch::Divergence(true),
-        ElementBranch::Divergence(false),
         ElementBranch::Redundant,
         ElementBranch::Unused,
         ElementBranch::NoOccurrence,

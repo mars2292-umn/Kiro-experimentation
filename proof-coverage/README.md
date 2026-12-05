@@ -488,8 +488,13 @@ marked `unmapped`.
 
 ## How it works
 
-1. Verus runs normally. If any goal fails, the tool stops and reports the
-   failures.
+1. Verus runs, with the labels described next. If any goal fails, Verus runs
+   again without them, because on a large crate the labels can change
+   Verus's answer on a goal. That second run decides: if it fails too, the
+   tool stops and reports its failures. If it verifies, the tool goes on,
+   prints how many goals failed only with labels, and analyzes those goals
+   like the others (most become instrumentation divergences: their elements
+   are `assumed_necessary`).
 2. The patched Verus records, for every assumption in every SMT query, the
    source element it came from. Each element in a query is given an on/off
    switch (a *label*). Verus's own background facts and library definitions
@@ -518,7 +523,9 @@ cost, with a fixed seed. Every check and its result is recorded in the report.
 - `necessary` is an over-approximation (see above). The removal pass is one
   bounded pass, not a search for the smallest set of needed elements.
 - Goals Verus proves without Z3 (`by (compute)`, `integer_ring`) are not
-  analyzed.
+  analyzed, and neither are the goals of code Verus generates for a
+  standard-library `#[derive]` (such as a derived `clone`).
+- A crate where a goal fails only with the labels costs one more Verus run.
 
 ## Repository layout
 

@@ -162,6 +162,12 @@ pub struct VerifiedRun {
     /// obligation, and goals proven without Z3 are not Proof_Obligations
     /// (DECISIONS.md, 2026-12-04).
     pub unsupported_constructs: Vec<UnsupportedConstruct>,
+    /// The goals Verus failed with the coverage Labels in place, in a run
+    /// whose verdict came from a second run without them that verified the
+    /// crate (Requirement 2.9); empty otherwise. They are reported, and
+    /// each is a Proof_Obligation like any other: an Initial_Check that does
+    /// not return unsat makes it an Instrumentation_Divergence (7.6).
+    pub label_only_failures: Vec<RawFailedObligation>,
     pub query_access: Box<dyn QueryAccess>,
 }
 
@@ -184,6 +190,7 @@ impl fmt::Debug for VerifiedRun {
             .field("function_rlimits", &self.function_rlimits)
             .field("outside_trait_requires", &self.outside_trait_requires)
             .field("unsupported_constructs", &self.unsupported_constructs)
+            .field("label_only_failures", &self.label_only_failures)
             .finish_non_exhaustive()
     }
 }

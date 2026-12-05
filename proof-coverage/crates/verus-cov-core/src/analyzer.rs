@@ -41,8 +41,10 @@
 //!   obtained (`QueryError`) is recorded as an Initial_Check with result
 //!   solver_error, resources 0, under the Initial_Check limit: the solver
 //!   could not answer. That is an Instrumentation_Divergence (7.6), so its
-//!   elements, and through Requirement 11.11 its category, can only be
-//!   Assumed_Necessary. One Unsupported_Feature Diagnostic gives the reason.
+//!   elements can only be Assumed_Necessary (10.2 (c)); when its Hypotheses
+//!   are the part that could not be obtained, Requirement 11.9 counts it as
+//!   having an Unattributed_Hypothesis, so its category can only be too.
+//!   One Unsupported_Feature Diagnostic gives the reason.
 //! - The Diagnostics of Requirement 5.6 come from the Hypothesis map of each
 //!   query, as the Labeler words them, for obligations subject to 11.7 too.
 //! - The constructs of a function the Verus_Arguments exclude get no
@@ -326,14 +328,14 @@ impl CoreAnalyzer {
                 .as_ref()
                 .is_some_and(|f| unsupported_functions.contains(f));
             let a = if unsupported {
-                let a = self.unsupported(input, ob, &mut result)?;
-                if a.hypotheses.is_none() {
-                    undetermined.insert(a.obligation.id.clone());
-                }
-                a
+                self.unsupported(input, ob, &mut result)?
             } else {
                 self.checked(input, ob, solver, budget, &settings, &mut result)?
             };
+            // 11.9: Hypotheses that could not be determined.
+            if a.hypotheses.is_none() {
+                undetermined.insert(a.obligation.id.clone());
+            }
             analyzed.push(a);
         }
         result.obligations = analyzed.iter().map(|a| a.obligation.clone()).collect();
@@ -445,13 +447,13 @@ impl CoreAnalyzer {
     ) -> Result<Analyzed, AnalyzerError> {
         let mut obligation = ob.obligation;
         let id = obligation.id.clone();
-        let (hypotheses, session) = match input.query_access.hypotheses(&id) {
+        let (hypotheses, session, known) = match input.query_access.hypotheses(&id) {
             Ok(map) => {
                 check_labels(&id, &map)?;
                 let session = solver.open(QueryRef::Obligation(&id));
-                (map, session)
+                (map, session, true)
             }
-            Err(e) => (HypothesisMap::default(), Err(e)),
+            Err(e) => (HypothesisMap::default(), Err(e), false),
         };
         obligation.unattributed_hypotheses = hypotheses.unattributed_hypotheses;
         record_unlabelable(input, &id, &hypotheses, result);
@@ -476,9 +478,11 @@ impl CoreAnalyzer {
                 result.obligation_statuses.extend(statuses);
                 result.check_records.extend(initial.records);
                 result.divergences.extend(initial.divergence);
+                // Without its Hypotheses no element is known to be in the
+                // query: 11.9 counts it as having an Unattributed_Hypothesis.
                 return Ok(Analyzed {
                     obligation,
-                    hypotheses: Some(hypotheses),
+                    hypotheses: known.then_some(hypotheses),
                     final_core_check: None,
                     unsupported: false,
                 });
@@ -1256,11 +1260,12 @@ mod tests {
         // o2 still ran in full.
         assert_eq!(solver.calls_for("o2").len(), 3);
         assert_eq!(status_of(&a, "o2", "a").0, ObligationStatus::Necessary);
-        // 11.11: the divergence keeps the category from Not_Covered.
+        // The divergence promotes nothing outside its own query: d has a
+        // Hypothesis in neither.
         assert_eq!(
             element_status(&a, "d", ObligationKind::Assertion),
-            ElementStatus::Assumed {
-                reason: StatusReason::InstrumentationDivergence
+            ElementStatus::Unused {
+                reason: Some(StatusReason::NoHypothesisOccurrence)
             }
         );
     }
@@ -1641,6 +1646,14 @@ mod tests {
             solver.obligation_sessions(),
             ["o1"],
             "o2 has no query to open"
+        );
+        // o2's Hypotheses are unknown (11.9): no element of the category is
+        // Redundant or Unused.
+        assert_eq!(
+            element_status(&a, "d", ObligationKind::Assertion),
+            ElementStatus::Assumed {
+                reason: StatusReason::UnattributedHypothesis
+            }
         );
     }
 

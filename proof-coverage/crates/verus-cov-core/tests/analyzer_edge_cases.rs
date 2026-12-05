@@ -982,16 +982,25 @@ fn a_zero_time_budget_runs_no_shrink_check_anywhere() {
     assert_eq!(seen(&s, "pre:f"), [(false, labels(&[]), Some(5_000))]);
     assert_eq!(a.preconditions.len(), 1);
 
-    // Element_Statuses: o3's divergence keeps the Spec category from
-    // Not_Covered (11.11); a has a budget_exhausted status (11.2, 11.8).
+    // Element_Statuses: a has a budget_exhausted status (11.2, 11.8); o3's
+    // divergence makes x Assumed_Necessary (10.2 (c)) and nothing else: c is
+    // Unused in o1, d and y occur in no query.
     assert_eq!(
         element(&a, "a", ObligationCategory::Spec),
         el_assumed(StatusReason::BudgetExhausted)
     );
-    for el in ["c", "d", "y"] {
+    assert_eq!(
+        element(&a, "x", ObligationCategory::Spec),
+        el_assumed(StatusReason::InstrumentationDivergence)
+    );
+    assert_eq!(
+        element(&a, "c", ObligationCategory::Spec),
+        ElementStatus::Unused { reason: None }
+    );
+    for el in ["d", "y"] {
         assert_eq!(
             element(&a, el, ObligationCategory::Spec),
-            el_assumed(StatusReason::InstrumentationDivergence),
+            NO_OCCURRENCE,
             "{el}"
         );
     }
@@ -1173,7 +1182,7 @@ fn an_unsupported_function_is_reported_and_the_run_goes_on() {
     );
 }
 
-/// Requirements 7.5, 7.6, 7.9, 8.8, 10.8, 10.9, 11.8, 11.11, 14.4, 15.6:
+/// Requirements 7.5, 7.6, 7.9, 8.8, 10.8, 10.9, 11.8, 14.4, 15.6:
 /// every Check returning unknown (and likewise resource_limit_exceeded or
 /// solver_error), at each stage. An Initial_Check: a divergence and nothing
 /// more. A Confirmation_Check: core_not_confirmed and no Final_Core. Every
@@ -1312,8 +1321,8 @@ fn every_check_unknown_at_every_stage() {
         );
         assert!(a.vacuity_warnings.is_empty());
 
-        // Element_Statuses: the divergence reason comes first (11.8) and
-        // covers the Spec elements with no status (11.11).
+        // Element_Statuses: the divergence reason comes first (11.8); it
+        // does not reach the Spec elements outside o1's query.
         assert_eq!(
             element(&a, "a", ObligationCategory::Spec),
             el_assumed(StatusReason::InstrumentationDivergence)
@@ -1322,10 +1331,7 @@ fn every_check_unknown_at_every_stage() {
             element(&a, "r", ObligationCategory::Spec),
             el_assumed(StatusReason::CoreNotConfirmed)
         );
-        assert_eq!(
-            element(&a, "x", ObligationCategory::Spec),
-            el_assumed(StatusReason::InstrumentationDivergence)
-        );
+        assert_eq!(element(&a, "x", ObligationCategory::Spec), NO_OCCURRENCE);
         assert_eq!(
             element(&a, "c", ObligationCategory::Safety),
             el_assumed(reason)
@@ -1745,9 +1751,11 @@ fn an_unavailable_query_or_session_is_a_solver_error_divergence() {
         element(&a, "x", ObligationCategory::Spec),
         ElementStatus::Necessary
     );
+    // o1's Hypotheses are unknown, so it counts as having an
+    // Unattributed_Hypothesis (11.9).
     assert_eq!(
         element(&a, "d", ObligationCategory::Spec),
-        el_assumed(StatusReason::InstrumentationDivergence)
+        el_assumed(StatusReason::UnattributedHypothesis)
     );
 }
 

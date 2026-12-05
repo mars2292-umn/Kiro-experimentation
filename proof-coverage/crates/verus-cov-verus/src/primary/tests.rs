@@ -300,6 +300,36 @@ fn assertions_of_a_derived_function_are_prelude() {
     assert_eq!(guards, [1, 0, 0, 1, 1, 0, 0, 0, 0]);
 }
 
+/// The goals of a function Verus synthesizes for a standard-library derive
+/// are not Proof_Obligations (Requirement 6.1); a derive defined elsewhere
+/// does not count.
+#[test]
+fn goals_of_a_std_derive_are_not_obligations() {
+    let m = model();
+    let derive = |def_site: &str| Expansion {
+        kind: "Macro(Derive, \"Clone\")".into(),
+        macro_name: Some("Clone".into()),
+        is_macro_rules: false,
+        call_site: Some("lib.rs:1:10: 1:15".into()),
+        def_site: Some(def_site.into()),
+    };
+    let ids = |def_site: &str| {
+        let mut sc = sidecar(&m);
+        sc.files[0].queries[0].goals[0].expansion_chain = vec![derive(def_site)];
+        let q = PrimaryQueries::new(sc, &m).unwrap();
+        q.enumeration()
+            .obligations
+            .iter()
+            .map(|o| o.id.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids("/rustc/0000/library/core/src/clone.rs:289:1: 289:16"),
+        ["lib::f/Function-Def/0/1"]
+    );
+    assert_eq!(ids("/x/my_derive/src/lib.rs:1:1: 1:10").len(), 2);
+}
+
 #[test]
 fn obligation_query_disables_the_other_goals_and_renames_labels() {
     let m = model();
@@ -418,4 +448,107 @@ fn reading_a_sidecar_directory() {
         read_sidecar(dir.path()),
         Err(PrimaryError::Json { .. })
     ));
+}
+
+/// A fake `verus` that appends `labelled` or `plain` to `calls` (whether
+/// the sidecar directory is set), then replays the canned case `labelled`
+/// or `plain` of `tests/data`. A labelled run copies the files of
+/// `sidecar-src`, when there are any, into the sidecar directory.
+#[cfg(unix)]
+fn verdict_fake(dir: &Path, labelled: &str, plain: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let q = |p: PathBuf| format!("'{}'", p.to_str().unwrap());
+    let replay = |case: &str| {
+        let code = std::fs::read_to_string(data.join(format!("{case}.exit"))).unwrap();
+        format!(
+            "cat {}; cat {} >&2; exit {}",
+            q(data.join(format!("{case}.stdout.json"))),
+            q(data.join(format!("{case}.stderr"))),
+            code.trim()
+        )
+    };
+    let body = format!(
+        "#!/bin/sh\nif [ -n \"${{{env}+x}}\" ]; then echo labelled >> {calls}; \
+         cp {src}/* \"${env}\" 2>/dev/null; {l}; \
+         else echo plain >> {calls}; {p}; fi\n",
+        env = SIDECAR_DIR_ENV,
+        calls = q(dir.join("calls")),
+        src = q(dir.join("sidecar-src")),
+        l = replay(labelled),
+        p = replay(plain),
+    );
+    let path = dir.join("verus");
+    std::fs::write(&path, body).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+/// Requirement 2.9: a labelled run that fails is run again without the
+/// sidecar directory, and the verdict is that run's.
+#[cfg(unix)]
+#[test]
+fn a_labelled_failure_is_judged_by_a_run_without_labels() {
+    let run = |labelled: &str, plain: &str| {
+        let dir = CaptureDir::new().unwrap();
+        // The crate and the sidecar of `sidecar()`, moved from /w to `dir`.
+        let root = dir.path().to_str().unwrap();
+        std::fs::write(dir.path().join("lib.rs"), SOURCE).unwrap();
+        let src = dir.path().join("sidecar-src");
+        std::fs::create_dir(&src).unwrap();
+        let s = sidecar(&model());
+        let moved = |json: String| json.replace("\"/w\"", &format!("{root:?}"));
+        std::fs::write(
+            src.join(ELEMENTS_FILE),
+            moved(serde_json::to_string(&s.elements).unwrap()),
+        )
+        .unwrap();
+        std::fs::write(
+            src.join("queries-root.json"),
+            moved(serde_json::to_string(&s.files[0]).unwrap()),
+        )
+        .unwrap();
+        let driver = PrimaryDriver {
+            verus: verdict_fake(dir.path(), labelled, plain),
+            extract: ExtractConfig::new(dir.path().join("lib.rs")),
+        };
+        let cfg = DriverConfig {
+            z3_path: PathBuf::from("z3"),
+        };
+        let result = driver.run(&["lib.rs".into()], &cfg);
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+        (result, calls)
+    };
+
+    // Verified with Labels: one run.
+    let (result, calls) = run("pass", "fail");
+    assert_eq!(calls, "labelled\n");
+    let VerusResult::Verified(v) = result else {
+        panic!("{result:?}");
+    };
+    assert_eq!(v.obligations.len(), 2);
+    assert!(v.label_only_failures.is_empty());
+
+    // Failed both ways: the verdict run's failures.
+    let (result, calls) = run("fail", "fail");
+    assert_eq!(calls, "labelled\nplain\n");
+    assert!(
+        matches!(&result, VerusResult::VerificationFailed { failed, .. } if !failed.is_empty()),
+        "{result:?}"
+    );
+
+    // Failed only with Labels: the verdict is verified, the result is built
+    // from the labelled run's sidecar, and the labelled failures go along.
+    let (result, calls) = run("fail", "pass");
+    assert_eq!(calls, "labelled\nplain\n");
+    let VerusResult::Verified(v) = result else {
+        panic!("{result:?}");
+    };
+    assert_eq!(v.obligations.len(), 2);
+    assert!(!v.label_only_failures.is_empty());
+
+    // A Verus error with Labels is final.
+    let (result, calls) = run("usage", "pass");
+    assert_eq!(calls, "labelled\n");
+    assert!(matches!(result, VerusResult::VerusError { .. }));
 }

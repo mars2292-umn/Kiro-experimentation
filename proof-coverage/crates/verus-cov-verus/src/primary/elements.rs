@@ -27,7 +27,7 @@ use crate::obligations::PathResolver;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use verus_cov_model::ids::{ElementId, FunctionId};
-use verus_cov_model::sidecar::{ElementsFile, VerusSpan, VirElement, VirElementKind};
+use verus_cov_model::sidecar::{ElementsFile, Expansion, VerusSpan, VirElement, VirElementKind};
 use verus_cov_model::source::{ElementKind, SourceModel, SourceModelElement, SpanCandidates};
 use verus_cov_model::span::SourceSpan;
 
@@ -59,11 +59,11 @@ fn compatible(vir: VirElementKind, sm: ElementKind) -> bool {
     }
 }
 
-/// Whether a VIR element comes from a standard-library `#[derive]` (its
-/// expansion chain holds a derive defined in `core`), such as the `clone`
-/// Verus synthesizes for `#[derive(Clone)]`.
-fn from_std_derive(e: &VirElement) -> bool {
-    e.expansion_chain.iter().any(|x| {
+/// Whether an expansion chain holds a standard-library `#[derive]` (a derive
+/// defined in `core`), as the elements and goals of the `clone` Verus
+/// synthesizes for `#[derive(Clone)]` do.
+pub(super) fn from_std_derive(chain: &[Expansion]) -> bool {
+    chain.iter().any(|x| {
         x.kind.starts_with("Macro(Derive,")
             && x.def_site
                 .as_deref()
@@ -203,7 +203,7 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
                     out.by_label.insert(e.label.clone(), id);
                 }
                 None => {
-                    if from_std_derive(e) {
+                    if from_std_derive(&e.expansion_chain) {
                         out.derived.insert(e.label.clone());
                     }
                     out.unmapped.insert(e.label.clone());
@@ -376,7 +376,7 @@ mod tests {
     /// derive defined outside `core` is not marked.
     #[test]
     fn std_derive_elements_are_marked_derived() {
-        use verus_cov_model::sidecar::{Expansion, FunctionElements, SIDECAR_VERSION};
+        use verus_cov_model::sidecar::{FunctionElements, SIDECAR_VERSION};
         let derive = |id: u64, def_site: &str| VirElement {
             vir_id: id,
             label: format!("cov%v{id}"),

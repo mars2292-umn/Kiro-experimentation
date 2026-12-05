@@ -575,6 +575,7 @@ fn tools(case: &Case, fx: &Fixture, t: Timing, clock: &SimulatedClock) -> MockTo
                 function_rlimits: rlimits.clone(),
                 outside_trait_requires: BTreeMap::new(),
                 unsupported_constructs: Vec::new(),
+                label_only_failures: Vec::new(),
                 query_access: Box::new(access),
             })
         });

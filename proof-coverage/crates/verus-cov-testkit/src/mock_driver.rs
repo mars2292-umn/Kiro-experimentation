@@ -157,6 +157,7 @@ pub fn verified(obligations: Vec<RawObligation>, access: MockQueryAccess) -> Ver
         function_rlimits: BTreeMap::new(),
         outside_trait_requires: BTreeMap::new(),
         unsupported_constructs: Vec::new(),
+        label_only_failures: Vec::new(),
         query_access: Box::new(access),
     })
 }

@@ -3,8 +3,9 @@
 // For all Checked Source_Elements and categories, an Element_Status of
 // Redundant or Unused is assigned only when every Obligation_Status of that
 // element for the category is Redundant or Unused and every obligation of
-// the category had an Unsat Initial_Check, is not subject to Requirement
-// 11.7, and has zero Unattributed_Hypotheses.
+// the category is not subject to Requirement 11.7 and has zero
+// Unattributed_Hypotheses. An Initial_Check result other than unsat is not
+// among the conditions: it decides only the statuses of its own query.
 // Validates: Requirements 11.10
 //
 // The category's condition is computed here from the obligations of the run
@@ -12,7 +13,8 @@
 // unattributed); nothing is read from `element_status.rs`. The guard
 // `check_element_invariants` must refuse Element_Statuses broken by hand,
 // and correct Element_Statuses once one obligation of a clean category is
-// changed so that one condition of 11.10 fails.
+// changed so that one condition of 11.10 fails, and must accept them when
+// the change is only a diverging Initial_Check.
 
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -58,13 +60,24 @@ enum Break {
 enum Taint {
     /// An Unattributed_Hypothesis.
     Unattributed,
-    /// An Initial_Check result other than unsat.
-    NotUnsat(CheckResult),
     /// The owning function made subject to 11.7.
     Unsupported,
     /// Listed under 11.9 (with its function made subject to 11.7).
     Undetermined,
+    /// Listed under 11.9 as a query that could not be obtained (Initial_Check
+    /// solver_error).
+    Unobtainable,
 }
+
+/// Initial_Check results other than unsat.
+const NOT_UNSAT: [CheckResult; 6] = [
+    CheckResult::Sat,
+    CheckResult::Incomplete,
+    CheckResult::Unknown,
+    CheckResult::ResourceLimitExceeded,
+    CheckResult::SolverError,
+    CheckResult::Stopped,
+];
 
 type Broken = (
     Break,
@@ -106,16 +119,7 @@ fn breaks(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<Broken> {
 /// one copy of the run per [`Taint`], each with one obligation of its
 /// category changed.
 fn taints(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<(Taint, ElementRun, ElementId)> {
-    let Some(e) = entries.iter().find(|e| {
-        run.elements[&e.element].class == TrustClass::Checked && e.status.is_not_covered()
-    }) else {
-        return Vec::new();
-    };
-    let Some(o) = run
-        .obligations
-        .iter()
-        .position(|o| o.category == e.category)
-    else {
+    let Some((e, o)) = first_not_covered(run, entries) else {
         return Vec::new();
     };
     let id: ObligationId = run.obligations[o].id.clone();
@@ -125,18 +129,10 @@ fn taints(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<(Taint, Eleme
     let mut r = run.clone();
     r.obligations[o].unattributed_hypotheses += 1;
     out.push((Taint::Unattributed, r, e.element.clone()));
-    for result in [
-        CheckResult::Sat,
-        CheckResult::Incomplete,
-        CheckResult::Unknown,
-        CheckResult::ResourceLimitExceeded,
-        CheckResult::SolverError,
-        CheckResult::Stopped,
-    ] {
-        let mut r = run.clone();
-        r.obligations[o].initial_check = Some(result);
-        out.push((Taint::NotUnsat(result), r, e.element.clone()));
-    }
+    let mut r = run.clone();
+    r.obligations[o].initial_check = Some(CheckResult::SolverError);
+    r.undetermined.insert(id.clone());
+    out.push((Taint::Unobtainable, r, e.element.clone()));
     if let Some(f) = owner {
         let mut r = run.clone();
         r.unsupported_functions.insert(f.clone());
@@ -147,6 +143,38 @@ fn taints(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<(Taint, Eleme
         out.push((Taint::Undetermined, r, e.element.clone()));
     }
     out
+}
+
+/// The first Redundant or Unused Element_Status of a Checked element, and
+/// the index of the first obligation of its category.
+fn first_not_covered<'a>(
+    run: &ElementRun,
+    entries: &'a [ElementStatusEntry],
+) -> Option<(&'a ElementStatusEntry, usize)> {
+    let e = entries.iter().find(|e| {
+        run.elements[&e.element].class == TrustClass::Checked && e.status.is_not_covered()
+    })?;
+    let o = run
+        .obligations
+        .iter()
+        .position(|o| o.category == e.category)?;
+    Some((e, o))
+}
+
+/// For the same element, one copy of the run per result other than unsat,
+/// the same obligation's Initial_Check changed to it.
+fn divergences(run: &ElementRun, entries: &[ElementStatusEntry]) -> Vec<(CheckResult, ElementRun)> {
+    let Some((_, o)) = first_not_covered(run, entries) else {
+        return Vec::new();
+    };
+    NOT_UNSAT
+        .into_iter()
+        .map(|result| {
+            let mut r = run.clone();
+            r.obligations[o].initial_check = Some(result);
+            (result, r)
+        })
+        .collect()
 }
 
 fn refused_for(
@@ -224,6 +252,16 @@ proptest! {
             prop_assert_eq!(refused.unwrap(), category, "{:?}", taint);
         }
     }
+
+    #[test]
+    fn the_guard_accepts_a_diverging_obligation(case in element_case(ElementParams::default())) {
+        let run = run_element_case(&case);
+        let got = assign_element_statuses(&run.input()).unwrap();
+        for (result, diverged) in divergences(&run, &got) {
+            let checked = check_element_invariants(&diverged.input(), &got);
+            prop_assert!(checked.is_ok(), "{:?}: {:?}", result, checked);
+        }
+    }
 }
 
 /// Every break and taint is tried often. The two breaks of a category that
@@ -235,7 +273,8 @@ fn every_break_is_tried() {
     let strategy = element_case(ElementParams::default());
     let mut broken: BTreeMap<Break, usize> = BTreeMap::new();
     let mut tainted: BTreeMap<Taint, usize> = BTreeMap::new();
-    for _ in 0..512 {
+    let mut diverged = 0;
+    for _ in 0..1024 {
         let case = strategy.new_tree(&mut runner).unwrap().current();
         let run = run_element_case(&case);
         let got = assign_element_statuses(&run.input()).unwrap();
@@ -245,7 +284,9 @@ fn every_break_is_tried() {
         for (kind, ..) in taints(&run, &got) {
             *tainted.entry(kind).or_insert(0) += 1;
         }
+        diverged += divergences(&run, &got).len();
     }
+    assert!(diverged >= 15 * NOT_UNSAT.len(), "{diverged}");
     eprintln!("breaks {broken:?}; taints {tainted:?}");
     for kind in [
         Break::CoveredToRedundant,
@@ -259,9 +300,9 @@ fn every_break_is_tried() {
     }
     for kind in [
         Taint::Unattributed,
-        Taint::NotUnsat(CheckResult::Sat),
         Taint::Unsupported,
         Taint::Undetermined,
+        Taint::Unobtainable,
     ] {
         let n = tainted.get(&kind).copied().unwrap_or(0);
         assert!(n >= 15, "{kind:?} tried {n} times");

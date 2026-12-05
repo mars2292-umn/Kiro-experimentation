@@ -76,6 +76,7 @@ impl FallbackRun {
             outside_trait_requires: self.capture.outside_trait_requires,
             // The SMT log names no construct of Requirement 11.7.
             unsupported_constructs: Vec::new(),
+            label_only_failures: Vec::new(),
             query_access: Box::new(self.capture.queries),
         }
     }

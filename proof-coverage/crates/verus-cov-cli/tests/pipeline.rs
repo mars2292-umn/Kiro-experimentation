@@ -363,6 +363,53 @@ fn a_verified_run_writes_the_report_and_prints_the_summary() {
     );
 }
 
+/// Requirement 2.9: goals that failed only with the coverage Labels are
+/// named on standard error, and the run goes on as a verified run.
+#[test]
+fn label_only_failures_are_said_and_the_run_is_verified() {
+    let c = Crate::new();
+    let (inner, solver) = verified_driver(&c, Duration::from_secs(1));
+    let mut r = inner.run(
+        &[],
+        &DriverConfig {
+            z3_path: PathBuf::from("z3"),
+        },
+    );
+    let VerusResult::Verified(v) = &mut r else {
+        panic!("verified_driver gives a verified run");
+    };
+    v.label_only_failures = vec![RawFailedObligation {
+        span: SpanCandidates::default(),
+        message: "assertion failed".into(),
+        verus_order: 0,
+    }];
+    let mut driver = MockVerusDriver::new();
+    driver.adds(["--output-json"]);
+    driver.result(r);
+    let tools = MockTools::new(driver, solver);
+    let out = run(&c, &tools, &["src/lib.rs", "--crate-type=lib"]);
+    assert_eq!(out.status, ExitStatus::Success, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("Verus failed 1 goal that Verus without them proves"),
+        "{}",
+        out.stderr
+    );
+    let report = read_report(&c.path("verus-cov-report.json"));
+    assert_eq!(report.result_status, ResultStatus::Verified);
+
+    // Without them, nothing is said.
+    let c = Crate::new();
+    let (driver, solver) = verified_driver(&c, Duration::from_secs(1));
+    let out = run(
+        &c,
+        &MockTools::new(driver, solver),
+        &["src/lib.rs", "--crate-type=lib"],
+    );
+    assert_eq!(out.status, ExitStatus::Success, "{}", out.stderr);
+    assert!(!out.stderr.contains("coverage Labels"), "{}", out.stderr);
+}
+
 #[test]
 fn a_supplied_time_budget_is_recorded_as_given() {
     let c = Crate::new();

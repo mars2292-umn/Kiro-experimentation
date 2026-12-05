@@ -536,6 +536,49 @@ at `assumed_necessary` (`unattributed_hypothesis`).
   (`WARNING: (l,c): 'not' cannot be used in patterns.`) is a verification
   failure (exit 1), not a Verus error (exit 3): the runner skips those lines.
 
+## Decided 2026-12-04: the verdict run, divergences per query, derived Clone
+
+Three follow-ups from running the tool on a real Cargo workspace, on the user's word.
+
+- **The verdict is the unlabelled run's** (Requirement 2.9; glossary
+  Labelled_Run, Verdict_Run). With the sidecar on, a 20,000-line kernel crate
+  fails two goals that the release proves, on every run: in one module the
+  release verifies all 229 queries and the labelled run 227 (a loop
+  invariant, Z3 unknown, and a loop query over its rlimit). Replaying the
+  logged query, Z3 4.16 proves the invariant only with the Labels asserted
+  and unsat cores off, and asserting them makes another function's
+  postconditions fail instead. Removing the guards from what Z3 sees does
+  not give the release's text either: a guarded `assume true` is no longer
+  folded away, and a user's `assume(false)` is `assume (not L)`. So when the
+  labelled run reports failures, the primary driver runs the same patched
+  Verus again with `VERUS_COV_DIR` unset, which turns the patch off, and
+  takes the verdict from that run. If it verifies, the result is built from
+  the labelled run's sidecar (the patch writes it for a failing run too),
+  the CLI says on standard error how many goals failed only with Labels,
+  and those goals are analyzed like the others: an Initial_Check that does
+  not return unsat makes one an Instrumentation_Divergence (7.6). No new
+  Diagnostic kind, so the schema stays 2.1. A crate that fails in both runs
+  pays for two Verus runs; a crate that verifies pays for one.
+- **A divergence promotes nothing outside its own query** (Requirements
+  11.3, 11.9 to 11.11). Requirement 11.11 used to make every element of a
+  category Assumed_Necessary (instrumentation_divergence) when one
+  obligation of the category had a non-unsat Initial_Check. On a
+  4,000-element generator crate one `incomplete` Initial_Check of a loop
+  invariant masked 697 elements that way. Requirement 7.6 already makes
+  every element labelled in that query Assumed_Necessary for it, and an
+  element with no Hypothesis in the query is not among the facts its proof
+  can use, so the promotion is dropped from 11.3, 11.10 and 11.11. One case
+  needs it still: an obligation whose query cannot be obtained has no known
+  Hypotheses, so 11.9 now counts it, like an unsupported obligation's, as
+  having an Unattributed_Hypothesis, which keeps its category from
+  Redundant and Unused through 11.4.
+- **Goals of a standard-library derive are not Proof_Obligations**
+  (Requirement 6.1). Verus synthesizes a `clone` for `#[derive(Clone)]` and
+  checks its goals; with no Source_Element of the user's in them, every one
+  got a Vacuity_Warning on a real crate. A goal whose expansion chain holds
+  a `#[derive]` defined in `core` is now left out of the enumeration, the
+  same test that makes such assertions Prelude (2026-12-04, above).
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
@@ -545,18 +588,5 @@ at `assumed_necessary` (`unattributed_hypothesis`).
 - **The list of unlisted goal notes is not proven complete.** It was taken
   from the Verus source at the pinned commit. Task 22 integration tests
   should add any note they find.
-- **The Labels can change Verus's verdict.** With the sidecar on, the same
-  kernel crate fails two goals that the release proves, on every run: in
-  one module the release verifies all 229 queries and the labelled run 227.
-  The two are a loop invariant (Z3 unknown) and a loop query over its
-  rlimit. Replaying the logged query, Z3 4.16 proves the invariant
-  only with the Labels asserted and unsat cores off, but asserting them
-  makes another function's postconditions fail instead. Removing the guards
-  from what Z3 sees does not give the release's text either: a guarded
-  `assume true` is no longer folded away, and a user's `assume(false)` is
-  `assume (not L)`. The verdict would need its own run without the sidecar,
-  with the goals that fail only under the Labels reported as
-  Instrumentation_Divergences (Requirements 1 and 7 to be amended). Not
-  decided.
 - **A user's `--emit`** may conflict with the added `--emit=dep-info`. This is
   not tested. Task 22 tests it; if it conflicts, `--emit` joins the deny-list.

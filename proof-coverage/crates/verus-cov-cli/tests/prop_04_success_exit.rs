@@ -644,6 +644,7 @@ fn build(c: &Case) -> (VerifiedRun, MockSolver) {
             function_rlimits,
             outside_trait_requires,
             unsupported_constructs,
+            label_only_failures: Vec::new(),
             query_access: Box::new(access),
         },
         solver,

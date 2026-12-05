@@ -14,9 +14,14 @@
 //!    first override that holds for the category's obligations:
 //!    - one has an Unattributed_Hypothesis, counting those 11.9 treats as
 //!      having one → Assumed unattributed_hypothesis (11.4);
-//!    - one is subject to 11.7 → Assumed unsupported_feature (11.11);
-//!    - one has an Initial_Check result other than unsat → Assumed
-//!      instrumentation_divergence (11.11).
+//!    - one is subject to 11.7 → Assumed unsupported_feature (11.11).
+//!
+//!    An Initial_Check result other than unsat promotes nothing beyond its
+//!    own query: 10.2 (c) already gives every element with a Hypothesis
+//!    there an Assumed_Necessary instrumentation_divergence status, and an
+//!    element without one is not among the facts that query's proof uses.
+//!    An obligation whose query could not be obtained has no known
+//!    Hypotheses; 11.9 counts it as having an Unattributed_Hypothesis.
 //! 4. Otherwise Redundant if a Redundant status occurs, else Unused if an
 //!    Unused one does (11.2), else Unused with no_hypothesis_occurrence
 //!    (11.3).
@@ -32,9 +37,8 @@
 //! - Trusted and Not_Verified exactly as the Trust_Class says (11.5, 11.6);
 //! - **element soundness** (11.10): Redundant or Unused only when every
 //!   Obligation_Status of the element for the category is Redundant or
-//!   Unused and every obligation of the category had an unsat
-//!   Initial_Check, is not subject to 11.7 and has zero
-//!   Unattributed_Hypotheses (11.9 included);
+//!   Unused and every obligation of the category is not subject to 11.7
+//!   and has zero Unattributed_Hypotheses (11.9 included);
 //! - **no occurrence** (21.2): Unused with no_hypothesis_occurrence only
 //!   when, in addition, the element has no Obligation_Status for the
 //!   category.
@@ -65,8 +69,10 @@ pub struct ElementStatusInput<'a> {
     /// Functions containing a construct for which no per-obligation Checks
     /// can be produced (11.7); every obligation they own is subject to it.
     pub unsupported_functions: &'a BTreeSet<FunctionId>,
-    /// Obligations of those functions whose Hypotheses cannot be determined;
-    /// each counts as having an Unattributed_Hypothesis (11.9).
+    /// Obligations whose Hypotheses cannot be determined: those of the
+    /// functions subject to 11.7, and those whose query could not be
+    /// obtained (Initial_Check solver_error); each counts as having an
+    /// Unattributed_Hypothesis (11.9).
     pub undetermined_hypotheses: &'a BTreeSet<ObligationId>,
 }
 
@@ -93,9 +99,10 @@ pub enum ElementStatusError {
     },
     /// An obligation not subject to 11.7 has no Initial_Check result.
     MissingInitialCheck { obligation: ObligationId },
-    /// An obligation is listed under 11.9 but its function is not subject
-    /// to 11.7, or it is not in the run.
-    UndeterminedNotUnsupported { obligation: ObligationId },
+    /// An obligation is listed under 11.9 but it is not in the run, or its
+    /// function is not subject to 11.7 and its Initial_Check result is not
+    /// solver_error.
+    UndeterminedUnexplained { obligation: ObligationId },
     /// A Trust_Mapper result with excluded_by_arguments on a class other
     /// than Not_Verified.
     MalformedTrust { element: ElementId },
@@ -143,11 +150,12 @@ impl fmt::Display for ElementStatusError {
                 "internal error: obligation {obligation} is not subject to Requirement \
                  11.7 but has no Initial_Check result"
             ),
-            ElementStatusError::UndeterminedNotUnsupported { obligation } => write!(
+            ElementStatusError::UndeterminedUnexplained { obligation } => write!(
                 f,
                 "internal error: obligation {obligation} is listed as having \
-                 undetermined Hypotheses, but it is not an obligation of a function \
-                 subject to Requirement 11.7"
+                 undetermined Hypotheses, but it is neither an obligation of a \
+                 function subject to Requirement 11.7 nor one whose query could not \
+                 be obtained"
             ),
             ElementStatusError::MalformedTrust { element } => write!(
                 f,
@@ -182,9 +190,6 @@ struct CategoryFacts {
     unattributed: bool,
     /// An obligation is subject to 11.7 (11.11).
     unsupported: bool,
-    /// An obligation not subject to 11.7 had an Initial_Check result other
-    /// than unsat (11.11).
-    divergent: bool,
 }
 
 /// The obligations of the run, indexed, with the input checked.
@@ -212,11 +217,10 @@ impl<'a> Run<'a> {
             }
         }
         for id in input.undetermined_hypotheses {
-            if !obligations
-                .get(id)
-                .is_some_and(|o| subject_to_11_7(input, o))
-            {
-                return Err(ElementStatusError::UndeterminedNotUnsupported {
+            if !obligations.get(id).is_some_and(|o| {
+                subject_to_11_7(input, o) || o.initial_check == Some(CheckResult::SolverError)
+            }) {
+                return Err(ElementStatusError::UndeterminedUnexplained {
                     obligation: id.clone(),
                 });
             }
@@ -241,16 +245,10 @@ impl<'a> Run<'a> {
             }
             if unsupported {
                 fact.unsupported = true;
-            } else {
-                match o.initial_check {
-                    None => {
-                        return Err(ElementStatusError::MissingInitialCheck {
-                            obligation: o.id.clone(),
-                        });
-                    }
-                    Some(CheckResult::Unsat) => {}
-                    Some(_) => fact.divergent = true,
-                }
+            } else if o.initial_check.is_none() {
+                return Err(ElementStatusError::MissingInitialCheck {
+                    obligation: o.id.clone(),
+                });
             }
         }
 
@@ -316,8 +314,6 @@ fn checked_status(statuses: &[ObligationStatus], facts: CategoryFacts) -> Elemen
         Some(StatusReason::UnattributedHypothesis)
     } else if facts.unsupported {
         Some(StatusReason::UnsupportedFeature)
-    } else if facts.divergent {
-        Some(StatusReason::InstrumentationDivergence)
     } else {
         None
     };
@@ -407,8 +403,8 @@ pub fn check_element_invariants(
         }
     }
 
-    // Per category: whether every obligation had an unsat Initial_Check, is
-    // not subject to 11.7 and has zero Unattributed_Hypotheses (11.9 too).
+    // Per category: whether every obligation is not subject to 11.7 and has
+    // zero Unattributed_Hypotheses (11.9 too).
     let all_clean: BTreeMap<ObligationCategory, bool> = ObligationCategory::ALL
         .into_iter()
         .map(|c| {
@@ -417,8 +413,7 @@ pub fn check_element_invariants(
                 .values()
                 .filter(|o| o.category == c)
                 .all(|o| {
-                    o.initial_check == Some(CheckResult::Unsat)
-                        && !subject_to_11_7(input, o)
+                    !subject_to_11_7(input, o)
                         && o.unattributed_hypotheses == 0
                         && !input.undetermined_hypotheses.contains(&o.id)
                 });
@@ -480,9 +475,9 @@ pub fn check_element_invariants(
                 return Err(invariant(
                     element,
                     Some(category),
-                    "Redundant or Unused while an obligation of the category had no unsat \
-                     Initial_Check, is subject to Requirement 11.7 or has an \
-                     Unattributed_Hypothesis (element soundness)",
+                    "Redundant or Unused while an obligation of the category is subject \
+                     to Requirement 11.7 or has an Unattributed_Hypothesis (element \
+                     soundness)",
                 ));
             }
             let no_occurrence = status.reason() == Some(StatusReason::NoHypothesisOccurrence);
@@ -792,8 +787,8 @@ mod tests {
     }
 
     #[test]
-    fn unattributed_comes_before_unsupported_and_divergence() {
-        // 11.4 first, then 11.11 with unsupported_feature before divergence.
+    fn unattributed_comes_before_unsupported() {
+        // 11.4 first, then 11.11; a divergence promotes nothing.
         let c = Case::default()
             .checked("e")
             .clean("o1", Spec)
@@ -818,16 +813,14 @@ mod tests {
             .clean("o1", Spec)
             .obligation("o2", Spec, "g", Some(CheckResult::Stopped), 0)
             .status("e", "o1", ObligationStatus::Unused);
-        assert_eq!(c.get("e", Spec), a(StatusReason::InstrumentationDivergence));
-        // 11.11 applies with no Obligation_Status too.
-        assert_eq!(
-            c.get("none", Spec),
-            a(StatusReason::InstrumentationDivergence)
-        );
+        assert_eq!(c.get("e", Spec), ElementStatus::Unused { reason: None });
+        assert_eq!(c.get("none", Spec), NO_OCC);
     }
 
     #[test]
-    fn every_non_unsat_initial_result_is_divergence() {
+    fn a_divergence_promotes_nothing_outside_its_query() {
+        // 10.2 (c) gives the elements of the diverging query their status;
+        // the others of the category keep theirs.
         for r in [
             CheckResult::Sat,
             CheckResult::Unknown,
@@ -836,13 +829,28 @@ mod tests {
             CheckResult::Stopped,
         ] {
             let c = Case::default()
-                .checked("e")
-                .obligation("o1", Unclassified, "f", Some(r), 0);
+                .checked("in_query")
+                .checked("elsewhere")
+                .checked("none")
+                .obligation("o1", Unclassified, "f", Some(r), 0)
+                .clean("o2", Unclassified)
+                .status(
+                    "in_query",
+                    "o1",
+                    assumed(StatusReason::InstrumentationDivergence),
+                )
+                .status("elsewhere", "o2", ObligationStatus::Redundant);
             assert_eq!(
-                c.get("e", Unclassified),
+                c.get("in_query", Unclassified),
                 a(StatusReason::InstrumentationDivergence),
                 "{r:?}"
             );
+            assert_eq!(
+                c.get("elsewhere", Unclassified),
+                ElementStatus::Redundant,
+                "{r:?}"
+            );
+            assert_eq!(c.get("none", Unclassified), NO_OCC, "{r:?}");
         }
     }
 
@@ -886,21 +894,30 @@ mod tests {
             .unsupported("u")
             .undetermined("o1");
         assert_eq!(c.get("e", Spec), a(StatusReason::UnattributedHypothesis));
-        // Listing an obligation of a supported function is an internal error.
+        // So does an obligation whose query could not be obtained.
+        let c = Case::default()
+            .checked("e")
+            .clean("o1", Spec)
+            .obligation("o2", Spec, "g", Some(CheckResult::SolverError), 0)
+            .undetermined("o2")
+            .status("e", "o1", ObligationStatus::Redundant);
+        assert_eq!(c.get("e", Spec), a(StatusReason::UnattributedHypothesis));
+        // Listing another obligation of a supported function is an internal
+        // error.
         let bad = Case::default()
             .checked("e")
             .clean("o1", Spec)
             .undetermined("o1");
         assert_eq!(
             bad.run(),
-            Err(ElementStatusError::UndeterminedNotUnsupported {
+            Err(ElementStatusError::UndeterminedUnexplained {
                 obligation: ObligationId::new("o1")
             })
         );
         let unknown = Case::default().checked("e").undetermined("o9");
         assert!(matches!(
             unknown.run(),
-            Err(ElementStatusError::UndeterminedNotUnsupported { .. })
+            Err(ElementStatusError::UndeterminedUnexplained { .. })
         ));
     }
 
@@ -1051,8 +1068,8 @@ mod tests {
         set(&mut entries, "e", Spec, ElementStatus::Redundant);
         assert!(guard_detail(&c, &entries).contains("Necessary or Assumed"));
 
-        // Redundant in a category with an unattributed, an unsupported or a
-        // divergent obligation, and with an 11.9 obligation.
+        // Redundant in a category with an unattributed or an unsupported
+        // obligation, and with an 11.9 obligation of either kind.
         let dirty = [
             Case::default().checked("e").clean("o1", Spec).obligation(
                 "o2",
@@ -1066,18 +1083,16 @@ mod tests {
                 .clean("o1", Spec)
                 .obligation("o2", Spec, "u", None, 0)
                 .unsupported("u"),
-            Case::default().checked("e").clean("o1", Spec).obligation(
-                "o2",
-                Spec,
-                "g",
-                Some(CheckResult::Sat),
-                0,
-            ),
             Case::default()
                 .checked("e")
                 .clean("o1", Spec)
                 .obligation("o2", Spec, "u", None, 0)
                 .unsupported("u")
+                .undetermined("o2"),
+            Case::default()
+                .checked("e")
+                .clean("o1", Spec)
+                .obligation("o2", Spec, "g", Some(CheckResult::SolverError), 0)
                 .undetermined("o2"),
         ];
         for c in dirty {
@@ -1119,7 +1134,16 @@ mod tests {
         set(&mut entries, "f", Spec, ElementStatus::Redundant);
         assert!(guard_detail(&c, &entries).contains("no Obligation_Status"));
 
-        // no_hypothesis_occurrence in a category with a divergent obligation.
+        // no_hypothesis_occurrence in a category with an unsupported
+        // obligation.
+        let c = Case::default()
+            .checked("e")
+            .obligation("o1", Safety, "u", None, 0)
+            .unsupported("u");
+        let mut entries = c.run().unwrap();
+        set(&mut entries, "e", Safety, NO_OCC);
+        assert!(guard_detail(&c, &entries).contains("element soundness"));
+        // A divergent obligation alone does not forbid it.
         let c = Case::default().checked("e").obligation(
             "o1",
             Safety,
@@ -1127,9 +1151,7 @@ mod tests {
             Some(CheckResult::Unknown),
             0,
         );
-        let mut entries = c.run().unwrap();
-        set(&mut entries, "e", Safety, NO_OCC);
-        assert!(guard_detail(&c, &entries).contains("element soundness"));
+        assert_eq!(c.get("e", Safety), NO_OCC);
     }
 
     #[test]
@@ -1165,7 +1187,7 @@ mod tests {
             ElementStatusError::MissingInitialCheck {
                 obligation: ObligationId::new("o"),
             },
-            ElementStatusError::UndeterminedNotUnsupported {
+            ElementStatusError::UndeterminedUnexplained {
                 obligation: ObligationId::new("o"),
             },
             ElementStatusError::MalformedTrust { element: el("e") },

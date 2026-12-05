@@ -1,7 +1,7 @@
 //! The primary driver's [`QueryAccess`]: the sidecar's queries per
 //! Proof_Obligation, attributed through the core Labeler.
 
-use super::elements::{ElementMapping, map_elements};
+use super::elements::{ElementMapping, from_std_derive, map_elements};
 use super::paths::candidates;
 use super::smt;
 use super::{PrimaryError, Sidecar};
@@ -93,9 +93,14 @@ impl PrimaryQueries {
                     function_path: q.function.clone(),
                     location: location(q.location.as_deref()),
                     rlimit: q.rlimit,
+                    // A goal of a function Verus synthesizes for a
+                    // standard-library derive checks Verus's own
+                    // specification, not the Target_Crate's: no
+                    // Proof_Obligation (Requirement 6.1).
                     goals: q
                         .goals
                         .iter()
+                        .filter(|g| !from_std_derive(&g.expansion_chain))
                         .map(|g| GoalRecord {
                             label: g.label,
                             note: g.note.clone(),

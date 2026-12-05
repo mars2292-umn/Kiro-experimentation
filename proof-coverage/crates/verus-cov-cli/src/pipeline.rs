@@ -1,5 +1,5 @@
 //! The pipeline of one `verus-cov` run (task 23.6; Requirements 1.5, 1.6,
-//! 1.8 to 1.10, 1.12, 1.13, 2.1, 2.2, 2.8, 18.1, 18.6, 19.3, 20.7, 22.2;
+//! 1.8 to 1.10, 1.12, 1.13, 2.1, 2.2, 2.8, 2.9, 18.1, 18.6, 19.3, 20.7, 22.2;
 //! design, Data flow and Error Handling).
 //!
 //! [`run`] goes through the stages in this order and stops at the first that
@@ -11,8 +11,11 @@
 //!    (locate Verus, check the Verus and Z3 versions and the build, choose the
 //!    Verus_Driver): Unsupported_Configuration, or Verus_Error when Verus
 //!    cannot be started.
-//! 3. Run Verus once through the driver. A Verus error, or Verus not
-//!    starting, is Verus_Error; Verus's error output goes to standard error
+//! 3. Run Verus through the driver: once, or twice when the run with the
+//!    coverage Labels fails (Requirement 2.9; the driver takes the verdict
+//!    from the run without them, and a line on standard error says how many
+//!    goals failed only with Labels). A Verus error, or Verus not starting,
+//!    is Verus_Error; Verus's error output goes to standard error
 //!    untruncated.
 //! 4. Verification failure (Requirement 2): the Trust_Mapper, the
 //!    verification_failed report, the Terminal_Summary; no Check. Exit
@@ -273,7 +276,7 @@ impl Run<'_> {
             .prepare(&verus_args)
             .map_err(|f| self.preflight_failed(f))?;
 
-        // 3. Verus, once.
+        // 3. Verus: once, or twice for the verdict (Requirement 2.9).
         let cfg = DriverConfig {
             z3_path: prepared.versions.z3_path.clone(),
         };
@@ -307,7 +310,18 @@ impl Run<'_> {
                 failed,
                 source_model,
             } => self.verification_failed(&common, &failed, &source_model),
-            VerusResult::Verified(run) => self.verified(&common, tools, &run),
+            VerusResult::Verified(run) => {
+                let n = run.label_only_failures.len();
+                if n > 0 {
+                    self.say(format_args!(
+                        "with the coverage Labels in place Verus failed {n} goal{} that Verus \
+                         without them proves; the verdict is from the run without them, and \
+                         those goals are analyzed like the others",
+                        if n == 1 { "" } else { "s" }
+                    ));
+                }
+                self.verified(&common, tools, &run)
+            }
         }
     }
 
