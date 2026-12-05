@@ -149,6 +149,7 @@ theorem os_lstep {cfg : logic.Config NT NR NP} {k k' : logic.kernel.Kernel NT NR
     case budget h => exact os_rsteps (budget_event_eff h) ho
     case opend h => exact os_rsteps h ho
     case kept h => exact os_eq h ho
+    case quiet h => exact os_eq h ho
   case deadline h => exact os_rsteps (deadline_miss_eff h) ho
   case intake h =>
     rcases intake_release_eff h with ⟨_, hm⟩ | ⟨s1, _, hd, hr⟩ | hr

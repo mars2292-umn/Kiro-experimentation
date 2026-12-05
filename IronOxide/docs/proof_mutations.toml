@@ -1785,8 +1785,8 @@ prover = "lean"
 id = "lean-code-slot-served-for-another-task"
 kills = "serve_slot_cases (Kernel::serve_slot as extracted serves a deadline slot for the slot's own Task)"
 file = "proofs/aeneas/lean/Sched/Kernel.lean"
-find = "              rsk_logic.logic.kernel.Kernel.deadline_miss self cfg slot.task i\n"
-replace = "              rsk_logic.logic.kernel.Kernel.deadline_miss self cfg 0#u8 i\n"
+find = "                rsk_logic.logic.kernel.Kernel.deadline_miss self cfg \n                  slot.task i\n"
+replace = "                rsk_logic.logic.kernel.Kernel.deadline_miss self cfg \n                  0#u8 i\n"
 expect = ["Sched/Timer.lean"]
 prover = "lean"
 
@@ -1937,6 +1937,22 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 find = "            let ghost popped = *state;\n            state.fifos[ch] = saved;\n"
 replace = "            let ghost popped = *state;\n"
 expect = ["entry.rs", "assertion failed"]
+
+[[mutation]]
+id = "release-made-in-the-safe-state"
+kills = "Kernel::inv: in the safe state no Release is pending (R9.9, R14.4), kept by periodic_release"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "            if self.sched.release[t as usize] == REL_NONE && !self.safe_state {\n"
+replace = "            if self.sched.release[t as usize] == REL_NONE {\n"
+expect = ["kernel.rs", "precondition not satisfied"]
+
+[[mutation]]
+id = "deadline-event-served-in-the-safe-state"
+kills = "serve_slot: in the safe state a deadline or Budget event takes no effect (R9.9, R14.4)"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "                } else {\n                    self.deadline_miss(cfg, t, i);\n                }\n"
+replace = "                } else {\n                    self.deadline_miss(cfg, t, i);\n                }\n                if self.safe_state {\n                    self.deadline_miss(cfg, t, i);\n                }\n"
+expect = ["kernel.rs", "postcondition not satisfied"]
 
 # Postconditions the requirements_evidence rows exposed as missing (R40.5, R40.6, R12.2; 2026-11-16).
 

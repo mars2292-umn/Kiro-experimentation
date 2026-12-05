@@ -623,9 +623,15 @@ theorem serve_slot_kt (i : Usize) (hk : KT k) (hc : CT cfg NS) (hi : i.val < NS.
         split
         · exact deferred_release_kt k cfg slot.task i hk hc htk hi
         split
-        · exact deadline_miss_kt k cfg slot.task i hk hc htk hi
+        · split
+          · refine WP.spec_bind (disarm_spec k.slots i hi) (fun s _ => ?_)
+            exact (WP.spec_ok _).mpr (hkk s)
+          · exact deadline_miss_kt k cfg slot.task i hk hc htk hi
         split
-        · exact budget_event_kt k cfg slot.task i hk hc htk hi
+        · split
+          · refine WP.spec_bind (disarm_spec k.slots i hi) (fun s _ => ?_)
+            exact (WP.spec_ok _).mpr (hkk s)
+          · exact budget_event_kt k cfg slot.task i hk hc htk hi
         split
         · refine WP.spec_bind (disarm_spec k.slots i hi) (fun s _ => ?_)
           have hlm : slot.task.val < k.timing.mask_until.val.length := by

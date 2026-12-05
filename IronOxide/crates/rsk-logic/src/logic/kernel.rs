@@ -1320,7 +1320,10 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         // R18.2 (2026-11-05): a reported Overrun is one the account shows.
         &&& self.budget.inv(cfg)
         // 2026-11-15: an armed Budget slot is the executing Job's.
-        &&& self.budget_slots_owned(cfg)
+        &&& self.budget_slots_owned(cfg)        // R9.9, R14.4 (2026-12-04): in the safe state no Release is pending
+        // or deferred. Until this date a postcondition of the functions
+        // that enter it and of nothing after them.
+        &&& (self.safe_state ==> self.no_release())
     }
 
     /// The Budget slot of a Task is armed only while its Job executes (is
@@ -2950,6 +2953,12 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).periodic_env(old(self), cfg, i as int),
             old(self).slots.slots[i as int].kind == SLOT_RELEASE
                 ==> final(self).periodic_release_served(old(self), cfg, old(self).slots.slots[i as int].task as int),
+            // R9.9, R14.4 (2026-12-04): in the safe state a deadline or Budget
+            // event takes no effect: nothing is recorded, no response applied.
+            old(self).safe_state && (old(self).slots.slots[i as int].task as int) < NT
+                && (old(self).slots.slots[i as int].kind == SLOT_DEADLINE || old(self).slots.slots[i as int].kind == SLOT_BUDGET)
+                ==> final(self).sched == old(self).sched && final(self).log == old(self).log && final(self).budget == old(self).budget
+                    && final(self).flags_eq(old(self)),
     {
         let slot = self.slots.slots[i];
         let t = slot.task;
@@ -2989,9 +2998,31 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             } else if slot.kind == SLOT_DEFER {
                 self.deferred_release(cfg, t, i);
             } else if slot.kind == SLOT_DEADLINE {
-                self.deadline_miss(cfg, t, i);
+                // 2026-12-04, later (the audit's low finding, its second half): in
+                // the safe state a deadline or Budget event takes no effect
+                // (R9.9, R14.4). `timer_event` tests the safe state once, at
+                // its entry; a slot served earlier in the same entry can
+                // enter it, and until this date the due events after it
+                // were still recorded and their responses applied.
+                if self.safe_state {
+                    self.slots.disarm(i);
+                    proof {
+                        Self::lemma_consistent_disarm(old(self), self, cfg, i as int);
+                        Self::lemma_env_slots(old(self), self, cfg, i as int, i as int);
+                    }
+                } else {
+                    self.deadline_miss(cfg, t, i);
+                }
             } else if slot.kind == SLOT_BUDGET {
-                self.budget_event(cfg, t, i);
+                if self.safe_state {
+                    self.slots.disarm(i);
+                    proof {
+                        Self::lemma_consistent_disarm(old(self), self, cfg, i as int);
+                        Self::lemma_env_slots(old(self), self, cfg, i as int, i as int);
+                    }
+                } else {
+                    self.budget_event(cfg, t, i);
+                }
             } else if slot.kind == SLOT_UNMASK {
                 // DD-06: the MIT window is over; Kernel_Arch re-enables the
                 // source from `masked` at the next `apply`.
@@ -4066,13 +4097,23 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).budget == old(self).budget, final(self).slots == old(self).slots,
             final(self).timing == old(self).timing, final(self).mit_spaced(old(self), cfg),
     {
-        if !self.safe_state {
+        let was = self.safe_state;
+        if !was {
             self.push_event(cfg, EV_SAFE_STATE, 0xFF, 0xFF, 0, 0);
         }
-        self.safe_state = true;
+        // The flag written back unchanged: with this write the Lean
+        // translation's loop is over the scheduler state alone, as it was
+        // while the mark came before the loop, and the proofs over that
+        // loop stand (proofs/aeneas/lean/Sched).
+        self.safe_state = was;
+        // 2026-12-04: the Releases are cleared before the state is marked,
+        // so that the invariant's "no Release in the safe state" holds at
+        // every step; until this date the mark came first.
+        let ghost marked = *self;
         let mut t: usize = 0;
         while t < NT
-            invariant self.inv(cfg), self.history_extends(old(self)), t <= NT, self.safe_state,
+            invariant self.inv(cfg), self.history_extends(old(self)), t <= NT, self.safe_state == old(self).safe_state,
+                self.history@ == marked.history@, self.log == marked.log,
                 self.jobs_eq(old(self)),
                 self.started == old(self).started, self.stopped == old(self).stopped,
                 self.budget == old(self).budget, self.slots == old(self).slots,
@@ -4085,6 +4126,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             self.sched.clear_release(cfg, t as u8);
             t = t + 1;
         }
+        self.safe_state = true;
         proof {
             assert forall|u: int| 0 <= u < NT && #[trigger] cfg.tasks[u].kind == KIND_PERIODIC && (cfg.slot_release[u] as int) != -1
                 implies self.periodic_kept(old(self), cfg, u) by {}

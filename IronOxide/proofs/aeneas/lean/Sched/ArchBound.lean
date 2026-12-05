@@ -199,6 +199,7 @@ theorem serve_slot_sp {i : Usize}
   | budget _ h => exact rsteps_sp (budget_event_eff h)
   | opend _ h => exact rsteps_sp h
   | kept _ _ h => exact (SS.of_eq h).sp
+  | quiet _ _ h => exact (SS.of_eq h).sp
 
 theorem served_chain_sp (h : ServedChain cfg k k') : SP k'.sched k.sched := by
   induction h with

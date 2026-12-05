@@ -894,6 +894,7 @@ theorem KStep.served_bevent_reach {cfg : logic.Config NT NR NP} {P : Params}
     {x : KSt NT NR NP NL NS NE} (hx : KReachB cfg P x) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : x.k.safe_state = false)
     (hdue : SlotDue x.k i)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
@@ -901,7 +902,7 @@ theorem KStep.served_bevent_reach {cfg : logic.Config NT NR NP} {P : Params}
     (hk : x.ks = 0) (hrun : 0 < x.run x.top) (hrb : 0 < x.rb x.top) (hc : c ≤ P.Kt) :
     ∃ y, KStep cfg P x y ∧ y.k = k' := by
   obtain ⟨hd, _, harmed⟩ := budget_slot_top hx hdue.1 hdue.2.1 hkind
-  exact KStep.served_bevent_any x i k' c hs hkind ht hq harmed hk hd hrun hrb hc
+  exact KStep.served_bevent_any x i k' c hs hsafe hkind ht hq harmed hk hd hrun hrb hc
 
 /-! ## The boot state -/
 

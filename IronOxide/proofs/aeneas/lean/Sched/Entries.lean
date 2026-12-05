@@ -344,6 +344,7 @@ theorem budget_first {cfg : logic.Config NT NR NP} {P : Params}
     (hobs : logic.kernel.Kernel.observe x.k cfg now = ok ka)
     (hch : logic.budget.Budget.charge ka.budget t rc = ok b)
     (hs : logic.kernel.Kernel.serve_slot { ka with budget := b } cfg i = ok k')
+    (hsafe : ({ ka with budget := b }).safe_state = false)
     (hkind : (slotOf { ka with budget := b } i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf { ka with budget := b } i).task.val < NT.val)
     (harmed : topBudgetArmed { ka with budget := b } cfg)
@@ -359,7 +360,7 @@ theorem budget_first {cfg : logic.Config NT NR NP} {P : Params}
     EPre.step _ _ _ h1 (KStep.charged { x with k := ka } t rc b hch) rfl rfl
   exact ⟨_, _, h2, rfl,
     EHead.bevent_r { x with k := { ka with budget := b } } harmed hk c k' harmed.1 hrun hrb hc _ _
-      (serve_slot_budget hs hkind ht), rfl⟩
+      (serve_slot_budget hs hsafe hkind ht), rfl⟩
 
 end run
 

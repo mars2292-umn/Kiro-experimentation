@@ -63,6 +63,15 @@ mod spec {
         }
     }
 
+    // A role's slot: the state it holds (2026-12-04).
+    impl<'a, S: 'static> View for super::RoleSlot<'a, S> {
+        type ViewTy = S;
+        #[logic(opaque)]
+        fn view(self) -> S {
+            dead
+        }
+    }
+
     impl<'a, T: 'static> View for super::Shared<'a, T> {
         type ViewTy = Mapping<T, bool>;
         #[logic(opaque)]
@@ -1270,6 +1279,8 @@ pub trait Received {}
 
 } // verus!
 
+verus! {
+
 /// The state of a Protocol role between a Task's Jobs (R38.7, PR-25).
 ///
 /// `take`, `store` and `check` take `&mut self` (2026-12-04, the audit's
@@ -1278,10 +1289,21 @@ pub trait Received {}
 /// a second `&mut S` written while the closure's `&S` was live, from safe
 /// code. As `PerTask::with` and `Shared::lock`, a Job cannot now enter the
 /// same slot twice (E0499 or E0502 at the closure).
+#[verifier::reject_recursive_types(S)]
 pub struct RoleSlot<'a, S: 'static> {
     cell: &'a ResourceCell<S>,
 }
 
+// Contracts (2026-12-04, the audit's finding that the slot had none).
+// Verus: each operation runs one closure once on the cell, through the
+// trusted `cell_with_own` (UJ-053), and returns its result; `take` returns
+// the value that closure found and leaves `empty`, `store` writes `state`,
+// `check` writes nothing. What the cell holds between two operations has no
+// specification in Verus, as for `PerTask`. App_Prover (trusted, in the
+// style of `PerTask`): the slot's model is the state it holds; `take`
+// returns it and leaves `empty`, `store` makes it `state`, `check` reads it
+// and leaves it. R38.7's "the state a Job stores is the state the Task's
+// next Job takes" is that model, and stays trusted.
 impl<'a, S: 'static> RoleSlot<'a, S> {
     /// Constructed by generated code only.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
@@ -1291,22 +1313,50 @@ impl<'a, S: 'static> RoleSlot<'a, S> {
 
     /// Takes the state out, leaving `empty` in the slot.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-    pub fn take(&mut self, empty: S) -> S {
-        self.cell.with_unprivileged(|s| core::mem::replace(s, empty))
+    #[cfg_attr(feature = "creusot", creusot_std::macros::ensures(result == (*self)@ && (^self)@ == empty))]
+    pub fn take(&mut self, empty: S) -> (r: S)
+        ensures *final(self) == *old(self),
+    {
+        cell_with_own(self.cell, |s: &mut S| -> (found: S)
+            ensures found == *old(s), *final(s) == empty,
+        {
+            let mut e = empty;
+            core::mem::swap(s, &mut e);
+            e
+        })
     }
 
     /// Stores the state for the Task's next Job.
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-    pub fn store(&mut self, state: S) {
-        self.cell.with_unprivileged(|s| *s = state)
+    #[cfg_attr(feature = "creusot", creusot_std::macros::ensures((^self)@ == state))]
+    pub fn store(&mut self, state: S)
+        ensures *final(self) == *old(self),
+    {
+        cell_with_own(self.cell, |s: &mut S|
+            ensures *final(s) == state,
+        {
+            *s = state;
+        })
     }
 
     /// Whether the slot holds a state (`f` reads it).
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-    pub fn check(&mut self, f: impl FnOnce(&S) -> bool) -> bool {
-        self.cell.with_unprivileged(|s| f(s))
+    #[cfg_attr(feature = "creusot", creusot_std::macros::requires(forall<v: &S> *v == (*self)@ ==> f.precondition((v,))))]
+    #[cfg_attr(feature = "creusot", creusot_std::macros::ensures((^self)@ == (*self)@ && exists<v: &S> *v == (*self)@ && f.postcondition_once((v,), result)))]
+    pub fn check<F: FnOnce(&S) -> bool>(&mut self, f: F) -> (r: bool)
+        requires forall|v: &S| #[trigger] f.requires((v,)),
+        ensures *final(self) == *old(self),
+            exists|v: &S| #[trigger] f.ensures((v,), r),
+    {
+        cell_with_own(self.cell, |s: &mut S| -> (b: bool)
+            ensures *final(s) == *old(s), exists|v: &S| #[trigger] f.ensures((v,), b),
+        {
+            f(&*s)
+        })
     }
 }
+
+} // verus!
 
 verus! {
 

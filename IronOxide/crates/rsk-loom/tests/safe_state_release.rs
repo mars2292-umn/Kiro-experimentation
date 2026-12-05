@@ -7,7 +7,8 @@
 //! Deadline miss whose response is the safe state cleared every Release,
 //! and a release slot due at the same entry then made its Release pending
 //! again, armed the Task's deadline slot and recorded the Release after
-//! the safe state.
+//! the safe state. Since later the same day the due deadline and Budget
+//! events of that entry take no effect either (`serve_slot`).
 #![forbid(unsafe_code)]
 
 use rsk_logic::logic::kernel::Kernel;
@@ -35,11 +36,10 @@ fn a_release_slot_served_after_the_safe_state_is_entered_makes_no_release() {
     assert!(k.safe_state);
     assert_eq!((k.sched.release[0], k.sched.release[1], k.sched.release[2]), (REL_NONE, REL_NONE, REL_NONE), "no Release is pending in the safe state");
     assert!(!k.slots.slots[cfg.slot_deadline[0] as usize].armed && !k.slots.slots[cfg.slot_deadline[1] as usize].armed, "no deadline event is armed for a Release that was not made");
-    // What is recorded after the safe state is the other Deadline miss of
-    // the same entry (the due deadline events are all served, as before)
-    // and no Release overlap.
+    // Nothing is recorded after the safe state: the other Deadline miss of
+    // the same entry takes no effect either (2026-12-04, later; until then
+    // it was recorded and its response applied).
     let entered = (0..k.log.len).position(|i| k.log.get(i).kind == EV_SAFE_STATE).expect("the safe state is recorded");
-    for i in entered + 1..k.log.len {
-        assert_eq!(k.log.get(i).kind, EV_DEADLINE_MISS, "record {i} after the safe state");
-    }
+    assert_eq!(entered + 1, k.log.len, "the safe state is the last record");
+    assert_eq!((0..k.log.len).filter(|&i| k.log.get(i).kind == EV_DEADLINE_MISS).count(), 1, "one Deadline miss, the one that entered the safe state");
 }

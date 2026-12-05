@@ -1005,7 +1005,7 @@ theorem KStep.served_deadline_reach {cfg : logic.Config NT NR NP} {P : Params}
       ∃ a, x.jl t' = some a ∧ a + P.D t' ≤ x.now) :
     ∃ y, KStep cfg P x y ∧ y.k = k' := by
   obtain ⟨ht, hpos⟩ := deadline_slot_incomplete hx hsafe hdue.1 hdue.2.1 hkind
-  refine KStep.served_deadline x i q c k' hs hkind ht hq hk hw hc ?_
+  refine KStep.served_deadline x i q c k' hs hsafe hkind ht hq hk hw hc ?_
   intro t' h
   obtain ⟨e, a, ha, hle⟩ := hdl t' h
   exact ⟨a, ha, hle, Or.inl (by rw [e]; exact hpos)⟩

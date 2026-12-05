@@ -50,6 +50,11 @@ inductive ServeCase (cfg : logic.Config NT NR NP)
       (h : logic.kernel.Kernel.budget_event k cfg (slotOf k i).task i = ok k')
   | opend (hk : (slotOf k i).kind = logic.time.SLOT_END)
       (h : RSteps cfg k.sched k'.sched)
+  /-- 2026-12-04: in the safe state a deadline or Budget slot is disarmed
+  and nothing else (R9.9, R14.4). -/
+  | quiet (hk : (slotOf k i).kind = logic.time.SLOT_DEADLINE ∨
+        (slotOf k i).kind = logic.time.SLOT_BUDGET)
+      (hs : k.safe_state = true) (h : k'.sched = k.sched)
   | kept (hk : (slotOf k i).kind ≠ logic.time.SLOT_END)
       (hh : (slotOf k i).task.val < NT.val →
         (slotOf k i).kind ≠ logic.time.SLOT_RELEASE ∧ (slotOf k i).kind ≠ logic.time.SLOT_DEFER ∧
@@ -98,11 +103,23 @@ theorem serve_slot_cases {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
           · rename_i hn3
             split at h
             · rename_i hk
-              exact ServeCase.deadline (by rw [hsl]; exact hk) (by rw [hsl]; exact h)
+              split at h
+              · rename_i hsf
+                simp only [bind_eq_ok] at h
+                obtain ⟨s, _, h⟩ := h
+                have h := ok_inj h; subst h
+                exact ServeCase.quiet (Or.inl (by rw [hsl]; exact hk)) hsf rfl
+              · exact ServeCase.deadline (by rw [hsl]; exact hk) (by rw [hsl]; exact h)
             · rename_i hn2
               split at h
               · rename_i hk
-                exact ServeCase.budget (by rw [hsl]; exact hk) (by rw [hsl]; exact h)
+                split at h
+                · rename_i hsf
+                  simp only [bind_eq_ok] at h
+                  obtain ⟨s, _, h⟩ := h
+                  have h := ok_inj h; subst h
+                  exact ServeCase.quiet (Or.inr (by rw [hsl]; exact hk)) hsf rfl
+                · exact ServeCase.budget (by rw [hsl]; exact hk) (by rw [hsl]; exact h)
               · rename_i hn4
                 have hh : (slotOf k i).task.val < NT.val →
                     (slotOf k i).kind ≠ logic.time.SLOT_RELEASE ∧
@@ -299,6 +316,10 @@ theorem serve_slot_release {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   | budget hk' _ => rw [hk, h1, h4] at hk'; simp at hk'
   | opend hk' _ => rw [hk, h1, h6] at hk'; simp at hk'
   | kept _ hh _ => exact absurd hk (hh ht).1
+  | quiet hk' _ _ =>
+    rcases hk' with hk' | hk'
+    · rw [hk, h1, h2] at hk'; simp at hk'
+    · rw [hk, h1, h4] at hk'; simp at hk'
 
 /-- A deferral slot of a Task is served by `deferred_release` of that Task. -/
 theorem serve_slot_defer {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
@@ -314,11 +335,16 @@ theorem serve_slot_defer {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   | budget hk' _ => rw [hk, h3, h4] at hk'; simp at hk'
   | opend hk' _ => rw [hk, h3, h6] at hk'; simp at hk'
   | kept _ hh _ => exact absurd hk (hh ht).2.1
+  | quiet hk' _ _ =>
+    rcases hk' with hk' | hk'
+    · rw [hk, h3, h2] at hk'; simp at hk'
+    · rw [hk, h3, h4] at hk'; simp at hk'
 
 /-- A deadline slot of a Task is served by `deadline_miss` of that Task. -/
 theorem serve_slot_deadline {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {i : Usize}
     (h : logic.kernel.Kernel.serve_slot k cfg i = ok k')
+    (hsafe : (k).safe_state = false)
     (hk : (slotOf k i).kind = logic.time.SLOT_DEADLINE) (ht : (slotOf k i).task.val < NT.val) :
     logic.kernel.Kernel.deadline_miss k cfg (slotOf k i).task i = ok k' := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := slot_kinds
@@ -329,11 +355,13 @@ theorem serve_slot_deadline {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   | budget hk' _ => rw [hk, h2, h4] at hk'; simp at hk'
   | opend hk' _ => rw [hk, h2, h6] at hk'; simp at hk'
   | kept _ hh _ => exact absurd hk (hh ht).2.2.1
+  | quiet _ hs _ => rw [hsafe] at hs; cases hs
 
 /-- A Budget slot of a Task is served by `budget_event` of that Task. -/
 theorem serve_slot_budget {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {i : Usize}
     (h : logic.kernel.Kernel.serve_slot k cfg i = ok k')
+    (hsafe : (k).safe_state = false)
     (hk : (slotOf k i).kind = logic.time.SLOT_BUDGET) (ht : (slotOf k i).task.val < NT.val) :
     logic.kernel.Kernel.budget_event k cfg (slotOf k i).task i = ok k' := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := slot_kinds
@@ -344,6 +372,7 @@ theorem serve_slot_budget {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   | budget _ h => exact h
   | opend hk' _ => rw [hk, h4, h6] at hk'; simp at hk'
   | kept _ hh _ => exact absurd hk (hh ht).2.2.2
+  | quiet _ hs _ => rw [hsafe] at hs; cases hs
 
 /-- Any other slot but the end of the operating duration (unmask,
 housekeeping, a free slot) is served with the scheduler state kept. -/
@@ -360,6 +389,10 @@ theorem serve_slot_kept {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   | budget hk' _ => exact absurd hk' h4
   | opend hk' _ => exact absurd hk' h6
   | kept _ _ h => exact h
+  | quiet hk' _ _ =>
+    rcases hk' with hk' | hk'
+    · exact absurd hk' h2
+    · exact absurd hk' h4
 
 /-! ## A served slot as a transition of the run
 
@@ -403,6 +436,7 @@ theorem KStep.served_defer (x : KSt NT NR NP NL NS NE) (i : Usize) (q d c : Nat)
 theorem KStep.served_deadline (x : KSt NT NR NP NL NS NE) (i : Usize) (q c : Nat)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_DEADLINE)
     (ht : (slotOf x.k i).task.val < NT.val)
     (hq : q < P.NQ) (hk : x.ks = 0) (hw : x.ewait q = true) (hc : c ≤ P.EC q)
@@ -410,17 +444,18 @@ theorem KStep.served_deadline (x : KSt NT NR NP NL NS NE) (i : Usize) (q c : Nat
       (0 < x.pend t' + x.run t' ∨ x.jwait t' = true)) :
     ∃ y, KStep cfg P x y ∧ y.k = k' :=
   ⟨_, KStep.deadline x q c (slotOf x.k i).task i k' hq hk hw hc hdl
-      (serve_slot_deadline hs hkind ht), rfl⟩
+      (serve_slot_deadline hs hsafe hkind ht), rfl⟩
 
 /-- A Budget slot served inside a timer entry in progress is the run's
 `bserved` transition. -/
 theorem KStep.served_budget (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val) :
     ∃ y, KStep cfg P x y ∧ y.k = k' :=
-  ⟨_, KStep.bserved x (slotOf x.k i).task i k' (serve_slot_budget hs hkind ht), rfl⟩
+  ⟨_, KStep.bserved x (slotOf x.k i).task i k' (serve_slot_budget hs hsafe hkind ht), rfl⟩
 
 /-- An unmask, housekeeping or free slot served is the run's `plain_h`
 transition: that it leaves the scheduler state is read from the code. -/
@@ -570,6 +605,7 @@ kept is read from the code. -/
 theorem KStep.served_bevent (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
     (hn : logic.budget.Budget.overrun x.k.budget cfg (slotOf x.k i).task = ok false)
@@ -579,8 +615,8 @@ theorem KStep.served_bevent (x : KSt NT NR NP NL NS NE) (i : Usize)
     (hrun : 0 < x.run x.top) (hrb : 0 < x.rb x.top) (hc : c ≤ P.Kt) :
     ∃ y, KStep cfg P x y ∧ y.k = k' :=
   ⟨_, KStep.bevent_h x hq harmed hk c k' hd hrun hrb hc _ _
-      (serve_slot_budget hs hkind ht)
-      (budget_event_no_overrun (serve_slot_budget hs hkind ht) hn), rfl⟩
+      (serve_slot_budget hs hsafe hkind ht)
+      (budget_event_no_overrun (serve_slot_budget hs hsafe hkind ht) hn), rfl⟩
 
 /-- A Budget slot served as an entry of its own, the Partition's
 Overrun_Response one that only records, is the run's `bevent_h`
@@ -588,6 +624,7 @@ transition whether the account shows an Overrun or not. -/
 theorem KStep.served_bevent_recorded (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
     (hrec : ∀ (tc : logic.TaskCfg) (pc : logic.PartitionCfg),
@@ -601,11 +638,11 @@ theorem KStep.served_bevent_recorded (x : KSt NT NR NP NL NS NE) (i : Usize)
     (hrun : 0 < x.run x.top) (hrb : 0 < x.rb x.top) (hc : c ≤ P.Kt) :
     ∃ y, KStep cfg P x y ∧ y.k = k' := by
   have hkept : k'.sched = x.k.sched := by
-    rcases budget_event_cases (serve_slot_budget hs hkind ht) with h | ⟨k1, tc, pc, _, htc, hpc, h1, ha⟩
+    rcases budget_event_cases (serve_slot_budget hs hsafe hkind ht) with h | ⟨k1, tc, pc, _, htc, hpc, h1, ha⟩
     · exact h
     · rw [apply_response_record ha (hrec tc pc htc hpc), h1]
   exact ⟨_, KStep.bevent_h x hq harmed hk c k' hd hrun hrb hc _ _
-    (serve_slot_budget hs hkind ht) hkept, rfl⟩
+    (serve_slot_budget hs hsafe hkind ht) hkept, rfl⟩
 
 /-! ### The Overrun that ends the Job -/
 
@@ -733,6 +770,7 @@ top is ended through `Sched::finish_top` is read from the code. -/
 theorem KStep.served_overrun (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
     (htop : x.k.sched.stack.val[x.k.sched.depth.val - 1]! = (slotOf x.k i).task)
@@ -753,13 +791,13 @@ theorem KStep.served_overrun (x : KSt NT NR NP NL NS NE) (i : Usize)
     (hal : ∀ p, topEntry x.k.sched p → c + 1 ≤ x.allow p) :
     ∃ y, KStep cfg P x y ∧ y.k = k' := by
   obtain ⟨k1, tc, pc, htc, hpc, h1, ha⟩ :=
-    budget_event_overrun (serve_slot_budget hs hkind ht) hd htop hrep hov
+    budget_event_overrun (serve_slot_budget hs hsafe hkind ht) hd htop hrep hov
   obtain ⟨r, hf⟩ := apply_response_end_job ha (hend tc pc htc hpc)
     (by rw [h1]; exact hd) (by rw [h1]; exact htop)
     (by rw [top_holds_nothing_congr h1]; exact hh)
   rw [h1] at hf
   exact ⟨_, KStep.overrun_h x hq harmed hk hj c r k' hd hr0 hr hstop hrb hc hal _ _
-    (serve_slot_budget hs hkind ht) hf, rfl⟩
+    (serve_slot_budget hs hsafe hkind ht) hf, rfl⟩
 
 /-! ### The Overrun answered by stopping or restarting the Partition
 
@@ -862,6 +900,7 @@ a response on the scheduler state is read from the code. -/
 theorem KStep.served_overrun_partition (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
     (htop : x.k.sched.stack.val[x.k.sched.depth.val - 1]! = (slotOf x.k i).task)
@@ -882,7 +921,7 @@ theorem KStep.served_overrun_partition (x : KSt NT NR NP NL NS NE) (i : Usize)
     (hal : ∀ p, topEntry x.k.sched p → c + 1 ≤ x.allow p) :
     ∃ y, KStep cfg P x y ∧ y.k = k' := by
   obtain ⟨k1, tc, pc, htc, hpc, h1, ha⟩ :=
-    budget_event_overrun (serve_slot_budget hs hkind ht) hd htop hrep hov
+    budget_event_overrun (serve_slot_budget hs hsafe hkind ht) hd htop hrep hov
   obtain ⟨r, s1, hf, hrs⟩ := apply_response_partition ha (hpart tc pc htc hpc)
     (by rw [h1]; exact hd)
     (by
@@ -899,7 +938,7 @@ theorem KStep.served_overrun_partition (x : KSt NT NR NP NL NS NE) (i : Usize)
       rfl)
   rw [h1] at hf
   exact ⟨_, KStep.overrun_p x hq harmed hk hj c r s1 k' hd hr0 hr hstop hrb hc hal _ _
-    (serve_slot_budget hs hkind ht) hf hrs, rfl⟩
+    (serve_slot_budget hs hsafe hkind ht) hf hrs, rfl⟩
 
 /-! ### The Overrun answered by the safe state, or by any response
 
@@ -913,6 +952,7 @@ and ends no Job (`Kernel::enter_safe_state`). -/
 theorem KStep.served_bevent_any (x : KSt NT NR NP NL NS NE) (i : Usize)
     (k' : logic.kernel.Kernel NT NR NP NL NS NE) (c : Nat)
     (hs : logic.kernel.Kernel.serve_slot x.k cfg i = ok k')
+    (hsafe : (x.k).safe_state = false)
     (hkind : (slotOf x.k i).kind = logic.time.SLOT_BUDGET)
     (ht : (slotOf x.k i).task.val < NT.val)
     (hq : Quieted cfg x.k)
@@ -921,6 +961,6 @@ theorem KStep.served_bevent_any (x : KSt NT NR NP NL NS NE) (i : Usize)
     (hrun : 0 < x.run x.top) (hrb : 0 < x.rb x.top) (hc : c ≤ P.Kt) :
     ∃ y, KStep cfg P x y ∧ y.k = k' :=
   ⟨_, KStep.bevent_r x hq harmed hk c k' hd hrun hrb hc _ _
-    (serve_slot_budget hs hkind ht), rfl⟩
+    (serve_slot_budget hs hsafe hkind ht), rfl⟩
 
 end P18
