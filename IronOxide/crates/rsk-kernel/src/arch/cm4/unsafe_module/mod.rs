@@ -396,8 +396,10 @@ pub const STATS_RES: usize = 16;
 pub const STATS_RING: usize = 256;
 #[cfg(feature = "trace-ram")]
 const STATS_HEADER: usize = 4;
+// 63 since 2026-12-04 (60 before): words 60 to 62, the cycles of the
+// entries that interrupted the Task's completed Jobs and switched nothing.
 #[cfg(feature = "trace-ram")]
-const STATS_PER_TASK: usize = 60;
+const STATS_PER_TASK: usize = 63;
 #[cfg(feature = "trace-ram")]
 const STATS_CS: usize = STATS_HEADER + STATS_TASKS * STATS_PER_TASK;
 #[cfg(feature = "trace-ram")]
@@ -677,6 +679,13 @@ pub fn stats_exec(t: u8, cycles: u32, over: bool) {
     s[b + 52] = 0;
     s[b + 53] = 0;
     s[b + 54] = 0;
+    // The completed Job's entries that switched nothing join the Task's
+    // sum (words 61 and 62), which the cycle test subtracts from the sum
+    // of the executions (2026-12-04).
+    let quiet = ((s[b + 62] as u64) << 32 | s[b + 61] as u64).saturating_add(s[b + 60] as u64);
+    s[b + 61] = quiet as u32;
+    s[b + 62] = (quiet >> 32) as u32;
+    s[b + 60] = 0;
     if over {
         s[v + 2] = s[v + 2].saturating_add(1);
     }
@@ -790,6 +799,23 @@ pub fn stats_interrupted(t: u8, kind: u8, cycles: u32) {
     }
 }
 
+/// One Kernel entry that interrupted the executing Job of `t` and
+/// switched nothing (it returned to that Job, with no dispatch and no
+/// unwind), its Rust half having taken `cycles`: the Budget accounting
+/// charges such an entry to the Job in full (2026-11-16), and the cycle
+/// test of R18.1 subtracts these from the Job's execution before it
+/// compares two Tasks (2026-12-04). Kept for the Job in progress (word 60)
+/// and added to the Task's sum when the Job completes (`stats_exec`).
+#[cfg(feature = "trace-ram")]
+pub fn stats_quiet(t: u8, cycles: u32) {
+    if t as usize >= STATS_TASKS {
+        return;
+    }
+    let s = stats();
+    let b = STATS_HEADER + t as usize * STATS_PER_TASK;
+    s[b + 60] = s[b + 60].saturating_add(cycles);
+}
+
 /// A Job of `t` begins (a dispatch selected it): its account of
 /// interrupting entries starts empty, whatever a Job of the Task ended
 /// without completing left there.
@@ -803,6 +829,7 @@ pub fn stats_job_start(t: u8) {
     s[b + 52] = 0;
     s[b + 53] = 0;
     s[b + 54] = 0;
+    s[b + 60] = 0;
 }
 
 /// Appends one trace entry, unless the trace is frozen (`events_push`).

@@ -503,6 +503,10 @@ fn kind_of(marker: Option<(Marker, Micros)>, atrium: bool, fast_atrial: bool, pv
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(match e { Event::Tick { .. } => pending_p2(^state), Event::Command(pm_core::Command::PaceNow) => true, Event::Command(_) => pending_p2(*state) ==> pending_p2(^state), _ => true }))]
 // The audit's finding 44 (2026-12-04, night): an unconfirmed Chamber has a report to come (`reports_ok`).
 #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => forall<g1: bool> reports_ok(*state, *hw, true, g1) ==> reports_ok(^state, ^hw, false, g1), Event::Paced { chamber: Chamber::V, .. } => forall<g0: bool> reports_ok(*state, *hw, g0, true) ==> reports_ok(^state, ^hw, g0, false), _ => forall<g0: bool, g1: bool> reports_ok(*state, *hw, g0, g1) ==> reports_ok(^state, ^hw, g0, g1) }))]
+// The hand-off at a Paced report (2026-12-04; findings B52 and B53 as a
+// statement): where the other Chamber's Pace was to come before the report,
+// every Pace the step could account is to come after it, in both Chambers.
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => pace_to_come(*state, *hw, 1) ==> pace_to_come(^state, ^hw, 0) && pace_to_come(^state, ^hw, 1), Event::Paced { chamber: Chamber::V, .. } => pace_to_come(*state, *hw, 0) ==> pace_to_come(^state, ^hw, 0) && pace_to_come(^state, ^hw, 1), _ => true }))]
 fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, drained: &mut u32, marks: &mut Marks, counts: &mut Counts, hw: &mut H, e: Event) {
     let params = *state.params();
     let was = before(state, instant(&e));
@@ -530,9 +534,12 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
     #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(pm_core::same_set(next, *state) && state.chamber@[0].pending.armed == next.chamber@[0].pending.armed && state.chamber@[1].pending.armed == next.chamber@[1].pending.armed))]
     // Finding 44: the unconfirmed flags are the step's, and the layer's flag of an unconfirmed Chamber is as it was.
     #[cfg_attr(creusot, rsk::creusot_std::macros::invariant(state.chamber@[0].unconfirmed == next.chamber@[0].unconfirmed && state.chamber@[1].unconfirmed == next.chamber@[1].unconfirmed))]
-    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant((next.chamber@[0].unconfirmed ==> hw.to_come(0) == hw0.to_come(0)) && (next.chamber@[1].unconfirmed ==> hw.to_come(1) == hw0.to_come(1))))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant((arming.atrial == Pace::Keep ==> hw.to_come(0) == hw0.to_come(0)) && (arming.ventricular == Pace::Keep ==> hw.to_come(1) == hw0.to_come(1))))]
+    // The hand-off: a Chamber whose instruction was an arming, once served, has a report to come.
+    #[cfg_attr(creusot, rsk::creusot_std::macros::invariant((k@ >= 1 && arming.atrial != Pace::Keep && arming.atrial != Pace::Withdraw ==> hw.to_come(0)) && (k@ >= 2 && arming.ventricular != Pace::Keep && arming.ventricular != Pace::Withdraw ==> hw.to_come(1))))]
     while k < 2 {
-        let c = CHAMBERS[k];
+        // `CHAMBERS[k]`, by cases (the App_Prover reads the cases).
+        let c = if k == 0 { Chamber::A } else { Chamber::V };
         match arming.pace(c) {
             Pace::Keep => {}
             Pace::Withdraw => {
@@ -604,6 +611,15 @@ fn event<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32,
 pub fn reports_ok<H: Hw>(st: State, hw: H, g0: bool, g1: bool) -> bool {
     use rsk::creusot_std::macros::pearlite;
     pearlite! { (st.chamber@[0].unconfirmed ==> hw.to_come(0) || g0) && (st.chamber@[1].unconfirmed ==> hw.to_come(1) || g1) }
+}
+
+/// For the App_Prover (2026-12-04): a Pace of Chamber `i` the step could
+/// account at a later event is to come in the hardware layer.
+#[cfg(creusot)]
+#[rsk::creusot_std::macros::logic(open)]
+pub fn pace_to_come<H: Hw>(st: State, hw: H, i: rsk::creusot_std::prelude::Int) -> bool {
+    use rsk::creusot_std::macros::pearlite;
+    pearlite! { st.chamber@[i].pending.armed && !st.chamber@[i].unconfirmed && !(i == 0 && st.chamber@[1].unconfirmed) ==> hw.to_come(i) }
 }
 
 /// The same between Jobs, of the Resource `timing`: the driver's state is
@@ -1086,6 +1102,7 @@ impl Timing {
     /// A record into the ring, as an event puts it (for the host tests of
     /// the ring; the Tasks put their records through `event`).
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_inv(*self) ==> reports_inv(^self)))]
     pub fn push(&mut self, r: Record) {
         record(&mut self.ring, &mut self.written, &mut self.drained, &mut self.counts, r);
     }
@@ -1094,6 +1111,7 @@ impl Timing {
     /// The ring may have lost some of them since the batch was made (the
     /// number of its oldest record moved on): it never goes back.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_inv(*self) ==> reports_inv(^self)))]
     pub fn delivered(&mut self, first: u32, count: u32) {
         let end = first.wrapping_add(count);
         if end.wrapping_sub(self.drained) <= count {
@@ -1104,6 +1122,7 @@ impl Timing {
     /// No Endpoint takes the records (the QEMU declaration has no `diag`):
     /// they are done with when `control` has run.
     #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(kept_p8(*self) ==> kept_p8(^self)))]
+    #[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_inv(*self) ==> reports_inv(^self)))]
     pub fn discard(&mut self) {
         self.drained = self.written;
     }

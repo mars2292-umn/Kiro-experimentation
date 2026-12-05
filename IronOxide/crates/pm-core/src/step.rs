@@ -286,6 +286,27 @@ pub fn diff_ok(b: State, a: State, c: creusot_std::prelude::Int, x: Pace) -> boo
     }
 }
 
+/// A Pace of Chamber `c` the step could account at a later event is to come
+/// in the driver (`live`): pending, the Chamber not awaiting its own report,
+/// and, for the atrium, the ventricle not awaiting one (the ventricular
+/// report is what arms the atrial Pace its accounting made pending).
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn armed_or_live(st: State, c: creusot_std::prelude::Int, live: [bool; 2]) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { st.chamber@[c].pending.armed && !st.chamber@[c].unconfirmed && !(c == 0 && st.chamber@[1].unconfirmed) ==> live@[c] }
+}
+
+/// The same after a step, of the state returned and the instruction `x`
+/// for the Chamber: the Pace is to come already, or the instruction arms
+/// it.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn armed_after(st: State, c: creusot_std::prelude::Int, x: Pace, live: [bool; 2]) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { st.chamber@[c].pending.armed && !st.chamber@[c].unconfirmed && !(c == 0 && st.chamber@[1].unconfirmed) ==> live@[c] || x != Pace::Keep }
+}
+
 /// No Pace of Chamber `c` is due at `t`: none is pending, or the one
 /// pending is later. A state with none due in either Chamber is its own
 /// accounted state.
@@ -1525,6 +1546,16 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 #[cfg_attr(creusot, creusot_std::macros::ensures((result.0.chamber@[0].unconfirmed ==> s.chamber@[0].unconfirmed || live@[0]) && (result.0.chamber@[1].unconfirmed ==> s.chamber@[1].unconfirmed || live@[1])))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((result.0.chamber@[0].unconfirmed ==> result.1.atrial == Pace::Keep) && (result.0.chamber@[1].unconfirmed ==> result.1.ventricular == Pace::Keep)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => !result.0.chamber@[0].unconfirmed, Event::Paced { chamber: Chamber::V, .. } => !result.0.chamber@[1].unconfirmed, _ => true }))]
+// The hand-off at a Paced report (2026-12-04, findings B52 and B53 as a
+// statement): if the other Chamber's Pace, where the step could account
+// it, was to come in the driver before the report (nothing is supposed
+// of the reported Chamber, whose flag the report has cleared), then after
+// it every such Pace of either Chamber is to come already or is armed by
+// the step's instruction. Both
+// findings were a Pace left pending at a report with nothing armed for it.
+// Not stated of a Sense or a tick: there an accounted atrial Pace can make
+// a ventricular one pending where none was, with "keep".
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => armed_or_live(*s, 1, live) ==> armed_after(result.0, 0, result.1.atrial, live) && armed_after(result.0, 1, result.1.ventricular, live), Event::Paced { chamber: Chamber::V, .. } => armed_or_live(*s, 0, live) ==> armed_after(result.0, 0, result.1.atrial, live) && armed_after(result.0, 1, result.1.ventricular, live), _ => true }))]
 #[inline(always)]
 #[must_use]
 pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming) {

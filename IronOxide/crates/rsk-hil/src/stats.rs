@@ -6,7 +6,7 @@
 
 pub const MAGIC: u32 = 0x5253_4b53;
 const HEADER: usize = 4;
-const PER_TASK: usize = 60;
+const PER_TASK: usize = 63;
 /// Kernel-entry kinds of the entry table (the Kernel's `ENTRY_*`).
 pub const ENTRY_KINDS: usize = 19;
 pub const ENTRY_NAMES: [&str; 19] = ["dispatch", "timer", "intake", "lock", "unlock", "job_end", "now", "raise", "dma", "fault", "epilogue", "restart", "stop", "enforce", "panic", "view", "send", "recv", "stale"];
@@ -51,6 +51,10 @@ pub struct TaskStats {
     pub exec_max_entries: u32,
     pub exec_max_entry_cycles: u32,
     pub exec_max_entry_kinds: u32,
+    /// The cycles of the Kernel entries that interrupted the Task's
+    /// completed Jobs and switched nothing (the Budget accounting charges
+    /// them to the Job in full; the cycle test subtracts them, 2026-12-04).
+    pub quiet_sum_cycles: u64,
     /// Δ_stamp (Table 13-1): latched stimulus edges and the largest lag, in
     /// ticks, from the edge to the intake handler's timestamp.
     pub stamp_count: u32,
@@ -92,6 +96,13 @@ impl TaskStats {
         if self.count == 0 { 0.0 } else { self.sum_cycles as f64 / self.count as f64 }
     }
     /// The mean execution of a Job in cycles.
+    /// The mean execution less the mean of the entries that interrupted
+    /// the Jobs and switched nothing: what the Job itself executed, with
+    /// the stubs' cycles around each interrupting entry.
+    pub fn exec_mean_own_cycles(&self) -> f64 {
+        if self.exec_count == 0 { 0.0 } else { (self.exec_sum_cycles.saturating_sub(self.quiet_sum_cycles)) as f64 / self.exec_count as f64 }
+    }
+
     pub fn exec_mean_cycles(&self) -> f64 {
         if self.exec_count == 0 { 0.0 } else { self.exec_sum_cycles as f64 / self.exec_count as f64 }
     }
@@ -201,6 +212,7 @@ impl Stats {
                 exec_max_entries: words[b + 55],
                 exec_max_entry_cycles: words[b + 56],
                 exec_max_entry_kinds: words[b + 57],
+                quiet_sum_cycles: (words[b + 62] as u64) << 32 | words[b + 61] as u64,
                 wake_count: words[b + 58],
                 wake_max_ticks: words[b + 59],
             });

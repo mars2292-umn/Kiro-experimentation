@@ -872,6 +872,11 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         span_what = entry_record(k, kind, entry_cycles, seq_before) | if plan.psp != 0 { SPAN_STARTED } else { 0 };
         if let Some(t) = top_before {
             unsafe_module::stats_interrupted(t, kind, interrupting_cycles);
+            // An entry that returns to the Job it interrupted, with no
+            // dispatch and no unwind, is charged to that Job in full.
+            if plan.psp == 0 && plan.hop == 0 && k.top() == Some(t) {
+                unsafe_module::stats_quiet(t, interrupting_cycles);
+            }
         }
         // A dispatch begins a Job of the Task now on top.
         if plan.psp != 0 {

@@ -8611,3 +8611,12 @@ expect = ["proof failed", "vc_fired"]
 package = "pm-hw-proof"
 prover = "creusot"
 
+[[mutation]]
+id = "pm-step-change-in-force-leaves-the-atrium-unarmed"
+kills = "pm_core::step: the hand-off at a Paced report (finding B53 as a statement): after the report every Pace the step could account is to come or armed by the instruction"
+file = "crates/pm-core/src/step.rs"
+find = "                if ch.unconfirmed && matches!(chamber, Chamber::V) && !st.chamber[Chamber::A.index()].unconfirmed {\n                    set_pace(&mut out, Chamber::A, arm_from(&np, &st, Chamber::A));\n                }\n"
+replace = ""
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
