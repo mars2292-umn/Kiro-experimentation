@@ -15,8 +15,10 @@
 # Needs .tools/verus-cov-patched (build.sh). Copies it to
 # .tools/verus-cov-patched-nostd and replaces libvstd.rlib and vstd.vir there
 # by a build of the checkout's vstd with neither feature, as
-# `default-features = false` gives, or, with --alloc, with `alloc` only (as
-# `default-features = false, features = ["alloc"]` gives). It builds vstd
+# `default-features = false` gives, or, with --alloc, to
+# .tools/verus-cov-patched-alloc with `alloc` only (as
+# `default-features = false, features = ["alloc"]` gives). `cargo verus-cov`
+# picks the root by the features of vstd in the package's graph. It builds vstd
 # the way Verus's vstd_build does, without verifying it (the release build
 # verified the same source). Takes under a minute.
 set -euo pipefail
@@ -31,7 +33,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 ALLOC=0
 case "${1:-}" in
     "") ;;
-    --alloc) ALLOC=1 ;;
+    --alloc) ALLOC=1; OUT="$ROOT/.tools/verus-cov-patched-alloc" ;;
     *) echo "usage: $0 [--alloc]" >&2; exit 2 ;;
 esac
 

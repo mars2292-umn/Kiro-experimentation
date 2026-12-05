@@ -279,6 +279,14 @@ by your specification, and the fix is usually a stronger `ensures`.
   `check_records`, and each status points to it in `supporting_check`. For
   each goal, all of its redundant and unused elements were removed *together*
   in that run.
+- "Removed" means the element's assumption was switched off, not that its
+  text was deleted. Its expressions stay in the query, and Z3 can still use
+  them as trigger terms to instantiate a `forall`. So an assert whose only
+  job is to mention a term (for example `assert(f(x))` that makes Z3 apply a
+  quantified fact about `f`) can show as `redundant` or `unused` and still
+  break the proof when deleted. Deleting the elements one at a time on a
+  15,000-line crate, 143 of 144 such deletions verified; the one that did not
+  was an assert of this kind. Rerun Verus after deleting.
 - `necessary` and `assumed_necessary` **over-approximate**. An element marked
   necessary may still not be needed, for example when some other element
   could have taken its place. The terminal summary repeats this note.
@@ -349,9 +357,39 @@ arguments you would pass to `verus` directly.
 
 ### Crates with dependencies
 
-A crate that depends only on vstd needs only its root file. A crate in a
-Cargo workspace with other dependencies needs, on the `verus` command line,
-what `cargo verus` would give it:
+A crate that depends only on vstd needs only its root file. For a package of
+a Cargo workspace, `cargo verus-cov` builds the command line for you:
+
+```sh
+export VERUS_COV_ROOT=/path/to/proof-coverage/.tools/verus-cov-patched
+cargo verus-cov -p <package> [-F <features>] [--no-default-features] \
+    [--target-dir <dir>] [-- <verus-cov options and Verus arguments>]
+```
+
+`cargo install --path crates/verus-cov-cli` (Setup, step 4) installs it
+beside `verus-cov`. Set `VERUS_Z3_PATH` as for `verus-cov`.
+
+It reads the workspace with `cargo metadata`, resolves the package's
+features as Cargo does, picks the patched Verus whose vstd has the same
+features (see step 1 below; build that one first), builds the ordinary
+dependencies with `cargo verus check`, exports the Verus dependencies, and
+runs `verus-cov` in the package's directory. Everything it builds goes under
+`<target-dir>/verus-cov/`; `Cargo.lock` is not changed. The report goes to
+`verus-cov-report.json` in the package's directory unless you pass
+`-- --verus-cov-output=<path>`. Its exit codes are `verus-cov`'s: 2 for a
+package it cannot run on (not a Verus crate, an unknown feature), 3 when a
+build step fails, 4 when the patched Verus it needs is not built.
+
+`VERUS_COV_ROOT` is the patched Verus with the full vstd (Setup, step 3);
+the ones with a smaller vstd are the same directory with `-nostd` or
+`-alloc` appended, or `VERUS_COV_NOSTD_ROOT` and `VERUS_COV_ALLOC_ROOT`.
+Without `VERUS_COV_ROOT` it uses the directory of `VERUS_COV_PATCHED_VERUS`.
+
+#### By hand
+
+What `cargo verus-cov` does, step by step, for a crate it cannot handle (a
+binary target, a build script that generates code). The `verus` command line
+needs what `cargo verus` would give the crate:
 
 1. **The vstd features.** `verus` takes vstd from its own directory, built
    with the `std` feature. If the crate's `Cargo.toml` takes vstd with
@@ -526,6 +564,9 @@ cost, with a fixed seed. Every check and its result is recorded in the report.
   analyzed, and neither are the goals of code Verus generates for a
   standard-library `#[derive]` (such as a derived `clone`).
 - A crate where a goal fails only with the labels costs one more Verus run.
+- `redundant` and `unused` are about switching an element's assumption off,
+  not deleting its text: an assert that only supplies a trigger term can be
+  reported unused and still be needed (see "How far to trust each answer").
 
 ## Repository layout
 

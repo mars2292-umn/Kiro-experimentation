@@ -220,6 +220,9 @@ pub enum DeclarationForm {
     ExternalFnSpecification,
     /// A method of a trait marked `external_trait_specification`.
     ExternalTraitSpecificationMethod,
+    /// A `const` item with a value inside `verus!`: Verus checks its value
+    /// (and its `ensures`, if it has one) as a function body.
+    ConstItem,
 }
 
 /// Where the declaration of the trait method a function implements was found

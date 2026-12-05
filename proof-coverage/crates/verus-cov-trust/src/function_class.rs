@@ -173,7 +173,7 @@ pub fn verif_state(f: &SourceFunction, parent: Option<ParentContext>) -> VerifSt
 /// Whether a function Verus verifies is External_Body: marked external_body,
 /// or declared by a form Verus treats as external_body (Requirement 3.4).
 pub fn is_external_body(f: &SourceFunction) -> bool {
-    let form = !matches!(f.form, DeclarationForm::FnItem);
+    let form = !matches!(f.form, DeclarationForm::FnItem | DeclarationForm::ConstItem);
     let marked = f.attributes.iter().any(|a| {
         let effects = attribute_effects(a);
         (a.origin == AttributeOrigin::Function && effects.contains(&AttributeEffect::ExternalBody))

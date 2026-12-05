@@ -153,6 +153,49 @@ spec fn s(x: int) -> int { x + 1 }",
 }
 
 #[test]
+fn a_const_with_a_value_is_a_function() {
+    let x = lib("use vstd::prelude::*;
+pub const OUTSIDE: u64 = 1u64 << 3;
+verus! {
+pub const MASK: u64 = (1u64 << 29) | (1u64 << 22);
+pub const BLOCK: u64
+    ensures BLOCK > 0,
+{
+    let a = 1u64;
+    a
+}
+#[verifier::external_body]
+pub const TRUSTED: u64 = 7;
+}
+");
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    // Only the consts inside verus! that Verus checks.
+    assert!(
+        !ids(&x).contains(&"crate::OUTSIDE") && !ids(&x).contains(&"crate::TRUSTED"),
+        "{:?}",
+        ids(&x)
+    );
+    assert_eq!(f(&x, "crate::MASK").form, DeclarationForm::ConstItem);
+    assert_eq!(shape(&x, "crate::MASK"), [(Exec, 4)]);
+    assert_eq!(shape(&x, "crate::BLOCK"), [(Ens, 6), (Exec, 8), (Exec, 9)]);
+}
+
+#[test]
+fn broadcast_use_in_a_body_is_a_proof_statement() {
+    let x = verus(
+        "proof fn lemma(s: Set<int>) {
+    broadcast use vstd::set_lib::group_set_properties;
+    #[cfg(feature = \"off\")]
+    broadcast use Set::lemma_map_contains;
+    assert(s.len() >= 0);
+}",
+    );
+    assert!(x.notes.is_empty(), "{:?}", x.notes);
+    // The disabled one is not an element.
+    assert_eq!(shape(&x, "crate::lemma"), [(Proof, 4), (Proof, 7)]);
+}
+
+#[test]
 fn loops_own_their_clauses_and_mark_their_decreases() {
     let x = verus(
         "fn f(n: u32)

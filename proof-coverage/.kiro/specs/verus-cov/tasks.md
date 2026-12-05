@@ -715,6 +715,25 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [x] 29. Checkpoint - Editor extension
   - Ensure `npm test` in `editors/vscode/` passes and the `cargo` tests are unchanged, ask the user if questions arise.
 
+- [x] 30. Implement `cargo verus-cov` (Requirement 24, added on the user's word on 2026-12-04)
+  - [x] 30.1 Plan a package's run in `crates/verus-cov-cli/src/cargo.rs`
+    - Read `cargo metadata`; resolve features as resolver 2 does over normal dependencies (`dep:`, `dep/feature`, `dep?/feature`, declaration features and `default-features`); choose the vstd root from vstd's `std` and `alloc`; list the Verus crates in dependency order; refuse a missing package, a non-Verus package, a package without a library, an unknown feature, an unresolved dependency and a cycle
+    - Unit tests on hand-written metadata (`src/cargo/tests.rs`)
+    - _Requirements: 24.1, 24.2, 24.5, 24.7_
+  - [x] 30.2 The `cargo-verus-cov` binary
+    - `cargo verus check --message-format=json` into `<target-dir>/verus-cov/check` for the ordinary dependencies, exports with the chosen root into `<target-dir>/verus-cov/export-<root>`, `verus-cov` in the package directory with `--cfg`, `-L`, `--extern`, `--import` and the `CARGO_PKG_*` variables; exit codes 2, 3 and 4 as `verus-cov`'s
+    - Integration tests on `tests/fixtures/cargo_workspace` (`tests/integration/cargo_wrapper.rs`)
+    - README "Crates with dependencies"
+    - _Requirements: 24.1 to 24.9_
+
+- [x] 31. Attribute the Hypotheses a real Cargo workspace showed unattributed (on the user's word, 2026-12-04)
+  - Patch: a trait method implementation's inherited requires carry the crate's declaration's Labels; a lifted closure's axiom and an associated type binding (`proj%`) of a bound are Prelude, and so is `charInv`
+  - SourceModel: a `broadcast use` in a body is a proof statement; a `const` item with a value inside `verus!` is a function (`DeclarationForm::ConstItem`)
+  - Mapping: a block's tail spanned as the whole block maps to the tail expression
+  - Fallback: the closure axiom and associated type bindings are Prelude
+  - Fixtures `local_trait_requires`, `body_broadcast_use`, `prelude_axioms`, `const_item` with `primary_driver` tests; unit tests
+  - _Requirements: 3.1, 5.2, 5.10, 11.4_
+
 ## Notes
 
 - No task is optional. The soundness property tests, Properties 19 and 20 (tasks 8.3, 8.4), 24 and 25 (tasks 9.2, 9.3), and 27 and 28 (tasks 10.2, 10.3), must never be dropped, whatever else is cut.
@@ -749,7 +768,10 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     { "id": 16, "tasks": ["28.2", "28.3", "28.4", "28.5"] },
     { "id": 17, "tasks": ["28.6"] },
     { "id": 18, "tasks": ["28.7"] },
-    { "id": 19, "tasks": ["28.8", "28.9"] }
+    { "id": 19, "tasks": ["28.8", "28.9"] },
+    { "id": 20, "tasks": ["30.1"] },
+    { "id": 21, "tasks": ["30.2"] },
+    { "id": 22, "tasks": ["31"] }
   ]
 }
 ```

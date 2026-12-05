@@ -249,6 +249,15 @@ impl<'a> BodyWalker<'a> {
     }
 
     fn item(&mut self, i: &vs::Item) {
+        // `broadcast use` in a body is a proof statement: Verus guards the
+        // broadcast facts it brings into the function's queries with that
+        // statement's Label.
+        if let vs::Item::BroadcastUse(b) = i {
+            if cfg_enabled(&b.attrs, self.cfgs) {
+                self.statement(ElementKind::ProofStatement, b.span(), |_| {});
+            }
+            return;
+        }
         if let vs::Item::Macro(m) = i
             && let Some(id) = &m.ident
         {

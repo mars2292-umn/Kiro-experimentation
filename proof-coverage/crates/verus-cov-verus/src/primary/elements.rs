@@ -15,7 +15,9 @@
 //! spans cover only the pattern (Spike 1, OQ-6), which lies inside the
 //! statement, so the rule finds the statement. Elements that map to the
 //! same SourceModel element (a `proof!` wrapper and the statement it wraps)
-//! share its Label. A VIR element with no counterpart is unmapped: its
+//! share its Label. A block's tail whose VIR span is the whole block starts
+//! inside no statement; it maps to the last outermost statement within that
+//! span, the tail expression. A VIR element with no counterpart is unmapped: its
 //! Label is dropped from the queries, so its Hypotheses are unattributed,
 //! except those of a function a standard-library `#[derive]` produced (the
 //! `clone` of `#[derive(Clone)]`, whose ensures Verus synthesizes): Verus
@@ -112,6 +114,13 @@ fn contains_start(outer: &SourceSpan, inner: &SourceSpan) -> bool {
         && (inner.start_line(), inner.start_col()) < (outer.end_line(), outer.end_col())
 }
 
+/// Whether `inner` lies within `outer`.
+fn within(inner: &SourceSpan, outer: &SourceSpan) -> bool {
+    inner.file() == outer.file()
+        && (outer.start_line(), outer.start_col()) <= (inner.start_line(), inner.start_col())
+        && (inner.end_line(), inner.end_col()) <= (outer.end_line(), outer.end_col())
+}
+
 /// The size of a span in (lines, columns), for "innermost".
 fn extent(s: &SourceSpan) -> (u32, u32) {
     (
@@ -195,9 +204,32 @@ pub fn map_elements(elements: &ElementsFile, model: &SourceModel) -> ElementMapp
             // An element whose own span lies outside the crate (in another
             // crate's macro) is placed at its call site in the crate
             // (Requirement 17.5).
+            // A block's tail that Verus spans as the whole block (a body
+            // that is one expression, such as a call with a closure
+            // argument) starts at the `{`, inside no statement: it is the
+            // last outermost statement within that span.
+            let tail_within = |anchor: SourceSpan| {
+                if e.kind != VirElementKind::Tail {
+                    return None;
+                }
+                let inside: Vec<(&SourceModelElement, &SourceSpan)> = model
+                    .elements
+                    .iter()
+                    .filter(|m| function.is_none() || m.function == function)
+                    .filter(|m| compatible(e.kind, m.kind))
+                    .filter_map(|m| model_anchor(&m.span).map(|s| (m, s)))
+                    .filter(|(_, s)| within(s, &anchor))
+                    .collect();
+                inside
+                    .iter()
+                    .filter(|(_, s)| !inside.iter().any(|(_, o)| o != s && within(s, o)))
+                    .max_by_key(|(_, s)| (s.end_line(), s.end_col()))
+                    .map(|(m, _)| m.id.clone())
+            };
             let found = vir_anchor(e, working_dir)
                 .and_then(map_at)
-                .or_else(|| callsite_anchor(e, working_dir).and_then(map_at));
+                .or_else(|| callsite_anchor(e, working_dir).and_then(map_at))
+                .or_else(|| vir_anchor(e, working_dir).and_then(tail_within));
             match found {
                 Some(id) => {
                     out.by_label.insert(e.label.clone(), id);
@@ -369,6 +401,63 @@ mod tests {
         // Not from an expansion: its span is its own, and nothing holds it.
         assert_eq!(mapping.unmapped, BTreeSet::from(["cov%v2".to_owned()]));
         assert!(mapping.derived.is_empty());
+    }
+
+    /// A body that is one expression, `{ with(cell, |s| { a; b }) }`, whose
+    /// tail Verus spans as the whole block: the tail maps to the call, the
+    /// last outermost statement within the block, not to a statement of the
+    /// closure. Another kind of element with that span stays unmapped.
+    #[test]
+    fn a_tail_spanned_as_its_block_maps_to_the_tail_expression() {
+        use verus_cov_model::sidecar::{FunctionElements, SIDECAR_VERSION};
+        let statement = |id: &str, l1, c1, l2, c2| SourceModelElement {
+            id: ElementId::new(id),
+            kind: ElementKind::ExecStatement,
+            function: None,
+            span: SpanCandidates {
+                span: Some(SourceSpan::new("/w/src/lib.rs", l1, c1, l2, c2).unwrap()),
+                invocation_chain: vec![],
+            },
+            in_body: false,
+        };
+        let model = SourceModel {
+            elements: vec![
+                statement("crate::f@0001.exec", 2, 9, 5, 11),
+                statement("crate::f@0002.exec", 3, 13, 3, 15),
+                statement("crate::f@0003.exec", 4, 13, 4, 15),
+            ],
+            ..SourceModel::default()
+        };
+        let vir = |id: u64, kind| VirElement {
+            vir_id: id,
+            label: format!("cov%v{id}"),
+            kind,
+            depth: 0,
+            span: Some("src/lib.rs:1:5: 6:6".into()),
+            source_callsite: Some("src/lib.rs:1:5: 6:6".into()),
+            from_expansion: false,
+            expansion_chain: vec![],
+        };
+        let elements = ElementsFile {
+            version: SIDECAR_VERSION,
+            crate_name: "lib".into(),
+            working_dir: "/w".into(),
+            functions: vec![FunctionElements {
+                function: "lib::f".into(),
+                span: None,
+                elements: vec![
+                    vir(1, VirElementKind::Tail),
+                    vir(2, VirElementKind::StmtExpr),
+                ],
+                outside_trait_requires: None,
+            }],
+        };
+        let mapping = map_elements(&elements, &model);
+        assert_eq!(
+            mapping.by_label.get("cov%v1").map(|e| e.as_str()),
+            Some("crate::f@0001.exec")
+        );
+        assert_eq!(mapping.unmapped, BTreeSet::from(["cov%v2".to_owned()]));
     }
 
     /// The `clone` Verus synthesizes for `#[derive(Clone)]` has no

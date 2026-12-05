@@ -350,7 +350,8 @@ impl<'r> Walker<'r> {
                 self.add_assume_specification(a, ctx)
             }
             vs::Item::Const(k) if cfg_enabled(&k.attrs, &self.cfgs) => {
-                self.trusted_item(&k.attrs, &k.ident, ctx, k.span(), false)
+                self.trusted_item(&k.attrs, &k.ident, ctx, k.span(), false);
+                self.add_const(k, ctx);
             }
             vs::Item::Struct(s) if cfg_enabled(&s.attrs, &self.cfgs) => {
                 self.trusted_item(&s.attrs, &s.ident, ctx, s.span(), true)
@@ -968,6 +969,92 @@ impl<'r> Walker<'r> {
             c.chain = chain;
             self.walk_item(&item, &c);
         }
+    }
+
+    /// A `const` item with a value inside `verus!` (not external_body):
+    /// Verus checks its value, and its `ensures` if it has one, as a
+    /// function body, so it is a function whose elements are those clauses
+    /// and the statements of the value. An expression value is one
+    /// statement. Never flagged for a missing ensures clause (4.5).
+    fn add_const(&mut self, k: &vs::ItemConst, ctx: &Ctx) {
+        if !ctx.in_verus {
+            return;
+        }
+        let own = self.attributes(&k.attrs, AttributeOrigin::Function, ctx);
+        if own.iter().any(|a| a.path == "verifier::external_body") {
+            return;
+        }
+        let block = match (&k.block, &k.expr) {
+            (Some(b), _) => (**b).clone(),
+            (None, Some(e)) => vs::Block {
+                brace_token: Default::default(),
+                stmts: vec![vs::Stmt::Expr((**e).clone(), None)],
+            },
+            (None, None) => return,
+        };
+        let body_span = match (&k.block, &k.expr) {
+            (Some(b), _) => span_in(&ctx.file, b.brace_token.span.join()),
+            (_, Some(e)) => span_in(&ctx.file, e.span()),
+            _ => None,
+        };
+        let rust_path = Self::item_path(ctx, &k.ident.to_string());
+        let id = self.unique_id(&rust_path);
+        let mode = match &k.mode {
+            vs::FnMode::Spec(_) | vs::FnMode::SpecChecked(_) => FunctionMode::Spec,
+            vs::FnMode::Proof(_) | vs::FnMode::ProofAxiom(_) => FunctionMode::Proof,
+            vs::FnMode::Exec(_) | vs::FnMode::Default => FunctionMode::Exec,
+        };
+        let mut els = FnElements::new(id.clone());
+        let ensures: Vec<&vs::Expr> = k
+            .ensures
+            .iter()
+            .flat_map(|e| e.exprs.exprs.iter())
+            .collect();
+        for e in &ensures {
+            els.add(
+                ElementKind::EnsuresClause,
+                false,
+                Self::cands(ctx, e.span()),
+            );
+        }
+        let mut walker = BodyWalker::new(
+            &mut els,
+            &self.macros,
+            &self.texts,
+            &self.cfgs,
+            &ctx.file,
+            ctx.chain.clone(),
+            mode != FunctionMode::Exec,
+        );
+        walker.block(&block);
+        let output = walker.finish();
+        let (ids, list) = els.finish();
+        self.elements.extend(list);
+        let mut attributes = own;
+        attributes.extend(ctx.enclosing.iter().cloned());
+        attributes.extend(output.statement_attributes);
+        self.functions.push(SourceFunction {
+            bit_vector: false,
+            literal_true_ensures: ensures.iter().any(|e| is_literal_true(e)),
+            id,
+            rust_path,
+            module_path: ctx.module.clone(),
+            mode,
+            form: DeclarationForm::ConstItem,
+            in_verus_macro: ctx.in_verus,
+            attributes,
+            has_body: true,
+            body_span,
+            span: Self::cands(ctx, k.span()),
+            parent_function: ctx.parent_function.clone(),
+            is_trait_method_declaration: false,
+            implements: None,
+            has_returns_clause: false,
+            default_ensures_clauses: 0,
+            elements: ids,
+            assume_sites: output.assume_sites,
+            uninspected: output.uninspected,
+        });
     }
 
     /// The trait method declaration an impl method implements (Requirement

@@ -579,6 +579,104 @@ Three follow-ups from running the tool on a real Cargo workspace, on the user's 
   a `#[derive]` defined in `core` is now left out of the enumeration, the
   same test that makes such assertions Prelude (2026-12-04, above).
 
+## Decided 2026-12-04: inherited trait requires, deletion testing, `cargo verus-cov`
+
+Follow-ups from the run on a real Cargo workspace, on the user's word.
+
+- **A trait method implementation's inherited requires are labelled.**
+  Verus lowers an implementation's requires clauses from the trait method's
+  declaration (`ast_to_sst_func`, `lo_inheritance`), so they carry the
+  declaration's span ids. The patch's owner map for the implementation did
+  not hold those ids, so each of them was an Unattributed_Hypothesis. On a
+  20,000-line kernel crate that put 298 obligations at
+  `assumed_necessary` (`unattributed_hypothesis`) and, through 11.4, kept
+  4,074 safety and 1,290 spec elements from Redundant and Unused. When the
+  declaration is in the Target_Crate, `cov_function_owner`
+  (`vir/src/sst_to_air.rs`) now maps those span ids to the declaration's
+  requires elements and declares their Labels in the implementation's
+  queries (fixture `local_trait_requires`). A declaration in another crate
+  has no Source_Element, and its clauses stay unattributed, as before.
+  With this and the fixes below, the kernel crate has no Unattributed
+  Hypothesis left: 1,345 spec and 3,976 safety elements are now reported
+  Redundant or Unused (none in safety before), in 53 minutes with a
+  30-minute Time_Budget that ran out.
+- **Six more sources of Unattributed_Hypotheses**, found on the other
+  crates of the workspace (a 10,000-line kernel-logic crate, a protocol
+  checker, a timing analyzer, a Partition API crate), each of which
+  reported every element covered:
+  - A `broadcast use` statement in a function body. Verus guards the
+    broadcast facts it brings in with that statement's Label, but the
+    SourceModel had no element for it, so the Label was unmapped. It is now
+    a proof statement (glossary, Source_Element; fixture
+    `body_broadcast_use`), and can be reported unused like any other.
+  - The axiom AIR gives a closure (`closure::simplify_lambda`):
+    `forall holes params. cond ==> %%apply%%K(f(holes), params) == body`
+    with `f` a fresh `%%lambda%%N`. Requirement 5.10 already makes closure
+    axioms Prelude; the patch (`is_lambda_definition`) and the fallback
+    (`is_lambda_axiom`) now recognize it, by its exact shape: the equation's
+    left side is the first trigger and every argument of `f` is bound, so a
+    user's quantifier that mentions a closure does not match (fixture
+    `prelude_axioms`). The term is compared by structure: a later pass
+    copies it, so pointer equality never held on a real query.
+  - The type constraint of a `char` parameter, `(charInv c!)`: the fallback
+    already made it Prelude, the patch's list of Prelude heads lacked it.
+  - The associated type binding of a type-parameter bound,
+    `(= BOOL (proj%..FnOnce./Output F ..))` for `F: FnOnce(&S) -> bool`: a
+    type-parameter bound by 5.10, and a user cannot write a `proj%` term.
+    Prelude in the patch and the fallback (fixture `prelude_axioms`).
+  - The value of a `const` item inside `verus!`. Verus checks it (for
+    arithmetic overflow, say) as a function body and labels it as the
+    tail, but the SourceModel had no function for a const. On the
+    kernel-logic crate seven such goals, in one module, kept 3,978 safety
+    elements from Redundant and Unused: each module's queries share a
+    context holding that module's labelled facts, so one goal with an
+    Unattributed_Hypothesis covers all of them (11.4). A const with a value
+    is now a function (glossary, Function_Class) of the new
+    `DeclarationForm::ConstItem`, whose elements are its ensures clauses
+    and the statements of its value; it is never flagged for a missing
+    ensures clause. Associated consts in impls are not yet handled
+    (fixture `const_item`).
+  - A block's tail that Verus spans as the whole block, which it does for a
+    body that is one expression (a call taking a closure). Its span starts
+    at the `{`, inside no statement, so it mapped to nothing. Such a tail
+    now maps to the last outermost statement within its span, the tail
+    expression; other element kinds keep the start rule.
+  One kind is left: a termination proof given with `decreases .. via f`
+  inlines `f`'s lemma calls into the spec function's termination query
+  without Labels, so their ensures are unattributed (one spec function of
+  the protocol checker).
+- **Not_Covered is about disabling a Label, not deleting text.** Each
+  element reported `redundant` or `unused` on a 15,000-line generator crate
+  was deleted from a copy of the crate, one at a time, and the copy
+  verified with plain Verus: 143 of the 144 deletions that left the crate
+  compiling verified. The one that did not was
+  an `assert(f(..))` inside `if !r { .. }`: the postcondition needs a
+  quantified fact about `f` to fire, and the assert supplies the term.
+  With its Label disabled the term is still in the query (`L => f(..)`),
+  so Z3 still instantiates the quantifier;
+  replacing the assert with a ghost `let` of the same term verifies. The
+  check behind the status is right, and the report's statement (21.7)
+  says only that the Label was disabled; D-1's sentence that all
+  Not_Covered elements "can be removed together" now says Labels, and the
+  README warns that such an assert can be reported unused and still be
+  needed. Removing the terms too would mean a query per shrink step
+  rewritten by the tool, not a Label, which the design avoids (Spike 1).
+  As a control, 34 of 38 deletions of elements reported `necessary` broke
+  the proof.
+- **`cargo verus-cov` (Requirement 24).** The README recipe for crates with
+  dependencies took six manual steps per crate. The wrapper resolves the
+  package's features from `cargo metadata` (resolver 2, normal
+  dependencies), picks the patched root from vstd's `std`/`alloc`
+  features, builds ordinary dependencies with `cargo verus check
+  --message-format=json` into its own target directory and takes their
+  artifacts from the `compiler-artifact` messages, exports Verus crates (a
+  normal dependency on vstd) in dependency order with the chosen root, and
+  runs `verus-cov` in the package directory with `--cfg feature=..` and the
+  `CARGO_PKG_*` variables. `cargo verus` refuses its own options (`-p`,
+  `--target-dir`, `--manifest-path`, features) after Cargo-only ones such as
+  `--message-format`, so they go first. Build scripts' `OUT_DIR` and binary
+  targets are not handled; the README keeps the recipe for them.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).

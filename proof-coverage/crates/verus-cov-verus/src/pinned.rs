@@ -69,7 +69,7 @@ pub const PATCH_SHA256_FILE: &str = "PATCH_SHA256";
 /// is refused. A test checks the constant against the committed patch:
 /// changing the patch means updating it (and rebuilding).
 pub const VERUS_PATCH_SHA256: &str =
-    "cd8c6b5dda21381e75c040988a35efbab800e71a5a15f0c3c97e8cd6b86ae033";
+    "26f6e9ae457ec86b73a4f5ece97a9b28edac1c0a1be634891625fc1cab4b0eb5";
 
 /// Why a detected Verus is not usable, when its version and commit name a
 /// supported entry or its patched build.

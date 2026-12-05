@@ -31,8 +31,8 @@
 use std::collections::BTreeMap;
 use verus_cov_model::ids::{ElementId, FunctionId};
 use verus_cov_model::source::{
-    ElementKind, FlagReason, FunctionClass, FunctionMode, SourceFunction, SourceModel,
-    SourceModelElement, TraitDeclaration, TraitLink, TrustNote, TrustNoteKind,
+    DeclarationForm, ElementKind, FlagReason, FunctionClass, FunctionMode, SourceFunction,
+    SourceModel, SourceModelElement, TraitDeclaration, TraitLink, TrustNote, TrustNoteKind,
 };
 use verus_cov_model::span::SourceSpan;
 
@@ -109,8 +109,13 @@ pub fn missing_ensures(
 ) -> Option<FlagReason> {
     // 4.5: spec and proof functions, External functions, and functions
     // without a body (a trait method declaration without a default body
-    // among them) are never flagged.
-    if f.mode != FunctionMode::Exec || class == FunctionClass::External || !f.has_body {
+    // among them) are never flagged; nor is a `const` item, which is a
+    // value, not a function a caller needs an ensures clause of.
+    if f.mode != FunctionMode::Exec
+        || class == FunctionClass::External
+        || !f.has_body
+        || f.form == DeclarationForm::ConstItem
+    {
         return None;
     }
     if has_own_ensures(index, f) {
@@ -274,6 +279,10 @@ mod tests {
         // A requires clause is not an ensures clause.
         add(&mut m, "f", ElementKind::RequiresClause, false);
         assert_eq!(flag(&m, "f", Verified), Some(FlagReason::NoEnsures));
+        // A `const` item is a value, never flagged.
+        let mut k = model(vec![func("k")]);
+        k.functions[0].form = DeclarationForm::ConstItem;
+        assert_eq!(flag(&k, "k", Verified), None);
 
         // Implementing a declaration in the crate that has none.
         let mut decl = func("decl");

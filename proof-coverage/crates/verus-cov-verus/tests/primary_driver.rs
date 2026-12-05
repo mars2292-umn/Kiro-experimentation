@@ -430,3 +430,149 @@ fn inherited_requires_of_an_outside_trait_method() {
         ]
     );
 }
+
+/// The requires clauses a trait method impl inherits from a declaration in
+/// the crate are guarded with the declaration's Labels (Requirements 5.2,
+/// 15.7), on the `local_trait_requires` fixture: every goal of `C::get` has
+/// no Unattributed_Hypothesis and labels the declaration's requires clause.
+#[test]
+fn inherited_requires_of_a_trait_method_in_the_crate() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/local_trait_requires/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let model = &run.source_model;
+    let path_of = |f: &verus_cov_model::ids::FunctionId| {
+        model
+            .function(f)
+            .expect("a SourceModel function")
+            .rust_path
+            .clone()
+    };
+    let decl_requires: Vec<_> = model
+        .elements
+        .iter()
+        .filter(|e| {
+            e.kind == verus_cov_model::source::ElementKind::RequiresClause
+                && e.function
+                    .as_ref()
+                    .is_some_and(|f| path_of(f) == "crate::Counter::get")
+        })
+        .map(|e| e.id.clone())
+        .collect();
+    assert_eq!(decl_requires.len(), 1, "{:#?}", model.functions);
+    let impl_goals: Vec<_> = run
+        .obligations
+        .iter()
+        .filter(|o| {
+            o.owning_function
+                .as_ref()
+                .is_some_and(|f| path_of(f) == "crate::<C as Counter>::get")
+        })
+        .collect();
+    assert!(!impl_goals.is_empty(), "{:#?}", run.obligations);
+    for o in impl_goals {
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+        assert!(
+            map.labels.contains_key(&decl_requires[0]),
+            "{}: {:?}",
+            o.id.as_str(),
+            map.labels
+        );
+    }
+}
+
+/// A `broadcast use` statement in a body is a Source_Element, and the
+/// broadcast facts it brings in are attributed to it (Requirements 3, 5.2),
+/// on the `body_broadcast_use` fixture: the lemma's goals have no
+/// Unattributed_Hypothesis and label the statement.
+#[test]
+fn a_broadcast_use_in_a_body_is_an_element() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/body_broadcast_use/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    let model = &run.source_model;
+    let statement: Vec<_> = model
+        .elements
+        .iter()
+        // The lemma's only proof statement.
+        .filter(|e| e.kind == verus_cov_model::source::ElementKind::ProofStatement)
+        .map(|e| e.id.clone())
+        .collect();
+    assert_eq!(statement.len(), 1, "{:#?}", model.elements);
+    assert!(!run.obligations.is_empty());
+    for o in &run.obligations {
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+        assert!(
+            map.labels.contains_key(&statement[0]),
+            "{}: {:?}",
+            o.id.as_str(),
+            map.labels
+        );
+    }
+}
+
+/// The axiom that defines a lifted closure and a `char` parameter's type
+/// constraint are Prelude (Requirement 5.10), on the `prelude_axioms`
+/// fixture: no goal has an Unattributed_Hypothesis.
+#[test]
+fn generated_query_axioms_are_prelude() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/prelude_axioms/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    assert!(!run.obligations.is_empty());
+    for o in &run.obligations {
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+    }
+}
+
+/// A `const` item's value is a Source_Element of a function for the const
+/// (Requirements 3.1, 5.2), on the `const_item` fixture: the const's goals
+/// have no Unattributed_Hypothesis and are owned by it.
+#[test]
+fn a_const_value_is_an_element() {
+    let (verus, z3) = match tools() {
+        Ok(t) => t,
+        Err(why) => return eprintln!("skipped: {why}"),
+    };
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/const_item/src/lib.rs");
+    let run = run(&verus, &z3, &root);
+    assert!(!run.obligations.is_empty());
+    for o in &run.obligations {
+        let owner = o
+            .owning_function
+            .as_ref()
+            .and_then(|f| run.source_model.function(f))
+            .map(|f| f.rust_path.clone());
+        assert_eq!(owner.as_deref(), Some("crate::MASK"), "{}", o.id.as_str());
+        let map = run
+            .query_access
+            .hypotheses(&o.id)
+            .expect("a Hypothesis map");
+        assert_eq!(map.unattributed_hypotheses, 0, "{}", o.id.as_str());
+    }
+}

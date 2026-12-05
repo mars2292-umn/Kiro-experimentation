@@ -10,6 +10,10 @@ publish.workspace = true
 name = "verus-cov"
 path = "src/main.rs"
 
+[[bin]]
+name = "cargo-verus-cov"
+path = "src/bin/cargo-verus-cov.rs"
+
 [dependencies]
 verus-cov-model.workspace = true
 verus-cov-core.workspace = true
@@ -17,6 +21,8 @@ verus-cov-trust.workspace = true
 verus-cov-report.workspace = true
 verus-cov-solver.workspace = true
 verus-cov-verus.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 verus-cov-testkit.workspace = true

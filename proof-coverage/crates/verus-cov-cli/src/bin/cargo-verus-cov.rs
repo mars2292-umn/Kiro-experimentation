@@ -1,0 +1,392 @@
+//! `cargo verus-cov`: Verus_Cov on one package of a Cargo workspace
+//! (Requirement 24). See `verus_cov_cli::cargo` for what it works out.
+//!
+//! ```text
+//! cargo verus-cov -p <package> [-F <features>] [--no-default-features]
+//!                 [--manifest-path <Cargo.toml>] [--target-dir <dir>]
+//!                 [-- <verus-cov options and further Verus arguments>]
+//! ```
+//!
+//! Needs the patched Verus roots (`primary-patch/build.sh`, and
+//! `build-nostd-root.sh` for a package whose vstd has no `std`): the std
+//! root is `VERUS_COV_ROOT`, else the directory of `VERUS_COV_PATCHED_VERUS`
+//! (`.tools/env.sh` sets it); the others are `<root>-nostd` and
+//! `<root>-alloc`, or `VERUS_COV_NOSTD_ROOT` and `VERUS_COV_ALLOC_ROOT`.
+//! `VERUS_Z3_PATH` is passed on. Everything it builds goes under
+//! `<target-dir>/verus-cov/`; it writes nothing else, and `cargo` runs with
+//! `--locked`.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use verus_cov_cli::cargo::{Metadata, Plan, VerusCrate, VstdRoot, cargo_env, plan};
+
+const USAGE: &str = "usage: cargo verus-cov -p <package> [-F <features>] [--no-default-features] \
+                     [--manifest-path <Cargo.toml>] [--target-dir <dir>] [-- <verus-cov arguments>]";
+
+struct Args {
+    package: String,
+    features: Vec<String>,
+    no_default_features: bool,
+    manifest_path: Option<PathBuf>,
+    target_dir: Option<PathBuf>,
+    rest: Vec<OsString>,
+}
+
+fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
+    // `cargo verus-cov …` runs `cargo-verus-cov verus-cov …`.
+    if argv.first().is_some_and(|a| a == "verus-cov") {
+        argv.remove(0);
+    }
+    let mut it = argv.into_iter();
+    let (mut package, mut features, mut ndf, mut manifest, mut target_dir) =
+        (None, Vec::new(), false, None, None);
+    let mut rest = Vec::new();
+    while let Some(a) = it.next() {
+        let s = a.to_string_lossy().into_owned();
+        let mut value = |name: &str| -> Result<String, String> {
+            match s.split_once('=') {
+                Some((_, v)) if s.starts_with("--") => Ok(v.to_string()),
+                _ => it
+                    .next()
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .ok_or(format!("{name} needs a value\n{USAGE}")),
+            }
+        };
+        match s.split('=').next().unwrap_or("") {
+            "-p" | "--package" => package = Some(value("--package")?),
+            "-F" | "--features" => features.extend(
+                value("--features")?
+                    .split([',', ' '])
+                    .filter(|f| !f.is_empty())
+                    .map(str::to_string),
+            ),
+            "--no-default-features" => ndf = true,
+            "--manifest-path" => manifest = Some(PathBuf::from(value("--manifest-path")?)),
+            "--target-dir" => target_dir = Some(PathBuf::from(value("--target-dir")?)),
+            "-h" | "--help" => return Err(USAGE.to_string()),
+            "--" => {
+                rest.extend(it.by_ref());
+                break;
+            }
+            _ => return Err(format!("unexpected argument {s}\n{USAGE}")),
+        }
+    }
+    Ok(Args {
+        package: package.ok_or(format!("name the package with -p\n{USAGE}"))?,
+        features,
+        no_default_features: ndf,
+        manifest_path: manifest,
+        target_dir,
+        rest,
+    })
+}
+
+#[derive(Deserialize)]
+struct WorkspaceDirs {
+    target_directory: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct Artifact {
+    reason: String,
+    #[serde(default)]
+    package_id: String,
+    #[serde(default)]
+    filenames: Vec<PathBuf>,
+}
+
+/// Exit codes, the same as `verus-cov`'s: 2 a usage error (arguments, or a
+/// package the wrapper cannot run on), 3 a build step failed, 4 the patched
+/// Verus root it needs is missing.
+const USAGE_ERROR: u8 = 2;
+const BUILD_ERROR: u8 = 3;
+const UNSUPPORTED: u8 = 4;
+
+fn fail(code: u8, msg: impl std::fmt::Display) -> ExitCode {
+    eprintln!("cargo-verus-cov: {msg}");
+    ExitCode::from(code)
+}
+
+fn roots() -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    let std_root = std::env::var_os("VERUS_COV_ROOT")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("VERUS_COV_PATCHED_VERUS")
+                .map(PathBuf::from)
+                .and_then(|v| v.parent().map(Path::to_owned))
+        })
+        .ok_or("set VERUS_COV_ROOT or VERUS_COV_PATCHED_VERUS (source .tools/env.sh)")?;
+    let sibling = |suffix: &str, var: &str| {
+        std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| {
+            let mut s = std_root.clone().into_os_string();
+            s.push(suffix);
+            PathBuf::from(s)
+        })
+    };
+    let nostd = sibling("-nostd", "VERUS_COV_NOSTD_ROOT");
+    let alloc = sibling("-alloc", "VERUS_COV_ALLOC_ROOT");
+    Ok((std_root, nostd, alloc))
+}
+
+fn with_path(root: &Path) -> OsString {
+    let mut paths = vec![root.to_owned()];
+    if let Some(p) = std::env::var_os("PATH") {
+        paths.extend(std::env::split_paths(&p));
+    }
+    std::env::join_paths(paths).unwrap_or_default()
+}
+
+/// The `--cfg`, `-L`, `--extern` and `--import` arguments of one crate.
+fn crate_args(
+    c: &VerusCrate,
+    plan: &Plan,
+    artifacts: &BTreeMap<String, Vec<PathBuf>>,
+    deps_dir: &Path,
+    export_dir: &Path,
+) -> Result<Vec<OsString>, String> {
+    let mut out: Vec<OsString> = vec![
+        "--crate-type=lib".into(),
+        format!("--crate-name={}", c.crate_name).into(),
+        format!("--edition={}", c.edition).into(),
+    ];
+    for f in &c.features {
+        out.push("--cfg".into());
+        out.push(f.into());
+    }
+    for d in [deps_dir, export_dir] {
+        let mut l = OsString::from("dependency=");
+        l.push(d);
+        out.push("-L".into());
+        out.push(l);
+    }
+    for (name, pkg) in &c.deps {
+        if plan.verus_packages.contains(pkg) {
+            let dep = plan
+                .crates
+                .iter()
+                .find(|x| &x.id == pkg)
+                .ok_or(format!("internal: no plan entry for {pkg}"))?;
+            let mut e = OsString::from(format!("{name}="));
+            e.push(export_dir.join(format!("lib{}.rlib", dep.crate_name)));
+            let mut i = OsString::from(format!("{name}="));
+            i.push(export_dir.join(format!("{}.vir", dep.crate_name)));
+            out.extend(["--extern".into(), e, "--import".into(), i]);
+        } else {
+            let files = artifacts.get(pkg).cloned().unwrap_or_default();
+            let pick = ["rmeta", "rlib", "dylib", "so", "dll"]
+                .iter()
+                .find_map(|ext| {
+                    files
+                        .iter()
+                        .find(|f| f.extension().is_some_and(|e| e == *ext))
+                });
+            let Some(file) = pick else {
+                return Err(format!(
+                    "cargo verus check gave no library artifact for {pkg} (dependency {name} of {})",
+                    c.package
+                ));
+            };
+            let mut e = OsString::from(format!("{name}="));
+            e.push(file);
+            out.extend(["--extern".into(), e]);
+        }
+    }
+    Ok(out)
+}
+
+fn main() -> ExitCode {
+    let args = match parse(std::env::args_os().skip(1).collect()) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(USAGE_ERROR);
+        }
+    };
+    let (std_root, nostd_root, alloc_root) = match roots() {
+        Ok(r) => r,
+        Err(e) => return fail(UNSUPPORTED, e),
+    };
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+
+    // 1. cargo metadata.
+    let mut cmd = Command::new(&cargo);
+    cmd.args(["metadata", "--format-version", "1", "--locked"]);
+    if let Some(m) = &args.manifest_path {
+        cmd.arg("--manifest-path").arg(m);
+    }
+    let out = match cmd.stderr(Stdio::inherit()).output() {
+        Ok(o) if o.status.success() => o.stdout,
+        Ok(_) => return fail(BUILD_ERROR, "cargo metadata failed"),
+        Err(e) => return fail(BUILD_ERROR, format!("cannot run cargo: {e}")),
+    };
+    let (meta, dirs): (Metadata, WorkspaceDirs) =
+        match (serde_json::from_slice(&out), serde_json::from_slice(&out)) {
+            (Ok(m), Ok(d)) => (m, d),
+            (Err(e), _) | (_, Err(e)) => {
+                return fail(BUILD_ERROR, format!("cannot read cargo metadata: {e}"));
+            }
+        };
+    let plan = match plan(
+        &meta,
+        &args.package,
+        &args.features,
+        args.no_default_features,
+    ) {
+        Ok(p) => p,
+        Err(e) => return fail(USAGE_ERROR, e),
+    };
+    let (root, root_name) = match plan.root {
+        VstdRoot::Std => (std_root.clone(), "std"),
+        VstdRoot::NoStd => (nostd_root, "nostd"),
+        VstdRoot::Alloc => (alloc_root, "alloc"),
+    };
+    if !root.join("verus").is_file() {
+        let how = match plan.root {
+            VstdRoot::Std => "primary-patch/build.sh",
+            VstdRoot::NoStd => "primary-patch/build-nostd-root.sh",
+            VstdRoot::Alloc => "primary-patch/build-nostd-root.sh --alloc",
+        };
+        return fail(
+            UNSUPPORTED,
+            format!(
+                "package {} takes vstd {}; it needs the patched Verus root {}, which `{how}` builds",
+                args.package,
+                match plan.root {
+                    VstdRoot::Std => "with std",
+                    VstdRoot::NoStd => "without std and alloc",
+                    VstdRoot::Alloc => "with alloc and without std",
+                },
+                root.display()
+            ),
+        );
+    }
+    let work = args
+        .target_dir
+        .clone()
+        .unwrap_or(dirs.target_directory)
+        .join("verus-cov");
+    let check_dir = work.join("check");
+    let export_dir = work.join(format!("export-{root_name}"));
+    if let Err(e) = std::fs::create_dir_all(&export_dir) {
+        return fail(
+            BUILD_ERROR,
+            format!("cannot create {}: {e}", export_dir.display()),
+        );
+    }
+
+    // 2. The other dependencies: cargo verus check into a private target
+    //    directory, with the std root (the roots share one toolchain).
+    eprintln!(
+        "cargo-verus-cov: building the dependencies of {}",
+        args.package
+    );
+    // `cargo verus` wants the options it reads itself (package, target
+    // directory, manifest, features) before the ones it only passes on.
+    let mut cmd = Command::new(std_root.join("cargo-verus"));
+    cmd.args(["verus", "check", "-p"])
+        .arg(&args.package)
+        .arg("--target-dir")
+        .arg(&check_dir);
+    if let Some(m) = &args.manifest_path {
+        cmd.arg("--manifest-path").arg(m);
+    }
+    if !args.features.is_empty() {
+        cmd.arg("--features").arg(args.features.join(","));
+    }
+    if args.no_default_features {
+        cmd.arg("--no-default-features");
+    }
+    cmd.args(["--locked", "--message-format=json"])
+        .env("PATH", with_path(&std_root))
+        .env_remove(verus_cov_model::sidecar::SIDECAR_DIR_ENV);
+    cmd.args(["--", "--no-verify"]);
+    let out = match cmd.stderr(Stdio::inherit()).output() {
+        Ok(o) => o,
+        Err(e) => return fail(BUILD_ERROR, format!("cannot run cargo-verus: {e}")),
+    };
+    if !out.status.success() {
+        return fail(BUILD_ERROR, "cargo verus check failed; fix the build first");
+    }
+    let mut artifacts: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    for line in out.stdout.split(|b| *b == b'\n') {
+        if let Ok(a) = serde_json::from_slice::<Artifact>(line)
+            && a.reason == "compiler-artifact"
+        {
+            artifacts
+                .entry(a.package_id)
+                .or_default()
+                .extend(a.filenames);
+        }
+    }
+    let deps_dir = check_dir.join("debug").join("deps");
+
+    // 3. Export the Verus dependencies with the chosen root.
+    let z3 = std::env::var_os("VERUS_Z3_PATH");
+    let (target, deps) = plan.crates.split_last().expect("the target is in the plan");
+    for c in deps {
+        eprintln!("cargo-verus-cov: exporting {} for Verus", c.package);
+        let extra = match crate_args(c, &plan, &artifacts, &deps_dir, &export_dir) {
+            Ok(a) => a,
+            Err(e) => return fail(BUILD_ERROR, e),
+        };
+        let mut cmd = Command::new(root.join("verus"));
+        cmd.arg(&c.src_path)
+            .args(&extra)
+            .arg("--no-verify")
+            .arg("--compile")
+            .arg("--export")
+            .arg(export_dir.join(format!("{}.vir", c.crate_name)))
+            .arg("--out-dir")
+            .arg(&export_dir)
+            .current_dir(&c.dir)
+            .env("PATH", with_path(&root))
+            .env_remove(verus_cov_model::sidecar::SIDECAR_DIR_ENV)
+            .envs(cargo_env(&c.package, &c.crate_name, &c.version, &c.dir));
+        if let Some(z) = &z3 {
+            cmd.env("VERUS_Z3_PATH", z);
+        }
+        match cmd.status() {
+            Ok(s) if s.success() => {}
+            Ok(_) => return fail(BUILD_ERROR, format!("exporting {} failed", c.package)),
+            Err(e) => return fail(BUILD_ERROR, format!("cannot run verus: {e}")),
+        }
+    }
+
+    // 4. verus-cov on the target, in its directory.
+    let extra = match crate_args(target, &plan, &artifacts, &deps_dir, &export_dir) {
+        Ok(a) => a,
+        Err(e) => return fail(BUILD_ERROR, e),
+    };
+    let src = target
+        .src_path
+        .strip_prefix(&target.dir)
+        .map(Path::to_owned)
+        .unwrap_or(target.src_path.clone());
+    let verus_cov = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("verus-cov")))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("verus-cov"));
+    let mut cmd = Command::new(&verus_cov);
+    cmd.arg(&src)
+        .args(&extra)
+        .args(&args.rest)
+        .current_dir(&target.dir)
+        .env("PATH", with_path(&root))
+        .envs(cargo_env(
+            &target.package,
+            &target.crate_name,
+            &target.version,
+            &target.dir,
+        ));
+    match cmd.status() {
+        Ok(s) => ExitCode::from(s.code().unwrap_or(1).clamp(0, 255) as u8),
+        Err(e) => fail(
+            BUILD_ERROR,
+            format!("cannot run {}: {e}", verus_cov.display()),
+        ),
+    }
+}

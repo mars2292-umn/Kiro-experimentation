@@ -629,10 +629,70 @@ fn is_choose_axiom(text: &str, x: &Node) -> bool {
         && matches!(pattern.list(), Some([call]) if call.head(text).is_some_and(|h| h.starts_with("%%choose%%")))
 }
 
-/// A type constraint or bound that a user cannot write.
+/// Whether `x` is the axiom AIR gives a lifted closure
+/// (`closure::simplify_lambda`):
+/// `(forall (holes params) (! (=> cond (= T body)) :pattern (T) ..))`, where
+/// `T` is `(%%apply%%K F params..)` and `F` is `(%%lambda%%N holes..)` or
+/// `(wrap id (%%lambda%%N holes..))`, every hole and `id` bound by the
+/// quantifier. It defines `%%apply%%K` only at values of the fresh
+/// `%%lambda%%N`, so it constrains nothing else (the same rule as the patch's
+/// `is_lambda_definition`).
+fn is_lambda_axiom(text: &str, x: &Node) -> bool {
+    let Some([q, binders, inner]) = x.list() else {
+        return false;
+    };
+    let Some([bang, body, attrs @ ..]) = inner.list() else {
+        return false;
+    };
+    if q.atom(text) != Some("forall") || bang.atom(text) != Some("!") {
+        return false;
+    }
+    let names: Vec<&str> = binders
+        .list()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|b| b.list()?.first()?.atom(text))
+        .collect();
+    let bound = |n: &Node| n.atom(text).is_some_and(|a| names.contains(&a));
+    let lambda_of_holes = |n: &Node| {
+        n.head(text).is_some_and(|h| h.starts_with("%%lambda%%"))
+            && n.list().is_some_and(|l| l[1..].iter().all(bound))
+    };
+    // The first attribute is the first pattern, of one term.
+    let [key, pattern, ..] = attrs else {
+        return false;
+    };
+    let Some([t]) = pattern.list() else {
+        return false;
+    };
+    if key.atom(text) != Some(":pattern")
+        || !t.head(text).is_some_and(|h| h.starts_with("%%apply%%"))
+    {
+        return false;
+    }
+    let defined = match t.list().and_then(|l| l.get(1)) {
+        Some(f) if lambda_of_holes(f) => true,
+        Some(w) => matches!(w.list(), Some([_, id, f]) if bound(id) && lambda_of_holes(f)),
+        None => false,
+    };
+    let eq = match body.list() {
+        Some([imp, _, eq]) if imp.atom(text) == Some("=>") => eq,
+        _ => body,
+    };
+    defined
+        && matches!(eq.list(), Some([op, lhs, _]) if op.atom(text) == Some("=") && lhs.text(text) == t.text(text))
+}
+
+/// A type constraint or bound that a user cannot write, including the
+/// associated type bindings of a bound, `(and (= T (proj%..Output F ..)) ..)`.
 fn is_generated_constraint(text: &str, x: &Node) -> bool {
+    let proj = |n: &Node| n.head(text).is_some_and(|h| h.starts_with("proj%"));
     match x.head(text) {
         Some("uInv" | "iInv" | "charInv" | "has_type" | "sized") => true,
+        Some("=") => matches!(x.list(), Some([_, a, b]) if proj(a) || proj(b)),
+        Some("and") => x.list().is_some_and(|l| {
+            l.len() > 1 && l[1..].iter().all(|c| is_generated_constraint(text, c))
+        }),
         Some(h) => h.starts_with("tr_bound%"),
         None => false,
     }
@@ -713,6 +773,7 @@ pub(crate) fn local_query(
                 None if is_generated_constraint(text, x)
                     || is_array_axiom(text, x)
                     || is_choose_axiom(text, x)
+                    || is_lambda_axiom(text, x)
                     || (requires_known && is_nat_bound(text, x, None)) =>
                 {
                     Assertion::Prelude(term(text, x))
@@ -851,7 +912,26 @@ mod tests {
         assert!(!is_choose_axiom(other, &node(other)));
         let two = "(forall ((x Int)) (! (> (%%choose%%0 x) 0) :pattern ((%%choose%%0 x) (g x))))";
         assert!(!is_choose_axiom(two, &node(two)));
+        // A lifted closure's axiom, as Verus prints one for `|k, op| op.label`.
+        let l = "(forall ((%%x%% Type) (%%hole%%0 Type) (k$ Poly) (op$ Poly)) (! (=> (has_type k$ \
+            %%hole%%0) (= (%%apply%%1 (mk_fun %%x%% (%%lambda%%5 %%hole%%0)) k$ op$) (I (f op$)))) \
+            :pattern ((%%apply%%1 (mk_fun %%x%% (%%lambda%%5 %%hole%%0)) k$ op$))))";
+        assert!(is_lambda_axiom(l, &node(l)));
+        let unwrapped = "(forall ((%%hole%%0 Int) (k$ Poly)) (! (= (%%apply%%1 (%%lambda%%2 \
+            %%hole%%0) k$) k$) :pattern ((%%apply%%1 (%%lambda%%2 %%hole%%0) k$))))";
+        assert!(is_lambda_axiom(unwrapped, &node(unwrapped)));
+        assert!(!is_lambda_axiom(c, &node(c)));
+        assert!(!is_lambda_axiom(a, &node(a)));
+        // A quantifier that only mentions a closure: a free hole, or an
+        // equation about another term.
+        let free = "(forall ((k$ Poly)) (! (= (%%apply%%1 (%%lambda%%2 y!) k$) k$) \
+            :pattern ((%%apply%%1 (%%lambda%%2 y!) k$))))";
+        assert!(!is_lambda_axiom(free, &node(free)));
+        let other_eq = "(forall ((%%hole%%0 Int) (k$ Poly)) (! (= (g k$) k$) \
+            :pattern ((%%apply%%1 (%%lambda%%2 %%hole%%0) k$))))";
+        assert!(!is_lambda_axiom(other_eq, &node(other_eq)));
         for c in [
+            "(and (= $ (proj%%core!ops.function.FnOnce./Output F&. F& (DST (REF S&.)))) (= BOOL (proj%core!ops.function.FnOnce./Output F&. F& (DST (REF S&.)))))",
             "(uInv 8 a!)",
             "(iInv SZ a!)",
             "(has_type v!@0 (MUTREF $ T))",
@@ -860,6 +940,10 @@ mod tests {
             assert!(is_generated_constraint(c, &node(c)), "{c}");
         }
         assert!(!is_generated_constraint("(<= 0 n!)", &node("(<= 0 n!)")));
+        // A conjunction with a user fact, and an equation without `proj%`.
+        let mixed = "(and (= $ (proj%%core!ops.function.FnOnce./Output F&. F&)) (= x! 1))";
+        assert!(!is_generated_constraint(mixed, &node(mixed)));
+        assert!(!is_generated_constraint("(= x! 1)", &node("(= x! 1)")));
         assert!(is_nat_bound("(<= 0 n!)", &node("(<= 0 n!)"), None));
         assert!(!is_nat_bound("(<= 0 n!)", &node("(<= 0 n!)"), Some("r!")));
         assert!(!is_nat_bound("(<= 1 n!)", &node("(<= 1 n!)"), None));
