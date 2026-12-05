@@ -1,4 +1,5 @@
 import Sched.NvicPending
+import Sched.SafeLoop
 import Sched.LateK
 import Sched.Deferred
 open Aeneas Aeneas.Std Result
@@ -541,7 +542,7 @@ theorem fault_kernel_safe {cfg : logic.Config NT NR NP}
   unfold logic.kernel.Kernel.fault at h
   simp only [↓reduceIte] at h
   peel h
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h <;> rfl
 
 /-- The entry that found the record of deferred vectors full ends in the

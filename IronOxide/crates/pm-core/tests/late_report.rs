@@ -137,3 +137,61 @@ fn no_pace_is_accounted_that_no_compare_delivered() {
     assert!(!s.chamber[1].unconfirmed);
     assert!(drv[0].is_some() && drv[1].is_some(), "the report arms both Chambers: {drv:?}");
 }
+
+/// Finding B53 (2026-12-04, night): a change of State that comes into force at a
+/// ventricular Paced report whose Pace was accounted before the report.
+/// Nothing is late here: a tick falls in the 0.4 ms of the ventricular
+/// pulse, as the design expects ("Events in the order they happened"), with
+/// a programmed set waiting. Returns the atrial and ventricular Paces of
+/// the five seconds after, and the state.
+fn change_at_an_accounted_ventricular_pace() -> (u32, u32, State) {
+    let p = Params { mode: Mode::DDD, ..Params::NOMINAL };
+    let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
+    let mut drv: Compares = [None, None];
+    apply(&mut s, &mut drv, tick(0));
+    // The first cycle, each Pace reported at its instant.
+    let ta = drv[0].take().expect("an atrial compare");
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::A, at: Micros(ta) });
+    let tv = drv[1].take().expect("a ventricular compare");
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::V, at: Micros(tv) });
+    let ta = drv[0].take().expect("an atrial compare");
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::A, at: Micros(ta) });
+    // A set is programmed with the same rates (here another Mode of both
+    // Chambers): it waits for the next timing event, and when it comes into
+    // force the atrial Pace's instant is the one the accounting gave.
+    apply(&mut s, &mut drv, Event::Command(Command::Program(Params { mode: Mode::DDI, ..Params::NOMINAL })));
+    assert!(s.change_waiting);
+    // The ventricular compare fires; a tick 100 µs into the pulse accounts
+    // the Pace; the report comes at the pulse's end, 400 µs after its start.
+    let tv = drv[1].take().expect("a ventricular compare");
+    apply(&mut s, &mut drv, tick(tv + 100));
+    assert!(s.chamber[1].unconfirmed);
+    apply(&mut s, &mut drv, Event::Paced { chamber: Chamber::V, at: Micros(tv) });
+    let mut next_tick = tv + 20_000;
+    let end = next_tick + 5_000_000;
+    let mut paces = [0u32; 2];
+    loop {
+        match (0..2).filter_map(|k| drv[k].map(|t| (t, k))).min() {
+            Some((t, k)) if t <= next_tick => {
+                drv[k] = None;
+                paces[k] += 1;
+                apply(&mut s, &mut drv, Event::Paced { chamber: chamber(k), at: Micros(t) });
+            }
+            _ => {
+                if next_tick > end {
+                    break;
+                }
+                apply(&mut s, &mut drv, tick(next_tick));
+                next_tick += 20_000;
+            }
+        }
+    }
+    (paces[0], paces[1], s)
+}
+
+#[test]
+fn pacing_goes_on_when_a_change_takes_force_at_an_accounted_ventricular_pace() {
+    let (a, v, s) = change_at_an_accounted_ventricular_pace();
+    assert!(a >= 4 && v >= 4, "atrial {a}, ventricular {v}");
+    assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
+}

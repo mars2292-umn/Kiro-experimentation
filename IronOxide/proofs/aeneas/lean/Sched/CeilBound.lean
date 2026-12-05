@@ -1,4 +1,5 @@
 import Sched.Slots
+import Sched.SafeLoop
 import Sched.LoopInv
 open Aeneas Aeneas.Std Result
 
@@ -160,17 +161,17 @@ macro_rules
   | `(tactic| cl_step) => `(tactic| refine cl_trans ?_ (sunlock_cl (by assumption) (by assumption)))
 
 theorem ess_loop_cl {s s' : logic.sched.Sched NT NR NL} {cfg : logic.Config NT NR NP} {t : Usize}
-    (h : logic.kernel.Kernel.enter_safe_state_loop s cfg t = ok s') : CLs s s' := by
-  unfold logic.kernel.Kernel.enter_safe_state_loop at h
+    (h : logic.kernel.Kernel.safe_loop s cfg t = ok s') : CLs s s' := by
+  unfold logic.kernel.Kernel.safe_loop at h
   refine loop_inv _ (fun x => CLs s x.1) (fun r => CLs s r) ?_ ?_ _ s' (fun h => h) h
   · rintro ⟨s1, t1⟩ ⟨s2, t2⟩ hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     exact cl_trans hinv (sclear_release_cl (by assumption))
   · rintro ⟨s1, t1⟩ y hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     exact hinv
 
@@ -261,7 +262,7 @@ macro_rules
 set_option maxHeartbeats 16000000 in
 theorem enter_safe_state_cl {k k' : logic.kernel.Kernel NT NR NP NL NS NE} {cfg : logic.Config NT NR NP} 
     (hrc : RC cfg) (h : logic.kernel.Kernel.enter_safe_state k cfg  = ok k') : CLK k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals cl_close
 

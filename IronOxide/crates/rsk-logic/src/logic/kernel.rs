@@ -4097,15 +4097,9 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).budget == old(self).budget, final(self).slots == old(self).slots,
             final(self).timing == old(self).timing, final(self).mit_spaced(old(self), cfg),
     {
-        let was = self.safe_state;
-        if !was {
+        if !self.safe_state {
             self.push_event(cfg, EV_SAFE_STATE, 0xFF, 0xFF, 0, 0);
         }
-        // The flag written back unchanged: with this write the Lean
-        // translation's loop is over the scheduler state alone, as it was
-        // while the mark came before the loop, and the proofs over that
-        // loop stand (proofs/aeneas/lean/Sched).
-        self.safe_state = was;
         // 2026-12-04: the Releases are cleared before the state is marked,
         // so that the invariant's "no Release in the safe state" holds at
         // every step; until this date the mark came first.

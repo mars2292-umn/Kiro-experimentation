@@ -1,4 +1,5 @@
 import Sched.TotalResp
+import Sched.SafeLoop
 import Sched.LoopInv
 open Aeneas Aeneas.Std Result
 
@@ -108,7 +109,7 @@ tf_reg end_mit_window_tf
 
 theorem enter_safe_state_tf (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') :
     TF k' k := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   tf_peel h
 
 tf_reg enter_safe_state_tf

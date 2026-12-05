@@ -12,7 +12,9 @@
 //! arming in the past is a forced pulse (`Armed::Late`), a withdrawal
 //! after the start is too late. Before 2026-12-04 the sequence of finding
 //! B52 broke the statement; this test finds that sequence in the old
-//! `step` within the first seeds (checked once by hand).
+//! `step` within the first seeds (checked once by hand). The second test,
+//! with the State machine exercised, found finding B53 (a change of State
+//! in force at a ventricular report whose Pace had been accounted).
 #![forbid(unsafe_code)]
 
 use pm_core::*;
@@ -89,16 +91,23 @@ fn delay(rng: &mut Rng) -> u64 {
 }
 
 fn holds(s: &State, lines: &[Line; 2]) -> bool {
-    (0..2).all(|k| !s.chamber[k].unconfirmed || lines[k].report_to_come())
+    (0..2).all(|k| { let acc = s.chamber[k].pending.armed && !s.chamber[k].unconfirmed && !(k == 0 && s.chamber[1].unconfirmed); !(s.chamber[k].unconfirmed || acc) || lines[k].report_to_come() })
 }
 
-fn run(mode: Mode, seed: u64, events: usize) {
+fn any_mode(rng: &mut Rng) -> Mode {
+    let base = [Mode::OFF, Mode::AOO, Mode::VOO, Mode::DOO, Mode::AAI, Mode::VVI, Mode::AAT, Mode::VVT, Mode::VDD, Mode::DDI, Mode::DDD, Mode::OAO, Mode::OVO, Mode::ODO][rng.below(14) as usize];
+    Mode { adaptive: rng.below(3) == 0, ..base }
+}
+
+fn run(mode: Mode, seed: u64, events: usize, commands: bool) {
     let p = Params { mode, ..Params::NOMINAL };
     let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
     let mut lines = [Line::default(); 2];
     let mut rng = Rng(seed | 1);
     let mut now = 0u64;
     let mut next_tick = 0u64;
+    let mut magnet = false;
+    let mut battery = Battery::Bol;
     for n in 0..events {
         // The next instant something happens: a tick, a compare, a report,
         // or a Sense at a random instant before those.
@@ -141,7 +150,26 @@ fn run(mode: Mode, seed: u64, events: usize) {
                 if rng.below(400) == 0 {
                     apply(&mut s, &mut lines, now, &mut rng, Event::Command(Command::PaceNow));
                 }
-                apply(&mut s, &mut lines, now, &mut rng, Event::Tick { now: Micros(now), activity: 0, magnet: false, battery: Battery::Bol, link_up: false });
+                if commands && rng.below(150) == 0 {
+                    let set = Params { mode: any_mode(&mut rng), lrl: interval_of_ppm(50 + 10 * rng.below(8) as u32), ..Params::NOMINAL };
+                    let c = match rng.below(6) {
+                        0 | 1 => Command::Program(set),
+                        2 => Command::StartTemporary(set),
+                        3 => Command::StepTemporary(set),
+                        4 => Command::EndTemporary,
+                        _ => Command::MagnetResponse(rng.below(2) == 0),
+                    };
+                    apply(&mut s, &mut lines, now, &mut rng, Event::Command(c));
+                }
+                if commands && rng.below(300) == 0 {
+                    magnet = !magnet;
+                }
+                if commands && rng.below(500) == 0 {
+                    battery = [Battery::Bol, Battery::Ern, Battery::Ert][rng.below(3) as usize];
+                }
+                let activity = if commands { rng.below(8) as u8 } else { 0 };
+                let link_up = commands && rng.below(2) == 0;
+                apply(&mut s, &mut lines, now, &mut rng, Event::Tick { now: Micros(now), activity, magnet, battery, link_up });
                 next_tick += 20_000;
             }
         }
@@ -159,7 +187,20 @@ fn run(mode: Mode, seed: u64, events: usize) {
 fn an_unconfirmed_chamber_has_a_report_to_come() {
     for mode in [Mode::DDD, Mode::DDI, Mode::VDD, Mode::DOO, Mode::VVI, Mode::AAI, Mode::VOO, Mode::AOO, Mode::AAT, Mode::VVT] {
         for seed in 1..=40u64 {
-            run(mode, seed * 0x9E37_79B9, 6_000);
+            run(mode, seed * 0x9E37_79B9, 6_000, false);
+        }
+    }
+}
+
+/// The same with the State machine exercised: parameter sets programmed in
+/// any Mode (rate-adaptive ones among them), temporary pacing started,
+/// stepped and ended, the magnet response programmed, the magnet applied
+/// and removed, the battery's state changed, the activity varied.
+#[test]
+fn an_unconfirmed_chamber_has_a_report_to_come_across_changes_of_state() {
+    for mode in [Mode::DDD, Mode::VVI, Mode::AAI, Mode::DDI, Mode::VDD] {
+        for seed in 1..=300u64 {
+            run(mode, seed * 0x85EB_CA6B, 8_000, true);
         }
     }
 }

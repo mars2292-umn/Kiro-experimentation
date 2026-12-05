@@ -1,4 +1,5 @@
 import Sched.Slots
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # An armed deadline slot belongs to a Job that is pending or in progress
@@ -412,7 +413,7 @@ macro_rules
 theorem enter_safe_state_dx {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} 
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : DXK cfg k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals dx_close
 

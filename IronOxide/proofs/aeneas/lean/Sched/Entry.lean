@@ -1,4 +1,5 @@
 import Sched.Run
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # What the Kernel's own functions do to the scheduler state
@@ -244,13 +245,13 @@ theorem clear_partition_releases_r {k k' : logic.kernel.Kernel NT NR NP NL NS NE
 theorem safe_loop_r {cfg : logic.Config NT NR NP} :
     ∀ (n : Nat) (s : logic.sched.Sched NT NR NL) (t : Usize) (s' : logic.sched.Sched NT NR NL),
       NT.val - t.val = n →
-      logic.kernel.Kernel.enter_safe_state_loop s cfg t = ok s' → RSteps cfg s s' := by
+      logic.kernel.Kernel.safe_loop s cfg t = ok s' → RSteps cfg s s' := by
   intro n
   induction n with
   | zero =>
     intro s t s' hn h
-    unfold logic.kernel.Kernel.enter_safe_state_loop loop at h
-    simp only [logic.kernel.Kernel.enter_safe_state_loop.body] at h
+    unfold logic.kernel.Kernel.safe_loop loop at h
+    simp only [logic.kernel.Kernel.safe_loop.body] at h
     have hlt : ¬ t < NT := by scalar_tac
     simp only [hlt, ite_false, bind_ok] at h
     have h := ok_inj h
@@ -258,8 +259,8 @@ theorem safe_loop_r {cfg : logic.Config NT NR NP} :
     exact Relation.ReflTransGen.refl
   | succ n ih =>
     intro s t s' hn h
-    unfold logic.kernel.Kernel.enter_safe_state_loop loop at h
-    simp only [logic.kernel.Kernel.enter_safe_state_loop.body] at h
+    unfold logic.kernel.Kernel.safe_loop loop at h
+    simp only [logic.kernel.Kernel.safe_loop.body] at h
     have hlt : t < NT := by scalar_tac
     simp only [hlt, ite_true, lift, bind_ok, bind_eq_ok] at h
     obtain ⟨cf, ⟨s1, hs1, t1, ht1, hcf⟩, hloop⟩ := h
@@ -268,16 +269,16 @@ theorem safe_loop_r {cfg : logic.Config NT NR NP} :
     have ht1 := usize_add_ok ht1
     have h1 : (1#usize).val = 1 := rfl
     rw [h1] at ht1
-    have hrec : logic.kernel.Kernel.enter_safe_state_loop s1 cfg t1 = ok s' := by
-      unfold logic.kernel.Kernel.enter_safe_state_loop
-      simp only [logic.kernel.Kernel.enter_safe_state_loop.body, lift, bind_ok]
+    have hrec : logic.kernel.Kernel.safe_loop s1 cfg t1 = ok s' := by
+      unfold logic.kernel.Kernel.safe_loop
+      simp only [logic.kernel.Kernel.safe_loop.body, lift, bind_ok]
       exact hloop
     exact Relation.ReflTransGen.head (RStep.kclear _ _ _ hs1) (ih s1 t1 s' (by omega) hrec)
 
 theorem enter_safe_state_r {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : RSteps cfg k.sched k'.sched := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   · rename_i hs s hl
     dsimp only

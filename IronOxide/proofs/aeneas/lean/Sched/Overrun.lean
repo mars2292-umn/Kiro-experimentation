@@ -1,4 +1,5 @@
 import Sched.Timer
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # Overrun detection whatever the ceiling, on the Kernel's code (2026-11-19)
@@ -471,7 +472,7 @@ theorem clear_partition_releases_kept {k k' : logic.kernel.Kernel NT NR NP NL NS
 theorem enter_safe_state_budget {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : k'.budget = k.budget := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   · rfl
   · rename_i k1 hs hp s hl

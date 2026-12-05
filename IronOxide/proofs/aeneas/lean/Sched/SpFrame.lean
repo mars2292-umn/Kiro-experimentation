@@ -1,4 +1,5 @@
 import Sched.Arrive
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # The sporadic timing fields are left alone
@@ -199,7 +200,7 @@ macro_rules
 theorem enter_safe_state_sp {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : SpKept k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals sp_close
 

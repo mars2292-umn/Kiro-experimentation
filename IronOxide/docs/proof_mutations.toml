@@ -1869,11 +1869,11 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-code-safe-state-resets-the-reading"
-kills = "enter_safe_state_tk, serve_slot_now (a response leaves the Kernel's reading of the time base as it was)"
+kills = "enter_safe_state_old, then enter_safe_state_tk, serve_slot_now (a response leaves the Kernel's reading of the time base as it was; since 2026-12-04 the proofs read enter_safe_state through Sched/SafeLoop.lean, which is where the mutant first fails)"
 file = "proofs/aeneas/lean/Sched/Kernel.lean"
-find = "  ok { self1 with sched := s, safe_state := true }\n"
-replace = "  ok { self1 with sched := s, safe_state := true, now := 0#u64 }\n"
-expect = ["Sched/Time.lean"]
+find = "  ok { self2 with safe_state := true }\n"
+replace = "  ok { self2 with safe_state := true, now := 0#u64 }\n"
+expect = ["Sched/SafeLoop.lean"]
 prover = "lean"
 
 # The EasyDMA request's refusal rule as a postcondition (R17.1, R17.2; 2026-11-16).

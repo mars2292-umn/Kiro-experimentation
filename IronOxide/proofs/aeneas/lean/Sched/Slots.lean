@@ -1,4 +1,5 @@
 import Sched.Endpoint
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # An armed Budget slot is the executing Job's, on the code
@@ -284,13 +285,13 @@ macro_rules
 
 theorem enter_safe_state_loop_stk {cfg : logic.Config NT NR NP} :
     ∀ (n : Nat) (s s' : logic.sched.Sched NT NR NL) (t : Usize), NT.val - t.val = n →
-      logic.kernel.Kernel.enter_safe_state_loop s cfg t = ok s' → StkKept s s' := by
+      logic.kernel.Kernel.safe_loop s cfg t = ok s' → StkKept s s' := by
   intro n
   induction n with
   | zero =>
     intro s s' t hn h
-    unfold logic.kernel.Kernel.enter_safe_state_loop loop at h
-    simp only [logic.kernel.Kernel.enter_safe_state_loop.body] at h
+    unfold logic.kernel.Kernel.safe_loop loop at h
+    simp only [logic.kernel.Kernel.safe_loop.body] at h
     have hlt : ¬ t < NT := by scalar_tac
     simp only [hlt, ite_false, bind_ok] at h
     have h := ok_inj h
@@ -298,8 +299,8 @@ theorem enter_safe_state_loop_stk {cfg : logic.Config NT NR NP} :
     exact ⟨fun _ => rfl, rfl⟩
   | succ n ih =>
     intro s s' t hn h
-    unfold logic.kernel.Kernel.enter_safe_state_loop loop at h
-    simp only [logic.kernel.Kernel.enter_safe_state_loop.body] at h
+    unfold logic.kernel.Kernel.safe_loop loop at h
+    simp only [logic.kernel.Kernel.safe_loop.body] at h
     have hlt : t < NT := by scalar_tac
     simp only [hlt, ite_true, lift, bind_ok, bind_eq_ok] at h
     obtain ⟨cf, ⟨s1, hs1, t1, ht1, hcf⟩, hloop⟩ := h
@@ -308,9 +309,9 @@ theorem enter_safe_state_loop_stk {cfg : logic.Config NT NR NP} :
     have ht1 := usize_add_ok ht1
     have h1 : (1#usize).val = 1 := rfl
     rw [h1] at ht1
-    have hrec : logic.kernel.Kernel.enter_safe_state_loop s1 cfg t1 = ok s' := by
-      unfold logic.kernel.Kernel.enter_safe_state_loop
-      simp only [logic.kernel.Kernel.enter_safe_state_loop.body, lift, bind_ok]
+    have hrec : logic.kernel.Kernel.safe_loop s1 cfg t1 = ok s' := by
+      unfold logic.kernel.Kernel.safe_loop
+      simp only [logic.kernel.Kernel.safe_loop.body, lift, bind_ok]
       exact hloop
     have a := stk_clear_release hs1
     have b := ih s1 s' t1 (by omega) hrec
@@ -323,7 +324,7 @@ macro_rules
 theorem enter_safe_state_box {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : BOK cfg k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals bo_close
 

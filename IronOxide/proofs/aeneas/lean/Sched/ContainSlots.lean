@@ -1,4 +1,5 @@
 import Sched.ContainMore
+import Sched.SafeLoop
 import Sched.SlotsApart
 open Aeneas Aeneas.Std Result
 
@@ -486,21 +487,21 @@ theorem clear_partition_releases_qs {k k' : logic.kernel.Kernel NT NR NP NL NS N
 
 /-- The loop of `enter_safe_state` keeps the stack. -/
 theorem safe_loop_stk {s r : logic.sched.Sched NT NR NL} {cfg : logic.Config NT NR NP}
-    {t : Usize} (h : logic.kernel.Kernel.enter_safe_state_loop s cfg t = ok r) :
+    {t : Usize} (h : logic.kernel.Kernel.safe_loop s cfg t = ok r) :
     r.depth = s.depth ∧ ∀ p, stk r p = stk s p := by
-  unfold logic.kernel.Kernel.enter_safe_state_loop at h
+  unfold logic.kernel.Kernel.safe_loop at h
   refine loop_inv _ (fun x => x.1.depth = s.depth ∧ ∀ p, stk x.1 p = stk s p)
     (fun y => y.depth = s.depth ∧ ∀ p, stk y p = stk s p) ?_ ?_ (s, t) r
     ⟨rfl, fun _ => rfl⟩ h
   · rintro ⟨s1, i1⟩ ⟨s2, i2⟩ hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     have hv := clear_release_views (by assumption)
     exact ⟨hv.2.2.2.2.1.trans hinv.1, fun p => (hv.2.2.2.1 p).trans (hinv.2 p)⟩
   · rintro ⟨s1, i1⟩ y hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     exact hinv
 
@@ -509,7 +510,7 @@ keeps the stack. -/
 theorem enter_safe_state_qs {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {inP : Nat → Prop}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : QS cfg inP k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   · rename_i hs s hl
     have hst := safe_loop_stk hl

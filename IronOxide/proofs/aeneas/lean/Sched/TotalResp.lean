@@ -95,15 +95,20 @@ theorem clear_release_spec (s : logic.sched.Sched NT NR NL) (cfg : logic.Config 
     exact ⟨hs, rfl⟩)
 
 theorem safe_loop_total (cfg : logic.Config NT NR NP) (hNT : NT.val ≤ 256)
-    (s : logic.sched.Sched NT NR NL) (t : Usize) (hs : SInv s) (ht : t.val ≤ NT.val) :
-    logic.kernel.Kernel.enter_safe_state_loop s cfg t ⦃ s' => SInv s' ⦄ := by
+    (k : logic.kernel.Kernel NT NR NP NL NS NE) (t : Usize) (hs : SInv k.sched)
+    (ht : t.val ≤ NT.val) :
+    logic.kernel.Kernel.enter_safe_state_loop k cfg t ⦃ k' =>
+      SInv k'.sched ∧ k'.log = k.log ∧ k'.now = k.now ⦄ := by
   unfold logic.kernel.Kernel.enter_safe_state_loop
-  apply loop.spec_decr_nat (fun (x : logic.sched.Sched NT NR NL × Usize) => NT.val - x.2.val)
-    (fun x => SInv x.1 ∧ x.2.val ≤ NT.val)
+  apply loop.spec_decr_nat
+    (fun (x : logic.kernel.Kernel NT NR NP NL NS NE × Usize) => NT.val - x.2.val)
+    (fun x => (SInv x.1.sched ∧ x.1.log = k.log ∧ x.1.now = k.now) ∧ x.2.val ≤ NT.val)
   · intro x hx
-    obtain ⟨s1, t1⟩ := x
-    obtain ⟨h1, h2⟩ := hx
+    obtain ⟨k1, t1⟩ := x
+    obtain ⟨⟨h1, hl, hn⟩, h2⟩ := hx
     try dsimp only at h1
+    try dsimp only at hl
+    try dsimp only at hn
     try dsimp only at h2
     try dsimp only
     unfold logic.kernel.Kernel.enter_safe_state_loop.body
@@ -112,12 +117,12 @@ theorem safe_loop_total (cfg : logic.Config NT NR NP) (hNT : NT.val ≤ 256)
     · rename_i hlt
       have hlt' : t1.val < NT.val := by scalar_tac
       simp only [lift, bind_ok]
-      refine WP.spec_bind (clear_release_spec s1 cfg _ (by rw [cast8 _ (by omega)]; exact hlt') h1)
+      refine WP.spec_bind (clear_release_spec k1.sched cfg _ (by rw [cast8 _ (by omega)]; exact hlt') h1)
         (fun s2 hs2 => ?_)
       step as ⟨ t2, ht2 ⟩
-      exact ⟨hs2.1, by scalar_tac, by scalar_tac⟩
-    · exact (WP.spec_ok _).mpr h1
-  · exact ⟨hs, ht⟩
+      exact ⟨hs2.1, hl, hn, by scalar_tac, by scalar_tac⟩
+    · exact (WP.spec_ok _).mpr (And.intro h1 (And.intro hl hn))
+  · exact And.intro (And.intro hs (And.intro rfl rfl)) ht
 
 /-- `enter_safe_state`: the event, once, and every Release dropped. -/
 theorem enter_safe_state_total (k : logic.kernel.Kernel NT NR NP NL NS NE)
@@ -129,8 +134,8 @@ theorem enter_safe_state_total (k : logic.kernel.Kernel NT NR NP NL NS NE)
   · split
     · exact (WP.spec_ok _).mpr hk
     · exact WP.spec_mono (push_ki k cfg _ _ _ _ _ hk) (fun _ h => h.1)
-  · refine WP.spec_bind (safe_loop_total cfg hNT _ _ h1.s (by scalar_tac)) (fun s hs => ?_)
-    exact (WP.spec_ok _).mpr ⟨hs, h1.l, h1.n⟩
+  · refine WP.spec_bind (safe_loop_total cfg hNT _ _ h1.s (by scalar_tac)) (fun k2 hs => ?_)
+    exact (WP.spec_ok _).mpr ⟨hs.1, by rw [hs.2.1]; exact h1.l, by rw [hs.2.2]; exact h1.n⟩
 
 /-! ## The Jobs of a Partition -/
 

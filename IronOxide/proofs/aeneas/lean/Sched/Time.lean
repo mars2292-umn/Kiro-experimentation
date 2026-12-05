@@ -1,4 +1,5 @@
 import Sched.Timer
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # The time base on the code: the reading and the nominal instants
@@ -160,7 +161,7 @@ macro_rules
 theorem enter_safe_state_tk {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : TimeKept k k' := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals tk_close
 

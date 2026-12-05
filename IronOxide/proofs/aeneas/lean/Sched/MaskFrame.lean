@@ -1,4 +1,5 @@
 import Sched.SpIntake
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # A source's mask is lifted only once its window has passed (2026-11-25)
@@ -216,7 +217,7 @@ macro_rules
 theorem enter_safe_state_km {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : KM (kv k) (kv k') := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals km_close
 

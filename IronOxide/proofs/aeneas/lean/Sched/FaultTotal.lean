@@ -63,22 +63,24 @@ theorem clear_release_t (s : logic.sched.Sched NT NR NL) (cfg : logic.Config NT 
     exact Nat.le_trans (Nat.mod_le _ _) (Nat.mod_le _ _)
   step*
 
-theorem safe_loop_t (s : logic.sched.Sched NT NR NL) (cfg : logic.Config NT NR NP) (t : Usize) :
-    logic.kernel.Kernel.enter_safe_state_loop (NP := NP) s cfg t ⦃ _ => True ⦄ := by
+theorem safe_loop_t (k : logic.kernel.Kernel NT NR NP NL NS NE) (cfg : logic.Config NT NR NP)
+    (t : Usize) :
+    logic.kernel.Kernel.enter_safe_state_loop k cfg t ⦃ k' => k'.log = k.log ⦄ := by
   unfold logic.kernel.Kernel.enter_safe_state_loop
-  apply loop.spec_decr_nat (fun (x : logic.sched.Sched NT NR NL × Usize) => NT.val - x.2.val)
-    (fun _ => True)
-  · intro x _
-    obtain ⟨s1, t1⟩ := x
-    simp only
+  apply loop.spec_decr_nat
+    (fun (x : logic.kernel.Kernel NT NR NP NL NS NE × Usize) => NT.val - x.2.val)
+    (fun x => x.1.log = k.log)
+  · intro x hx
+    obtain ⟨k1, t1⟩ := x
+    simp only at hx ⊢
     unfold logic.kernel.Kernel.enter_safe_state_loop.body
     split
     · rename_i ht
-      have hc := clear_release_t s1 cfg t1 (by scalar_tac)
+      have hc := clear_release_t k1.sched cfg t1 (by scalar_tac)
       simp only [lift]
       step*
     · step*
-  · trivial
+  · rfl
 
 /-- **Entering the safe state returns from any state with a well-formed
 log**, in the safe state and with the log well formed. -/
@@ -87,12 +89,13 @@ theorem enter_safe_state_any (k : logic.kernel.Kernel NT NR NP NL NS NE) (cfg : 
     logic.kernel.Kernel.enter_safe_state k cfg ⦃ k' => k'.safe_state = true ∧ LogWf k'.log ⦄ := by
   unfold logic.kernel.Kernel.enter_safe_state
   split
-  · have hl := safe_loop_t (NP := NP) k.sched cfg 0#usize
-    step*
+  · simp only [bind_ok]
+    refine WP.spec_bind (safe_loop_t k cfg 0#usize) (fun k2 h2 => ?_)
+    exact (WP.spec_ok _).mpr ⟨rfl, by rw [h2]; exact h⟩
   · have hp := push_event_wf k cfg logic.log.EV_SAFE_STATE 255#u8 255#u8 0#u64 0#u32 h
-    step*
-    have hl := safe_loop_t (NP := NP) (by assumption : logic.kernel.Kernel NT NR NP NL NS NE).sched cfg 0#usize
-    step*
+    refine WP.spec_bind hp (fun k1 h1 => ?_)
+    refine WP.spec_bind (safe_loop_t k1 cfg 0#usize) (fun k2 h2 => ?_)
+    exact (WP.spec_ok _).mpr ⟨rfl, by rw [h2]; first | exact h1 | exact h1.1 | exact h1.2⟩
 
 /-- **A Kernel fault returns from any state with a well-formed log**
 (R14.4), in the safe state and with the log well formed: the path of

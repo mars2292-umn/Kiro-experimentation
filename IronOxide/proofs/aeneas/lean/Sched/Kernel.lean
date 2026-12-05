@@ -1830,42 +1830,43 @@ def rsk_logic.logic.sched.Sched.clear_release
 def rsk_logic.logic.log.EV_SAFE_STATE : Std.U8 := 18#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]: loop body 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4114:8-4128:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4108:8-4122:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state]
     Visibility: public -/
 @[rust_loop_body, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state"]
 def rsk_logic.logic.kernel.Kernel.enter_safe_state_loop.body
-  {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize}
-  (cfg : rsk_logic.logic.Config NT NR NP)
-  (s : rsk_logic.logic.sched.Sched NT NR NL) (t : Std.Usize) :
-  Result (ControlFlow ((rsk_logic.logic.sched.Sched NT NR NL) × Std.Usize)
-    (rsk_logic.logic.sched.Sched NT NR NL))
+  {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
+  Std.Usize} {NE : Std.Usize} (cfg : rsk_logic.logic.Config NT NR NP)
+  (self : rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE) (t : Std.Usize) :
+  Result (ControlFlow ((rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE) ×
+    Std.Usize) (rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE))
   := do
   if t < NT
   then
     let i ← lift (UScalar.cast .U8 t)
-    let s1 ← rsk_logic.logic.sched.Sched.clear_release s cfg i
+    let s ← rsk_logic.logic.sched.Sched.clear_release self.sched cfg i
     let t1 ← t + 1#usize
-    ok (cont (s1, t1))
-  else ok (done s)
+    ok (cont ({ self with sched := s }, t1))
+  else ok (done self)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]: loop 0:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4114:8-4128:9
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4108:8-4122:9
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state]
     Visibility: public -/
 @[rust_loop, rust_fun
   "rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::enter_safe_state"]
 def rsk_logic.logic.kernel.Kernel.enter_safe_state_loop
-  {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize}
-  (s : rsk_logic.logic.sched.Sched NT NR NL)
+  {NT : Std.Usize} {NR : Std.Usize} {NP : Std.Usize} {NL : Std.Usize} {NS :
+  Std.Usize} {NE : Std.Usize}
+  (self : rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE)
   (cfg : rsk_logic.logic.Config NT NR NP) (t : Std.Usize) :
-  Result (rsk_logic.logic.sched.Sched NT NR NL)
+  Result (rsk_logic.logic.kernel.Kernel NT NR NP NL NS NE)
   := do
   loop
-    (fun (s1, t1) => rsk_logic.logic.kernel.Kernel.enter_safe_state_loop.body
-      cfg s1 t1)
-    (s, t)
+    (fun (self1, t1) =>
+      rsk_logic.logic.kernel.Kernel.enter_safe_state_loop.body cfg self1 t1)
+    (self, t)
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::enter_safe_state]:
     Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4088:4-4088:64
@@ -1886,9 +1887,9 @@ def rsk_logic.logic.kernel.Kernel.enter_safe_state
     else
       rsk_logic.logic.kernel.Kernel.push_event self cfg
         rsk_logic.logic.log.EV_SAFE_STATE 255#u8 255#u8 0#u64 0#u32
-  let s ←
-    rsk_logic.logic.kernel.Kernel.enter_safe_state_loop self1.sched cfg 0#usize
-  ok { self1 with sched := s, safe_state := true }
+  let self2 ←
+    rsk_logic.logic.kernel.Kernel.enter_safe_state_loop self1 cfg 0#usize
+  ok { self2 with safe_state := true }
 
 /-- [rsk_logic::logic::log::EV_PARTITION_STOP]
     Source: 'crates/rsk-logic/src/logic/log.rs', lines 32:0-32:31
@@ -3354,7 +3355,7 @@ def rsk_logic.logic.log.EV_DEBUGGER : Std.U8 := 23#u8
 def rsk_logic.logic.log.EV_WATCHDOG_RESET : Std.U8 := 15#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::boot_info]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4141:4-4141:95
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4135:4-4135:95
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::boot_info]
     Visibility: public -/
 @[rust_fun
@@ -3387,7 +3388,7 @@ def rsk_logic.logic.kernel.Kernel.boot_info
 def rsk_logic.logic.log.EV_BOOT_CHECK : Std.U8 := 14#u8
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::boot_check_failed]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4156:4-4156:78
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4150:4-4150:78
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::boot_check_failed]
     Visibility: public -/
 @[rust_fun
@@ -3405,7 +3406,7 @@ def rsk_logic.logic.kernel.Kernel.boot_check_failed
   rsk_logic.logic.kernel.Kernel.enter_safe_state self1 cfg
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::ack_reinit]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4168:4-4168:73
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4162:4-4162:73
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::ack_reinit]
     Visibility: public -/
 @[rust_fun
@@ -3422,7 +3423,7 @@ def rsk_logic.logic.kernel.Kernel.ack_reinit
   ok { self with reinit_partition := a }
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::ack_stop_dma]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4180:4-4180:75
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4174:4-4174:75
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::ack_stop_dma]
     Visibility: public -/
 @[rust_fun
@@ -3540,7 +3541,7 @@ def rsk_logic.logic.sched.Sched.select
     else ok none
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::select]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4195:4-4195:70
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4189:4-4189:70
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::select]
     Visibility: public -/
 @[rust_fun
@@ -3560,7 +3561,7 @@ def rsk_logic.logic.kernel.Kernel.select
     else ok none
 
 /-- [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<NT, NR, NP, NL, NS, NE>}::settle]:
-    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4283:4-4283:80
+    Source: 'crates/rsk-logic/src/logic/kernel.rs', lines 4277:4-4277:80
     Name pattern: [rsk_logic::logic::kernel::{rsk_logic::logic::kernel::Kernel<@NT, @NR, @NP, @NL, @NS, @NE>}::settle]
     Visibility: public -/
 @[rust_fun

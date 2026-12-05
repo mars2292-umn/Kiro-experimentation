@@ -1,4 +1,5 @@
 import Sched.ArchIrq
+import Sched.SafeLoop
 import Sched.Timer
 import Sched.Settle
 open Aeneas Aeneas.Std Result
@@ -110,24 +111,24 @@ theorem unlock_ss {cfg : logic.Config NT NR NP} {s s' : logic.sched.Sched NT NR 
 variable {k k' : logic.kernel.Kernel NT NR NP NL NS NE} {cfg : logic.Config NT NR NP}
 
 theorem safe_loop_ss {s s' : logic.sched.Sched NT NR NL} {t : Usize}
-    (h : logic.kernel.Kernel.enter_safe_state_loop s cfg t = ok s') : SS s' s := by
-  unfold logic.kernel.Kernel.enter_safe_state_loop at h
+    (h : logic.kernel.Kernel.safe_loop s cfg t = ok s') : SS s' s := by
+  unfold logic.kernel.Kernel.safe_loop at h
   refine loop_inv _ (fun x => SS x.1 s) (fun r => SS r s) ?_ ?_ (s, t) s' (SS.refl s) h
   · rintro ⟨st, c⟩ ⟨st', c'⟩ hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     exact hinv.trans (clear_release_ss (by assumption))
   · rintro ⟨st, c⟩ y hinv hb
     dsimp only at hinv hb ⊢
-    unfold logic.kernel.Kernel.enter_safe_state_loop.body at hb
+    unfold logic.kernel.Kernel.safe_loop.body at hb
     peel hb
     exact hinv
 
 /-- The safe state ends no Job: it drops Releases. -/
 theorem enter_safe_state_ss (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') :
     SS k'.sched k.sched := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   · dsimp only
     exact safe_loop_ss (by assumption)

@@ -1,4 +1,5 @@
 import Sched.Nvic
+import Sched.SafeLoop
 open Aeneas Aeneas.Std Result
 
 /-! # The Health_Monitor's responses are contained (2026-11-25)
@@ -591,7 +592,7 @@ macro_rules
 theorem enter_safe_state_fl {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {p : Nat}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : FL p (fv k) (fv k') := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals fl_close
 

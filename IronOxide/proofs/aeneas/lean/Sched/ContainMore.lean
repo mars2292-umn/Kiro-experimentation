@@ -1,4 +1,5 @@
 import Sched.Contain
+import Sched.SafeLoop
 import Sched.Overrun
 open Aeneas Aeneas.Std Result
 
@@ -142,7 +143,7 @@ macro_rules
 theorem enter_safe_state_bu {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     {cfg : logic.Config NT NR NP} {inP : Nat → Prop}
     (h : logic.kernel.Kernel.enter_safe_state k cfg = ok k') : BU inP k.budget k'.budget := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   peel h
   all_goals bu_close
 

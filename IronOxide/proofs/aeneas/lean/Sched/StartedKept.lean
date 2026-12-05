@@ -1,4 +1,5 @@
 import Sched.EntryRun
+import Sched.SafeLoop
 import Sched.LoopInv
 open Aeneas Aeneas.Std Result
 
@@ -134,7 +135,7 @@ sk_reg svc_unlock_sk
 set_option maxHeartbeats 16000000 in
 theorem enter_safe_state_sk (h : logic.kernel.Kernel.enter_safe_state k cfg  = ok k') :
     k'.started = k.started := by
-  unfold logic.kernel.Kernel.enter_safe_state at h
+  have h := enter_safe_state_old h
   sk_peel h
 
 sk_reg enter_safe_state_sk
