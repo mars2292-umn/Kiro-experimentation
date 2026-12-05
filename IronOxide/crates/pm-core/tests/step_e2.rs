@@ -60,10 +60,10 @@ fn pvc(at: u32) -> Option<(Marker, Micros)> {
 /// 850,000 and the ventricular Pace at 1,000,000 (nominal set: E =
 /// 1,000,000, Fixed AV Delay 150,000).
 fn started(p: &Params) -> State {
-    let (s, a) = step(p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (at(850_000), at(1_000_000)));
-    let (s, _) = step(p, &s, paced(A, 850_000));
-    let (s, a) = step(p, &s, paced(V, 1_000_000));
+    let (s, _) = step_armed(p, &s, paced(A, 850_000));
+    let (s, a) = step_armed(p, &s, paced(V, 1_000_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_850_000), at(2_000_000)));
     s
 }
@@ -90,24 +90,24 @@ fn the_dynamic_av_delay_follows_the_last_cycle_within_its_limits() {
     let s = started(&p);
     assert!(!s.cycle_known, "one ventricular event is no cycle");
 
-    let (s, a) = step(&p, &s, sense(V, 1_600_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_600_000));
     assert_eq!((s.cycle_known, s.last_cycle), (true, 600_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_510_000), at(2_600_000)));
 
-    let (s, a) = step(&p, &s, sense(V, 1_950_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_950_000));
     assert_eq!(s.last_cycle, 350_000);
     assert_eq!((a.atrial, a.ventricular), (at(2_897_500), at(2_950_000)));
 
     // Below the minimum: the minimum.
-    let (s, a) = step(&p, &s, sense(V, 2_280_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 2_280_000));
     assert_eq!(s.last_cycle, 330_000);
     assert_eq!((a.atrial, a.ventricular), (at(3_230_000), at(3_280_000)));
 
     // The atrial Pace starts that delay: the ventricular Pace is where it ends.
-    let (s, a) = step(&p, &s, paced(A, 3_230_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 3_230_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     // A cycle of the LRL interval: the Fixed AV Delay exactly.
-    let (s, a) = step(&p, &s, paced(V, 3_280_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 3_280_000));
     assert_eq!(s.last_cycle, 1_000_000);
     assert_eq!((a.atrial, a.ventricular), (at(4_130_000), at(4_280_000)));
 
@@ -115,11 +115,11 @@ fn the_dynamic_av_delay_follows_the_last_cycle_within_its_limits() {
     // delay is the maximum, not 300,000. A tracked Sense after the PVARP
     // (to 3,530,000) shows it.
     let long = State { last_cycle: 2_000_000, ..s };
-    let (_, a) = step(&p, &long, sense(A, 3_600_000));
+    let (_, a) = step_armed(&p, &long, sense(A, 3_600_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(3_750_000)));
     // A cycle of zero length: the minimum.
     let short = State { last_cycle: 0, ..s };
-    let (_, a) = step(&p, &short, sense(A, 3_600_000));
+    let (_, a) = step_armed(&p, &short, sense(A, 3_600_000));
     assert_eq!(a.ventricular, at(3_650_000));
 }
 
@@ -128,7 +128,7 @@ fn the_dynamic_av_delay_follows_the_last_cycle_within_its_limits() {
 fn the_fixed_av_delay_ignores_the_cycle() {
     let p = Params { url: interval_of_ppm(175), ..params(Mode::DDD) };
     let s = started(&p);
-    let (s, a) = step(&p, &s, sense(V, 1_600_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_600_000));
     assert_eq!((s.cycle_known, s.last_cycle), (true, 600_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_450_000), at(2_600_000)));
 }
@@ -139,9 +139,9 @@ fn the_offset_shortens_the_dynamic_delay() {
     let p = Params { dynamic_av: true, sensed_av_offset: 30_000, url: interval_of_ppm(175), ..params(Mode::DDD) };
     let s = started(&p);
     // Cycle 600,000: the paced delay is 90,000; the PVARP runs to 1,850,000.
-    let (s, a) = step(&p, &s, sense(V, 1_600_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_600_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_510_000), at(2_600_000)));
-    let (_, a) = step(&p, &s, sense(A, 2_000_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 2_000_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(2_060_000)));
 }
 
@@ -160,34 +160,34 @@ fn the_offset_shortens_the_dynamic_delay() {
 #[test]
 fn an_atrial_rate_above_the_url_is_tracked_no_faster_than_the_url() {
     let p = params(Mode::DDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     // Before any ventricular event there is no interval to keep.
-    let (s, a) = step(&p, &s, sense(A, 100_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 100_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(250_000)));
-    let (s, a) = step(&p, &s, paced(V, 250_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 250_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_100_000), at(1_250_000)));
 
     // The PVARP ends at 500,000: this Sense is tracked, and its Pace waits
     // for the URL interval.
-    let (s, a) = step(&p, &s, sense(A, 500_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 500_000));
     assert_eq!(a.markers.atrial, sensed(500_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(750_000)));
-    let (s, a) = step(&p, &s, paced(V, 750_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 750_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_600_000), at(1_750_000)));
 
-    let (t, a) = step(&p, &s, sense(A, 900_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 900_000));
     assert_eq!(a.markers.atrial, refractory(900_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     assert_eq!(timing(&t), timing(&s));
 
     // AS + AV is past the URL interval's end (1,250,000): not delayed.
-    let (s, a) = step(&p, &s, sense(A, 1_300_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 1_300_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(1_450_000)));
-    let (s, a) = step(&p, &s, paced(V, 1_450_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 1_450_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_300_000), at(2_450_000)));
 
     // The PVARP ends at 1,700,000 exactly: tracked, and delayed again.
-    let (_, a) = step(&p, &s, sense(A, 1_700_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 1_700_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(1_950_000)));
 }
 
@@ -196,10 +196,10 @@ fn an_atrial_rate_above_the_url_is_tracked_no_faster_than_the_url() {
 #[test]
 fn a_triggered_pace_is_not_held_to_the_url() {
     let p = params(Mode::VVT);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, _) = step(&p, &s, paced(V, 1_000_000));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &s, paced(V, 1_000_000));
     // The VRP ends at 1,320,000; the URL interval at 1,500,000.
-    let (_, a) = step(&p, &s, sense(V, 1_400_000));
+    let (_, a) = step_armed(&p, &s, sense(V, 1_400_000));
     assert_eq!(a.ventricular, at(1_400_000));
 }
 
@@ -222,38 +222,38 @@ fn a_pvc_extends_the_pvarp_in_at_most_one_cycle_of_two() {
     let s = started(&p);
     assert!(!s.pvarp_extended);
 
-    let (t, a) = step(&p, &s, sense(A, 1_200_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 1_200_000));
     assert_eq!(a.markers.atrial, refractory(1_200_000));
     assert_eq!(timing(&t), timing(&s));
 
     // No atrial event since the ventricular Pace: a PVC.
-    let (s, a) = step(&p, &s, sense(V, 1_400_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_400_000));
     assert_eq!(a.markers.ventricular, sensed(1_400_000));
     assert_eq!(a.markers.augmentation, pvc(1_400_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_250_000), at(2_400_000)));
     assert!(s.pvarp_extended && !s.pvarp_extended_last_cycle);
-    let (t, a) = step(&p, &s, sense(A, 1_700_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 1_700_000));
     assert_eq!(a.markers.atrial, refractory(1_700_000));
     assert_eq!(timing(&t), timing(&s));
 
     // A Refractory sense is no atrial event: the next ventricular Sense is
     // a PVC as well, and its PVARP is the programmed one.
-    let (s, a) = step(&p, &s, sense(V, 1_800_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_800_000));
     assert_eq!(a.markers.augmentation, pvc(1_800_000));
     assert!(!s.pvarp_extended && s.pvarp_extended_last_cycle);
-    let (s, a) = step(&p, &s, sense(A, 2_100_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 2_100_000));
     assert_eq!(a.markers.atrial, sensed(2_100_000));
     assert_eq!(a.markers.augmentation, None);
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(2_300_000)));
 
     // A cycle without a PVC, then a PVC: extended again.
-    let (s, a) = step(&p, &s, paced(V, 2_300_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 2_300_000));
     assert_eq!(a.markers.augmentation, None);
     assert!(!s.pvarp_extended && !s.pvarp_extended_last_cycle);
-    let (s, a) = step(&p, &s, sense(V, 2_700_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 2_700_000));
     assert_eq!(a.markers.augmentation, pvc(2_700_000));
     assert!(s.pvarp_extended);
-    let (t, a) = step(&p, &s, sense(A, 3_000_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 3_000_000));
     assert_eq!(a.markers.atrial, refractory(3_000_000));
     assert_eq!(timing(&t), timing(&s));
 }
@@ -265,17 +265,17 @@ fn a_pvc_extends_the_pvarp_in_at_most_one_cycle_of_two() {
 fn a_pvc_without_the_extension_and_in_a_single_chamber_mode() {
     let p = params(Mode::DDD);
     let s = started(&p);
-    let (s, a) = step(&p, &s, sense(V, 1_400_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_400_000));
     assert_eq!(a.markers.augmentation, pvc(1_400_000));
     assert!(!s.pvarp_extended);
     // The PVARP ends at 1,650,000.
-    let (_, a) = step(&p, &s, sense(A, 1_700_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 1_700_000));
     assert_eq!(a.markers.atrial, sensed(1_700_000));
 
     let p = params(Mode::VVI);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, _) = step(&p, &s, paced(V, 1_000_000));
-    let (_, a) = step(&p, &s, sense(V, 1_400_000));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &s, paced(V, 1_000_000));
+    let (_, a) = step_armed(&p, &s, sense(V, 1_400_000));
     assert_eq!(a.markers.ventricular, sensed(1_400_000));
     assert_eq!(a.markers.augmentation, None);
 }
@@ -292,12 +292,12 @@ fn a_pvc_without_the_extension_and_in_a_single_chamber_mode() {
 fn a_ventricular_sense_just_after_an_atrial_pace_is_discarded() {
     for mode in [Mode::DDD, Mode::DDI] {
         let p = params(mode);
-        let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-        let (s, _) = step(&p, &s, paced(A, 850_000));
-        let (t, a) = step(&p, &s, sense(V, 880_000));
+        let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+        let (s, _) = step_armed(&p, &s, paced(A, 850_000));
+        let (t, a) = step_armed(&p, &s, sense(V, 880_000));
         assert_eq!(a, Arming::NONE, "{mode:?}");
         assert_eq!(t, s, "{mode:?}: Property P3");
-        let (t, a) = step(&p, &s, sense(V, 890_000));
+        let (t, a) = step_armed(&p, &s, sense(V, 890_000));
         assert_eq!(a.markers.ventricular, sensed(890_000));
         assert_eq!(a.markers.augmentation, None, "an atrial Pace came before it");
         assert_eq!((a.atrial, a.ventricular), (at(1_740_000), at(1_890_000)));
@@ -306,14 +306,14 @@ fn a_ventricular_sense_just_after_an_atrial_pace_is_discarded() {
     }
     // After an atrial Sense: no blanking.
     let p = params(Mode::DDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, _) = step(&p, &s, sense(A, 600_000));
-    let (_, a) = step(&p, &s, sense(V, 610_000));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &s, sense(A, 600_000));
+    let (_, a) = step_armed(&p, &s, sense(V, 610_000));
     assert_eq!(a.markers.ventricular, sensed(610_000));
     // VDD paces no atrium and so never blanks.
     let p = params(Mode::VDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, _) = step(&p, &s, sense(A, 600_000));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &s, sense(A, 600_000));
     assert!(!s.chamber[1].blanked);
 }
 
@@ -329,36 +329,36 @@ fn a_parameter_is_read_only_in_the_modes_the_table_gives_it_to() {
     // and extends nothing.
     let p = all(Mode::DDI);
     let s = started(&p);
-    let (s, a) = step(&p, &s, sense(V, 1_600_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_600_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_450_000), at(2_600_000)));
     assert_eq!(a.markers.augmentation, pvc(1_600_000));
     assert!(!s.pvarp_extended);
     // DOO: the delay stays fixed (nothing is sensed; two paced cycles).
     let p = all(Mode::DOO);
     let s = started(&p);
-    let (s, _) = step(&p, &s, paced(A, 1_850_000));
-    let (_, a) = step(&p, &s, paced(V, 2_000_000));
+    let (s, _) = step_armed(&p, &s, paced(A, 1_850_000));
+    let (_, a) = step_armed(&p, &s, paced(V, 2_000_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_850_000), at(3_000_000)));
 
     // VDD: dynamic and extended, without the offset. Cycle 600,000: the
     // delay is 90,000; the PVC's PVARP runs to 1,950,000.
     let p = all(Mode::VDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, _) = step(&p, &s, paced(V, 1_000_000));
-    let (s, a) = step(&p, &s, sense(V, 1_600_000));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &s, paced(V, 1_000_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_600_000));
     assert_eq!(a.ventricular, at(2_600_000));
     assert!(s.pvarp_extended);
-    let (t, a) = step(&p, &s, sense(A, 1_900_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 1_900_000));
     assert_eq!(a.markers.atrial, refractory(1_900_000));
     assert_eq!(timing(&t), timing(&s));
-    let (_, a) = step(&p, &s, sense(A, 2_000_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 2_000_000));
     assert_eq!(a.ventricular, at(2_090_000), "the paced delay: VDD has no offset");
 
     // DDD: all three (the offset is in `the_offset_shortens_the_dynamic_delay`).
     let p = all(Mode::DDD);
     let s = started(&p);
-    let (s, _) = step(&p, &s, sense(V, 1_600_000));
+    let (s, _) = step_armed(&p, &s, sense(V, 1_600_000));
     assert!(s.pvarp_extended);
-    let (_, a) = step(&p, &s, sense(A, 2_000_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 2_000_000));
     assert_eq!(a.ventricular, at(2_060_000));
 }

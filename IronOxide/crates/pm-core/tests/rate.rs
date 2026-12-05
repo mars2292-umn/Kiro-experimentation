@@ -67,17 +67,17 @@ fn run(p: Params, seconds: u64, activity: impl Fn(u64) -> u8, senses: &[(Chamber
             0 => {
                 next_tick += u64::from(CONTROL_PERIOD_US);
                 r.trace.push((t, params.mode, s.atr.phase));
-                step(&params, &s, tick(t, activity(t)))
+                step_armed(&params, &s, tick(t, activity(t)))
             }
             1 => {
                 let c = senses[next_sense].0;
                 next_sense += 1;
-                step(&params, &s, sense(c, t, 1))
+                step_armed(&params, &s, sense(c, t, 1))
             }
             k => {
                 let c = if k == 2 { A } else { V };
                 r.paces.push((c, t));
-                step(&params, &s, Event::Paced { chamber: c, at: Micros(t) })
+                step_armed(&params, &s, Event::Paced { chamber: c, at: Micros(t) })
             }
         };
         for (c, m) in [(A, arming.markers.atrial), (V, arming.markers.ventricular)] {
@@ -474,18 +474,18 @@ fn programmed(p: Params) -> State {
 fn continuous_noise_does_not_inhibit() {
     for (mode, c) in [(Mode::VVI, V), (Mode::AAI, A)] {
         let p = set(mode, 60);
-        let (s, _) = step(&p, &programmed(p), tick(0, 0));
+        let (s, _) = step_armed(&p, &programmed(p), tick(0, 0));
         let k = c.index();
         let pending = s.chamber[k].pending;
         assert_eq!(pending.at, Micros(1_000_000));
-        let (mut s, _) = step(&p, &s, Event::Paced { chamber: c, at: Micros(1_000_000) });
+        let (mut s, _) = step_armed(&p, &s, Event::Paced { chamber: c, at: Micros(1_000_000) });
         let pending = s.chamber[k].pending;
         assert_eq!(pending.at, Micros(2_000_000));
         // An edge every 50 ms from the Pace to the next one.
         let mut noise = 0;
         let mut refractory = 0;
         for n in 1..20u64 {
-            let (t, a) = step(&p, &s, sense(c, 1_000_000 + n * 50_000, 1));
+            let (t, a) = step_armed(&p, &s, sense(c, 1_000_000 + n * 50_000, 1));
             assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep), "{mode:?} edge {n}");
             assert_eq!(t.chamber[k].pending, pending);
             match if c == A { a.markers.atrial } else { a.markers.ventricular } {
@@ -499,9 +499,9 @@ fn continuous_noise_does_not_inhibit() {
         assert_eq!((refractory, noise), if c == V { (6, 13) } else { (4, 15) }, "{mode:?}");
         // The Pace is delivered: the next cycle is noisy again until an
         // edge comes alone.
-        let (s, a) = step(&p, &s, Event::Paced { chamber: c, at: Micros(2_000_000) });
+        let (s, a) = step_armed(&p, &s, Event::Paced { chamber: c, at: Micros(2_000_000) });
         assert!(matches!(if c == A { a.atrial } else { a.ventricular }, Pace::At { at: Micros(3_000_000), .. }));
-        let (s, a) = step(&p, &s, sense(c, 2_600_000, 1));
+        let (s, a) = step_armed(&p, &s, sense(c, 2_600_000, 1));
         assert!(matches!(if c == A { a.atrial } else { a.ventricular }, Pace::At { at: Micros(3_600_000), .. }), "{mode:?}: an edge 600 ms after the last is a Sense");
         assert_eq!(s.chamber[k].last, Micros(2_600_000));
     }
@@ -516,15 +516,15 @@ fn continuous_noise_does_not_inhibit() {
 fn continuous_atrial_noise_is_not_tracked() {
     for mode in [Mode::DDD, Mode::VDD, Mode::DDI] {
         let p = set(mode, 60);
-        let (s, _) = step(&p, &programmed(p), tick(0, 0));
-        let (mut s, _) = step(&p, &s, Event::Paced { chamber: V, at: Micros(1_000_000) });
+        let (s, _) = step_armed(&p, &programmed(p), tick(0, 0));
+        let (mut s, _) = step_armed(&p, &s, Event::Paced { chamber: V, at: Micros(1_000_000) });
         let pending = (s.chamber[0].pending, s.chamber[1].pending);
         assert_eq!(pending.1.at, Micros(2_000_000), "{mode:?}");
         // An atrial edge every 50 ms from the ventricular Pace until the
         // atrial Pace would be due (850 ms after it).
         let (mut noise, mut refractory) = (0, 0);
         for n in 1..17u64 {
-            let (t, a) = step(&p, &s, sense(A, 1_000_000 + n * 50_000, 1));
+            let (t, a) = step_armed(&p, &s, sense(A, 1_000_000 + n * 50_000, 1));
             assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep), "{mode:?} edge {n}");
             assert_eq!((t.chamber[0].pending, t.chamber[1].pending), pending, "{mode:?} edge {n}");
             match a.markers.atrial {
@@ -538,8 +538,8 @@ fn continuous_atrial_noise_is_not_tracked() {
         assert_eq!((refractory, noise), (4, 12), "{mode:?}");
         // The next cycle: an atrial edge that comes alone, 600 ms after the
         // ventricular Pace, is a Sense, and DDD and VDD track it.
-        let (s, _) = step(&p, &s, Event::Paced { chamber: V, at: Micros(2_000_000) });
-        let (_, a) = step(&p, &s, sense(A, 2_600_000, 1));
+        let (s, _) = step_armed(&p, &s, Event::Paced { chamber: V, at: Micros(2_000_000) });
+        let (_, a) = step_armed(&p, &s, sense(A, 2_600_000, 1));
         assert_eq!(a.markers.atrial, Some((Marker::Sense { refractory: false }, Micros(2_600_000))), "{mode:?}");
         if mode != Mode::DDI {
             assert!(matches!(a.ventricular, Pace::At { at: Micros(2_750_000), .. }), "{mode:?}: {:?}", a.ventricular);
@@ -552,32 +552,32 @@ fn continuous_atrial_noise_is_not_tracked() {
 #[test]
 fn the_noise_rule_on_both_sides_of_the_noise_interval() {
     let p = set(Mode::VVI, 60);
-    let (s, _) = step(&p, &programmed(p), tick(0, 0));
-    let (s, _) = step(&p, &s, Event::Paced { chamber: V, at: Micros(1_000_000) });
+    let (s, _) = step_armed(&p, &programmed(p), tick(0, 0));
+    let (s, _) = step_armed(&p, &s, Event::Paced { chamber: V, at: Micros(1_000_000) });
     // A refractory edge at 1.30 s (the VRP ends at 1.32 s).
-    let (s, a) = step(&p, &s, sense(V, 1_300_000, 1));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_300_000, 1));
     assert_eq!(a.markers.ventricular, Some((Marker::Sense { refractory: true }, Micros(1_300_000))));
     let gap = u64::from(NOISE_INTERVAL_US);
     // The next edge less than the interval after it: noise.
-    let (_, a) = step(&p, &s, sense(V, 1_300_000 + gap - 1, 1));
+    let (_, a) = step_armed(&p, &s, sense(V, 1_300_000 + gap - 1, 1));
     assert_eq!(a.markers.ventricular, Some((Marker::Noise, Micros(1_300_000 + gap - 1))));
     assert_eq!(a.ventricular, Pace::Keep);
     // Exactly the interval after it: a Sense, which inhibits.
-    let (t, a) = step(&p, &s, sense(V, 1_300_000 + gap, 1));
+    let (t, a) = step_armed(&p, &s, sense(V, 1_300_000 + gap, 1));
     assert_eq!(a.markers.ventricular, Some((Marker::Sense { refractory: false }, Micros(1_300_000 + gap))));
     assert!(matches!(a.ventricular, Pace::At { .. }));
     assert!(t.chamber[1].noisy, "a new cycle begins noisy until an edge comes alone");
     // Far from any other edge, but two edges in the one service: noise.
-    let (q, _) = step(&p, &programmed(p), tick(0, 0));
-    let (q, _) = step(&p, &q, Event::Paced { chamber: V, at: Micros(1_000_000) });
-    let (_, a) = step(&p, &q, sense(V, 1_700_000, 2));
+    let (q, _) = step_armed(&p, &programmed(p), tick(0, 0));
+    let (q, _) = step_armed(&p, &q, Event::Paced { chamber: V, at: Micros(1_000_000) });
+    let (_, a) = step_armed(&p, &q, sense(V, 1_700_000, 2));
     assert_eq!(a.markers.ventricular, Some((Marker::Noise, Micros(1_700_000))));
-    let (_, a) = step(&p, &q, sense(V, 1_700_000, 1));
+    let (_, a) = step_armed(&p, &q, sense(V, 1_700_000, 1));
     assert_eq!(a.markers.ventricular, Some((Marker::Sense { refractory: false }, Micros(1_700_000))));
     // Once an edge has come alone the cycle is not noisy: a close edge
     // after it is in the new refractory period, a Refractory sense.
-    let (u, _) = step(&p, &q, sense(V, 1_700_000, 1));
-    let (_, a) = step(&p, &u, sense(V, 1_750_000, 3));
+    let (u, _) = step_armed(&p, &q, sense(V, 1_700_000, 1));
+    let (_, a) = step_armed(&p, &u, sense(V, 1_750_000, 3));
     assert_eq!(a.markers.ventricular, Some((Marker::Sense { refractory: true }, Micros(1_750_000))));
 }
 
@@ -585,9 +585,9 @@ fn the_noise_rule_on_both_sides_of_the_noise_interval() {
 #[test]
 fn a_chamber_that_is_not_sensed_is_never_noisy() {
     let p = set(Mode::VOO, 60);
-    let (s, _) = step(&p, &programmed(p), tick(0, 0));
+    let (s, _) = step_armed(&p, &programmed(p), tick(0, 0));
     for n in 1..10u64 {
-        let (t, a) = step(&p, &s, sense(V, n * 30_000, 5));
+        let (t, a) = step_armed(&p, &s, sense(V, n * 30_000, 5));
         assert_eq!(a, Arming::NONE);
         assert_eq!(t, s);
     }
@@ -618,11 +618,11 @@ fn drive(mut s: State, from: u64, seconds: u64, magnet: bool) -> (State, Vec<u64
         let pending = s.chamber[1].pending;
         if pending.armed && pending.at.0 <= t {
             paces.push(pending.at.0);
-            s = step(&{ *s.params() }, &s, Event::Paced { chamber: V, at: pending.at }).0;
+            s = step_armed(&{ *s.params() }, &s, Event::Paced { chamber: V, at: pending.at }).0;
             continue;
         }
         let e = Event::Tick { now: Micros(t), activity: 0, magnet, battery: Battery::Bol, link_up: true };
-        s = step(&{ *s.params() }, &s, e).0;
+        s = step_armed(&{ *s.params() }, &s, e).0;
         t += u64::from(CONTROL_PERIOD_US);
     }
     (s, paces)
@@ -668,7 +668,7 @@ fn the_magnet_state_uses_neither_hysteresis_nor_rate_smoothing() {
         w[word::RATE_SMOOTHING_UP] = 3;
         w[word::RATE_SMOOTHING_DOWN] = 3;
     });
-    let s = step(&Params::POWER_ON_RESET, &State::POWER_ON_RESET, Event::Command(Command::Program(p))).0;
+    let s = step_armed(&Params::POWER_ON_RESET, &State::POWER_ON_RESET, Event::Command(Command::Program(p))).0;
     let (s, _) = drive(s, 0, 4, false);
     let q = *s.params();
     assert_eq!((q.mode, q.hrl, q.rate_smoothing_up, q.rate_smoothing_down), (Mode::VVI, 1_200_000, 3, 3), "VVI uses all three");
@@ -697,7 +697,7 @@ fn a_parameter_the_mode_does_not_use_is_not_in_force() {
             w[word::RATE_SMOOTHING_DOWN] = 6;
             w[word::ATR] = 1;
         });
-        let s = step(&Params::POWER_ON_RESET, &State::POWER_ON_RESET, Event::Command(Command::Program(p))).0;
+        let s = step_armed(&Params::POWER_ON_RESET, &State::POWER_ON_RESET, Event::Command(Command::Program(p))).0;
         let (s, _) = drive(s, 0, 4, false);
         let q = *s.params();
         assert_eq!(q.mode, m);
@@ -755,8 +755,8 @@ fn the_modifiers_of_a_pace() {
     let u = Params { rate_smoothing_up: 3, ..r };
     assert_eq!(escape_modifiers(&u, &s, at), modifier::SENSOR + modifier::SMOOTHING_UP);
     // The step's own escape interval agrees: the Pace after the Sense is one HRL interval later.
-    let (t, _) = step(&h, &programmed(h), tick(0, 0));
-    let (t, _) = step(&h, &t, sense(V, 600_000, 1));
+    let (t, _) = step_armed(&h, &programmed(h), tick(0, 0));
+    let (t, _) = step_armed(&h, &t, sense(V, 600_000, 1));
     assert_eq!(t.chamber[1].pending.at, Micros(2_100_000));
     assert_eq!(escape_modifiers(&h, &t, Micros(600_000)), modifier::HYSTERESIS);
 }
@@ -771,7 +771,7 @@ fn the_magnet_during_fallback_paces_at_the_magnet_rate() {
     let mut s = r.state;
     assert_eq!(s.atr.phase, AtrPhase::Fallback);
     let params = *s.params();
-    s = step(&params, &s, Event::Tick { now: Micros(20_000_000), activity: 0, magnet: true, battery: Battery::Bol, link_up: false }).0;
+    s = step_armed(&params, &s, Event::Tick { now: Micros(20_000_000), activity: 0, magnet: true, battery: Battery::Bol, link_up: false }).0;
     let mut ventricular = Vec::new();
     for _ in 0..12 {
         // The earliest pending Pace, delivered.
@@ -784,7 +784,7 @@ fn the_magnet_during_fallback_paces_at_the_magnet_rate() {
         }
         let (c, at) = pick.expect("a Pace is pending");
         let params = *s.params();
-        s = step(&params, &s, Event::Paced { chamber: c, at: Micros(at) }).0;
+        s = step_armed(&params, &s, Event::Paced { chamber: c, at: Micros(at) }).0;
         if matches!(s.therapy, Therapy::Magnet) && c == V {
             ventricular.push(at);
         }

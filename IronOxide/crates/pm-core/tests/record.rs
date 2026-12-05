@@ -109,34 +109,34 @@ fn a_step_changes_the_value_under_test_alone() {
 /// in force, and the State does not change.
 #[test]
 fn a_temporary_set_is_stepped_only_in_the_temporary_state() {
-    use pm_core::{step, Battery, Command, Event, Micros, State, Therapy};
+    use pm_core::{step_armed, Battery, Command, Event, Micros, State, Therapy};
     let p = Params::NOMINAL;
     let lower = step_down(&p, what::VENTRICULAR_WIDTH).unwrap();
     // In the Permanent State: without effect.
     let s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
-    let (t, _) = step(&p, &s, Event::Command(Command::StepTemporary(lower)));
+    let (t, _) = step_armed(&p, &s, Event::Command(Command::StepTemporary(lower)));
     assert_eq!((t.therapy, t.params().width), (Therapy::Permanent, [400, 400]));
     assert_eq!(t.temporary, s.temporary);
     // Into the Temporary State by the State machine: the link up, the command, a ventricular event.
     let tick = |now: u64| Event::Tick { now: Micros(now), activity: 0, magnet: false, battery: Battery::Bol, link_up: true };
-    let (s, _) = step(&p, &s, tick(0));
-    let (s, _) = step(&p, &s, Event::Command(Command::StartTemporary(p)));
-    let (s, _) = step(&p, &s, tick(20_000));
-    let (s, _) = step(&p, &s, Event::Paced { chamber: pm_core::Chamber::V, at: Micros(1_000_000) });
+    let (s, _) = step_armed(&p, &s, tick(0));
+    let (s, _) = step_armed(&p, &s, Event::Command(Command::StartTemporary(p)));
+    let (s, _) = step_armed(&p, &s, tick(20_000));
+    let (s, _) = step_armed(&p, &s, Event::Paced { chamber: pm_core::Chamber::V, at: Micros(1_000_000) });
     assert_eq!(s.therapy, Therapy::Temporary);
-    let (t, a) = step(s.params(), &s, Event::Command(Command::StepTemporary(lower)));
+    let (t, a) = step_armed(s.params(), &s, Event::Command(Command::StepTemporary(lower)));
     assert_eq!((t.therapy, t.params().width, t.temporary.width), (Therapy::Temporary, [400, 300], [400, 300]));
     assert_eq!(t.chamber[1].pending, s.chamber[1].pending, "nothing of the timing changes");
     assert_eq!((a.atrial, a.ventricular), (pm_core::Pace::Keep, pm_core::Pace::Keep));
     // The next ventricular Pace is armed with the new width.
-    let (_, a) = step(t.params(), &t, Event::Paced { chamber: pm_core::Chamber::V, at: Micros(2_000_000) });
+    let (_, a) = step_armed(t.params(), &t, Event::Paced { chamber: pm_core::Chamber::V, at: Micros(2_000_000) });
     assert!(matches!(a.ventricular, pm_core::Pace::At { width: 300, .. }), "{:?}", a.ventricular);
     // 2026-11-30: of the command's set the step takes the amplitudes and
     // the pulse widths alone. A set with another Mode and other rates
     // (the counterexample to Property P1 of 2026-11-29: a longer URL
     // interval with a Pace pending) changes neither.
     let other = Params { mode: pm_core::Mode::VVI, lrl: pm_core::interval_of_ppm(50), url: pm_core::interval_of_ppm(50), width: [400, 200], ..p };
-    let (u, a) = step(s.params(), &s, Event::Command(Command::StepTemporary(other)));
+    let (u, a) = step_armed(s.params(), &s, Event::Command(Command::StepTemporary(other)));
     assert_eq!((u.params().width, u.temporary.width), ([400, 200], [400, 200]));
     assert_eq!(Params { width: s.params().width, ..*u.params() }, *s.params(), "the set in force differs in the width alone");
     assert_eq!(Params { width: s.temporary.width, ..u.temporary }, s.temporary);

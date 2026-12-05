@@ -286,17 +286,6 @@ pub fn diff_ok(b: State, a: State, c: creusot_std::prelude::Int, x: Pace) -> boo
     }
 }
 
-/// A Pace of Chamber `c` that `account` may account: pending, the Chamber
-/// not awaiting its own report (its compare is spent until then), and, for
-/// the atrium, the ventricle not awaiting one (the ventricular report arms
-/// the atrial Pace its accounting made pending). Findings B52, B53.
-#[cfg(creusot)]
-#[creusot_std::macros::logic(open)]
-pub fn accountable(st: State, c: creusot_std::prelude::Int) -> bool {
-    use creusot_std::macros::pearlite;
-    pearlite! { st.chamber@[c].pending.armed && !st.chamber@[c].unconfirmed && !(c == 0 && st.chamber@[1].unconfirmed) }
-}
-
 /// No Pace of Chamber `c` is due at `t`: none is pending, or the one
 /// pending is later. A state with none due in either Chamber is its own
 /// accounted state.
@@ -669,6 +658,8 @@ fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).pvarp_extended == (*st).pvarp_extended && (^st).pvarp_extended_last_cycle == (*st).pvarp_extended_last_cycle))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st) && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 fn atr_atrial(st: &mut State, a: Micros) -> bool {
     let own = *st.own();
     if !own.atr || !own.mode.tracks() {
@@ -817,27 +808,28 @@ fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *st) ==> p2_atrium(*p, ^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
-// 2026-12-04 (finding B52): a Pace no compare can have delivered is not accounted.
-// 2026-12-04, night (the audit's finding 44, its first half): a Chamber is
-// unconfirmed after only where it was before or its Pace was accountable.
-#[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[0].unconfirmed ==> (*st).chamber@[0].unconfirmed || accountable(*st, 0)) && ((^st).chamber@[1].unconfirmed ==> (*st).chamber@[1].unconfirmed || accountable(*st, 1))))]
-#[cfg_attr(creusot, creusot_std::macros::ensures((match c { Chamber::A => (*st).chamber@[0].unconfirmed || (*st).chamber@[1].unconfirmed, Chamber::V => (*st).chamber@[1].unconfirmed }) ==> ^st == *st))]
+// 2026-12-04 (findings B52, B53; the audit's finding 44): a Pace is accounted
+// only where the driver has a report of the Chamber still to come (`live`:
+// a compare armed, a pulse in progress or forced, a report owed) and the
+// Chamber is not already awaiting one. A Chamber is unconfirmed after only
+// where it was before, or it is `c` and `live` held.
+#[cfg_attr(creusot, creusot_std::macros::ensures((!live || match c { Chamber::A => (*st).chamber@[0].unconfirmed, Chamber::V => (*st).chamber@[1].unconfirmed }) ==> ^st == *st))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[0].unconfirmed ==> (*st).chamber@[0].unconfirmed || (c == Chamber::A && live)) && ((^st).chamber@[1].unconfirmed ==> (*st).chamber@[1].unconfirmed || (c == Chamber::V && live))))]
 #[inline(always)]
-fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
+fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros, live: bool) {
     let pending = st.chamber[c.index()].pending;
-    // 2026-12-04 (finding B52): only a Pace a compare can have delivered
-    // is accounted. A Chamber whose Pace has fired and is not yet reported
-    // has no compare armed (its report arms the next one), so the Pace it
-    // has pending cannot have been delivered. And the atrial Pace of a
-    // ventricular Pace that is not yet reported was made pending by that
-    // Pace's accounting with nothing armed for it (the ventricular report
-    // arms it). Until this date both were accounted once their instants
-    // had passed: the first recorded Paces that never happened for as long
-    // as a report was missing, and the second left the atrium unconfirmed
-    // with no report to come, so that no atrial Pace was armed again.
+    // Only a Pace a compare can have delivered is accounted (findings B52
+    // and B53, 2026-12-04). The driver says whether a report of the Chamber
+    // is still to come (`live`): with none, nothing was armed for the Pace
+    // the state has pending (the atrial Pace an accounted ventricular Pace
+    // made pending, which the ventricular report arms), and it cannot have
+    // been delivered. And a Chamber already awaiting its report has its
+    // compare spent until then: the driver's flag is that report's, not a
+    // second Pace's. Until 2026-12-04 a Pace was accounted whenever its
+    // instant had passed, and between that date and this the first case
+    // was inferred from the ventricle's flag instead of asked of the driver.
     let spent = st.chamber[c.index()].unconfirmed;
-    let unarmed = matches!(c, Chamber::A) && st.chamber[Chamber::V.index()].unconfirmed;
-    if pending.armed && instant.is_at_or_after(pending.at) && !spent && !unarmed {
+    if pending.armed && instant.is_at_or_after(pending.at) && !spent && live {
         apply_pace(p, st, c, pending.at);
         st.chamber[c.index()].unconfirmed = true;
     }
@@ -862,12 +854,14 @@ fn account(p: &Params, st: &mut State, c: Chamber, instant: Micros) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(*p, *s) ==> p2_atrium(*p, result)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *s, result, instant)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*s, result)))]
+// 2026-12-04, night: a Chamber is unconfirmed after only where it was before or the driver has its report to come.
+#[cfg_attr(creusot, creusot_std::macros::ensures((result.chamber@[0].unconfirmed ==> s.chamber@[0].unconfirmed || live@[0]) && (result.chamber@[1].unconfirmed ==> s.chamber@[1].unconfirmed || live@[1])))]
 #[inline(always)]
 #[must_use]
-pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
+pub fn accounted(p: &Params, s: &State, instant: Micros, live: [bool; 2]) -> State {
     let mut st = *s;
-    account(p, &mut st, Chamber::A, instant);
-    account(p, &mut st, Chamber::V, instant);
+    account(p, &mut st, Chamber::A, instant, live[0]);
+    account(p, &mut st, Chamber::V, instant, live[1]);
     st
 }
 
@@ -880,6 +874,8 @@ pub fn accounted(p: &Params, s: &State, instant: Micros) -> State {
 // 2026-11-30, for Property P2 at the end of a Job of `control`: the sets
 // are as they were, and a Pace is pending in a Chamber exactly where one was.
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*s, result) && result.chamber@[0].pending.armed == s.chamber@[0].pending.armed && result.chamber@[1].pending.armed == s.chamber@[1].pending.armed))]
+// 2026-12-04, night: the two unconfirmed flags are as they were.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.chamber@[0].unconfirmed == s.chamber@[0].unconfirmed && result.chamber@[1].unconfirmed == s.chamber@[1].unconfirmed))]
 #[inline(always)]
 #[must_use]
 pub fn rearmed(s: &State, c: Chamber, at: Micros) -> State {
@@ -973,6 +969,8 @@ fn arm_difference(p: &Params, before: &State, after: &State, out: &mut Arming) {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_rel_ab(*p, *st, ^st, now)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 fn tick(p: &Params, st: &mut State, now: Micros) {
     let paces_a = p.mode.paces(Chamber::A);
     if ventricular_based(p) {
@@ -1132,6 +1130,8 @@ fn in_force(st: &State) -> Params {
 #[cfg_attr(creusot, creusot_std::macros::ensures(!(^st).change_waiting))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).in_force_valid))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 fn resolve(st: &mut State) {
     // The State under a Magnet State is the one it interrupted.
     let mut base = match (st.therapy, st.before_magnet) {
@@ -1218,6 +1218,8 @@ fn waiting(st: &State) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(p2_atrium(result, ^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(chamber == Chamber::V || (av_fits(result) && url_floor(result) && ((*st).chamber@[1].seen ==> at.0@ >= (*st).chamber@[1].last.0@)) ==> p2_fresh(result, ^st, at)))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params {
     // PM14.6 to PM14.8: a ventricular event at which ATR Duration is out
     // with the tachycardia still there begins Fallback, and one at which
@@ -1285,6 +1287,8 @@ fn is_timing(p: &Params, c: Chamber) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(((^st).chamber@[0].noisy ==> (*st).chamber@[0].noisy) && ((^st).chamber@[1].noisy ==> (*st).chamber@[1].noisy)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st) && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber@[0].unconfirmed == (*st).chamber@[0].unconfirmed && (^st).chamber@[1].unconfirmed == (*st).chamber@[1].unconfirmed))]
 fn serviced(p: &Params, st: &mut State, chamber: Chamber, at: Micros, edges: u32) -> bool {
     // A Chamber the Mode does not sense, and a blanked edge, leave no
     // record: nothing of the state changes for them.
@@ -1340,6 +1344,8 @@ fn serviced(p: &Params, st: &mut State, chamber: Chamber, at: Micros, edges: u32
 #[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.response != Response::Triggered ==> p2_rel_ab(*p, *before, result.0, at)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(p.mode.response != Response::Triggered && p2_atrium(*p, *before) ==> p2_atrium(*p, result.0)))]
 #[inline(always)]
+// 2026-12-04, night: the function leaves the two unconfirmed flags (the audit's finding 44).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.0.chamber@[0].unconfirmed == before.chamber@[0].unconfirmed && result.0.chamber@[1].unconfirmed == before.chamber@[1].unconfirmed))]
 fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Arming) {
     let mut out = Arming::NONE;
     let mut st = *before;
@@ -1511,15 +1517,29 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => same_timing(params_of(*s), params_of(result.0)) && ((params_of(result.0).amplitude == params_of(*s).amplitude && params_of(result.0).width == params_of(*s).width) || (params_of(result.0).amplitude == set.amplitude && params_of(result.0).width == set.width)), _ => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(set)) => s.therapy == Therapy::Temporary && s.temporary_wanted ==> params_of(result.0).amplitude == set.amplitude && params_of(result.0).width == set.width && result.0.temporary.amplitude == set.amplitude && result.0.temporary.width == set.width, _ => true }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Command(Command::StepTemporary(_)) => (p1_inv(params_of(*s), *s) ==> p1_inv(params_of(result.0), result.0)) && (p2_atrium(params_of(*s), *s) ==> p2_atrium(params_of(result.0), result.0)) && (forall<t: Micros> p2_fresh(params_of(*s), *s, t) ==> p2_fresh(params_of(result.0), result.0, t)), _ => true }))]
+// The audit's finding 44 (2026-12-04, night), the step's part: a Chamber the
+// returned state holds unconfirmed was unconfirmed in the state given or
+// has a report to come in the driver (`live`); and the instruction for an
+// unconfirmed Chamber is "keep", whatever the event, so that nothing the
+// step asks of the driver withdraws that report.
+#[cfg_attr(creusot, creusot_std::macros::ensures((result.0.chamber@[0].unconfirmed ==> s.chamber@[0].unconfirmed || live@[0]) && (result.0.chamber@[1].unconfirmed ==> s.chamber@[1].unconfirmed || live@[1])))]
+#[cfg_attr(creusot, creusot_std::macros::ensures((result.0.chamber@[0].unconfirmed ==> result.1.atrial == Pace::Keep) && (result.0.chamber@[1].unconfirmed ==> result.1.ventricular == Pace::Keep)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber: Chamber::A, .. } => !result.0.chamber@[0].unconfirmed, Event::Paced { chamber: Chamber::V, .. } => !result.0.chamber@[1].unconfirmed, _ => true }))]
 #[inline(always)]
 #[must_use]
-pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
+pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming) {
     let mut out = Arming::NONE;
     match e {
         Event::Paced { chamber, at } => {
             let mut st = *s;
             // The other Chamber's Pace, if it was due by now.
-            account(p, &mut st, chamber.other(), at);
+            // The other Chamber's flag, by cases (the App_Prover reads the
+            // match, not `index`).
+            let other_live = match chamber {
+                Chamber::A => live[1],
+                Chamber::V => live[0],
+            };
+            account(p, &mut st, chamber.other(), at, other_live);
             if matches!(chamber, Chamber::A) {
                 let _ = atr_atrial(&mut st, at);
             }
@@ -1578,7 +1598,7 @@ pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
             // accounted one, with what every service of a sense line
             // records whatever comes of it (the atrial interval for ATR,
             // the service for the noise rule).
-            let mut before = accounted(p, s, at);
+            let mut before = accounted(p, s, at, live);
             let onset = matches!(chamber, Chamber::A) && atr_atrial(&mut before, at);
             if serviced(p, &mut before, chamber, at, edges) {
                 // PM13.1, PM13.2: a noisy cycle. The pending Pace stays
@@ -1604,7 +1624,7 @@ pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
             (st, sensed)
         }
         Event::Tick { now, magnet, link_up, battery, activity } => {
-            let before = accounted(p, s, now);
+            let before = accounted(p, s, now, live);
             let mut st = before;
             // PM15: the sensor rate, one step per period, in a
             // rate-adaptive Mode; it is in force from the next event that
@@ -1707,4 +1727,14 @@ pub fn step(p: &Params, s: &State, e: Event) -> (State, Arming) {
             (st, out)
         }
     }
+}
+
+/// [`step`] for a caller with no driver to ask (the host tests of the
+/// timing logic, which report every Pace at its instant): every pending
+/// Pace is taken to have a compare armed. The Therapy_Partition does not
+/// use this: it passes the driver's flags.
+#[inline(always)]
+#[must_use]
+pub fn step_armed(p: &Params, s: &State, e: Event) -> (State, Arming) {
+    step(p, s, e, [true, true])
 }

@@ -116,6 +116,7 @@ impl Arming {
     pub const NONE: Arming = Arming { atrial: Pace::Keep, ventricular: Pace::Keep, markers: Markers::NONE };
 
     /// The instruction for `c`.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((c == Chamber::A ==> result == self.atrial) && (c == Chamber::V ==> result == self.ventricular)))]
     #[inline(always)]
     #[must_use]
     pub const fn pace(&self, c: Chamber) -> Pace {

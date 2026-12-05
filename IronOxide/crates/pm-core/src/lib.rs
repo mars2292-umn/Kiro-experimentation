@@ -20,7 +20,7 @@
 #![no_std]
 // The contracts stacked on `step` nest one attribute expansion each; the
 // default limit of 128 was reached on 2026-11-29, and 256 later the same day. The App_Prover's build only.
-#![cfg_attr(creusot, recursion_limit = "512")]
+#![cfg_attr(creusot, recursion_limit = "1024")]
 #![forbid(unsafe_code)]
 
 // The App_Prover's library, when this source is compiled under it.
@@ -48,6 +48,6 @@ pub use state::{Atr, AtrPhase, ChamberState, Pending, State, Therapy};
 // in a state, as the App_Prover reads it.
 #[cfg(creusot)]
 pub use state::{params_of, same_set};
-pub use step::{accounted, escape_modifiers, rearmed, step};
+pub use step::{accounted, escape_modifiers, rearmed, step, step_armed};
 pub use time::Micros;
 pub use validate::{delivered_in_e1, delivered_in_e2, validate, word, NOMINAL_WORDS, WORDS};

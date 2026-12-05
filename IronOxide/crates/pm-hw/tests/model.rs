@@ -670,7 +670,7 @@ impl Loop {
     }
 
     fn event(&mut self, e: Event) {
-        let (s, arming) = step(&self.p, &self.s, e);
+        let (s, arming) = step(&self.p, &self.s, e, self.d.live());
         self.s = s;
         self.apply(arming);
     }

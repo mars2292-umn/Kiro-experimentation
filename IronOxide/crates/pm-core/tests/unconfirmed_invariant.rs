@@ -55,7 +55,7 @@ fn chamber(k: usize) -> Chamber {
 /// One event given to the step, and its instructions applied to the lines.
 fn apply(s: &mut State, lines: &mut [Line; 2], now: u64, rng: &mut Rng, e: Event) {
     let p = *s.params();
-    let (next, arming) = step(&p, s, e);
+    let (next, arming) = step(&p, s, e, [lines[0].report_to_come(), lines[1].report_to_come()]);
     *s = next;
     for (k, x) in [arming.atrial, arming.ventricular].into_iter().enumerate() {
         match x {

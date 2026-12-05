@@ -6172,8 +6172,8 @@ prover = "creusot"
 id = "pm-therapy-served-without-the-tick"
 kills = "Property P2's \"a Pace is pending\" at the end of a Job of `control` that serves (pending_p2, 2026-11-30; Pace-Now withdraws what is pending and the tick of the same Job arms the first Pace-Now pulse, PM6.5, PM6.6): a Job that serves a command without the tick fails the contract of served"
 file = "apps/pacemaker/therapy/src/lib.rs"
-find = "    event(state, ring, written, drained, marks, counts, hw, Event::Tick { now, activity, magnet, battery, link_up: link.up != 0 });\n    threshold("
-replace = "    let _ = (now, activity, magnet, battery);\n    threshold("
+find = "    event(state, ring, written, drained, marks, counts, hw, Event::Tick { now, activity, magnet, battery, link_up: link.up != 0 });\n"
+replace = "    let _ = (now, activity, magnet, battery);\n"
 expect = ["proof failed", "vc_served"]
 package = "pacemaker-therapy-proof"
 prover = "creusot"
@@ -8578,4 +8578,36 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 find = "    if exc_return & 4 == 0 || state.current_partition == 0xFF || psp_in_stack(tables, state, psp) {\n        proof {\n            lemma_pends_none(k, tables, old(hw).hw(), hw.hw(), no_others());"
 replace = "    if exc_return & 4 == 0 || psp_in_stack(tables, state, psp) {\n        proof {\n            lemma_pends_none(k, tables, old(hw).hw(), hw.hw(), no_others());"
 expect = ["entry.rs"]
+
+# 2026-12-04, night: the audit's finding 44 (an unconfirmed Chamber has a report to come).
+
+[[mutation]]
+id = "pm-step-accounts-without-the-driver-flag"
+kills = "pm_core::step::account: a Chamber is unconfirmed after only where it was before or the driver has its report to come (findings B52, B53; the audit's finding 44)"
+file = "crates/pm-core/src/step.rs"
+find = "    if pending.armed && instant.is_at_or_after(pending.at) && !spent && live {\n"
+replace = "    if pending.armed && instant.is_at_or_after(pending.at) && !spent {\n"
+expect = ["proof failed", "vc_account"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-step-not-given-the-flags"
+kills = "the Therapy_Partition's `event`: reports_ok is kept (the step is handed the hardware layer's flags, not constants)"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "    let (next, arming) = step(&params, state, e, live);\n"
+replace = "    let (next, arming) = step(&params, state, e, [true, true]);\n"
+expect = ["proof failed", "vc_event"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-hw-fired-clears-a-flag-unreported"
+kills = "pm_hw::Driver::fired: a report to come stays to come or is returned (Hw::fired's contract on `to_come`)"
+file = "crates/pm-hw/src/lib.rs"
+find = "                    self.state.armed[k] = false;\n                    out.fired[k] = true;\n"
+replace = "                    self.state.armed[k] = false;\n"
+expect = ["proof failed", "vc_fired"]
+package = "pm-hw-proof"
+prover = "creusot"
 

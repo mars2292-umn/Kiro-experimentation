@@ -182,32 +182,60 @@ pub struct Sensed {
 }
 
 /// What the therapy Tasks need of the board.
+///
+/// For the App_Prover (2026-12-04, the audit's finding 44): `to_come(i)`
+/// says a report of Chamber `i` is still to come from this layer (a Pace
+/// armed, a pulse in progress or forced, a report owed). The contracts say
+/// what each call does to it: an arming leaves a report of its Chamber to
+/// come; a call about one Chamber leaves the other's as it was; a report
+/// to come stays until `fired` or `owed` returns it; nothing else changes
+/// it. `live` returns it for both Chambers, which is what the therapy hands
+/// the step, so that the step accounts a Pace only where one can have been
+/// delivered.
 pub trait Hw {
+    #[cfg(creusot)]
+    #[creusot_std::macros::logic]
+    fn to_come(self, i: creusot_std::prelude::Int) -> bool;
+
     /// Init: pins, channels, timers started, the clock offset measured.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
     fn configure(&mut self) -> Result<(), HwFault>;
     /// The present, in therapy microseconds.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
     fn now(&mut self) -> Micros;
     /// Arm a Pace of `chamber`: high at `start`, low `width` µs later.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((chamber == Chamber::A ==> (^self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)) && (chamber == Chamber::V ==> (^self).to_come(1) && (^self).to_come(0) == (*self).to_come(0))))]
     fn arm(&mut self, chamber: Chamber, start: Micros, width: u32) -> Armed;
     /// Withdraw the armed Pace of `chamber`, if its start has not passed.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((chamber == Chamber::A ==> (^self).to_come(1) == (*self).to_come(1)) && (chamber == Chamber::V ==> (^self).to_come(0) == (*self).to_come(0))))]
     fn disarm(&mut self, chamber: Chamber) -> Disarmed;
     /// Keep a Chamber that has no Pace armed disarmed: called every period
     /// of `control`, so that a start compare left behind the counter never
     /// comes round. Does nothing to a Chamber with a Pace armed or fired.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
     fn refresh(&mut self, chamber: Chamber);
     /// The Paces whose pulses have ended since the last call (`pace`).
+    #[cfg_attr(creusot, creusot_std::macros::ensures(((*self).to_come(0) ==> (^self).to_come(0) || result.fired@[0]) && ((*self).to_come(1) ==> (^self).to_come(1) || result.fired@[1])))]
     fn fired(&mut self) -> Fired;
     /// The forced pulses that software ended since the last call
     /// (`Armed::Late { timed: false, .. }`): no interrupt follows such a
     /// pulse, so `control` asks for them every period and gives each to the
     /// step as its `Paced` event.
+    #[cfg_attr(creusot, creusot_std::macros::ensures(((*self).to_come(0) ==> (^self).to_come(0) || result.fired@[0]) && ((*self).to_come(1) ==> (^self).to_come(1) || result.fired@[1])))]
     fn owed(&mut self) -> Fired;
     /// The edges of `chamber` since the last call and the latest one's
     /// instant. The call also arms the Chamber's counter for the next edge,
     /// so Init makes one call per Chamber before any edge can be awaited.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
     fn sensed(&mut self, chamber: Chamber) -> Option<Sensed>;
     /// The magnet pin.
+    #[cfg_attr(creusot, creusot_std::macros::ensures((^self).to_come(0) == (*self).to_come(0) && (^self).to_come(1) == (*self).to_come(1)))]
     fn magnet(&mut self) -> bool;
+    /// Per Chamber, whether a report of it is still to come: a Pace armed,
+    /// a pulse in progress or forced, or a report owed. The therapy hands
+    /// this to the step with every event (findings B52, B53).
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result@[0] == self.to_come(0) && result@[1] == self.to_come(1)))]
+    fn live(&self) -> [bool; 2];
 }
 
 /// The counter's value at an instant: its low 32 bits.
@@ -296,6 +324,7 @@ impl<B: Board> Driver<B> {
     /// A driver that goes on from `state`, with the lead and the guard of
     /// the design: for one Critical_Section, after which the caller keeps
     /// `self.state` again.
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result.state == state))]
     #[inline(always)]
     pub fn resume(board: B, state: DriverState) -> Driver<B> {
         Driver { board, state, lead: LEAD, guard: GUARD }
@@ -361,6 +390,7 @@ impl<B: Board> Driver<B> {
     }
 
     /// The count of the Chamber's edge counter.
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn count(&mut self, c: Chamber) -> u32 {
         self.board.write(Reg::CountCapture(c), 1);
@@ -369,10 +399,28 @@ impl<B: Board> Driver<B> {
 }
 
 impl<B: Board> Hw for Driver<B> {
+    #[cfg(creusot)]
+    #[creusot_std::macros::logic(open)]
+    fn to_come(self, i: creusot_std::prelude::Int) -> bool {
+        report_to_come(self.state, i)
+    }
+
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result@[0] == report_to_come(self.state, 0) && result@[1] == report_to_come(self.state, 1)))]
+    #[inline(always)]
+    fn live(&self) -> [bool; 2] {
+        [
+            self.state.armed[0] || self.state.forced[0] || self.state.owed[0] != 0,
+            self.state.armed[1] || self.state.forced[1] || self.state.owed[1] != 0,
+        ]
+    }
+
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn configure(&mut self) -> Result<(), HwFault> {
         let configured = self.board.configure();
         let _ = self.present();
+        #[cfg(creusot)]
+        let was = creusot_std::macros::snapshot!(self.state);
         // The Partition may be starting again with the timer as the
         // incarnation before left it (PM23.2, PM28.4): a Pace armed, a
         // pulse high, or a pulse ended whose report its `pace` Job never
@@ -384,6 +432,7 @@ impl<B: Board> Hw for Driver<B> {
         let mut k = 0;
         #[cfg_attr(creusot, creusot_std::macros::variant(2 - k@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 2))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(flags_kept(*was, self.state)))]
         while k < 2 {
             let c = if k == 0 { Chamber::A } else { Chamber::V };
             let far = self.present().minus(FAR);
@@ -396,6 +445,7 @@ impl<B: Board> Hw for Driver<B> {
         configured
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn now(&mut self) -> Micros {
         let _ = self.present();
@@ -409,6 +459,7 @@ impl<B: Board> Hw for Driver<B> {
     // could hold the Chamber unconfirmed with nothing in the driver that
     // stood for the report.
     #[cfg_attr(creusot, creusot_std::macros::ensures((c == Chamber::A ==> report_to_come((^self).state, 0)) && (c == Chamber::V ==> report_to_come((^self).state, 1))))]
+    #[cfg_attr(creusot, creusot_std::macros::ensures((c == Chamber::A ==> report_to_come((^self).state, 1) == report_to_come((*self).state, 1)) && (c == Chamber::V ==> report_to_come((^self).state, 0) == report_to_come((*self).state, 0))))]
     #[inline(always)]
     fn arm(&mut self, c: Chamber, start: Micros, width: u32) -> Armed {
         let i = c.index();
@@ -420,9 +471,13 @@ impl<B: Board> Hw for Driver<B> {
         let mut start = count_of(start);
         let mut moved = false;
         let mut round = 0;
+        #[cfg(creusot)]
+        let was = creusot_std::macros::snapshot!(self.state);
         // Property P7: the sequence ends within `ROUNDS` rounds.
         #[cfg_attr(creusot, creusot_std::macros::variant(ROUNDS@ - round@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(round@ <= ROUNDS@))]
+        // The other Chamber's flags are as at the call (2026-12-04).
+        #[cfg_attr(creusot, creusot_std::macros::invariant((c == Chamber::A ==> self.state.armed@[1] == was.armed@[1] && self.state.forced@[1] == was.forced@[1] && self.state.owed@[1] == was.owed@[1]) && (c == Chamber::V ==> self.state.armed@[0] == was.armed@[0] && self.state.forced@[0] == was.forced@[0] && self.state.owed@[0] == was.owed@[0])))]
         while round < ROUNDS {
             let free = match self.disarm_and_check(c) {
                 Some(free) => free,
@@ -482,6 +537,7 @@ impl<B: Board> Hw for Driver<B> {
         Armed::Late { at: forced_at, timed }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures((c == Chamber::A ==> report_to_come((^self).state, 1) == report_to_come((*self).state, 1)) && (c == Chamber::V ==> report_to_come((^self).state, 0) == report_to_come((*self).state, 0))))]
     #[inline(always)]
     fn disarm(&mut self, c: Chamber) -> Disarmed {
         let i = c.index();
@@ -497,6 +553,7 @@ impl<B: Board> Hw for Driver<B> {
         }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn refresh(&mut self, c: Chamber) {
         let i = c.index();
@@ -506,12 +563,16 @@ impl<B: Board> Hw for Driver<B> {
         }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures((report_to_come((*self).state, 0) ==> report_to_come((^self).state, 0) || result.fired@[0]) && (report_to_come((*self).state, 1) ==> report_to_come((^self).state, 1) || result.fired@[1])))]
     #[inline(always)]
     fn owed(&mut self) -> Fired {
         let mut out = Fired { fired: [false; 2], at: [Micros(0); 2] };
         let mut k = 0;
+        #[cfg(creusot)]
+        let was = creusot_std::macros::snapshot!(self.state);
         #[cfg_attr(creusot, creusot_std::macros::variant(2 - k@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 2))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(forall<j: creusot_std::prelude::Int> 0 <= j && j < 2 ==> (j < k@ ==> (report_to_come(*was, j) ==> report_to_come(self.state, j) || out.fired@[j])) && (j >= k@ ==> self.state.armed@[j] == was.armed@[j] && self.state.forced@[j] == was.forced@[j] && self.state.owed@[j] == was.owed@[j])))]
         while k < 2 {
             if self.state.owed[k] != 0 {
                 self.state.owed[k] = 0;
@@ -523,12 +584,16 @@ impl<B: Board> Hw for Driver<B> {
         out
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures((report_to_come((*self).state, 0) ==> report_to_come((^self).state, 0) || result.fired@[0]) && (report_to_come((*self).state, 1) ==> report_to_come((^self).state, 1) || result.fired@[1])))]
     #[inline(always)]
     fn fired(&mut self) -> Fired {
         let mut out = Fired { fired: [false; 2], at: [Micros(0); 2] };
         let mut k = 0;
+        #[cfg(creusot)]
+        let was = creusot_std::macros::snapshot!(self.state);
         #[cfg_attr(creusot, creusot_std::macros::variant(2 - k@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 2))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(forall<j: creusot_std::prelude::Int> 0 <= j && j < 2 ==> (j < k@ ==> (report_to_come(*was, j) ==> report_to_come(self.state, j) || out.fired@[j])) && (j >= k@ ==> self.state.armed@[j] == was.armed@[j] && self.state.forced@[j] == was.forced@[j] && self.state.owed@[j] == was.owed@[j])))]
         while k < 2 {
             let c = if k == 0 { Chamber::A } else { Chamber::V };
             // A Pace is reported, and its start flag cleared, only when its
@@ -557,14 +622,18 @@ impl<B: Board> Hw for Driver<B> {
         out
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn sensed(&mut self, c: Chamber) -> Option<Sensed> {
         let i = c.index();
         let mut n = self.count(c);
         let mut round = 0;
         let mut exact = false;
+        #[cfg(creusot)]
+        let was = creusot_std::macros::snapshot!(self.state);
         #[cfg_attr(creusot, creusot_std::macros::variant(SENSE_ROUNDS@ - round@))]
         #[cfg_attr(creusot, creusot_std::macros::invariant(round@ <= SENSE_ROUNDS@))]
+        #[cfg_attr(creusot, creusot_std::macros::invariant(flags_kept(*was, self.state)))]
         while round < SENSE_ROUNDS && !exact {
             // The flag first, then the compare: the compare still in force
             // is at or behind the count and cannot fire, so the flag stays
@@ -596,6 +665,7 @@ impl<B: Board> Hw for Driver<B> {
         }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::ensures(flags_kept((*self).state, (^self).state)))]
     #[inline(always)]
     fn magnet(&mut self) -> bool {
         self.board.read(Reg::Magnet) != 0

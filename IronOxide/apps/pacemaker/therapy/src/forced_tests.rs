@@ -50,6 +50,11 @@ impl Hw for Forcing {
     fn magnet(&mut self) -> bool {
         false
     }
+    // A report is to come for a pulse this double has owed; every other
+    // Pace it is asked to arm is taken as armed.
+    fn live(&self) -> [bool; 2] {
+        [true, true]
+    }
 }
 
 #[test]

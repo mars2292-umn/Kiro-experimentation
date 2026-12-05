@@ -74,13 +74,13 @@ fn pace_marker(at: u32) -> Option<(Marker, Micros)> {
 #[test]
 fn doo_paces_the_atrium_one_av_delay_before_the_ventricle() {
     let p = params(Mode::DOO);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(1_000));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(1_000));
     assert_eq!((a.atrial, a.ventricular), (at(851_000), at(1_001_000)));
     assert_eq!(a.markers, Markers::NONE);
 
     // The atrial Pace: nothing to arm. The ventricular Pace is where the
     // AV delay ends already, and the atrium waits for the ventricular event.
-    let (s, a) = step(&p, &s, paced(A, 851_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 851_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     assert_eq!(a.markers.atrial, pace_marker(851_000));
     assert!(!s.chamber[0].pending.armed);
@@ -88,18 +88,18 @@ fn doo_paces_the_atrium_one_av_delay_before_the_ventricle() {
 
     // Senses are not sensed, in either Chamber, at any time.
     for c in [A, V] {
-        let (t, a) = step(&p, &s, sense(c, 900_000));
+        let (t, a) = step_armed(&p, &s, sense(c, 900_000));
         assert_eq!(a, Arming::NONE);
         assert_eq!(t, s);
     }
     // A tick during the AV delay arms nothing: the atrium has no Pace
     // pending until the ventricular event, and that is as it should be.
-    let (t, a) = step(&p, &s, tick(900_000));
+    let (t, a) = step_armed(&p, &s, tick(900_000));
     assert_eq!(a, Arming::NONE);
     assert_eq!(t, s);
 
     // The ventricular Pace: both Chambers for the next cycle.
-    let (s, a) = step(&p, &s, paced(V, 1_001_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 1_001_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_851_000), at(2_001_000)));
     assert_eq!(a.markers.ventricular, pace_marker(1_001_000));
     assert_eq!(a.markers.atrial, None);
@@ -113,8 +113,8 @@ fn doo_paces_the_atrium_one_av_delay_before_the_ventricle() {
 #[test]
 fn a_late_atrial_pace_does_not_move_the_ventricular_pace() {
     let p = params(Mode::DOO);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(1_000));
-    let (s, a) = step(&p, &s, paced(A, 851_500));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(1_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 851_500));
     assert_eq!(a.ventricular, Pace::Keep);
     assert_eq!(s.chamber[1].pending, Pending::at(Micros(1_001_000)));
 }
@@ -134,28 +134,28 @@ fn a_late_atrial_pace_does_not_move_the_ventricular_pace() {
 #[test]
 fn ddd_tracks_the_atrium_and_is_inhibited_by_the_ventricle() {
     let p = params(Mode::DDD);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (at(850_000), at(1_000_000)));
 
-    let (s, a) = step(&p, &s, sense(A, 600_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 600_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, at(750_000)));
     assert_eq!(a.markers.atrial, sensed(600_000));
     assert_eq!(a.markers.ventricular, None);
 
-    let (t, a) = step(&p, &s, sense(A, 700_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 700_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     assert_eq!(a.markers.atrial, refractory(700_000));
     assert_eq!(timing(&t), timing(&s), "Property P3");
 
-    let (s, a) = step(&p, &s, paced(V, 750_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 750_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_600_000), at(1_750_000)));
     assert_eq!(a.markers.ventricular, pace_marker(750_000));
 
-    let (s, a) = step(&p, &s, sense(V, 1_200_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 1_200_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_050_000), at(2_200_000)));
     assert_eq!(a.markers.ventricular, sensed(1_200_000));
 
-    let (t, a) = step(&p, &s, sense(V, 1_300_000));
+    let (t, a) = step_armed(&p, &s, sense(V, 1_300_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     assert_eq!(a.markers.ventricular, refractory(1_300_000));
     assert_eq!(timing(&t), timing(&s), "Property P3");
@@ -163,12 +163,12 @@ fn ddd_tracks_the_atrium_and_is_inhibited_by_the_ventricle() {
     // No atrial activity: the atrial Pace, then the AV delay. An atrial
     // Sense in it is a Refractory sense; a ventricular Sense in it (the
     // conducted beat) inhibits the ventricular Pace and starts the cycle.
-    let (s, a) = step(&p, &s, paced(A, 2_050_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 2_050_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
-    let (t, a) = step(&p, &s, sense(A, 2_100_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 2_100_000));
     assert_eq!(a.markers.atrial, refractory(2_100_000));
     assert_eq!(timing(&t), timing(&s));
-    let (s, a) = step(&p, &s, sense(V, 2_150_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 2_150_000));
     assert_eq!((a.atrial, a.ventricular), (at(3_000_000), at(3_150_000)));
     let _ = s;
 }
@@ -178,15 +178,15 @@ fn ddd_tracks_the_atrium_and_is_inhibited_by_the_ventricle() {
 #[test]
 fn the_sensed_av_delay_is_the_paced_one_less_the_offset() {
     let p = Params { sensed_av_offset: 30_000, ..params(Mode::DDD) };
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     // The atrial Pace is one paced AV delay before the ventricular Pace.
     assert_eq!((a.atrial, a.ventricular), (at(850_000), at(1_000_000)));
-    let (s, a) = step(&p, &s, sense(A, 600_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 600_000));
     assert_eq!(a.ventricular, at(720_000));
-    let (s, a) = step(&p, &s, paced(V, 720_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 720_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_570_000), at(1_720_000)));
     // After the atrial Pace the delay is the paced one: nothing moves.
-    let (_, a) = step(&p, &s, paced(A, 1_570_000));
+    let (_, a) = step_armed(&p, &s, paced(A, 1_570_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
 }
 
@@ -201,25 +201,25 @@ fn the_sensed_av_delay_is_the_paced_one_less_the_offset() {
 #[test]
 fn ddi_inhibits_the_atrial_pace_and_does_not_track() {
     let p = params(Mode::DDI);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (at(850_000), at(1_000_000)));
 
-    let (s, a) = step(&p, &s, sense(A, 600_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 600_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Withdraw, Pace::Keep));
     assert_eq!(a.markers.atrial, sensed(600_000));
     assert_eq!(s.chamber[1].pending, Pending::at(Micros(1_000_000)));
 
     // A second atrial Sense before the ventricular event changes nothing.
-    let (t, a) = step(&p, &s, sense(A, 800_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 800_000));
     assert_eq!(a.markers.atrial, refractory(800_000));
     assert_eq!(timing(&t), timing(&s));
 
-    let (s, a) = step(&p, &s, paced(V, 1_000_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 1_000_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_850_000), at(2_000_000)));
-    let (s, a) = step(&p, &s, paced(A, 1_850_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 1_850_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     // A ventricular Sense inhibits as in DDD.
-    let (_, a) = step(&p, &s, sense(V, 1_900_000));
+    let (_, a) = step_armed(&p, &s, sense(V, 1_900_000));
     assert_eq!((a.atrial, a.ventricular), (at(2_750_000), at(2_900_000)));
 }
 
@@ -235,18 +235,18 @@ fn ddi_inhibits_the_atrial_pace_and_does_not_track() {
 #[test]
 fn vdd_tracks_without_pacing_the_atrium_and_keeps_the_lrl() {
     let p = params(Mode::VDD);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, at(1_000_000)));
     assert!(!s.chamber[0].pending.armed);
 
-    let (s, a) = step(&p, &s, sense(A, 400_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 400_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, at(550_000)));
-    let (s, a) = step(&p, &s, paced(V, 550_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 550_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, at(1_550_000)));
-    let (s, a) = step(&p, &s, paced(V, 1_550_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 1_550_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, at(2_550_000)));
 
-    let (s, a) = step(&p, &s, sense(A, 2_500_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 2_500_000));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, Pace::Keep));
     assert_eq!(a.markers.atrial, sensed(2_500_000));
     assert_eq!(s.chamber[1].pending, Pending::at(Micros(2_550_000)));
@@ -264,38 +264,38 @@ fn vdd_tracks_without_pacing_the_atrium_and_keeps_the_lrl() {
 #[test]
 fn two_paces_are_accounted_in_order_and_each_arms_itself_when_reported() {
     let p = params(Mode::DDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (s, a) = step(&p, &s, tick(1_000_500));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &s, tick(1_000_500));
     assert_eq!(a, Arming::NONE);
     assert!(s.chamber[0].unconfirmed && s.chamber[1].unconfirmed);
     assert_eq!(s.chamber[0].pending, Pending::at(Micros(1_850_000)));
     assert_eq!(s.chamber[1].pending, Pending::at(Micros(2_000_000)));
     assert!(!s.atrial_since_ventricular);
 
-    let (s, a) = step(&p, &s, paced(A, 850_000));
+    let (s, a) = step_armed(&p, &s, paced(A, 850_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_850_000), Pace::Keep));
     assert_eq!(a.markers.atrial, pace_marker(850_000));
     // The report of a ventricular Pace that had been accounted arms the
     // atrial Pace it made pending: here a second time, at the same instant,
     // since the atrium's own report came first and armed it.
-    let (s, a) = step(&p, &s, paced(V, 1_000_000));
+    let (s, a) = step_armed(&p, &s, paced(V, 1_000_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_850_000), at(2_000_000)));
     assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
 
     // The found case: DOO, the ventricular Pace fired, a Sense comes first.
     let d = params(Mode::DOO);
-    let (o, _) = step(&d, &State::POWER_ON_RESET, tick(0));
-    let (o, _) = step(&d, &o, paced(A, 850_000));
-    let (o, a) = step(&d, &o, sense(A, 1_000_200));
+    let (o, _) = step_armed(&d, &State::POWER_ON_RESET, tick(0));
+    let (o, _) = step_armed(&d, &o, paced(A, 850_000));
+    let (o, a) = step_armed(&d, &o, sense(A, 1_000_200));
     assert_eq!(a, Arming::NONE);
     assert_eq!(o.chamber[0].pending, Pending::at(Micros(1_850_000)));
-    let (_, a) = step(&d, &o, paced(V, 1_000_000));
+    let (_, a) = step_armed(&d, &o, paced(V, 1_000_000));
     assert_eq!((a.atrial, a.ventricular), (at(1_850_000), at(2_000_000)));
 
     // The same events one at a time.
-    let (o, _) = step(&p, &State::POWER_ON_RESET, tick(0));
-    let (o, _) = step(&p, &o, paced(A, 850_000));
-    let (o, _) = step(&p, &o, paced(V, 1_000_000));
+    let (o, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
+    let (o, _) = step_armed(&p, &o, paced(A, 850_000));
+    let (o, _) = step_armed(&p, &o, paced(V, 1_000_000));
     assert_eq!(s, o);
 }
 
@@ -310,10 +310,10 @@ fn two_paces_are_accounted_in_order_and_each_arms_itself_when_reported() {
 #[test]
 fn aat_paces_at_once_after_a_sense() {
     let p = params(Mode::AAT);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (at(1_000_000), Pace::Keep));
 
-    let (s, a) = step(&p, &s, sense(A, 600_000));
+    let (s, a) = step_armed(&p, &s, sense(A, 600_000));
     assert_eq!((a.atrial, a.ventricular), (at(600_000), Pace::Keep));
     assert_eq!(a.markers.atrial, sensed(600_000));
     // The hardware layer: armed at the present plus the lead.
@@ -322,24 +322,24 @@ fn aat_paces_at_once_after_a_sense() {
 
     // A second Sense before the Pace is in the ARP the first one started,
     // and the Pace is not taken as delivered before its instant.
-    let (t, a) = step(&p, &s, sense(A, 600_300));
+    let (t, a) = step_armed(&p, &s, sense(A, 600_300));
     assert_eq!(a.markers.atrial, refractory(600_300));
     assert_eq!(a.atrial, Pace::Keep);
     assert_eq!(timing(&t), timing(&s));
 
-    let (s, a) = step(&p, &s, paced(A, 600_700));
+    let (s, a) = step_armed(&p, &s, paced(A, 600_700));
     assert_eq!(a.atrial, at(1_600_700));
     assert_eq!(a.markers.atrial, pace_marker(600_700));
 
-    let (t, a) = step(&p, &s, sense(A, 700_000));
+    let (t, a) = step_armed(&p, &s, sense(A, 700_000));
     assert_eq!(a.markers.atrial, refractory(700_000));
     assert_eq!(timing(&t), timing(&s));
     // The ventricle is not sensed.
-    let (t, a) = step(&p, &s, sense(V, 900_000));
+    let (t, a) = step_armed(&p, &s, sense(V, 900_000));
     assert_eq!(a, Arming::NONE);
     assert_eq!(t, s);
     // After the ARP (to 850,700) a Sense triggers again.
-    let (_, a) = step(&p, &s, sense(A, 900_000));
+    let (_, a) = step_armed(&p, &s, sense(A, 900_000));
     assert_eq!(a.atrial, at(900_000));
 }
 
@@ -349,24 +349,24 @@ fn aat_paces_at_once_after_a_sense() {
 #[test]
 fn vvt_paces_at_once_after_a_sense() {
     let p = params(Mode::VVT);
-    let (s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     assert_eq!((a.atrial, a.ventricular), (Pace::Keep, at(1_000_000)));
-    let (s, a) = step(&p, &s, sense(V, 600_000));
+    let (s, a) = step_armed(&p, &s, sense(V, 600_000));
     assert_eq!(a.ventricular, at(600_000));
     assert_eq!(a.markers.ventricular, sensed(600_000));
 
     // No `rearmed`: a tick takes the Pace as delivered at the Sense.
-    let (s, a) = step(&p, &s, tick(600_500));
+    let (s, a) = step_armed(&p, &s, tick(600_500));
     assert_eq!(a, Arming::NONE);
     assert!(s.chamber[1].unconfirmed);
-    let (s, a) = step(&p, &s, paced(V, 600_700));
+    let (s, a) = step_armed(&p, &s, paced(V, 600_700));
     assert_eq!(a.ventricular, at(1_600_700));
     assert_eq!(a.markers.ventricular, pace_marker(600_700));
     // The VRP runs from the Pace: to 920,700.
-    let (t, a) = step(&p, &s, sense(V, 900_000));
+    let (t, a) = step_armed(&p, &s, sense(V, 900_000));
     assert_eq!(a.markers.ventricular, refractory(900_000));
     assert_eq!(timing(&t), timing(&s));
-    let (_, a) = step(&p, &s, sense(V, 950_000));
+    let (_, a) = step_armed(&p, &s, sense(V, 950_000));
     assert_eq!(a.ventricular, at(950_000));
 }
 
@@ -374,7 +374,7 @@ fn vvt_paces_at_once_after_a_sense() {
 #[test]
 fn rearmed_changes_only_a_pending_instant() {
     let p = params(Mode::DDD);
-    let (s, _) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (s, _) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     let t = rearmed(&s, V, Micros(1_000_500));
     assert_eq!(t.chamber[1].pending, Pending::at(Micros(1_000_500)));
     assert_eq!(State { chamber: [t.chamber[0], s.chamber[1]], ..t }, s);
@@ -477,7 +477,7 @@ fn run(mode: Mode, seed: u64, events: usize) -> Met {
     let e = p.lrl;
     let mut r = Rng(seed | 1);
     let mut board = Board { now: 0, moved: [false; 2], armed: [None; 2], fired: [None; 2] };
-    let (mut s, a) = step(&p, &State::POWER_ON_RESET, tick(0));
+    let (mut s, a) = step_armed(&p, &State::POWER_ON_RESET, tick(0));
     board.apply(&a, &mut s);
     let mut now = 0u32;
     let mut paces = 0;
@@ -500,7 +500,7 @@ fn run(mode: Mode, seed: u64, events: usize) -> Met {
             for k in order {
                 if let Some(x) = board.fired[k].take() {
                     let c = if k == 0 { A } else { V };
-                    let (t, a) = step(&p, s, paced(c, x));
+                    let (t, a) = step_armed(&p, s, paced(c, x));
                     assert!(matches!(a.markers.atrial.or(a.markers.ventricular), Some((Marker::Pace { fused: false }, _))), "{mode:?} seed {seed}: a Pace the state did not expect");
                     *s = t;
                     board.apply(&a, s);
@@ -520,8 +520,8 @@ fn run(mode: Mode, seed: u64, events: usize) -> Met {
             2 | 3 => sense(V, now),
             _ => tick(now),
         };
-        let before = accounted(&p, &s, Micros(u64::from(now)));
-        let (t, a) = step(&p, &s, ev);
+        let before = accounted(&p, &s, Micros(u64::from(now)), [true; 2]);
+        let (t, a) = step_armed(&p, &s, ev);
         // Property P1: a ventricular Pace the step arms is no earlier than
         // one URL interval after the last ventricular event (the Modes here
         // have no triggered response).

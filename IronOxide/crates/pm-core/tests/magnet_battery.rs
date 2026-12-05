@@ -15,7 +15,7 @@ fn lo(m: Micros) -> u32 {
 
 fn go(s: &State, e: Event) -> (State, Arming) {
     let p = *s.params();
-    step(&p, s, e)
+    step_armed(&p, s, e)
 }
 
 fn tick(now: u32, magnet: bool, link_up: bool, battery: Battery) -> Event {
