@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // The modules the unit tests run under plain Node must not load `vscode`
 // (design: Location and stack). Compiled output is in out/, sources in src/.
-const PURE = ['report', 'columns', 'classify', 'stale'];
+const PURE = ['report', 'columns', 'classify', 'stale', 'plan', 'hover'];
 
 describe('pure modules', () => {
   for (const name of PURE) {

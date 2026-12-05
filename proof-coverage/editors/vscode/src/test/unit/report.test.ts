@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import {
   indexByFile,
   isAbsolutePath,
+  isExcludedReportPath,
   parseReport,
   resolveFile,
   schemaMajor,
@@ -287,5 +288,23 @@ describe('indexByFile', () => {
     const entry = indexByFile([verified, failed], identity).get('/work/crate/src/lib.rs');
     assert.equal(entry?.source.report.result, 'verification_failed');
     assert.deepEqual(entry?.elements[0]?.statuses, {});
+  });
+});
+
+describe('isExcludedReportPath', () => {
+  it('excludes reports under target or node_modules inside the workspace', () => {
+    assert.ok(isExcludedReportPath('target/verus-cov-report.json'));
+    assert.ok(isExcludedReportPath('crate/target/debug/verus-cov-report.json'));
+    assert.ok(isExcludedReportPath('editors/node_modules/x/verus-cov-report.json'));
+    assert.ok(isExcludedReportPath('a\\target\\verus-cov-report.json'));
+  });
+
+  it('reads the rest, whatever the directories outside the workspace are called', () => {
+    assert.ok(!isExcludedReportPath('verus-cov-report.json'));
+    assert.ok(!isExcludedReportPath('crate/verus-cov-report.json'));
+    assert.ok(!isExcludedReportPath('targets/verus-cov-report.json'));
+    assert.ok(!isExcludedReportPath('my-target/verus-cov-report.json'));
+    // Only directories count: a file named target is read.
+    assert.ok(!isExcludedReportPath('target'));
   });
 });

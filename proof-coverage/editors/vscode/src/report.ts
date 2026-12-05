@@ -334,6 +334,16 @@ function countGoals(
   }
 }
 
+/**
+ * Whether a report found at `relativePath` (relative to its workspace folder)
+ * lies under a `target` or `node_modules` directory, which are never read.
+ * Only the part inside the workspace counts: a workspace that itself lies
+ * under a directory named `target` is read as usual.
+ */
+export function isExcludedReportPath(relativePath: string): boolean {
+  return relativePath.split(/[\\/]/).slice(0, -1).some((part) => part === 'target' || part === 'node_modules');
+}
+
 /** Whether a report path is absolute: `/…` or a Windows drive such as `C:/…`. */
 export function isAbsolutePath(p: string): boolean {
   return p.startsWith('/') || /^[A-Za-z]:[/\\]/.test(p);

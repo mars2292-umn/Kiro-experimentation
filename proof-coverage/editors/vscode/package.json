@@ -14,7 +14,8 @@
     "Testing"
   ],
   "activationEvents": [
-    "workspaceContains:**/verus-cov-report.json"
+    "workspaceContains:**/verus-cov-report.json",
+    "onLanguage:rust"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -161,13 +162,44 @@
           "highContrast": "#a0a0a028",
           "highContrastLight": "#60606018"
         }
+      },
+      {
+        "id": "verusCov.uncoveredRuler",
+        "description": "Overview ruler mark of a line with uncovered code.",
+        "defaults": {
+          "dark": "#f14848cc",
+          "light": "#e51414cc",
+          "highContrast": "#ff0000",
+          "highContrastLight": "#d00000"
+        }
+      },
+      {
+        "id": "verusCov.trustedRuler",
+        "description": "Overview ruler mark of a line with a trusted element.",
+        "defaults": {
+          "dark": "#e8a232cc",
+          "light": "#d98000cc",
+          "highContrast": "#ffa500",
+          "highContrastLight": "#b86000"
+        }
+      },
+      {
+        "id": "verusCov.unusedProofRuler",
+        "description": "Overview ruler mark of a line with unused proof text.",
+        "defaults": {
+          "dark": "#808080aa",
+          "light": "#808080aa",
+          "highContrast": "#a0a0a0",
+          "highContrastLight": "#606060"
+        }
       }
     ]
   },
   "scripts": {
     "build": "tsc -p .",
     "test": "npm run build && mocha",
-    "package": "npm run build && vsce package"
+    "package": "npm run build && vsce package --allow-missing-repository --skip-license",
+    "test:extension": "npm run build && node out/test/runExtensionTests.js"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -176,7 +208,7 @@
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "ajv": "^8.20.0",
-    "mocha": "^12.0.3",
+    "mocha": "^11.8.0",
     "typescript": "^7.0.2"
   }
 }

@@ -655,7 +655,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [x] 27. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 28. Build the VS Code editor extension in `editors/vscode/`
+- [x] 28. Build the VS Code editor extension in `editors/vscode/`
   - [x] 28.1 Set up the extension project
     - `package.json` (`engines.vscode`, activation on a workspace containing a report file, the commands, settings and theme colours of the design), `tsconfig.json`, npm scripts `build`, `test` and `package`, `.vscodeignore`, and a `.gitignore` for `node_modules/` and `out/`
     - The pure modules `report.ts`, `columns.ts`, `classify.ts` and `stale.ts` import nothing from `vscode`; mocha runs their tests under plain Node
@@ -688,31 +688,31 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     - Unit tests: just before, at and just after the estimated run start; unsaved changes alone
     - _Requirements: 23.14_
 
-  - [ ] 28.6 Implement the decorations and the hover
+  - [x] 28.6 Implement the decorations and the hover
     - `decorations.ts`: normal and dimmed decoration types for red, orange and grey, from the contributed theme colours (defaults for dark, light and high-contrast themes), with gutter and overview ruler marks; applied to every visible editor, updated on editor, document, save and report changes
     - `hover.ts`: per element, kind, owning function, status and reason, the one-line meaning, the macro definition's location for invocation-site elements, the counts of goals for which it is necessary and unused; a first line when the file is out of date
     - _Requirements: 23.8, 23.14, 23.17, 23.18_
 
-  - [ ] 28.7 Implement the commands, settings and status bar in `extension.ts`
+  - [x] 28.7 Implement the commands, settings and status bar in `extension.ts`
     - Commands `verusCov.toggle`, `verusCov.switchCategory`, `verusCov.nextUncovered`, `verusCov.previousUncovered`, `verusCov.reload`, `verusCov.run` (an integrated terminal running `verusCov.command` with `verusCov.arguments` in `verusCov.workingDirectory`)
     - File system watchers on `verusCov.reportFiles`
     - The status bar item (category, red count, out-of-date note) and its tooltip (report path, counts per colour, unmapped and out-of-range counts); clicking it switches the category
     - A command only the tests call, returning the ranges and colours applied to an editor
     - _Requirements: 23.4, 23.5, 23.13, 23.18, 23.19_
 
-  - [ ] 28.8 Add fixture reports and the extension tests
+  - [x] 28.8 Add fixture reports and the extension tests
     - Run verus-cov on `examples/tutorial` and `tests/fixtures/macro_spans`; commit the reports and copies of their sources under `editors/vscode/test/fixtures/`, with `target_crate_root` replaced by a placeholder the tests fill in (no absolute path in the repository)
     - A unit test validates each fixture against `crates/verus-cov-report/schema/coverage-report-2.1.0.schema.json` with ajv
     - Extension tests with `@vscode/test-electron`, run in the local VS Code named by `VERUS_COV_CODE` when set, otherwise in a downloaded one: the ranges and colours on a fixture source, dimming after an edit and its removal after undo, the category switch, `nextUncovered`
     - _Requirements: 23.1 to 23.19_
 
-  - [ ] 28.9 Document and package the extension
+  - [x] 28.9 Document and package the extension
     - A README section: installing from the `.vsix`, the colours and what to do about each, the out-of-date dimming, the settings and commands
     - `docs/static-architecture.md`: the extension as a reader of the report
     - `npm run package` builds the `.vsix`; check it installs in Kiro and in VS Code and highlights the tutorial
     - _Requirements: 23.20_
 
-- [ ] 29. Checkpoint - Editor extension
+- [x] 29. Checkpoint - Editor extension
   - Ensure `npm test` in `editors/vscode/` passes and the `cargo` tests are unchanged, ask the user if questions arise.
 
 ## Notes

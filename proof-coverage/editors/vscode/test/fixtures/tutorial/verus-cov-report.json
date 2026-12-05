@@ -1,0 +1,5056 @@
+{
+  "schema_version": "2.1.0",
+  "result_status": "verified",
+  "column_unit": "unicode_scalar_values",
+  "target_crate_root": "@FIXTURE_DIR@/src",
+  "over_approximation_notes": {
+    "covered": "Covered statuses (necessary and assumed_necessary) over-approximate the Source_Elements that the proofs depend on: a Source_Element with a Covered status may not be needed by the Proof_Obligation.",
+    "necessary": "A necessary status means that the Shrink_Check returned sat or incomplete (Z3 gave up without refuting the query, which Verus reports as a failure) with the Label of that Source_Element disabled and every Label outside the Working_Core disabled; the Source_Element may not be needed when Labels outside the Working_Core are enabled, and after an incomplete result it may not be needed even when they are disabled.",
+    "not_covered": "Each Not_Covered Obligation_Status (redundant or unused) is backed by a Check_Record with result unsat in which the Label of that Source_Element was disabled. The Element_Status unused with Status_Reason no_hypothesis_occurrence means that no Obligation_Query of that Obligation_Category contains a Hypothesis attributed to that Source_Element. A Source_Element has a Not_Covered Element_Status for an Obligation_Category, including unused with no_hypothesis_occurrence, only when the Initial_Check of every Proof_Obligation of that Obligation_Category returned unsat."
+  },
+  "run_metadata": {
+    "verus_version": "0.2026.10.04.426d8b0.dirty",
+    "z3_version": "4.16.0",
+    "verus_cov_version": "0.1.0",
+    "z3_sha256": "edae32f9e37ea4b5bb35310d72f0e352d0dc07626cac4e9e30bc1ea9a5bc8efb",
+    "platform_os": "macos",
+    "platform_arch": "aarch64",
+    "verus_arguments": [
+      "src/lib.rs",
+      "--crate-type=lib"
+    ],
+    "added_verus_arguments": [
+      "--output-json",
+      "--error-format=json",
+      "--emit=dep-info=<temporary path>"
+    ],
+    "solver_seed": 0,
+    "cost_multiplier": 3.0,
+    "shrinking_enabled": true,
+    "time_budget_setting": {
+      "kind": "derived_from_verus_time",
+      "multiple": 6.0,
+      "cap_seconds": 900.0
+    },
+    "time_budget_in_effect_seconds": 2.563337748,
+    "time_budget_exhausted": false,
+    "budget_exhausted_status_count": 0,
+    "verus_wall_ms": 505,
+    "total_run_ms": 1231,
+    "sum_initial_ms": 160,
+    "sum_confirmation_ms": 90,
+    "sum_shrink_ms": 175,
+    "sum_precondition_ms": 58
+  },
+  "diagnostics": [],
+  "trusted_base": {
+    "functions": [
+      {
+        "function": "crate::increment_unchecked",
+        "class": "contains_assume",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 77,
+          "start_col": 1,
+          "end_line": 83,
+          "end_col": 2
+        },
+        "reasons": [
+          {
+            "kind": "contains_assume"
+          }
+        ],
+        "assuming_attributes": []
+      },
+      {
+        "function": "crate::read_sensor",
+        "class": "external_body",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 85,
+          "start_col": 1,
+          "end_line": 91,
+          "end_col": 2
+        },
+        "reasons": [
+          {
+            "kind": "external_body"
+          }
+        ],
+        "assuming_attributes": []
+      }
+    ],
+    "items": [],
+    "elements": [
+      {
+        "element": "crate::increment_unchecked@0001.proof",
+        "kind": "proof_statement",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 81,
+          "start_col": 5,
+          "end_line": 81,
+          "end_col": 20
+        },
+        "owning_function": "crate::increment_unchecked",
+        "covered_obligations": [
+          {
+            "obligation": "lib::increment_unchecked/Function-Def/0/0",
+            "status": "necessary",
+            "reason": null
+          }
+        ]
+      },
+      {
+        "element": "crate::read_sensor@0000.ensures",
+        "kind": "ensures_clause",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 88,
+          "start_col": 9,
+          "end_line": 88,
+          "end_col": 17
+        },
+        "owning_function": "crate::read_sensor",
+        "covered_obligations": []
+      }
+    ],
+    "crate_counts": {
+      "external_body_functions": 1,
+      "external_functions": 0,
+      "contains_assume_functions": 1,
+      "unsupported_feature_functions": 0,
+      "trusted_base_functions": 2,
+      "assume_statements": 1,
+      "admit_statements": 0,
+      "trusted_elements": 2,
+      "trusted_items": 0
+    },
+    "crate_line_counts": {
+      "external_body_lines": 3,
+      "external_lines": 0,
+      "bodies_without_span": 0
+    },
+    "modules": [
+      {
+        "module_path": "crate",
+        "counts": {
+          "external_body_functions": 1,
+          "external_functions": 0,
+          "contains_assume_functions": 1,
+          "unsupported_feature_functions": 0,
+          "trusted_base_functions": 2,
+          "assume_statements": 1,
+          "admit_statements": 0,
+          "trusted_elements": 2,
+          "trusted_items": 0
+        },
+        "line_counts": {
+          "external_body_lines": 3,
+          "external_lines": 0,
+          "bodies_without_span": 0
+        }
+      }
+    ]
+  },
+  "functions": [
+    {
+      "id": "crate::clamp",
+      "rust_path": "crate::clamp",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 30,
+        "start_col": 1,
+        "end_line": 41,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::count_up",
+      "rust_path": "crate::count_up",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 43,
+        "start_col": 1,
+        "end_line": 57,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::impossible",
+      "rust_path": "crate::impossible",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 68,
+        "start_col": 1,
+        "end_line": 75,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::increment_unchecked",
+      "rust_path": "crate::increment_unchecked",
+      "class": "contains_assume",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 77,
+        "start_col": 1,
+        "end_line": 83,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::lemma_square_bound",
+      "rust_path": "crate::lemma_square_bound",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 8,
+        "start_col": 1,
+        "end_line": 15,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::log_value",
+      "rust_path": "crate::log_value",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 93,
+        "start_col": 1,
+        "end_line": 95,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": true,
+      "flag_reason": "no_ensures"
+    },
+    {
+      "id": "crate::next",
+      "rust_path": "crate::next",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 59,
+        "start_col": 1,
+        "end_line": 66,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::read_sensor",
+      "rust_path": "crate::read_sensor",
+      "class": "external_body",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 85,
+        "start_col": 1,
+        "end_line": 91,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::square",
+      "rust_path": "crate::square",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 17,
+        "start_col": 1,
+        "end_line": 28,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    }
+  ],
+  "source_elements": [
+    {
+      "id": "crate::clamp@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::clamp",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 32,
+        "start_col": 9,
+        "end_line": 32,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::clamp@0001.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::clamp",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 34,
+        "start_col": 9,
+        "end_line": 34,
+        "end_col": 16
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::clamp@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::clamp",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 36,
+        "start_col": 5,
+        "end_line": 40,
+        "end_col": 6
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::clamp@0003.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::clamp",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 37,
+        "start_col": 9,
+        "end_line": 37,
+        "end_col": 11
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::clamp@0004.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::clamp",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 39,
+        "start_col": 9,
+        "end_line": 39,
+        "end_col": 10
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 45,
+        "start_col": 9,
+        "end_line": 45,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0001.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 47,
+        "start_col": 5,
+        "end_line": 47,
+        "end_col": 24
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 48,
+        "start_col": 5,
+        "end_line": 55,
+        "end_col": 6
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0003.invariant",
+      "kind": "loop_invariant_clause",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 50,
+        "start_col": 13,
+        "end_line": 50,
+        "end_col": 19
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0004.invariant",
+      "kind": "loop_invariant_clause",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 51,
+        "start_col": 13,
+        "end_line": 51,
+        "end_col": 19
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0005.decreases",
+      "kind": "decreases_clause",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 52,
+        "start_col": 19,
+        "end_line": 52,
+        "end_col": 24
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0006.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 54,
+        "start_col": 9,
+        "end_line": 54,
+        "end_col": 18
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::count_up@0007.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::count_up",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 56,
+        "start_col": 5,
+        "end_line": 56,
+        "end_col": 6
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::impossible@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::impossible",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 70,
+        "start_col": 9,
+        "end_line": 70,
+        "end_col": 14
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::impossible@0001.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::impossible",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 71,
+        "start_col": 9,
+        "end_line": 71,
+        "end_col": 14
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::impossible@0002.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::impossible",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 73,
+        "start_col": 9,
+        "end_line": 73,
+        "end_col": 14
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::increment_unchecked@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::increment_unchecked",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 79,
+        "start_col": 9,
+        "end_line": 79,
+        "end_col": 14
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::increment_unchecked@0001.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::increment_unchecked",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 81,
+        "start_col": 5,
+        "end_line": 81,
+        "end_col": 20
+      },
+      "span_mark": "direct",
+      "trust": "trusted",
+      "definition_span": null
+    },
+    {
+      "id": "crate::increment_unchecked@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::increment_unchecked",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 82,
+        "start_col": 5,
+        "end_line": 82,
+        "end_col": 10
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::lemma_square_bound@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::lemma_square_bound",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 11,
+        "start_col": 9,
+        "end_line": 11,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::lemma_square_bound@0001.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::lemma_square_bound",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 13,
+        "start_col": 9,
+        "end_line": 13,
+        "end_col": 20
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::log_value@0000.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::log_value",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 94,
+        "start_col": 5,
+        "end_line": 94,
+        "end_col": 16
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::next@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::next",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 61,
+        "start_col": 9,
+        "end_line": 61,
+        "end_col": 14
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::next@0001.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::next",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 63,
+        "start_col": 9,
+        "end_line": 63,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::next@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::next",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 65,
+        "start_col": 5,
+        "end_line": 65,
+        "end_col": 10
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::read_sensor@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::read_sensor",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 88,
+        "start_col": 9,
+        "end_line": 88,
+        "end_col": 17
+      },
+      "span_mark": "direct",
+      "trust": "trusted",
+      "definition_span": null
+    },
+    {
+      "id": "crate::read_sensor@0001.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::read_sensor",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 90,
+        "start_col": 5,
+        "end_line": 90,
+        "end_col": 7
+      },
+      "span_mark": "direct",
+      "trust": "not_verified",
+      "definition_span": null
+    },
+    {
+      "id": "crate::square@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::square",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 19,
+        "start_col": 9,
+        "end_line": 19,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::square@0001.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::square",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 21,
+        "start_col": 9,
+        "end_line": 21,
+        "end_col": 16
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::square@0002.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::square",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 24,
+        "start_col": 9,
+        "end_line": 24,
+        "end_col": 30
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::square@0003.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::square",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 26,
+        "start_col": 5,
+        "end_line": 26,
+        "end_col": 19
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::square@0004.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::square",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 27,
+        "start_col": 5,
+        "end_line": 27,
+        "end_col": 10
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    }
+  ],
+  "obligations": [
+    {
+      "id": "lib::clamp/Function-Def/0/0",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::clamp",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 34,
+        "start_col": 9,
+        "end_line": 34,
+        "end_col": 16
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24503,
+      "initial_core": [
+        "crate::clamp@0002.exec",
+        "crate::clamp@0003.exec",
+        "crate::clamp@0004.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::clamp@0002.exec",
+        "crate::clamp@0003.exec",
+        "crate::clamp@0004.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/0/0",
+      "kind": "arithmetic_overflow",
+      "category": "safety",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 54,
+        "start_col": 13,
+        "end_line": 54,
+        "end_col": 18
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24949,
+      "initial_core": [
+        "crate::count_up@0002.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0002.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/0/1",
+      "kind": "loop_invariant",
+      "category": "spec",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 50,
+        "start_col": 13,
+        "end_line": 50,
+        "end_col": 19
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 25236,
+      "initial_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0006.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0006.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/0/2",
+      "kind": "loop_invariant",
+      "category": "spec",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 51,
+        "start_col": 13,
+        "end_line": 51,
+        "end_col": 19
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 25181,
+      "initial_core": [
+        "crate::count_up@0006.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0006.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/0/3",
+      "kind": "termination",
+      "category": "safety",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 48,
+        "start_col": 5,
+        "end_line": 48,
+        "end_col": 16
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 25816,
+      "initial_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/1/0",
+      "kind": "loop_invariant",
+      "category": "spec",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 50,
+        "start_col": 13,
+        "end_line": 50,
+        "end_col": 19
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24428,
+      "initial_core": [
+        "crate::count_up@0001.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0001.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/1/1",
+      "kind": "loop_invariant",
+      "category": "spec",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 51,
+        "start_col": 13,
+        "end_line": 51,
+        "end_col": 19
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24381,
+      "initial_core": [
+        "crate::count_up@0001.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0001.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::count_up/Function-Def/1/2",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::count_up",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 45,
+        "start_col": 9,
+        "end_line": 45,
+        "end_col": 15
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24682,
+      "initial_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0007.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0007.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::impossible/Function-Def/0/0",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::impossible",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 73,
+        "start_col": 9,
+        "end_line": 73,
+        "end_col": 14
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24975,
+      "initial_core": [
+        "crate::impossible@0000.requires",
+        "crate::impossible@0001.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::impossible@0000.requires",
+        "crate::impossible@0001.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::increment_unchecked/Function-Def/0/0",
+      "kind": "arithmetic_overflow",
+      "category": "safety",
+      "owning_function": "crate::increment_unchecked",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 82,
+        "start_col": 5,
+        "end_line": 82,
+        "end_col": 10
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 25451,
+      "initial_core": [
+        "crate::increment_unchecked@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::increment_unchecked@0001.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::increment_unchecked/Function-Def/0/1",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::increment_unchecked",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 79,
+        "start_col": 9,
+        "end_line": 79,
+        "end_col": 14
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 25752,
+      "initial_core": [
+        "crate::increment_unchecked@0002.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::increment_unchecked@0002.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::lemma_square_bound/Function-Def/0/0",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::lemma_square_bound",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 13,
+        "start_col": 9,
+        "end_line": 13,
+        "end_col": 20
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 23415,
+      "initial_core": [
+        "crate::lemma_square_bound@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::lemma_square_bound@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::next/Function-Def/0/0",
+      "kind": "arithmetic_overflow",
+      "category": "safety",
+      "owning_function": "crate::next",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 65,
+        "start_col": 5,
+        "end_line": 65,
+        "end_col": 10
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24803,
+      "initial_core": [
+        "crate::next@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::next@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::next/Function-Def/0/1",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::next",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 63,
+        "start_col": 9,
+        "end_line": 63,
+        "end_col": 15
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24727,
+      "initial_core": [
+        "crate::next@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::next@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::square/Function-Def/0/0",
+      "kind": "callee_precondition",
+      "category": "spec",
+      "owning_function": "crate::square",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 24,
+        "start_col": 9,
+        "end_line": 24,
+        "end_col": 30
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 23814,
+      "initial_core": [
+        "crate::square@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::square@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::square/Function-Def/0/1",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::square",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 26,
+        "start_col": 12,
+        "end_line": 26,
+        "end_col": 18
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 23871,
+      "initial_core": [
+        "crate::square@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::square@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::square/Function-Def/0/2",
+      "kind": "arithmetic_overflow",
+      "category": "safety",
+      "owning_function": "crate::square",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 27,
+        "start_col": 5,
+        "end_line": 27,
+        "end_col": 10
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24142,
+      "initial_core": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::square/Function-Def/0/3",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::square",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 21,
+        "start_col": 9,
+        "end_line": 21,
+        "end_col": 16
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 24385,
+      "initial_core": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0004.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0004.exec"
+      ],
+      "unattributed_hypotheses": 0
+    }
+  ],
+  "instrumentation_divergences": [],
+  "check_records": [
+    {
+      "id": "check:confirmation:lib::clamp/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0002.exec",
+        "crate::clamp@0003.exec",
+        "crate::clamp@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 73509,
+      "resources_consumed": 24502,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 74847,
+      "resources_consumed": 24938,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0006.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 75708,
+      "resources_consumed": 25188,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/0/2",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0006.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 75543,
+      "resources_consumed": 25107,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/0/3",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 77448,
+      "resources_consumed": 25809,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/1/0",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0001.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 73284,
+      "resources_consumed": 24419,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/1/1",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0001.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 73143,
+      "resources_consumed": 24372,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::count_up/Function-Def/1/2",
+      "kind": "confirmation",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0007.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 74046,
+      "resources_consumed": 24672,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::impossible/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::impossible@0000.requires",
+        "crate::impossible@0001.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 74925,
+      "resources_consumed": 24968,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::increment_unchecked/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::increment_unchecked@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 76353,
+      "resources_consumed": 25442,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::increment_unchecked/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::increment_unchecked@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 77256,
+      "resources_consumed": 25741,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::lemma_square_bound/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 70245,
+      "resources_consumed": 23413,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::next/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::next/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::next@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 74409,
+      "resources_consumed": 24796,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::next/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::next/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::next@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 74181,
+      "resources_consumed": 24727,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::square/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::square/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::square@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 71442,
+      "resources_consumed": 23814,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::square/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::square/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::square@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 71613,
+      "resources_consumed": 23871,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::square/Function-Def/0/2",
+      "kind": "confirmation",
+      "obligation": "lib::square/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 72426,
+      "resources_consumed": 24132,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:confirmation:lib::square/Function-Def/0/3",
+      "kind": "confirmation",
+      "obligation": "lib::square/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 73155,
+      "resources_consumed": 24376,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:initial:lib::clamp/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0000.requires",
+        "crate::clamp@0001.ensures",
+        "crate::clamp@0002.exec",
+        "crate::clamp@0003.exec",
+        "crate::clamp@0004.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24503,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24949,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 25236,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/0/2",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 25181,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/0/3",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 25816,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/1/0",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0001.exec",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0007.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24428,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/1/1",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0001.exec",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0007.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24381,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:initial:lib::count_up/Function-Def/1/2",
+      "kind": "initial",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::count_up@0001.exec",
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0004.invariant",
+        "crate::count_up@0007.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24682,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::impossible/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::impossible@0000.requires",
+        "crate::impossible@0001.requires",
+        "crate::impossible@0002.ensures",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::next@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24975,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:initial:lib::increment_unchecked/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::impossible@0002.ensures",
+        "crate::increment_unchecked@0000.ensures",
+        "crate::increment_unchecked@0001.proof",
+        "crate::increment_unchecked@0002.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::next@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 25451,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::increment_unchecked/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::impossible@0002.ensures",
+        "crate::increment_unchecked@0000.ensures",
+        "crate::increment_unchecked@0001.proof",
+        "crate::increment_unchecked@0002.exec",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::next@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 25752,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::lemma_square_bound/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0000.requires",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 23415,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::next/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::next/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::next@0000.requires",
+        "crate::next@0001.ensures",
+        "crate::next@0002.exec",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24803,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::next/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::next/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0001.ensures",
+        "crate::count_up@0000.ensures",
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::next@0000.requires",
+        "crate::next@0001.ensures",
+        "crate::next@0002.exec",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0001.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24727,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::square/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::square/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0000.requires",
+        "crate::square@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0003.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 23814,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::square/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::square/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0000.requires",
+        "crate::square@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0003.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 23871,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::square/Function-Def/0/2",
+      "kind": "initial",
+      "obligation": "lib::square/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0000.requires",
+        "crate::square@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0003.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24142,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:initial:lib::square/Function-Def/0/3",
+      "kind": "initial",
+      "obligation": "lib::square/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::read_sensor@0000.ensures",
+        "crate::square@0000.requires",
+        "crate::square@0001.ensures",
+        "crate::square@0002.proof",
+        "crate::square@0003.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 24385,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:precondition:crate::clamp",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::clamp",
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 30000000,
+      "resources_consumed": 50769,
+      "duration_ms": 12
+    },
+    {
+      "id": "check:precondition:crate::impossible",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::impossible",
+      "enabled_labels": [],
+      "result": "unsat",
+      "resource_limit": 30000000,
+      "resources_consumed": 52044,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:precondition:crate::lemma_square_bound",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::lemma_square_bound",
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 30000000,
+      "resources_consumed": 49237,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:precondition:crate::next",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::next",
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 30000000,
+      "resources_consumed": 51567,
+      "duration_ms": 12
+    },
+    {
+      "id": "check:precondition:crate::square",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::square",
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 30000000,
+      "resources_consumed": 49949,
+      "duration_ms": 12
+    },
+    {
+      "id": "check:shrink:lib::clamp/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0003.exec",
+        "crate::clamp@0004.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73509,
+      "resources_consumed": 24403,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::clamp/Function-Def/0/0:1",
+      "kind": "shrink",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0002.exec",
+        "crate::clamp@0004.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73509,
+      "resources_consumed": 24403,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::clamp/Function-Def/0/0:2",
+      "kind": "shrink",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::clamp@0002.exec",
+        "crate::clamp@0003.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73509,
+      "resources_consumed": 24403,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 74847,
+      "resources_consumed": 56599,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0006.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 75708,
+      "resources_consumed": 25427,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/1:1",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 75708,
+      "resources_consumed": 25022,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/2:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 75543,
+      "resources_consumed": 56717,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/3:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0005.decreases",
+        "crate::count_up@0006.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 77448,
+      "resources_consumed": 25649,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/3:1",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0006.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 77448,
+      "resources_consumed": 25756,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/0/3:2",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0005.decreases"
+      ],
+      "result": "incomplete",
+      "resource_limit": 77448,
+      "resources_consumed": 25516,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/1/0:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 73284,
+      "resources_consumed": 51421,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/1/1:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 73143,
+      "resources_consumed": 51394,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/1/2:0",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0003.invariant",
+        "crate::count_up@0007.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 74046,
+      "resources_consumed": 24766,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/1/2:1",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0007.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 74046,
+      "resources_consumed": 24819,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::count_up/Function-Def/1/2:2",
+      "kind": "shrink",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::count_up@0002.exec",
+        "crate::count_up@0003.invariant"
+      ],
+      "result": "incomplete",
+      "resource_limit": 74046,
+      "resources_consumed": 24816,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::impossible/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::impossible@0001.requires"
+      ],
+      "result": "incomplete",
+      "resource_limit": 74925,
+      "resources_consumed": 25079,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::impossible/Function-Def/0/0:1",
+      "kind": "shrink",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::impossible@0000.requires"
+      ],
+      "result": "incomplete",
+      "resource_limit": 74925,
+      "resources_consumed": 25081,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::increment_unchecked/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 76353,
+      "resources_consumed": 53261,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::increment_unchecked/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 77256,
+      "resources_consumed": 53416,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::lemma_square_bound/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 70245,
+      "resources_consumed": 49829,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::next/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::next/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 74409,
+      "resources_consumed": 52165,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:shrink:lib::next/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::next/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 74181,
+      "resources_consumed": 56639,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 71442,
+      "resources_consumed": 50493,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 71613,
+      "resources_consumed": 52482,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/2:0",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::square@0002.proof"
+      ],
+      "result": "incomplete",
+      "resource_limit": 72426,
+      "resources_consumed": 24274,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/2:1",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures"
+      ],
+      "result": "incomplete",
+      "resource_limit": 72426,
+      "resources_consumed": 24238,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/3:0",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::square@0002.proof",
+        "crate::square@0004.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73155,
+      "resources_consumed": 24453,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/3:1",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0004.exec"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73155,
+      "resources_consumed": 24429,
+      "duration_ms": 5
+    },
+    {
+      "id": "check:shrink:lib::square/Function-Def/0/3:2",
+      "kind": "shrink",
+      "obligation": "lib::square/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::lemma_square_bound@0001.ensures",
+        "crate::square@0002.proof"
+      ],
+      "result": "incomplete",
+      "resource_limit": 73155,
+      "resources_consumed": 24255,
+      "duration_ms": 5
+    }
+  ],
+  "element_statuses": [
+    {
+      "element": "crate::clamp@0000.requires",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0000.requires",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0002.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0002.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0003.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0003.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0003.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0004.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::clamp@0004.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::clamp@0004.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::impossible@0000.requires",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::impossible@0000.requires",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::impossible@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::impossible@0001.requires",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::impossible@0001.requires",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::impossible@0001.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::increment_unchecked@0000.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0000.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0000.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::increment_unchecked@0001.proof",
+      "category": "spec",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0001.proof",
+      "category": "safety",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0001.proof",
+      "category": "unclassified",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0002.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0002.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::increment_unchecked@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::lemma_square_bound@0000.requires",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::lemma_square_bound@0000.requires",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::lemma_square_bound@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::log_value@0000.exec",
+      "category": "spec",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::log_value@0000.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::log_value@0000.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::next@0000.requires",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0000.requires",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::next@0002.exec",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0002.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::next@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "category": "spec",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "category": "safety",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "category": "unclassified",
+      "status": "trusted",
+      "reason": null
+    },
+    {
+      "element": "crate::read_sensor@0001.exec",
+      "category": "spec",
+      "status": "not_verified",
+      "reason": null
+    },
+    {
+      "element": "crate::read_sensor@0001.exec",
+      "category": "safety",
+      "status": "not_verified",
+      "reason": null
+    },
+    {
+      "element": "crate::read_sensor@0001.exec",
+      "category": "unclassified",
+      "status": "not_verified",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    }
+  ],
+  "obligation_statuses": [
+    {
+      "element": "crate::clamp@0000.requires",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::clamp/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::clamp/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0002.exec",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::clamp/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::clamp@0003.exec",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::clamp/Function-Def/0/0:1"
+    },
+    {
+      "element": "crate::clamp@0004.exec",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::clamp/Function-Def/0/0:2"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::clamp/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::clamp/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::clamp/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::clamp/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/1:1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/1"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/2:0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/2"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/3:0"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::count_up@0005.decreases",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/3:1"
+    },
+    {
+      "element": "crate::count_up@0006.exec",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/0/3:2"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/0/3"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/1/0:0"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/1/1:0"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/1"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::count_up@0001.exec",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::count_up@0002.exec",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/1/2:0"
+    },
+    {
+      "element": "crate::count_up@0003.invariant",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/1/2:1"
+    },
+    {
+      "element": "crate::count_up@0004.invariant",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::count_up@0007.exec",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::count_up/Function-Def/1/2:2"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::count_up/Function-Def/1/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::count_up/Function-Def/1/2"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::impossible@0000.requires",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::impossible/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::impossible@0001.requires",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::impossible/Function-Def/0/0:1"
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::increment_unchecked@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::increment_unchecked@0001.proof",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::increment_unchecked/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::increment_unchecked@0002.exec",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::impossible@0002.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::increment_unchecked@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::increment_unchecked@0001.proof",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::increment_unchecked@0002.exec",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::increment_unchecked/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::increment_unchecked/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::increment_unchecked/Function-Def/0/1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0000.requires",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::lemma_square_bound/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::lemma_square_bound/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::lemma_square_bound/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::next@0000.requires",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::next/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::next@0002.exec",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/0"
+    },
+    {
+      "element": "crate::clamp@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::count_up@0000.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::next@0000.requires",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::next/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::next@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::next@0002.exec",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::next/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::next/Function-Def/0/1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "obligation": "lib::square/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/0"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "obligation": "lib::square/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/1"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/2:0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/2"
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/2"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/2"
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/2:1"
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/2"
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "obligation": "lib::square/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/2"
+    },
+    {
+      "element": "crate::lemma_square_bound@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/3:0"
+    },
+    {
+      "element": "crate::read_sensor@0000.ensures",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/3"
+    },
+    {
+      "element": "crate::square@0000.requires",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/3"
+    },
+    {
+      "element": "crate::square@0001.ensures",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/3"
+    },
+    {
+      "element": "crate::square@0002.proof",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/3:1"
+    },
+    {
+      "element": "crate::square@0003.proof",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::square/Function-Def/0/3"
+    },
+    {
+      "element": "crate::square@0004.exec",
+      "obligation": "lib::square/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::square/Function-Def/0/3:2"
+    }
+  ],
+  "rollups": {
+    "functions": [
+      {
+        "function": "crate::clamp",
+        "rust_path": "crate::clamp",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 30,
+          "start_col": 1,
+          "end_line": 41,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 5,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 3,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.6
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 5,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 5,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::count_up",
+        "rust_path": "crate::count_up",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 43,
+          "start_col": 1,
+          "end_line": 57,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 8,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 4,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 5,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.625
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 1
+              },
+              "statuses": {
+                "necessary": 3,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 5,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.375
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 8,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 4,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 1,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::impossible",
+        "rust_path": "crate::impossible",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 68,
+          "start_col": 1,
+          "end_line": 75,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 3,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 2,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.6666666666666666
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 1,
+            "body_independent_postcondition": 1
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::increment_unchecked",
+        "rust_path": "crate::increment_unchecked",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 77,
+          "start_col": 1,
+          "end_line": 83,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 3,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 1,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.5
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 1,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 1,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::lemma_square_bound",
+        "rust_path": "crate::lemma_square_bound",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 8,
+          "start_col": 1,
+          "end_line": 15,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 2,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 2,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 0,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 1.0
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.5
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 1
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::log_value",
+        "rust_path": "crate::log_value",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 93,
+          "start_col": 1,
+          "end_line": 95,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 1,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 0,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 0,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 1,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::next",
+        "rust_path": "crate::next",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 59,
+          "start_col": 1,
+          "end_line": 66,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 3,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.3333333333333333
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.3333333333333333
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 1
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::read_sensor",
+        "rust_path": "crate::read_sensor",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 85,
+          "start_col": 1,
+          "end_line": 91,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 2,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 0,
+                "assertion": 0,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 0,
+                "trusted": 1,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": null
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 0,
+                "trusted": 1,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": null
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 0,
+                "trusted": 1,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": null
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 0,
+            "assertion": 0,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::square",
+        "rust_path": "crate::square",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 17,
+          "start_col": 1,
+          "end_line": 28,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 5,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 1,
+                "loop_invariant": 0,
+                "callee_precondition": 1
+              },
+              "statuses": {
+                "necessary": 3,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.6
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 4,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.2
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 5,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 1,
+            "loop_invariant": 0,
+            "callee_precondition": 1,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      }
+    ],
+    "modules": [
+      {
+        "module_path": "crate",
+        "counts": {
+          "element_count": 32,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 7,
+                "assertion": 1,
+                "loop_invariant": 4,
+                "callee_precondition": 1
+              },
+              "statuses": {
+                "necessary": 17,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 12,
+                "trusted": 2,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.5862068965517241
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 4,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 1
+              },
+              "statuses": {
+                "necessary": 6,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 23,
+                "trusted": 2,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.20689655172413793
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 29,
+                "trusted": 2,
+                "not_verified": 1
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 7,
+            "assertion": 1,
+            "loop_invariant": 4,
+            "callee_precondition": 1,
+            "arithmetic_overflow": 4,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 1,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 1,
+            "body_independent_postcondition": 3
+          },
+          "missing_ensures_count": 1,
+          "unmapped_element_count": 0
+        }
+      }
+    ],
+    "target_crate": {
+      "crate_name": "lib",
+      "counts": {
+        "element_count": 32,
+        "per_category": {
+          "spec": {
+            "obligation_kind_counts": {
+              "postcondition": 7,
+              "assertion": 1,
+              "loop_invariant": 4,
+              "callee_precondition": 1
+            },
+            "statuses": {
+              "necessary": 17,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 12,
+              "trusted": 2,
+              "not_verified": 1
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.5862068965517241
+          },
+          "safety": {
+            "obligation_kind_counts": {
+              "arithmetic_overflow": 4,
+              "division_by_zero": 0,
+              "bounds": 0,
+              "termination": 1
+            },
+            "statuses": {
+              "necessary": 6,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 23,
+              "trusted": 2,
+              "not_verified": 1
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.20689655172413793
+          },
+          "unclassified": {
+            "obligation_kind_counts": {
+              "unclassified": 0
+            },
+            "statuses": {
+              "necessary": 0,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 29,
+              "trusted": 2,
+              "not_verified": 1
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.0
+          }
+        },
+        "obligation_kind_counts": {
+          "postcondition": 7,
+          "assertion": 1,
+          "loop_invariant": 4,
+          "callee_precondition": 1,
+          "arithmetic_overflow": 4,
+          "division_by_zero": 0,
+          "bounds": 0,
+          "termination": 1,
+          "unclassified": 0
+        },
+        "vacuity_warning_counts": {
+          "unsatisfiable_preconditions": 1,
+          "body_independent_postcondition": 3
+        },
+        "missing_ensures_count": 1,
+        "unmapped_element_count": 0
+      },
+      "unknown_function_elements": {
+        "spec": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        },
+        "safety": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        },
+        "unclassified": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        }
+      },
+      "diagnostic_kind_counts": {
+        "unsupported_feature": 0,
+        "spec_alias": 0,
+        "trait_declaration_not_located": 0,
+        "unmapped_element": 0,
+        "discarded_span": 0,
+        "precondition_check_not_possible": 0,
+        "body_independence_check_not_possible": 0
+      }
+    }
+  },
+  "vacuity_warnings": [
+    {
+      "kind": "unsatisfiable_preconditions",
+      "function": "crate::impossible",
+      "requires_spans": [
+        {
+          "file": "lib.rs",
+          "start_line": 70,
+          "start_col": 9,
+          "end_line": 70,
+          "end_col": 14
+        },
+        {
+          "file": "lib.rs",
+          "start_line": 71,
+          "start_col": 9,
+          "end_line": 71,
+          "end_col": 14
+        }
+      ],
+      "check": "check:precondition:crate::impossible"
+    },
+    {
+      "kind": "body_independent_postcondition",
+      "obligation": "lib::impossible/Function-Def/0/0",
+      "function": "crate::impossible",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 73,
+        "start_col": 9,
+        "end_line": 73,
+        "end_col": 14
+      },
+      "detail": "requires_only",
+      "requires_clauses": [
+        {
+          "element": "crate::impossible@0000.requires",
+          "span": {
+            "file": "lib.rs",
+            "start_line": 70,
+            "start_col": 9,
+            "end_line": 70,
+            "end_col": 14
+          }
+        },
+        {
+          "element": "crate::impossible@0001.requires",
+          "span": {
+            "file": "lib.rs",
+            "start_line": 71,
+            "start_col": 9,
+            "end_line": 71,
+            "end_col": 14
+          }
+        }
+      ],
+      "check": "check:confirmation:lib::impossible/Function-Def/0/0"
+    },
+    {
+      "kind": "body_independent_postcondition",
+      "obligation": "lib::lemma_square_bound/Function-Def/0/0",
+      "function": "crate::lemma_square_bound",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 13,
+        "start_col": 9,
+        "end_line": 13,
+        "end_col": 20
+      },
+      "detail": "requires_only",
+      "requires_clauses": [
+        {
+          "element": "crate::lemma_square_bound@0000.requires",
+          "span": {
+            "file": "lib.rs",
+            "start_line": 11,
+            "start_col": 9,
+            "end_line": 11,
+            "end_col": 15
+          }
+        }
+      ],
+      "check": "check:confirmation:lib::lemma_square_bound/Function-Def/0/0"
+    },
+    {
+      "kind": "body_independent_postcondition",
+      "obligation": "lib::next/Function-Def/0/1",
+      "function": "crate::next",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 63,
+        "start_col": 9,
+        "end_line": 63,
+        "end_col": 15
+      },
+      "detail": "requires_only",
+      "requires_clauses": [
+        {
+          "element": "crate::next@0000.requires",
+          "span": {
+            "file": "lib.rs",
+            "start_line": 61,
+            "start_col": 9,
+            "end_line": 61,
+            "end_col": 14
+          }
+        }
+      ],
+      "check": "check:confirmation:lib::next/Function-Def/0/1"
+    }
+  ],
+  "precondition_satisfiability": [
+    {
+      "function": "crate::clamp",
+      "satisfiability": "unknown",
+      "reason": "incomplete",
+      "check": "check:precondition:crate::clamp"
+    },
+    {
+      "function": "crate::impossible",
+      "satisfiability": "unsatisfiable",
+      "check": "check:precondition:crate::impossible"
+    },
+    {
+      "function": "crate::lemma_square_bound",
+      "satisfiability": "unknown",
+      "reason": "incomplete",
+      "check": "check:precondition:crate::lemma_square_bound"
+    },
+    {
+      "function": "crate::next",
+      "satisfiability": "unknown",
+      "reason": "incomplete",
+      "check": "check:precondition:crate::next"
+    },
+    {
+      "function": "crate::square",
+      "satisfiability": "unknown",
+      "reason": "incomplete",
+      "check": "check:precondition:crate::square"
+    }
+  ]
+}

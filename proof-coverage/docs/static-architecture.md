@@ -74,6 +74,7 @@ proof-coverage/
 ├── examples/tutorial/         the Verus crate the README walks through
 ├── tests/fixtures/            Verus crates for the integration tests
 ├── bench/overhead/            overhead harness (own Cargo package)
+├── editors/vscode/            the VS Code extension (TypeScript, own npm package)
 ├── spikes/                    integration spikes and DECISIONS.md
 ├── .kiro/specs/verus-cov/     requirements.md, design.md, tasks.md
 └── .tools/                    git-ignored: patched Verus build, Verus release, env.sh
@@ -501,6 +502,31 @@ What to notice:
   answers, including the classification of `unknown` reasons into
   `unknown`, `incomplete` and `resource_limit_exceeded`. `interrupt.rs`
   holds `StopControl`, which stops a Check for the Time_Budget.
+
+### 4.6 The editor extension
+
+`editors/vscode/` is a VS Code extension (Requirement 23) that reads
+Coverage_Reports and highlights their Source_Elements. It is not part of the
+Cargo workspace and shares no code with the crates: its only interface with
+them is the report JSON, read at schema major version 2. It never writes a
+report or a source file.
+
+| Module | Uses `vscode` | Role |
+|---|---|---|
+| `src/report.ts` | no | `parseReport` (refusals, goal counts per element), `resolveFile`, `indexByFile` (canonical path to the newest report's elements) |
+| `src/columns.ts` | no | `spanToRange`: report columns to UTF-16, clamping, out-of-range lines |
+| `src/classify.ts` | no | `colourOf` (the colour table), `segments` (innermost element per character), `lineMarks` |
+| `src/stale.ts` | no | `isOutOfDate`: unsaved changes, or saved after the estimated run start |
+| `src/plan.ts` | no | `planFile`: one file's segments, line marks and counts; cursor moves between segments |
+| `src/hover.ts` | no | The hover Markdown |
+| `src/decorations.ts` | yes | Decoration types (backgrounds from theme colours, gutter icons in `media/`, ruler marks), normal and dimmed |
+| `src/extension.ts` | yes | The controller: finding and watching reports, drawing visible editors, hover provider, commands, status bar |
+
+The modules that do not use `vscode` are unit-tested under plain Node
+(`npm test`); the controller is tested inside VS Code on copies of the
+fixture reports in `test/fixtures/` (`npm run test:extension`). A unit test
+validates those fixtures against `coverage-report-2.1.0.schema.json`, so a
+schema change that breaks them shows up there.
 
 ## 5. The patched Verus
 

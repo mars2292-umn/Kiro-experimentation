@@ -1,0 +1,2277 @@
+{
+  "schema_version": "2.1.0",
+  "result_status": "verified",
+  "column_unit": "unicode_scalar_values",
+  "target_crate_root": "@FIXTURE_DIR@/src",
+  "over_approximation_notes": {
+    "covered": "Covered statuses (necessary and assumed_necessary) over-approximate the Source_Elements that the proofs depend on: a Source_Element with a Covered status may not be needed by the Proof_Obligation.",
+    "necessary": "A necessary status means that the Shrink_Check returned sat or incomplete (Z3 gave up without refuting the query, which Verus reports as a failure) with the Label of that Source_Element disabled and every Label outside the Working_Core disabled; the Source_Element may not be needed when Labels outside the Working_Core are enabled, and after an incomplete result it may not be needed even when they are disabled.",
+    "not_covered": "Each Not_Covered Obligation_Status (redundant or unused) is backed by a Check_Record with result unsat in which the Label of that Source_Element was disabled. The Element_Status unused with Status_Reason no_hypothesis_occurrence means that no Obligation_Query of that Obligation_Category contains a Hypothesis attributed to that Source_Element. A Source_Element has a Not_Covered Element_Status for an Obligation_Category, including unused with no_hypothesis_occurrence, only when the Initial_Check of every Proof_Obligation of that Obligation_Category returned unsat."
+  },
+  "run_metadata": {
+    "verus_version": "0.2026.10.04.426d8b0.dirty",
+    "z3_version": "4.16.0",
+    "verus_cov_version": "0.1.0",
+    "z3_sha256": "edae32f9e37ea4b5bb35310d72f0e352d0dc07626cac4e9e30bc1ea9a5bc8efb",
+    "platform_os": "macos",
+    "platform_arch": "aarch64",
+    "verus_arguments": [
+      "src/lib.rs",
+      "--crate-type=lib"
+    ],
+    "added_verus_arguments": [
+      "--output-json",
+      "--error-format=json",
+      "--emit=dep-info=<temporary path>"
+    ],
+    "solver_seed": 0,
+    "cost_multiplier": 3.0,
+    "shrinking_enabled": true,
+    "time_budget_setting": {
+      "kind": "derived_from_verus_time",
+      "multiple": 6.0,
+      "cap_seconds": 900.0
+    },
+    "time_budget_in_effect_seconds": 1.9460055,
+    "time_budget_exhausted": false,
+    "budget_exhausted_status_count": 0,
+    "verus_wall_ms": 369,
+    "total_run_ms": 884,
+    "sum_initial_ms": 134,
+    "sum_confirmation_ms": 94,
+    "sum_shrink_ms": 92,
+    "sum_precondition_ms": 14
+  },
+  "diagnostics": [],
+  "trusted_base": {
+    "functions": [],
+    "items": [],
+    "elements": [],
+    "crate_counts": {
+      "external_body_functions": 0,
+      "external_functions": 0,
+      "contains_assume_functions": 0,
+      "unsupported_feature_functions": 0,
+      "trusted_base_functions": 0,
+      "assume_statements": 0,
+      "admit_statements": 0,
+      "trusted_elements": 0,
+      "trusted_items": 0
+    },
+    "crate_line_counts": {
+      "external_body_lines": 0,
+      "external_lines": 0,
+      "bodies_without_span": 0
+    },
+    "modules": [
+      {
+        "module_path": "crate",
+        "counts": {
+          "external_body_functions": 0,
+          "external_functions": 0,
+          "contains_assume_functions": 0,
+          "unsupported_feature_functions": 0,
+          "trusted_base_functions": 0,
+          "assume_statements": 0,
+          "admit_statements": 0,
+          "trusted_elements": 0,
+          "trusted_items": 0
+        },
+        "line_counts": {
+          "external_body_lines": 0,
+          "external_lines": 0,
+          "bodies_without_span": 0
+        }
+      }
+    ]
+  },
+  "functions": [
+    {
+      "id": "crate::direct",
+      "rust_path": "crate::direct",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 25,
+        "start_col": 1,
+        "end_line": 33,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::nested",
+      "rust_path": "crate::nested",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 45,
+        "start_col": 1,
+        "end_line": 51,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::one_level",
+      "rust_path": "crate::one_level",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 36,
+        "start_col": 1,
+        "end_line": 42,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    },
+    {
+      "id": "crate::seqs",
+      "rust_path": "crate::seqs",
+      "class": "verified",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 54,
+        "start_col": 1,
+        "end_line": 59,
+        "end_col": 2
+      },
+      "span_mark": "direct",
+      "missing_ensures": false,
+      "flag_reason": null
+    }
+  ],
+  "source_elements": [
+    {
+      "id": "crate::direct@0000.requires",
+      "kind": "requires_clause",
+      "owning_function": "crate::direct",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 27,
+        "start_col": 9,
+        "end_line": 27,
+        "end_col": 16
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::direct@0001.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::direct",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 29,
+        "start_col": 9,
+        "end_line": 29,
+        "end_col": 19
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::direct@0002.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::direct",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 31,
+        "start_col": 5,
+        "end_line": 31,
+        "end_col": 22
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::direct@0003.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::direct",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 32,
+        "start_col": 5,
+        "end_line": 32,
+        "end_col": 10
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::nested@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::nested",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 47,
+        "start_col": 9,
+        "end_line": 47,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::nested@0001.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::nested",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 49,
+        "start_col": 5,
+        "end_line": 49,
+        "end_col": 17
+      },
+      "span_mark": "macro_invocation_site",
+      "trust": "checked",
+      "definition_span": {
+        "file": "lib.rs",
+        "start_line": 12,
+        "start_col": 18,
+        "end_line": 12,
+        "end_col": 36
+      }
+    },
+    {
+      "id": "crate::nested@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::nested",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 50,
+        "start_col": 5,
+        "end_line": 50,
+        "end_col": 6
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::one_level@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::one_level",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 38,
+        "start_col": 9,
+        "end_line": 38,
+        "end_col": 15
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::one_level@0001.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::one_level",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 40,
+        "start_col": 5,
+        "end_line": 40,
+        "end_col": 18
+      },
+      "span_mark": "macro_invocation_site",
+      "trust": "checked",
+      "definition_span": {
+        "file": "lib.rs",
+        "start_line": 12,
+        "start_col": 18,
+        "end_line": 12,
+        "end_col": 36
+      }
+    },
+    {
+      "id": "crate::one_level@0002.exec",
+      "kind": "exec_statement",
+      "owning_function": "crate::one_level",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 41,
+        "start_col": 5,
+        "end_line": 41,
+        "end_col": 6
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::seqs@0000.ensures",
+      "kind": "ensures_clause",
+      "owning_function": "crate::seqs",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 56,
+        "start_col": 9,
+        "end_line": 56,
+        "end_col": 43
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    },
+    {
+      "id": "crate::seqs@0001.proof",
+      "kind": "proof_statement",
+      "owning_function": "crate::seqs",
+      "span": {
+        "file": "lib.rs",
+        "start_line": 58,
+        "start_col": 5,
+        "end_line": 58,
+        "end_col": 58
+      },
+      "span_mark": "direct",
+      "trust": "checked",
+      "definition_span": null
+    }
+  ],
+  "obligations": [
+    {
+      "id": "lib::direct/Function-Def/0/0",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::direct",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 31,
+        "start_col": 12,
+        "end_line": 31,
+        "end_col": 21
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34275,
+      "initial_core": [],
+      "confirmation_check": "unsat",
+      "final_core": [],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::direct/Function-Def/0/1",
+      "kind": "arithmetic_overflow",
+      "category": "safety",
+      "owning_function": "crate::direct",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 32,
+        "start_col": 5,
+        "end_line": 32,
+        "end_col": 10
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34483,
+      "initial_core": [
+        "crate::direct@0000.requires"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::direct@0000.requires"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::direct/Function-Def/0/2",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::direct",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 29,
+        "start_col": 9,
+        "end_line": 29,
+        "end_col": 19
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34565,
+      "initial_core": [
+        "crate::direct@0003.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::direct@0003.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::nested/Function-Def/0/0",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::nested",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 49,
+        "start_col": 5,
+        "end_line": 49,
+        "end_col": 17
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": {
+        "file": "lib.rs",
+        "start_line": 12,
+        "start_col": 25,
+        "end_line": 12,
+        "end_col": 35
+      },
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34564,
+      "initial_core": [],
+      "confirmation_check": "unsat",
+      "final_core": [],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::nested/Function-Def/0/1",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::nested",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 47,
+        "start_col": 9,
+        "end_line": 47,
+        "end_col": 15
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34685,
+      "initial_core": [
+        "crate::nested@0002.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::nested@0002.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::one_level/Function-Def/0/0",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::one_level",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 40,
+        "start_col": 5,
+        "end_line": 40,
+        "end_col": 18
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": {
+        "file": "lib.rs",
+        "start_line": 12,
+        "start_col": 25,
+        "end_line": 12,
+        "end_col": 35
+      },
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34360,
+      "initial_core": [],
+      "confirmation_check": "unsat",
+      "final_core": [],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::one_level/Function-Def/0/1",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::one_level",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 38,
+        "start_col": 9,
+        "end_line": 38,
+        "end_col": 15
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 34481,
+      "initial_core": [
+        "crate::one_level@0002.exec"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::one_level@0002.exec"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::seqs/Function-Def/0/0",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 58,
+        "start_col": 5,
+        "end_line": 58,
+        "end_col": 57
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 36476,
+      "initial_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::seqs/Function-Def/0/1",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 58,
+        "start_col": 5,
+        "end_line": 58,
+        "end_col": 57
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 37246,
+      "initial_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::seqs/Function-Def/0/2",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 58,
+        "start_col": 5,
+        "end_line": 58,
+        "end_col": 57
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 37068,
+      "initial_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::seqs/Function-Def/0/3",
+      "kind": "assertion",
+      "category": "spec",
+      "owning_function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 58,
+        "start_col": 5,
+        "end_line": 58,
+        "end_col": 57
+      },
+      "goal_span_mark": "macro_invocation_site",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 35617,
+      "initial_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "unattributed_hypotheses": 0
+    },
+    {
+      "id": "lib::seqs/Function-Def/0/4",
+      "kind": "postcondition",
+      "category": "spec",
+      "owning_function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 56,
+        "start_col": 9,
+        "end_line": 56,
+        "end_col": 43
+      },
+      "goal_span_mark": "direct",
+      "goal_definition_span": null,
+      "pointer_width": null,
+      "initial_check": "unsat",
+      "baseline_cost": 36243,
+      "initial_core": [
+        "crate::seqs@0001.proof"
+      ],
+      "confirmation_check": "unsat",
+      "final_core": [],
+      "unattributed_hypotheses": 0
+    }
+  ],
+  "instrumentation_divergences": [],
+  "check_records": [
+    {
+      "id": "check:confirmation:lib::direct/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "unsat",
+      "resource_limit": 102825,
+      "resources_consumed": 70013,
+      "duration_ms": 9
+    },
+    {
+      "id": "check:confirmation:lib::direct/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0000.requires"
+      ],
+      "result": "unsat",
+      "resource_limit": 103449,
+      "resources_consumed": 34480,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::direct/Function-Def/0/2",
+      "kind": "confirmation",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0003.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 103695,
+      "resources_consumed": 34560,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::nested/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "unsat",
+      "resource_limit": 103692,
+      "resources_consumed": 70565,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:confirmation:lib::nested/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::nested@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 104055,
+      "resources_consumed": 34685,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::one_level/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "unsat",
+      "resource_limit": 103080,
+      "resources_consumed": 70207,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:confirmation:lib::one_level/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::one_level@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 103443,
+      "resources_consumed": 34481,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::seqs/Function-Def/0/0",
+      "kind": "confirmation",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 109428,
+      "resources_consumed": 36472,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:confirmation:lib::seqs/Function-Def/0/1",
+      "kind": "confirmation",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 111738,
+      "resources_consumed": 37242,
+      "duration_ms": 8
+    },
+    {
+      "id": "check:confirmation:lib::seqs/Function-Def/0/2",
+      "kind": "confirmation",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 111204,
+      "resources_consumed": 37064,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::seqs/Function-Def/0/3",
+      "kind": "confirmation",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 106851,
+      "resources_consumed": 35617,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:confirmation:lib::seqs/Function-Def/0/4",
+      "kind": "confirmation",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "function": null,
+      "enabled_labels": [
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 108729,
+      "resources_consumed": 36239,
+      "duration_ms": 7
+    },
+    {
+      "id": "check:initial:lib::direct/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0000.requires",
+        "crate::direct@0001.ensures",
+        "crate::direct@0002.proof",
+        "crate::direct@0003.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34275,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::direct/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0000.requires",
+        "crate::direct@0001.ensures",
+        "crate::direct@0002.proof",
+        "crate::direct@0003.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34483,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::direct/Function-Def/0/2",
+      "kind": "initial",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0000.requires",
+        "crate::direct@0001.ensures",
+        "crate::direct@0002.proof",
+        "crate::direct@0003.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34565,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::nested/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::nested@0001.proof",
+        "crate::nested@0002.exec",
+        "crate::one_level@0000.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34564,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::nested/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::nested@0001.proof",
+        "crate::nested@0002.exec",
+        "crate::one_level@0000.ensures"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34685,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::one_level/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::one_level@0001.proof",
+        "crate::one_level@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34360,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::one_level/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::one_level@0001.proof",
+        "crate::one_level@0002.exec"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 34481,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::seqs/Function-Def/0/0",
+      "kind": "initial",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::seqs@0000.ensures",
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 36476,
+      "duration_ms": 12
+    },
+    {
+      "id": "check:initial:lib::seqs/Function-Def/0/1",
+      "kind": "initial",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::seqs@0000.ensures",
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 37246,
+      "duration_ms": 12
+    },
+    {
+      "id": "check:initial:lib::seqs/Function-Def/0/2",
+      "kind": "initial",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::seqs@0000.ensures",
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 37068,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::seqs/Function-Def/0/3",
+      "kind": "initial",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::seqs@0000.ensures",
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 35617,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:initial:lib::seqs/Function-Def/0/4",
+      "kind": "initial",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "function": null,
+      "enabled_labels": [
+        "crate::direct@0001.ensures",
+        "crate::nested@0000.ensures",
+        "crate::one_level@0000.ensures",
+        "crate::seqs@0000.ensures",
+        "crate::seqs@0001.proof"
+      ],
+      "result": "unsat",
+      "resource_limit": 60000000,
+      "resources_consumed": 36243,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:precondition:crate::direct",
+      "kind": "precondition",
+      "obligation": null,
+      "function": "crate::direct",
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 30000000,
+      "resources_consumed": 70129,
+      "duration_ms": 14
+    },
+    {
+      "id": "check:shrink:lib::direct/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 103449,
+      "resources_consumed": 70834,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::direct/Function-Def/0/2:0",
+      "kind": "shrink",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 103695,
+      "resources_consumed": 71018,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::nested/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 104055,
+      "resources_consumed": 74574,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::one_level/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 103443,
+      "resources_consumed": 74200,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::seqs/Function-Def/0/0:0",
+      "kind": "shrink",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 109428,
+      "resources_consumed": 72536,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:shrink:lib::seqs/Function-Def/0/1:0",
+      "kind": "shrink",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 111738,
+      "resources_consumed": 73073,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::seqs/Function-Def/0/2:0",
+      "kind": "shrink",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 111204,
+      "resources_consumed": 73500,
+      "duration_ms": 10
+    },
+    {
+      "id": "check:shrink:lib::seqs/Function-Def/0/3:0",
+      "kind": "shrink",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "function": null,
+      "enabled_labels": [],
+      "result": "incomplete",
+      "resource_limit": 106851,
+      "resources_consumed": 75267,
+      "duration_ms": 11
+    },
+    {
+      "id": "check:shrink:lib::seqs/Function-Def/0/4:0",
+      "kind": "shrink",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "function": null,
+      "enabled_labels": [],
+      "result": "unsat",
+      "resource_limit": 108729,
+      "resources_consumed": 73670,
+      "duration_ms": 10
+    }
+  ],
+  "element_statuses": [
+    {
+      "element": "crate::direct@0000.requires",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0000.requires",
+      "category": "safety",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0000.requires",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0001.proof",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::nested@0001.proof",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0001.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0002.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::nested@0002.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::nested@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0001.proof",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::one_level@0001.proof",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0001.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0002.exec",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::one_level@0002.exec",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::one_level@0002.exec",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "category": "spec",
+      "status": "unused",
+      "reason": null
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "category": "spec",
+      "status": "necessary",
+      "reason": null
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "category": "safety",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "category": "unclassified",
+      "status": "unused",
+      "reason": "no_hypothesis_occurrence"
+    }
+  ],
+  "obligation_statuses": [
+    {
+      "element": "crate::direct@0000.requires",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "obligation": "lib::direct/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0000.requires",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::direct/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/1"
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/1"
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "obligation": "lib::direct/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/1"
+    },
+    {
+      "element": "crate::direct@0000.requires",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/2"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/2"
+    },
+    {
+      "element": "crate::direct@0002.proof",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::direct/Function-Def/0/2"
+    },
+    {
+      "element": "crate::direct@0003.exec",
+      "obligation": "lib::direct/Function-Def/0/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::direct/Function-Def/0/2:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/0"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/0"
+    },
+    {
+      "element": "crate::nested@0001.proof",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/0"
+    },
+    {
+      "element": "crate::nested@0002.exec",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/0"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::nested/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/1"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/1"
+    },
+    {
+      "element": "crate::nested@0001.proof",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/1"
+    },
+    {
+      "element": "crate::nested@0002.exec",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::nested/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::nested/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::nested/Function-Def/0/1"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/0"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/0"
+    },
+    {
+      "element": "crate::one_level@0001.proof",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/0"
+    },
+    {
+      "element": "crate::one_level@0002.exec",
+      "obligation": "lib::one_level/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/1"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/1"
+    },
+    {
+      "element": "crate::one_level@0001.proof",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::one_level/Function-Def/0/1"
+    },
+    {
+      "element": "crate::one_level@0002.exec",
+      "obligation": "lib::one_level/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::one_level/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/0"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/0"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/0"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/0"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "obligation": "lib::seqs/Function-Def/0/0",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::seqs/Function-Def/0/0:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/1"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/1"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/1"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/1"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "obligation": "lib::seqs/Function-Def/0/1",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::seqs/Function-Def/0/1:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/2"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/2"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/2"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/2"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "obligation": "lib::seqs/Function-Def/0/2",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::seqs/Function-Def/0/2:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/3"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/3"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/3"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/3"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "obligation": "lib::seqs/Function-Def/0/3",
+      "status": "necessary",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::seqs/Function-Def/0/3:0"
+    },
+    {
+      "element": "crate::direct@0001.ensures",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/4"
+    },
+    {
+      "element": "crate::nested@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/4"
+    },
+    {
+      "element": "crate::one_level@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/4"
+    },
+    {
+      "element": "crate::seqs@0000.ensures",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "status": "unused",
+      "reason": null,
+      "supporting_check": "check:confirmation:lib::seqs/Function-Def/0/4"
+    },
+    {
+      "element": "crate::seqs@0001.proof",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "status": "redundant",
+      "reason": null,
+      "supporting_check": "check:shrink:lib::seqs/Function-Def/0/4:0"
+    }
+  ],
+  "rollups": {
+    "functions": [
+      {
+        "function": "crate::direct",
+        "rust_path": "crate::direct",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 25,
+          "start_col": 1,
+          "end_line": 33,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 4,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 1,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.25
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.25
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 4,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 1,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::nested",
+        "rust_path": "crate::nested",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 45,
+          "start_col": 1,
+          "end_line": 51,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 3,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 1,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.3333333333333333
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 1,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::one_level",
+        "rust_path": "crate::one_level",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 36,
+          "start_col": 1,
+          "end_line": 42,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 3,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 1,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.3333333333333333
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 3,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 1,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 0
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      },
+      {
+        "function": "crate::seqs",
+        "rust_path": "crate::seqs",
+        "span": {
+          "file": "lib.rs",
+          "start_line": 54,
+          "start_col": 1,
+          "end_line": 59,
+          "end_col": 2
+        },
+        "counts": {
+          "element_count": 2,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 1,
+                "assertion": 4,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 1,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.5
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 0,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 2,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 1,
+            "assertion": 4,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 0,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 1
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      }
+    ],
+    "modules": [
+      {
+        "module_path": "crate",
+        "counts": {
+          "element_count": 12,
+          "per_category": {
+            "spec": {
+              "obligation_kind_counts": {
+                "postcondition": 4,
+                "assertion": 7,
+                "loop_invariant": 0,
+                "callee_precondition": 0
+              },
+              "statuses": {
+                "necessary": 4,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 8,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.3333333333333333
+            },
+            "safety": {
+              "obligation_kind_counts": {
+                "arithmetic_overflow": 1,
+                "division_by_zero": 0,
+                "bounds": 0,
+                "termination": 0
+              },
+              "statuses": {
+                "necessary": 1,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 11,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.08333333333333333
+            },
+            "unclassified": {
+              "obligation_kind_counts": {
+                "unclassified": 0
+              },
+              "statuses": {
+                "necessary": 0,
+                "redundant": 0,
+                "assumed_necessary": 0,
+                "unused": 12,
+                "trusted": 0,
+                "not_verified": 0
+              },
+              "assumed_reason_counts": {},
+              "coverage_ratio": 0.0
+            }
+          },
+          "obligation_kind_counts": {
+            "postcondition": 4,
+            "assertion": 7,
+            "loop_invariant": 0,
+            "callee_precondition": 0,
+            "arithmetic_overflow": 1,
+            "division_by_zero": 0,
+            "bounds": 0,
+            "termination": 0,
+            "unclassified": 0
+          },
+          "vacuity_warning_counts": {
+            "unsatisfiable_preconditions": 0,
+            "body_independent_postcondition": 1
+          },
+          "missing_ensures_count": 0,
+          "unmapped_element_count": 0
+        }
+      }
+    ],
+    "target_crate": {
+      "crate_name": "lib",
+      "counts": {
+        "element_count": 12,
+        "per_category": {
+          "spec": {
+            "obligation_kind_counts": {
+              "postcondition": 4,
+              "assertion": 7,
+              "loop_invariant": 0,
+              "callee_precondition": 0
+            },
+            "statuses": {
+              "necessary": 4,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 8,
+              "trusted": 0,
+              "not_verified": 0
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.3333333333333333
+          },
+          "safety": {
+            "obligation_kind_counts": {
+              "arithmetic_overflow": 1,
+              "division_by_zero": 0,
+              "bounds": 0,
+              "termination": 0
+            },
+            "statuses": {
+              "necessary": 1,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 11,
+              "trusted": 0,
+              "not_verified": 0
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.08333333333333333
+          },
+          "unclassified": {
+            "obligation_kind_counts": {
+              "unclassified": 0
+            },
+            "statuses": {
+              "necessary": 0,
+              "redundant": 0,
+              "assumed_necessary": 0,
+              "unused": 12,
+              "trusted": 0,
+              "not_verified": 0
+            },
+            "assumed_reason_counts": {},
+            "coverage_ratio": 0.0
+          }
+        },
+        "obligation_kind_counts": {
+          "postcondition": 4,
+          "assertion": 7,
+          "loop_invariant": 0,
+          "callee_precondition": 0,
+          "arithmetic_overflow": 1,
+          "division_by_zero": 0,
+          "bounds": 0,
+          "termination": 0,
+          "unclassified": 0
+        },
+        "vacuity_warning_counts": {
+          "unsatisfiable_preconditions": 0,
+          "body_independent_postcondition": 1
+        },
+        "missing_ensures_count": 0,
+        "unmapped_element_count": 0
+      },
+      "unknown_function_elements": {
+        "spec": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        },
+        "safety": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        },
+        "unclassified": {
+          "necessary": 0,
+          "redundant": 0,
+          "assumed_necessary": 0,
+          "unused": 0,
+          "trusted": 0,
+          "not_verified": 0
+        }
+      },
+      "diagnostic_kind_counts": {
+        "unsupported_feature": 0,
+        "spec_alias": 0,
+        "trait_declaration_not_located": 0,
+        "unmapped_element": 0,
+        "discarded_span": 0,
+        "precondition_check_not_possible": 0,
+        "body_independence_check_not_possible": 0
+      }
+    }
+  },
+  "vacuity_warnings": [
+    {
+      "kind": "body_independent_postcondition",
+      "obligation": "lib::seqs/Function-Def/0/4",
+      "function": "crate::seqs",
+      "goal_span": {
+        "file": "lib.rs",
+        "start_line": 56,
+        "start_col": 9,
+        "end_line": 56,
+        "end_col": 43
+      },
+      "detail": "prelude_only",
+      "requires_clauses": [],
+      "check": "check:shrink:lib::seqs/Function-Def/0/4:0"
+    }
+  ],
+  "precondition_satisfiability": [
+    {
+      "function": "crate::direct",
+      "satisfiability": "unknown",
+      "reason": "incomplete",
+      "check": "check:precondition:crate::direct"
+    }
+  ]
+}

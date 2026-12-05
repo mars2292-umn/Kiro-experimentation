@@ -990,10 +990,10 @@ Added on the user's word on 2026-12-04. A VS Code extension highlights, in the e
 ### Location and stack
 
 - `editors/vscode/` in this repository, written in TypeScript and compiled with `tsc`. It has no runtime dependencies: the report is JSON and Node parses it.
-- Development dependencies: `typescript`, `@types/vscode`, `@types/node`, `mocha`, `ajv` (fixture reports are checked against the published schema), `@vscode/test-electron` (extension tests) and `@vscode/vsce` (packaging).
+- Development dependencies: `typescript`, `@types/vscode`, `@types/node`, `mocha` (version 11, which loads as CommonJS inside the extension host), `ajv` (fixture reports are checked against the published schema), `@vscode/test-electron` (extension tests) and `@vscode/vsce` (packaging).
 - `engines.vscode` is `^1.131.0`, so the extension installs in Kiro 1.4.62 (built on VS Code 1.131.0) as well as in current VS Code (Requirement 23.20). Only APIs available in 1.131.0 are used. `@types/vscode` is pinned to 1.125.0, the newest release of those types not later than 1.131.0, so the compiler rejects any later API.
 - It is not a Cargo workspace member. `cargo test` does not build it; `npm test` in `editors/vscode/` does.
-- The modules are split so that the logic can be tested without VS Code. The first four import nothing from `vscode`:
+- The modules are split so that the logic can be tested without VS Code. The first six import nothing from `vscode`:
 
 | Module | Contents |
 |---|---|
@@ -1001,8 +1001,9 @@ Added on the user's word on 2026-12-04. A VS Code extension highlights, in the e
 | `columns.ts` | Converting report columns to VS Code's UTF-16 columns |
 | `classify.ts` | The colour of each element, the innermost-element segments, the per-line marks |
 | `stale.ts` | The out-of-date rule |
-| `decorations.ts` | Decoration types and applying them to editors |
+| `plan.ts` | One file's segments, line marks and counts; moving between segments |
 | `hover.ts` | Hover text |
+| `decorations.ts` | Decoration types and applying them to editors |
 | `extension.ts` | Activation, file watchers, commands, the status bar |
 
 ### Reading the report
@@ -1030,7 +1031,7 @@ The Element_Status in the selected Obligation_Category and the element kind deci
 - **Why red is limited to exec statements.** An unused exec statement is code that no `ensures` clause constrains, which is what "not covered" means here. Unused proof text is a deletion candidate, not uncovered code, so it is grey. `not_verified` code is never checked by Verus at all, so it is red too.
 - **Category.** The category is `spec` by default. A status bar item switches between `spec` and `safety`, and the setting `verusCov.category` holds the choice. `unclassified` is not offered.
 - **Grey switch.** The setting `verusCov.showUnusedProof` (default `true`) turns the grey highlights off.
-- **Theme colours.** The colours are contributed as theme colours with defaults for dark, light and high-contrast themes, so a theme can override them. The background colours are translucent, so the selection and syntax colours stay readable.
+- **Theme colours.** The colours are contributed as theme colours with defaults for dark, light and high-contrast themes, so a theme can override them: a background and a dimmed background per colour, and a ruler colour per colour (`verusCov.uncoveredRuler`, `verusCov.trustedRuler`, `verusCov.unusedProofRuler`). The background colours are translucent, so the selection and syntax colours stay readable. The gutter marks are small SVG icons in `media/`, in fixed colours, because VS Code draws gutter icons from images, not theme colours.
 
 ### From span to editor range
 
@@ -1058,7 +1059,7 @@ The user chose to dim the highlights of a file that may have changed since the r
 
 When either is true, the hover starts with a line saying the report may be older than the file. Undoing back to the saved text clears the first condition. Running verus-cov again clears both.
 
-Dimmed highlights keep their recorded positions; the extension does not try to move them to follow edits, and the dimming is what tells the reader the positions may be off.
+The extension places highlights at the report's positions each time it draws a file: when a report is loaded, the file is shown or saved, a setting changes, or the file gains or loses unsaved changes. It does not try to map positions through edits; between draws the editor moves the decorations along with edited text. The dimming is what tells the reader the positions may be off.
 
 The limitation: a tool that writes a file but keeps its old modification time would go unnoticed. A hash of each source file in the report would be exact, but it needs a schema change (2.2.0), and the user chose the dimming instead.
 
@@ -1109,7 +1110,7 @@ Hovering a highlighted segment shows, for each element in it:
   - **Source:** reports from real runs on `examples/tutorial` and `tests/fixtures/macro_spans`, committed under `editors/vscode/test/fixtures/` with copies of their source files.
   - **No absolute path in the repository:** the absolute `target_crate_root` is replaced with a placeholder, which the tests fill in when they load the report.
   - **Schema check:** a test validates every fixture against `crates/verus-cov-report/schema/coverage-report-2.1.0.schema.json` with ajv, so the fixtures cannot drift from the format.
-- **Extension tests** with `@vscode/test-electron`. When the environment variable `VERUS_COV_CODE` names a local VS Code executable (on this machine, the one inside `/Applications/Visual Studio Code.app`), the tests run in it; otherwise they download a VS Code build. VS Code cannot run extension tests from the command line while another instance of the same build is open, so that VS Code must be closed during the run (Kiro may stay open):
+- **Extension tests** with `@vscode/test-electron`. When the environment variable `VERUS_COV_CODE` names a local VS Code executable (on this machine, the one inside `/Applications/Visual Studio Code.app`), the tests run in it; otherwise they download a VS Code build. VS Code cannot run extension tests from the command line while another instance of the same build is open, so that VS Code must be closed during the run (Kiro may stay open). The fixtures are copied to a temporary directory whose reports name its real path, and VS Code opens it through a symbolic link, so matching a document to its report needs the link resolved:
   - open a fixture source and check the ranges and colours the extension applied. VS Code has no API that reads decorations back, so the extension exposes the ranges it computed through a command that only the tests call;
   - check dimming after an edit and its removal after undo;
   - check the category switch.

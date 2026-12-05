@@ -380,6 +380,17 @@ For a stable number, pass an explicit `--verus-cov-time-budget`: the default
 depends on how long Verus took. Check that `time_budget_exhausted` is
 `false`.
 
+## In your editor
+
+The VS Code extension in [`editors/vscode/`](editors/vscode/) shows the
+report in the editor. It highlights in red the exec code no `ensures` clause
+depends on and the code Verus never checks, in orange the trusted elements,
+and in grey the proof text no proof needed. Hovering a highlight explains it,
+and a file that may be newer than its report has its highlights dimmed. It
+works in VS Code 1.131 and later and in Kiro. Its
+[README](editors/vscode/README.md) covers installing it, the commands and the
+settings.
+
 ## The report
 
 The report is one JSON document. Its format is described in full, field by
@@ -460,8 +471,10 @@ cost, with a fixed seed. Every check and its result is recorded in the report.
 | `examples/tutorial` | The crate this README walks through. |
 | `tests/fixtures` | Verus crates used by the integration tests. |
 | `bench/overhead` | Overhead measurement. |
+| `editors/vscode` | The VS Code extension (TypeScript; `npm test`). |
 | `.kiro/specs/verus-cov` | Requirements, design and decision records. |
 
 Tests: `cargo test --workspace`. The tests that run the real Verus need the
 patched Verus set up as above and `VERUS_COV_INTEGRATION=1`; without it they
-skip.
+skip. The editor extension's tests are separate: `npm test` and
+`npm run test:extension` in `editors/vscode/` (see its README).
