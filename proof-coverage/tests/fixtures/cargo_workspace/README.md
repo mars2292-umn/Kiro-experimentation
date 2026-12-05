@@ -6,6 +6,12 @@ package `plain`, its own default feature `checked`, and
 `env!("CARGO_PKG_VERSION")`. `app` verifies only when all of them reach the
 Verus command line.
 
+Two more packages cover build scripts and binaries (Requirement 24.10,
+24.11). `generated` has a build script that writes a `verus!` file into
+`OUT_DIR` (included by `src/lib.rs`), sets a cfg and a variable that the
+library uses, and a binary `gen-tool` that calls the library. `tool` has a
+binary and no library.
+
 `Cargo.lock` pins vstd and Verus's macro crates at the versions of the
 pinned Verus; the tests run offline, so those crates must be in Cargo's
 local cache (any `cargo verus` build of the pinned version puts them there).

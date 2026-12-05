@@ -30,10 +30,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 COMMIT=426d8b01e7ffb910a36c15e1f870ff985bb61eef
+# port.sh builds a ported patch on another commit with these overrides
+COMMIT="${VERUS_COV_COMMIT:-$COMMIT}"
 ORIGIN="${VERUS_ORIGIN:-https://github.com/verus-lang/verus.git}"
-SRC="$ROOT/.tools/verus-src"
-OUT="$ROOT/.tools/verus-cov-patched"
-PATCH="$HERE/verus.patch"
+SRC="${VERUS_COV_SRC:-$ROOT/.tools/verus-src}"
+OUT="${VERUS_COV_OUT:-$ROOT/.tools/verus-cov-patched}"
+PATCH="${VERUS_COV_PATCH:-$HERE/verus.patch}"
 export PATH="$HOME/.cargo/bin:$PATH"
 
 if [ -d "$SRC/.git" ]; then

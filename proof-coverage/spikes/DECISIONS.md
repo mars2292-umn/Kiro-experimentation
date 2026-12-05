@@ -744,12 +744,85 @@ The items left open by the previous entry, on the user's word.
   are unconfirmed cores, resource limits, instrumentation divergences and
   incomplete checks, not missing Labels.
 
+## Decided 2026-12-05 (afternoon): unconfirmed cores, safety coverage, porting, `cargo verus-cov` targets
+
+Items 1, 2, 4 and 5 of the review after the previous entry, on the user's
+word.
+
+- **Safety coverage is low but not under-credited.** On the seven crates,
+  29% to 51% of the scored elements appear in no safety query at all, so
+  they are `unused` (reason `no_hypothesis_occurrence`) for safety. Among
+  the elements that do appear, safety coverage is 7% to 37%. Deletion test
+  (a scratch copy of the crate, one element deleted at a time, plain
+  Verus): of 133 valid deletions of elements reported safety-`unused` or
+  safety-`redundant` (95 on a 10,000-line logic crate, 38 on a 20,000-line
+  kernel crate), none caused a safety error (overflow, bounds, division,
+  termination, or an index precondition). Every failure was in an element
+  reported spec-`necessary`, apart from two. In those two, deleting one of a
+  function's own ensures clauses made that function's body check exceed its
+  resource limit: Z3 instability on a changed goal, not a used assumption.
+  Control: 22 of 41 deletions of safety-`necessary` elements caused a safety
+  error. Documented in the README ("How far to trust each answer").
+- **A core Z3 cannot confirm is shrunk from every Label (Requirement 8.15,
+  the Fallback_Pass).** Earlier, a Confirmation_Check that was not unsat
+  left every Label of the goal `assumed_necessary` (`core_not_confirmed`).
+  With shrinking enabled, such a goal now gets a Shrinking_Pass that starts
+  from every Label of its query, backed by the Initial_Check (unsat with
+  all Labels on). Nothing is marked Unused. These passes run in a second
+  round after every other goal, because their cores are the largest and
+  should not take the Time_Budget first. `core_not_confirmed` remains only
+  when shrinking is disabled. The report schema is 2.2.0, because
+  `final_core` may now be an array when the Confirmation_Check was not
+  unsat; 2.1.0 reports are still read. Measured (logic crate with 6 jobs;
+  protocol and kernel crates with 14 jobs; 15-minute budget):
+
+  | Crate | Unconfirmed statuses resolved | Spec coverage | Safety coverage | Run time |
+  |---|---|---|---|---|
+  | logic | 303 | 74.3% → 73.5% | 10.3% (no change) | not comparable (6 jobs, alongside the deletion test) |
+  | protocol | 3,484 | 76.0% → 74.9% | 18.5% (no change) | 263 s → 285 s |
+  | kernel | 694 | 72.2% → 72.0% | 16.1% → 6.6% | 654 s → 1,130 s, budget exhausted |
+
+  On the kernel crate, the 441 safety elements that were
+  `core_not_confirmed` all came out `redundant`. Its earlier 16% safety
+  figure was mostly elements the tool could not decide on. That run
+  exhausted its 15-minute budget in the Fallback_Passes, leaving 64 goal
+  statuses `budget_exhausted`, and took 73% longer. A larger
+  `--verus-cov-time-budget` or `--verus-cov-shrinking=disabled` restores
+  the old cost.
+- **Porting the patch (`primary-patch/port.sh`, `PORTING.md`).** Upstream
+  `main` was 335 commits past the pinned commit. A three-way apply merged
+  19 of the patch's 25 files and left 16 conflicting hunks in 6 files, all
+  where VIR statements become AIR or AIR assumptions become SMT. Upstream's
+  new `AirObserver` (observe-only callbacks) could replace part of the
+  recording hooks, but not the guards, which change the SMT. `PORTING.md`
+  lists everything else a move changes. It also has a draft of a smaller
+  upstream hook set, not sent. `build.sh` takes `VERUS_COV_COMMIT`,
+  `VERUS_COV_PATCH`, `VERUS_COV_SRC` and `VERUS_COV_OUT` for a ported build.
+- **`cargo verus-cov` handles build scripts and binaries (24.10, 24.11).**
+  The `build-script-executed` messages of the dependency build give each
+  Verus crate's cfgs, environment and `OUT_DIR`. `--bin <name>` analyzes a
+  binary target, with the package's library as an `--extern`, and a
+  package with no library and one binary needs no `--bin`.
+- **Spec function bodies under Labels are tested**
+  (`tests/fixtures/spec_fn_bodies`). A reveal of an opaque spec function,
+  and a `reveal_with_fuel` of a recursive one, that a proof needs are spec
+  `necessary`. A spare reveal is not. The recursive function's termination
+  goal has no unattributed hypothesis.
+- **Overhead: a fork-per-check Z3 was tried and not adopted.** Reading the
+  query is about half of each check on the fast crates (55% on the timing
+  analyzer by the per-goal minimum). A helper linked against the Z3 4.16.0
+  release's `libz3.a` read a captured query once and forked a child per
+  check: six checks took 0.09 s instead of 0.58 s, with the same results.
+  But its resource counts differed from the `z3` executable's (17,356 vs
+  17,355 before the first check, 201,772 vs 202,313 after it), and the
+  difference was already there through the library without forking. Its
+  answers under a resource limit would then not be the ones Verus's `z3`
+  gives. Doing it inside the `z3` executable would mean building and
+  patching Z3 as well as Verus. The README states the measurement.
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3).
-- **Labeling not tested:** spec function bodies under labels (Spikes 1, 3
-  and 5). Bit-vector and nonlinear queries are tested since 2026-12-04
-  (`tests/fixtures/body_clauses`).
 - **The list of unlisted goal notes is not proven complete.** It was taken
   from the Verus source at the pinned commit. Task 22 integration tests
   should add any note they find.

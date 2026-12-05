@@ -150,13 +150,34 @@ pub enum VstdRoot {
     NoStd,
 }
 
+/// The kind of crate a Verus crate of the plan is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrateType {
+    Lib,
+    Bin,
+}
+
+impl CrateType {
+    /// The `--crate-type` value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CrateType::Lib => "lib",
+            CrateType::Bin => "bin",
+        }
+    }
+}
+
 /// One Verus crate of the plan, the target last.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerusCrate {
-    /// The package id (`cargo metadata`).
+    /// The package id (`cargo metadata`). A binary target and its package's
+    /// library share it; the library comes first in the plan.
     pub id: String,
     pub package: String,
     pub version: String,
+    /// The Cargo target's name (for a binary, `CARGO_BIN_NAME`).
+    pub target_name: String,
+    pub crate_type: CrateType,
     pub crate_name: String,
     pub dir: PathBuf,
     pub src_path: PathBuf,
@@ -184,8 +205,20 @@ pub enum PlanError {
     NoPackage(String),
     NotVerus(String),
     NoLibrary(String),
-    UnknownFeature { package: String, feature: String },
-    UnresolvedDependency { package: String, dependency: String },
+    /// The target package has no library and not exactly one binary.
+    NoTarget(String),
+    NoBinary {
+        package: String,
+        bin: String,
+    },
+    UnknownFeature {
+        package: String,
+        feature: String,
+    },
+    UnresolvedDependency {
+        package: String,
+        dependency: String,
+    },
     Cycle(String),
 }
 
@@ -202,8 +235,16 @@ impl fmt::Display for PlanError {
             }
             PlanError::NoLibrary(p) => write!(
                 f,
-                "package {p} has no library target; verus-cov runs on a library crate"
+                "package {p} has no library target; a Verus dependency must be a library"
             ),
+            PlanError::NoTarget(p) => write!(
+                f,
+                "package {p} has no library target and not exactly one binary; name the \
+                 binary with --bin"
+            ),
+            PlanError::NoBinary { package, bin } => {
+                write!(f, "package {package} has no binary target named {bin}")
+            }
             PlanError::UnknownFeature { package, feature } => {
                 write!(f, "package {package} has no feature {feature}")
             }
@@ -221,12 +262,15 @@ impl fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
-/// The plan for `package` with the requested features.
+/// The plan for `package` with the requested features: on its library, or
+/// on the binary `bin` (by default, on its only binary when it has no
+/// library).
 pub fn plan(
     meta: &Metadata,
     package: &str,
     requested: &[String],
     no_default_features: bool,
+    bin: Option<&str>,
 ) -> Result<Plan, PlanError> {
     let resolve = meta.resolve.as_ref().ok_or(PlanError::NoResolve)?;
     let by_id: BTreeMap<&str, &Package> =
@@ -237,6 +281,29 @@ pub fn plan(
         .iter()
         .find(|p| p.name == package && meta.workspace_members.contains(&p.id))
         .ok_or_else(|| PlanError::NoPackage(package.to_string()))?;
+    let is_bin = |t: &&Target| t.kind.iter().any(|k| k == "bin");
+    let chosen: (CrateType, &Target) = match bin {
+        Some(name) => target
+            .targets
+            .iter()
+            .filter(is_bin)
+            .find(|t| t.name == name)
+            .map(|t| (CrateType::Bin, t))
+            .ok_or_else(|| PlanError::NoBinary {
+                package: package.to_string(),
+                bin: name.to_string(),
+            })?,
+        None => match target.lib() {
+            Some(lib) => (CrateType::Lib, lib),
+            None => {
+                let bins: Vec<&Target> = target.targets.iter().filter(is_bin).collect();
+                match bins.as_slice() {
+                    [only] => (CrateType::Bin, *only),
+                    _ => return Err(PlanError::NoTarget(package.to_string())),
+                }
+            }
+        },
+    };
 
     // The resolved package of a normal dependency declaration of `p`.
     let resolved = |p: &Package, d: &Dependency| -> Result<String, PlanError> {
@@ -421,27 +488,47 @@ pub fn plan(
     let mut crates = Vec::new();
     for id in &order {
         let p = by_id[id.as_str()];
-        let lib = p
-            .lib()
-            .ok_or_else(|| PlanError::NoLibrary(p.name.clone()))?;
-        let deps = deps_of(id)?
+        let deps: Vec<(String, String)> = deps_of(id)?
             .into_iter()
             .filter(|(_, q)| !VERUS_PROVIDED.contains(&by_id[q.as_str()].name.as_str()))
             .collect();
-        crates.push(VerusCrate {
+        let entry = |t: &Target, crate_type, crate_name, deps| VerusCrate {
             id: id.clone(),
             package: p.name.clone(),
             version: p.version.clone(),
-            crate_name: p.crate_name(),
+            target_name: t.name.clone(),
+            crate_type,
+            crate_name,
             dir: p.dir().to_owned(),
-            src_path: lib.src_path.clone(),
+            src_path: t.src_path.clone(),
             edition: p.edition.clone(),
             features: features
                 .get(id)
                 .map(|s| s.iter().map(|f| format!("feature=\"{f}\"")).collect())
                 .unwrap_or_default(),
             deps,
-        });
+        };
+        if *id != target.id || chosen.0 == CrateType::Lib {
+            let lib = p
+                .lib()
+                .ok_or_else(|| PlanError::NoLibrary(p.name.clone()))?;
+            crates.push(entry(lib, CrateType::Lib, p.crate_name(), deps));
+            continue;
+        }
+        // A binary uses its package's library, which goes first.
+        let mut bin_deps = deps.clone();
+        if let Some(lib) = p.lib() {
+            bin_deps.push((p.crate_name(), id.clone()));
+            bin_deps.sort();
+            crates.push(entry(lib, CrateType::Lib, p.crate_name(), deps));
+        }
+        let bin = chosen.1;
+        crates.push(entry(
+            bin,
+            CrateType::Bin,
+            bin.name.replace('-', "_"),
+            bin_deps,
+        ));
     }
     Ok(Plan {
         root,

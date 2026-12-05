@@ -141,7 +141,7 @@ const NULLABLE: [(&str, &str); 38] = [
     ),
 ];
 
-const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.1.0.schema.json");
+const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.2.0.schema.json");
 
 /// The sections of a verified report only (Requirements 16.7, 16.8).
 const VERIFIED_ONLY: [&str; 8] = [

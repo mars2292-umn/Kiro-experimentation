@@ -2,8 +2,9 @@
 //! (Requirement 24). See `verus_cov_cli::cargo` for what it works out.
 //!
 //! ```text
-//! cargo verus-cov -p <package> [-F <features>] [--no-default-features]
-//!                 [--manifest-path <Cargo.toml>] [--target-dir <dir>]
+//! cargo verus-cov -p <package> [--bin <name>] [-F <features>]
+//!                 [--no-default-features] [--manifest-path <Cargo.toml>]
+//!                 [--target-dir <dir>]
 //!                 [-- <verus-cov options and further Verus arguments>]
 //! ```
 //!
@@ -21,13 +22,15 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use verus_cov_cli::cargo::{Metadata, Plan, VerusCrate, VstdRoot, cargo_env, plan};
+use verus_cov_cli::cargo::{CrateType, Metadata, Plan, VerusCrate, VstdRoot, cargo_env, plan};
 
-const USAGE: &str = "usage: cargo verus-cov -p <package> [-F <features>] [--no-default-features] \
-                     [--manifest-path <Cargo.toml>] [--target-dir <dir>] [-- <verus-cov arguments>]";
+const USAGE: &str = "usage: cargo verus-cov -p <package> [--bin <name>] [-F <features>] \
+                     [--no-default-features] [--manifest-path <Cargo.toml>] [--target-dir <dir>] \
+                     [-- <verus-cov arguments>]";
 
 struct Args {
     package: String,
+    bin: Option<String>,
     features: Vec<String>,
     no_default_features: bool,
     manifest_path: Option<PathBuf>,
@@ -41,8 +44,8 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
         argv.remove(0);
     }
     let mut it = argv.into_iter();
-    let (mut package, mut features, mut ndf, mut manifest, mut target_dir) =
-        (None, Vec::new(), false, None, None);
+    let (mut package, mut bin, mut features, mut ndf, mut manifest, mut target_dir) =
+        (None, None, Vec::new(), false, None, None);
     let mut rest = Vec::new();
     while let Some(a) = it.next() {
         let s = a.to_string_lossy().into_owned();
@@ -57,6 +60,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
         };
         match s.split('=').next().unwrap_or("") {
             "-p" | "--package" => package = Some(value("--package")?),
+            "--bin" => bin = Some(value("--bin")?),
             "-F" | "--features" => features.extend(
                 value("--features")?
                     .split([',', ' '])
@@ -76,6 +80,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
     }
     Ok(Args {
         package: package.ok_or(format!("name the package with -p\n{USAGE}"))?,
+        bin,
         features,
         no_default_features: ndf,
         manifest_path: manifest,
@@ -89,13 +94,43 @@ struct WorkspaceDirs {
     target_directory: PathBuf,
 }
 
+/// A `compiler-artifact` or `build-script-executed` message of
+/// `--message-format=json`.
 #[derive(Deserialize)]
-struct Artifact {
+struct Message {
     reason: String,
     #[serde(default)]
     package_id: String,
     #[serde(default)]
     filenames: Vec<PathBuf>,
+    #[serde(default)]
+    cfgs: Vec<String>,
+    #[serde(default)]
+    env: Vec<(String, String)>,
+    #[serde(default)]
+    out_dir: Option<PathBuf>,
+}
+
+/// What a package's build script told Cargo to pass to its compilation.
+#[derive(Default)]
+struct BuildScript {
+    cfgs: Vec<String>,
+    env: Vec<(String, String)>,
+    out_dir: Option<PathBuf>,
+}
+
+impl BuildScript {
+    fn vars(&self) -> Vec<(String, OsString)> {
+        let mut v: Vec<(String, OsString)> = self
+            .env
+            .iter()
+            .map(|(k, x)| (k.clone(), x.into()))
+            .collect();
+        if let Some(d) = &self.out_dir {
+            v.push(("OUT_DIR".into(), d.into()));
+        }
+        v
+    }
 }
 
 /// Exit codes, the same as `verus-cov`'s: 2 a usage error (arguments, or a
@@ -139,20 +174,23 @@ fn with_path(root: &Path) -> OsString {
     std::env::join_paths(paths).unwrap_or_default()
 }
 
-/// The `--cfg`, `-L`, `--extern` and `--import` arguments of one crate.
+/// The `--cfg`, `-L`, `--extern` and `--import` arguments of one crate:
+/// its features and its build script's cfgs among them.
 fn crate_args(
     c: &VerusCrate,
     plan: &Plan,
     artifacts: &BTreeMap<String, Vec<PathBuf>>,
+    build: Option<&BuildScript>,
     deps_dir: &Path,
     export_dir: &Path,
 ) -> Result<Vec<OsString>, String> {
     let mut out: Vec<OsString> = vec![
-        "--crate-type=lib".into(),
+        format!("--crate-type={}", c.crate_type.as_str()).into(),
         format!("--crate-name={}", c.crate_name).into(),
         format!("--edition={}", c.edition).into(),
     ];
-    for f in &c.features {
+    let cfgs = build.map(|b| b.cfgs.as_slice()).unwrap_or_default();
+    for f in c.features.iter().chain(cfgs) {
         out.push("--cfg".into());
         out.push(f.into());
     }
@@ -234,6 +272,7 @@ fn main() -> ExitCode {
         &args.package,
         &args.features,
         args.no_default_features,
+        args.bin.as_deref(),
     ) {
         Ok(p) => p,
         Err(e) => return fail(USAGE_ERROR, e),
@@ -311,14 +350,27 @@ fn main() -> ExitCode {
         return fail(BUILD_ERROR, "cargo verus check failed; fix the build first");
     }
     let mut artifacts: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut builds: BTreeMap<String, BuildScript> = BTreeMap::new();
     for line in out.stdout.split(|b| *b == b'\n') {
-        if let Ok(a) = serde_json::from_slice::<Artifact>(line)
-            && a.reason == "compiler-artifact"
-        {
-            artifacts
-                .entry(a.package_id)
+        let Ok(m) = serde_json::from_slice::<Message>(line) else {
+            continue;
+        };
+        match m.reason.as_str() {
+            "compiler-artifact" => artifacts
+                .entry(m.package_id)
                 .or_default()
-                .extend(a.filenames);
+                .extend(m.filenames),
+            "build-script-executed" => {
+                builds.insert(
+                    m.package_id,
+                    BuildScript {
+                        cfgs: m.cfgs,
+                        env: m.env,
+                        out_dir: m.out_dir,
+                    },
+                );
+            }
+            _ => {}
         }
     }
     let deps_dir = check_dir.join("debug").join("deps");
@@ -328,7 +380,8 @@ fn main() -> ExitCode {
     let (target, deps) = plan.crates.split_last().expect("the target is in the plan");
     for c in deps {
         eprintln!("cargo-verus-cov: exporting {} for Verus", c.package);
-        let extra = match crate_args(c, &plan, &artifacts, &deps_dir, &export_dir) {
+        let build = builds.get(&c.id);
+        let extra = match crate_args(c, &plan, &artifacts, build, &deps_dir, &export_dir) {
             Ok(a) => a,
             Err(e) => return fail(BUILD_ERROR, e),
         };
@@ -344,7 +397,8 @@ fn main() -> ExitCode {
             .current_dir(&c.dir)
             .env("PATH", with_path(&root))
             .env_remove(verus_cov_model::sidecar::SIDECAR_DIR_ENV)
-            .envs(cargo_env(&c.package, &c.crate_name, &c.version, &c.dir));
+            .envs(cargo_env(&c.package, &c.crate_name, &c.version, &c.dir))
+            .envs(build.map(BuildScript::vars).unwrap_or_default());
         if let Some(z) = &z3 {
             cmd.env("VERUS_Z3_PATH", z);
         }
@@ -356,7 +410,8 @@ fn main() -> ExitCode {
     }
 
     // 4. verus-cov on the target, in its directory.
-    let extra = match crate_args(target, &plan, &artifacts, &deps_dir, &export_dir) {
+    let build = builds.get(&target.id);
+    let extra = match crate_args(target, &plan, &artifacts, build, &deps_dir, &export_dir) {
         Ok(a) => a,
         Err(e) => return fail(BUILD_ERROR, e),
     };
@@ -381,7 +436,11 @@ fn main() -> ExitCode {
             &target.crate_name,
             &target.version,
             &target.dir,
-        ));
+        ))
+        .envs(build.map(BuildScript::vars).unwrap_or_default());
+    if target.crate_type == CrateType::Bin {
+        cmd.env("CARGO_BIN_NAME", &target.target_name);
+    }
     match cmd.status() {
         Ok(s) => ExitCode::from(s.code().unwrap_or(1).clamp(0, 255) as u8),
         Err(e) => fail(

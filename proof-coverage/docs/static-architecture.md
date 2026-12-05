@@ -68,7 +68,7 @@ proof-coverage/
 │   ├── verus-cov-solver/      Solver_Driver: the Z3 session and its interrupt control
 │   ├── verus-cov-trust/       Trust_Mapper: trust classes from source syntax
 │   ├── verus-cov-report/      Report_Writer, Report_Parser, rollups, summary
-│   │   └── schema/            JSON Schemas 1.0.0, 2.0.0, 2.1.0
+│   │   └── schema/            JSON Schemas 1.0.0, 2.0.0, 2.1.0, 2.2.0
 │   ├── verus-cov-model/       shared data types, defaults, sidecar format
 │   └── verus-cov-testkit/     mocks and proptest generators
 ├── examples/tutorial/         the Verus crate the README walks through
@@ -493,7 +493,7 @@ What to notice:
   `check_integrity` before returning. `atomic.rs` writes the file through a
   temporary file and a rename, and refuses a path that names a source file.
   `schema.rs` embeds the JSON Schema of each Schema_Version (current
-  `2.1.0`); `parser.rs` reads a report back and validates it against its
+  `2.2.0`); `parser.rs` reads a report back and validates it against its
   version's schema. `failed.rs` orders the Failed_Obligations of a
   `verification_failed` report. `summary.rs` renders the Terminal_Summary
   from the finished report only.

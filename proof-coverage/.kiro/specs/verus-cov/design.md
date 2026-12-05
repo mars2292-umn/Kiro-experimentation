@@ -549,7 +549,7 @@ The six-status counts obey the count invariant (sum equals the scope's element c
 
 ### Schema versioning
 
-Breaking changes (removing/renaming a field, changing a type or meaning, making an optional field required, removing an enum value) bump MAJOR and reset MINOR/PATCH to 0 (Requirement 16.5). Additive changes and the policy for which versions the Report_Parser must read are D-23; the design keeps the requirement's rule and leaves the additive-vs-minor choice to the user. Current practice: an added field bumps MINOR (2.1.0 added the Goal_Element definition spans), every published document stays registered, and the Report_Parser reads every registered version.
+Breaking changes (removing/renaming a field, changing a type or meaning, making an optional field required, removing an enum value) bump MAJOR and reset MINOR/PATCH to 0 (Requirement 16.5). Additive changes and the policy for which versions the Report_Parser must read are D-23; the design keeps the requirement's rule and leaves the additive-vs-minor choice to the user. Current practice: an added field bumps MINOR (2.1.0 added the Goal_Element definition spans), and so does a rule that accepts more values (2.2.0 lets `final_core` be an array when the Confirmation_Check was not unsat, for the Fallback_Pass of Requirement 8.15); every published document stays registered, and the Report_Parser reads every registered version.
 
 ## Core Algorithms
 
@@ -560,8 +560,9 @@ These run inside the Core_Analyzer over the `SolverSession` abstraction. They co
 For each Proof_Obligation whose owning function is not excluded by the Verus_Arguments (Requirement 6.1), and that is not a function subject to Requirement 11.7 (unsupported construct):
 
 1. **Initial_Check** (Requirement 7.1–7.3). Open the session, enable all Labels, request the unsat core, run under the obligation's normal resource limit (equal to the Normal_Verus_Run limit for that query; unlimited if none). If the result is not `Unsat`, record an Instrumentation_Divergence (Requirement 7.6), mark every labeled/unlabelable element of this obligation `Assumed_Necessary(instrumentation_divergence)`, and skip the Confirmation_Check and Shrinking_Pass (Requirement 7.9). On `Unsat`, record the returned core as the Initial_Core (possibly empty) and the consumption as the Baseline_Cost.
-2. **Confirmation_Check** (Requirement 7.4). Enable only the Initial_Core Labels, under `ceil(cost_multiplier × baseline_cost)`. If the result is not `Unsat`, mark every labeled/unlabelable element `Assumed_Necessary(core_not_confirmed)` and run no Shrink_Check; leave the Final_Core undefined (Requirement 7.5, 7.8).
+2. **Confirmation_Check** (Requirement 7.4). Enable only the Initial_Core Labels, under `ceil(cost_multiplier × baseline_cost)`. If the result is not `Unsat` and shrinking is disabled, mark every labeled/unlabelable element `Assumed_Necessary(core_not_confirmed)` and leave the Final_Core undefined (Requirement 7.5, 7.8). If shrinking is enabled, defer the obligation to the Fallback_Pass.
 3. **Shrinking_Pass** (Requirements 8, 9), only if enabled and the Confirmation_Check returned `Unsat`.
+4. **Fallback_Pass** (Requirement 8.15), in a second round after every other obligation has ended: the same Shrinking_Pass with `working_core := every Label of the query`, on a reopened session of the query. The Initial_Check is the unsat Check with all those Labels enabled, so it backs the joint-removal invariant when no Shrink_Check drops a Label. No element gets Unused. The pass runs last because its cores are the largest, so it spends what is left of the Time_Budget. *Changed 2026-12-05: Fallback_Pass, Requirement 8.15.*
 
 Initial_Checks and Confirmation_Checks always run and are excluded from the Time_Budget (Requirement 7.10). One Check_Record is stored per Check regardless of result (Requirement 7.7, 8.9).
 
@@ -608,8 +609,11 @@ fn obligation_status(ob, e):
     if ob.function subject to Req 11.7:  return Assumed(unsupported_feature)     # (a)
     if e unlabelable in ob:              return Assumed(unlabelable)             # (b) Req 10.4
     if ob.initial_check != Unsat:        return Assumed(instrumentation_divergence) # (c) Req 7.6
-    if ob.confirmation_check != Unsat:   return Assumed(core_not_confirmed)      # (d) Req 7.5
-    if label(e) not in ob.initial_core:  return Unused                          # (e) Req 10.3
+    if ob.confirmation_check != Unsat and shrinking_disabled:
+                                         return Assumed(core_not_confirmed)      # (d) Req 7.5
+    if ob.confirmation_check == Unsat and label(e) not in ob.initial_core:
+                                         return Unused                          # (e) Req 10.3
+    # a Fallback_Pass (Req 8.15) processed every Label: fall through to (g)/(h)
     if shrinking_disabled:               return Assumed(shrinking_disabled)     # (f) Req 9.1
     if shrink_check(e) completed:                                               # (g)
         return match result: Unsat->Redundant, Sat|Incomplete->Necessary,
@@ -750,9 +754,9 @@ The core algorithms are pure over a **mock solver oracle**: a `SolverProvider` t
 
 ### Property 16: Non-unsat Initial or Confirmation checks suppress shrinking with the right reason
 
-*For all* obligations, if the Initial_Check is not Unsat the Core_Analyzer records an Instrumentation_Divergence and marks every labeled/unlabelable element Assumed_Necessary(instrumentation_divergence) and runs no Confirmation_Check or Shrink_Check; if the Confirmation_Check is not Unsat it marks them Assumed_Necessary(core_not_confirmed), runs no Shrink_Check, and leaves the Final_Core undefined.
+*For all* obligations, if the Initial_Check is not Unsat the Core_Analyzer records an Instrumentation_Divergence and marks every labeled/unlabelable element Assumed_Necessary(instrumentation_divergence) and runs no Confirmation_Check or Shrink_Check; if the Confirmation_Check is not Unsat and shrinking is disabled it marks them Assumed_Necessary(core_not_confirmed), runs no Shrink_Check, and leaves the Final_Core undefined; if shrinking is enabled it runs one Fallback_Pass over every Label of the query, which gives each Label the status of its Shrink_Check (or budget_exhausted) and assigns no Unused. *Changed 2026-12-05: Fallback_Pass, Requirement 8.15.*
 
-**Validates: Requirements 7.5, 7.6, 7.8, 7.9**
+**Validates: Requirements 7.5, 7.6, 7.8, 7.9, 8.15**
 
 ### Property 17: Shrink_Check transitions follow the oracle result
 
@@ -1130,7 +1134,7 @@ The requirements leave a set of choices to the user (Decisions Needed). The desi
 - **D-9 argument separation (design choice to be buildable).** The CLI needs one concrete rule. The design uses a **`--` separator plus a reserved `--verus-cov-<name>` prefix for Verus_Cov_Options**: tokens matching the reserved prefix before `--` are options, everything after `--` is a Verus_Argument verbatim, and a Verus_Argument that looks like a reserved option can always be forced after `--`. This satisfies Requirement 1.2 (rule independent of the installed Verus, any text reachable by Verus) and is the basis of Property 1. The exact spelling remains the user's call under D-9; the property holds for whatever spelling is chosen. The implementation (task 23.1, `crates/verus-cov-cli/src/args.rs`) uses `--verus-cov-shrinking=enabled|disabled`, `--verus-cov-cost-multiplier=<n>`, `--verus-cov-time-budget=<n><s|m|h>`, `--verus-cov-seed=<n>` and `--verus-cov-output=<path>`. The first `--` is consumed and is not passed to Verus.
 - **D-10 error reporting for abnormal runs.** The design keeps the requirement's choices: verification failure dominates a report-write failure; a repeated option is a Usage_Error; an undeterminable Z3 version is Unsupported_Configuration; and Verus_Error/Unsupported_Configuration/Internal_Error write no report.
 - **D-23 schema evolution.** The design keeps Requirement 16.5 (major bump for breaking changes) and leaves the additive-change-and-reader-compatibility policy to the user; the Report_Parser is written to read at least the current Schema_Version.
-- **`cargo verus-cov` (Requirement 24, 2026-12-04).** A second binary of the CLI crate, `crates/verus-cov-cli/src/bin/cargo-verus-cov.rs`, with the planning in `verus_cov_cli::cargo` (unit-tested on hand-written metadata). It drives the existing CLI rather than adding a Cargo mode to it, so the CLI's argument rules (Property 1) and its Verus run are unchanged. The ordinary dependencies come from the `compiler-artifact` messages of `cargo verus check --message-format=json`, which compiles them with the patched toolchain; the Verus dependencies are exported by the wrapper itself, with the root that criterion 24.2 chooses, because the `.vir` and rlib must come from the same vstd as the target's run.
+- **`cargo verus-cov` (Requirement 24, 2026-12-04).** A second binary of the CLI crate, `crates/verus-cov-cli/src/bin/cargo-verus-cov.rs`, with the planning in `verus_cov_cli::cargo` (unit-tested on hand-written metadata). It drives the existing CLI rather than adding a Cargo mode to it, so the CLI's argument rules (Property 1) and its Verus run are unchanged. The ordinary dependencies come from the `compiler-artifact` messages of `cargo verus check --message-format=json`, which compiles them with the patched toolchain; the Verus dependencies are exported by the wrapper itself, with the root that criterion 24.2 chooses, because the `.vir` and rlib must come from the same vstd as the target's run. The same build's `build-script-executed` messages give each crate's build-script cfgs, environment and `OUT_DIR`, which the export or the run of that crate gets (Requirement 24.10, 2026-12-05); a binary target is run as a `bin` crate with its package's library as an `--extern` (24.11).
 - **Editor extension (decided by the user on 2026-12-04).** Red, orange and grey as in [Colours](#colours); each element highlights its own span, not whole lines; a file that may have changed since the run has its highlights dimmed, instead of a source hash being added to the report (no schema change).
 
 ## Performance Budget Against the 10x Target

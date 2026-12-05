@@ -287,6 +287,14 @@ by your specification, and the fix is usually a stronger `ensures`.
   break the proof when deleted. Deleting the elements one at a time on a
   15,000-line crate, 143 of 144 such deletions verified; the one that did not
   was an assert of this kind. Rerun Verus after deleting.
+- Safety coverage is usually low, and that is expected. An overflow or
+  bounds goal usually needs only a few facts about the values involved, so
+  most elements are not needed by any safety goal; and 29% to 51% of the elements of seven real crates
+  appear in no safety query at all (their functions have no arithmetic or
+  indexing to check). Deleting 133 elements that two of those crates (a
+  20,000-line kernel crate and a 10,000-line crate of its logic) reported
+  safety-`unused` or safety-`redundant`, one at a time, caused no safety
+  error in Verus; deleting 41 safety-`necessary` ones caused 22.
 - `necessary` and `assumed_necessary` **over-approximate**. An element marked
   necessary may still not be needed, for example when some other element
   could have taken its place. The terminal summary repeats this note.
@@ -300,7 +308,7 @@ by your specification, and the fix is usually a stronger `ensures`.
 | `shrinking_disabled` | `--verus-cov-shrinking=disabled`: the tool did not try removing elements one at a time. |
 | `budget_exhausted` | The time budget ran out before this element was tried. |
 | `unknown`, `resource_limit_exceeded`, `solver_error` | Z3 gave no clear answer when this element was removed. |
-| `core_not_confirmed` | Z3's first answer could not be reproduced, so nothing was ruled out for that goal. |
+| `core_not_confirmed` | Z3's first answer could not be reproduced, and shrinking was disabled, so nothing was ruled out for that goal. With shrinking on, the tool instead tries removing each of the goal's elements in turn, starting from all of them, after every other goal. |
 | `instrumentation_divergence` | Verus proved the goal but the instrumented query did not. Also listed in `instrumentation_divergences`. |
 | `unattributed_hypothesis` | The goal's query contained an assumption the tool could not trace back to source, so nothing in it is claimed unused. |
 | `unlabelable`, `unsupported_feature` | A construct the tool cannot instrument; a diagnostic names it. |
@@ -363,7 +371,7 @@ a Cargo workspace, `cargo verus-cov` builds the command line for you:
 
 ```sh
 export VERUS_COV_ROOT=/path/to/proof-coverage/.tools/verus-cov-patched
-cargo verus-cov -p <package> [-F <features>] [--no-default-features] \
+cargo verus-cov -p <package> [--bin <name>] [-F <features>] [--no-default-features] \
     [--target-dir <dir>] [-- <verus-cov options and Verus arguments>]
 ```
 
@@ -374,7 +382,12 @@ It reads the workspace with `cargo metadata`, resolves the package's
 features as Cargo does, picks the patched Verus whose vstd has the same
 features (see step 1 below; build that one first), builds the ordinary
 dependencies with `cargo verus check`, exports the Verus dependencies, and
-runs `verus-cov` in the package's directory. Everything it builds goes under
+runs `verus-cov` in the package's directory. A build script runs as part of
+that build: its `cargo::rustc-cfg` values, its `cargo::rustc-env` variables
+and `OUT_DIR` reach the crate's run, so code it generates and includes is
+analyzed. It analyzes the library target; `--bin <name>` picks a binary
+instead (with the package's library as a dependency), and a package with no
+library and one binary needs no `--bin`. Everything it builds goes under
 `<target-dir>/verus-cov/`; `Cargo.lock` is not changed. The report goes to
 `verus-cov-report.json` in the package's directory unless you pass
 `-- --verus-cov-output=<path>`. Its exit codes are `verus-cov`'s: 2 for a
@@ -388,9 +401,9 @@ Without `VERUS_COV_ROOT` it uses the directory of `VERUS_COV_PATCHED_VERUS`.
 
 #### By hand
 
-What `cargo verus-cov` does, step by step, for a crate it cannot handle (a
-binary target, a build script that generates code). The `verus` command line
-needs what `cargo verus` would give the crate:
+What `cargo verus-cov` does, step by step, for a crate outside a Cargo
+workspace or one it cannot handle. The `verus` command line needs what
+`cargo verus` would give the crate:
 
 1. **The vstd features.** `verus` takes vstd from its own directory, built
    with the `std` feature. If the crate's `Cargo.toml` takes vstd with
@@ -500,7 +513,7 @@ settings.
 The report is one JSON document. Its format is described in full, field by
 field, by the JSON Schema in
 [`crates/verus-cov-report/schema/`](crates/verus-cov-report/schema/). The
-current version is `2.1.0`, and each report states its version in
+current version is `2.2.0`, and each report states its version in
 `schema_version`.
 
 | Field | Contents |
@@ -560,7 +573,10 @@ recorded in the report.
 ## Limitations
 
 - Only Verus `0.2026.10.04.426d8b0` with Z3 `4.16.0`, and only the patched
-  build.
+  build. `crates/verus-cov-verus/primary-patch/port.sh` tries the patch on a
+  newer Verus; [`PORTING.md`](crates/verus-cov-verus/primary-patch/PORTING.md)
+  has the rest of a move. Two months of upstream changes left 16 hunks to
+  merge by hand.
 - Results are per crate: an `ensures` used only by callers in *other* crates
   shows as unused.
 - `necessary` is an over-approximation (see above). The removal pass is one
@@ -572,11 +588,18 @@ recorded in the report.
 - It is slow: each goal costs two checks plus one per element in its first
   proof, each re-sending the whole query to Z3 (Z3 has no way to reuse a
   parsed query without letting earlier checks change later answers). The
-  checks run on `--verus-cov-jobs` workers, one per core by default. On a 14-core
+  checks run on `--verus-cov-jobs` workers, one per core by default. Reading
+  the query takes about half of each check on the fast crates. A helper that
+  read a query once and forked a Z3 per check ran six checks 6 times faster,
+  but it uses Z3's library, which counts resources differently from the `z3`
+  program Verus runs, so it was not adopted. On a 14-core
   laptop, runs on eight crates took from 4 to 25 times as long as Verus:
   the ratio is lowest for crates whose own verification is slow (a
   20,000-line crate Verus checks in 3 minutes took 11) and highest for
-  crates Verus checks in a few seconds.
+  crates Verus checks in a few seconds. Those figures predate the shrinking
+  of unconfirmed cores (`core_not_confirmed`), which made the 20,000-line
+  crate take 19 minutes and use up a 15-minute budget; on a 6,000-element
+  protocol checker it added 8%.
 - `redundant` and `unused` are about switching an element's assumption off,
   not deleting its text: an assert that only supplies a trigger term can be
   reported unused and still be needed (see "How far to trust each answer").

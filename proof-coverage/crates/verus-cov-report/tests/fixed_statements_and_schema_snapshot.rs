@@ -4,14 +4,16 @@
 //! - The three fixed statements of the model equal the texts the JSON Schema
 //!   document states for them, say what Requirements 21.4, 21.5 and 21.7
 //!   require, and appear unchanged in reports of both Result_Status values.
-//! - The published documents of Schema_Versions 1.0.0, 2.0.0 and 2.1.0 are
+//! - The published documents of Schema_Versions 1.0.0, 2.0.0, 2.1.0 and 2.2.0 are
 //!   pinned by their SHA-256: a published document never changes
 //!   (Requirement 16.5), so a change to a file fails here until it is made
 //!   under a new Schema_Version. 2.0.0 differs from 1.0.0 exactly by the Check
 //!   result `incomplete` and the necessary statement that goes with it
 //!   (DECISIONS.md, 2026-12-04); 2.1.0 differs from 2.0.0 exactly by the
-//!   definition spans of Goal_Elements (Requirement 17.4). Reports of 1.0.0
-//!   and 2.0.0 are still read.
+//!   definition spans of Goal_Elements (Requirement 17.4); 2.2.0 differs
+//!   from 2.1.0 exactly by allowing a Final_Core after an unconfirmed core,
+//!   which a Fallback_Pass defines (Requirement 8.15). Reports of 1.0.0,
+//!   2.0.0 and 2.1.0 are still read.
 
 mod common;
 
@@ -30,6 +32,7 @@ use verus_cov_testkit::gen_writer::writer_case;
 const SCHEMA_1_0_0: &str = include_str!("../schema/coverage-report-1.0.0.schema.json");
 const SCHEMA_2_0_0: &str = include_str!("../schema/coverage-report-2.0.0.schema.json");
 const SCHEMA_2_1_0: &str = include_str!("../schema/coverage-report-2.1.0.schema.json");
+const SCHEMA_2_2_0: &str = include_str!("../schema/coverage-report-2.2.0.schema.json");
 
 /// The SHA-256 of `schema/coverage-report-1.0.0.schema.json` as published
 /// (`shasum -a 256` gives the same digest).
@@ -44,13 +47,17 @@ const PUBLISHED_2_0_0_SHA256: &str =
 const PUBLISHED_2_1_0_SHA256: &str =
     "d61e3cc0b512823959136967e941967808615d32938e21120a021a5e46353fa1";
 
+/// The SHA-256 of `schema/coverage-report-2.2.0.schema.json` as published.
+const PUBLISHED_2_2_0_SHA256: &str =
+    "014469a0f5e666c455ee0f9e86bdd704d01842bd78c9c9c22fc70d18dfd2f0bb";
+
 // ---------------------------------------------------------------------------
 // Fixed statements
 // ---------------------------------------------------------------------------
 
 /// The statement texts the current schema documents, by property name.
 fn documented_statements() -> Value {
-    let schema: Value = serde_json::from_str(SCHEMA_2_1_0).unwrap();
+    let schema: Value = serde_json::from_str(SCHEMA_2_2_0).unwrap();
     let notes = &schema["$defs"]["OverApproxNotes"];
     let props = notes["properties"].as_object().unwrap();
     json!({
@@ -74,7 +81,7 @@ fn statements_equal_the_schema_documented_texts() {
 
 #[test]
 fn the_schema_fixes_every_statement_and_requires_them_in_every_report() {
-    let schema: Value = serde_json::from_str(SCHEMA_2_1_0).unwrap();
+    let schema: Value = serde_json::from_str(SCHEMA_2_2_0).unwrap();
     let notes = &schema["$defs"]["OverApproxNotes"];
     let required: Vec<&str> = notes["required"]
         .as_array()
@@ -185,6 +192,7 @@ fn published_schemas_are_unchanged() {
         ("1.0.0", SCHEMA_1_0_0, PUBLISHED_1_0_0_SHA256),
         ("2.0.0", SCHEMA_2_0_0, PUBLISHED_2_0_0_SHA256),
         ("2.1.0", SCHEMA_2_1_0, PUBLISHED_2_1_0_SHA256),
+        ("2.2.0", SCHEMA_2_2_0, PUBLISHED_2_2_0_SHA256),
     ] {
         assert_eq!(
             sha256_hex(text.as_bytes()),
@@ -200,14 +208,15 @@ fn the_registry_holds_exactly_the_published_documents() {
     let versions: Vec<&str> = SCHEMA_DOCUMENTS.iter().map(|d| d.version).collect();
     assert_eq!(
         versions,
-        ["1.0.0", "2.0.0", "2.1.0"],
+        ["1.0.0", "2.0.0", "2.1.0", "2.2.0"],
         "the registered Schema_Versions"
     );
-    assert_eq!(SCHEMA_VERSION, "2.1.0");
+    assert_eq!(SCHEMA_VERSION, "2.2.0");
     for (version, text) in [
         ("1.0.0", SCHEMA_1_0_0),
         ("2.0.0", SCHEMA_2_0_0),
         ("2.1.0", SCHEMA_2_1_0),
+        ("2.2.0", SCHEMA_2_2_0),
     ] {
         let doc = schema_document(version).expect("registered");
         assert_eq!(doc.text, text, "the registry embeds the file");
@@ -224,9 +233,9 @@ fn the_registry_holds_exactly_the_published_documents() {
             "the document's $id names its version"
         );
     }
-    assert_eq!(current_schema(), schema_document("2.1.0").unwrap());
+    assert_eq!(current_schema(), schema_document("2.2.0").unwrap());
     for other in [
-        "1.0.1", "1.1.0", "2.0.1", "2.1.1", "2.2.0", "3.0.0", "0.9.0", "1.0", "",
+        "1.0.1", "1.1.0", "2.0.1", "2.1.1", "2.2.1", "2.3.0", "3.0.0", "0.9.0", "1.0", "",
     ] {
         assert!(
             schema_document(other).is_none(),
@@ -300,6 +309,58 @@ fn schema_2_1_0_differs_from_2_0_0_only_by_goal_definition_spans() {
     new["title"] = old["title"].clone();
     new["properties"]["schema_version"]["const"] = json!("2.0.0");
     assert_eq!(new, old);
+}
+
+/// 2.2.0 is 2.1.0 with a Final_Core allowed, as an array or null, when the
+/// Confirmation_Check did not return unsat (a Fallback_Pass defines it,
+/// Requirement 8.15) and still null when there was no Confirmation_Check;
+/// with the description of `final_core` and its own version and `$id`.
+#[test]
+fn schema_2_2_0_differs_from_2_1_0_only_by_the_fallback_final_core() {
+    let old: Value = serde_json::from_str(SCHEMA_2_1_0).unwrap();
+    let mut new: Value = serde_json::from_str(SCHEMA_2_2_0).unwrap();
+    let ob = &mut new["$defs"]["ProofObligation"];
+    let rule = ob["allOf"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["if"]["properties"]["confirmation_check"].is_object())
+        .expect("the Final_Core rule");
+    assert_eq!(
+        rule["else"]["then"]["properties"]["final_core"]["type"],
+        json!(["array", "null"])
+    );
+    assert_eq!(
+        rule["else"]["else"]["properties"]["final_core"]["type"],
+        json!("null")
+    );
+    rule["else"] = json!({"properties": {"final_core": {"type": "null"}}});
+    assert!(
+        ob["properties"]["final_core"]["description"]
+            .as_str()
+            .is_some_and(|t| t.contains("Requirement 8.15"))
+    );
+    ob["properties"]["final_core"]["description"] =
+        old["$defs"]["ProofObligation"]["properties"]["final_core"]["description"].clone();
+    new["$id"] = old["$id"].clone();
+    new["title"] = old["title"].clone();
+    new["properties"]["schema_version"]["const"] = json!("2.1.0");
+    assert_eq!(new, old);
+}
+
+/// A 2.1.0 report is still read.
+#[test]
+fn a_2_1_0_report_is_still_read() {
+    let mut runner = TestRunner::deterministic();
+    let strategy = writer_case();
+    for _ in 0..32 {
+        let case = strategy.new_tree(&mut runner).unwrap().current();
+        let mut r = common::json(&common::build(&case));
+        r["schema_version"] = json!("2.1.0");
+        let parsed = verus_cov_report::parser::parse_report(&serde_json::to_vec(&r).unwrap())
+            .expect("a 2.1.0 report parses");
+        assert_eq!(parsed.schema_version, "2.1.0");
+    }
 }
 
 /// A report written as 2.0.0 (no definition span on any goal) is still read,

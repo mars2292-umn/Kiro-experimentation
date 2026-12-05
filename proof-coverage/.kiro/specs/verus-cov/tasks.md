@@ -753,6 +753,24 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 - [x] 34. Make the fake Z3's interrupt test independent of load
   - The fake logs `SOLVING` once its signal handling is in place and answers a SIGINT from `wait`, not a polling loop; the test interrupts only after `SOLVING`
 
+- [x] 35. Shrink a core Z3 could not confirm from every Label (on the user's word, 2026-12-05)
+  - `Checked::Fallback` defers the obligation; `each_obligation` runs the Fallback_Passes in a second round on reopened sessions, from every Label of the query, backed by the Initial_Check; `Stage::Fallback` in `obligation_status.rs`
+  - Report schema 2.2.0: `final_core` may be an array when the Confirmation_Check was not unsat
+  - Unit tests in `analyzer.rs` and `obligation_status.rs`; `analyzer_edge_cases.rs` and Property 16 updated; schema snapshot tests
+  - _Requirements: 7.5, 7.8, 8.15, 9.3, 10.2, 25.1_
+
+- [x] 36. Build scripts and binary targets in `cargo verus-cov` (on the user's word, 2026-12-05)
+  - The build's `build-script-executed` messages give each crate's cfgs, environment and `OUT_DIR`; `--bin <name>` and a package with only binaries; `CrateType` in the plan
+  - Fixture packages `generated` (a build script that writes a `verus!` file, a cfg and a variable; a binary) and `tool` (binary only); unit tests in `src/cargo/tests.rs`; `cargo_wrapper.rs` integration tests
+  - _Requirements: 24.6, 24.7, 24.10, 24.11_
+
+- [x] 37. Test spec function bodies under Labels
+  - Fixture `spec_fn_bodies`: a revealed opaque spec function and a recursive one revealed with fuel are spec Necessary, a spare reveal is not, and a recursive spec function's termination obligation has no Unattributed_Hypothesis (`tests/integration/spec_fn_bodies.rs`)
+  - _Requirements: 3.1, 5.2, 11.4_
+
+- [x] 38. A script to move `verus.patch` to another Verus commit
+  - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
+
 ## Notes
 
 - No task is optional. The soundness property tests, Properties 19 and 20 (tasks 8.3, 8.4), 24 and 25 (tasks 9.2, 9.3), and 27 and 28 (tasks 10.2, 10.3), must never be dropped, whatever else is cut.
@@ -792,7 +810,8 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     { "id": 21, "tasks": ["30.2"] },
     { "id": 22, "tasks": ["31"] },
     { "id": 23, "tasks": ["32.1", "33", "34"] },
-    { "id": 24, "tasks": ["32.2"] }
+    { "id": 24, "tasks": ["32.2"] },
+    { "id": 25, "tasks": ["35", "36", "37", "38"] }
   ]
 }
 ```

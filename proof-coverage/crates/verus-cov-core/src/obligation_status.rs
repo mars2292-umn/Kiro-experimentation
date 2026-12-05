@@ -58,10 +58,13 @@ pub enum ObligationChecks<'a> {
     /// The Initial_Check ran, and the Confirmation_Check when it applied.
     Ran {
         initial: &'a InitialChecks,
-        /// The Shrinking_Pass, given exactly when `initial.next` is
-        /// [`NextStep::Confirmed`]. A disabled pass is still given: it is
+        /// The Shrinking_Pass: always given when `initial.next` is
+        /// [`NextStep::Confirmed`], where a disabled pass is
         /// [`run_shrinking_pass`](crate::shrink::run_shrinking_pass) with
-        /// [`Shrinking::Disabled`](crate::shrink::Shrinking::Disabled).
+        /// [`Shrinking::Disabled`](crate::shrink::Shrinking::Disabled); when
+        /// it is [`NextStep::CoreNotConfirmed`], the Fallback_Pass, which
+        /// starts from every Label of the query (Requirement 8.15), if it
+        /// ran; never after a divergence.
         shrink: Option<&'a ShrinkOutcome>,
     },
 }
@@ -224,6 +227,11 @@ enum Stage<'a> {
     NotConfirmed {
         confirmation_check: &'a CheckId,
     },
+    /// The Confirmation_Check was not unsat and the Fallback_Pass ran: every
+    /// Label has an outcome, and none is outside the pass's start.
+    Fallback {
+        outcomes: BTreeMap<&'a Label, &'a LabelOutcome>,
+    },
     Confirmed {
         initial_core: &'a Core,
         confirmation_check: &'a CheckId,
@@ -298,7 +306,7 @@ fn criterion_2(
     if hypotheses.unlabelable.contains_key(element) {
         return Ok((assumed(StatusReason::Unlabelable), None));
     }
-    let (initial_core, confirmation_check, outcomes) = match stage {
+    let (initial_core, outcomes) = match stage {
         Stage::Unsupported => unreachable!("handled above"),
         // (c)
         Stage::Divergence { initial_check } => {
@@ -314,16 +322,21 @@ fn criterion_2(
                 Some((*confirmation_check).clone()),
             ));
         }
+        // (d) does not apply when the Fallback_Pass ran (8.15): every Label
+        // goes to (g) or (h).
+        Stage::Fallback { outcomes } => (None, outcomes),
         Stage::Confirmed {
             initial_core,
             confirmation_check,
             outcomes,
-        } => (initial_core, confirmation_check, outcomes),
+        } => (Some((initial_core, confirmation_check)), outcomes),
     };
     let label = &hypotheses.labels[element];
     // (e): supported by the Confirmation_Check, which enabled exactly the
     // Initial_Core (10.7).
-    if !initial_core.labels.contains(label) {
+    if let Some((initial_core, confirmation_check)) = initial_core
+        && !initial_core.labels.contains(label)
+    {
         return Ok((
             ObligationStatus::Unused,
             Some((*confirmation_check).clone()),
@@ -392,10 +405,19 @@ fn stage<'a>(input: &StatusInput<'a>) -> Result<Stage<'a>, StatusError> {
                 "the Confirmation_Check was not unsat but the next step is not core_not_confirmed",
             ));
         }
-        if shrink.is_some() {
-            return Err(inconsistent(
-                "a Shrinking_Pass ran after a Confirmation_Check that was not unsat",
-            ));
+        if let Some(shrink) = shrink {
+            // The Fallback_Pass (8.15) started from every Label of the query.
+            let outcomes: BTreeMap<&Label, &LabelOutcome> =
+                shrink.labels.iter().map(|o| (&o.label, o)).collect();
+            let all = hypotheses_labels(input);
+            if outcomes.len() != shrink.labels.len()
+                || outcomes.keys().copied().collect::<BTreeSet<_>>() != all
+            {
+                return Err(inconsistent(
+                    "the Fallback_Pass did not start from every Label of the query",
+                ));
+            }
+            return Ok(Stage::Fallback { outcomes });
         }
         let confirmation_check = initial
             .records
@@ -425,6 +447,10 @@ fn stage<'a>(input: &StatusInput<'a>) -> Result<Stage<'a>, StatusError> {
         confirmation_check,
         outcomes,
     })
+}
+
+fn hypotheses_labels<'a>(input: &StatusInput<'a>) -> BTreeSet<&'a Label> {
+    input.hypotheses.labels.values().collect()
 }
 
 /// Check the Obligation_Statuses of one obligation against its
@@ -974,6 +1000,34 @@ mod tests {
         }
     }
 
+    /// 8.15: after an unconfirmed core, the Fallback_Pass gives every Label
+    /// the status of its own Shrink_Check; nothing is Unused, since no
+    /// confirmed check left the non-core Labels out. Without the pass, (d).
+    #[test]
+    fn a_fallback_pass_gives_every_label_its_shrink_status() {
+        let h = hyps(&["x", "y", "z"], &[], 0);
+        let i = initial(&["x", "y", "z"], &["x"], CheckResult::Incomplete);
+        let s = shrink(&[
+            ("x", Spec::Done(CheckResult::Unsat)),
+            ("y", Spec::Done(CheckResult::Incomplete)),
+            ("z", Spec::Stop),
+        ]);
+        let shrink_id = |n| Some(check_ids::shrink(&ob(), n).as_str().to_string());
+        assert_eq!(
+            triples(&run(&h, ran(&i, Some(&s))).unwrap()),
+            vec![
+                ("x".into(), ObligationStatus::Redundant, shrink_id(0)),
+                ("y".into(), ObligationStatus::Necessary, shrink_id(1)),
+                ("z".into(), a(StatusReason::BudgetExhausted), None),
+            ]
+        );
+        let conf = conf_id();
+        for (_, status, check) in triples(&run(&h, ran(&i, None)).unwrap()) {
+            assert_eq!(status, a(StatusReason::CoreNotConfirmed));
+            assert_eq!(check, conf);
+        }
+    }
+
     #[test]
     fn inconsistent_check_inputs_are_internal_errors() {
         let h = hyps(&["x"], &[], 0);
@@ -990,9 +1044,11 @@ mod tests {
             run(&h, ran(&d, Some(&s))),
             Err(StatusError::InconsistentChecks { .. })
         ));
-        let nc = initial(&["x"], &["x"], CheckResult::Sat);
+        // A Fallback_Pass that did not start from every Label (8.15).
+        let h2 = hyps(&["x", "y"], &[], 0);
+        let nc = initial(&["x", "y"], &["x"], CheckResult::Sat);
         assert!(matches!(
-            run(&h, ran(&nc, Some(&s))),
+            run(&h2, ran(&nc, Some(&s))),
             Err(StatusError::InconsistentChecks { .. })
         ));
 

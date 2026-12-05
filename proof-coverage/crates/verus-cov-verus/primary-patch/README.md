@@ -53,3 +53,9 @@ unset the SMT sent to Z3 is byte-identical to the release's.
 
 Verus built from the patched tree reports its version with a `.dirty`
 suffix; the commit it reports is the pinned one.
+
+## Moving to another Verus version
+
+`port.sh <commit>` applies the patch to another commit with a three-way
+merge and reports the conflicts; `PORTING.md` describes the rest of a move,
+the drift measured on 2026-12-05 and what upstream's `AirObserver` covers.

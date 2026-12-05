@@ -1268,8 +1268,10 @@ fn every_check_unknown_at_every_stage() {
         }
         assert_eq!(ob(&a, "o1").confirmation_check, None);
 
-        // o2: no Shrink_Check, no Final_Core (7.8); 15.6 for the postcondition.
-        assert_eq!(s.calls_for("o2").len(), 2);
+        // o2: the core is not confirmed, so the Fallback_Pass shrinks from
+        // every Label (8.15), each Shrink_Check keeping its Label (8.8); the
+        // Final_Core rests on the Initial_Check.
+        assert_eq!(s.calls_for("o2").len(), 4);
         assert_record(
             &a,
             &confirmation("o2"),
@@ -1278,20 +1280,35 @@ fn every_check_unknown_at_every_stage() {
             r,
             derived_limit(),
         );
-        for el in ["a", "r"] {
-            assert_eq!(
-                status(&a, "o2", el),
-                (
-                    assumed(StatusReason::CoreNotConfirmed),
-                    Some(confirmation("o2"))
-                )
-            );
-        }
+        assert_record(
+            &a,
+            &shrink("o2", 0),
+            CheckKind::Shrink,
+            &["a"],
+            r,
+            derived_limit(),
+        );
+        assert_record(
+            &a,
+            &shrink("o2", 1),
+            CheckKind::Shrink,
+            &["r"],
+            r,
+            derived_limit(),
+        );
+        assert_eq!(
+            status(&a, "o2", "r"),
+            (assumed(reason), Some(shrink("o2", 0)))
+        );
+        assert_eq!(
+            status(&a, "o2", "a"),
+            (assumed(reason), Some(shrink("o2", 1)))
+        );
         assert_eq!(ob(&a, "o2").initial_core, Some(es(&["a", "r"])));
-        assert_eq!(ob(&a, "o2").final_core, None);
+        assert_eq!(ob(&a, "o2").final_core, Some(es(&["a", "r"])));
         assert_eq!(
             diagnostics_of(&a, DiagnosticKind::BodyIndependenceCheckNotPossible, "o2"),
-            1
+            0
         );
         assert!(body_warnings(&a).is_empty());
 
@@ -1329,7 +1346,7 @@ fn every_check_unknown_at_every_stage() {
         );
         assert_eq!(
             element(&a, "r", ObligationCategory::Spec),
-            el_assumed(StatusReason::CoreNotConfirmed)
+            el_assumed(reason)
         );
         assert_eq!(element(&a, "x", ObligationCategory::Spec), NO_OCCURRENCE);
         assert_eq!(
@@ -1342,7 +1359,7 @@ fn every_check_unknown_at_every_stage() {
 
 /// An incomplete answer (Z3 gave up without refuting the query) at each
 /// stage: like unknown for the Initial_Check (a divergence, 7.6), the
-/// Confirmation_Check (core_not_confirmed, 7.5) and the Precondition_Check
+/// Confirmation_Check (the Fallback_Pass follows, 8.15) and the Precondition_Check
 /// (unknown with that reason, 14.4); like sat for a Shrink_Check, whose
 /// element is Necessary with the Shrink_Check as support and whose Label
 /// stays in the Working_Core (8.7).
@@ -1407,16 +1424,14 @@ fn an_incomplete_result_at_each_stage() {
         )
     );
 
-    // o2: core_not_confirmed, no Shrink_Check, no Final_Core.
-    assert_eq!(s.calls_for("o2").len(), 2);
+    // o2: the core is not confirmed; the Fallback_Pass's incomplete
+    // Shrink_Checks keep both Labels, as Necessary (8.15, 8.7).
+    assert_eq!(s.calls_for("o2").len(), 4);
     assert_eq!(
         status(&a, "o2", "r"),
-        (
-            assumed(StatusReason::CoreNotConfirmed),
-            Some(confirmation("o2"))
-        )
+        (ObligationStatus::Necessary, Some(shrink("o2", 0)))
     );
-    assert_eq!(ob(&a, "o2").final_core, None);
+    assert_eq!(ob(&a, "o2").final_core, Some(es(&["a", "r"])));
 
     // o3: each Shrink_Check incomplete, so both elements are Necessary and
     // both Labels stay: the second Shrink_Check disables only `c`.
@@ -1525,16 +1540,20 @@ fn stopped_and_sat_results_at_each_stage() {
         CheckResult::Stopped
     );
 
-    for id in ["o2", "o3"] {
-        assert_eq!(s.calls_for(id).len(), 2, "{id}");
-        assert_eq!(ob(&a, id).final_core, None);
-        for el in ["a", "b"] {
+    // o2 and o3: the core is not confirmed, so the Fallback_Pass runs
+    // (8.15), `b` first; stopped Shrink_Checks leave budget_exhausted (9.3),
+    // sat ones Necessary (8.7).
+    for (id, want) in [
+        ("o2", (assumed(StatusReason::BudgetExhausted), None)),
+        ("o3", (ObligationStatus::Necessary, Some(()))),
+    ] {
+        assert_eq!(s.calls_for(id).len(), 4, "{id}");
+        assert_eq!(ob(&a, id).final_core, Some(es(&["a", "b"])));
+        for (el, index) in [("b", 0), ("a", 1)] {
             assert_eq!(
                 status(&a, id, el),
-                (
-                    assumed(StatusReason::CoreNotConfirmed),
-                    Some(confirmation(id))
-                )
+                (want.0, want.1.map(|()| shrink(id, index))),
+                "{id} {el}"
             );
         }
     }

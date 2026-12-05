@@ -17,7 +17,11 @@
 //!    returned unsat, the Shrinking_Pass (`shrink.rs`) under the run's one
 //!    Time_Budget, or with shrinking disabled; then assign its
 //!    Obligation_Statuses (`obligation_status.rs`). The analysis continues
-//!    with the next obligation whatever the Checks returned (7.9).
+//!    with the next obligation whatever the Checks returned (7.9). When the
+//!    Confirmation_Check was not unsat and shrinking is enabled, the
+//!    obligation waits for a second round, after every other obligation,
+//!    in which its Fallback_Pass shrinks from every Label of its query
+//!    (8.15).
 //! 4. Assign the Element_Statuses of the run (`element_status.rs`).
 //! 5. Run the Vacuity_Checker: the body-independence check over every
 //!    postcondition (`vacuity/body_independence.rs`) and the
@@ -57,7 +61,7 @@
 
 use crate::budget::TimeBudget;
 use crate::check_ids;
-use crate::checks::{CheckSettings, InitialChecks, NextStep, run_initial_and_confirmation};
+use crate::checks::{CheckSettings, Core, InitialChecks, NextStep, run_initial_and_confirmation};
 use crate::driver_api::{
     HypothesisMap, QueryAccess, RawObligation, UnsupportedConstruct, VerifiedRun,
 };
@@ -66,7 +70,7 @@ use crate::obligation_status::{
     ObligationChecks, StatusError, StatusInput, assign_obligation_statuses,
 };
 use crate::obligations::{IdentifiedObligation, ObligationError, SelectSpan, identify_obligations};
-use crate::shrink::{ShrinkError, ShrinkInput, Shrinking, run_shrinking_pass};
+use crate::shrink::{ShrinkError, ShrinkInput, ShrinkOutcome, Shrinking, run_shrinking_pass};
 use crate::solver_api::{QueryError, QueryRef, SolverProvider};
 use crate::vacuity::body_independence::{
     BodyIndependenceError, BodyIndependenceInput, Postcondition, check_body_independence,
@@ -410,6 +414,11 @@ impl CoreAnalyzer {
     /// forked from `solver`, when `jobs` is more than 1 and `solver` forks;
     /// otherwise one after another on `solver`. Each obligation's result
     /// comes with what it adds to the run, in the order of `obligations`.
+    ///
+    /// The Fallback_Passes (Requirement 8.15) run in a second round, after
+    /// every other obligation's Checks: they start from every Label of their
+    /// query, and so must not take the Time_Budget from the obligations
+    /// whose cores were confirmed.
     fn each_obligation(
         &self,
         input: &AnalyzerInput<'_>,
@@ -426,21 +435,110 @@ impl CoreAnalyzer {
                 .owning_function
                 .as_ref()
                 .is_some_and(|f| unsupported_functions.contains(f));
-            let a = if unsupported {
-                self.unsupported(input, ob, &mut part)
-            } else {
-                self.checked(input, ob, solver, budget, settings, &mut part)
-            };
-            a.map(|a| (a, part))
+            if unsupported {
+                return self
+                    .unsupported(input, ob, &mut part)
+                    .map(|a| Step::Done(a, part));
+            }
+            self.checked(input, ob, solver, budget, settings, &mut part)
+                .map(|c| match c {
+                    Checked::Done(a) => Step::Done(a, part),
+                    Checked::Fallback(d) => Step::Fallback(Box::new(Deferred { part, ..*d })),
+                })
         };
-        let jobs = self.settings.jobs.min(obligations.len());
+        let first = self.run_all(obligations, solver, &one);
+
+        let mut done = Vec::with_capacity(first.len());
+        let (mut at, mut deferred) = (Vec::new(), Vec::new());
+        for (i, step) in first.into_iter().enumerate() {
+            match step {
+                Ok(Step::Done(a, part)) => done.push(Some(Ok((a, part)))),
+                Ok(Step::Fallback(d)) => {
+                    done.push(None);
+                    at.push(i);
+                    deferred.push(*d);
+                }
+                Err(e) => done.push(Some(Err(e))),
+            }
+        }
+        let fallback = |d: Deferred, solver: &mut dyn SolverProvider| {
+            self.fallback(input, d, solver, budget, settings)
+        };
+        for (i, r) in at
+            .into_iter()
+            .zip(self.run_all(deferred, solver, &fallback))
+        {
+            done[i] = Some(r);
+        }
+        done.into_iter()
+            .map(|r| r.expect("every obligation finished"))
+            .collect()
+    }
+
+    /// Run `f` on every item, on `jobs` workers when `solver` forks, else one
+    /// after another; the results in the order of `items`.
+    fn run_all<I: Send, T: Send>(
+        &self,
+        items: Vec<I>,
+        solver: &mut dyn SolverProvider,
+        f: &(dyn Fn(I, &mut dyn SolverProvider) -> T + Sync),
+    ) -> Vec<T> {
+        let jobs = self.settings.jobs.min(items.len());
         if jobs > 1 {
             let forks: Option<Vec<_>> = (0..jobs).map(|_| solver.fork()).collect();
             if let Some(forks) = forks {
-                return on_workers(forks, obligations, &one);
+                return on_workers(forks, items, f);
             }
         }
-        obligations.into_iter().map(|ob| one(ob, solver)).collect()
+        items.into_iter().map(|item| f(item, solver)).collect()
+    }
+
+    /// The Fallback_Pass of an obligation whose Confirmation_Check was not
+    /// unsat (Requirement 8.15): a Shrinking_Pass that starts from every
+    /// Label of the query, backed by the Initial_Check, which returned unsat
+    /// with all of them enabled.
+    fn fallback(
+        &self,
+        input: &AnalyzerInput<'_>,
+        d: Deferred,
+        solver: &mut dyn SolverProvider,
+        budget: &TimeBudget,
+        settings: &CheckSettings,
+    ) -> Result<(Analyzed, AnalysisResult), AnalyzerError> {
+        let Deferred {
+            obligation,
+            hypotheses,
+            initial,
+            mut part,
+        } = d;
+        let id = obligation.id.clone();
+        let baseline_cost = initial
+            .baseline_cost
+            .expect("an unsat Initial_Check has a Baseline_Cost");
+        let start = Core {
+            labels: hypotheses.labels.values().cloned().collect(),
+            elements: hypotheses.labels.keys().cloned().collect(),
+        };
+        // The query opened for the Initial_Check; if it cannot be opened
+        // again, the Confirmation_Check's result stands (10.2 (d)).
+        let shrink = match solver.open(QueryRef::Obligation(&id)) {
+            Ok(mut session) => Some(run_shrinking_pass(
+                session.as_mut(),
+                &ShrinkInput {
+                    obligation: &id,
+                    initial_core: &start,
+                    baseline_cost,
+                    confirmation_check: &initial.initial_check,
+                    hypotheses: &hypotheses,
+                    element_span: input.spans.element,
+                    settings,
+                },
+                Shrinking::Enabled { budget },
+            )?),
+            Err(_) => None,
+        };
+        let a = conclude(obligation, hypotheses, &initial, shrink, &mut part)?;
+        Ok((a, part))
     }
 
     /// An obligation subject to Requirement 11.7: no Check.
@@ -490,7 +588,7 @@ impl CoreAnalyzer {
         budget: &TimeBudget,
         settings: &CheckSettings,
         result: &mut AnalysisResult,
-    ) -> Result<Analyzed, AnalyzerError> {
+    ) -> Result<Checked, AnalyzerError> {
         let mut obligation = ob.obligation;
         let id = obligation.id.clone();
         let (hypotheses, session, known) = match input.query_access.hypotheses(&id) {
@@ -526,12 +624,12 @@ impl CoreAnalyzer {
                 result.divergences.extend(initial.divergence);
                 // Without its Hypotheses no element is known to be in the
                 // query: 11.9 counts it as having an Unattributed_Hypothesis.
-                return Ok(Analyzed {
+                return Ok(Checked::Done(Analyzed {
                     obligation,
                     hypotheses: known.then_some(hypotheses),
                     final_core_check: None,
                     unsupported: false,
-                });
+                }));
             }
         };
 
@@ -567,33 +665,80 @@ impl CoreAnalyzer {
                     },
                     shrinking,
                 )?;
-                outcome.apply_to(&mut obligation);
                 Some(outcome)
+            }
+            // 8.15: the Fallback_Pass, in the second round.
+            NextStep::CoreNotConfirmed if self.settings.shrinking_enabled => {
+                return Ok(Checked::Fallback(Box::new(Deferred {
+                    obligation,
+                    hypotheses,
+                    initial,
+                    part: AnalysisResult::default(),
+                })));
             }
             NextStep::Divergence | NextStep::CoreNotConfirmed => None,
         };
-        let statuses = assign_obligation_statuses(&StatusInput {
-            obligation: &id,
-            hypotheses: &hypotheses,
-            checks: ObligationChecks::Ran {
-                initial: &initial,
-                shrink: shrink.as_ref(),
-            },
-        })?;
-        result.obligation_statuses.extend(statuses);
-        result.check_records.extend(initial.records);
-        result.divergences.extend(initial.divergence);
-        let final_core_check = shrink.map(|s| {
-            result.check_records.extend(s.records);
-            s.final_core_check
-        });
-        Ok(Analyzed {
-            obligation,
-            hypotheses: Some(hypotheses),
-            final_core_check,
-            unsupported: false,
-        })
+        conclude(obligation, hypotheses, &initial, shrink, result).map(Checked::Done)
     }
+}
+
+/// What [`CoreAnalyzer::checked`] leaves to do. One value per obligation,
+/// moved once, so the size difference does not matter.
+#[allow(clippy::large_enum_variant)]
+enum Checked {
+    Done(Analyzed),
+    /// The Confirmation_Check was not unsat and shrinking is enabled.
+    Fallback(Box<Deferred>),
+}
+
+/// One obligation's result after the first round.
+#[allow(clippy::large_enum_variant)]
+enum Step {
+    Done(Analyzed, AnalysisResult),
+    Fallback(Box<Deferred>),
+}
+
+/// An obligation waiting for its Fallback_Pass, with what it has recorded.
+struct Deferred {
+    obligation: ProofObligation,
+    hypotheses: HypothesisMap,
+    initial: InitialChecks,
+    part: AnalysisResult,
+}
+
+/// Assign the Obligation_Statuses of an obligation whose Checks are done,
+/// and record them, its Check_Records and its divergence in `result`.
+fn conclude(
+    mut obligation: ProofObligation,
+    hypotheses: HypothesisMap,
+    initial: &InitialChecks,
+    shrink: Option<ShrinkOutcome>,
+    result: &mut AnalysisResult,
+) -> Result<Analyzed, AnalyzerError> {
+    if let Some(s) = &shrink {
+        s.apply_to(&mut obligation);
+    }
+    let statuses = assign_obligation_statuses(&StatusInput {
+        obligation: &obligation.id,
+        hypotheses: &hypotheses,
+        checks: ObligationChecks::Ran {
+            initial,
+            shrink: shrink.as_ref(),
+        },
+    })?;
+    result.obligation_statuses.extend(statuses);
+    result.check_records.extend(initial.records.iter().cloned());
+    result.divergences.extend(initial.divergence.clone());
+    let final_core_check = shrink.map(|s| {
+        result.check_records.extend(s.records);
+        s.final_core_check
+    });
+    Ok(Analyzed {
+        obligation,
+        hypotheses: Some(hypotheses),
+        final_core_check,
+        unsupported: false,
+    })
 }
 
 /// Distinct Labels: otherwise a Label's element is ambiguous.
@@ -608,19 +753,15 @@ fn check_labels(obligation: &ObligationId, map: &HypothesisMap) -> Result<(), An
     }
 }
 
-/// Run `one` on every obligation, one worker per provider in `forks`, each
-/// taking the next obligation not yet taken; the results in the order of
-/// `obligations`.
-fn on_workers<T: Send>(
+/// Run `one` on every item, one worker per provider in `forks`, each taking
+/// the next item not yet taken; the results in the order of `items`.
+fn on_workers<I: Send, T: Send>(
     forks: Vec<Box<dyn SolverProvider + Send + '_>>,
-    obligations: Vec<IdentifiedObligation>,
-    one: &(dyn Fn(IdentifiedObligation, &mut dyn SolverProvider) -> T + Sync),
+    items: Vec<I>,
+    one: &(dyn Fn(I, &mut dyn SolverProvider) -> T + Sync),
 ) -> Vec<T> {
-    let n = obligations.len();
-    let queue: Vec<Mutex<Option<IdentifiedObligation>>> = obligations
-        .into_iter()
-        .map(|o| Mutex::new(Some(o)))
-        .collect();
+    let n = items.len();
+    let queue: Vec<Mutex<Option<I>>> = items.into_iter().map(|o| Mutex::new(Some(o))).collect();
     let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
     let next = AtomicUsize::new(0);
     std::thread::scope(|s| {
@@ -1371,32 +1512,23 @@ mod tests {
         );
     }
 
+    /// An unconfirmed core with shrinking disabled: no Shrink_Check, every
+    /// element core_not_confirmed (7.5, 7.8).
     #[test]
-    fn an_unconfirmed_core_runs_no_shrink_check() {
+    fn an_unconfirmed_core_without_shrinking_runs_no_shrink_check() {
         let mut w = world();
         w.obligation(
             raw("o1", ObligationKind::Assertion, "f"),
             Ok(map(&["a", "b"], &[], 0)),
         );
         let mut solver = Solver::default();
-        solver.script(
-            "o1",
-            &["a", "b"],
-            Rc::new(|initial, _| {
-                if initial {
-                    Answer {
-                        result: CheckResult::Unsat,
-                        core: Some(labels(&["a"])),
-                        duration: Duration::ZERO,
-                    }
-                } else {
-                    answer(CheckResult::Sat)
-                }
-            }),
-        );
-        let a = w
-            .analyze(AnalyzerSettings::default(), &mut solver, &mut big_budget())
-            .unwrap();
+        // The core names only a, which alone is not enough.
+        solver.script("o1", &["a", "b"], needs(&["a", "b"], Some(&["a"])));
+        let settings = AnalyzerSettings {
+            shrinking_enabled: false,
+            ..AnalyzerSettings::default()
+        };
+        let a = w.analyze(settings, &mut solver, &mut big_budget()).unwrap();
         assert_eq!(solver.calls_for("o1").len(), 2);
         assert_eq!(ob(&a, "o1").final_core, None);
         for el in ["a", "b"] {
@@ -1405,6 +1537,55 @@ mod tests {
                 assumed(StatusReason::CoreNotConfirmed)
             );
         }
+    }
+
+    /// An unconfirmed core runs the Fallback_Pass from every Label of the
+    /// query (8.15), after every other obligation's Checks.
+    #[test]
+    fn an_unconfirmed_core_shrinks_from_every_label_last() {
+        let mut w = world();
+        w.obligation(
+            raw("o1", ObligationKind::Assertion, "f"),
+            Ok(map(&["a", "b", "c"], &[], 0)),
+        );
+        w.obligation(
+            raw("o2", ObligationKind::Assertion, "f"),
+            Ok(map(&["a"], &[], 0)),
+        );
+        let mut solver = Solver::default();
+        // o1 needs a and c, but its core names only a, which alone is not
+        // enough.
+        solver.script("o1", &["a", "b", "c"], needs(&["a", "c"], Some(&["a"])));
+        solver.script("o2", &["a"], needs(&["a"], Some(&["a"])));
+        let a = w
+            .analyze(AnalyzerSettings::default(), &mut solver, &mut big_budget())
+            .unwrap();
+        // Initial, Confirmation, then one Shrink_Check per Label of the
+        // query, the first round's o2 Checks before them.
+        let calls = solver.calls();
+        let queries: Vec<&str> = calls
+            .iter()
+            .map(|c| c.query.as_str())
+            .filter(|q| !q.starts_with("pre:"))
+            .collect();
+        assert_eq!(queries, ["o1", "o1", "o2", "o2", "o2", "o1", "o1", "o1"]);
+        let shrinks: Vec<LabelSet> = solver.calls_for("o1")[2..]
+            .iter()
+            .map(|c| c.enabled.clone())
+            .collect();
+        assert_eq!(
+            shrinks,
+            [labels(&["b", "c"]), labels(&["a", "c"]), labels(&["a"])]
+        );
+        assert_eq!(status_of(&a, "o1", "a").0, ObligationStatus::Necessary);
+        assert_eq!(status_of(&a, "o1", "b").0, ObligationStatus::Redundant);
+        assert_eq!(status_of(&a, "o1", "c").0, ObligationStatus::Necessary);
+        assert_eq!(ob(&a, "o1").final_core, Some(vec![e("a"), e("c")]));
+        assert_eq!(
+            ob(&a, "o1").initial_core,
+            Some(vec![e("a")]),
+            "the Initial_Core is still Z3's"
+        );
     }
 
     #[test]

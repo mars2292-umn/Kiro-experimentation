@@ -79,7 +79,7 @@ fn names(p: &Plan) -> Vec<&str> {
 
 #[test]
 fn dependencies_first_with_resolved_features() {
-    let p = plan(&metadata(), "top", &[], false).unwrap();
+    let p = plan(&metadata(), "top", &[], false, None).unwrap();
     assert_eq!(names(&p), ["mid", "top"]);
     // mid takes vstd's defaults, so the graph's vstd has std.
     assert_eq!(p.root, VstdRoot::Std);
@@ -102,7 +102,7 @@ fn dependencies_first_with_resolved_features() {
 
 #[test]
 fn features_enable_optional_dependencies_and_defaults_can_be_dropped() {
-    let p = plan(&metadata(), "top", &["json".into()], true).unwrap();
+    let p = plan(&metadata(), "top", &["json".into()], true, None).unwrap();
     let top = p.crates.last().unwrap();
     assert_eq!(top.features, ["feature=\"json\""]);
     assert!(top.deps.iter().any(|(n, _)| n == "extra"));
@@ -113,11 +113,11 @@ fn features_enable_optional_dependencies_and_defaults_can_be_dropped() {
 #[test]
 fn vstd_features_choose_the_root() {
     assert_eq!(
-        plan(&metadata(), "lean", &[], false).unwrap().root,
+        plan(&metadata(), "lean", &[], false, None).unwrap().root,
         VstdRoot::NoStd
     );
     assert_eq!(
-        plan(&metadata(), "allocy", &[], false).unwrap().root,
+        plan(&metadata(), "allocy", &[], false, None).unwrap().root,
         VstdRoot::Alloc
     );
 }
@@ -150,7 +150,7 @@ fn a_proc_macro_graph_does_not_unify_features() {
         .unwrap()
         .push(node("mac", &["mid"]));
     let m: Metadata = serde_json::from_value(v).unwrap();
-    let p = plan(&m, "lean", &[], false).unwrap();
+    let p = plan(&m, "lean", &[], false, None).unwrap();
     assert_eq!(p.root, VstdRoot::NoStd);
     assert_eq!(names(&p), ["lean"]);
     assert!(
@@ -165,20 +165,20 @@ fn a_proc_macro_graph_does_not_unify_features() {
 fn refusals() {
     let m = metadata();
     assert_eq!(
-        plan(&m, "plain", &[], false),
+        plan(&m, "plain", &[], false, None),
         Err(PlanError::NotVerus("plain".into()))
     );
     assert_eq!(
-        plan(&m, "nope", &[], false),
+        plan(&m, "nope", &[], false, None),
         Err(PlanError::NoPackage("nope".into()))
     );
     // A package outside the workspace members is not a target.
     assert_eq!(
-        plan(&m, "extra", &[], false),
+        plan(&m, "extra", &[], false, None),
         Err(PlanError::NoPackage("extra".into()))
     );
     assert_eq!(
-        plan(&m, "top", &["turbo".into()], false),
+        plan(&m, "top", &["turbo".into()], false, None),
         Err(PlanError::UnknownFeature {
             package: "top".into(),
             feature: "turbo".into()
@@ -186,7 +186,7 @@ fn refusals() {
     );
     let mut m = metadata();
     m.resolve = None;
-    assert_eq!(plan(&m, "top", &[], false), Err(PlanError::NoResolve));
+    assert_eq!(plan(&m, "top", &[], false, None), Err(PlanError::NoResolve));
 }
 
 #[test]
@@ -200,4 +200,80 @@ fn cargo_variables() {
     assert_eq!(env["CARGO_PKG_VERSION_PATCH"], "3");
     assert_eq!(env["CARGO_PKG_VERSION_PRE"], "rc.1");
     assert_eq!(env["CARGO_MANIFEST_DIR"], "/w/top");
+}
+
+/// A binary target: named with `--bin`, or the only binary of a package
+/// without a library; it gets its package's library, exported first.
+#[test]
+fn binary_targets() {
+    let mut v = metadata_value();
+    let bin = |name: &str, pkg: &str| json!({"name": name, "kind": ["bin"], "src_path": format!("/w/{pkg}/src/bin/{name}.rs")});
+    // `mid` gets a binary next to its library; `lean` loses its library
+    // and gets one binary.
+    let packages = v["packages"].as_array_mut().unwrap();
+    for p in packages.iter_mut() {
+        match p["name"].as_str().unwrap() {
+            "mid" => p["targets"]
+                .as_array_mut()
+                .unwrap()
+                .push(bin("mid-tool", "mid")),
+            "lean" => p["targets"] = json!([bin("lean-cli", "lean")]),
+            _ => {}
+        }
+    }
+    let m: Metadata = serde_json::from_value(v).unwrap();
+
+    let p = plan(&m, "mid", &[], false, Some("mid-tool")).unwrap();
+    let kinds: Vec<(&str, CrateType)> = p
+        .crates
+        .iter()
+        .map(|c| (c.crate_name.as_str(), c.crate_type))
+        .collect();
+    assert_eq!(
+        kinds,
+        [("mid", CrateType::Lib), ("mid_tool", CrateType::Bin)]
+    );
+    let tool = p.crates.last().unwrap();
+    assert_eq!(tool.target_name, "mid-tool");
+    assert_eq!(tool.src_path, Path::new("/w/mid/src/bin/mid-tool.rs"));
+    assert!(tool.deps.contains(&("mid".to_string(), id("mid"))));
+    // Without --bin a package with a library is run on its library.
+    let p = plan(&m, "mid", &[], false, None).unwrap();
+    assert_eq!(p.crates.last().unwrap().crate_type, CrateType::Lib);
+
+    let p = plan(&m, "lean", &[], false, None).unwrap();
+    let only = p.crates.last().unwrap();
+    assert_eq!(
+        (only.crate_name.as_str(), only.crate_type),
+        ("lean_cli", CrateType::Bin)
+    );
+    assert!(only.deps.iter().all(|(_, q)| *q != id("lean")));
+
+    assert_eq!(
+        plan(&m, "mid", &[], false, Some("nope")),
+        Err(PlanError::NoBinary {
+            package: "mid".into(),
+            bin: "nope".into()
+        })
+    );
+}
+
+/// A package with neither a library nor exactly one binary needs --bin.
+#[test]
+fn a_package_without_a_library_needs_one_binary() {
+    let mut v = metadata_value();
+    for p in v["packages"].as_array_mut().unwrap() {
+        if p["name"] == "lean" {
+            p["targets"] = json!([
+                {"name": "a", "kind": ["bin"], "src_path": "/w/lean/src/bin/a.rs"},
+                {"name": "b", "kind": ["bin"], "src_path": "/w/lean/src/bin/b.rs"},
+            ]);
+        }
+    }
+    let m: Metadata = serde_json::from_value(v).unwrap();
+    assert_eq!(
+        plan(&m, "lean", &[], false, None),
+        Err(PlanError::NoTarget("lean".into()))
+    );
+    assert!(plan(&m, "lean", &[], false, Some("b")).is_ok());
 }

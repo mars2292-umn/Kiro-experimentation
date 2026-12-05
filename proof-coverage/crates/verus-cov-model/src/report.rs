@@ -965,7 +965,7 @@ mod tests {
 
     fn base(status: ResultStatus) -> CoverageReport {
         CoverageReport {
-            schema_version: "2.1.0".into(),
+            schema_version: "2.2.0".into(),
             result_status: status,
             column_unit: defaults::COLUMN_UNIT,
             target_crate_root: "/work/crate".into(),

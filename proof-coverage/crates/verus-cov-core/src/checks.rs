@@ -56,9 +56,11 @@ pub enum NextStep {
     /// Assumed_Necessary with reason instrumentation_divergence, and no other
     /// Check runs (Requirements 7.6, 7.9).
     Divergence,
-    /// The Confirmation_Check was not unsat: every labeled element gets
-    /// Assumed_Necessary with reason core_not_confirmed, no Shrink_Check
-    /// runs, and the Final_Core stays undefined (Requirements 7.5, 7.8).
+    /// The Confirmation_Check was not unsat: no Shrinking_Pass starts from
+    /// the Initial_Core (7.8). With shrinking enabled the Fallback_Pass starts
+    /// from every Label of the query instead (8.15); with it disabled every
+    /// labeled element gets Assumed_Necessary with reason core_not_confirmed
+    /// and the Final_Core stays undefined (7.5).
     CoreNotConfirmed,
     /// Both Checks returned unsat: the Final_Core is defined and the
     /// Shrinking_Pass (or, when it is disabled, the Initial_Core as the

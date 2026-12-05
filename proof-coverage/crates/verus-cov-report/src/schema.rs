@@ -18,7 +18,10 @@
 /// 2.1.0 added the definition span of a Goal_Element (Requirement 17.4):
 /// `goal_definition_span` on Proof_Obligations and `definition_span` on
 /// Failed_Obligations, an addition that leaves the major number alone.
-pub const SCHEMA_VERSION: &str = "2.1.0";
+/// 2.2.0 lets a Proof_Obligation whose Confirmation_Check did not return
+/// unsat have a Final_Core, which its Fallback_Pass defines (Requirement
+/// 8.15); every 2.1.0 report is a valid 2.2.0 report but for the version.
+pub const SCHEMA_VERSION: &str = "2.2.0";
 
 /// One embedded JSON Schema document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +33,7 @@ pub struct SchemaDocument {
 }
 
 /// Every Schema_Version Verus_Cov can write or read, oldest first. Reports
-/// of 1.0.0 and 2.0.0 are still read: their values all exist in the data
+/// of 1.0.0, 2.0.0 and 2.1.0 are still read: their values all exist in the data
 /// model, their `schema_version` says which meanings apply, and the
 /// definition spans of Goal_Elements they lack read as null.
 pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[
@@ -45,6 +48,10 @@ pub const SCHEMA_DOCUMENTS: &[SchemaDocument] = &[
     SchemaDocument {
         version: "2.1.0",
         text: include_str!("../schema/coverage-report-2.1.0.schema.json"),
+    },
+    SchemaDocument {
+        version: "2.2.0",
+        text: include_str!("../schema/coverage-report-2.2.0.schema.json"),
     },
 ];
 

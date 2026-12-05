@@ -526,7 +526,7 @@ fn build(seed: ReportSeed) -> CoverageReport {
         .collect();
 
     let mut report = CoverageReport {
-        schema_version: "2.1.0".into(),
+        schema_version: "2.2.0".into(),
         result_status: seed.status,
         column_unit: defaults::COLUMN_UNIT,
         target_crate_root: "/work/target-crate".into(),

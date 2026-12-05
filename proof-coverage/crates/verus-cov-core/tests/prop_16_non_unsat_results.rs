@@ -4,8 +4,10 @@
 // records an Instrumentation_Divergence and marks every labeled/unlabelable
 // element Assumed_Necessary(instrumentation_divergence) and runs no
 // Confirmation_Check or Shrink_Check; if the Confirmation_Check is not Unsat
-// it marks them Assumed_Necessary(core_not_confirmed), runs no Shrink_Check,
-// and leaves the Final_Core undefined.
+// no Shrinking_Pass starts from the Initial_Core: the step is
+// `CoreNotConfirmed`, after which the analyzer runs the Fallback_Pass (8.15,
+// `analyzer.rs` tests) or, with shrinking disabled, marks them
+// Assumed_Necessary(core_not_confirmed) and leaves the Final_Core undefined.
 // Validates: Requirements 7.5, 7.6, 7.8, 7.9
 //
 // What runs here: `run_initial_and_confirmation` per obligation against the

@@ -2,7 +2,10 @@
 //! a workspace whose package `app` uses the verified package `lemmas` with
 //! its feature `wide`, the ordinary package `plain`, its own default feature
 //! `checked`, and `env!("CARGO_PKG_VERSION")`. `app` verifies only when all
-//! of them reach the Verus command line.
+//! of them reach the Verus command line. The package `generated` has a build
+//! script that writes code into `OUT_DIR` and sets a cfg and a variable, and
+//! a binary `gen-tool` that uses its library; `tool` has a binary and no
+//! library.
 //!
 //! The registry crates of the fixture's `Cargo.lock` (vstd and Verus's macro
 //! crates at the pinned versions) must be in Cargo's local cache: the runs
@@ -118,6 +121,7 @@ fn a_package_it_cannot_run_on_is_refused_before_building() {
         &["-p", "plain"][..],
         &["-p", "app", "-F", "nonexistent"][..],
         &["-p", "nonexistent"][..],
+        &["-p", "tool", "--bin", "nonexistent"][..],
     ] {
         let out = wrapper(&fixture, &tools, target.path(), args);
         assert_eq!(
@@ -130,4 +134,63 @@ fn a_package_it_cannot_run_on_is_refused_before_building() {
             "{args:?} built something"
         );
     }
+}
+
+/// A build script's `OUT_DIR`, cfgs and variables reach the run: without
+/// them `generated` does not compile, and `capped` is present only with the
+/// cfg (24.10).
+#[test]
+fn a_build_script_reaches_the_run() {
+    let tools = require_tools!();
+    let fixture = Fixture::copy("cargo_workspace");
+    let target = CaptureDir::new().expect("a temporary directory");
+
+    let out = wrapper(&fixture, &tools, target.path(), &["-p", "generated"]);
+
+    assert_eq!(out.status.code(), Some(ExitStatus::Success.code()));
+    let report = report(&fixture.join("generated").join(REPORT_OUTPUT_PATH));
+    assert_eq!(report.result_status, ResultStatus::Verified);
+    assert!(
+        owners(&report).iter().any(|f| f == "crate::capped"),
+        "no obligation of capped: {:?}",
+        owners(&report)
+    );
+}
+
+/// A binary target: with `--bin` it uses its package's library, which is
+/// exported first; a package with only a binary needs no `--bin` (24.11).
+#[test]
+fn a_binary_target_is_run_on() {
+    let tools = require_tools!();
+    let fixture = Fixture::copy("cargo_workspace");
+    let target = CaptureDir::new().expect("a temporary directory");
+
+    for (args, package, function) in [
+        (
+            &["-p", "generated", "--bin", "gen-tool"][..],
+            "generated",
+            "crate::halve",
+        ),
+        (&["-p", "tool"][..], "tool", "crate::add_one"),
+    ] {
+        let out = wrapper(&fixture, &tools, target.path(), args);
+        assert_eq!(
+            out.status.code(),
+            Some(ExitStatus::Success.code()),
+            "{args:?}"
+        );
+        let report = report(&fixture.join(package).join(REPORT_OUTPUT_PATH));
+        assert_eq!(report.result_status, ResultStatus::Verified, "{args:?}");
+        assert!(
+            owners(&report).iter().any(|f| f == function),
+            "{args:?}: no obligation of {function}: {:?}",
+            owners(&report)
+        );
+    }
+    assert!(
+        target
+            .path()
+            .join("verus-cov/export-std/generated.vir")
+            .is_file()
+    );
 }

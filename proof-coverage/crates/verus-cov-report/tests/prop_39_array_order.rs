@@ -44,7 +44,7 @@ use std::sync::OnceLock;
 use verus_cov_model::report::RecordedArgument;
 use verus_cov_testkit::gen_writer::{WriterCase, writer_case};
 
-const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.1.0.schema.json");
+const SCHEMA_TEXT: &str = include_str!("../schema/coverage-report-2.2.0.schema.json");
 
 /// One component of a sort key.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
