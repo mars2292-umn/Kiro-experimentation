@@ -1,10 +1,11 @@
 # verus-cov: proof coverage for Verus
 
 `verus-cov` shows which parts of a [Verus](https://github.com/verus-lang/verus)
-crate its proofs actually depend on. You run it in place of `verus`. When the
-crate verifies, it reports, for every statement and every `requires`,
-`ensures`, `invariant` and `decreases` clause, whether some proof needed it or
-whether every proof went through without it.
+crate its proofs actually depend on. You run it in place of `verus`, or as
+`cargo verus-cov` on a package or a whole Cargo workspace. When the crate
+verifies, it reports, for every statement and every `requires`, `ensures`,
+`invariant` and `decreases` clause, whether some proof needed it or whether
+every proof went through without it.
 
 Test coverage asks "which code did the tests run?". Proof coverage asks
 "which code did the proofs use?". A part of the code that no proof uses is
@@ -25,6 +26,11 @@ you meant.
 - **The trusted base**: every `external_body` and `external` function, every
   `assume` and `admit`, and for each trusted assumption the proofs that rely
   on it.
+- **Uses across crates**: with `cargo verus-cov --workspace`, the `ensures`
+  clauses, spec function bodies and broadcast lemmas of one crate that only
+  the proofs of another crate use, so that they are not reported unused.
+- **Needed or merely used**: on request, which of the elements a proof uses
+  it could not do without, and which another element could replace.
 - **Totals for CI**: coverage per function, module and crate, in a versioned
   JSON report, plus a short summary for the job log.
 
@@ -466,10 +472,21 @@ in its own directory, and writes `verus-cov-workspace.json` in the
 workspace root. While it checks a package it also asks, for every goal that
 calls a function of another workspace crate, which of that function's
 `ensures` clauses the proof needs, and likewise which spec function bodies
-and broadcast lemmas of that crate it needs. The summary lists every `ensures` whose
-status changes once those uses are counted (for example `unused` in its own
-crate, `necessary` in the workspace, with the crates that use it), and each
-crate's counts and coverage before and after. It prints the same in text.
+and broadcast lemmas of that crate it needs. The summary lists every
+element whose status changes once those uses are counted (for example
+`unused` in its own crate, `necessary` in the workspace, with the crates
+that use it), and each crate's counts and coverage before and after. It
+prints the same in text. A use is joined to the declaring crate's report
+like this:
+
+| Used from another crate | Counted for |
+|---|---|
+| an `ensures` clause | that clause; one whose expression a macro writes is found by its function and its place among the clauses |
+| the body of a spec function | every statement of the function: the body counts as a whole |
+| a broadcast lemma | every `ensures` clause of the lemma: the lemma counts as a whole |
+| the value of a `const` | nothing: a `const` has no element in a report. Listed under `const_values`. |
+| a function a macro or a `#[derive]` writes whole | nothing: it has no elements in its crate's report. Listed under `unmatched`, with its status. |
+
 The options after `--` go to every package's run; the time budget is per
 package. `--workspace` does not take `-p`, `--bin`, features or
 `--verus-cov-output`; `--workspace-report-dir <dir>` puts the reports
@@ -480,13 +497,15 @@ summary covers them and names the one that failed.
 `cargo verus-cov -p <package> --track` does the per-package half alone: it
 writes `<report>.external.json` beside the report (for
 `verus-cov-report.json`, `verus-cov-report.external.json`) with the status
-of each `ensures` clause of the workspace crates the package depends on, as
-this package's proofs use it. The report has the same form and verdict with
-and without `--track`; a few statuses can differ, as they can with another
-seed, because the tracked clauses change the text Z3 reads (4 of 15,456 on
-a 20,000-line kernel crate). The extra checks run last and count against
-the time budget; on that crate they were 2,804 checks for 256 clauses of
-one dependency and added under a minute.
+of each `ensures` clause, spec function body and broadcast lemma of the
+workspace crates the package depends on, as this package's proofs use it.
+The report has the same form and verdict with and without `--track`. A few
+statuses can differ, as they can with another seed, because the tracked
+elements change the text Z3 reads; on a 20,000-line kernel crate none of
+15,498 did. The extra checks run last and count against the time budget;
+on that crate they were 5,567 checks for 256 clauses and 194 spec function
+bodies of one dependency, and the run took no longer than without them
+(1,158 s against 1,198 s).
 
 #### By hand
 
@@ -621,6 +640,18 @@ current version is `2.2.0`, and each report states its version in
 | `diagnostics` | Anything the tool could not handle, with its location. |
 | `failed_obligations` | Only when `result_status` is `verification_failed`. |
 
+A run can write three more files. None of them changes the report.
+
+| File | Written by | Contents |
+|---|---|---|
+| `<report>.external.json` | `cargo verus-cov --track` and `--workspace` | The elements of other workspace crates this crate's proofs use, with their statuses and checks. |
+| `<report>.replacement.json` | `--verus-cov-replaceable=enabled` | For each `necessary` element, `needed`, `replaceable` or `undecided`, per goal and per category, with counts and checks. |
+| `verus-cov-workspace.json` | `cargo verus-cov --workspace` | Per crate, counts and coverage before and after the uses from other crates; the elements whose status changes and who uses them; `unmatched`, `const_values` and `failed_packages`. |
+
+The first two carry the SHA-256 of the report they belong to, so a file
+left by an earlier run can be told from a current one. `<report>` is the
+report's name without a final `.json`.
+
 Spans are 1-based lines and columns, with columns counted in Unicode scalar
 values. A goal or element produced by a `macro_rules!` macro is reported at
 the macro call in your source (`span_mark: "macro_invocation_site"`), and its
@@ -644,7 +675,12 @@ marked `unmapped`.
 3. For each goal, Z3 is asked to prove it with every switch on, and to report
    an *unsat core*: the labels it used. Elements outside the core are
    `unused` for that goal. The core is then confirmed with only those labels
-   on.
+   on. Two things can go wrong here, and each has a second try. If Z3 gives
+   up when asked for a core, the goal is checked again without that
+   question; if that works, every label counts as the core. If the core
+   cannot be confirmed, the removal pass for that goal starts from every
+   label, after all other goals, and takes the labels outside Z3's core
+   away in groups first.
 4. The removal pass tries turning off each label in the core, one at a time.
    If the goal is still proved, the element is `redundant` and stays off. If
    not, it is `necessary` and goes back on. Unclear answers give
@@ -652,6 +688,13 @@ marked `unmapped`.
 5. Separately, each function's `requires` clauses are checked for
    contradiction, and each postcondition's final core is checked for body
    independence.
+6. With `--track` or `--workspace`, the elements of other crates have labels
+   too, switched on throughout the steps above. Afterwards, for each goal
+   whose query holds some, they are tested the same way with the goal's
+   final core kept on: first all off at once, then the ones in Z3's core
+   one at a time.
+7. With `--verus-cov-replaceable=enabled`, each `necessary` element is then
+   tested once more, with every label on but its own.
 
 Every check runs under a Z3 resource limit derived from the goal's original
 cost, with a fixed seed, in a fresh Z3 context, so its answer does not
@@ -667,7 +710,9 @@ recorded in the report.
   (`primary-patch/verus-0.2026.12.05.6b7d896.patch`) passes the real-tool
   tests on the fixture crates. It has not been run on a large crate, and the
   `cargo verus-cov` tests skip on it, because their fixture names the
-  registry crates of the older version.
+  registry crates of the older version; the labels for another crate's
+  spec function bodies and broadcast lemmas were checked on it by hand on
+  two small crates, and the replaceable pass was not run on it.
   `crates/verus-cov-verus/primary-patch/port.sh` tries a patch on a newer
   Verus; [`PORTING.md`](crates/verus-cov-verus/primary-patch/PORTING.md) has
   the rest of a move. Two months of upstream changes left 16 hunks to merge
@@ -691,6 +736,12 @@ recorded in the report.
   `--verus-cov-replaceable=enabled` separates the elements needed whatever
   else is available from the replaceable ones, in a file of its own; the
   workspace summary and the editor extension do not read that file.
+- Do not run it on a tree that is being edited. The tool reads the source
+  files after Verus has; a file saved in between leaves spans that do not
+  fit it, and the report is then wrong throughout (thousands of
+  `assumed_necessary` with reason `unattributed_hypothesis`, and
+  `discarded_span` diagnostics). Nothing else warns of it. Run on a copy
+  when someone else is working in the tree.
 - Goals Verus proves without Z3 (`by (compute)`, `integer_ring`) are not
   analyzed, and neither are the goals of code Verus generates for a
   standard-library `#[derive]` (such as a derived `clone`).
@@ -709,8 +760,9 @@ recorded in the report.
   times as long as Verus alone; with the optional helper of Setup step 5,
   which forks a Z3 per check from one parsed copy of the query, 3 to 11
   times. The helper does not help a crate whose checks are slow to solve:
-  a 20,000-line kernel crate that Verus checks in 2.5 minutes takes 19
-  minutes, 7.5 times as long, to finish every removal check. (It took 31
+  a 20,000-line kernel crate that Verus checks in about 3 minutes takes
+  about 20 minutes, 6 to 8 times as long, to finish every removal check,
+  inside the default time budget. (It took 31
   minutes until the pass over a goal whose first proof Z3 could not confirm
   began to remove elements in groups: one goal went from 146 checks and
   1,290 s to 74 checks and 652 s.)
@@ -722,10 +774,10 @@ recorded in the report.
 
 | Path | Contents |
 |---|---|
-| `crates/verus-cov-cli` | The `verus-cov` command. |
+| `crates/verus-cov-cli` | The `verus-cov` and `cargo verus-cov` commands, and the workspace summary. |
 | `crates/verus-cov-verus` | Running Verus, the patch (`primary-patch/`), reading its queries. |
-| `crates/verus-cov-core` | Cores, the removal pass, statuses, vacuity checks. |
-| `crates/verus-cov-solver` | The Z3 session. |
+| `crates/verus-cov-core` | Cores, the removal pass, the passes for other crates' elements and for replaceable ones, statuses, vacuity checks. |
+| `crates/verus-cov-solver` | The Z3 session, and the optional forking helper (`fork-helper/`). |
 | `crates/verus-cov-trust` | Trust classes from source syntax. |
 | `crates/verus-cov-report` | Report writer, parser, JSON Schemas, terminal summary. |
 | `crates/verus-cov-model` | Shared data types. |
@@ -734,7 +786,9 @@ recorded in the report.
 | `tests/fixtures` | Verus crates used by the integration tests. |
 | `bench/overhead` | Overhead measurement. |
 | `editors/vscode` | The VS Code extension (TypeScript; `npm test`). |
-| `.kiro/specs/verus-cov` | Requirements, design and decision records. |
+| `docs` | The static architecture and the run's behaviour, step by step. |
+| `spikes` | Experiments and the dated decision log (`DECISIONS.md`), with the measurements behind the figures here. |
+| `.kiro/specs/verus-cov` | Requirements, design and tasks. |
 
 Tests: `cargo test --workspace`. The tests that run the real Verus need the
 patched Verus set up as above and `VERUS_COV_INTEGRATION=1`; without it they
