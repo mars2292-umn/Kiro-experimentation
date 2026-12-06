@@ -352,6 +352,7 @@ pub fn run_status_case(case: &StatusCase) -> Vec<StatusRun> {
                             hypotheses: &hypotheses,
                             element_span: &element_span,
                             settings: &case.settings,
+                            unconfirmed_core: None,
                         },
                         shrinking,
                     )

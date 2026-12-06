@@ -352,6 +352,8 @@ mod tests {
                 ],
                 outside_trait_requires: None,
             }],
+            tracked_crates: vec![],
+            external: vec![],
         };
         let mapping = map_elements(&elements, &model);
         let mapped = |l: &str| mapping.by_label.get(l).map(|e| e.as_str());
@@ -407,6 +409,8 @@ mod tests {
                 elements: vec![vir(1, true), vir(2, false)],
                 outside_trait_requires: None,
             }],
+            tracked_crates: vec![],
+            external: vec![],
         };
         let mapping = map_elements(&elements, &model);
         assert_eq!(
@@ -466,6 +470,8 @@ mod tests {
                 ],
                 outside_trait_requires: None,
             }],
+            tracked_crates: vec![],
+            external: vec![],
         };
         let mapping = map_elements(&elements, &model);
         assert_eq!(
@@ -510,6 +516,8 @@ mod tests {
                 ],
                 outside_trait_requires: None,
             }],
+            tracked_crates: vec![],
+            external: vec![],
         };
         let mapping = map_elements(&elements, &SourceModel::default());
         assert_eq!(

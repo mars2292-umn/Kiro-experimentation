@@ -25,6 +25,12 @@ pub fn shrink(obligation: &ObligationId, index: usize) -> CheckId {
     CheckId::new(format!("check:shrink:{}:{index}", obligation.as_str()))
 }
 
+/// The Check at position `index` (from 0) of the External_Pass of
+/// `obligation` (Requirement 27).
+pub fn external(obligation: &ObligationId, index: usize) -> CheckId {
+    CheckId::new(format!("check:external:{}:{index}", obligation.as_str()))
+}
+
 /// The Precondition_Check of `function`.
 pub fn precondition(function: &FunctionId) -> CheckId {
     CheckId::new(format!("check:precondition:{}", function.as_str()))

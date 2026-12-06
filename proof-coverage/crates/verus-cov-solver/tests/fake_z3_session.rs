@@ -472,6 +472,7 @@ impl QueryAccess for Queries {
         let key = match q {
             QueryRef::Obligation(o) => o.as_str().to_owned(),
             QueryRef::Precondition(f) => f.as_str().to_owned(),
+            QueryRef::ExternalUse(o) => format!("ext:{}", o.as_str()),
         };
         self.0.get(&key).cloned().ok_or(QueryError::Unavailable {
             reason: format!("no query {key}"),

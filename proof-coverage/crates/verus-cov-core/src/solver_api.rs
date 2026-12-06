@@ -159,6 +159,9 @@ pub enum QueryRef<'a> {
     Obligation(&'a ObligationId),
     /// The query of the Precondition_Check of a function (Requirement 14.1).
     Precondition(&'a FunctionId),
+    /// The Obligation_Query of a Proof_Obligation with the Labels of the
+    /// External_Elements declared too, not enabled (Requirement 27).
+    ExternalUse(&'a ObligationId),
 }
 
 /// Why a query or a session could not be produced.

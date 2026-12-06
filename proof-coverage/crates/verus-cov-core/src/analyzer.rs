@@ -66,12 +66,13 @@ use crate::driver_api::{
     HypothesisMap, QueryAccess, RawObligation, UnsupportedConstruct, VerifiedRun,
 };
 use crate::element_status::{ElementStatusError, ElementStatusInput, assign_element_statuses};
+use crate::external::{ExternalInput, external_element_statuses, run_external_pass};
 use crate::obligation_status::{
     ObligationChecks, StatusError, StatusInput, assign_obligation_statuses,
 };
 use crate::obligations::{IdentifiedObligation, ObligationError, SelectSpan, identify_obligations};
 use crate::shrink::{ShrinkError, ShrinkInput, ShrinkOutcome, Shrinking, run_shrinking_pass};
-use crate::solver_api::{QueryError, QueryRef, SolverProvider};
+use crate::solver_api::{Label, QueryError, QueryRef, SolverProvider};
 use crate::vacuity::body_independence::{
     BodyIndependenceError, BodyIndependenceInput, Postcondition, check_body_independence,
 };
@@ -84,8 +85,9 @@ use verus_cov_model::analysis::AnalysisResult;
 use verus_cov_model::check::{CheckKind, CheckOutcomeData, CheckRecord, CheckResult};
 use verus_cov_model::defaults::{self, OBLIGATION_ORDER, ObligationOrder, initial_check_limit};
 use verus_cov_model::diagnostic::{Diagnostic, DiagnosticKind};
+use verus_cov_model::external::ExternalUses;
 use verus_cov_model::ids::{CheckId, ElementId, FunctionId, ObligationId};
-use verus_cov_model::obligation::{InstrumentationDivergence, ProofObligation};
+use verus_cov_model::obligation::{InstrumentationDivergence, ObligationCategory, ProofObligation};
 use verus_cov_model::report::{PreconditionResult, VacuityWarning};
 use verus_cov_model::source::{ExclusionSet, SourceModel, TrustMap};
 use verus_cov_model::span::SourceSpan;
@@ -203,6 +205,9 @@ pub struct Analysis {
     pub preconditions: Vec<PreconditionResult>,
     /// The Precondition_Checks' Check_Records, by identifier.
     pub precondition_checks: Vec<CheckRecord>,
+    /// The uses of the Tracked_Crates' ensures clauses (Requirement 27);
+    /// `None` when no crate is tracked.
+    pub external: Option<ExternalUses>,
 }
 
 /// A violated invariant or inconsistent driver output: an internal error
@@ -353,6 +358,9 @@ impl CoreAnalyzer {
         }
         result.obligations = analyzed.iter().map(|a| a.obligation.clone()).collect();
 
+        // 3b. The External_Pass (Requirement 27), a third round.
+        let external = self.external_pass(input, &analyzed, solver, budget, &settings);
+
         // 4. Element_Statuses.
         result.element_statuses = assign_element_statuses(&ElementStatusInput {
             elements: &input.trust.elements,
@@ -407,6 +415,7 @@ impl CoreAnalyzer {
             vacuity_warnings,
             preconditions: pre.results,
             precondition_checks: pre.check_records,
+            external,
         })
     }
 
@@ -475,6 +484,68 @@ impl CoreAnalyzer {
             .collect()
     }
 
+    /// The External_Pass of every obligation whose query holds a Hypothesis
+    /// of an External_Element (Requirement 27), after every other Check of
+    /// the obligations, and the External_Elements' statuses.
+    fn external_pass(
+        &self,
+        input: &AnalyzerInput<'_>,
+        analyzed: &[Analyzed],
+        solver: &mut dyn SolverProvider,
+        budget: &TimeBudget,
+        settings: &CheckSettings,
+    ) -> Option<ExternalUses> {
+        let (tracked_crates, mut elements) = input.query_access.external_elements()?;
+        elements.sort();
+        let items: Vec<(&Analyzed, BTreeMap<Label, ElementId>)> = analyzed
+            .iter()
+            .filter_map(|a| {
+                let x = input.query_access.externals(&a.obligation.id);
+                (!x.is_empty()).then_some((a, x))
+            })
+            .collect();
+        let shrinking_enabled = self.settings.shrinking_enabled;
+        let one = |(a, externals): (&Analyzed, BTreeMap<Label, ElementId>),
+                   solver: &mut dyn SolverProvider| {
+            run_external_pass(
+                solver,
+                &ExternalInput {
+                    obligation: &a.obligation,
+                    hypotheses: a.hypotheses.as_ref(),
+                    unsupported: a.unsupported,
+                    externals: &externals,
+                    settings,
+                    shrinking_enabled,
+                },
+                budget,
+            )
+        };
+        let mut uses = ExternalUses {
+            tracked_crates,
+            ..ExternalUses::default()
+        };
+        for out in self.run_all(items, solver, &one) {
+            uses.check_records.extend(out.records);
+            uses.obligation_statuses.extend(out.statuses);
+        }
+        // An obligation with a Hypothesis nobody owns may use any of them.
+        let unattributed: BTreeSet<ObligationCategory> = analyzed
+            .iter()
+            .filter(|a| a.hypotheses.is_none() || a.obligation.unattributed_hypotheses > 0)
+            .map(|a| a.obligation.category)
+            .collect();
+        let obligations: Vec<ProofObligation> =
+            analyzed.iter().map(|a| a.obligation.clone()).collect();
+        uses.element_statuses = external_element_statuses(
+            &elements,
+            &obligations,
+            &uses.obligation_statuses,
+            &unattributed,
+        );
+        uses.elements = elements;
+        Some(uses)
+    }
+
     /// Run `f` on every item, on `jobs` workers when `solver` forks, else one
     /// after another; the results in the order of `items`.
     fn run_all<I: Send, T: Send>(
@@ -532,6 +603,8 @@ impl CoreAnalyzer {
                     hypotheses: &hypotheses,
                     element_span: input.spans.element,
                     settings,
+                    // 8.16: the Labels outside Z3's core go first, in groups
+                    unconfirmed_core: initial.initial_core.as_ref().map(|c| &c.labels),
                 },
                 Shrinking::Enabled { budget },
             )?),
@@ -662,6 +735,7 @@ impl CoreAnalyzer {
                         hypotheses: &hypotheses,
                         element_span: input.spans.element,
                         settings,
+                        unconfirmed_core: None,
                     },
                     shrinking,
                 )?;
@@ -1042,6 +1116,7 @@ mod tests {
         match q {
             QueryRef::Obligation(o) => o.as_str().to_owned(),
             QueryRef::Precondition(f) => format!("pre:{}", f.as_str()),
+            QueryRef::ExternalUse(o) => format!("ext:{}", o.as_str()),
         }
     }
 
@@ -1560,8 +1635,9 @@ mod tests {
         let a = w
             .analyze(AnalyzerSettings::default(), &mut solver, &mut big_budget())
             .unwrap();
-        // Initial, Confirmation, then one Shrink_Check per Label of the
-        // query, the first round's o2 Checks before them.
+        // Initial, Confirmation, then the Fallback_Pass: b and c, outside
+        // Z3's core, before a (8.16); the first round's o2 Checks before
+        // them.
         let calls = solver.calls();
         let queries: Vec<&str> = calls
             .iter()
@@ -1575,7 +1651,7 @@ mod tests {
             .collect();
         assert_eq!(
             shrinks,
-            [labels(&["b", "c"]), labels(&["a", "c"]), labels(&["a"])]
+            [labels(&["a", "c"]), labels(&["a"]), labels(&["c"])]
         );
         assert_eq!(status_of(&a, "o1", "a").0, ObligationStatus::Necessary);
         assert_eq!(status_of(&a, "o1", "b").0, ObligationStatus::Redundant);

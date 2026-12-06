@@ -105,6 +105,8 @@ fn sidecar(m: &SourceModel) -> Sidecar {
             ],
             outside_trait_requires: None,
         }],
+        tracked_crates: vec![],
+        external: vec![],
     };
     let context = "(set-option :auto_config false)\n(declare-const cov%v3 Bool)\n\
                    (assert (=> cov%v3 E))\n(assert P)\n";

@@ -337,6 +337,16 @@ What to notice:
 - Once the budget is exhausted, every remaining Label of this obligation,
   and every Initial_Core Label of later obligations, is `NotStarted`. The
   later obligations still get their Initial and Confirmation_Checks.
+- In a Fallback_Pass (the pass over every Label of a query whose core Z3
+  could not confirm) the Labels outside that unconfirmed core go first and
+  in groups (Requirement 8.16): one Check disables a whole group; the group
+  starts at one Label, doubles after an unsat Check and halves after any
+  other. A failed group of two or more settles nothing and its Labels are
+  taken again in smaller groups. The group that would leave exactly the
+  unconfirmed core enabled is not tried: the Confirmation_Check was that
+  Check. The Labels of the core follow one at a time. A regular pass does
+  not group: its Labels come from a confirmed core, most are needed, and
+  groups would cost more Checks than they save.
 
 ### 5.2 Stopping a Shrink_Check when the budget runs out
 
@@ -392,6 +402,32 @@ What to notice:
   the charged sum equals the recorded sum. With `SimulatedClock` the timer
   fires when a test advances the clock, so these paths are tested without
   real time.
+
+### 5.3 The External_Pass
+
+With `VERUS_COV_TRACK` set (by `cargo verus-cov --track` or `--workspace`),
+the patched Verus guards each ensures clause of the named crates' imported
+functions with a Label of its own. Every Check above runs with those Labels
+on, so the Coverage_Report is what it is without tracking. After all of
+them, `external::run_external_pass` runs for each obligation that has a
+Final_Core and such Labels in its query, with the Final_Core enabled:
+
+1. One Check with every external Label off. Unsat: the proof uses none of
+   them.
+2. Otherwise a Check of the whole query for Z3's core, and a Check of the
+   Final_Core with the external Labels of that core. If it is unsat, the
+   external clauses outside the core are unused. A query holds the clauses
+   of every function Verus kept for it, called or not, so this step is what
+   keeps an uncalled lemma's clauses from coming out `redundant`.
+3. One Check per external clause left, as in a Shrinking_Pass: unsat is
+   `redundant`, sat or incomplete `necessary`.
+
+The results go to the External_Uses file beside the report
+(`<report>.external.json`), never into the report. `workspace::merge` in the
+CLI joins the files of a workspace's crates: an external clause is matched
+to the declaring crate's `ensures_clause` element by file and position, and
+the element's status over the workspace is the strongest of its own and
+its users'.
 
 ## 6. Obligation_Status precedence
 

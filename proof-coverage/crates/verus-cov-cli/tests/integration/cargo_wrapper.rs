@@ -228,3 +228,82 @@ fn a_binary_target_is_run_on() {
             .is_file()
     );
 }
+
+/// `--workspace` runs every Verus package and joins their reports
+/// (Requirement 27): `lemma_hidden`'s first ensures clause, which no proof
+/// of `lemmas` uses, is necessary to `app`; its second is not needed there;
+/// the clauses of `lemma_never_called` and of a lemma whose call Z3 does not
+/// need stay as their own crate has them.
+#[test]
+fn a_workspace_run_finds_the_uses_in_other_crates() {
+    let tools = require_fixture_tools!();
+    let fixture = Fixture::copy("cargo_workspace");
+    let target = CaptureDir::new().expect("a temporary directory");
+    let before = fixture.snapshot();
+
+    let out = wrapper(&fixture, &tools, target.path(), &["--workspace"]);
+
+    assert_eq!(out.status.code(), Some(ExitStatus::Success.code()));
+    let summary_path = Path::new(verus_cov_cli::workspace::WORKSPACE_SUMMARY_FILE);
+    let reports: Vec<std::path::PathBuf> = ["lemmas", "app", "generated", "tool"]
+        .iter()
+        .map(|p| Path::new(p).join(REPORT_OUTPUT_PATH))
+        .collect();
+    let external = verus_cov_model::external::external_uses_path(&reports[1]);
+    let mut new: Vec<&Path> = reports.iter().map(|p| p.as_path()).collect();
+    new.push(&external);
+    new.push(summary_path);
+    before.assert_unchanged(&fixture.snapshot(), &new);
+    assert!(fixture.join(&external).is_file(), "no External_Uses file");
+
+    // The line of each ensures clause in the fixture's source.
+    let source = std::fs::read_to_string(fixture.join("lemmas/src/lib.rs")).expect("the source");
+    let line_of = |text: &str| -> u64 {
+        1 + source
+            .lines()
+            .position(|l| l.trim() == text)
+            .unwrap_or_else(|| panic!("no line `{text}`")) as u64
+    };
+    let summary: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(fixture.join(summary_path)).expect("a summary"))
+            .expect("the summary is JSON");
+    assert_eq!(summary["unmatched"].as_array().map(Vec::len), Some(0));
+    let lemmas = summary["crates"]
+        .as_array()
+        .expect("crates")
+        .iter()
+        .find(|c| c["package"] == "lemmas")
+        .expect("lemmas in the summary");
+    let changed = lemmas["changed"].as_array().expect("changed");
+    let at = |text: &str| {
+        let line = line_of(text);
+        changed
+            .iter()
+            .find(|c| c["span"]["start_line"].as_u64() == Some(line))
+    };
+    let first = at("hidden(x) > 0,").expect("the first clause changed");
+    assert_eq!(first["own"]["status"], "unused");
+    assert_eq!(first["workspace"]["status"], "necessary");
+    assert_eq!(first["used_by"][0]["crate_name"], "app");
+    // The second clause is not needed: unused still, or redundant when Z3's
+    // core of the whole query named it.
+    if let Some(second) = at("hidden(x) != x,") {
+        assert_eq!(second["workspace"]["status"], "redundant");
+    }
+    assert!(at("hidden(x) == x + 1,").is_none(), "{changed:?}");
+    // `double` is open: Z3 proves `twice` without the lemma's clause, and
+    // the clause is in the query of `hidden_positive`, which never calls
+    // the lemma. Neither makes it more than unused.
+    assert!(at("double(x) % 2 == 0,").is_none(), "{changed:?}");
+
+    // The package's own report is the one a run without tracking writes.
+    let own = report(&fixture.join(&reports[1]));
+    assert_eq!(own.result_status, ResultStatus::Verified);
+    assert!(
+        own.check_records
+            .iter()
+            .flatten()
+            .all(|r| !r.id.to_string().contains("external")),
+        "a Check of an External_Pass in the Coverage_Report"
+    );
+}

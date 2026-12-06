@@ -1,12 +1,25 @@
 //! `cargo verus-cov`: Verus_Cov on one package of a Cargo workspace
-//! (Requirement 24). See `verus_cov_cli::cargo` for what it works out.
+//! (Requirement 24), or on every Verus package of it (Requirement 27). See
+//! `verus_cov_cli::cargo` for what it works out.
 //!
 //! ```text
 //! cargo verus-cov -p <package> [--bin <name>] [-F <features>]
-//!                 [--no-default-features] [--manifest-path <Cargo.toml>]
-//!                 [--target-dir <dir>]
+//!                 [--no-default-features] [--track]
+//!                 [--manifest-path <Cargo.toml>] [--target-dir <dir>]
+//!                 [-- <verus-cov options and further Verus arguments>]
+//! cargo verus-cov --workspace [--workspace-output <file>]
+//!                 [--manifest-path <Cargo.toml>] [--target-dir <dir>]
 //!                 [-- <verus-cov options and further Verus arguments>]
 //! ```
+//!
+//! `--track` makes the package's run track the workspace's Verus packages
+//! it depends on: which of their functions' ensures clauses its proofs use
+//! goes to an External_Uses file beside the report. `--workspace` runs
+//! every Verus package of the workspace that way, one after another, each
+//! with its default target and features and its report in its own
+//! directory, and then writes the Workspace_Summary
+//! (`verus_cov_cli::workspace`) to `verus-cov-workspace.json` in the
+//! workspace root and prints it.
 //!
 //! Needs the patched Verus roots (`primary-patch/build.sh`, and
 //! `build-nostd-root.sh` for a package whose vstd has no `std`): the std
@@ -22,14 +35,27 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use verus_cov_cli::cargo::{CrateType, Metadata, Plan, VerusCrate, VstdRoot, cargo_env, plan};
+use verus_cov_cli::args::OptionName;
+use verus_cov_cli::cargo::{
+    CrateType, Metadata, Plan, PlanError, VerusCrate, VstdRoot, cargo_env, plan,
+};
+use verus_cov_cli::workspace::{self, WORKSPACE_SUMMARY_FILE};
+use verus_cov_model::defaults::{ARGUMENT_SEPARATOR, REPORT_OUTPUT_PATH};
+use verus_cov_model::sidecar::TRACK_ENV;
 
 const USAGE: &str = "usage: cargo verus-cov -p <package> [--bin <name>] [-F <features>] \
-                     [--no-default-features] [--manifest-path <Cargo.toml>] [--target-dir <dir>] \
+                     [--no-default-features] [--track] [--manifest-path <Cargo.toml>] \
+                     [--target-dir <dir>] [-- <verus-cov arguments>]\n       \
+                     cargo verus-cov --workspace [--workspace-output <file>] \
+                     [--manifest-path <Cargo.toml>] [--target-dir <dir>] \
                      [-- <verus-cov arguments>]";
 
 struct Args {
+    /// Empty with `--workspace`.
     package: String,
+    track: bool,
+    workspace: bool,
+    workspace_output: Option<PathBuf>,
     bin: Option<String>,
     features: Vec<String>,
     no_default_features: bool,
@@ -46,6 +72,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
     let mut it = argv.into_iter();
     let (mut package, mut bin, mut features, mut ndf, mut manifest, mut target_dir) =
         (None, None, Vec::new(), false, None, None);
+    let (mut track, mut workspace, mut workspace_output) = (false, false, None);
     let mut rest = Vec::new();
     while let Some(a) = it.next() {
         let s = a.to_string_lossy().into_owned();
@@ -68,6 +95,11 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
                     .map(str::to_string),
             ),
             "--no-default-features" => ndf = true,
+            "--track" => track = true,
+            "--workspace" => workspace = true,
+            "--workspace-output" => {
+                workspace_output = Some(PathBuf::from(value("--workspace-output")?))
+            }
             "--manifest-path" => manifest = Some(PathBuf::from(value("--manifest-path")?)),
             "--target-dir" => target_dir = Some(PathBuf::from(value("--target-dir")?)),
             "-h" | "--help" => return Err(USAGE.to_string()),
@@ -78,8 +110,42 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
             _ => return Err(format!("unexpected argument {s}\n{USAGE}")),
         }
     }
+    if workspace {
+        if package.is_some() || bin.is_some() || !features.is_empty() || ndf {
+            return Err(format!(
+                "--workspace runs every Verus package with its default target and features: \
+                 it takes no -p, --bin, -F or --no-default-features\n{USAGE}"
+            ));
+        }
+        // Every package writes its report in its own directory.
+        let output = OptionName::Output.flag();
+        if rest
+            .iter()
+            .take_while(|a| *a != ARGUMENT_SEPARATOR)
+            .any(|a| a.to_string_lossy().starts_with(&output))
+        {
+            return Err(format!(
+                "--workspace writes each package's report in the package's directory: \
+                 it takes no {output}\n{USAGE}"
+            ));
+        }
+    } else if workspace_output.is_some() {
+        return Err(format!("--workspace-output needs --workspace\n{USAGE}"));
+    }
+    let package = match package {
+        Some(p) => p,
+        None if workspace => String::new(),
+        None => {
+            return Err(format!(
+                "name the package with -p, or give --workspace\n{USAGE}"
+            ));
+        }
+    };
     Ok(Args {
-        package: package.ok_or(format!("name the package with -p\n{USAGE}"))?,
+        package,
+        track,
+        workspace,
+        workspace_output,
         bin,
         features,
         no_default_features: ndf,
@@ -92,6 +158,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
 #[derive(Deserialize)]
 struct WorkspaceDirs {
     target_directory: PathBuf,
+    workspace_root: PathBuf,
 }
 
 /// A `compiler-artifact` or `build-script-executed` message of
@@ -267,6 +334,9 @@ fn main() -> ExitCode {
                 return fail(BUILD_ERROR, format!("cannot read cargo metadata: {e}"));
             }
         };
+    if args.workspace {
+        return run_workspace(&args, &meta, &dirs.workspace_root);
+    }
     let plan = match plan(
         &meta,
         &args.package,
@@ -425,7 +495,18 @@ fn main() -> ExitCode {
         .and_then(|e| e.parent().map(|d| d.join("verus-cov")))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from("verus-cov"));
+    // Requirement 27: the workspace's Verus packages the target depends on.
+    let tracked: Vec<&str> = deps
+        .iter()
+        .filter(|c| args.track && meta.workspace_members.contains(&c.id))
+        .map(|c| c.crate_name.as_str())
+        .collect();
     let mut cmd = Command::new(&verus_cov);
+    if tracked.is_empty() {
+        cmd.env_remove(TRACK_ENV);
+    } else {
+        cmd.env(TRACK_ENV, tracked.join(","));
+    }
     cmd.arg(&src)
         .args(&extra)
         .args(&args.rest)
@@ -448,4 +529,87 @@ fn main() -> ExitCode {
             format!("cannot run {}: {e}", verus_cov.display()),
         ),
     }
+}
+
+/// `--workspace`: this program once per Verus package of the workspace,
+/// with `--track`, then the Workspace_Summary (Requirement 27).
+fn run_workspace(args: &Args, meta: &Metadata, workspace_root: &Path) -> ExitCode {
+    // The Verus packages, by name; each with the Verus packages of the
+    // workspace it depends on.
+    let mut members: Vec<(&str, PathBuf, bool)> = Vec::new();
+    for p in meta
+        .packages
+        .iter()
+        .filter(|p| meta.workspace_members.contains(&p.id))
+    {
+        match plan(meta, &p.name, &[], false, None) {
+            Ok(plan) => {
+                let (_, deps) = plan.crates.split_last().expect("the target is in the plan");
+                let tracks = deps.iter().any(|c| meta.workspace_members.contains(&c.id));
+                members.push((&p.name, p.dir().to_owned(), tracks));
+            }
+            // Not a Verus package, or no single target to run on.
+            Err(PlanError::NotVerus(_)) | Err(PlanError::NoTarget(_)) => {}
+            Err(e) => return fail(USAGE_ERROR, e),
+        }
+    }
+    members.sort();
+    if members.is_empty() {
+        return fail(USAGE_ERROR, "the workspace has no Verus package");
+    }
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => return fail(BUILD_ERROR, format!("cannot find this program: {e}")),
+    };
+    let mut failed = None;
+    for (name, _, _) in &members {
+        eprintln!("cargo-verus-cov: package {name}");
+        let mut cmd = Command::new(&exe);
+        cmd.args(["verus-cov", "-p", name, "--track"]);
+        if let Some(m) = &args.manifest_path {
+            cmd.arg("--manifest-path").arg(m);
+        }
+        if let Some(t) = &args.target_dir {
+            cmd.arg("--target-dir").arg(t);
+        }
+        cmd.arg("--").args(&args.rest);
+        match cmd.status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => {
+                eprintln!("cargo-verus-cov: package {name} did not finish with success");
+                failed.get_or_insert(s.code().unwrap_or(1).clamp(1, 255) as u8);
+            }
+            Err(e) => return fail(BUILD_ERROR, format!("cannot run {}: {e}", exe.display())),
+        }
+    }
+    if let Some(code) = failed {
+        return fail(
+            code,
+            "no Workspace_Summary: not every package's run succeeded",
+        );
+    }
+    let mut runs = Vec::new();
+    for (name, dir, tracks) in &members {
+        match workspace::load(name, &dir.join(REPORT_OUTPUT_PATH), *tracks) {
+            Ok(r) => runs.push(r),
+            Err(e) => return fail(BUILD_ERROR, e),
+        }
+    }
+    let summary = workspace::merge(&runs);
+    let path = args
+        .workspace_output
+        .clone()
+        .unwrap_or_else(|| workspace_root.join(WORKSPACE_SUMMARY_FILE));
+    let written = serde_json::to_vec_pretty(&summary)
+        .map_err(|e| e.to_string())
+        .and_then(|mut bytes| {
+            bytes.push(b'\n');
+            verus_cov_report::atomic::write_atomic(&path, &bytes).map_err(|e| e.to_string())
+        });
+    if let Err(e) = written {
+        return fail(BUILD_ERROR, format!("cannot write {}: {e}", path.display()));
+    }
+    print!("{}", workspace::text(&summary));
+    println!("\nWorkspace summary written to {}", path.display());
+    ExitCode::SUCCESS
 }

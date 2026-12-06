@@ -78,3 +78,16 @@ with the patch hash of its own version (`SUPPORTED_VERUS` in
 `port.sh <commit>` applies the patch to another commit with a three-way
 merge and reports the conflicts; `PORTING.md` describes the rest of a move,
 the drift measured on 2026-12-05 and what upstream's `AirObserver` covers.
+
+## Tracked crates
+
+With `VERUS_COV_TRACK` set to crate names separated by commas (and
+`VERUS_COV_DIR` set), `req_ens_to_air` also guards each ensures clause of
+each imported function of those crates, with the Label `cov%v<id>` where
+`id` is `((n + 1) << 40) | span id` and `n` is the crate's position in the
+variable (`vir::cov::extern_id`; span ids are unique within one crate only).
+`elements.json` lists them under `external`, with the crate, the function,
+the clause's position and its span text, and the variable's crates under
+`tracked_crates`. The sidecar version is 6. Without the variable the patched
+Verus emits what it did before. Requirement 27 says what verus-cov does with
+these Labels.

@@ -76,11 +76,12 @@ use verus_cov_core::driver_api::{
 use verus_cov_core::obligations::PickedSpan;
 use verus_cov_core::solver_api::SolverProvider;
 use verus_cov_model::defaults::COLUMN_UNIT;
+use verus_cov_model::external::{EXTERNAL_USES_VERSION, external_uses_path};
 use verus_cov_model::ids::{ElementId, FunctionId};
 use verus_cov_model::report::RecordedArgument;
 use verus_cov_model::source::{ExclusionSet, SourceModel, SpanCandidates, TrustMap};
 use verus_cov_model::span::SourceSpan;
-use verus_cov_report::atomic::write_report;
+use verus_cov_report::atomic::{refuse_source_file, write_atomic, write_report};
 use verus_cov_report::spans::{SelectedSpan, SpanSelector, Subject, target_crate_root};
 use verus_cov_report::summary::terminal_summary;
 use verus_cov_report::writer::{ReportInput, RunFacts, RunOutcome, VerifiedInput, build_report};
@@ -515,6 +516,31 @@ impl Run<'_> {
         if let Err(e) = write_report(&report, &path, &source.source_files, &self.ctx.cwd) {
             self.say(write_failure(&e, given));
             return Err(ExitStatus::ReportWriteFailure);
+        }
+        // Requirement 27: the External_Uses file, beside the report.
+        if let Some(mut external) = analysis.external {
+            let given = external_uses_path(given);
+            let written = external_uses_path(&path);
+            external.schema_version = EXTERNAL_USES_VERSION.to_owned();
+            external.target_crate = target.crate_name.clone();
+            let result = verus_cov_verus::preflight::sha256_file(&path)
+                .map_err(|e| format!("cannot read the Coverage_Report back: {e}"))
+                .and_then(|hash| {
+                    external.report_sha256 = hash;
+                    let mut bytes = serde_json::to_vec_pretty(&external)
+                        .map_err(|e| format!("cannot serialize: {e}"))?;
+                    bytes.push(b'\n');
+                    refuse_source_file(&written, &source.source_files, &self.ctx.cwd)
+                        .and_then(|()| write_atomic(&written, &bytes))
+                        .map_err(|e| write_failure(&e, &given))
+                });
+            if let Err(e) = result {
+                self.say(format_args!(
+                    "the External_Uses file {}: {e}",
+                    given.display()
+                ));
+                return Err(ExitStatus::ReportWriteFailure);
+            }
         }
         Ok(Ended {
             status: ExitStatus::Success,

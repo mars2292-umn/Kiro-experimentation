@@ -16,5 +16,11 @@ binary and no library.
 pinned Verus; the tests run offline, so those crates must be in Cargo's
 local cache (any `cargo verus` build of the pinned version puts them there).
 
+For the uses of one crate's ensures clauses in another (Requirement 27),
+`lemmas` has a closed spec function `hidden` and two lemmas about it.
+`app::hidden_positive` calls `lemma_hidden` and needs its first ensures
+clause, which no proof of `lemmas` uses; it does not need the second, and
+nothing calls `lemma_never_called`.
+
 Used by `crates/verus-cov-cli/tests/integration/cargo_wrapper.rs`. It is not
 a member of this repository's workspace.

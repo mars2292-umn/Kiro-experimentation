@@ -57,10 +57,24 @@ use std::fmt;
 /// version 3 the functions' `outside_trait_requires`; version 4 the element
 /// kinds `body_requires` and `body_ensures`; version 5 the query files'
 /// `spinoff`.
-pub const SIDECAR_VERSION: u32 = 5;
+pub const SIDECAR_VERSION: u32 = 6;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
+
+/// The environment variable naming the Tracked_Crates (Requirement 27):
+/// crate names as Verus writes them, separated by commas. The patched Verus
+/// guards each ensures clause of their functions, where the crate it
+/// verifies imports them, with a Label of its own, and lists those clauses
+/// in [`ElementsFile::external`].
+pub const TRACK_ENV: &str = "VERUS_COV_TRACK";
+
+/// The VIR span id part of the Label of a Tracked_Crate's element: span ids
+/// are unique within one crate only, so the number of the crate (its
+/// position in [`TRACK_ENV`], from 0) goes above them.
+pub fn external_label_id(crate_index: usize, span_id: u64) -> u64 {
+    ((crate_index as u64 + 1) << 40) | span_id
+}
 
 /// The elements file in the sidecar directory.
 pub const ELEMENTS_FILE: &str = "elements.json";
@@ -183,6 +197,34 @@ pub struct ElementsFile {
     pub working_dir: String,
     /// In VIR order.
     pub functions: Vec<FunctionElements>,
+    /// The Tracked_Crates ([`TRACK_ENV`]), in the order given.
+    #[serde(default)]
+    pub tracked_crates: Vec<String>,
+    /// The ensures clauses of the Tracked_Crates' functions that this crate
+    /// imports, in VIR order; empty when no crate is tracked.
+    #[serde(default)]
+    pub external: Vec<ExternalElement>,
+}
+
+/// One ensures clause of a function of a Tracked_Crate (Requirement 27).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalElement {
+    /// The Label that guards the clause in this run's queries:
+    /// `vir_label(external_label_id(..))`.
+    pub label: String,
+    /// The Tracked_Crate, as Verus names it.
+    pub crate_name: String,
+    /// Verus's name of the function (`lemmas::m::f`).
+    pub function: String,
+    /// Whether the clause is a `default_ensures` clause of a trait method.
+    pub default_ensures: bool,
+    /// The clause's position among the function's ensures clauses (the
+    /// `default_ensures` clauses after the others), from 0.
+    pub index: u32,
+    /// The clause's span as the Tracked_Crate's own compilation wrote it
+    /// (Verus text form): the file is relative to the directory that
+    /// compilation ran in, when rustc was given a relative path.
+    pub span: String,
 }
 
 /// One function of the crate with a body or a specification.

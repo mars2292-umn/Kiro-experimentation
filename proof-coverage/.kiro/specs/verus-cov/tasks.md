@@ -781,6 +781,15 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - `primary-patch/verus-0.2026.12.05.6b7d896.patch` (the patch ported to Verus commit `6b7d8968`); `SupportedVerus::patch_sha256` per version; the renamed bit-vector goal note accepted; the version-bound tests choose by the build's version (`cargo_wrapper.rs` skips on another version's build)
   - The default Time_Budget is 10× the Verus time, capped at 30 minutes (`defaults.rs`)
 
+- [x] 42. Groups in the Fallback_Pass (Requirement 8.16)
+  - `shrink.rs`: `ShrinkInput::unconfirmed_core`, the Labels outside it first and in doubling groups, the known-failing group skipped; unit tests of the group sequence, of a failed group, of a pass with nothing to remove and of a stopped group
+  - Measured on the kernel crate whose one Fallback_Pass took most of the run (`spikes/DECISIONS.md`)
+
+- [x] 43. Uses of a crate's ensures clauses in other crates (Requirement 27)
+  - Patch: `VERUS_COV_TRACK`, a Label per ensures clause of a Tracked_Crate's imported function, `external` and `tracked_crates` in `elements.json` (`SIDECAR_VERSION` 6); both supported versions
+  - `QueryRef::ExternalUse`, `QueryAccess::external_elements` and `externals`; `verus-cov-core/src/external.rs` (the External_Pass, unit tests); `verus-cov-model/src/external.rs` (the External_Uses file)
+  - `cargo verus-cov --track` and `--workspace`; `verus-cov-cli/src/workspace.rs` (the Workspace_Summary, unit tests); the integration test on the `cargo_workspace` fixture
+
 - [x] 38. A script to move `verus.patch` to another Verus commit
   - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
 

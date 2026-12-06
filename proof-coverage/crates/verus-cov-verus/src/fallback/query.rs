@@ -618,6 +618,10 @@ impl QueryAccess for FallbackQueries {
 
     fn query(&self, query: QueryRef<'_>) -> Result<SmtQuery, QueryError> {
         match query {
+            // The fallback driver tracks no crate (Requirement 27).
+            QueryRef::ExternalUse(_) => Err(QueryError::Unavailable {
+                reason: "the fallback driver has no External_Elements".into(),
+            }),
             QueryRef::Obligation(id) => {
                 let u = self.unlabeled(id)?;
                 let labeled = label_query(&u.query, &|e| self.element_span(e));

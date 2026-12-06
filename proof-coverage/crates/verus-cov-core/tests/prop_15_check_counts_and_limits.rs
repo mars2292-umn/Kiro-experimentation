@@ -139,6 +139,7 @@ fn analyze(
                 hypotheses: &case.hypotheses,
                 element_span: &span,
                 settings,
+                unconfirmed_core: None,
             };
             let outcome = run_shrinking_pass(
                 session.as_mut(),

@@ -385,6 +385,10 @@ What to notice:
 - `analyzer.rs` is the only orchestrator. Every other module is a function
   over plain data, which is why each has its own property tests in
   `crates/verus-cov-core/tests/`.
+- `external.rs` is the External_Pass (Requirement 27): the uses of other
+  crates' ensures clauses, written to a file of their own
+  (`verus-cov-model/src/external.rs`), joined over a workspace by
+  `verus-cov-cli/src/workspace.rs`.
 - `checks.rs` and `shrink.rs` run Checks and record `CheckRecord`s but assign
   no status. `obligation_status.rs` turns their results into
   Obligation_Statuses, and checks its own invariants (unsat backing, complete
@@ -603,7 +607,7 @@ What to notice:
 ### 5.1 The sidecar format
 
 The sidecar types are in `crates/verus-cov-model/src/sidecar.rs`
-(`SIDECAR_VERSION` is 5). The primary driver reads them with
+(`SIDECAR_VERSION` is 6). The primary driver reads them with
 `primary::read_sidecar` and checks them with their `validate` methods.
 
 ```mermaid

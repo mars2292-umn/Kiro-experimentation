@@ -7,6 +7,7 @@ pub mod check_ids;
 pub mod checks;
 pub mod driver_api;
 pub mod element_status;
+pub mod external;
 pub mod labeler;
 pub mod obligation_status;
 pub mod obligations;

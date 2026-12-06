@@ -1232,7 +1232,7 @@ index b67d120..6c6198f 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index b08e7fe..fba424a 100644
+index b08e7fe..bf1ce3d 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1028,6 +1028,7 @@ impl Verifier {
@@ -1317,7 +1317,7 @@ index b08e7fe..fba424a 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3441,3 +3472,271 @@ impl VerifierCallbacksEraseMacro {
+@@ -3441,3 +3472,303 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1325,6 +1325,7 @@ index b08e7fe..fba424a 100644
 +/// Verus_Cov: the sidecar directory (task 22.6)
 +fn cov_dir() -> std::path::PathBuf {
 +    assert_eq!(vir::cov::verus_cov_model_dir_env(), verus_cov_model::sidecar::SIDECAR_DIR_ENV);
++    assert_eq!(vir::cov::verus_cov_model_track_env(), verus_cov_model::sidecar::TRACK_ENV);
 +    assert_eq!(
 +        vir::cov::label_of(7).as_str(),
 +        verus_cov_model::sidecar::vir_label(7).as_str(),
@@ -1503,6 +1504,35 @@ index b08e7fe..fba424a 100644
 +            outside_trait_requires,
 +        });
 +    }
++    // the ensures clauses of the tracked crates' functions, which
++    // `req_ens_to_air` guards with Labels of their own
++    let mut external = Vec::new();
++    for function in krate.functions.iter() {
++        let krate_id = &function.x.name.path.krate;
++        if *krate_id == global_ctx.crate_name {
++            continue;
++        }
++        let Some(crate_index) = vir::cov::tracked_index(krate_id) else { continue };
++        let mut index = 0u32;
++        for el in vir::cov::function_elements(function) {
++            let default_ensures = match el.kind {
++                "ensures" => false,
++                "ensures_default" => true,
++                _ => continue,
++            };
++            let id = vir::cov::extern_id(crate_index, el.id);
++            assert_eq!(sc::external_label_id(crate_index, el.id), id);
++            external.push(sc::ExternalElement {
++                label: vir::cov::label_of(id).to_string(),
++                crate_name: vir::def::krate_to_string_ignore_stable_id(krate_id),
++                function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
++                default_ensures,
++                index,
++                span: el.span.as_string.to_string(),
++            });
++            index += 1;
++        }
++    }
 +    let file = sc::ElementsFile {
 +        version: sc::SIDECAR_VERSION,
 +        crate_name: vir::def::krate_to_string_ignore_stable_id(&global_ctx.crate_name),
@@ -1510,6 +1540,8 @@ index b08e7fe..fba424a 100644
 +            .map(|d| d.display().to_string())
 +            .unwrap_or_default(),
 +        functions,
++        tracked_crates: vir::cov::tracked_crates().to_vec(),
++        external,
 +    };
 +    cov_write_json(sc::ELEMENTS_FILE, &file);
 +}
@@ -1658,10 +1690,10 @@ index 1728f0b..69c4d38 100644
      let mut air_body: Vec<air::ast::Stmt> = Vec::new();
 diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
 new file mode 100644
-index 0000000..eb5e018
+index 0000000..bece0c9
 --- /dev/null
 +++ b/source/vir/src/cov.rs
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,326 @@
 +//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
 +//! to them.
 +//!
@@ -1710,6 +1742,41 @@ index 0000000..eb5e018
 +/// (`verus_cov_model::sidecar::vir_label`; rust_verify checks the two agree)
 +pub fn label_of(id: u64) -> air::ast::Ident {
 +    Arc::new(format!("{}v{}", air::ast_util::COV_LABEL_PREFIX, id))
++}
++
++/// The variable naming the crates whose functions' ensures clauses are
++/// guarded where another crate imports them (`verus_cov_model::sidecar::TRACK_ENV`;
++/// rust_verify checks the two agree): crate names separated by commas.
++pub const fn verus_cov_model_track_env() -> &'static str {
++    "VERUS_COV_TRACK"
++}
++
++/// The tracked crates, in the order given.
++pub fn tracked_crates() -> &'static [String] {
++    static TRACKED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++    TRACKED.get_or_init(|| match std::env::var(verus_cov_model_track_env()) {
++        Ok(s) if enabled() => {
++            s.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect()
++        }
++        _ => Vec::new(),
++    })
++}
++
++/// The position of `krate` among the tracked crates, when it is one.
++pub fn tracked_index(krate: &crate::ast::CrateId) -> Option<usize> {
++    let tracked = tracked_crates();
++    if tracked.is_empty() || !matches!(krate, crate::ast::CrateId::Id(..)) {
++        return None;
++    }
++    let name = crate::def::krate_to_string_ignore_stable_id(krate);
++    tracked.iter().position(|c| *c == name)
++}
++
++/// The Label id of the element with span id `id` of tracked crate number
++/// `index`: span ids are unique within one crate only, so the crate's number
++/// goes above them (`verus_cov_model::sidecar::external_label_id`).
++pub fn extern_id(index: usize, id: u64) -> u64 {
++    ((index as u64 + 1) << 40) | id
 +}
 +
 +fn push(out: &mut Vec<CovElement>, kind: &'static str, root: Root) {
@@ -2267,18 +2334,28 @@ index 0d67260..3502f8c 100644
      }
  
 diff --git a/source/vir/src/sst_to_air_func.rs b/source/vir/src/sst_to_air_func.rs
-index 87677ae..8cbcf28 100644
+index 87677ae..ee137a6 100644
 --- a/source/vir/src/sst_to_air_func.rs
 +++ b/source/vir/src/sst_to_air_func.rs
-@@ -429,7 +429,16 @@ fn req_ens_to_air(
+@@ -429,7 +429,26 @@ fn req_ens_to_air(
      filter: Option<Ident>,
      // Whether a clause's `msg` / `proof_note` label goes into the axiom
      label_clauses: bool,
 +    cov_fun: Option<&crate::ast::Fun>,
  ) -> Result<bool, VirErr> {
 +    // Verus_Cov: owner map of the function whose ensures clauses these are
++    // (a tracked crate's function, imported here, gets Labels of its own)
++    let cov_extern: Option<usize> = match cov_fun {
++        Some(f) if crate::cov::enabled() && f.path.krate != ctx.global.crate_name => {
++            crate::cov::tracked_index(&f.path.krate)
++        }
++        _ => None,
++    };
 +    let cov_owner: Option<std::collections::HashMap<u64, u64>> = match cov_fun {
-+        Some(f) if crate::cov::enabled() && f.path.krate == ctx.global.crate_name => {
++        Some(f)
++            if crate::cov::enabled()
++                && (f.path.krate == ctx.global.crate_name || cov_extern.is_some()) =>
++        {
 +            ctx.func_map.get(f).map(|function| crate::cov::owner_map(function))
 +        }
 +        _ => None,
@@ -2287,14 +2364,17 @@ index 87677ae..8cbcf28 100644
      let specs: Vec<(bool, crate::sst::Exp)> = regular_specs
          .iter()
          .map(|e| (false, e.clone()))
-@@ -508,6 +517,19 @@ fn req_ens_to_air(
+@@ -508,6 +527,22 @@ fn req_ens_to_air(
              } else {
                  Arc::new(ExprX::LabeledAxiom(labels, filter.clone(), expr))
              };
 +            // Verus_Cov: guard each ensures clause with a global label
 +            let labeled_expr = match cov_owner.as_ref().and_then(|m| m.get(&exp.span.id)) {
 +                Some(el) => {
-+                    let label = crate::cov::label_of(*el);
++                    let label = crate::cov::label_of(match cov_extern {
++                        Some(index) => crate::cov::extern_id(index, *el),
++                        None => *el,
++                    });
 +                    if !cov_declared.contains(&label) {
 +                        cov_declared.push(label.clone());
 +                        let decl = Arc::new(DeclX::Const(label.clone(), bool_typ()));
@@ -2307,7 +2387,7 @@ index 87677ae..8cbcf28 100644
              exprs.push(labeled_expr);
          }
          let body = mk_and(&exprs);
-@@ -670,6 +692,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+@@ -670,6 +705,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
              None,
              Some(fun_to_air_ident(&ctx.name_ctxt, &function.x.name)),
              true,
@@ -2315,7 +2395,7 @@ index 87677ae..8cbcf28 100644
          )?;
      }
  
-@@ -694,6 +717,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+@@ -694,6 +730,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
                  None,
                  None,
                  true,
@@ -2323,7 +2403,7 @@ index 87677ae..8cbcf28 100644
              );
          }
      }
-@@ -717,6 +741,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+@@ -717,6 +754,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
              None,
              None,
              true,
@@ -2331,7 +2411,7 @@ index 87677ae..8cbcf28 100644
          );
      }
  
-@@ -770,6 +795,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
+@@ -770,6 +808,7 @@ pub fn func_decl_to_air(ctx: &mut Ctx, function: &FunctionSst) -> Result<Command
              inherit_fn_ens,
              None,
              false,

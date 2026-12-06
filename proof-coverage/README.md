@@ -414,6 +414,42 @@ the ones with a smaller vstd are the same directory with `-nostd` or
 `-alloc` appended, or `VERUS_COV_NOSTD_ROOT` and `VERUS_COV_ALLOC_ROOT`.
 Without `VERUS_COV_ROOT` it uses the directory of `VERUS_COV_PATCHED_VERUS`.
 
+#### A whole workspace
+
+A report covers one crate, so an `ensures` that only another crate's proofs
+use is `unused` in the report of the crate that declares it. To see those
+uses:
+
+```sh
+cargo verus-cov --workspace [--target-dir <dir>] [--workspace-output <path>] \
+    [-- <verus-cov options and Verus arguments>]
+```
+
+This runs every Verus package of the workspace, each with its usual report
+in its own directory, and writes `verus-cov-workspace.json` in the
+workspace root. While it checks a package it also asks, for every goal that
+calls a function of another workspace crate, which of that function's
+`ensures` clauses the proof needs. The summary lists every `ensures` whose
+status changes once those uses are counted (for example `unused` in its own
+crate, `necessary` in the workspace, with the crates that use it), and each
+crate's counts and coverage before and after. It prints the same in text.
+The options after `--` go to every package's run; the time budget is per
+package. `--workspace` does not take `-p`, `--bin`, features or
+`--verus-cov-output`. If one package's run fails, the others still run and
+no summary is written.
+
+`cargo verus-cov -p <package> --track` does the per-package half alone: it
+writes `<report>.external.json` beside the report (for
+`verus-cov-report.json`, `verus-cov-report.external.json`) with the status
+of each `ensures` clause of the workspace crates the package depends on, as
+this package's proofs use it. The report has the same form and verdict with
+and without `--track`; a few statuses can differ, as they can with another
+seed, because the tracked clauses change the text Z3 reads (4 of 15,456 on
+a 20,000-line kernel crate). The extra checks run last and count against
+the time budget; on that crate they were 2,804 checks for 256 clauses of
+one dependency and added under a minute. The file lists a status per
+clause and goal, and was 50 MB there.
+
 #### By hand
 
 What `cargo verus-cov` does, step by step, for a crate outside a Cargo
@@ -598,8 +634,14 @@ recorded in the report.
   Verus; [`PORTING.md`](crates/verus-cov-verus/primary-patch/PORTING.md) has
   the rest of a move. Two months of upstream changes left 16 hunks to merge
   by hand and four further fixes.
-- Results are per crate: an `ensures` used only by callers in *other* crates
-  shows as unused.
+- A report is per crate: in it, an `ensures` used only by callers in *other*
+  crates shows as unused. `cargo verus-cov --workspace` joins the crates'
+  reports and corrects that (see "A whole workspace"), for the `ensures`
+  clauses of functions. It does not see a use of a spec function's body or
+  of a broadcast lemma from another crate, nor an `ensures` that a macro of
+  the declaring crate writes. For a use in another crate, `redundant` says
+  only that the caller's proof did not need the clause given the other
+  clauses it kept.
 - `necessary` is an over-approximation (see above). The removal pass is one
   bounded pass, not a search for the smallest set of needed elements.
 - Goals Verus proves without Z3 (`by (compute)`, `integer_ring`) are not
@@ -615,9 +657,10 @@ recorded in the report.
   which forks a Z3 per check from one parsed copy of the query, 3 to 11
   times. The helper does not help a crate whose checks are slow to solve:
   a 20,000-line kernel crate that Verus checks in 2.5 minutes takes 19
-  minutes either way with a 15-minute time budget, and 31 minutes to
-  finish every removal check (`--verus-cov-time-budget=60m`), most of it on
-  one goal with 146 elements to try.
+  minutes, 7.5 times as long, to finish every removal check. (It took 31
+  minutes until the pass over a goal whose first proof Z3 could not confirm
+  began to remove elements in groups: one goal went from 146 checks and
+  1,290 s to 74 checks and 652 s.)
 - `redundant` and `unused` are about switching an element's assumption off,
   not deleting its text: an assert that only supplies a trigger term can be
   reported unused and still be needed (see "How far to trust each answer").

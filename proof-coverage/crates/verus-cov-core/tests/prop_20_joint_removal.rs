@@ -193,6 +193,7 @@ fn run(set: &ObligationSet, oracle: &Oracle, config: &Config) -> Vec<Observed> {
                     hypotheses: &case.hypotheses,
                     element_span: &element_span,
                     settings: &settings,
+                    unconfirmed_core: None,
                 };
                 let shrinking = if config.shrinking {
                     Shrinking::Enabled {

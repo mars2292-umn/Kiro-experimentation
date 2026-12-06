@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
+use verus_cov_model::external::ExternalElement;
 use verus_cov_model::ids::{ElementId, FunctionId, ObligationId};
 use verus_cov_model::obligation::ObligationKind;
 use verus_cov_model::report::RecordedArgument;
@@ -140,6 +141,19 @@ pub trait QueryAccess {
     /// The SMT text of a query: an Obligation_Query with its Labels, or a
     /// Precondition_Check query without Labels.
     fn query(&self, query: QueryRef<'_>) -> Result<SmtQuery, QueryError>;
+
+    /// The Tracked_Crates and every External_Element of the run
+    /// (Requirement 27); `None` when no crate is tracked.
+    fn external_elements(&self) -> Option<(Vec<String>, Vec<ExternalElement>)> {
+        None
+    }
+
+    /// The External_Elements with a Hypothesis in the query of `obligation`,
+    /// by Label. In the Obligation_Query these Labels are enabled; the
+    /// [`QueryRef::ExternalUse`] query declares them.
+    fn externals(&self, _obligation: &ObligationId) -> BTreeMap<Label, ElementId> {
+        BTreeMap::new()
+    }
 }
 
 /// What Verus produced for a crate that verifies.

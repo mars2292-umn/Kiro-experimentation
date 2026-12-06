@@ -15,6 +15,7 @@ use verus_cov_core::labeler::{
     Assertion, AttributedQuery, HypothesisRepr, LabeledQuery, label_for, label_query,
 };
 use verus_cov_core::solver_api::{Label, LabelSet, QueryError, QueryRef, SmtQuery};
+use verus_cov_model::external::ExternalElement;
 use verus_cov_model::ids::{ElementId, FunctionId, ObligationId};
 use verus_cov_model::sidecar::{HypothesisClass, QueryFile, SidecarQuery, VerusSpan};
 use verus_cov_model::source::SourceModel;
@@ -44,8 +45,11 @@ struct GoalAt {
 pub struct PrimaryQueries {
     sidecar: Sidecar,
     mapping: ElementMapping,
-    /// Patch Label to the core Labeler's name for its element.
+    /// Patch Label to the core Labeler's name for its element; an
+    /// External_Element's Label keeps its name.
     rename: BTreeMap<String, String>,
+    /// The External_Elements by patch Label (Requirement 27).
+    external: BTreeMap<String, ExternalElement>,
     records: Vec<QueryRecord>,
     enumeration: Enumeration,
     goals: BTreeMap<ObligationId, GoalAt>,
@@ -77,6 +81,32 @@ impl PrimaryQueries {
             .map(|(l, e)| (l.clone(), label_for(e).as_str().to_owned()))
             .collect();
         let working_dir = Path::new(&sidecar.elements.working_dir).to_path_buf();
+        // Requirement 27: the Tracked_Crates' ensures clauses. Their Labels
+        // stay in the text under their own names.
+        let mut rename = rename;
+        let mut external = BTreeMap::new();
+        for x in &sidecar.elements.external {
+            let Some(span) = VerusSpan::parse(&x.span) else {
+                // no place to report it at: its guard is always enabled
+                continue;
+            };
+            rename.insert(x.label.clone(), x.label.clone());
+            external.insert(
+                x.label.clone(),
+                ExternalElement {
+                    id: ExternalElement::id_of(&x.function, x.index),
+                    crate_name: x.crate_name.clone(),
+                    function: x.function.clone(),
+                    index: x.index,
+                    default_ensures: x.default_ensures,
+                    file: span.file,
+                    start_line: span.start_line,
+                    start_col: span.start_col,
+                    end_line: span.end_line,
+                    end_col: span.end_col,
+                },
+            );
+        }
 
         let mut records = Vec::new();
         let mut at: BTreeMap<QueryKey, (usize, usize)> = BTreeMap::new();
@@ -176,6 +206,7 @@ impl PrimaryQueries {
             sidecar,
             mapping,
             rename,
+            external,
             records,
             enumeration,
             goals,
@@ -260,6 +291,15 @@ impl PrimaryQueries {
                     {
                         Assertion::Prelude(g)
                     }
+                    // Guarded only by Labels of External_Elements: part of
+                    // another crate, as it is without tracking; the
+                    // External_Pass tests it (Requirement 27).
+                    HypothesisClass::Hypothesis
+                        if !h.labels.is_empty()
+                            && h.labels.iter().all(|l| self.external.contains_key(l)) =>
+                    {
+                        Assertion::Prelude(g)
+                    }
                     HypothesisClass::Hypothesis => Assertion::Hypothesis {
                         owners: h
                             .labels
@@ -297,22 +337,50 @@ impl PrimaryQueries {
     }
 }
 
+impl PrimaryQueries {
+    /// The Obligation_Query of `ob`; with `externals`, the Labels of its
+    /// External_Elements are Labels of the query too instead of enabled.
+    fn obligation_query(&self, ob: &ObligationId, externals: bool) -> Result<SmtQuery, QueryError> {
+        let (file, q, label) = self.goal(ob)?;
+        let mut labels: LabelSet = self.labeled(ob)?.map.labels.into_values().collect();
+        if externals {
+            labels.extend(self.externals(ob).into_keys());
+        }
+        let text = file.context_text(q) + &q.body;
+        let mut script = self.script(&text, &labels);
+        let goal_labels: Vec<u32> = q.goals.iter().map(|g| g.label).collect();
+        script.push_str(&smt::disable_other_goals(&goal_labels, label));
+        Ok(SmtQuery { script, labels })
+    }
+}
+
 impl QueryAccess for PrimaryQueries {
     fn hypotheses(&self, ob: &ObligationId) -> Result<HypothesisMap, QueryError> {
         Ok(self.labeled(ob)?.map)
     }
 
+    fn external_elements(&self) -> Option<(Vec<String>, Vec<ExternalElement>)> {
+        let tracked = &self.sidecar.elements.tracked_crates;
+        (!tracked.is_empty()).then(|| (tracked.clone(), self.external.values().cloned().collect()))
+    }
+
+    fn externals(&self, ob: &ObligationId) -> BTreeMap<Label, ElementId> {
+        let Ok((file, q, _)) = self.goal(ob) else {
+            return BTreeMap::new();
+        };
+        file.hypotheses(q)
+            .flat_map(|h| h.labels.iter())
+            .filter_map(|l| {
+                let x = self.external.get(l)?;
+                Some((Label::new(l.clone()), x.id.clone()))
+            })
+            .collect()
+    }
+
     fn query(&self, query: QueryRef<'_>) -> Result<SmtQuery, QueryError> {
         match query {
-            QueryRef::Obligation(ob) => {
-                let (file, q, label) = self.goal(ob)?;
-                let labels: LabelSet = self.labeled(ob)?.map.labels.into_values().collect();
-                let text = file.context_text(q) + &q.body;
-                let mut script = self.script(&text, &labels);
-                let goal_labels: Vec<u32> = q.goals.iter().map(|g| g.label).collect();
-                script.push_str(&smt::disable_other_goals(&goal_labels, label));
-                Ok(SmtQuery { script, labels })
-            }
+            QueryRef::Obligation(ob) => self.obligation_query(ob, false),
+            QueryRef::ExternalUse(ob) => self.obligation_query(ob, true),
             QueryRef::Precondition(f) => {
                 let &(fi, qi) =
                     self.main_queries

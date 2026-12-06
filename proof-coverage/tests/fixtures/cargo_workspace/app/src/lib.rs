@@ -25,4 +25,14 @@ pub fn twice(x: u32) -> (r: u32)
     x * 2
 }
 
+// Needs `lemma_hidden`'s first ensures clause: `hidden` is closed.
+pub proof fn hidden_positive(x: int)
+    requires
+        x >= 0,
+    ensures
+        lemmas::hidden(x) > 0,
+{
+    lemmas::lemma_hidden(x);
+}
+
 } // verus!

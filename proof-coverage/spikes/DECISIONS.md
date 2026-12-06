@@ -866,6 +866,52 @@ word.
   precondition) and are added. The audit is a reading of one commit, not a
   proof; the ported version renamed one note, which the fixtures caught.
 
+## Decided 2026-12-05 (night): groups in the Fallback_Pass, uses in other crates
+
+- **A Fallback_Pass removes the Labels outside Z3's unconfirmed core in
+  groups (Requirement 8.16).** The kernel crate's longest goal has 146
+  Labels, Z3's core of 22 could not be confirmed, and the pass removed 124
+  Labels one Check at a time, 5 to 13 s each. Now the group doubles after an
+  unsat Check and halves after any other, and the group that would repeat
+  the Confirmation_Check is skipped. Replayed on the recorded runs of two
+  crates, the Fallback_Passes take 70 to 78 % fewer Checks. The same groups
+  in the regular Shrinking_Pass would cost 5 to 12 % more Checks, since
+  most Labels of a confirmed core are needed, so the regular pass is
+  unchanged. Measured on the kernel crate, forking solver, 14 cores: that
+  goal 146 Checks and 1,290 s before, 74 Checks and 652 s after; the run
+  1,852 s before (60-minute budget), 1,155 s after, 7.5 times the Verus
+  time, and it finishes inside the default budget. The crate changed
+  between the two runs (3,396 and 3,436 goals), so the totals are not of
+  the same source.
+- **The uses of a crate's ensures clauses in other crates are recorded
+  beside the report, not in it (Requirement 27).** The patched Verus guards
+  the ensures clauses of the crates named in `VERUS_COV_TRACK` where they
+  are imported; an External_Pass after every other Check decides which of
+  them each proof needs; the results go to `<report>.external.json`; and
+  `cargo verus-cov --workspace` joins the crates' files into
+  `verus-cov-workspace.json`. The Coverage_Report schema stays 2.2.0: the
+  report is about one crate, and a file per using crate can be joined in
+  any combination. The sidecar version is 6 and both patches changed.
+- **The External_Pass asks Z3 for a core.** A query holds the ensures
+  clauses of every imported function Verus kept for it, called or not. The
+  first version tried each in turn, and on the fixture an uncalled lemma's
+  clause came out `redundant`. Now, when disabling all of them fails, the
+  pass takes Z3's core of the whole query, confirms that the Final_Core
+  with the core's external clauses suffices, and gives the rest `unused`.
+- **Measured on the kernel crate with its one Verus dependency tracked:**
+  256 external clauses, 2,804 Checks (207 s of solver time over the
+  workers), the run 1,204 s against 1,155 s without tracking. 99 clauses are
+  necessary to some proof, and 157 are `assumed_necessary` because one of
+  the crate's 94 goals that fail with the Labels in place holds them. The
+  Coverage_Report differs from the untracked run's in 4 of 15,456
+  Element_Statuses: the guards change the query text, and Z3 finds another
+  core.
+- **Not covered:** a use of a spec function's body or of a broadcast lemma
+  from another crate; an ensures clause that a macro of the declaring crate
+  writes. `--workspace` was run on the fixture workspace only, not on a
+  real one, and tracking was not exercised on the second Verus version
+  (its `cargo verus-cov` tests skip).
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3). It needs a

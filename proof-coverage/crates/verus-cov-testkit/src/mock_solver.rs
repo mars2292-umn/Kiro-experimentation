@@ -68,6 +68,7 @@ where
 pub enum QueryKey {
     Obligation(ObligationId),
     Precondition(FunctionId),
+    ExternalUse(ObligationId),
 }
 
 impl QueryKey {
@@ -75,6 +76,7 @@ impl QueryKey {
         match query {
             QueryRef::Obligation(o) => QueryKey::Obligation(o.clone()),
             QueryRef::Precondition(f) => QueryKey::Precondition(f.clone()),
+            QueryRef::ExternalUse(o) => QueryKey::ExternalUse(o.clone()),
         }
     }
 }

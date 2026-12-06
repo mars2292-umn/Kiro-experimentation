@@ -30,6 +30,22 @@
 //! The pass continues after every result while the budget lasts (8.14) and
 //! runs at most one Shrink_Check per Initial_Core Label (8.13).
 //!
+//! # Groups in a Fallback_Pass
+//!
+//! A Fallback_Pass (8.15) starts from every Label of the query, and most of
+//! the Labels outside the unconfirmed Initial_Core can be removed. It
+//! processes those first, and several in one Shrink_Check (8.16): a group
+//! starts at one Label, doubles after each unsat and halves after any other
+//! result. An unsat group Shrink_Check removes every Label of the group and
+//! is the Shrink_Check of each of them. A group of more than one Label whose
+//! Shrink_Check is not unsat settles no Label: its Check_Record is kept, and
+//! the first half of the group is tried next. So a pass in which no Label
+//! can be removed runs exactly one Shrink_Check per Label, and a run of
+//! `n` removable Labels takes about `log2(n)` of them. The group that would
+//! leave exactly the unconfirmed core enabled is not run: the
+//! Confirmation_Check was that Check, with the same limit. The Labels of the
+//! unconfirmed core follow one at a time.
+//!
 //! # Invariant guards
 //!
 //! Before returning, the pass checks the shrinking invariant (8.10) and the
@@ -77,6 +93,10 @@ pub struct ShrinkInput<'a> {
     /// (Requirement 8.2 orders by the recorded span); `None` when null.
     pub element_span: &'a dyn Fn(&ElementId) -> Option<SourceSpan>,
     pub settings: &'a CheckSettings,
+    /// In a Fallback_Pass, the Initial_Core that the Confirmation_Check did
+    /// not confirm (Requirement 8.16): the Labels outside it are processed
+    /// first, in groups. `None` in every other pass.
+    pub unconfirmed_core: Option<&'a LabelSet>,
 }
 
 /// What happened to one Initial_Core Label.
@@ -264,24 +284,50 @@ pub fn run_shrinking_pass(
     let mut working: LabelSet = input.initial_core.labels.clone();
     let mut records = Vec::new();
     let mut labels = Vec::with_capacity(order.len());
+    // 8.16: the Labels processed in groups come first in `order`.
+    let grouped = match input.unconfirmed_core {
+        Some(core) => order.iter().filter(|(l, _)| !core.contains(l)).count(),
+        None => 0,
+    };
+    let mut group = 1;
+    let mut at = 0;
 
-    for (index, (label, element)) in order.iter().enumerate() {
+    while at < order.len() {
+        let size = if at < grouped {
+            group.min(grouped - at)
+        } else {
+            1
+        };
+        let members = &order[at..at + size];
+        // Disable exactly the processed Labels; keep the rest of the
+        // Working_Core enabled and everything outside it disabled (8.3).
+        let mut enabled = working.clone();
+        for (label, _) in members {
+            enabled.remove(label);
+        }
+        // The Confirmation_Check ran with exactly these Labels and the same
+        // limit, and was not unsat (8.16).
+        if size > 1 && input.unconfirmed_core == Some(&enabled) {
+            group = size / 2;
+            continue;
+        }
         let Some(permit) = budget.begin_shrink_check(&session.interrupt_handle()) else {
+            let (label, element) = &order[at];
             labels.push(LabelOutcome {
                 label: label.clone(),
                 element: element.clone(),
                 shrink: LabelShrink::NotStarted,
             });
+            at += 1;
+            group = 1;
             continue;
         };
-        // Disable exactly the processed Label; keep the rest of the
-        // Working_Core enabled and everything outside it disabled (8.3).
-        let mut enabled = working.clone();
-        enabled.remove(label);
         let outcome = session.check_with_labels(&enabled, Some(limit), input.settings.seed);
         budget.end_shrink_check(permit);
 
-        let check = check_ids::shrink(input.obligation, index);
+        // Outside a Fallback_Pass the position is the Label's (8.13).
+        let position = if grouped == 0 { at } else { records.len() };
+        let check = check_ids::shrink(input.obligation, position);
         records.push(CheckRecord::for_obligation(
             check.clone(),
             CheckKind::Shrink,
@@ -296,20 +342,29 @@ pub fn run_shrinking_pass(
         ));
         let shrink = match outcome.result {
             CheckResult::Stopped => LabelShrink::Stopped { check },
-            result => {
-                if result.is_unsat() {
-                    // Remove only the processed Label, whatever core Z3
-                    // returned (8.5, 8.6).
-                    working = enabled;
-                }
+            result if result.is_unsat() => {
+                // Remove only the processed Labels, whatever core Z3
+                // returned (8.5, 8.6).
+                working = enabled;
+                group = size * 2;
                 LabelShrink::Completed { result, check }
             }
+            // 8.16: a group that cannot be removed together settles none of
+            // its Labels; its first half is next.
+            _ if size > 1 => {
+                group = size / 2;
+                continue;
+            }
+            result => LabelShrink::Completed { result, check },
         };
-        labels.push(LabelOutcome {
-            label: label.clone(),
-            element: element.clone(),
-            shrink,
-        });
+        for (label, element) in members {
+            labels.push(LabelOutcome {
+                label: label.clone(),
+                element: element.clone(),
+                shrink: shrink.clone(),
+            });
+        }
+        at += size;
     }
     finish(input, records, labels, working)
 }
@@ -342,6 +397,11 @@ fn processing_order(input: &ShrinkInput<'_>) -> Result<Vec<(Label, ElementId)>, 
             tie: &b.1,
         })
     });
+    // 8.16: in a Fallback_Pass the Labels outside the unconfirmed core come
+    // first, each part in the order above (the sort is stable).
+    if let Some(core) = input.unconfirmed_core {
+        v.sort_by_key(|(l, _, _)| core.contains(l));
+    }
     Ok(v.into_iter().map(|(l, e, _)| (l, e)).collect())
 }
 
@@ -626,6 +686,7 @@ mod tests {
                 hypotheses: &self.hyps,
                 element_span: &element_span,
                 settings: &SETTINGS,
+                unconfirmed_core: None,
             }
         }
     }
@@ -646,6 +707,200 @@ mod tests {
             result,
             check: check_ids::shrink(&ObligationId::new("o"), index),
         }
+    }
+
+    /// A Fallback_Pass over Labels G1..G`n` (elements g1.., in that span
+    /// order) and K (element k, last), where Z3's unconfirmed core is {K}.
+    struct Groups {
+        ob: ObligationId,
+        initial: CheckId,
+        start: Core,
+        core: LabelSet,
+        hyps: HypothesisMap,
+    }
+
+    fn groups(n: usize) -> Groups {
+        let mut names: Vec<(String, String)> = (1..=n)
+            .map(|i| (format!("g{i}"), format!("G{i}")))
+            .collect();
+        names.push(("k".into(), "K".into()));
+        let hyps = HypothesisMap {
+            labels: names
+                .iter()
+                .map(|(e, l)| (ElementId::new(e.as_str()), Label::new(l.as_str())))
+                .collect(),
+            ..HypothesisMap::default()
+        };
+        let ob = ObligationId::new("o");
+        Groups {
+            initial: check_ids::initial(&ob),
+            ob,
+            start: Core {
+                labels: hyps.labels.values().cloned().collect(),
+                elements: hyps.labels.keys().cloned().collect(),
+            },
+            core: labels(&["K"]),
+            hyps,
+        }
+    }
+
+    fn group_span(e: &ElementId) -> Option<SourceSpan> {
+        match e.as_str().strip_prefix('g') {
+            Some(i) => Some(span("src/b.rs", i.parse().unwrap(), 1)),
+            // before every g: the unconfirmed core still goes last
+            None => Some(span("src/a.rs", 1, 1)),
+        }
+    }
+
+    impl Groups {
+        fn input(&self) -> ShrinkInput<'_> {
+            ShrinkInput {
+                obligation: &self.ob,
+                initial_core: &self.start,
+                baseline_cost: 100_000,
+                confirmation_check: &self.initial,
+                hypotheses: &self.hyps,
+                element_span: &group_span,
+                settings: &SETTINGS,
+                unconfirmed_core: Some(&self.core),
+            }
+        }
+    }
+
+    fn enabled(fake: &Fake) -> Vec<LabelSet> {
+        fake.calls.iter().map(|c| c.enabled.clone()).collect()
+    }
+
+    /// 8.16: groups double while they can be removed; the group that would
+    /// leave the unconfirmed core is not run; the core's Labels come last.
+    #[test]
+    fn a_fallback_pass_removes_the_labels_outside_the_core_in_doubling_groups() {
+        let g = groups(7);
+        let clock = SimulatedClock::new();
+        let mut b = budget(100, &clock);
+        let mut fake = Fake::new(
+            &clock,
+            vec![
+                step(CheckResult::Unsat), // G1
+                step(CheckResult::Unsat), // G2 G3
+                // G4..G7 would leave {K}: not run
+                step(CheckResult::Unsat), // G4 G5
+                // G6 G7 would leave {K}: not run
+                step(CheckResult::Unsat), // G6
+                step(CheckResult::Sat),   // G7, alone: it runs
+                step(CheckResult::Sat),   // K
+            ],
+        );
+        let o = run_shrinking_pass(&mut fake, &g.input(), Shrinking::Enabled { budget: &mut b })
+            .unwrap();
+        assert_eq!(
+            enabled(&fake),
+            [
+                labels(&["G2", "G3", "G4", "G5", "G6", "G7", "K"]),
+                labels(&["G4", "G5", "G6", "G7", "K"]),
+                labels(&["G6", "G7", "K"]),
+                labels(&["G7", "K"]),
+                labels(&["K"]),
+                labels(&["G7"]),
+            ]
+        );
+        // every Label of a group has the group's Shrink_Check
+        assert_eq!(
+            shrinks(&o),
+            [
+                ("G1", done(CheckResult::Unsat, 0)),
+                ("G2", done(CheckResult::Unsat, 1)),
+                ("G3", done(CheckResult::Unsat, 1)),
+                ("G4", done(CheckResult::Unsat, 2)),
+                ("G5", done(CheckResult::Unsat, 2)),
+                ("G6", done(CheckResult::Unsat, 3)),
+                ("G7", done(CheckResult::Sat, 4)),
+                ("K", done(CheckResult::Sat, 5)),
+            ]
+        );
+        assert_eq!(o.final_core.labels, labels(&["G7", "K"]));
+        assert_eq!(o.final_core_check, check_ids::shrink(&g.ob, 3));
+    }
+
+    /// 8.16: a group that is not unsat settles no Label and is halved; its
+    /// Check_Record is kept.
+    #[test]
+    fn a_group_that_cannot_be_removed_is_halved_and_settles_nothing() {
+        let g = groups(4);
+        let clock = SimulatedClock::new();
+        let mut b = budget(100, &clock);
+        let mut fake = Fake::new(
+            &clock,
+            vec![
+                step(CheckResult::Unsat),                 // G1
+                step(CheckResult::ResourceLimitExceeded), // G2 G3: settles nothing
+                step(CheckResult::Unsat),                 // G2
+                // G3 G4 would leave {K}: not run
+                step(CheckResult::Sat),   // G3
+                step(CheckResult::Unsat), // G4
+                step(CheckResult::Sat),   // K
+            ],
+        );
+        let o = run_shrinking_pass(&mut fake, &g.input(), Shrinking::Enabled { budget: &mut b })
+            .unwrap();
+        assert_eq!(
+            shrinks(&o),
+            [
+                ("G1", done(CheckResult::Unsat, 0)),
+                ("G2", done(CheckResult::Unsat, 2)),
+                ("G3", done(CheckResult::Sat, 3)),
+                ("G4", done(CheckResult::Unsat, 4)),
+                ("K", done(CheckResult::Sat, 5)),
+            ]
+        );
+        assert_eq!(o.records.len(), 6);
+        assert_eq!(o.records[1].result, CheckResult::ResourceLimitExceeded);
+        assert_eq!(o.records[1].enabled_labels, ids(&["g4", "k"]));
+        assert_eq!(o.final_core.labels, labels(&["G3", "K"]));
+    }
+
+    /// A pass in which nothing can be removed runs one Shrink_Check per
+    /// Label: a group never grows past one.
+    #[test]
+    fn a_fallback_pass_with_nothing_to_remove_runs_one_check_per_label() {
+        let g = groups(5);
+        let clock = SimulatedClock::new();
+        let mut b = budget(100, &clock);
+        let mut fake = Fake::new(&clock, vec![step(CheckResult::Sat); 6]);
+        let o = run_shrinking_pass(&mut fake, &g.input(), Shrinking::Enabled { budget: &mut b })
+            .unwrap();
+        assert_eq!(fake.calls.len(), 6);
+        assert!(fake.calls.iter().all(|c| c.enabled.len() == 5));
+        assert_eq!(o.final_core.labels, g.start.labels);
+        assert_eq!(o.final_core_check, g.initial);
+    }
+
+    /// The Time_Budget ending inside a group's Shrink_Check stops every
+    /// Label of the group; the rest never start (9.3, 9.7).
+    #[test]
+    fn a_stopped_group_stops_each_of_its_labels() {
+        let g = groups(4);
+        let clock = SimulatedClock::new();
+        let mut b = budget(3, &clock);
+        let mut slow = step(CheckResult::Unsat);
+        slow.secs = 10;
+        let mut fake = Fake::new(&clock, vec![step(CheckResult::Unsat), slow]);
+        let o = run_shrinking_pass(&mut fake, &g.input(), Shrinking::Enabled { budget: &mut b })
+            .unwrap();
+        let stopped = LabelShrink::Stopped {
+            check: check_ids::shrink(&g.ob, 1),
+        };
+        assert_eq!(
+            shrinks(&o),
+            [
+                ("G1", done(CheckResult::Unsat, 0)),
+                ("G2", stopped.clone()),
+                ("G3", stopped),
+                ("G4", LabelShrink::NotStarted),
+                ("K", LabelShrink::NotStarted),
+            ]
+        );
+        assert_eq!(o.final_core.labels, labels(&["G2", "G3", "G4", "K"]));
     }
 
     #[test]

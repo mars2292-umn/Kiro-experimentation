@@ -136,6 +136,7 @@ fn key(q: QueryRef<'_>) -> String {
     match q {
         QueryRef::Obligation(o) => o.as_str().to_owned(),
         QueryRef::Precondition(f) => format!("pre:{}", f.as_str()),
+        QueryRef::ExternalUse(o) => format!("ext:{}", o.as_str()),
     }
 }
 

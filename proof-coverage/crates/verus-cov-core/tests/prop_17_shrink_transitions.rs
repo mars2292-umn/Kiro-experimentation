@@ -217,6 +217,7 @@ fn run(c: &Case) -> Run {
                         hypotheses: &case.hypotheses,
                         element_span: &element_span,
                         settings: &c.settings,
+                        unconfirmed_core: None,
                     },
                     Shrinking::Enabled {
                         budget: &mut budget,

@@ -6,3 +6,4 @@ pub mod cargo;
 pub mod exit;
 pub mod pipeline;
 pub mod tools;
+pub mod workspace;

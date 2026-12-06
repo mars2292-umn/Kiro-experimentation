@@ -7,6 +7,7 @@ pub mod analysis;
 pub mod check;
 pub mod defaults;
 pub mod diagnostic;
+pub mod external;
 pub mod ids;
 pub mod obligation;
 pub mod report;
