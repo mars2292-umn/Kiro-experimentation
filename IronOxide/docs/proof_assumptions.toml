@@ -65,7 +65,7 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 construct = "#[verifier::external_body]"
 item = "ram_write"
 why = "One volatile write of a word of the SRAM (UJ-056a): the model's memory gains that word at that address and nothing else of the model changes."
-evidence = "hw::set_ram_word is raw::write_ram_word, one write_volatile of an address the cores checked; the Kani harness copy_words_is_total_and_in_bounds counts the writes (len / 4, or none for arguments the copy refuses) and reads the destination back."
+evidence = "hw::set_ram_word is raw::write_ram_word, one write_volatile of an address the cores checked; the Kani harness copy_words_is_total_and_in_bounds counts the writes (len / 4, or none for arguments the copy refuses) and reads the destination back. Since 2026-12-05 Cm4Hw::zero_words (a Partition's re-initialization, R14.5) writes through it too: its addresses are the words of an entry of the linker's zero table, which the Config_Checker places inside that Partition's RAM above its stack (init_table_check) and so apart from the Endpoint storage (storage_placed_ok); the model's label record is left as it was on that ground."
 
 [[assumption]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"

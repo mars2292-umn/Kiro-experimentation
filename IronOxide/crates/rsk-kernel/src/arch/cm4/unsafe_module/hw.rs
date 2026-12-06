@@ -156,6 +156,7 @@ extern "C" {
 /// The most table entries walked and the most words zeroed (PR-16; the
 /// bounds of `rsk-entry`'s reset path).
 const INIT_RANGES: usize = 16;
+#[cfg(feature = "coverage")]
 const RAM_WORDS: usize = 65_536;
 
 #[cfg(all(feature = "coverage", target_arch = "arm", target_os = "none"))]
@@ -235,39 +236,44 @@ pub extern "C" fn __atomic_fetch_add_8(counter: *mut u64, value: u64, _order: i3
 pub fn partition_reinit(p: u8) {
     #[cfg(all(target_arch = "arm", target_os = "none"))]
     {
-        // SAFETY (UJ-041): the table is the linker's for this build (the
-        // reset path of rsk-entry walks the same table); the entry's range
-        // is Partition `p`'s own RAM
-        // above its stack, which no Job of `p` uses now (all ended or
-        // killed) and no other Partition can address (its MPU view).
-        unsafe {
-            let mut entry = &__rsk_bss_table as *const InitRange;
-            let mut i = 0;
-            while i < INIT_RANGES {
-                let (start, end) = ((*entry).start, (*entry).end);
-                if start == 0 && end == 0 {
-                    return;
-                }
-                if i == p as usize + 1 {
-                    let mut a = start as usize as *mut u32;
-                    let stop = end as usize as *mut u32;
-                    let mut words = 0;
-                    while a < stop && words < RAM_WORDS {
-                        core::ptr::write_volatile(a, 0);
-                        a = a.add(1);
-                        words += 1;
-                    }
-                    return;
-                }
-                entry = entry.add(1);
-                i += 1;
-            }
-        }
+        // Since 2026-12-05 (the audit's low finding 29) the zeroing loop
+        // is `Cm4Hw::zero_words`, proven by Verus over the word leaf of
+        // the message copy: only the table entry is read here.
+        let (start, end) = init_range(p);
+        let mut hw = crate::arch::cm4::entry::Cm4Hw::new();
+        hw.zero_words(start, end);
     }
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     {
         super::sim::partition_reinit(p)
     }
+}
+
+/// Entry `p + 1` of the linker's zero table as `(start, end)`, or `(0, 0)`
+/// when the table ends before it or holds more entries than are walked
+/// (`INIT_RANGES`): a range `Cm4Hw::zero_words` then writes nothing of.
+#[cfg(all(target_arch = "arm", target_os = "none"))]
+fn init_range(p: u8) -> (u32, u32) {
+    // SAFETY (UJ-041): the table is the linker's for this build (the reset
+    // path of rsk-entry walks the same table), read-only data in the
+    // Kernel's flash; entries are read up to the terminating zeros and no
+    // further than `INIT_RANGES`, and nothing is written.
+    unsafe {
+        let mut entry = &__rsk_bss_table as *const InitRange;
+        let mut i = 0;
+        while i < INIT_RANGES {
+            let (start, end) = ((*entry).start, (*entry).end);
+            if start == 0 && end == 0 {
+                return (0, 0);
+            }
+            if i == p as usize + 1 {
+                return (start, end);
+            }
+            entry = entry.add(1);
+            i += 1;
+        }
+    }
+    (0, 0)
 }
 
 /// Writes a memory-mapped register. Precondition: `addr::kernel_access_ok(a)`

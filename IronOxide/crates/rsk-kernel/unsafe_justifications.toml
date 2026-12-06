@@ -309,9 +309,9 @@ reviewed_on = "2026-10-08"
 
 [[justification]]
 id = "UJ-041"
-summary = "partition_reinit: zeroing a Partition's linker-table range on RESTART_PARTITION (R14.5)"
+summary = "init_range: reading one entry of the linker's zero table for partition_reinit on RESTART_PARTITION (R14.5)"
 kind = "review"
-why_no_machine_check = "The table and ranges come from the linker script of this build; the walk is bounded (INIT_RANGES, RAM_WORDS; PR-16) and runs at the Kernel level with every Job of the Partition ended or killed, so nothing reads the range meanwhile. Kani does not model the linker image."
+why_no_machine_check = "The table comes from the linker script of this build and is read-only data in the Kernel's flash; the walk over its entries is bounded (INIT_RANGES; PR-16) and writes nothing. Kani does not model the linker image. Since 2026-12-05 (the audit's low finding 29) the block only reads: the zeroing loop is Cm4Hw::zero_words, proven by Verus over the word leaf of UJ-056a, and the Config_Checker compares each entry with the layout (init_table_check). Before, this identifier covered the raw-pointer zeroing loop as well."
 reviewed_by = "rsk kernel review (task 7.5)"
 reviewed_on = "2026-11-02"
 
@@ -391,7 +391,7 @@ reviewed_on = "2026-11-07"
 
 [[justification]]
 id = "UJ-056"
-summary = "The RAM word leaves of the Endpoint message copy (task 21.2; behind hw::ram_word and hw::set_ram_word since 2026-11-21, the loop over them proven by Verus as Cm4Hw::copy_words)"
+summary = "The RAM word leaves of the Endpoint message copy (task 21.2; behind hw::ram_word and hw::set_ram_word since 2026-11-21, the loop over them proven by Verus as Cm4Hw::copy_words); since 2026-12-05 the write leaf is also the one access of a Partition's re-initialization (Cm4Hw::zero_words, R14.5)"
 kind = "kani"
 link = "copy_words_is_total_and_in_bounds"
 

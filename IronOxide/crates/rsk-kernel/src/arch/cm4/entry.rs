@@ -880,6 +880,31 @@ pub open spec fn spec_charged(c: u32, last: u32) -> int {
     if c >= last { c - last } else { c + 0x1_0000_0000 - last }
 }
 
+/// `spec_charged` is the true count when fewer than 2^32 cycles passed
+/// (2026-12-05): a counter that read `last` and has since counted `e`
+/// cycles, `e` below 2^32, reads `c`, and `spec_charged(c, last)` is `e`.
+pub proof fn lemma_charged_exact(last: u32, c: u32, e: int)
+    requires 0 <= e < 0x1_0000_0000, c as int == (last as int + e) % 0x1_0000_0000,
+    ensures spec_charged(c, last) == e,
+{
+}
+
+/// The premise of `lemma_charged_exact` in the Kernel's own numbers
+/// (2026-12-05), as `plan::lemma_housekeeping_within_a_period` for the
+/// time base: every timer entry is a charge point (`timer_core`) and the
+/// housekeeping slot recurs every `HOUSEKEEPING_PERIOD` ticks, which are
+/// `CYCLES_PER_TICK` cycles each, so a charge point that follows the one
+/// before by that period and any service latency up to 4,280,000,000
+/// cycles (66.8 s at 64 MHz) is fewer than 2^32 cycles after it. Checked
+/// for the tick length of the configuration Verus is run on. That a timer
+/// entry does run within that latency is the rig's evidence, not this
+/// lemma's.
+pub proof fn lemma_housekeeping_within_the_cycle_counter(latency: int)
+    requires 0 <= latency <= 4_280_000_000,
+    ensures HOUSEKEEPING_PERIOD as int * crate::logic::kernel::CYCLES_PER_TICK as int + latency < 0x1_0000_0000,
+{
+}
+
 /// Cycles consumed by the executing context since the last switch
 /// (HW-13), updating the switch point.
 ///
@@ -887,9 +912,13 @@ pub open spec fn spec_charged(c: u32, last: u32) -> int {
 /// reading of the cycle counter is taken; what is returned is the count
 /// from the charge point before to that reading, and the reading is the
 /// charge point after. So two calls in a row charge two stretches that
-/// meet at one reading and share no cycle. That the cores pass the value
-/// on to the Budget account of the right context, and that fewer than
-/// 2^32 cycles pass between charge points, are not stated here.
+/// meet at one reading and share no cycle. With fewer than 2^32 cycles
+/// between two charge points the count is the true one
+/// (`lemma_charged_exact`), which holds while a timer entry runs within
+/// 66.8 s of the housekeeping period
+/// (`lemma_housekeeping_within_the_cycle_counter`). That the cores pass
+/// the value on to the Budget account of the right context is not stated
+/// here.
 fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> (elapsed: u32)
     ensures
         exists|c: u32| #[trigger] hw.cycle_reading(c)
@@ -5896,6 +5925,20 @@ pub open spec fn copy_ok(dst: int, src: int, len: int) -> bool {
 /// What the Endpoint message copy does to the memory, `m0` before and
 /// `m1` after: no word outside the destination range changes, and under
 /// `copy_ok` every word of the destination is the source's word before.
+/// The most words one re-initialization zeroes (PR-16): the bound of the
+/// reset handler's walk (`rsk-entry`, `RAM_WORDS`), 256 KiB.
+pub const REINIT_WORDS: u32 = 65_536;
+
+/// What `Cm4Hw::zero_words(start, end)` leaves of the memory `m0` in `m1`
+/// (R14.5, 2026-12-05): every word that differs is an aligned word of
+/// `start..end` and is zero, and when the range is one of whole words no
+/// longer than `REINIT_WORDS`, each of its words is zero.
+pub open spec fn zeroed(m0: Map<int, int>, m1: Map<int, int>, start: int, end: int) -> bool {
+    &&& forall|x: int| #[trigger] m1[x] != m0[x] ==> start <= x < end && x % 4 == 0 && m1[x] == 0
+    &&& (start % 4 == 0 && end % 4 == 0 && start <= end && end - start <= 4 * REINIT_WORDS)
+        ==> forall|x: int| start <= x < end && x % 4 == 0 ==> #[trigger] m1[x] == 0
+}
+
 pub open spec fn copied(m0: Map<int, int>, m1: Map<int, int>, dst: int, src: int, len: int) -> bool {
     &&& copy_ok(dst, src, len) ==> forall|j: int| 0 <= j < len / 4 ==> #[trigger] mem_word(m1, dst, j) == mem_word(m0, src, j)
     &&& forall|a: int| !(dst <= a < dst + len) ==> #[trigger] m1[a] == m0[a]
@@ -6214,6 +6257,48 @@ impl Cm4Hw {
             self.model@.store.contains_key(a as int) ==> w as int == self.model@.store[a as int],
     {
         super::unsafe_module::hw::ram_word(a)
+    }
+
+    /// The re-initialization of a Partition's RAM image (R14.5; the
+    /// audit's low finding 29, 2026-12-05): the words of `start..end` are
+    /// zeroed. Until this date the walk was a raw-pointer loop of the
+    /// Kernel_Unsafe_Module, justified by review (UJ-041). Total for every
+    /// argument: nothing is written unless both ends are word-aligned and
+    /// `start <= end`. Every word that changes is an aligned word of the
+    /// range and is zero afterwards, so nothing outside the range is
+    /// written; and a range of at most `REINIT_WORDS` words is zeroed
+    /// whole (`zeroed`). That the range handed in is the restarted
+    /// Partition's own (entry `p + 1` of the linker's zero table, inside
+    /// that Partition's RAM above its stack) is the Config_Checker's
+    /// finding of each binary (`tables_v::init_table_check`).
+    pub fn zero_words(&mut self, start: u32, end: u32)
+        ensures final(self).model@ == (HwModel { mem: final(self).model@.mem, ..old(self).model@ }),
+            zeroed(old(self).model@.mem, final(self).model@.mem, start as int, end as int),
+            final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
+    {
+        if start % 4 != 0 || end % 4 != 0 || start > end {
+            return;
+        }
+        let ghost m0 = self.model@.mem;
+        let mut a: u32 = start;
+        let mut words: u32 = 0;
+        // The bound (PR-16): at most `REINIT_WORDS` words, the bound the
+        // reset handler's walk has.
+        while a < end && words < REINIT_WORDS
+            invariant
+                start % 4 == 0, end % 4 == 0, a % 4 == 0, start <= a <= end, words <= REINIT_WORDS,
+                a as int == start as int + 4 * words as int,
+                self.model@ == (HwModel { mem: self.model@.mem, ..old(self).model@ }),
+                m0 == old(self).model@.mem,
+                self.dropped == old(self).dropped, self.discarded == old(self).discarded,
+                forall|x: int| !(start as int <= x < a as int && x % 4 == 0) ==> #[trigger] self.model@.mem[x] == m0[x],
+                forall|x: int| start as int <= x < a as int && x % 4 == 0 ==> #[trigger] self.model@.mem[x] == 0,
+            decreases end - a,
+        {
+            self.ram_write(a, 0);
+            a += 4;
+            words += 1;
+        }
     }
 
     /// The Endpoint message copy (task 21.2; DD-09, R42.2): `len` bytes
