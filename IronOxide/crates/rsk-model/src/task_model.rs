@@ -244,11 +244,23 @@ impl Task {
     }
 }
 
+/// The core of a Resource as the Task_Model writes it: a core's number, or
+/// a text for a Resource that is not core-local (`"global"`; R27.2). In
+/// JSON it is the number or the text itself, as the schema says. A type
+/// of this crate since 2026-12-06 (it was a `serde_json::Value`), so that
+/// the Analyzer's comparison with core 0 is checked code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ResourceCore {
+    Number(u64),
+    Text(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resource {
     pub id: String,
-    pub core: serde_json::Value,
+    pub core: ResourceCore,
     pub partition: String,
     pub ceiling: u8,
     pub accessors: Vec<String>,

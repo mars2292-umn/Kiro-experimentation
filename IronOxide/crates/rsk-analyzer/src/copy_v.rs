@@ -115,10 +115,6 @@ pub fn timing_of(t: &wc::KernelTiming) -> (v: Timing)
 
 #[verifier::external_type_specification]
 #[verifier::external_body]
-pub struct ExValue(serde_json::Value);
-
-#[verifier::external_type_specification]
-#[verifier::external_body]
 pub struct ExPriorityMapping(tm::PriorityMapping);
 
 #[verifier::external_type_specification]
@@ -183,6 +179,9 @@ pub struct ExPartition(tm::Partition);
 pub struct ExTask(tm::Task);
 
 #[verifier::external_type_specification]
+pub struct ExResourceCore(tm::ResourceCore);
+
+#[verifier::external_type_specification]
 pub struct ExResource(tm::Resource);
 
 #[verifier::external_type_specification]
@@ -201,15 +200,20 @@ pub struct ExChain(tm::Chain);
 pub struct ExTaskModel(tm::TaskModel);
 
 /// The Resource's core is the number 0 (R27.2; the Task_Model writes a
-/// global Resource's core as text). What the JSON value is is the
-/// library's: this is the one comparison of the copy that is trusted.
-pub uninterp spec fn core_zero(v: serde_json::Value) -> bool;
+/// global Resource's core as text). Checked code since 2026-12-06: the
+/// core is a type of the Task_Model's crate (`ResourceCore`), where it was
+/// a JSON value compared by a trusted function.
+pub open spec fn core_zero(v: tm::ResourceCore) -> bool {
+    v == tm::ResourceCore::Number(0)
+}
 
-#[verifier::external_body]
-pub fn core_is_zero(v: &serde_json::Value) -> (r: bool)
+pub fn core_is_zero(v: &tm::ResourceCore) -> (r: bool)
     ensures r == core_zero(*v),
 {
-    *v == serde_json::json!(0)
+    match v {
+        tm::ResourceCore::Number(n) => *n == 0,
+        tm::ResourceCore::Text(_) => false,
+    }
 }
 
 /// Two lists of texts are the same texts in the same order.

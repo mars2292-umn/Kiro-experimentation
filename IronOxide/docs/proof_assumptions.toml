@@ -468,20 +468,6 @@ evidence = "The type is transparent to Verus (its definition is read, not assume
 file = "crates/rsk-analyzer/src/copy_v.rs"
 construct = "#[verifier::external_type_specification]"
 item = ""
-why = "ExValue: `serde_json::Value`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
-evidence = "No function of the module reads a value of the type; nothing is assumed about it."
-
-[[assumption]]
-file = "crates/rsk-analyzer/src/copy_v.rs"
-construct = "#[verifier::external_body]"
-item = ""
-why = "ExValue is opaque: `serde_json::Value` is a third-party type. Its one use is `core_is_zero`."
-evidence = "Nothing is assumed about its values but what `core_is_zero`'s entry says."
-
-[[assumption]]
-file = "crates/rsk-analyzer/src/copy_v.rs"
-construct = "#[verifier::external_type_specification]"
-item = ""
 why = "ExPriorityMapping: `rsk_model::task_model::PriorityMapping`, declared so that the structure that has it as a field can be declared; opaque (see the `external_body` beside it)."
 evidence = "No function of the module reads a value of the type; nothing is assumed about it."
 
@@ -695,6 +681,13 @@ item = ""
 why = "ExResource: `rsk_model::task_model::Resource`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
 
+
+[[assumption]]
+file = "crates/rsk-analyzer/src/copy_v.rs"
+construct = "#[verifier::external_type_specification]"
+item = ""
+why = "ExResourceCore: `rsk_model::task_model::ResourceCore`, the core of a Resource as the Task_Model writes it (a number, or a text for a global Resource), a public enum of `rsk-model` since 2026-12-06; `core_is_zero` matches on it. Until that date the field was a `serde_json::Value` behind an opaque specification and `core_is_zero` was trusted."
+evidence = "The type is transparent to Verus (its definition is read, not assumed)."
 [[assumption]]
 file = "crates/rsk-analyzer/src/copy_v.rs"
 construct = "#[verifier::external_type_specification]"
@@ -729,17 +722,6 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExTaskModel: `rsk_model::task_model::TaskModel`, a structure of the parsed inputs with public fields, defined in `rsk-model`; `front_of`, `recs_of` and `timing_of` read its fields. No axiom about its values."
 evidence = "The type is transparent to Verus (its definition is read, not assumed); the copies' statements (`front_is`, `rec_is`, `timing_is`) are about its fields."
-
-[[assumption]]
-file = "crates/rsk-analyzer/src/copy_v.rs"
-construct = "#[verifier::external_body]"
-item = "core_is_zero"
-why = "The comparison of a Resource's `core`, a `serde_json::Value`, with the JSON number 0 (R27.2; a global Resource's core is written as text). Specification: the result is the uninterpreted `core_zero` of the value (that the comparison is a function of the value, and nothing of what it answers)."
-evidence = "One line, `*v == serde_json::json!(0)`, the comparison `prepare` made before 2026-11-29; the test `r27_2_a_global_resource_and_an_endpoint_on_another_core_are_rejected_citing_ng_01` feeds a Resource on another core and checks the rejection."
-
-# 2026-11-29: crates/rsk-gen/src/image_v.rs, the images of the derived
-# configuration that the Generator's two proven acceptance checks decide on.
-# The types are the Generator's own, declared outside `verus!`.
 
 [[assumption]]
 file = "crates/rsk-gen/src/image_v.rs"

@@ -147,7 +147,7 @@ fn r28_5_a_task_on_another_core_is_rejected_citing_ng_01() {
 fn r27_2_a_global_resource_and_an_endpoint_on_another_core_are_rejected_citing_ng_01() {
     let mut m: TaskModel = rsk_model::read_task_model(DEMO).unwrap();
     let resource = m.resources[0].id.clone();
-    m.resources[0].core = serde_json::json!("global");
+    m.resources[0].core = rsk_model::task_model::ResourceCore::Text("global".into());
     let (w, t) = placeholders::make(&m, HASH, "off");
     assert_rejects(&rejections_of(&m, &w, &t, &manifest(&m), &dev()), "NG-01", &resource);
 
