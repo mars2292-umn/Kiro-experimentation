@@ -9,9 +9,10 @@ cost when measured, and what a smaller upstream change would remove.
 A move changes all of these together:
 
 - `build.sh`: `COMMIT`.
-- `../src/pinned.rs`: an entry in `SUPPORTED_VERUS` (version string and
-  commit), `VERUS_PATCH_SHA256` (the new patch's hash) and, if the bundled Z3
-  changes, `SUPPORTED_Z3_VERSIONS`.
+- `../src/pinned.rs`: an entry in `SUPPORTED_VERUS` (version string, commit
+  and the new patch's hash) and, if the bundled Z3 changes,
+  `SUPPORTED_Z3_VERSIONS`. Goal notes that upstream renamed go in the rule
+  table there too.
 - `.tools/env.sh` and the README's install section, which name the release
   Verus and its Z3.
 - The recorded Verus outputs under `../tests/data/` (version JSON and the
@@ -61,6 +62,37 @@ merged 19 files cleanly and left 16 conflicting hunks in 6 files:
 The two-month drift is a few hours of hand merging, then a test run. The
 conflicts sit where the patch has to be: where VIR statements become AIR,
 and where AIR assumptions become SMT.
+
+## The port that was made (2026-12-05)
+
+The patch was then ported to that commit
+(`6b7d8968a571dbbd0bf17b812a20c444e8b849eb`, version `0.2026.12.05.6b7d896`,
+Rust toolchain 1.100.1, the same Z3 4.16.0). The result is
+`verus-0.2026.12.05.6b7d896.patch`, a second entry in `SUPPORTED_VERUS`.
+Beyond the 16 conflicting hunks it needed:
+
+- Three compile fixes for upstream changes outside the conflicts: a new
+  exhaustive match over SST statements (`vir_observer.rs`) needed an arm for
+  `CovLabel`, and two types changed in `verifier.rs` (the source map's path,
+  a message string that is now an `Arc<str>`).
+- One behaviour fix that no compiler found. Upstream stopped wrapping a
+  const's value in a block, so the value was no longer a block's tail and
+  got no Source_Element: its overflow and shift hypotheses came out
+  unattributed. `vir/src/cov.rs` now makes a body that is not a block an
+  element itself. The fixture `const_item` caught this.
+- One change on Verus_Cov's side: upstream renamed the bit-vector goal note
+  to "`bit_vector` assertion not satisfied". `pinned.rs` accepts both.
+
+With these, the real-tool tests of `verus-cov-verus` and `verus-cov-cli`
+pass on the ported build, except the four `cargo verus-cov` tests. Those
+skip, because their fixture workspace locks the registry crates (vstd and
+the macro crates) of the older version. The port was not run on a large
+crate for the same reason: the measured crates depend on the older vstd.
+It was also not checked that the SMT is byte-identical to the unpatched
+commit's when `VERUS_COV_DIR` is unset.
+
+The whole port took one working session. Most of the time went to the const
+change, which only a test could find.
 
 ## What the patch hooks, by kind
 

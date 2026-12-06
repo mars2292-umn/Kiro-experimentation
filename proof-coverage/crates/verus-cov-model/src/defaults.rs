@@ -77,11 +77,13 @@ impl TimeBudgetSetting {
     }
 }
 
-/// The D-2 default Time_Budget: 6 times the Verus wall-clock time, capped at
-/// 15 minutes (design, Design Decisions and Rationale).
+/// The D-2 default Time_Budget: 10 times the Verus wall-clock time, capped at
+/// 30 minutes (design, Design Decisions and Rationale). Until 2026-12-05 it
+/// was 6 times and 15 minutes, which ran out on most of the real crates
+/// measured: their Shrinking_Passes need 4 to 9 times the Verus time.
 pub const TIME_BUDGET: TimeBudgetSetting = TimeBudgetSetting::DerivedFromVerusTime {
-    multiple: 6.0,
-    cap_seconds: 900.0,
+    multiple: 10.0,
+    cap_seconds: 1800.0,
 };
 
 /// The duration syntax of the Time_Budget option (D-2): a positive number
@@ -258,8 +260,8 @@ mod tests {
 
     #[test]
     fn time_budget_setting() {
-        assert_eq!(TIME_BUDGET.in_effect_seconds(10.0), 60.0);
-        assert_eq!(TIME_BUDGET.in_effect_seconds(1_000.0), 900.0);
+        assert_eq!(TIME_BUDGET.in_effect_seconds(10.0), 100.0);
+        assert_eq!(TIME_BUDGET.in_effect_seconds(1_000.0), 1_800.0);
         assert_eq!(
             TimeBudgetSetting::Seconds { seconds: 42.0 }.in_effect_seconds(1.0),
             42.0
@@ -267,7 +269,7 @@ mod tests {
         let json = serde_json::to_string(&TIME_BUDGET).unwrap();
         assert_eq!(
             json,
-            r#"{"kind":"derived_from_verus_time","multiple":6.0,"cap_seconds":900.0}"#
+            r#"{"kind":"derived_from_verus_time","multiple":10.0,"cap_seconds":1800.0}"#
         );
         assert_eq!(
             serde_json::from_str::<TimeBudgetSetting>(&json).unwrap(),

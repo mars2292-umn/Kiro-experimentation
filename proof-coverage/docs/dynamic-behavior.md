@@ -92,7 +92,7 @@ What to notice:
   (`PrimaryQueries::new`). If the sidecar cannot be read, the run becomes a
   Verus error.
 - The wall-clock time of `driver.run` is the base of the default
-  Time_Budget: 6 times that time, at most 15 minutes, unless
+  Time_Budget: 10 times that time, at most 30 minutes, unless
   `--verus-cov-time-budget` is given.
 
 ### 1.2 The verified path

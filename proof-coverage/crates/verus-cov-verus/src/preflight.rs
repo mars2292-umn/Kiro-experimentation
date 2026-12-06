@@ -22,8 +22,8 @@
 
 use crate::pinned::{
     self, BuildRefusal, PATCH_SHA256_FILE, SUPPORTED_VERUS, SUPPORTED_Z3_VERSIONS, SupportedVerus,
-    VERUS_PATCH_SHA256, VerusBuild, Z3_ARGS, Z3_EXECUTABLE, Z3_LOOKUP_ORDER, Z3_PATH_ENV,
-    Z3_VERSION_COMMAND, Z3Location,
+    VerusBuild, Z3_ARGS, Z3_EXECUTABLE, Z3_LOOKUP_ORDER, Z3_PATH_ENV, Z3_VERSION_COMMAND,
+    Z3Location,
 };
 use crate::unsupported_args::{FoundDeniedArgument, find_denied_arguments};
 use sha2::{Digest, Sha256};
@@ -333,7 +333,7 @@ impl fmt::Display for PreflightFailure {
                     None => write!(f, "there is no {PATCH_SHA256_FILE} file beside it")?,
                     Some(h) => write!(
                         f,
-                        "its {PATCH_SHA256_FILE} is {h:?}, not {VERUS_PATCH_SHA256} \
+                        "its {PATCH_SHA256_FILE} is {h:?}, not the hash of this version's patch \
                          (rebuild it with crates/verus-cov-verus/primary-patch/build.sh)"
                     )?,
                 }
@@ -500,7 +500,7 @@ mod tests {
     fn version_support_checks() {
         let v = &SUPPORTED_VERUS[0];
         let verus = Path::new("/opt/verus/verus");
-        let hash = Some(VERUS_PATCH_SHA256);
+        let hash = Some(v.patch_sha256);
         let ok = SolverVersions {
             verus_version: format!("{}{}", v.version, pinned::PATCHED_VERSION_SUFFIX),
             verus_commit: v.commit.into(),

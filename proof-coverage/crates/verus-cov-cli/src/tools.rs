@@ -12,10 +12,18 @@
 //! ```text
 //! PATH="$VERUS_COV_PATCHED_DIR:$PATH" verus-cov src/lib.rs --crate-type=lib
 //! ```
+//!
+//! **The Check solver.** When [`Z3_FORK_ENV`] (`VERUS_COV_Z3_FORK`) names the
+//! `z3fork` helper (`crates/verus-cov-solver/fork-helper/`), the Checks run
+//! on it in fork mode, which parses each query once instead of once per
+//! Check. Verus still runs its own Z3. The helper must report the same Z3
+//! version, and the report's `z3_sha256` is then the helper's hash, since
+//! the helper's resource counts differ slightly from the executable's.
 
 use crate::pipeline::{Prepared, Tools};
 use std::ffi::OsString;
-use verus_cov_core::driver_api::{QueryAccess, SolverVersions, VerusDriver};
+use std::path::PathBuf;
+use verus_cov_core::driver_api::{PreflightError, QueryAccess, SolverVersions, VerusDriver};
 use verus_cov_core::solver_api::SolverProvider;
 use verus_cov_solver::z3_session::Z3Provider;
 use verus_cov_verus::fallback::{CrateArgs, FallbackDriver};
@@ -28,12 +36,20 @@ use verus_cov_verus::source_model::ExtractConfig;
 #[derive(Debug, Clone, Default)]
 pub struct SystemTools {
     pub env: ToolEnv,
+    /// [`Z3_FORK_ENV`], when set and not empty.
+    pub z3_fork: Option<PathBuf>,
 }
+
+/// Names the `z3fork` helper that runs the Checks (module documentation).
+pub const Z3_FORK_ENV: &str = "VERUS_COV_Z3_FORK";
 
 impl SystemTools {
     pub fn from_process() -> Self {
         Self {
             env: ToolEnv::from_process(),
+            z3_fork: std::env::var_os(Z3_FORK_ENV)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
         }
     }
 }
@@ -51,7 +67,22 @@ pub fn extract_config(verus_args: &[OsString]) -> ExtractConfig {
 
 impl Tools for SystemTools {
     fn prepare(&self, verus_args: &[OsString]) -> Result<Prepared<'_>, PreflightFailure> {
-        let p = preflight::preflight(verus_args, &self.env)?;
+        let mut p = preflight::preflight(verus_args, &self.env)?;
+        if let Some(helper) = &self.z3_fork {
+            let version =
+                preflight::detect_z3_version(helper).map_err(PreflightFailure::Detection)?;
+            if version != p.versions.z3_version {
+                return Err(PreflightFailure::UnsupportedZ3 {
+                    version,
+                    z3_path: helper.clone(),
+                });
+            }
+            p.versions.z3_sha256 = preflight::sha256_file(helper).map_err(|e| {
+                PreflightFailure::Detection(PreflightError::Z3VersionUnknown {
+                    reason: format!("could not read {}: {e}", helper.display()),
+                })
+            })?;
+        }
         let driver: Box<dyn VerusDriver> = match (p.supported.approach, p.build) {
             (IntegrationApproach::PatchedVerus, VerusBuild::Patched) => Box::new(PrimaryDriver {
                 verus: p.verus.clone(),
@@ -82,6 +113,9 @@ impl Tools for SystemTools {
         versions: &SolverVersions,
         queries: &'q (dyn QueryAccess + Sync),
     ) -> Box<dyn SolverProvider + 'q> {
-        Box::new(Z3Provider::new(versions.z3_path.clone(), queries))
+        match &self.z3_fork {
+            Some(helper) => Box::new(Z3Provider::forking(helper.clone(), queries)),
+            None => Box::new(Z3Provider::new(versions.z3_path.clone(), queries)),
+        }
     }
 }

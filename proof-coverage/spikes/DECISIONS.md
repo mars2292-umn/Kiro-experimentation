@@ -808,7 +808,9 @@ word.
   and a `reveal_with_fuel` of a recursive one, that a proof needs are spec
   `necessary`. A spare reveal is not. The recursive function's termination
   goal has no unattributed hypothesis.
-- **Overhead: a fork-per-check Z3 was tried and not adopted.** Reading the
+- **Overhead: a fork-per-check Z3 was tried and not adopted** (superseded
+  later the same day, see the next section: the difference in resource
+  counts had a cause, and it was removed). Reading the
   query is about half of each check on the fast crates (55% on the timing
   analyzer by the per-goal minimum). A helper linked against the Z3 4.16.0
   release's `libz3.a` read a captured query once and forked a child per
@@ -820,11 +822,59 @@ word.
   gives. Doing it inside the `z3` executable would mean building and
   patching Z3 as well as Verus. The README states the measurement.
 
+## Decided 2026-12-05 (evening): the forking solver, the default Time_Budget, a second Verus version
+
+- **The forking solver is adopted as an option (Requirement 26).** The
+  afternoon's entry said the Z3 library counts resources differently from
+  the `z3` executable. That was wrong about the cause. Verus's queries set
+  global parameters (`auto_config`, and module parameters such as
+  `smt.mbqi`) with `set-option`. The executable applies them before it
+  creates its context; through the library they must be set with
+  `Z3_global_param_set` before `Z3_mk_context`, or they have no effect. With
+  that, the helper (`crates/verus-cov-solver/fork-helper/`) gives the
+  executable's verdicts and statuses: on three crates (65,649 checks) no
+  verdict and no Element_Status differed, and 189 checks differed in their
+  resource count (by at most 305 units on the crate where the largest
+  difference was taken), for a cause not found. On the kernel crate
+  one verdict and eight statuses differed, where the Time_Budget ran out at
+  a different point. The library also prints `WARNING` lines into its
+  answers; the helper turns them off.
+  It is opt-in (`VERUS_COV_Z3_FORK=<helper>`), because it is a second
+  binary to build and its counts are not bit-for-bit the executable's. The
+  report's `z3_sha256` is then the helper's. Verus's own run still uses `z3`.
+  Measured total time over Verus time, 14 cores: 4.7x, 2.8x, 9.4x, 5.9x,
+  8.5x, 10.7x, 8.1x on seven crates (4x to 25x with `z3`), and no gain on
+  the kernel crate (8.4x), where solving, not reading, is the cost.
+- **The default Time_Budget is 10 times the Verus time, capped at 30
+  minutes** (was 6 times, capped at 15 minutes). With the Fallback_Pass the
+  Shrinking_Passes need 4 to 9 times the Verus time on the measured crates,
+  so the old default ran out on most of them. The kernel crate still does
+  not finish under the cap: it needs about 31 minutes in all with a
+  60-minute budget, 1,290 s of it on one goal's 146 fallback checks. With
+  the budget exhausted it loses the statuses of 64 goals (3 elements).
+- **A second Verus version is supported**: `0.2026.12.05.6b7d896`, upstream
+  `main` on the day, 335 commits past the pinned one. `PORTING.md` has what
+  the port took. Each `SUPPORTED_VERUS` entry now carries its own patch
+  hash. It is checked on the fixture crates only; the pinned version stays
+  the one that is installed by default and measured.
+- **A user's `--emit` does not conflict.** Three forms were run
+  (`a_users_emit_argument_does_not_stop_the_run`); rustc takes the union,
+  and the user's dep-info file is not written, as with Verus itself.
+- **The unlisted goal notes were audited** against the pinned Verus source
+  (every `error(...)` and note string reaching an assertion). Four were
+  missing (three about opening invariants, one about an atomic
+  precondition) and are added. The audit is a reading of one commit, not a
+  proof; the ported version renamed one note, which the fixtures caught.
+
 ## Still open
 
-- **Cross-machine determinism** of `rlimit-count` (Spike 3).
-- **The list of unlisted goal notes is not proven complete.** It was taken
-  from the Verus source at the pinned commit. Task 22 integration tests
-  should add any note they find.
-- **A user's `--emit`** may conflict with the added `--emit=dep-info`. This is
-  not tested. Task 22 tests it; if it conflicts, `--emit` joins the deny-list.
+- **Cross-machine determinism** of `rlimit-count` (Spike 3). It needs a
+  second machine or operating system; none was available, so nothing new is
+  known.
+- **The list of unlisted goal notes** is audited for the pinned commit, not
+  proven complete, and not audited for the second version beyond what the
+  fixtures exercise.
+- **The second Verus version on a large crate**, and byte-identity of its
+  SMT with `VERUS_COV_DIR` unset.
+- **The few-unit differences in resource counts** between the forking
+  helper and the `z3` executable.

@@ -362,7 +362,12 @@ fn preflight_with_fake_tools() {
     };
     let p = preflight::preflight(&[], &env).unwrap();
     assert_eq!(p.verus, bin.join("verus"));
-    assert_eq!(p.supported, &SUPPORTED_VERUS[0]);
+    // whichever supported version the build is of
+    assert!(
+        SUPPORTED_VERUS.iter().any(|v| v == p.supported),
+        "{:?}",
+        p.supported
+    );
     assert_eq!(p.build, VerusBuild::Patched);
     assert_eq!(p.versions.z3_version, "4.16.0");
     // Found beside Verus, the real path of the directory.
@@ -528,7 +533,12 @@ fn real_preflight_accepts_the_patched_build() {
         z3_path: Some(z3.clone().into_os_string()),
     };
     let p = preflight::preflight(&[], &env).unwrap();
-    assert_eq!(p.supported, &SUPPORTED_VERUS[0]);
+    // whichever supported version the build is of
+    assert!(
+        SUPPORTED_VERUS.iter().any(|v| v == p.supported),
+        "{:?}",
+        p.supported
+    );
     assert_eq!(p.build, VerusBuild::Patched);
     assert_eq!(p.versions.z3_version, "4.16.0");
     assert_eq!(p.versions.z3_path, z3);

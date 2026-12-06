@@ -331,6 +331,8 @@ impl Run<'_> {
             .args(&self.verus_args)
             .env("PATH", path)
             .env(Z3_PATH_ENV, &z3)
+            // the Checks run on Z3 itself unless a test asks for the helper
+            .env_remove("VERUS_COV_Z3_FORK")
             .stdin(Stdio::null());
         for (k, v) in &self.env {
             cmd.env(k, v);

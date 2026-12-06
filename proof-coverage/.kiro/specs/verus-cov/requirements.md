@@ -619,6 +619,21 @@ Added on the user's word on 2026-12-05.
 3. WHEN two runs differ only in the number of Jobs and neither Coverage_Report records that the Time_Budget was exhausted, THE Verus_Cov SHALL produce two Coverage_Reports that are equal as JSON values after every Timing_Field is removed from both (Requirement 19.5).
 4. WHEN the Time_Budget is exhausted, THE Core_Analyzer SHALL stop the Shrink_Checks in progress on every Job (Requirement 9.2).
 
+### Requirement 26: Run the Checks on a solver that reads each query once
+
+Added on the user's word on 2026-12-05.
+
+**User Story:** As a CI maintainer, I want a Check not to pay for reading its query again, so that a coverage run on a crate Verus checks quickly costs less than 10 times the Verus run.
+
+#### Acceptance Criteria
+
+1. WHERE the environment variable `VERUS_COV_Z3_FORK` names the `z3fork` helper, THE Solver_Driver SHALL run every Check on that helper: it SHALL send the options and the query once for each helper process and Solver_Seed, and run each Check in a fork of that process as it was after the query was read.
+2. THE result, unsat core and resources consumed of a Check on the helper SHALL depend only on its query, enabled Labels, Resource_Limit and Solver_Seed, as Requirement 25, criterion 2 requires of the Z3 executable.
+3. THE helper SHALL be built against the library of the same Z3 build as the Z3 executable that Verus runs, and SHALL set as Z3 global parameters, before it creates its Z3 context, the options that the executable reads as global parameters, so that a Check on the helper gives the verdict that the executable gives. The measured agreement is recorded in the helper's README.
+4. IF the helper reports a Z3 version other than that of the Z3 executable the preflight found, THEN THE CLI SHALL refuse the run as it refuses an unsupported Z3 (Requirement 20.5).
+5. WHERE the Checks run on the helper, THE Report_Writer SHALL record the SHA-256 of the helper as the Z3 hash of the Run_Metadata, and the Verus runs SHALL still use the Z3 executable.
+6. THE requirements on stopping a Check (Requirement 9, criterion 2) and on Check_Records SHALL hold on the helper as on the Z3 executable.
+
 ## Open Questions
 
 These are unknowns about Verus and Z3 behavior. They are stated as questions and must be answered by investigation before or during design. The requirements that depend on each question are listed.

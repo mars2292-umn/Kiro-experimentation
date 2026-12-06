@@ -33,15 +33,29 @@ pub struct SupportedVerus {
     /// The `verus.commit` field of the same output.
     pub commit: &'static str,
     pub approach: IntegrationApproach,
+    /// SHA-256 of the patch of this version in `primary-patch/`, for an
+    /// entry with [`IntegrationApproach::PatchedVerus`]; else empty.
+    pub patch_sha256: &'static str,
 }
 
-/// The supported Verus versions: exactly one (Spike 7, D-22). There is no
-/// override option.
-pub const SUPPORTED_VERUS: &[SupportedVerus] = &[SupportedVerus {
-    version: "0.2026.10.04.426d8b0",
-    commit: "426d8b01e7ffb910a36c15e1f870ff985bb61eef",
-    approach: IntegrationApproach::PatchedVerus,
-}];
+/// The supported Verus versions (Spike 7, D-22): the pinned one, on which
+/// the tool was developed and measured, and since 2026-12-05 one newer
+/// commit that the patch was ported to (`primary-patch/PORTING.md`). There
+/// is no override option.
+pub const SUPPORTED_VERUS: &[SupportedVerus] = &[
+    SupportedVerus {
+        version: "0.2026.10.04.426d8b0",
+        commit: "426d8b01e7ffb910a36c15e1f870ff985bb61eef",
+        approach: IntegrationApproach::PatchedVerus,
+        patch_sha256: VERUS_PATCH_SHA256,
+    },
+    SupportedVerus {
+        version: "0.2026.12.05.6b7d896",
+        commit: "6b7d8968a571dbbd0bf17b812a20c444e8b849eb",
+        approach: IntegrationApproach::PatchedVerus,
+        patch_sha256: VERUS_PATCH_SHA256_6B7D896,
+    },
+];
 
 /// Which build of a supported Verus version is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +85,11 @@ pub const PATCH_SHA256_FILE: &str = "PATCH_SHA256";
 pub const VERUS_PATCH_SHA256: &str =
     "8072ff2e1842bbe2c082741f65b3c0a7c958fb6f23d988394d827628ce8863a9";
 
+/// SHA-256 of `primary-patch/verus-0.2026.12.05.6b7d896.patch`, the patch
+/// ported to the second supported commit.
+pub const VERUS_PATCH_SHA256_6B7D896: &str =
+    "d892081ad4f2464a47186bf3fa031c798ea73a36cb0a27a8727316a8fa9092a1";
+
 /// Why a detected Verus is not usable, when its version and commit name a
 /// supported entry or its patched build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,7 +114,7 @@ pub enum BuildRefusal {
 ///   only for [`IntegrationApproach::SmtTextCapture`].
 /// - The version with [`PATCHED_VERSION_SUFFIX`] and the same commit, for an
 ///   entry with [`IntegrationApproach::PatchedVerus`]: the patched build,
-///   usable only when the patch hash is [`VERUS_PATCH_SHA256`].
+///   usable only when the patch hash is the entry's `patch_sha256`.
 /// - Anything else is unsupported.
 pub fn supported_build(
     version: &str,
@@ -114,7 +133,7 @@ pub fn supported_build(
         .filter(|e| e.approach == IntegrationApproach::PatchedVerus)
         .ok_or(BuildRefusal::UnsupportedVersion)?;
     let found = patch_sha256.map(str::trim);
-    if found == Some(VERUS_PATCH_SHA256) {
+    if found == Some(entry.patch_sha256) {
         Ok((entry, VerusBuild::Patched))
     } else {
         Err(BuildRefusal::PatchMismatch {
@@ -390,6 +409,10 @@ pub const GOAL_NOTE_RULES: &[GoalNoteRule] = &[
         NoteMatch::Prefix(BIT_VECTOR_NOTE),
         ObligationKind::Assertion,
     ),
+    rule(
+        NoteMatch::Prefix(BIT_VECTOR_NOTE_6B7D896),
+        ObligationKind::Assertion,
+    ),
     // 9: "before loop" and "end of body" are two Proof_Obligations.
     rule(
         NoteMatch::Exact("invariant not satisfied before loop"),
@@ -429,6 +452,8 @@ const fn rule(note: NoteMatch, kind: ObligationKind) -> GoalNoteRule {
 /// The note of a bit-vector query's goal, with or without the per-width
 /// suffix.
 pub const BIT_VECTOR_NOTE: &str = "bitvector assertion not satisfied";
+/// The same note as Verus 0.2026.12.05.6b7d896 words it.
+pub const BIT_VECTOR_NOTE_6B7D896: &str = "`bit_vector` assertion not satisfied";
 
 /// The Obligation_Kind of a goal, from its note and, for a callee
 /// precondition, its callee (Spike 4, Decision 1, first match wins).
@@ -448,7 +473,9 @@ pub fn classify_goal(
     callee: Option<&str>,
     in_bit_vector_function: bool,
 ) -> ObligationKind {
-    if in_bit_vector_function && note.starts_with(BIT_VECTOR_NOTE) {
+    if in_bit_vector_function
+        && (note.starts_with(BIT_VECTOR_NOTE) || note.starts_with(BIT_VECTOR_NOTE_6B7D896))
+    {
         return ObligationKind::Postcondition;
     }
     if note == PRECONDITION_NOTE {
@@ -522,6 +549,13 @@ pub const UNCLASSIFIED_GOAL_NOTES: &[NoteMatch] = &[
          impossible to construct the atomic update",
     ),
     NoteMatch::Exact("callee may open invariants disallowed at call-site"),
+    // Found by the audit of 2026-12-05: every message of an assertion in
+    // the files that lower goals, at the pinned commit, was compared with
+    // this list (spikes/DECISIONS.md).
+    NoteMatch::Exact("callee may open invariants that caller cannot"),
+    NoteMatch::Exact("atomic update may open invariants disallowed at call-site"),
+    NoteMatch::Exact("atomic update may open invariants that caller cannot"),
+    NoteMatch::Exact("cannot show atomic precondition holds before update function"),
 ];
 
 /// Whether an error note is the note of a goal Verus checks: the callee
@@ -689,6 +723,14 @@ mod tests {
             "primary-patch/verus.patch changed: update VERUS_PATCH_SHA256 and rebuild the \
              patched Verus"
         );
+        let ported = include_bytes!("../primary-patch/verus-0.2026.12.05.6b7d896.patch");
+        let hex: String = Sha256::digest(ported)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(hex, VERUS_PATCH_SHA256_6B7D896);
+        assert_eq!(SUPPORTED_VERUS[0].patch_sha256, VERUS_PATCH_SHA256);
+        assert_eq!(SUPPORTED_VERUS[1].patch_sha256, VERUS_PATCH_SHA256_6B7D896);
     }
 
     #[test]

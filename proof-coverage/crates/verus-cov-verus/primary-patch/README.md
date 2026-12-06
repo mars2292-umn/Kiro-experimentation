@@ -54,6 +54,25 @@ unset the SMT sent to Z3 is byte-identical to the release's.
 Verus built from the patched tree reports its version with a `.dirty`
 suffix; the commit it reports is the pinned one.
 
+## The second supported version
+
+`verus-0.2026.12.05.6b7d896.patch` is the same patch ported to Verus commit
+`6b7d8968a571dbbd0bf17b812a20c444e8b849eb` (`PORTING.md` says what the port
+took). `build.sh` builds it with its overrides, into directories of its own:
+
+```sh
+P=crates/verus-cov-verus/primary-patch
+VERUS_COV_COMMIT=6b7d8968a571dbbd0bf17b812a20c444e8b849eb \
+VERUS_COV_PATCH=$PWD/$P/verus-0.2026.12.05.6b7d896.patch \
+VERUS_COV_SRC=$PWD/.tools/verus-port VERUS_COV_OUT=$PWD/.tools/verus-cov-port \
+$P/build.sh
+```
+
+Point `VERUS_COV_PATCHED_VERUS` (or `VERUS_COV_ROOT` for `cargo verus-cov`)
+at `.tools/verus-cov-port` to use it. The preflight accepts a build only
+with the patch hash of its own version (`SUPPORTED_VERUS` in
+`src/pinned.rs`). This version bundles the same Z3 4.16.0.
+
 ## Moving to another Verus version
 
 `port.sh <commit>` applies the patch to another commit with a three-way

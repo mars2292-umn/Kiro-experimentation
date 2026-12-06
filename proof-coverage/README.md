@@ -36,9 +36,12 @@ counted as support for your specification.
 
 ## Setup
 
-`verus-cov` supports exactly one Verus version, `0.2026.10.04.426d8b0`, with
-Z3 `4.16.0`. It runs a slightly patched build of that Verus, which marks each
-part of the SMT queries with the source element it came from.
+`verus-cov` supports two Verus versions, both with Z3 `4.16.0`:
+`0.2026.10.04.426d8b0`, on which it was developed and measured and which
+these steps install, and `0.2026.12.05.6b7d896`, to which the patch was
+ported (see [Limitations](#limitations)). It runs a slightly patched build
+of that Verus, which marks each part of the SMT queries with the source
+element it came from.
 
 1. **Rust.** Install [rustup](https://rustup.rs). The workspace pins its
    toolchain in `rust-toolchain.toml`.
@@ -68,6 +71,18 @@ part of the SMT queries with the source element it came from.
    ```sh
    cargo install --path crates/verus-cov-cli
    ```
+
+5. **Optional: the faster check solver.** On macOS and Linux:
+
+   ```sh
+   crates/verus-cov-solver/fork-helper/build.sh
+   export VERUS_COV_Z3_FORK=$PWD/.tools/verus-cov-z3fork/z3fork
+   ```
+
+   With this variable set, the checks run on a helper that reads each
+   goal's query once instead of once per check. Runs take about half the
+   time on crates Verus checks quickly, with the same statuses (see
+   [its README](crates/verus-cov-solver/fork-helper/README.md)).
 
 `verus-cov` runs the first `verus` on your `PATH`, and refuses to run with
 the unpatched release build (exit code 4). Put the patched build first:
@@ -348,7 +363,7 @@ starts with `--verus-cov-`.
 |---|---|---|
 | `--verus-cov-output=<path>` | `verus-cov-report.json` | Where to write the report. |
 | `--verus-cov-shrinking=enabled\|disabled` | `enabled` | `disabled` skips the one-at-a-time removal pass. Much faster; elements in Z3's first proof are reported `assumed_necessary` instead of `necessary` or `redundant`. |
-| `--verus-cov-time-budget=<n>s\|m\|h` | 6 × the time Verus took, at most 15 minutes | Wall-clock time for the removal pass: time during which at least one removal check is running. When it runs out, the rest is reported `assumed_necessary` with reason `budget_exhausted`. |
+| `--verus-cov-time-budget=<n>s\|m\|h` | 10 × the time Verus took, at most 30 minutes | Wall-clock time for the removal pass: time during which at least one removal check is running. When it runs out, the rest is reported `assumed_necessary` with reason `budget_exhausted`. |
 | `--verus-cov-cost-multiplier=<n>` | `3` | Z3 effort allowed for each removal check, as a multiple of what the goal's first proof cost. Larger values give fewer `unknown` and `resource_limit_exceeded` results, at the cost of time. |
 | `--verus-cov-seed=<n>` | `0` | The Z3 random seed for every check (0 to 2147483647). |
 | `--verus-cov-jobs=<n>` | the number of CPUs | How many goals are checked at once, each in its own Z3 process (1 to 1024). The report does not depend on it unless the time budget runs out. |
@@ -572,11 +587,17 @@ recorded in the report.
 
 ## Limitations
 
-- Only Verus `0.2026.10.04.426d8b0` with Z3 `4.16.0`, and only the patched
-  build. `crates/verus-cov-verus/primary-patch/port.sh` tries the patch on a
-  newer Verus; [`PORTING.md`](crates/verus-cov-verus/primary-patch/PORTING.md)
-  has the rest of a move. Two months of upstream changes left 16 hunks to
-  merge by hand.
+- Only two Verus versions with Z3 `4.16.0`, and only their patched builds:
+  each version needs its own patch. `0.2026.10.04.426d8b0` is the one every
+  measurement here was made on. The patch for `0.2026.12.05.6b7d896`
+  (`primary-patch/verus-0.2026.12.05.6b7d896.patch`) passes the real-tool
+  tests on the fixture crates. It has not been run on a large crate, and the
+  `cargo verus-cov` tests skip on it, because their fixture names the
+  registry crates of the older version.
+  `crates/verus-cov-verus/primary-patch/port.sh` tries a patch on a newer
+  Verus; [`PORTING.md`](crates/verus-cov-verus/primary-patch/PORTING.md) has
+  the rest of a move. Two months of upstream changes left 16 hunks to merge
+  by hand and four further fixes.
 - Results are per crate: an `ensures` used only by callers in *other* crates
   shows as unused.
 - `necessary` is an over-approximation (see above). The removal pass is one
@@ -586,20 +607,17 @@ recorded in the report.
   standard-library `#[derive]` (such as a derived `clone`).
 - A crate where a goal fails only with the labels costs one more Verus run.
 - It is slow: each goal costs two checks plus one per element in its first
-  proof, each re-sending the whole query to Z3 (Z3 has no way to reuse a
-  parsed query without letting earlier checks change later answers). The
-  checks run on `--verus-cov-jobs` workers, one per core by default. Reading
-  the query takes about half of each check on the fast crates. A helper that
-  read a query once and forked a Z3 per check ran six checks 6 times faster,
-  but it uses Z3's library, which counts resources differently from the `z3`
-  program Verus runs, so it was not adopted. On a 14-core
-  laptop, runs on eight crates took from 4 to 25 times as long as Verus:
-  the ratio is lowest for crates whose own verification is slow (a
-  20,000-line crate Verus checks in 3 minutes took 11) and highest for
-  crates Verus checks in a few seconds. Those figures predate the shrinking
-  of unconfirmed cores (`core_not_confirmed`), which made the 20,000-line
-  crate take 19 minutes and use up a 15-minute budget; on a 6,000-element
-  protocol checker it added 8%.
+  proof, and with the `z3` program each check re-sends the whole query (Z3
+  cannot reuse a parsed query without letting earlier checks change later
+  answers). The checks run on `--verus-cov-jobs` workers, one per core by
+  default. On a 14-core laptop, runs on eight real crates took from 4 to 25
+  times as long as Verus alone; with the optional helper of Setup step 5,
+  which forks a Z3 per check from one parsed copy of the query, 3 to 11
+  times. The helper does not help a crate whose checks are slow to solve:
+  a 20,000-line kernel crate that Verus checks in 2.5 minutes takes 19
+  minutes either way with a 15-minute time budget, and 31 minutes to
+  finish every removal check (`--verus-cov-time-budget=60m`), most of it on
+  one goal with 146 elements to try.
 - `redundant` and `unused` are about switching an element's assumption off,
   not deleting its text: an assert that only supplies a trigger term can be
   reported unused and still be needed (see "How far to trust each answer").

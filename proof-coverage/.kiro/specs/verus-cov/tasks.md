@@ -41,7 +41,7 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
 
   - [x] 1.2 Implement `crates/verus-cov-model/src/defaults.rs` as the one place for Default_Settings and open-decision defaults
     - Default_Settings: Shrinking_Pass enabled, Cost_Multiplier 3, fixed default Solver_Seed (0, a constant not derived from time, process, or machine), accepted Solver_Seed range 0 to 2,147,483,647 (Spike 3), default report output path `verus-cov-report.json`
-    - D-2 default Time_Budget, per the design recommendation: 6 times the measured wall-clock time of the Verus invocation, capped at 15 minutes, expressed as a `TimeBudgetSetting` enum defined here (`Seconds` or `DerivedFromVerusTime { multiple, cap_seconds }`, reused by `RunMetadata` in task 4.5) so an absolute default can replace it; duration syntax `<number><s|m|h>`; Time_Budget stop latency 1 second
+    - D-2 default Time_Budget, per the design recommendation: 6 times the measured wall-clock time of the Verus invocation, capped at 15 minutes (10 times and 30 minutes since 2026-12-05), expressed as a `TimeBudgetSetting` enum defined here (`Seconds` or `DerivedFromVerusTime { multiple, cap_seconds }`, reused by `RunMetadata` in task 4.5) so an absolute default can replace it; duration syntax `<number><s|m|h>`; Time_Budget stop latency 1 second
     - D-25 Initial_Check resource limit (adopted 2026-12-03): max(2 × L, L + 100,000) for a Normal_Verus_Run limit L, and no limit when L is absent (Requirement 7.2), as a function with overflow-safe arithmetic
     - D-9 argument rule: reserved option prefix `--verus-cov-`, `=value` form, `--` separator; Verus executable located as `verus` on the search path
     - D-3 obligation processing order: sequential, ascending Proof_Obligation identifier
@@ -768,6 +768,19 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - Fixture `spec_fn_bodies`: a revealed opaque spec function and a recursive one revealed with fuel are spec Necessary, a spare reveal is not, and a recursive spec function's termination obligation has no Unattributed_Hypothesis (`tests/integration/spec_fn_bodies.rs`)
   - _Requirements: 3.1, 5.2, 11.4_
 
+- [x] 39. The forking Check solver (Requirement 26, added on the user's word on 2026-12-05)
+  - `crates/verus-cov-solver/fork-helper/` (`z3fork.c`, `build.sh`, README with the measured agreement and speed); fork mode of `Z3Session` (`Z3Provider::forking`, `Z3Session::start_forking`); `VERUS_COV_Z3_FORK` in `verus_cov_cli::tools`
+  - `tests/real_z3_fork.rs` runs the session tests of `real_z3.rs` on the helper (shared body `tests/real_z3/body.rs`) and compares helper and executable result for result; integration test `the_fork_solver_runs_the_checks`
+  - _Requirements: 26.1 to 26.6_
+
+- [x] 40. Close two open items of the decision log
+  - A user's `--emit` does not stop the run (integration test `a_users_emit_argument_does_not_stop_the_run`)
+  - The unlisted goal notes were audited against the pinned Verus source; four notes added to `UNCLASSIFIED_GOAL_NOTES`
+
+- [x] 41. A second supported Verus version
+  - `primary-patch/verus-0.2026.12.05.6b7d896.patch` (the patch ported to Verus commit `6b7d8968`); `SupportedVerus::patch_sha256` per version; the renamed bit-vector goal note accepted; the version-bound tests choose by the build's version (`cargo_wrapper.rs` skips on another version's build)
+  - The default Time_Budget is 10× the Verus time, capped at 30 minutes (`defaults.rs`)
+
 - [x] 38. A script to move `verus.patch` to another Verus commit
   - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
 
@@ -811,7 +824,8 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
     { "id": 22, "tasks": ["31"] },
     { "id": 23, "tasks": ["32.1", "33", "34"] },
     { "id": 24, "tasks": ["32.2"] },
-    { "id": 25, "tasks": ["35", "36", "37", "38"] }
+    { "id": 25, "tasks": ["35", "36", "37", "38"] },
+    { "id": 26, "tasks": ["39", "40", "41"] }
   ]
 }
 ```

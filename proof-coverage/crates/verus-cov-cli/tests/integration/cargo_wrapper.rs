@@ -9,17 +9,50 @@
 //!
 //! The registry crates of the fixture's `Cargo.lock` (vstd and Verus's macro
 //! crates at the pinned versions) must be in Cargo's local cache: the runs
-//! are offline.
+//! are offline. Those crates belong to one Verus version, so the tests skip
+//! on a build of another supported version.
 
-use crate::harness::{Fixture, Tools, require_tools};
+use crate::harness::{Fixture, Tools};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use verus_cov_cli::exit::ExitStatus;
 use verus_cov_model::defaults::REPORT_OUTPUT_PATH;
 use verus_cov_model::report::{CoverageReport, ResultStatus};
 use verus_cov_report::parser::parse_report;
-use verus_cov_verus::pinned::Z3_PATH_ENV;
+use verus_cov_verus::pinned::{SUPPORTED_VERUS, Z3_PATH_ENV};
 use verus_cov_verus::runner::CaptureDir;
+
+/// The tools, when the Verus build is of the version whose registry crates
+/// the fixture's `Cargo.lock` names.
+fn fixture_tools() -> Result<Tools, String> {
+    let tools = crate::harness::tools()?;
+    let fixture_version = SUPPORTED_VERUS[0].version;
+    let version = tools
+        .verus
+        .parent()
+        .and_then(|d| std::fs::read_to_string(d.join("version.txt")).ok())
+        .unwrap_or_default();
+    if version.starts_with(fixture_version) {
+        Ok(tools)
+    } else {
+        Err(format!(
+            "the fixture names the registry crates of Verus {fixture_version}, and this \
+             build is {version}"
+        ))
+    }
+}
+
+macro_rules! require_fixture_tools {
+    () => {
+        match fixture_tools() {
+            Ok(t) => t,
+            Err(why) => {
+                eprintln!("skipped: {why}");
+                return;
+            }
+        }
+    };
+}
 
 fn wrapper(fixture: &Fixture, tools: &Tools, target_dir: &Path, args: &[&str]) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_cargo-verus-cov"))
@@ -30,6 +63,7 @@ fn wrapper(fixture: &Fixture, tools: &Tools, target_dir: &Path, args: &[&str]) -
         .current_dir(fixture.path())
         .env("VERUS_COV_ROOT", tools.verus.parent().expect("a directory"))
         .env_remove("VERUS_COV_PATCHED_VERUS")
+        .env_remove("VERUS_COV_Z3_FORK")
         .env(Z3_PATH_ENV, &tools.z3)
         .env("CARGO_NET_OFFLINE", "true")
         .stdin(Stdio::null())
@@ -61,7 +95,7 @@ fn owners(report: &CoverageReport) -> Vec<String> {
 /// (24.1, 24.4 to 24.6, 24.9).
 #[test]
 fn a_package_verifies_with_its_features_and_dependencies() {
-    let tools = require_tools!();
+    let tools = require_fixture_tools!();
     let fixture = Fixture::copy("cargo_workspace");
     let target = CaptureDir::new().expect("a temporary directory");
     let before = fixture.snapshot();
@@ -90,7 +124,7 @@ fn a_package_verifies_with_its_features_and_dependencies() {
 /// not compiled, so it has no Proof_Obligation (24.1, 24.6).
 #[test]
 fn no_default_features_turns_off_the_default_feature() {
-    let tools = require_tools!();
+    let tools = require_fixture_tools!();
     let fixture = Fixture::copy("cargo_workspace");
     let target = CaptureDir::new().expect("a temporary directory");
 
@@ -113,7 +147,7 @@ fn no_default_features_turns_off_the_default_feature() {
 /// errors found before anything is built (24.7).
 #[test]
 fn a_package_it_cannot_run_on_is_refused_before_building() {
-    let tools = require_tools!();
+    let tools = require_fixture_tools!();
     let fixture = Fixture::copy("cargo_workspace");
     let target = CaptureDir::new().expect("a temporary directory");
 
@@ -141,7 +175,7 @@ fn a_package_it_cannot_run_on_is_refused_before_building() {
 /// cfg (24.10).
 #[test]
 fn a_build_script_reaches_the_run() {
-    let tools = require_tools!();
+    let tools = require_fixture_tools!();
     let fixture = Fixture::copy("cargo_workspace");
     let target = CaptureDir::new().expect("a temporary directory");
 
@@ -161,7 +195,7 @@ fn a_build_script_reaches_the_run() {
 /// exported first; a package with only a binary needs no `--bin` (24.11).
 #[test]
 fn a_binary_target_is_run_on() {
-    let tools = require_tools!();
+    let tools = require_fixture_tools!();
     let fixture = Fixture::copy("cargo_workspace");
     let target = CaptureDir::new().expect("a temporary directory");
 

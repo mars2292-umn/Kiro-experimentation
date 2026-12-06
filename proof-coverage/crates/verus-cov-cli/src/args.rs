@@ -22,7 +22,7 @@
 //! |---------------------------------------|------------------------------------------|-------------------|
 //! | `--verus-cov-shrinking=<v>`           | `enabled` or `disabled`                  | `enabled`         |
 //! | `--verus-cov-cost-multiplier=<n>`     | a decimal number greater than 0          | `3`               |
-//! | `--verus-cov-time-budget=<d>`         | a decimal number greater than 0 and a unit `s`, `m` or `h` | 6 × the Verus time, at most 15 minutes |
+//! | `--verus-cov-time-budget=<d>`         | a decimal number greater than 0 and a unit `s`, `m` or `h` | 10 × the Verus time, at most 30 minutes |
 //! | `--verus-cov-seed=<n>`                | an integer from 0 to 2147483647          | `0`               |
 //! | `--verus-cov-jobs=<n>`                | an integer from 1 to 1024                | the number of CPUs |
 //! | `--verus-cov-output=<path>`           | a non-empty path                         | `verus-cov-report.json` |

@@ -30,6 +30,15 @@
 //! difference when Z3 answered the interrupt, and 0 when the process had to
 //! be killed, which leaves the count unmeasured. The session stays usable:
 //! the next Check runs on the same process, or on a new one after a kill.
+//!
+//! **Fork mode** ([`Z3Provider::forking`]). The process is `z3fork`
+//! (`fork-helper/` in this crate) instead of `z3`. The options and the query
+//! are sent once per process; each Check is `(verus-cov-fork)`, the commands
+//! above from the first statistics on, and `(verus-cov-exit)`, and runs in a
+//! fork of the process as it was after reading the query. A Check's result
+//! still depends only on its query, Labels, limit and seed, and the query is
+//! parsed once instead of once per Check. A Check with another seed starts a
+//! new process.
 
 use crate::interrupt::StopControl;
 use crate::smt::{self, ProtocolError, Verdict};
@@ -51,6 +60,7 @@ use verus_cov_model::defaults::MAXIMUM_RESOURCE_LIMIT;
 pub struct Z3Provider<'q> {
     z3_path: PathBuf,
     queries: &'q (dyn QueryAccess + Sync),
+    fork_mode: bool,
 }
 
 impl<'q> Z3Provider<'q> {
@@ -60,6 +70,17 @@ impl<'q> Z3Provider<'q> {
         Self {
             z3_path: z3_path.into(),
             queries,
+            fork_mode: false,
+        }
+    }
+
+    /// A provider that runs the `z3fork` helper at `z3fork_path` in fork
+    /// mode (module documentation).
+    pub fn forking(z3fork_path: impl Into<PathBuf>, queries: &'q (dyn QueryAccess + Sync)) -> Self {
+        Self {
+            z3_path: z3fork_path.into(),
+            queries,
+            fork_mode: true,
         }
     }
 }
@@ -67,7 +88,11 @@ impl<'q> Z3Provider<'q> {
 impl SolverProvider for Z3Provider<'_> {
     fn open(&mut self, query: QueryRef<'_>) -> Result<Box<dyn SolverSession>, QueryError> {
         let text = self.queries.query(query)?;
-        Ok(Box::new(Z3Session::start(&self.z3_path, text)?))
+        Ok(Box::new(if self.fork_mode {
+            Z3Session::start_forking(&self.z3_path, text)?
+        } else {
+            Z3Session::start(&self.z3_path, text)?
+        }))
     }
 
     /// Another provider over the same Z3 and queries: each of its sessions
@@ -77,6 +102,7 @@ impl SolverProvider for Z3Provider<'_> {
         Some(Box::new(Z3Provider {
             z3_path: self.z3_path.clone(),
             queries: self.queries,
+            fork_mode: self.fork_mode,
         }))
     }
 }
@@ -111,6 +137,10 @@ pub struct Z3Session {
     pipes: Option<Pipes>,
     /// The last failure, for diagnosis; the Check result is `solver_error`.
     last_failure: Option<String>,
+    /// The process is `z3fork` and each Check runs in a fork of it.
+    fork_mode: bool,
+    /// Fork mode: the seed the process has read the query with.
+    loaded: Option<u32>,
 }
 
 impl Z3Session {
@@ -132,10 +162,23 @@ impl Z3Session {
             control: StopControl::new(),
             pipes: None,
             last_failure: None,
+            fork_mode: false,
+            loaded: None,
         };
         session
             .spawn()
             .map_err(|reason| QueryError::SolverStart { reason })?;
+        Ok(session)
+    }
+
+    /// [`Z3Session::start`] in fork mode: `z3fork_path` is the `z3fork`
+    /// helper (module documentation).
+    ///
+    /// # Errors
+    /// As [`Z3Session::start`].
+    pub fn start_forking(z3fork_path: &Path, query: SmtQuery) -> Result<Self, QueryError> {
+        let mut session = Self::start(z3fork_path, query)?;
+        session.fork_mode = true;
         Ok(session)
     }
 
@@ -162,6 +205,7 @@ impl Z3Session {
     /// Kill and reap the process; the next Check starts a new one.
     fn stop_process(&mut self) {
         self.pipes = None;
+        self.loaded = None;
         self.control.stop_process();
     }
 
@@ -214,19 +258,38 @@ impl Z3Session {
         rlimit: Option<u64>,
         seed: u32,
     ) -> Result<CheckOutcome, Failure> {
+        if self.fork_mode && self.loaded.is_some_and(|s| s != seed) {
+            self.stop_process();
+        }
         if self.pipes.is_none() {
             self.spawn().map_err(Failure::Io)?;
         }
-        self.silent(smt::RESET)?;
-        self.silent(&smt::header(seed))?;
-        let script = self.query.script.clone();
-        self.silent(&script)?;
+        if self.fork_mode {
+            if self.loaded.is_none() {
+                self.silent(&smt::header(seed))?;
+                let script = self.query.script.clone();
+                self.silent(&script)?;
+                self.loaded = Some(seed);
+            }
+            self.silent(smt::FORK)?;
+        } else {
+            self.silent(smt::RESET)?;
+            self.silent(&smt::header(seed))?;
+            let script = self.query.script.clone();
+            self.silent(&script)?;
+        }
 
         let before = self.rlimit_count()?;
         if let Some(n) = rlimit {
             self.silent(&smt::set_rlimit(n))?;
         }
-        self.control.enter_solving().map_err(|_| Failure::Stopped)?;
+        if self.control.enter_solving().is_err() {
+            if self.fork_mode {
+                // end the fork, so that the process is as before the Check
+                self.silent(smt::FORK_EXIT)?;
+            }
+            return Err(Failure::Stopped);
+        }
         let answer = self.send(&smt::check_command(enabled));
         let stop_requested = self.control.leave_solving();
         let verdict = smt::parse_verdict(&answer?)?;
@@ -265,6 +328,9 @@ impl Z3Session {
                 smt::classify_reason(&smt::parse_reason(&self.send(smt::GET_REASON)?)?)
             }
         };
+        if self.fork_mode {
+            self.silent(smt::FORK_EXIT)?;
+        }
         let resources_consumed = match (result, rlimit) {
             (CheckResult::ResourceLimitExceeded, Some(limit)) => limit,
             _ => consumed,

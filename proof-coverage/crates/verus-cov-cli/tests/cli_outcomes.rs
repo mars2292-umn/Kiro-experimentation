@@ -464,8 +464,8 @@ fn defaults() -> Settings {
         cost_multiplier: COST_MULTIPLIER,
         shrinking: SHRINKING_ENABLED,
         time_budget: TIME_BUDGET,
-        // D-2: 6 × the Verus run, at most 15 minutes.
-        in_effect: 6.0 * VERUS_RUN.as_secs_f64(),
+        // D-2: 10 × the Verus run, at most 30 minutes.
+        in_effect: 10.0 * VERUS_RUN.as_secs_f64(),
         // Initial, Confirmation, one Shrink_Check, and the Precondition_Check
         // of `add_one`, whose requires clause makes it selected (6.1).
         seeds: vec![SOLVER_SEED; 4],

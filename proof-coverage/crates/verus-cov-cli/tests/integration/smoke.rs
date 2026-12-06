@@ -1,7 +1,7 @@
 //! The smoke test of task 25.1 on `tests/fixtures/verified_basic`
 //! (Requirements 1.6, 16.4, 16.11).
 
-use crate::harness::{Fixture, require_tools};
+use crate::harness::{Fixture, LIB_ARGS, require_tools};
 use std::path::Path;
 use verus_cov_cli::exit::ExitStatus;
 use verus_cov_model::defaults::{REPORT_OUTPUT_PATH, SOLVER_SEED};
@@ -88,4 +88,61 @@ fn every_check_gets_the_given_seed() {
         }
     }
     assert_eq!(checks, records, "one logged check per Check_Record");
+}
+
+/// A user's own `--emit` does not stop the run (Spike 7 left this untested):
+/// Verus_Cov adds `--emit=dep-info=<temporary path>` after the user's
+/// arguments, rustc takes the later path, and the run reads its dep-info as
+/// usual. The user's dep-info path is not written.
+#[test]
+fn a_users_emit_argument_does_not_stop_the_run() {
+    let tools = require_tools!();
+    for emit in [
+        "--emit=dep-info=user.d",
+        "--emit=metadata",
+        "--emit=dep-info",
+    ] {
+        let fixture = Fixture::copy("verified_basic");
+        let mut args: Vec<String> = LIB_ARGS.iter().map(|a| (*a).to_owned()).collect();
+        args.push(emit.to_owned());
+        let out = fixture.run(&tools).verus_args(args).output();
+        out.assert_exit(ExitStatus::Success);
+        let report = out.report();
+        assert_eq!(report.result_status, ResultStatus::Verified, "{emit}");
+        assert!(!fixture.join("user.d").exists(), "{emit}");
+    }
+}
+
+/// With `VERUS_COV_Z3_FORK` naming the `z3fork` helper, the Checks run on it
+/// in fork mode: the run succeeds with a valid report whose `z3_sha256` is
+/// the helper's, not the Z3 executable's. Skipped when the variable is unset.
+#[test]
+fn the_fork_solver_runs_the_checks() {
+    let tools = require_tools!();
+    let Some(helper) = std::env::var_os("VERUS_COV_Z3_FORK").filter(|v| !v.is_empty()) else {
+        eprintln!("skipped: VERUS_COV_Z3_FORK is not set");
+        return;
+    };
+    let fixture = Fixture::copy("verified_basic");
+    let plain = fixture.run(&tools).output();
+    plain.assert_exit(ExitStatus::Success);
+    let fixture = Fixture::copy("verified_basic");
+    let forked = fixture
+        .run(&tools)
+        .env("VERUS_COV_Z3_FORK", &helper)
+        .output();
+    forked.assert_exit(ExitStatus::Success);
+    let (plain, forked) = (plain.report(), forked.report());
+    assert_eq!(forked.result_status, ResultStatus::Verified);
+    assert_eq!(
+        forked.run_metadata.z3_version,
+        plain.run_metadata.z3_version
+    );
+    assert_ne!(forked.run_metadata.z3_sha256, plain.run_metadata.z3_sha256);
+    // The same goals; their cores, and so the number of Checks, may differ.
+    assert_eq!(
+        forked.obligations.as_ref().map(Vec::len),
+        plain.obligations.as_ref().map(Vec::len)
+    );
+    assert!(forked.check_records.is_some_and(|c| !c.is_empty()));
 }

@@ -329,12 +329,12 @@ fn a_verified_run_writes_the_report_and_prints_the_summary() {
         (m.platform_os.as_str(), m.platform_arch.as_str()),
         ("testos", "testarch")
     );
-    // D-2: 6 × the 10 s Verus run; the preflight's 5 ms count as Verus time.
+    // D-2: 10 × the 10 s Verus run; the preflight's 5 ms count as Verus time.
     assert_eq!(
         m.time_budget_setting,
         verus_cov_model::defaults::TIME_BUDGET
     );
-    assert_eq!(m.time_budget_in_effect_seconds, 60.0);
+    assert_eq!(m.time_budget_in_effect_seconds, 100.0);
     assert_eq!(m.verus_wall_ms, 10_005);
     assert!(m.total_run_ms >= 10_000, "{}", m.total_run_ms);
 

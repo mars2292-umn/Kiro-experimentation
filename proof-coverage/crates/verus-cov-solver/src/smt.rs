@@ -76,6 +76,11 @@ pub fn set_rlimit(limit: u64) -> String {
 pub const CLEAR_RLIMIT: &str = "(set-option :rlimit 0)";
 
 pub const RESET: &str = "(reset)";
+/// Fork mode (`fork-helper/z3fork.c`): the following commands, up to
+/// [`FORK_EXIT`], run in a fork of the process.
+pub const FORK: &str = "(verus-cov-fork)";
+/// Fork mode: ends the fork.
+pub const FORK_EXIT: &str = "(verus-cov-exit)";
 pub const STATISTICS: &str = "(get-info :all-statistics)";
 pub const GET_CORE: &str = "(get-unsat-core)";
 pub const GET_REASON: &str = "(get-info :reason-unknown)";
