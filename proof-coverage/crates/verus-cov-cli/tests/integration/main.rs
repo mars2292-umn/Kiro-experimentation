@@ -24,6 +24,7 @@ mod failing;
 mod harness;
 mod inherited_requires;
 mod macro_spans;
+mod replaceable;
 mod review_regressions;
 mod smoke;
 mod source_immutability;

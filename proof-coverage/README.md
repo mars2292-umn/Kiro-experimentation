@@ -313,6 +313,7 @@ by your specification, and the fix is usually a stronger `ensures`.
 - `necessary` and `assumed_necessary` **over-approximate**. An element marked
   necessary may still not be needed, for example when some other element
   could have taken its place. The terminal summary repeats this note.
+  `--verus-cov-replaceable=enabled` settles that case (next section).
 - `unused` with reason `no_hypothesis_occurrence` means the element appears
   in none of the category's queries at all.
 
@@ -332,6 +333,40 @@ by your specification, and the fix is usually a stronger `ensures`.
 assumed_necessary + redundant + unused) for one category and one scope.
 Trusted and not_verified elements are left out. When the denominator is zero
 the ratio is `null` (the summary prints "undefined").
+
+### Necessary, and needed whatever else there is
+
+The removal pass takes elements away one at a time from a set that
+shrinks, so `necessary` means: the proof the tool ended with needs this
+element. Another element, removed earlier, might have done the same job.
+
+With `--verus-cov-replaceable=enabled` the tool goes back over every
+`necessary` element once the removal pass is done, puts every other
+element back, and checks the goal without that one element alone. It
+writes the answers to `<report>.replacement.json`, beside the report:
+
+| Result | Meaning |
+|---|---|
+| `needed` | Z3 does not prove the goal without it even with everything else available. Delete it and expect the proof to fail. |
+| `replaceable` | The goal is proven without it: other elements can take its place. It is used by the proof the tool found, and not required. |
+| `undecided` | Z3 gave no clear answer within the limit, or the time budget ran out. |
+
+An element gets one result per category: `needed` if any goal needs it,
+otherwise `undecided` if any goal's answer is, otherwise `replaceable`.
+The report itself, its statuses and its coverage figures do not change: a
+replaceable element is still one the proof uses. The summary adds:
+
+```text
+Necessary elements, with every other element available (needed / replaceable / undecided):
+  spec: 2715 / 334 / 189
+  safety: 239 / 54 / 15
+```
+
+Those are the figures of a 20,000-line kernel crate, where the pass added
+7% to the run (1,282 s against 1,198 s): 84% of its spec-`necessary`
+elements are needed whatever else there is, 10% are replaceable, and for
+6% Z3 used up its limit. `needed` is still an answer from Z3, not a proof
+that no proof exists: it says Z3 did not find one without the element.
 
 ## Warnings and flags
 
@@ -367,6 +402,7 @@ starts with `--verus-cov-`.
 | `--verus-cov-cost-multiplier=<n>` | `3` | Z3 effort allowed for each removal check, as a multiple of what the goal's first proof cost. Larger values give fewer `unknown` and `resource_limit_exceeded` results, at the cost of time. |
 | `--verus-cov-seed=<n>` | `0` | The Z3 random seed for every check (0 to 2147483647). |
 | `--verus-cov-jobs=<n>` | the number of CPUs | How many goals are checked at once, each in its own Z3 process (1 to 1024). The report does not depend on it unless the time budget runs out. |
+| `--verus-cov-replaceable=enabled\|disabled` | `disabled` | `enabled` adds a pass that retests each `necessary` element with every other element available, and writes `<report>.replacement.json` (see "Necessary, and needed whatever else there is"). The report itself does not change. |
 
 Some Verus arguments conflict with how the tool drives Verus and Z3, and are
 refused (exit code 4): `--log-dir`, `--error-format`, `--profile`,
@@ -652,6 +688,9 @@ recorded in the report.
   the element given the others it kept.
 - `necessary` is an over-approximation (see above). The removal pass is one
   bounded pass, not a search for the smallest set of needed elements.
+  `--verus-cov-replaceable=enabled` separates the elements needed whatever
+  else is available from the replaceable ones, in a file of its own; the
+  workspace summary and the editor extension do not read that file.
 - Goals Verus proves without Z3 (`by (compute)`, `integer_ring`) are not
   analyzed, and neither are the goals of code Verus generates for a
   standard-library `#[derive]` (such as a derived `clone`).

@@ -436,6 +436,19 @@ lemma to its clauses; and
 the element's status over the workspace is the strongest of its own and
 its users'.
 
+### 5.4 The Replacement_Pass
+
+With `--verus-cov-replaceable=enabled`, after the External_Pass,
+`replace::run_replacement_pass` runs for each obligation that has a
+Necessary element. It opens the Obligation_Query and makes one Check per
+such element, in identifier order, with every Label enabled but that
+element's; nothing stays disabled from one Check to the next. Unsat is
+Replaceable, sat or incomplete Needed, anything else Undecided. An
+obligation whose Final_Core is every Label runs none: its Shrink_Checks
+were these Checks. The Checks count against the Time_Budget as
+Shrink_Checks do and run on the workers. The results go to the
+Replacement file; no status of the Coverage_Report changes.
+
 ## 6. Obligation_Status precedence
 
 `obligation_status::assign_obligation_statuses` gives one status to each

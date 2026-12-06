@@ -71,6 +71,7 @@ use crate::obligation_status::{
     ObligationChecks, StatusError, StatusInput, assign_obligation_statuses,
 };
 use crate::obligations::{IdentifiedObligation, ObligationError, SelectSpan, identify_obligations};
+use crate::replace::{ReplaceInput, run_replacement_pass};
 use crate::shrink::{ShrinkError, ShrinkInput, ShrinkOutcome, Shrinking, run_shrinking_pass};
 use crate::solver_api::{Label, QueryError, QueryRef, SolverProvider};
 use crate::vacuity::body_independence::{
@@ -88,6 +89,7 @@ use verus_cov_model::diagnostic::{Diagnostic, DiagnosticKind};
 use verus_cov_model::external::ExternalUses;
 use verus_cov_model::ids::{CheckId, ElementId, FunctionId, ObligationId};
 use verus_cov_model::obligation::{InstrumentationDivergence, ObligationCategory, ProofObligation};
+use verus_cov_model::replace::ReplacementFile;
 use verus_cov_model::report::{PreconditionResult, VacuityWarning};
 use verus_cov_model::source::{ExclusionSet, SourceModel, TrustMap};
 use verus_cov_model::span::SourceSpan;
@@ -103,6 +105,9 @@ pub struct AnalyzerSettings {
     /// The number of obligations checked at once. More than 1 takes effect
     /// only when the provider forks ([`SolverProvider::fork`]).
     pub jobs: usize,
+    /// Whether the Replacement_Pass runs (Requirement 28). It needs
+    /// `shrinking_enabled`.
+    pub replaceable: bool,
 }
 
 impl Default for AnalyzerSettings {
@@ -113,6 +118,7 @@ impl Default for AnalyzerSettings {
             cost_multiplier: defaults::COST_MULTIPLIER,
             shrinking_enabled: defaults::SHRINKING_ENABLED,
             jobs: 1,
+            replaceable: false,
         }
     }
 }
@@ -208,6 +214,9 @@ pub struct Analysis {
     /// The uses of the Tracked_Crates' ensures clauses (Requirement 27);
     /// `None` when no crate is tracked.
     pub external: Option<ExternalUses>,
+    /// The results of the Replacement_Pass (Requirement 28); `None` when
+    /// it is not enabled.
+    pub replacement: Option<ReplacementFile>,
 }
 
 /// A violated invariant or inconsistent driver output: an internal error
@@ -361,6 +370,9 @@ impl CoreAnalyzer {
         // 3b. The External_Pass (Requirement 27), a third round.
         let external = self.external_pass(input, &analyzed, solver, budget, &settings);
 
+        // 3c. The Replacement_Pass (Requirement 28), after those.
+        let replacement = self.replacement_pass(&analyzed, &result, solver, budget, &settings);
+
         // 4. Element_Statuses.
         result.element_statuses = assign_element_statuses(&ElementStatusInput {
             elements: &input.trust.elements,
@@ -416,6 +428,7 @@ impl CoreAnalyzer {
             preconditions: pre.results,
             precondition_checks: pre.check_records,
             external,
+            replacement,
         })
     }
 
@@ -548,6 +561,73 @@ impl CoreAnalyzer {
         uses.obligation_statuses
             .retain(|s| s.status != verus_cov_model::status::ObligationStatus::Unused);
         Some(uses)
+    }
+
+    /// The Replacement_Pass of every obligation with a Necessary
+    /// Source_Element (Requirement 28), after every other Check.
+    fn replacement_pass(
+        &self,
+        analyzed: &[Analyzed],
+        result: &AnalysisResult,
+        solver: &mut dyn SolverProvider,
+        budget: &TimeBudget,
+        settings: &CheckSettings,
+    ) -> Option<ReplacementFile> {
+        if !(self.settings.replaceable && self.settings.shrinking_enabled) {
+            return None;
+        }
+        let mut necessary: BTreeMap<&ObligationId, Vec<(&ElementId, Option<&CheckId>)>> =
+            BTreeMap::new();
+        for s in &result.obligation_statuses {
+            if s.status == verus_cov_model::status::ObligationStatus::Necessary {
+                necessary
+                    .entry(&s.obligation)
+                    .or_default()
+                    .push((&s.element, s.supporting_check.as_ref()));
+            }
+        }
+        type Item<'a> = (
+            &'a Analyzed,
+            &'a HypothesisMap,
+            Vec<(&'a ElementId, Option<&'a CheckId>)>,
+        );
+        let items: Vec<Item<'_>> = analyzed
+            .iter()
+            .filter_map(|a| {
+                let h = a.hypotheses.as_ref()?;
+                // Only what has a Label of its own in the query.
+                let mut n: Vec<_> = necessary
+                    .remove(&a.obligation.id)?
+                    .into_iter()
+                    .filter(|(e, _)| h.labels.contains_key(*e))
+                    .collect();
+                n.sort();
+                (!n.is_empty()).then_some((a, h, n))
+            })
+            .collect();
+        let one = |(a, hypotheses, necessary): Item<'_>, solver: &mut dyn SolverProvider| {
+            run_replacement_pass(
+                solver,
+                &ReplaceInput {
+                    obligation: &a.obligation,
+                    hypotheses,
+                    necessary: &necessary,
+                    settings,
+                },
+                budget,
+            )
+        };
+        let mut file = ReplacementFile::default();
+        for out in self.run_all(items, solver, &one) {
+            file.check_records.extend(out.records);
+            file.obligation_results.extend(out.results);
+        }
+        let category: BTreeMap<ObligationId, ObligationCategory> = analyzed
+            .iter()
+            .map(|a| (a.obligation.id.clone(), a.obligation.category))
+            .collect();
+        file.summarize(&category);
+        Some(file)
     }
 
     /// Run `f` on every item, on `jobs` workers when `solver` forks, else one
@@ -1777,6 +1857,63 @@ mod tests {
         assert_eq!(ob(&a, "o1").final_core, Some(vec![e("a"), e("b")]));
         assert!(a.result.time_budget_exhausted);
         assert_eq!(a.result.budget_exhausted_status_count(), 2);
+    }
+
+    #[test]
+    fn the_replacement_pass_tells_needed_from_replaceable() {
+        use verus_cov_model::replace::Replacement;
+        let mut w = world();
+        w.obligation(
+            raw("o1", ObligationKind::Assertion, "f"),
+            Ok(map(&["a", "b", "c"], &[], 0)),
+        );
+        // Two proofs: a with b, or a with c.
+        let either: Script = Rc::new(|initial, enabled: &LabelSet| {
+            let has = |n: &str| labels(&[n]).is_subset(enabled);
+            if has("a") && (has("b") || has("c")) {
+                Answer {
+                    result: CheckResult::Unsat,
+                    core: initial.then(|| labels(&["a", "b", "c"])),
+                    duration: Duration::ZERO,
+                }
+            } else {
+                answer(CheckResult::Sat)
+            }
+        });
+        let run = |replaceable: bool| {
+            let mut solver = Solver::default();
+            solver.script("o1", &["a", "b", "c"], either.clone());
+            let settings = AnalyzerSettings {
+                replaceable,
+                ..AnalyzerSettings::default()
+            };
+            w.analyze(settings, &mut solver, &mut big_budget()).unwrap()
+        };
+        let off = run(false);
+        assert!(off.replacement.is_none());
+        let on = run(true);
+        // The statuses are those of a run without the pass.
+        assert_eq!(on.result, off.result);
+        assert_eq!(status_of(&on, "o1", "a").0, ObligationStatus::Necessary);
+        assert_eq!(status_of(&on, "o1", "b").0, ObligationStatus::Redundant);
+        assert_eq!(status_of(&on, "o1", "c").0, ObligationStatus::Necessary);
+        let file = on.replacement.expect("the pass ran");
+        let results: Vec<(&str, Replacement)> = file
+            .obligation_results
+            .iter()
+            .map(|r| (r.element.as_str(), r.result))
+            .collect();
+        assert_eq!(
+            results,
+            [("a", Replacement::Needed), ("c", Replacement::Replaceable)]
+        );
+        assert_eq!(file.check_records.len(), 2);
+        assert_eq!(file.element_results.len(), 2);
+        let counts = file.per_category.values().next().expect("a category");
+        assert_eq!(
+            (counts.needed, counts.replaceable, counts.undecided),
+            (1, 1, 0)
+        );
     }
 
     #[test]

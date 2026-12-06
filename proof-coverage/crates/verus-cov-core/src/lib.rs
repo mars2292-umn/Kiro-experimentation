@@ -11,6 +11,7 @@ pub mod external;
 pub mod labeler;
 pub mod obligation_status;
 pub mod obligations;
+pub mod replace;
 pub mod shrink;
 pub mod solver_api;
 pub mod vacuity;

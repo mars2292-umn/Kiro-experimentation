@@ -85,6 +85,11 @@ fn oracle(option: OptionName, value: &OsStr) -> Option<OptionValue> {
         OptionName::TimeBudget => oracle_duration(s).map(OptionValue::TimeBudget),
         OptionName::SolverSeed => oracle_seed(s).map(OptionValue::SolverSeed),
         OptionName::Jobs => oracle_jobs(s).map(OptionValue::Jobs),
+        OptionName::Replaceable => match s {
+            "enabled" => Some(OptionValue::Replaceable(true)),
+            "disabled" => Some(OptionValue::Replaceable(false)),
+            _ => None,
+        },
         OptionName::Output => unreachable!(),
     }
 }
@@ -161,6 +166,7 @@ proptest! {
                     ),
                     OptionValue::SolverSeed(s) => prop_assert_eq!(opts.solver_seed, s),
                     OptionValue::Jobs(n) => prop_assert_eq!(opts.jobs, n),
+                    OptionValue::Replaceable(b) => prop_assert_eq!(opts.replaceable, b),
                     OptionValue::Output(p) => prop_assert_eq!(opts.report_output_path, p),
                 }
             }

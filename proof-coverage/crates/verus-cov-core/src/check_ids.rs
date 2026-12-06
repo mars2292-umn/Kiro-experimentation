@@ -31,6 +31,12 @@ pub fn external(obligation: &ObligationId, index: usize) -> CheckId {
     CheckId::new(format!("check:external:{}:{index}", obligation.as_str()))
 }
 
+/// The Check at position `index` (from 0) of the Replacement_Pass of
+/// `obligation` (Requirement 28).
+pub fn replacement(obligation: &ObligationId, index: usize) -> CheckId {
+    CheckId::new(format!("check:replacement:{}:{index}", obligation.as_str()))
+}
+
 /// The Precondition_Check of `function`.
 pub fn precondition(function: &FunctionId) -> CheckId {
     CheckId::new(format!("check:precondition:{}", function.as_str()))

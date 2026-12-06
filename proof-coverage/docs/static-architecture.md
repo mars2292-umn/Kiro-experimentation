@@ -389,6 +389,9 @@ What to notice:
   crates' ensures clauses, written to a file of their own
   (`verus-cov-model/src/external.rs`), joined over a workspace by
   `verus-cov-cli/src/workspace.rs`.
+- `replace.rs` is the Replacement_Pass (Requirement 28): each Necessary
+  element retested with every other Label enabled, written to a file of
+  its own (`verus-cov-model/src/replace.rs`).
 - `checks.rs` and `shrink.rs` run Checks and record `CheckRecord`s but assign
   no status. `obligation_status.rs` turns their results into
   Obligation_Statuses, and checks its own invariants (unsat backing, complete

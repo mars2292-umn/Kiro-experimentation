@@ -78,6 +78,7 @@ use verus_cov_core::solver_api::SolverProvider;
 use verus_cov_model::defaults::COLUMN_UNIT;
 use verus_cov_model::external::{EXTERNAL_USES_VERSION, external_uses_path};
 use verus_cov_model::ids::{ElementId, FunctionId};
+use verus_cov_model::replace::{REPLACEMENT_VERSION, ReplacementFile, replacement_path};
 use verus_cov_model::report::RecordedArgument;
 use verus_cov_model::source::{ExclusionSet, SourceModel, SpanCandidates, TrustMap};
 use verus_cov_model::span::SourceSpan;
@@ -488,6 +489,7 @@ impl Run<'_> {
                 cost_multiplier: c.options.cost_multiplier,
                 shrinking_enabled: c.options.shrinking_enabled,
                 jobs: c.options.jobs,
+                replaceable: c.options.replaceable,
             };
             CoreAnalyzer::new(settings).analyze(&input, solver.as_mut(), &budget)
         }
@@ -542,11 +544,58 @@ impl Run<'_> {
                 return Err(ExitStatus::ReportWriteFailure);
             }
         }
+        // Requirement 28: the Replacement file, beside the report.
+        let mut summary = terminal_summary(&report, given);
+        if let Some(mut replacement) = analysis.replacement {
+            let given = replacement_path(given);
+            let written = replacement_path(&path);
+            replacement.schema_version = REPLACEMENT_VERSION.to_owned();
+            replacement.target_crate = target.crate_name.clone();
+            let result = verus_cov_verus::preflight::sha256_file(&path)
+                .map_err(|e| format!("cannot read the Coverage_Report back: {e}"))
+                .and_then(|hash| {
+                    replacement.report_sha256 = hash;
+                    let mut bytes = serde_json::to_vec_pretty(&replacement)
+                        .map_err(|e| format!("cannot serialize: {e}"))?;
+                    bytes.push(b'\n');
+                    refuse_source_file(&written, &source.source_files, &self.ctx.cwd)
+                        .and_then(|()| write_atomic(&written, &bytes))
+                        .map_err(|e| write_failure(&e, &given))
+                });
+            if let Err(e) = result {
+                self.say(format_args!(
+                    "the Replacement file {}: {e}",
+                    given.display()
+                ));
+                return Err(ExitStatus::ReportWriteFailure);
+            }
+            summary.push_str(&replacement_summary(&replacement, &given));
+        }
         Ok(Ended {
             status: ExitStatus::Success,
-            summary: Some(terminal_summary(&report, given)),
+            summary: Some(summary),
         })
     }
+}
+
+/// The lines the terminal summary gets from the Replacement_Pass.
+fn replacement_summary(file: &ReplacementFile, path: &Path) -> String {
+    let mut out = String::from(
+        "Necessary elements, with every other element available (needed / replaceable / \
+         undecided):\n",
+    );
+    for (category, c) in &file.per_category {
+        let name = serde_json::to_value(category)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "  {name}: {} / {} / {}\n",
+            c.needed, c.replaceable, c.undecided
+        ));
+    }
+    out.push_str(&format!("Replacement file: {}\n", path.display()));
+    out
 }
 
 /// The Time_Budget in effect, in seconds (Requirement 19.8, D-2).

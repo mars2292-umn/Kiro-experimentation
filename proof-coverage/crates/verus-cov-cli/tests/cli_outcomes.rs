@@ -590,6 +590,7 @@ fn malformed_rows() -> Vec<Row> {
             OptionName::TimeBudget => "10s",
             OptionName::SolverSeed => "1",
             OptionName::Jobs => "2",
+            OptionName::Replaceable => "enabled",
             OptionName::Output => "r.json",
         };
         let twice: &'static str = format!("{flag}={good}").leak();
@@ -616,6 +617,7 @@ fn malformed_rows() -> Vec<Row> {
                 "0x10",
             ],
             OptionName::Jobs => &["", "0", "-1", "1025", "1.5", "+2", " 2", "two", "0x2"],
+            OptionName::Replaceable => &["", "yes", "Enabled", "on", "true", " enabled"],
             OptionName::Output => &[""],
         };
         for v in bad {

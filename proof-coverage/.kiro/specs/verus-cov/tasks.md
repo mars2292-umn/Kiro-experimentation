@@ -800,6 +800,10 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - `ExternalKind`; External_Uses file 1.1.0; `workspace.rs`: the join by function and place, bodies to statements, broadcast lemmas to clauses, statuses of the unmatched
   - Fixture package `broadcasts`, the macro `above!`; the workspace integration test
 
+- [x] 46. The Replacement_Pass (Requirement 28)
+  - `--verus-cov-replaceable`; `verus-cov-core/src/replace.rs`, `verus-cov-model/src/replace.rs` (the Replacement file 1.0.0); the analyzer's third round; the summary lines
+  - Fixture `replaceable` and its integration test; measured on a 20,000-line crate (`spikes/DECISIONS.md`)
+
 - [x] 38. A script to move `verus.patch` to another Verus commit
   - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
 

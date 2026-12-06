@@ -1011,6 +1011,38 @@ On the user's word, the three uses Requirement 27 did not cover (27.11,
   registry crates and is skipped on the second, where a body and a
   broadcast lemma were checked by hand on two small crates.
 
+## Decided 2026-12-06 (later): needed or replaceable (Requirement 28)
+
+On the user's word, after the question whether Necessary can be made
+exact.
+
+- **Two causes of the over-approximation, one of them removable.** A
+  Shrinking_Pass tests each element against the set it has kept so far, so
+  Necessary is relative to the proof found. Testing each Necessary element
+  once more against every Label of the query removes that: the
+  Replacement_Pass (`--verus-cov-replaceable=enabled`, off by default).
+  The other cause stays: sat or incomplete says Z3 did not find a proof,
+  not that there is none.
+- **A file beside the report, no new status.** The results (Needed,
+  Replaceable, Undecided) go to `<report>.replacement.json`. A new
+  Element_Status was considered and not taken: it would change the report
+  schema, the rollups, the editor extension and the workspace summary, and
+  a Replaceable element is covered all the same, so the Coverage_Ratio
+  would not move.
+- **Measured on the 20,000-line kernel crate** (frozen copy, 60-minute
+  budget, not exhausted): 11,621 Checks, the run 1,282 s against 1,198 s
+  without the pass (7%; the estimate given beforehand was a doubling: the
+  Checks run on all workers and most return quickly). Per pair of goal and
+  element: 9,148 Needed, 1,534 Replaceable, 948 Undecided (every one
+  `resource_limit_exceeded`). Per element, spec: 2,715 Needed, 334
+  Replaceable, 189 Undecided; safety: 239, 54, 15. The report's coverage
+  figures are those of the run without the pass.
+- **The file's Checks do not list the enabled Labels.** With them the
+  kernel's file was 267 MB; each record names the one element disabled.
+- **Not done:** the Workspace_Summary and the editor extension do not read
+  the file; the External_Elements are not retested; the second Verus
+  version was not run with the option (the pass does not touch the patch).
+
 ## Still open
 
 - **Cross-machine determinism** of `rlimit-count` (Spike 3). It needs a

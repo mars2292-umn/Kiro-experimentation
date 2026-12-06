@@ -10,6 +10,7 @@ pub mod diagnostic;
 pub mod external;
 pub mod ids;
 pub mod obligation;
+pub mod replace;
 pub mod report;
 pub mod sidecar;
 pub mod source;

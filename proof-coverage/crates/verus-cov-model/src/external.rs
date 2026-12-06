@@ -96,6 +96,12 @@ pub const EXTERNAL_USES_VERSION: &str = "1.1.0";
 /// `x.json` gives `x.external.json`, any other name gets `.external.json`
 /// appended.
 pub fn external_uses_path(report: &std::path::Path) -> std::path::PathBuf {
+    beside(report, ".external.json")
+}
+
+/// The file beside `report` with `suffix` in place of a final `.json`, or
+/// appended to any other name.
+pub fn beside(report: &std::path::Path, suffix: &str) -> std::path::PathBuf {
     let mut name = report
         .file_name()
         .map(|n| n.to_os_string())
@@ -103,7 +109,7 @@ pub fn external_uses_path(report: &std::path::Path) -> std::path::PathBuf {
     if let Some(stem) = name.to_str().and_then(|n| n.strip_suffix(".json")) {
         name = stem.into();
     }
-    name.push(".external.json");
+    name.push(suffix);
     report.with_file_name(name)
 }
 

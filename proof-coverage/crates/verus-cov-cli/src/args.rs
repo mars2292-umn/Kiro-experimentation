@@ -25,6 +25,7 @@
 //! | `--verus-cov-time-budget=<d>`         | a decimal number greater than 0 and a unit `s`, `m` or `h` | 10 × the Verus time, at most 30 minutes |
 //! | `--verus-cov-seed=<n>`                | an integer from 0 to 2147483647          | `0`               |
 //! | `--verus-cov-jobs=<n>`                | an integer from 1 to 1024                | the number of CPUs |
+//! | `--verus-cov-replaceable=<v>`         | `enabled` or `disabled`                  | `disabled`        |
 //! | `--verus-cov-output=<path>`           | a non-empty path                         | `verus-cov-report.json` |
 //!
 //! A decimal number is one or more ASCII digits, optionally followed by `.`
@@ -48,17 +49,19 @@ pub enum OptionName {
     TimeBudget,
     SolverSeed,
     Jobs,
+    Replaceable,
     Output,
 }
 
 impl OptionName {
     /// Every option, in the order the documentation lists them.
-    pub const ALL: [OptionName; 6] = [
+    pub const ALL: [OptionName; 7] = [
         OptionName::Shrinking,
         OptionName::CostMultiplier,
         OptionName::TimeBudget,
         OptionName::SolverSeed,
         OptionName::Jobs,
+        OptionName::Replaceable,
         OptionName::Output,
     ];
 
@@ -70,6 +73,7 @@ impl OptionName {
             OptionName::TimeBudget => "time-budget",
             OptionName::SolverSeed => "seed",
             OptionName::Jobs => "jobs",
+            OptionName::Replaceable => "replaceable",
             OptionName::Output => "output",
         }
     }
@@ -89,6 +93,7 @@ impl OptionName {
             }
             OptionName::SolverSeed => "an integer from 0 to 2147483647",
             OptionName::Jobs => "an integer from 1 to 1024",
+            OptionName::Replaceable => "enabled or disabled",
             OptionName::Output => "a non-empty path",
         }
     }
@@ -108,6 +113,7 @@ pub enum OptionValue {
     TimeBudget(f64),
     SolverSeed(u32),
     Jobs(usize),
+    Replaceable(bool),
     Output(PathBuf),
 }
 
@@ -130,6 +136,11 @@ pub fn parse_value(option: OptionName, value: &OsStr) -> Option<OptionValue> {
         OptionName::TimeBudget => parse_duration(value).map(OptionValue::TimeBudget),
         OptionName::SolverSeed => parse_seed(value).map(OptionValue::SolverSeed),
         OptionName::Jobs => parse_jobs(value).map(OptionValue::Jobs),
+        OptionName::Replaceable => match value {
+            "enabled" => Some(OptionValue::Replaceable(true)),
+            "disabled" => Some(OptionValue::Replaceable(false)),
+            _ => None,
+        },
         OptionName::Output => unreachable!("handled above"),
     }
 }
@@ -200,6 +211,8 @@ pub struct VerusCovOptions {
     pub solver_seed: u32,
     /// The number of Proof_Obligations checked at once.
     pub jobs: usize,
+    /// Whether the Replacement_Pass runs (Requirement 28).
+    pub replaceable: bool,
     pub report_output_path: PathBuf,
 }
 
@@ -212,6 +225,7 @@ impl Default for VerusCovOptions {
             time_budget: defaults::TIME_BUDGET,
             solver_seed: defaults::SOLVER_SEED,
             jobs: defaults::jobs(),
+            replaceable: false,
             report_output_path: PathBuf::from(defaults::REPORT_OUTPUT_PATH),
         }
     }
@@ -227,6 +241,7 @@ impl VerusCovOptions {
             }
             OptionValue::SolverSeed(s) => self.solver_seed = s,
             OptionValue::Jobs(n) => self.jobs = n,
+            OptionValue::Replaceable(b) => self.replaceable = b,
             OptionValue::Output(p) => self.report_output_path = p,
         }
     }
