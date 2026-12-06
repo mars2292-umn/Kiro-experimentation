@@ -15,14 +15,14 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "798 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 798,
         "max_observed": 18176,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -42,14 +42,14 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
         "max_observed": 21330,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -69,14 +69,14 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
         "max_observed": 18766,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -95,14 +95,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2961 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2961 cycles",
+        "branch coverage 55 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 15000,
         "max_observed": 38979,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 55,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -176,13 +176,13 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "798 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)"
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 798,
         "max_observed": 11199,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -202,13 +202,13 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)"
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
         "max_observed": 14388,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -228,13 +228,13 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "branch coverage not measured (R34.4)"
+        "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
         "max_observed": 11823,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 54,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]
@@ -253,13 +253,13 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "branch coverage not measured (R34.4)"
+        "branch coverage 55 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 26297,
         "max_observed": 22269,
         "margin_percent": 25,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 55,
         "scenarios": [
           "nrf52840_measure, set dddr-e4, Heart_Simulator `fixed` (300 s)"
         ]

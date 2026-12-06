@@ -2,7 +2,7 @@
 
 Verdict: **pass** (14 rules matched, 0 mismatched, 3 with untested parts)
 
-Target 1366:1060:001050217737; binary sha256:ed0018bc5e256bce6b0a004613be43282402839e3631948a5fb5d7303f60f07a. The record `DT_RECORD` is written by the Kernel's two boot phases (feature `hw-dt`); the Task-side rows come from the isolation configuration's probes and the access matrix.
+Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e9b5a3f91bbefdaee33400dcdc6127. The record `DT_RECORD` is written by the Kernel's two boot phases (feature `hw-dt`); the Task-side rows come from the isolation configuration's probes and the access matrix.
 
 ## Per rule
 
@@ -56,26 +56,26 @@ Target 1366:1060:001050217737; binary sha256:ed0018bc5e256bce6b0a004613be4328240
 | HW-10 | S0-S31 preserved across preemptions (the hardware's S0-S15 under eager stacking, the stubs' S16-S31) | 0 failures | 141 runs, 0 failures, mask 0x0 | match |
 | HW-11 | ACTLR.DISDEFWBUF after the Kernel's boot | 1 | 1 | match |
 | HW-11 | every BusFault of the PPB attempts precise, with BFAR valid | 6 precise | 6 faults: PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100 | match |
-| HW-12 | COMPARE fires for every distance of MIN_COMPARE_DISTANCE (16, revised from 2 by this test's first run) ticks or more from the counter captured before the write; below it the event is not guaranteed (ASM-19) | fired for every d >= 16; the model's former 2 refuted (0 to 7 never fire: the capture-to-write path is about 7 ticks) | smallest distance that fired: 8 ticks; d=0: no event after 12561 ticks; d=1: no event after 12561 ticks; d=2: no event after 12561 ticks; d=3: no event after 12561 ticks; d=4: no event after 12561 ticks; d=5: no event after 12561 ticks; d=6: no event after 12561 ticks; d=7: no event after 12561 ticks; d=8: fired after 22 ticks; d=10: fired after 22 ticks; d=12: fired after 22 ticks; d=16: fired after 24 ticks | match |
-| HW-12 | every compare the time-base driver left to the hardware was at least as far ahead of the counter, captured after the write, as a probe compare that fired (ASM-19) | smallest distance left >= smallest that fired | probe: fired from -1 ticks after the write's capture, no event up to -2; Kernel: 4738 compares left to the hardware, the closest 12 ticks ahead of the counter captured after the write (0 below 4 ticks, 0 below 8, 3 below 16); 78 pended by software, the instant reached | match |
+| HW-12 | COMPARE fires for every distance of MIN_COMPARE_DISTANCE (16, revised from 2 by this test's first run) ticks or more from the counter captured before the write; below it the event is not guaranteed (ASM-19) | fired for every d >= 16; the model's former 2 refuted (0 to 7 never fire: the capture-to-write path is about 7 ticks) | smallest distance that fired: 8 ticks; d=0: no event after 12560 ticks; d=1: no event after 12560 ticks; d=2: no event after 12560 ticks; d=3: no event after 12560 ticks; d=4: no event after 12560 ticks; d=5: no event after 12560 ticks; d=6: no event after 12560 ticks; d=7: no event after 12560 ticks; d=8: fired after 21 ticks; d=10: fired after 21 ticks; d=12: fired after 21 ticks; d=16: fired after 24 ticks | match |
+| HW-12 | every compare the time-base driver left to the hardware was at least as far ahead of the counter, captured after the write, as a probe compare that fired (ASM-19) | smallest distance left >= smallest that fired | probe: fired from -1 ticks after the write's capture, no event up to -2; Kernel: 4746 compares left to the hardware, the closest 1 ticks ahead of the counter captured after the write (3 below 4 ticks, 6 below 8, 6 below 16); 69 pended by software, the instant reached | match |
 | HW-13 | CYCCNT counts up between two readings | second > first by a few cycles | 0x7 then 0xb | match |
 | HW-13 | CYCCNT wraps at 2^32: a few dozen cycles after writing 0xFFFF_FFF0, two readings have wrapped past zero, count up, and lie within the model's `elapsed_cycles` of the written value | both below 0x2000; second > first; elapsed from 0xFFFF_FFF0 below 0x2000 | 0x3d then 0x42 (elapsed from the write 82) | match |
-| HW-14 | tail-chaining: fewer cycles from one handler's exit to the next's entry when the next was already pending than when it is pended after the return | tail-chained gap below the separate gap | tail-chained 158 cycles, separate 238 cycles | match |
+| HW-14 | tail-chaining: fewer cycles from one handler's exit to the next's entry when the next was already pending than when it is pended after the return | tail-chained gap below the separate gap | tail-chained 155 cycles, separate 235 cycles | match |
 | HW-14 | late arrival (a higher-priority exception replacing the one being entered) | the stub sees the context actually preempted | not driven deliberately: the timing window is a few cycles wide and no probe can place an exception in it; observed in the field by the response suite of task 7.5 (a Job's SVC overtaken by the time base, `SVC_STALE`), where the stub's EXC_RETURN and frame described the context the hardware had preempted, as HW-14 states | not tested (disposition in the observed column) |
 
 ## The handler log
 
 | # | Vector | CYCCNT at entry | at exit | CONTROL |
 |---|---|---|---|---|
-| 0 | 47 | 253 | 315 | 0x0 |
-| 1 | 46 | 558 | 620 | 0x0 |
-| 2 | 47 | 958 | 1020 | 0x0 |
-| 3 | 46 | 1178 | 1240 | 0x0 |
-| 4 | 46 | 1569 | 1631 | 0x0 |
-| 5 | 47 | 1789 | 1851 | 0x0 |
-| 6 | 46 | 2104 | 2166 | 0x0 |
-| 7 | 46 | 2404 | 2466 | 0x0 |
-| 8 | 46 | 2954 | 3037 | 0x1 |
+| 0 | 47 | 252 | 313 | 0x0 |
+| 1 | 46 | 553 | 614 | 0x0 |
+| 2 | 47 | 949 | 1010 | 0x0 |
+| 3 | 46 | 1165 | 1226 | 0x0 |
+| 4 | 46 | 1552 | 1613 | 0x0 |
+| 5 | 47 | 1768 | 1829 | 0x0 |
+| 6 | 46 | 2079 | 2140 | 0x0 |
+| 7 | 46 | 2375 | 2436 | 0x0 |
+| 8 | 46 | 2922 | 2998 | 0x1 |
 
 ## The record
 
@@ -85,18 +85,18 @@ Target 1366:1060:001050217737; binary sha256:ed0018bc5e256bce6b0a004613be4328240
  16: 00000001 c0000000 00000000 40000000 00000001 00000002 00000000 00000000
  24: 00000008 00000001 0000082e 00000000 11111111 22222222 33333333 44444444
  32: cccccccc e000e41e 0000116a 21000000 20008f18 0000116e 00000007 0000000b
- 40: 0000003d 00000042 0000009e 000000ee 00000009 0000002f 000000fd 0000013b
- 48: 00000000 0000002e 0000022e 0000026c 00000000 0000002f 000003be 000003fc
- 56: 00000000 0000002e 0000049a 000004d8 00000000 0000002e 00000621 0000065f
- 64: 00000000 0000002f 000006fd 0000073b 00000000 0000002e 00000838 00000876
- 72: 00000000 0000002e 00000964 000009a2 00000000 0000002e 00000b8a 00000bdd
+ 40: 0000003d 00000042 0000009b 000000eb 00000009 0000002f 000000fc 00000139
+ 48: 00000000 0000002e 00000229 00000266 00000000 0000002f 000003b5 000003f2
+ 56: 00000000 0000002e 0000048d 000004ca 00000000 0000002e 00000610 0000064d
+ 64: 00000000 0000002f 000006e8 00000725 00000000 0000002e 0000081f 0000085c
+ 72: 00000000 0000002e 00000947 00000984 00000000 0000002e 00000b6a 00000bb6
  80: 00000001 00000000 00000000 00000000 00000000 00000000 00000000 00000000
  88: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
  96: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-104: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00003111
-112: 00000000 00003111 00000000 00003111 00000000 00003111 00000000 00003111
-120: 00000000 00003111 00000000 00003111 00000000 00003111 00000001 00000016
-128: 00000001 00000016 00000001 00000016 00000001 00000018 80000000 01000000
+104: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00003110
+112: 00000000 00003110 00000000 00003110 00000000 00003110 00000000 00003110
+120: 00000000 00003110 00000000 00003110 00000000 00003110 00000001 00000015
+128: 00000001 00000015 00000001 00000015 00000001 00000018 80000000 01000000
 136: 00000002 00000200 00000005 00000004 fffffff7 fffffff8 fffffff9 fffffffa
 144: fffffffb fffffffc fffffffd fffffffe ffffffff 00000001 00000003 00000007
 152: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000

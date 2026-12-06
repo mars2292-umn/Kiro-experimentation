@@ -1,7 +1,7 @@
 {
   "schema": "rsk-loop-iterations/1",
   "configuration": "nrf52840_timing_short",
-  "binary_hash": "sha256:5f6cd2d898a32dd5b6fc31829a46ae2ee32fe8b7a17afbd4f22bd1b9defae3da",
+  "binary_hash": "sha256:c249f60f38093a44851f283f3a6f1303faa6303db3b6767ebdbe2d5725f2f0cd",
   "loops": [
     {
       "key": "loop:part0:spin_ms:spin",
@@ -23,7 +23,7 @@
       "label": "hold",
       "bound": "10_000_000",
       "bound_value": 10000000,
-      "observed": 748,
+      "observed": 745,
       "verdict": "unreachable",
       "justification": "the Critical_Section's 6 or 12 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop"
     },
@@ -35,7 +35,7 @@
       "label": "late",
       "bound": "50_000_000",
       "bound_value": 50000000,
-      "observed": 2035,
+      "observed": 2007,
       "verdict": "unreachable",
       "justification": "the injected late Job's 38 ms by the time base; the 50,000,000-iteration guard is the PR-16 backstop"
     },
@@ -83,7 +83,7 @@
       "label": "busy",
       "bound": "10_000_000",
       "bound_value": 10000000,
-      "observed": 188,
+      "observed": 187,
       "verdict": "unreachable",
       "justification": "3 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop"
     },

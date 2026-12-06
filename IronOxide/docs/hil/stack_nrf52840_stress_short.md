@@ -1,28 +1,28 @@
 # Stack painting: `nrf52840_stress_short`
 
-Binary: `sha256:58d05a250a312fced056f0234c09c6d88d7f254269b1d00152a8f15613e61320`. Verdict: **pass**.
+Binary: `sha256:6d285d0bf190ebd5217c213dd8893a278179200c4302fe5f84b2ceb11c33c4ed`. Verdict: **pass**.
 
 The rig fills every stack region with the run's pattern and resets the board in one probe command, lets the Application run, and reads the regions back: the used depth is the distance from a region's top to its lowest word without the pattern. A lower bound on the deepest use, judged against the Link_Checker's bound (R37).
 
 | Step | Verdict | Detail |
 |---|---|---|
-| stimulus running | pass | flashed in 5.5 s and reset |
-| target flashed | pass | in 8.5 s |
-| painted and reset | pass | 4 regions filled with 0xc5a5ab96 and the board reset by the same command; read after 165 s: part0 0x20008000..0x20009000, part1 0x20010000..0x20011000, part2 0x20018000..0x20019000, kernel 0x20000000..0x200012f0 |
-| the Application ran | pass | 37170 periodic Releases recorded when the regions were read |
+| stimulus running | pass | flashed in 5.6 s and reset |
+| target flashed | pass | in 8.6 s |
+| painted and reset | pass | 4 regions filled with 0xc5a52849 and the board reset by the same command; read after 165 s: part0 0x20008000..0x20009000, part1 0x20010000..0x20011000, part2 0x20018000..0x20019000, kernel 0x20000000..0x200012f0 |
+| the Application ran | pass | 37173 periodic Releases recorded when the regions were read |
 | events of the run | pass | 2 mirrored in all; the held ones by kind: deadline_miss 1, debugger 1 |
 | regions read | pass | 4 regions |
 | stack of `part0` within the Link_Checker's bound (R37) | pass | 152 bytes used of a bound of 1880 (4096 available) |
-| stack of `part1` within the Link_Checker's bound (R37) | pass | 176 bytes used of a bound of 280 (4096 available) |
+| stack of `part1` within the Link_Checker's bound (R37) | pass | 144 bytes used of a bound of 280 (4096 available) |
 | stack of `part2` within the Link_Checker's bound (R37) | pass | 336 bytes used of a bound of 2008 (4096 available) |
-| stack of `kernel` within the Link_Checker's bound (R37) | pass | 1188 bytes used of a bound of 4576 (4848 available) |
+| stack of `kernel` within the Link_Checker's bound (R37) | pass | 1188 bytes used of a bound of 4584 (4848 available) |
 
 | Region | Range | Available | Link_Checker bound | Used | Used of the bound |
 |---|---|---|---|---|---|
 | part0 | 0x20008000..0x20009000 | 4096 | 1880 | 152 | 8 % |
-| part1 | 0x20010000..0x20011000 | 4096 | 280 | 176 | 63 % |
+| part1 | 0x20010000..0x20011000 | 4096 | 280 | 144 | 51 % |
 | part2 | 0x20018000..0x20019000 | 4096 | 2008 | 336 | 17 % |
-| kernel | 0x20000000..0x200012f0 | 4848 | 4576 | 1188 | 26 % |
+| kernel | 0x20000000..0x200012f0 | 4848 | 4584 | 1188 | 26 % |
 
 Commands:
 

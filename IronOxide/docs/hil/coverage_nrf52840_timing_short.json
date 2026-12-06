@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_timing_short",
-  "binary_hash": "sha256:e79135186ed86da72e8a9bf0347d0aef6f7f6b227960fc775a4b6997ab057790",
+  "binary_hash": "sha256:570227201212157b5ef843d45f6aeda55e4e347548430fccdd5931882bba52df",
   "threshold_percent": 50,
   "items": [
     {
