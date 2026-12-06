@@ -513,13 +513,38 @@ pub fn parse_chars(cs: &Vec<char>) -> (r: Option<Global>)
     }
 }
 
-/// The standard library's decoding of the text into its characters: the
-/// one step outside the proof (A-P2 of the parser; `docs/proof_assumptions.toml`).
-#[verifier::external_body]
+/// The text's characters, taken one at a time from the standard library's
+/// iterator. Not trusted since 2026-12-06 (it was an `external_body` over
+/// `text.chars().collect()`): the loop is checked against vstd's
+/// specification of `str::chars` and of the iterator's `next`, which are
+/// vstd's own assumptions (TBR-04).
 pub fn chars_of(text: &str) -> (v: Vec<char>)
     ensures v@ == text@,
 {
-    text.chars().collect()
+    let mut it = text.chars();
+    let mut v: Vec<char> = Vec::new();
+    loop
+        invariant
+            v@ + vstd::std_specs::iter::IteratorSpec::remaining(&it) == text@,
+            vstd::std_specs::iter::IteratorSpec::decrease(&it) is Some,
+        ensures v@ == text@,
+        decreases vstd::std_specs::iter::IteratorSpec::decrease(&it)->0,
+    {
+        let ghost before = vstd::std_specs::iter::IteratorSpec::remaining(&it);
+        match it.next() {
+            Some(c) => {
+                v.push(c);
+                assert(before =~= seq![c] + before.drop_first());
+                assert(v@ + vstd::std_specs::iter::IteratorSpec::remaining(&it) =~= text@);
+            }
+            None => {
+                assert(before.len() == 0);
+                assert(v@ =~= text@);
+                break;
+            }
+        }
+    }
+    v
 }
 
 /// The type the text denotes.

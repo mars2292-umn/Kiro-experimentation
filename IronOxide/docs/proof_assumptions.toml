@@ -20,13 +20,17 @@ schema = 1
 # The logic, the Hardware_Model lemmas, the MPU view, the bound Kernel, the
 # Analyzer's fixed-point core, and the Protocol_Checker's deadlock-freedom
 # certificate (task 21.6) are proved without `assume`, `admit`, or
-# `external_body`. The only assumption constructs are the ten trusted
-# functions of `Cm4Hw` below (nine until 2026-11-21, when the two trusted
-# message copies gave way to three single-word leaves) (tasks 5.7, 5.2 and 21.2, and two since
-# 2026-11-13 that were calls of unverified shell code before; "five" here until the
+# `external_body`. The only assumption constructs are the eight trusted
+# functions of `Cm4Hw` below (ten until 2026-12-06, when `svc_clear_pending`
+# and `stacking_fault_discard` became checked calls of their register
+# drivers; nine until 2026-11-21, when the two trusted
+# message copies gave way to three single-word leaves) (tasks 5.7, 5.2 and 21.2;
+# "five" here until the
 # audit of 2026-11-13, finding 16: `copy_in` and `copy_out` were listed below
-# but not counted), the boot-check mutation hook, and the Protocol text's
-# `chars_of`. The Kani stubs that replace inline
+# but not counted). Until 2026-12-06 the boot-check mutation hook
+# (`corrupt_config_for_test`) and the Protocol text's `chars_of` were
+# trusted too: both are checked bodies now, `chars_of` against vstd's
+# specification of `str::chars` (TBR-04). The Kani stubs that replace inline
 # assembly are listed in docs/kani_stubs.toml.
 
 # Task 5.7 (2026-10-22): the Kernel_Arch entry points are verified cores
@@ -77,20 +81,6 @@ evidence = "The record is written by copy_in alone, with the word it read back f
 [[assumption]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 construct = "#[verifier::external_body]"
-item = "svc_clear_pending"
-why = "The drop of a pending SVCall of an ended Job (audit finding 4) is one read and one write of SHCSR, volatile accesses Verus cannot model. The model says the hardware state the cores reason about is unchanged and records that the drop happened. Added 2026-11-13 when the decision moved from the shells into the verified cores (`svc_of_ended_job_core`); until then the call was in unverified shell code."
-evidence = "Since 2026-12-02 the read and the write are the register driver drivers::svc_clear_pending on Mmio, proven in Verus against the register model (bit 15 cleared, nothing written when it is clear) and, of the compiled function, in Lean (Hw/Shcsr.lean: no interrupt line changes; Sched/RestHw.lean); what stays trusted here is that the call is that driver on the memory-mapped registers. hw::svc_clear_pending under Kani for every register value (svc_clear_pending_clears_only_the_pending_bit: only bit 15 changes, nothing is written when it is clear); the fault-injection suite's late-SVC case (task 7.5)."
-
-[[assumption]]
-file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-construct = "#[verifier::external_body]"
-item = "stacking_fault_discard"
-why = "The discard of the stacking fault of an SVC entry answered as a stack violation (audit finding 9): reads and writes of CFSR and SHCSR. The model says the hardware state the cores reason about is unchanged and records that the discard happened. Added 2026-11-13 with `svc_check_core`; until then the call was in unverified shell code."
-evidence = "Since 2026-12-02 the accesses are the register driver drivers::stacking_fault_discard on Mmio, proven in Verus against the register model (the MMFSR byte and SHCSR.MEMFAULTPENDED only, under CFSR.MSTKERR) and, of the compiled function, in Lean (Hw/Shcsr.lean, Sched/RestHw.lean); it was by inspection of hw::stacking_fault_discard until then; the SVC at the stack's bottom on silicon is on the hardware list (Verification_Plan 5.16)."
-
-[[assumption]]
-file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-construct = "#[verifier::external_body]"
 item = "now"
 why = "The extended 64-bit TIMER counter is a volatile read plus the wrap extension of DD-05."
 evidence = "hil-dt-hw-12 (pending hardware); the release-timing run hil-release-timing (task 7.3); QEMU spike timing (TBR-23)."
@@ -116,13 +106,6 @@ item = "boot_info"
 why = "DHCSR.C_DEBUGEN (ORQ-30) and the nRF52840 POWER.RESETREAS watchdog bit (ORQ-31) are volatile reads; the reset reason is cleared by a volatile write."
 evidence = "Host test `boot_info_reports_the_debugger_and_a_watchdog_reset_and_clears_the_reason` (with nRF52840 anomaly 136: DOG beside RESETPIN ignored, task 3.4); hil-boot-checks' watchdog case (task 7.2, 2026-11-04: the reset's next boot fails the watchdog check and reports); no QEMU model."
 
-[[assumption]]
-file = "crates/rsk-kernel/src/arch/bound.rs"
-construct = "#[verifier::external_body]"
-item = "corrupt_config_for_test"
-why = "The boot-check suite's table corruption (feature `boot-mutation`, HIL builds only, task 7.2): one value of the `Config` copy in memory changed before the checks, so that the computed checksum differs from the recorded one (R12.3, R12.6). Compiled into no Flight_Build; it establishes nothing for the proofs."
-evidence = "hil-boot-checks case 7 (2026-11-04: the corrupted table fails checksum bit 5 alone, no Task released); the Flight_Build's symbol table holds no such function (the feature is off)."
-
 # Task 21.6 (2026-11-08): the verified conversion of the parsed Protocol
 # (crates/rsk-protocol/src/theory.rs) makes the parser's two types visible
 # to Verus. An external type specification asserts nothing about them: it
@@ -142,13 +125,6 @@ construct = "#[verifier::external_type_specification]"
 item = ""
 why = "ExMessage: `rsk_protocol::ast::Message` (label, payload, from, to: all public Strings), the message of the parser's global type, read by `gconv` and `to_theory`. No axiom about its values."
 evidence = "As for ExGlobal."
-
-[[assumption]]
-file = "crates/rsk-protocol/src/lex_v.rs"
-construct = "#[verifier::external_body]"
-item = "chars_of"
-why = "The standard library's decoding of the Protocol text (`str::chars().collect()`) into the characters the verified lexer reads (2026-11-09): the contract is the view, `v@ == text@`, which is what vstd's `str` view means. The lexer, the grammar, and the parser from the characters on are verified (`lex_v::sp_lex`, `parse_v::sp_parse`, `lex_v::parse_chars`)."
-evidence = "vstd's specification of `str::chars` (the iterator's remaining elements are the view); the parser's unit tests and Property 20 over the whole text path; `cargo test -p rsk-protocol`."
 
 # 2026-11-18: the register drivers (crates/rsk-kernel/src/arch/cm4/drivers.rs)
 # are verified against a register file's specification (`RegState`,

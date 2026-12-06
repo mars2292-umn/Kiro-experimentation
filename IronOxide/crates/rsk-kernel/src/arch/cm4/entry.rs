@@ -595,17 +595,28 @@ impl KernelArch for Cm4Hw {
         self.discarded@
     }
 
-    /// Trusted as `apply`: `drivers::svc_clear_pending` on `Mmio` (Kani `svc_clear_pending_clears_only_the_pending_bit`).
-    #[verifier::external_body]
+    /// The register driver `drivers::svc_clear_pending` on `Mmio` (Kani
+    /// `svc_clear_pending_clears_only_the_pending_bit`). Not trusted since
+    /// 2026-12-06: the body is checked, and the driver's own contract says
+    /// what is written. The `HwModel` has no word for SHCSR, so the
+    /// statement here is as before: the model is unchanged and the ghost
+    /// mark is set.
     fn svc_clear_pending(&mut self) {
-        super::unsafe_module::hw::svc_clear_pending()
+        super::drivers::svc_clear_pending(&mut super::drivers::Mmio::new());
+        proof {
+            self.dropped@ = true;
+        }
     }
 
-    /// Trusted as `apply`: `drivers::stacking_fault_discard` on `Mmio`; inlined as it was before it was a driver.
-    #[verifier::external_body]
+    /// The register driver `drivers::stacking_fault_discard` on `Mmio`;
+    /// inlined as it was before it was a driver. Not trusted since
+    /// 2026-12-06, as `svc_clear_pending`.
     #[inline(always)]
     fn stacking_fault_discard(&mut self) {
-        super::unsafe_module::hw::stacking_fault_discard()
+        super::drivers::stacking_fault_discard(&mut super::drivers::Mmio::new());
+        proof {
+            self.discarded@ = true;
+        }
     }
 
     open spec fn hw(&self) -> HwModel {

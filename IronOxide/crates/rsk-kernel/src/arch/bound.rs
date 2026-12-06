@@ -852,11 +852,14 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
 
     proof fn lemma_partition_count(&self, other: &Self) {}
 
+    // Not trusted since 2026-12-06 (it was an `external_body`): checked
+    // when the crate is verified with the feature.
     #[cfg(feature = "boot-mutation")]
-    #[verifier::external_body]
     fn corrupt_config_for_test(&mut self) {
         if NT > 0 {
-            self.cfg.tasks[0].budget = self.cfg.tasks[0].budget.wrapping_add(1);
+            let mut t = self.cfg.tasks[0];
+            t.budget = t.budget.wrapping_add(1);
+            self.cfg.tasks.set(0, t);
         }
     }
 
