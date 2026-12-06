@@ -143,6 +143,26 @@ pub fn init_table(elf_bytes: &[u8]) -> Result<Option<Vec<(u32, u32)>>, String> {
     Ok(Some(out))
 }
 
+/// The entries of the linker's copy table (`__rsk_data_table`, three words
+/// each: start, end, load address) up to the entry the reset handler's
+/// walk stops at (`start == 0 && end == 0`); `None` when the binary has no
+/// such symbol. Read as `init_table` reads the zero table, one entry more
+/// than the walk takes.
+pub fn data_table(elf_bytes: &[u8]) -> Result<Option<Vec<(u32, u32, u32)>>, String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes.to_vec()).map_err(|e| format!("binary: {e}"))?;
+    let Some(sym) = elf.symbol_named("__rsk_data_table", false).map_err(|e| format!("binary: {e}"))? else { return Ok(None) };
+    let mut out = Vec::new();
+    for i in 0..=crate::tables_v::INIT_RANGES as u32 {
+        let b = elf.read_at(sym.address() + 12 * i, 12).map_err(|e| format!("binary: __rsk_data_table entry {i}: {e}"))?;
+        let word = |k: usize| u32::from_le_bytes([b[k], b[k + 1], b[k + 2], b[k + 3]]);
+        if word(0) == 0 && word(4) == 0 {
+            break;
+        }
+        out.push((word(0), word(4), word(8)));
+    }
+    Ok(Some(out))
+}
+
 /// The address of `.vector_table` and its words; and the address of the
 /// function or label `name` (the Thumb bit cleared), `None` when the
 /// binary has no such symbol.

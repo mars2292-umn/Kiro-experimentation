@@ -203,6 +203,8 @@ pub fn check(model_text: &str, elf: Option<&[u8]>) -> Result<Outcome, String> {
             recompute::check_vectors(&model, vaddr, &vwords, &|n| symbols.iter().find(|s| s.0 == n).and_then(|s| s.1), &mut out);
             // R14.5 (2026-11-29): the zero table a Partition's restart walks.
             recompute::check_init_table(&model, image::init_table(bytes)?.as_deref(), &mut out);
+            // The copy table the reset handler walks (the audit's low finding 29, 2026-12-05).
+            recompute::check_data_table(&model, image::data_table(bytes)?.as_deref(), &mut out);
             // The Endpoint table (task 21.2): compared when the binary carries it.
             match image::extract_endpoints(bytes)? {
                 Some(eimg) => {

@@ -1365,6 +1365,30 @@ pub fn build_frame(sp: u32, entry: u32, trampoline: u32) {
     }
 }
 
+/// The stacked LR, PC and xPSR (words 5 to 7) of the frame at `frame`, as
+/// (xPSR, PC, LR), for the UsageFault diagnostic of HIL builds. The caller
+/// (`arch::cm4::usage_fault`) has established what `fault_pc` establishes.
+#[cfg(feature = "trace-ram")]
+pub fn frame_diag(frame: u32) -> (u32, u32, u32) {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        // SAFETY (UJ-070): as UJ-061, for the three words at offsets 20,
+        // 24 and 28 of the same frame: the caller has checked
+        // `fault_frame_readable`, so the eight words at `frame` are
+        // readable RAM (the Kernel's main stack, or the stack region of
+        // the executing Job's Partition).
+        unsafe {
+            let w = |off: usize| core::ptr::read_volatile((frame as usize + off) as *const u32);
+            (w(28), w(24), w(20))
+        }
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    {
+        let _ = frame;
+        (0, 0, 0)
+    }
+}
+
 /// The stacked PC of the exception frame at `frame` (word 6), for the fault
 /// record (R14.3). The caller (`arch::cm4::fault_pc`) has established that
 /// the frame was stacked and where it lies.

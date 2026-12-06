@@ -1428,9 +1428,20 @@ pub fn usage_fault<S: System>(in_kernel: bool) -> ReturnPlan {
         diag(4, hw::mmio_read(0xE000_E300));
         diag(5, psp);
         diag(6, msp);
-        diag(7, hw::mmio_read(frame.wrapping_add(28)));
-        diag(8, hw::mmio_read(frame.wrapping_add(24)));
-        diag(9, hw::mmio_read(frame.wrapping_add(20)));
+        // The audit's low finding 30 (2026-12-05): the three frame words
+        // are read only where `fault_pc` would read the stacked PC (the
+        // frame was stacked, and a Job's lies inside its Partition's stack
+        // region), and not through `mmio_read`, whose addresses are
+        // registers. A frame that cannot be read is recorded as tag 10.
+        let exc_return = if in_kernel { 0 } else { 4 };
+        if entry::fault_frame_readable(&SysTables::<S>(PhantomData), unsafe_module::arch_state(), cfsr, frame, exc_return) {
+            let (xpsr, pc, lr) = unsafe_module::frame_diag(frame);
+            diag(7, xpsr);
+            diag(8, pc);
+            diag(9, lr);
+        } else {
+            diag(10, frame);
+        }
     }
     Cm4Hw::new().apply(Action::ClearFaultStatus);
     fault::<S>(EV_USAGEFAULT, in_kernel)

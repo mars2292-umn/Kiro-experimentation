@@ -501,8 +501,12 @@ impl<const NP: usize> Layout<NP> {
     }
 
     /// Executable check of `wf` (boot validation of the layout, R12.3).
+    ///
+    /// The audit's low finding 10 (2026-12-05): the check is complete as
+    /// well as sound. It refuses no well-formed layout, so a refusal at
+    /// build time or at boot names a layout that is not well-formed.
     pub const fn validate(&self) -> (ok: bool)
-        ensures ok ==> self.wf(),
+        ensures ok == self.wf(),
     {
         if !(self.shared_code.check_rules() && self.kernel_flash.check_rules() && self.kernel_ram.check_rules()) {
             return false;
@@ -527,9 +531,13 @@ impl<const NP: usize> Layout<NP> {
                 self.kernel_windows_ok(),
                 good ==> forall|i: int| 0 <= i < p ==> self.partition_ok(i),
                 good ==> forall|i: int, j: int| 0 <= i < p && 0 <= j < p && i != j ==> self.pair_ok(i, j),
+                !good ==> !self.wf(),
             decreases NP - p,
         {
             if !self.validate_partition(p) {
+                proof {
+                    assert(!self.partition_ok(p as int));
+                }
                 good = false;
             } else {
                 let mut fine = true;
@@ -539,9 +547,18 @@ impl<const NP: usize> Layout<NP> {
                         forall|i: int| 0 <= i < p ==> self.partition_ok(i),
                         forall|i: int, j: int| 0 <= i < p && 0 <= j < p && i != j ==> self.pair_ok(i, j),
                         fine ==> forall|j: int| 0 <= j < q ==> self.pair_ok(p as int, j) && self.pair_ok(j, p as int),
+                        !fine ==> !self.wf(),
                     decreases p - q,
                 {
+                    proof {
+                        assert(self.partition_ok(q as int));
+                    }
                     if !(self.validate_pair(p, q) && self.validate_pair(q, p)) {
+                        proof {
+                            assert(!(self.pair_ok(p as int, q as int) && self.pair_ok(q as int, p as int)));
+                            assert(0 <= (p as int) < NP && 0 <= (q as int) < NP && p != q);
+                            assert(!self.wf());
+                        }
                         fine = false;
                     }
                     q = q + 1;
@@ -564,7 +581,7 @@ impl<const NP: usize> Layout<NP> {
 
     const fn validate_kernel_windows(&self) -> (ok: bool)
         requires self.shared_code.rules_ok(),
-        ensures ok ==> self.kernel_windows_ok(),
+        ensures ok == self.kernel_windows_ok(),
     {
         let count = self.kernel_window_count as usize;
         if count > MAX_KERNEL_WINDOWS {
@@ -579,12 +596,20 @@ impl<const NP: usize> Layout<NP> {
             invariant k <= count, count <= MAX_KERNEL_WINDOWS, count == self.kernel_window_count as int,
                 shared == self.shared_code, self.shared_code.rules_ok(),
                 good ==> forall|i: int| 0 <= i < k ==> self.kernel_windows[i].rules_ok() && self.shared_code.disjoint(&self.kernel_windows[i]),
+                !good ==> !self.kernel_windows_ok(),
             decreases count - k,
         {
             let win = self.kernel_windows[k];
             if !win.check_rules() {
+                proof {
+                    assert(!self.kernel_windows[k as int].rules_ok());
+                }
                 good = false;
             } else if !shared.check_disjoint(&win) {
+                proof {
+                    assert(!self.shared_code.disjoint(&self.kernel_windows[k as int]));
+                    assert(!self.apart_from_kernel_windows(&self.shared_code));
+                }
                 good = false;
             }
             k = k + 1;
@@ -621,7 +646,7 @@ impl<const NP: usize> Layout<NP> {
     const fn validate_partition(&self, p: usize) -> (ok: bool)
         requires p < NP, self.shared_code.rules_ok(), self.kernel_flash.rules_ok(), self.kernel_ram.rules_ok(),
             self.kernel_windows_ok(),
-        ensures ok ==> self.partition_ok(p as int),
+        ensures ok == self.partition_ok(p as int),
     {
         let pl = self.partitions[p];
         if !(pl.code.check_rules() && pl.ram.check_rules() && pl.ram.size_log2 >= 8) {
@@ -659,10 +684,15 @@ impl<const NP: usize> Layout<NP> {
                     && pl.windows[i].disjoint(&self.kernel_flash) && pl.windows[i].disjoint(&self.kernel_ram) && pl.windows[i].disjoint(&self.shared_code)
                     && self.apart_from_kernel_windows(&pl.windows[i]),
                 good ==> forall|i: int, j: int| 0 <= i < j < w ==> pl.windows[i].disjoint(&pl.windows[j]),
+                !good ==> !self.partition_ok(p as int),
             decreases count - w,
         {
             let win = pl.windows[w];
             if !win.check_rules() {
+                proof {
+                    assert(!pl.windows[w as int].rules_ok());
+                    assert(!pl.wf());
+                }
                 good = false;
             } else {
                 // The Partition's own windows are pairwise disjoint (DD-08).
@@ -673,23 +703,42 @@ impl<const NP: usize> Layout<NP> {
                         win == pl.windows[w as int], win.rules_ok(),
                         forall|i: int| 0 <= i < w ==> pl.windows[i].rules_ok(),
                         fine ==> forall|i: int| 0 <= i < u ==> pl.windows[i].disjoint(&win),
+                        !fine ==> exists|i: int| 0 <= i < w && !(#[trigger] pl.windows[i]).disjoint(&win),
                     decreases w - u,
                 {
                     let other = pl.windows[u];
                     if !other.check_disjoint(&win) {
+                        proof {
+                            assert(!pl.windows[u as int].disjoint(&win));
+                        }
                         fine = false;
                     }
                     u = u + 1;
                 }
                 if !fine {
+                    proof {
+                        let i = choose|i: int| 0 <= i < w && !(#[trigger] pl.windows[i]).disjoint(&win);
+                        assert(0 <= i < w < pl.window_count && !pl.windows[i].disjoint(&pl.windows[w as int]));
+                        assert(!pl.wf());
+                    }
                     good = false;
                 } else if !(win.check_disjoint(&pl.ram) && win.check_disjoint(&pl.code) && win.check_disjoint(&self.kernel_flash)
                     && win.check_disjoint(&self.kernel_ram) && win.check_disjoint(&self.shared_code))
                 {
+                    proof {
+                        let x = pl.windows[w as int];
+                        assert(!(x.disjoint(&pl.ram) && x.disjoint(&pl.code) && x.disjoint(&self.kernel_flash)
+                            && x.disjoint(&self.kernel_ram) && x.disjoint(&self.shared_code)));
+                        assert(!self.partition_ok(p as int));
+                    }
                     good = false;
                 } else if !self.check_apart(&win) {
                     // R16.2: the window against the Kernel peripheral intervals.
                     good = false;
+                    proof {
+                        assert(!self.apart_from_kernel_windows(&pl.windows[w as int]));
+                        assert(!self.partition_ok(p as int));
+                    }
                 } else {
                     // No window below the stack (R16.5; 2026-12-04: until
                     // then only a window ending exactly at the RAM base was
@@ -699,6 +748,15 @@ impl<const NP: usize> Layout<NP> {
                     // when it ends at or before the RAM base.
                     let wsize = pow2_u32(win.size_log2) as u64;
                     if (win.base as u64) + wsize <= pl.ram.base as u64 {
+                        proof {
+                            // The window ends at or before the RAM base, and
+                            // the RAM region is not empty: it does not start
+                            // at or after the RAM's end.
+                            lemma_pow2_pos(pl.ram.size_log2 as nat);
+                            lemma_pow2_pos(win.size_log2 as nat);
+                            assert(!(pl.ram.end() <= pl.windows[w as int].base as int));
+                            assert(!pl.wf());
+                        }
                         good = false;
                     } else {
                         proof {
@@ -716,7 +774,12 @@ impl<const NP: usize> Layout<NP> {
     const fn validate_pair(&self, p: usize, q: usize) -> (ok: bool)
         requires p < NP, q < NP,
         ensures ok ==> self.pair_ok(p as int, q as int),
+            // 2026-12-05: complete for two Partitions that are each in
+            // order (the check refuses a size exponent above 31, which
+            // `pair_ok` alone does not exclude and `partition_ok` does).
+            self.partition_ok(p as int) && self.partition_ok(q as int) ==> ok == self.pair_ok(p as int, q as int),
     {
+        let ghost pre = self.partition_ok(p as int) && self.partition_ok(q as int);
         let a = self.partitions[p];
         let b = self.partitions[q];
         if !(a.code.size_log2 <= 31 && a.ram.size_log2 <= 31 && b.code.size_log2 <= 31 && b.ram.size_log2 <= 31) {
@@ -739,12 +802,23 @@ impl<const NP: usize> Layout<NP> {
                 a.code.disjoint(&b.code), a.code.disjoint(&b.ram), a.ram.disjoint(&b.code), a.ram.disjoint(&b.ram),
                 good ==> forall|i: int| 0 <= i < v ==> a.windows[i].disjoint(&b.ram) && a.windows[i].disjoint(&b.code)
                     && forall|j: int| 0 <= j < cb ==> a.windows[i].disjoint(&b.windows[j]),
+                pre == (self.partition_ok(p as int) && self.partition_ok(q as int)),
+                !good && pre ==> !self.pair_ok(p as int, q as int),
             decreases ca - v,
         {
             let win = a.windows[v];
             if win.size_log2 > 31 {
+                proof {
+                    if pre {
+                        assert(a.windows[v as int].rules_ok());
+                    }
+                }
                 good = false;
             } else if !(win.check_disjoint(&b.ram) && win.check_disjoint(&b.code)) {
+                proof {
+                    assert(!(a.windows[v as int].disjoint(&b.ram) && a.windows[v as int].disjoint(&b.code)));
+                    assert(!self.pair_ok(p as int, q as int));
+                }
                 good = false;
             } else {
                 let mut fine = true;
@@ -753,17 +827,35 @@ impl<const NP: usize> Layout<NP> {
                     invariant j <= cb, cb <= MAX_WINDOWS, cb == b.window_count as int, b == self.partitions[q as int], q < NP,
                         win == a.windows[v as int], win.size_log2 <= 31,
                         fine ==> forall|k: int| 0 <= k < j ==> win.disjoint(&b.windows[k]),
+                        pre == (self.partition_ok(p as int) && self.partition_ok(q as int)),
+                        !fine && pre ==> exists|k: int| 0 <= k < cb && !win.disjoint(&(#[trigger] b.windows[k])),
                     decreases cb - j,
                 {
                     let other = b.windows[j];
                     if other.size_log2 > 31 {
+                        proof {
+                            if pre {
+                                assert(b.windows[j as int].rules_ok());
+                            }
+                        }
                         fine = false;
                     } else if !win.check_disjoint(&other) {
+                        proof {
+                            assert(!win.disjoint(&b.windows[j as int]));
+                        }
                         fine = false;
                     }
                     j = j + 1;
                 }
                 if !fine {
+                    proof {
+                        if pre {
+                            let k = choose|k: int| 0 <= k < cb && !win.disjoint(&(#[trigger] b.windows[k]));
+                            assert(0 <= (v as int) < a.window_count && 0 <= k < b.window_count
+                                && !a.windows[v as int].disjoint(&b.windows[k]));
+                            assert(!self.pair_ok(p as int, q as int));
+                        }
+                    }
                     good = false;
                 }
             }
@@ -779,12 +871,23 @@ impl<const NP: usize> Layout<NP> {
                 good ==> forall|i: int| 0 <= i < ca ==> a.windows[i].disjoint(&b.ram) && a.windows[i].disjoint(&b.code)
                     && forall|j: int| 0 <= j < cb ==> a.windows[i].disjoint(&b.windows[j]),
                 good ==> forall|j: int| 0 <= j < w ==> b.windows[j].disjoint(&a.ram) && b.windows[j].disjoint(&a.code),
+                pre == (self.partition_ok(p as int) && self.partition_ok(q as int)),
+                !good && pre ==> !self.pair_ok(p as int, q as int),
             decreases cb - w,
         {
             let win = b.windows[w];
             if win.size_log2 > 31 {
+                proof {
+                    if pre {
+                        assert(b.windows[w as int].rules_ok());
+                    }
+                }
                 good = false;
             } else if !(win.check_disjoint(&a.ram) && win.check_disjoint(&a.code)) {
+                proof {
+                    assert(!(b.windows[w as int].disjoint(&a.ram) && b.windows[w as int].disjoint(&a.code)));
+                    assert(!self.pair_ok(p as int, q as int));
+                }
                 good = false;
             }
             w = w + 1;

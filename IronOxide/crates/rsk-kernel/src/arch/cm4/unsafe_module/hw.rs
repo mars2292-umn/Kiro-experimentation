@@ -214,7 +214,7 @@ pub fn coverage_reset() {
 #[link_section = ".text.rsk_shared"]
 #[cfg_attr(feature = "coverage", coverage(off))]
 pub extern "C" fn __atomic_fetch_add_8(counter: *mut u64, value: u64, _order: i32) -> u64 {
-    // SAFETY (UJ-050): the pointer is the compiler's, to a counter of the
+    // SAFETY (UJ-068): the pointer is the compiler's, to a counter of the
     // calling Partition's coverage range (`__rsk_cov_table`), aligned and
     // in that Partition's RAM; read and written once each.
     unsafe {
@@ -1094,7 +1094,7 @@ pub fn stack_pointers() -> (u32, u32) {
     #[cfg(all(target_arch = "arm", target_os = "none"))]
     {
         let (psp, msp): (u32, u32);
-        // SAFETY (UJ-051): two register reads with no side effect.
+        // SAFETY (UJ-069): two register reads with no side effect.
         unsafe { core::arch::asm!("mrs {0}, psp", "mrs {1}, msp", out(reg) psp, out(reg) msp, options(nomem, nostack, preserves_flags)) };
         (psp, msp)
     }

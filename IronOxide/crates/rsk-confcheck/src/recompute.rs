@@ -906,6 +906,42 @@ pub fn check_init_table(m: &Model, table: Option<&[(u32, u32)]>, out: &mut Outco
     }
 }
 
+/// The audit's low finding 29 (2026-12-05): the reset handler copies the
+/// Kernel's initialized data from flash to RAM by the linker's copy table
+/// (`__rsk_data_table`), before any check of the boot runs. Until this
+/// date no tool read the table. It must hold one entry, as the Generator
+/// writes it: a range of whole words inside the Kernel's RAM, loaded from
+/// a range of the same length inside the Kernel's flash. `table` is
+/// `image::data_table`'s; `None` (no symbol) is a discrepancy. Plain Rust
+/// with checked arithmetic, not a verified function.
+pub fn check_data_table(m: &Model, table: Option<&[(u32, u32, u32)]>, out: &mut Outcome) {
+    let Some(table) = table else {
+        out.require("__rsk_data_table", false, "present in the binary", "absent");
+        return;
+    };
+    if table.len() != 1 {
+        out.require("__rsk_data_table (R16.1)", false, "1 entry (the Kernel's initialized data)", format!("{} entries", table.len()));
+        return;
+    }
+    let (start, end, load) = (table[0].0 as u64, table[0].1 as u64, table[0].2 as u64);
+    let inside = |r: &crate::model::Region, lo: u64, hi: u64| match derive_v::size_of(r.size_log2).and_then(|size| r.base.checked_add(size)) {
+        Some(top) => r.base <= lo && hi <= top,
+        None => false,
+    };
+    let whole = start <= end && start % 4 == 0 && end % 4 == 0 && load % 4 == 0;
+    let ok = whole && inside(&m.kernel_ram, start, end) && inside(&m.kernel_flash, load, load + (end - start));
+    if ok {
+        out.checked += 1;
+    } else {
+        out.require(
+            "__rsk_data_table[0] (R16.1)",
+            false,
+            "a range of whole words inside the Kernel's RAM, loaded from a range of that length inside the Kernel's flash",
+            format!("0x{start:08x}..0x{end:08x} loaded from 0x{load:08x}"),
+        );
+    }
+}
+
 /// R16.1 for the Endpoint storage (2026-11-21): the Kernel's statements
 /// about whole messages (`send_message_ok`, `recv_message_ok`) hold under
 /// `storage_placed`, a fact of the linked configuration that no Kernel
@@ -1157,6 +1193,42 @@ mod tests {
         let mut t = good.clone();
         t.push((k, k));
         assert!(run(Some(&t))[0].starts_with("__rsk_bss_table (R14.5)"));
+        assert!(run(None)[0].contains("absent"));
+    }
+
+    /// The audit's low finding 29 (2026-12-05): the copy table of the
+    /// reset handler is compared with the Kernel's RAM and flash.
+    #[test]
+    fn r16_1_the_copy_table_is_compared_with_the_layout() {
+        let m = demo();
+        let (r, f) = (m.kernel_ram.base as u32, m.kernel_flash.base as u32);
+        let rsize = 1u32 << m.kernel_ram.size_log2;
+        let fsize = 1u32 << m.kernel_flash.size_log2;
+        let good = (r + 0x100, r + 0x140, f + 0x2000);
+        let run = |table: Option<&[(u32, u32, u32)]>| {
+            let mut out = Outcome::default();
+            check_data_table(&m, table, &mut out);
+            out.discrepancies.iter().map(|d| format!("{}: {} / {}", d.item, d.expected, d.found)).collect::<Vec<_>>()
+        };
+        assert!(run(Some(&[good])).is_empty(), "{:?}", run(Some(&[good])));
+        // No initialized data: an empty range is a range.
+        assert!(run(Some(&[(r + 0x100, r + 0x100, f + 0x2000)])).is_empty());
+        // The whole of the Kernel's RAM, from the top of its flash down.
+        assert!(run(Some(&[(r, r + 0x40, f + fsize - 0x40)])).is_empty());
+        // A range that ends above the Kernel's RAM: the copy would write a Partition's.
+        assert!(run(Some(&[(r + rsize - 0x20, r + rsize + 0x20, f)]))[0].starts_with("__rsk_data_table[0] (R16.1)"));
+        // One that starts below it; one whose end is below its start.
+        assert_eq!(run(Some(&[(r - 4, r + 0x40, f)])).len(), 1);
+        assert_eq!(run(Some(&[(r + 0x40, r + 0x20, f)])).len(), 1);
+        // Loaded from outside the Kernel's flash, or from a range that runs past its end.
+        assert_eq!(run(Some(&[(r + 0x100, r + 0x140, r)])).len(), 1);
+        assert_eq!(run(Some(&[(r + 0x100, r + 0x140, f + fsize - 0x20)])).len(), 1);
+        // Not whole words.
+        assert_eq!(run(Some(&[(r + 0x102, r + 0x140, f)])).len(), 1);
+        assert_eq!(run(Some(&[(r + 0x100, r + 0x140, f + 2)])).len(), 1);
+        // Two entries, none, no table.
+        assert!(run(Some(&[good, good]))[0].contains("2 entries"));
+        assert!(run(Some(&[]))[0].contains("0 entries"));
         assert!(run(None)[0].contains("absent"));
     }
 

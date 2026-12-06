@@ -1799,6 +1799,11 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             final(self).log.view().len() > 0,
             final(self).log.view().last().kind == kind && final(self).log.view().last().task == task
                 && final(self).log.view().last().partition == partition,
+            // R14.6 (the audit's low finding 1, 2026-12-05): its instant
+            // is the Kernel's reading of the time base, which every entry
+            // shell but the handlers of last resort takes before its core
+            // (`observe_core`, since 2026-12-03).
+            final(self).log.view().last().instant == old(self).now,
     {
         let instant = self.now;
         self.log.push(Event { kind, task, partition, prs, instant, detail });

@@ -71,7 +71,7 @@ impl Fault {
         if ufsr & !0x30F != 0 { parts.push("UFSR"); }
         if self.cfsr >> 24 == 0xA1 {
             let name = match self.cfsr & 0xFF {
-                1 => "ICSR", 2 => "SHCSR", 3 => "CCR", 4 => "NVIC_IABR0", 5 => "PSP", 6 => "MSP", 7 => "frame xPSR", 8 => "frame PC", 9 => "frame LR", _ => "diag",
+                1 => "ICSR", 2 => "SHCSR", 3 => "CCR", 4 => "NVIC_IABR0", 5 => "PSP", 6 => "MSP", 7 => "frame xPSR", 8 => "frame PC", 9 => "frame LR", 10 => "frame not readable, at", _ => "diag",
             };
             return format!("diagnostic {name} = {:#010x}", self.address);
         }

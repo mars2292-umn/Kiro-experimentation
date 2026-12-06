@@ -451,8 +451,14 @@ pub trait KernelArch: Sized {
     /// The 64-bit time base (DD-05, HW-12).
     fn now(&self) -> (t: u64)
         ensures self.clock_reading(t);
+    /// Ghost (the audit's low finding 22, 2026-12-05): `c` is a value the
+    /// cycle counter's reading returned. Uninterpreted for the hardware,
+    /// as `clock_reading`: it says of a value only that `cycles` returned
+    /// it, so that what `charge_point` charges can be stated.
+    spec fn cycle_reading(&self, c: u32) -> bool;
     /// DWT CYCCNT (HW-13).
-    fn cycles(&self) -> u32;
+    fn cycles(&self) -> (c: u32)
+        ensures self.cycle_reading(c);
     /// The boot checks of R12.1 as a bit set of failures (0 when all pass).
     fn boot_checks(&self, expect: &BootExpect) -> u32;
     /// Boot information for the log: `BOOT_INFO_DEBUGGER`, `BOOT_INFO_WATCHDOG_RESET`.
@@ -560,6 +566,10 @@ pub trait Tables {
 /// the name of the readings of the Target's time base.
 pub uninterp spec fn timebase_reading(t: u64) -> bool;
 
+/// `c` is a value `hw::dwt_cyccnt` returned (2026-12-05): uninterpreted,
+/// the name of the readings of the Target's cycle counter.
+pub uninterp spec fn dwt_reading(c: u32) -> bool;
+
 /// The Cortex-M4F registers behind `KernelArch`. The ghost `model` is the
 /// state the Kernel has written since this value was created (one value
 /// per entry point); the five trusted functions below are the whole
@@ -644,9 +654,13 @@ impl KernelArch for Cm4Hw {
         super::unsafe_module::hw::timebase_now()
     }
 
+    open spec fn cycle_reading(&self, c: u32) -> bool {
+        dwt_reading(c)
+    }
+
     /// Trusted: DWT CYCCNT (HW-13).
     #[verifier::external_body]
-    fn cycles(&self) -> u32 {
+    fn cycles(&self) -> (c: u32) {
         super::unsafe_module::hw::dwt_cyccnt()
     }
 
@@ -859,10 +873,28 @@ pub open spec fn booted(h: HwModel) -> bool {
     &&& h.watchdog_running
 }
 
+/// The cycles from the charge point `last` to the reading `c` of the
+/// 32-bit cycle counter, which wraps (HW-13): the count is exact while
+/// fewer than 2^32 cycles pass between two charge points.
+pub open spec fn spec_charged(c: u32, last: u32) -> int {
+    if c >= last { c - last } else { c + 0x1_0000_0000 - last }
+}
+
 /// Cycles consumed by the executing context since the last switch
 /// (HW-13), updating the switch point.
-fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> u32
+///
+/// The audit's low finding 22 (2026-12-05): the function's value. One
+/// reading of the cycle counter is taken; what is returned is the count
+/// from the charge point before to that reading, and the reading is the
+/// charge point after. So two calls in a row charge two stretches that
+/// meet at one reading and share no cycle. That the cores pass the value
+/// on to the Budget account of the right context, and that fewer than
+/// 2^32 cycles pass between charge points, are not stated here.
+fn charge_point<A: KernelArch>(hw: &A, state: &mut ArchState) -> (elapsed: u32)
     ensures
+        exists|c: u32| #[trigger] hw.cycle_reading(c)
+            && elapsed as int == spec_charged(c, old(state).last_switch)
+            && final(state).last_switch == c,
         // 2026-12-03: every Endpoint channel's index state is as it was, or empty (`fifos_kept`).
         fifos_kept(*old(state), *final(state)),
         floors_kept(*old(state), *final(state)),

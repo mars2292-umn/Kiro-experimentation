@@ -20,12 +20,17 @@ extern "C" {
     /// `irq_entry` of the system crate's `System`: (ipsr, psp, control,
     /// exc_return) -> plan (psp, control, exc_return, hop) through `plan_out`.
     fn rsk_irq_entry_rust(ipsr: u32, psp: u32, control: u32, exc_return: u32, plan_out: *mut [u32; 4]);
-    /// `svc`: frame pointer -> ReturnPlan.
-    fn rsk_svc_rust(frame: *mut [u32; 8]) -> u32;
+    /// `svc`: (frame pointer, exc_return) -> ReturnPlan. The Rust half
+    /// checks the frame's place before it reads through the pointer
+    /// (the stack check of 2026-11-13).
+    fn rsk_svc_rust(frame: *mut [u32; 8], exc_return: u32) -> u32;
     /// `epilogue`: level exception number -> (psp, control, exc_return,
     /// next level to unwind or 0) through `out`.
     fn rsk_epilogue_rust(level: u32, out: *mut [u32; 4]);
-    fn rsk_memmanage_rust(in_kernel: u32, pc: u32) -> u32;
+    /// `mem_manage`: (in_kernel, frame address, exc_return) -> hop. The
+    /// stub reads nothing through the frame address; the Rust half reads
+    /// the stacked PC under `fault_pc`'s conditions.
+    fn rsk_memmanage_rust(in_kernel: u32, frame: u32, exc_return: u32) -> u32;
     fn rsk_busfault_rust(in_kernel: u32) -> u32;
     fn rsk_usagefault_rust(in_kernel: u32) -> u32;
 }
