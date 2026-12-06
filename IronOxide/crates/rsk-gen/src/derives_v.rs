@@ -1479,6 +1479,12 @@ pub open spec fn scalars_from(d: Declaration, g: Generated) -> bool {
     &&& g.fp_flush_to_zero == d.fp_flush_to_zero
     &&& ticks_of(d.operating_duration, g.target.tick_hz, g.target.cpu_hz, 0, g.operating_duration_ticks)
     &&& crate::derive_v::plan_ok(wants_of(g), slots_of_tasks(g), g.slot_count as int)
+    // R9.4, R23.4 (the audit's low finding 57, 2026-12-05): the timer
+    // queue has one slot per declared timed event (two per Task, a third
+    // for a periodic Task or a deferring one) and the Kernel's two, and
+    // no more. The check compared the count before; the statement did
+    // not say so.
+    &&& g.slot_count as int == crate::derive_v::taken(wants_of(g), g.tasks@.len() as int) + 2
 }
 
 fn scalars_check(d: &Declaration, g: &Generated) -> (ok: bool)

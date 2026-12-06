@@ -1570,6 +1570,9 @@ pub open spec fn field_name(im: ImageO, i: int, s: Seq<char>) -> bool {
 pub open spec fn context_ok(im: ImageO, i: int) -> bool {
     &&& distinct(im.tasks@[i].states@)
     &&& forall|a: int| 0 <= a < im.tasks@[i].states@.len() ==> !field_name(im, i, (#[trigger] im.tasks@[i].states@[a])@)
+    // The audit of 2026-12-05 (finding 49): no Release_Signal the Task
+    // raises has the name of a Resource it lists (two fields of one name).
+    &&& forall|a: int| 0 <= a < im.tasks@[i].raises@.len() ==> !lists_resource(im, i, (#[trigger] im.tasks@[i].raises@[a])@)
 }
 
 /// R21.3 on Endpoint `e`: its name is no field of the Context of a Task
@@ -1612,6 +1615,21 @@ fn contexts_accept(im: &ImageO) -> (ok: bool)
                 return false;
             }
             a += 1;
+        }
+        let mut g: usize = 0;
+        while g < t.raises.len()
+            invariant
+                i < im.tasks@.len(),
+                t == im.tasks@[i as int],
+                g <= t.raises@.len(),
+                forall|b: int| 0 <= b < g ==> !lists_resource(*im, i as int, (#[trigger] t.raises@[b])@),
+            decreases t.raises@.len() - g,
+        {
+            if lists_resource_x(im, i, &t.raises[g]) {
+                assert(!context_ok(*im, i as int));
+                return false;
+            }
+            g += 1;
         }
         i += 1;
     }

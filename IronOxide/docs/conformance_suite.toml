@@ -173,7 +173,7 @@ id = "conf-PR-15-mc"
 restriction = "PR-15"
 category = "MC"
 kind = "reason"
-reason = "The Init_Arena is declared and sized in the Partition header (`init_arena = N.KiB()`), the only MC rule of PR-15; the grammar admits no other form, so no declaration can violate it. The LK case (allocator symbols) and the RT reason cover the rest."
+reason = "The Init_Arena is declared and sized in the Partition header (`init_arena = N.KiB()`), the only MC rule of PR-15; the grammar admits no other form, so no declaration can violate it. The LK case (allocator symbols) and the RT reason cover the rest. Since 2026-12-05 (the audit's finding 50) the Generator refuses a non-zero `init_arena` with a PR-15 diagnostic, the Init_Arena not being implemented: before, any size was accepted, unchecked against the Partition's RAM, and had no effect (`pr_15_a_declared_init_arena_is_refused_as_not_implemented` in rsk-gen)."
 
 [[case]]
 id = "conf-PR-23-mc"
@@ -681,7 +681,7 @@ id = "fi-PR-15"
 restriction = "PR-15"
 category = "RT"
 kind = "reason"
-reason = "The Init_Arena option is not implemented in the P1 demo (no Partition declares `init_arena`), so no allocation after Init can be injected; the case follows the Init_Arena (task 10)."
+reason = "The Init_Arena option is not implemented in the P1 demo (no Partition declares `init_arena`), so no allocation after Init can be injected; the case follows the Init_Arena (task 10). Since 2026-12-05 no Application can declare one: the Generator refuses a non-zero `init_arena` as not implemented."
 
 [[case]]
 id = "fi-PR-19"

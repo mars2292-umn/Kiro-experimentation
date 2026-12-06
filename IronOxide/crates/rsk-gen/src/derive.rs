@@ -605,16 +605,11 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
 }
 
 /// CRC-32 (IEEE 802.3, reflected, as `crc32` tools compute it).
+///
+/// Since 2026-12-05 (the audit's low finding 51) this is
+/// `image_v::crc32`, proven by Verus to be CRC-32 of the bytes.
 pub fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in bytes {
-        crc ^= b as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
-    }
-    !crc
+    crate::image_v::crc32(bytes)
 }
 
 /// The canonical byte image of Generated_Config (R24.1): the tables the

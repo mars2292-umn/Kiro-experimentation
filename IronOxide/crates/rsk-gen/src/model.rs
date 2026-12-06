@@ -105,6 +105,10 @@ pub fn task_model(g: &Generated) -> Value {
                 .with("ceiling", r.ceiling)
                 .with("accessors", r.accessors.iter().map(|&t| g.tasks[t].id.clone()).collect::<Vec<_>>())
                 .with("type", r.ty.as_str())
+                // R21.1 names a Resource's initialization and R25.2 asks for
+                // every declared value of R21.1 (the audit of 2026-12-05,
+                // finding 47): the expression as declared.
+                .with("init", r.init.as_str())
                 .with("derived", vec!["ceiling".to_string()])
         })
         .collect();

@@ -2453,6 +2453,10 @@ pub mod matrix {
 
     /// A map with one entry per Partition in every table and `this` among
     /// them (App_Prover, task 17.1: what `target` and `perform` require).
+    /// Since 2026-12-05 (the audit's low finding 42) also at most 255
+    /// Partitions, the Profile's limit: with the module compiled under the
+    /// prover for the first time, `count` and `target` were not provable
+    /// without it (the attempt count overflows for a table of any length).
     #[cfg(feature = "creusot")]
     #[allow(unused_imports)] // used by the logic function below under creusot-rustc only
     use creusot_std::{macros::{logic, pearlite}, model::View};
@@ -2462,7 +2466,7 @@ pub mod matrix {
     pub fn wf(l: &Layout<'_>) -> bool {
         pearlite! {
             l.code@.len() >= 1 && l.ram@.len() == l.code@.len() && l.ram_srd@.len() == l.code@.len() && l.stack@.len() == l.code@.len()
-                && l.windows@.len() == l.code@.len() && l.windows_ro@.len() == l.code@.len() && l.this@ < l.code@.len()
+                && l.windows@.len() == l.code@.len() && l.windows_ro@.len() == l.code@.len() && l.this@ < l.code@.len() && l.code@.len() <= 255
         }
     }
 
@@ -2485,9 +2489,12 @@ pub mod matrix {
                 q += 1;
             }
             let k = i % PER_PARTITION;
-            let code = l.code[q].0 + 0x100;
-            let data = l.ram[q].0 + l.stack[q] + 0x100;
-            let stack = l.ram[q].0 + 0x10;
+            // Wrapping, as the cases below (the audit's low finding 42,
+            // 2026-12-05): an address is a number to attempt, whatever the
+            // layout holds, and the function does not overflow for any.
+            let code = l.code[q].0.wrapping_add(0x100);
+            let data = l.ram[q].0.wrapping_add(l.stack[q]).wrapping_add(0x100);
+            let stack = l.ram[q].0.wrapping_add(0x10);
             let window = l.windows[q][0];
             match k {
                 0 => Some((code, 0)),
@@ -2501,14 +2508,14 @@ pub mod matrix {
             }
         } else {
             match i - others * PER_PARTITION {
-                0 => Some((l.kernel_ram.0 + 0x100, 0)),
-                1 => Some((l.kernel_ram.0 + 0x100, 1)),
-                2 => Some((l.kernel_flash.0 + 0x100, 0)),
-                3 => Some((l.kernel_flash.0 + 0x100, 2)),
+                0 => Some((l.kernel_ram.0.wrapping_add(0x100), 0)),
+                1 => Some((l.kernel_ram.0.wrapping_add(0x100), 1)),
+                2 => Some((l.kernel_flash.0.wrapping_add(0x100), 0)),
+                3 => Some((l.kernel_flash.0.wrapping_add(0x100), 2)),
                 4 => Some((PPB, 0)),
                 5 => Some((PPB, 1)),
-                6 => l.kernel_windows.get(1).map(|w| (w.0 + 0x100, 0)),
-                7 => l.kernel_windows.get(1).map(|w| (w.0 + 0x100, 1)),
+                6 => l.kernel_windows.get(1).map(|w| (w.0.wrapping_add(0x100), 0)),
+                7 => l.kernel_windows.get(1).map(|w| (w.0.wrapping_add(0x100), 1)),
                 8 => Some((l.ram[l.this].0.wrapping_sub(4), 1)),
                 // A write to this Partition's own first read-only window (skipped when it owns none).
                 9 => {

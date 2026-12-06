@@ -341,6 +341,7 @@
         "part0.sensor"
       ],
       "type": "u32",
+      "init": "0",
       "derived": [
         "ceiling"
       ]

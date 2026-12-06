@@ -42,7 +42,11 @@ pub fn constant_expr(e: &Expr) -> bool {
         Expr::Paren(p) => constant_expr(&p.expr),
         Expr::Group(g) => constant_expr(&g.expr),
         Expr::Cast(c) => constant_expr(&c.expr),
-        Expr::Unary(u) => constant_expr(&u.expr),
+        // 2026-12-05 (the audit's low finding 40): as `#[rsk::bounds]`, a
+        // dereference is not arithmetic over constants. That a name in
+        // capitals is a compile-time constant is the attribute's check, by
+        // the compiler; this function reads the spelling only.
+        Expr::Unary(u) => !matches!(u.op, syn::UnOp::Deref(_)) && constant_expr(&u.expr),
         Expr::Binary(b) => {
             matches!(b.op, syn::BinOp::Add(_) | syn::BinOp::Sub(_) | syn::BinOp::Mul(_) | syn::BinOp::Div(_) | syn::BinOp::Rem(_) | syn::BinOp::Shl(_) | syn::BinOp::Shr(_))
                 && constant_expr(&b.left)

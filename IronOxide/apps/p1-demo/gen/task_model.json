@@ -550,6 +550,7 @@
         "part0.sensor"
       ],
       "type": "u32",
+      "init": "0",
       "derived": [
         "ceiling"
       ]
@@ -564,6 +565,7 @@
         "part0.sensor"
       ],
       "type": "u32",
+      "init": "0",
       "derived": [
         "ceiling"
       ]
@@ -578,6 +580,7 @@
         "part2.sampler"
       ],
       "type": "crate :: Stats",
+      "init": "crate :: Stats :: new ()",
       "derived": [
         "ceiling"
       ]

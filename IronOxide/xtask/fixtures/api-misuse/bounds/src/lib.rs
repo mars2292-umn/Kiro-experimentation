@@ -22,3 +22,15 @@ pub fn beta(mut cx: rsk_ctx::Beta) {
 }
 
 pub fn gamma(_cx: rsk_ctx::Gamma) {}
+
+// The audit's low finding 40 (2026-12-05): a parameter spelled in capitals
+// has the form of a constant; the compiler refuses it as the bound.
+#[allow(non_snake_case)]
+#[rsk::bounds('walk = N)]
+pub fn helper(N: u32) -> u32 {
+    let mut i = 0;
+    'walk: while i < N {
+        i += 1;
+    }
+    i
+}

@@ -141,6 +141,47 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 "the stack size must be positive and fit the RAM region (R16.5: the stack is the bottom of the RAM region)",
             ));
         }
+        // The audit of 2026-12-05 (finding 50): the Init_Arena of PR-15 is
+        // not implemented (GAP-13): nothing reserves, allocates from or
+        // seals one. Until this date a size was accepted, unchecked against
+        // the Partition's RAM, written to the Task_Model, and had no effect.
+        if p.init_arena != 0 {
+            d.push(Diagnostic::new(
+                "PR-15",
+                ItemRef::PartitionField(p.name.clone(), "init_arena".into()),
+                format!("`init_arena = {}` is declared, and the Init_Arena is not implemented (GAP-13): no memory would be reserved for it; leave the option out", p.init_arena),
+            ));
+        }
+        // The audit of 2026-12-05 (finding 49): the names the generated
+        // manifest derives. Two Resources of a Partition whose names differ
+        // only in case are one `static` name there (`rsk_resources::NAME`),
+        // and so are two `TASK_NAME` joins of a Task with its state or with
+        // a Protocol-governed Endpoint it has a role of (`rsk_state`, `rsk_cells`). Each was
+        // accepted and failed as a duplicate definition in generated code.
+        let mut upper_resources: BTreeMap<String, &str> = BTreeMap::new();
+        for r in &p.resources {
+            if let Some(first) = upper_resources.insert(r.name.to_uppercase(), r.name.as_str()) {
+                if first != r.name {
+                    d.push(Diagnostic::new("R21.3", ItemRef::Resource(p.name.clone(), r.name.clone()), format!("Resources `{first}` and `{}` of Partition `{}` differ only in case; the generated manifest has one static `{}` per Resource", r.name, p.name, r.name.to_uppercase())));
+                }
+            }
+        }
+        let mut joins: BTreeMap<String, (String, String)> = BTreeMap::new();
+        for t in &p.tasks {
+            let states = t.state.iter().map(|s| s.name.as_str());
+            let roles = decl.endpoints.iter().filter(|e| e.protocol.is_some() && e.roles.iter().any(|r| r.partition == p.name && r.task == t.name)).map(|e| e.name.as_str());
+            let mut own = BTreeSet::new();
+            for item in states.chain(roles) {
+                // A repeated item of one Task has its own rule (PR-28, R21.3).
+                if !own.insert(item) {
+                    continue;
+                }
+                let join = format!("{}_{}", t.name.to_uppercase(), item.to_uppercase());
+                if let Some((task, first)) = joins.insert(join.clone(), (t.name.clone(), item.to_string())) {
+                    d.push(Diagnostic::new("R21.3", ItemRef::Task(p.name.clone(), t.name.clone()), format!("`{item}` of Task `{}` and `{first}` of Task `{task}` have one name in the generated manifest (`{join}`: the Task's name and the item's, upper-cased and joined); rename one", t.name)));
+                }
+            }
+        }
         if p.stack % 8 != 0 {
             d.push(Diagnostic::new("R15.7", ItemRef::PartitionField(p.name.clone(), "stack".into()), "the stack size must be a multiple of 8 bytes (HW-06: 8-byte stack alignment)"));
         }
@@ -441,6 +482,13 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
     // from the Task's Resource and Release_Signal fields of its Context.
     for p in &decl.partitions {
         for t in &p.tasks {
+            // The audit of 2026-12-05 (finding 49): a Resource the Task
+            // lists and a Release_Signal it raises are one Context field each.
+            for g in &t.raises {
+                if t.resources.iter().any(|r| r == g) {
+                    d.push(Diagnostic::new("R21.3", ItemRef::Task(p.name.clone(), t.name.clone()), format!("Task `{}` lists Resource `{g}` and raises Release_Signal `{g}`; the Context has one field per item", t.name)));
+                }
+            }
             let mut seen = BTreeSet::new();
             for s in &t.state {
                 let field = || ItemRef::TaskField(p.name.clone(), t.name.clone(), s.name.clone());
@@ -795,6 +843,25 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                                 if *policy == crate::decl::MitPolicy::Discard {
                                     d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: `{}.{}` discards arrivals inside its MIT (`mit_policy = discard`), so a message may wait for a Release the chain cannot bound; declare `defer`", c.name, pt.0, pt.1)));
                                 }
+                            }
+                            // The audit of 2026-12-05 (finding 48): a hop
+                            // is the first declared Endpoint with a role of
+                            // both Tasks (`derives_v::first_connecting`,
+                            // `own_v::hop_ok`). When the Task is released
+                            // by a later Endpoint that joins the same two
+                            // Tasks the chain is still refused, and the
+                            // diagnostic now says which rule refused it
+                            // (before, it said the Task was not released by
+                            // the first one, which named neither the rule
+                            // nor the Endpoint the declaration meant).
+                            Source::Endpoint(name)
+                                if decl.endpoints.iter().any(|x| {
+                                    &x.name == name
+                                        && x.roles.iter().any(|r| r.partition == prev.0 && r.task == prev.1)
+                                        && x.roles.iter().any(|r| r.partition == pt.0 && r.task == pt.1)
+                                }) =>
+                            {
+                                d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: Endpoints `{}` and `{name}` both connect `{}.{}` to `{}.{}`; a hop is taken to be the first declared Endpoint that connects its two Tasks (`{}`), and the Sporadic_Task `{}.{}` is released by `{name}`, declared after it. A chain over the later of two Endpoints between one pair of Tasks is not supported: declare `{name}` before `{}`", c.name, e.name, prev.0, prev.1, pt.0, pt.1, e.name, pt.0, pt.1, e.name)));
                             }
                             _ => d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: the Sporadic_Task `{}.{}` is not released by its role `{role}` of Endpoint `{}` (`endpoint = {}`), so the chain does not bound when it reads the message", c.name, pt.0, pt.1, e.name, e.name))),
                         }

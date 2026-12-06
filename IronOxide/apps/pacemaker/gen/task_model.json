@@ -329,6 +329,7 @@
         "therapy.control"
       ],
       "type": "crate :: Timing",
+      "init": "crate :: Timing :: new ()",
       "derived": [
         "ceiling"
       ]

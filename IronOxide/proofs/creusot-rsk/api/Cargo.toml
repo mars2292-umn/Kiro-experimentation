@@ -24,7 +24,7 @@ check-cfg = ["cfg(creusot)", "cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_ve
 # `rsk`'s features as its source names them: `creusot` on (the contracts),
 # the others off as in the plain members.
 [features]
-default = ["creusot"]
+default = ["creusot", "hw-dt"]
 creusot = []
 quiet = []
 hw-dt = ["rsk-kernel/hw-dt"]

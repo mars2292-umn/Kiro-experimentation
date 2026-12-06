@@ -171,9 +171,17 @@ mod plain {
 /// of the labelled loops of one function. Each bound is an integer
 /// constant or an expression over compile-time constants and
 /// Generated_Config constants (R35.5); each label must name a loop of the
-/// function. The attribute expands to the function unchanged: the
-/// Profile_Lint (`rsk-lint`) reads the annotation from the source and
-/// exports it (R35.3); instrumented builds are task 14.3.
+/// function. The Profile_Lint (`rsk-lint`) reads the annotation from the
+/// source and exports it (R35.3); instrumented builds are task 14.3.
+///
+/// The attribute expands to the function with one addition (the audit's
+/// low finding 40, 2026-12-05): for every bound that names something (a
+/// path), a constant item at the head of the body that evaluates the
+/// bound, so that the compiler refuses a bound that is not a
+/// compile-time constant. The check of the bound's form is by spelling
+/// (a name in capitals counts as a constant), and until this date a
+/// parameter or a `let` spelled in capitals passed as one. A bound of
+/// literals alone adds nothing to the function.
 #[proc_macro_attribute]
 pub fn bounds(args: TokenStream, item: TokenStream) -> TokenStream {
     let item2: TokenStream2 = item.clone().into();
@@ -181,9 +189,9 @@ pub fn bounds(args: TokenStream, item: TokenStream) -> TokenStream {
         // The labels exist for the annotation and the Profile_Lint, not for
         // `break`/`continue`; `unused_labels` is a rustc lint, not a
         // Profile_Lint lint (R3.4), so allowing it here lowers nothing.
-        Ok(()) => {
+        Ok(named) => {
             let item: TokenStream2 = item.into();
-            quote!(#[allow(unused_labels)] #item).into()
+            bounds::expand(item, &named).into()
         }
         Err(e) => e.to_compile_error().into(),
     }
@@ -229,7 +237,8 @@ mod bounds {
             Expr::Paren(p) => constant_expr(&p.expr),
             Expr::Group(g) => constant_expr(&g.expr),
             Expr::Cast(c) => constant_expr(&c.expr),
-            Expr::Unary(u) => constant_expr(&u.expr),
+            // 2026-12-05: a dereference is not arithmetic over constants.
+            Expr::Unary(u) => !matches!(u.op, syn::UnOp::Deref(_)) && constant_expr(&u.expr),
             Expr::Binary(b) => {
                 matches!(b.op, syn::BinOp::Add(_) | syn::BinOp::Sub(_) | syn::BinOp::Mul(_) | syn::BinOp::Div(_) | syn::BinOp::Rem(_) | syn::BinOp::Shl(_) | syn::BinOp::Shr(_))
                     && constant_expr(&b.left)
@@ -237,6 +246,43 @@ mod bounds {
             }
             _ => false,
         }
+    }
+
+    /// Whether the bound names anything: a bound of literals alone is a
+    /// constant by its form.
+    fn names_something(e: &Expr) -> bool {
+        match e {
+            Expr::Path(_) => true,
+            Expr::Paren(p) => names_something(&p.expr),
+            Expr::Group(g) => names_something(&g.expr),
+            Expr::Cast(c) => names_something(&c.expr),
+            Expr::Unary(u) => names_something(&u.expr),
+            Expr::Binary(b) => names_something(&b.left) || names_something(&b.right),
+            _ => false,
+        }
+    }
+
+    /// The function with, at the head of its body, one constant item per
+    /// bound in `named`: the compiler evaluates each bound as a constant
+    /// and refuses one that is not (a parameter, a local, a mutable
+    /// static), whatever its spelling.
+    pub fn expand(item: TokenStream, named: &[Expr]) -> TokenStream {
+        if named.is_empty() {
+            return quote::quote!(#[allow(unused_labels)] #item);
+        }
+        let Ok(mut f) = syn::parse2::<syn::ItemFn>(item.clone()) else {
+            return quote::quote!(#[allow(unused_labels)] #item);
+        };
+        for (i, e) in named.iter().enumerate() {
+            let check: syn::Stmt = syn::parse_quote! {
+                // PR-16 (R35.5): this bound must be a compile-time constant.
+                const _: () = {
+                    let _ = #e;
+                };
+            };
+            f.block.stmts.insert(i, check);
+        }
+        quote::quote!(#[allow(unused_labels)] #f)
     }
 
     fn labels_of(f: &syn::ItemFn) -> Vec<String> {
@@ -269,7 +315,9 @@ mod bounds {
         }
     }
 
-    pub fn check(args: TokenStream, item: TokenStream) -> syn::Result<()> {
+    /// Checks the annotation; returns the bounds that name something, for
+    /// `expand`.
+    pub fn check(args: TokenStream, item: TokenStream) -> syn::Result<Vec<Expr>> {
         let bounds: Bounds = syn::parse2(args)?;
         let f: syn::ItemFn = syn::parse2(item).map_err(|e| syn::Error::new(e.span(), format!("PR-16: `#[rsk::bounds]` applies to a function: {e}")))?;
         let labels = labels_of(&f);
@@ -281,6 +329,6 @@ mod bounds {
                 return Err(syn::Error::new_spanned(&b.label, format!("PR-16: `{}` names no labelled loop of `{}`", b.label, f.sig.ident)));
             }
         }
-        Ok(())
+        Ok(bounds.0.iter().filter(|b| names_something(&b.expr)).map(|b| b.expr.clone()).collect())
     }
 }

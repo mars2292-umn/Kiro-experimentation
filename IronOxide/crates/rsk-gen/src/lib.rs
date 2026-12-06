@@ -823,4 +823,75 @@ pub(crate) mod tests {
         let errs = generate(&d).unwrap_err();
         assert!(errs.iter().any(|e| e.rule == "R20.4" && e.item.to_string() == "partition part1.ram"), "{errs:?}");
     }
+
+    /// The audit of 2026-12-05 (finding 49): the three name clashes that
+    /// used to surface as duplicate definitions in the generated code are
+    /// diagnostics of the declaration.
+    #[test]
+    fn r21_3_names_that_would_be_one_name_in_the_generated_code_are_refused() {
+        // A Resource the Task lists and a Release_Signal it raises.
+        let mut d = demo();
+        d.partitions[0].signals.push(SignalDecl { name: "state".into() });
+        d.partitions[0].tasks[0].raises.push("state".into());
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R21.3" && e.item.to_string() == "task part0.control" && e.message.contains("lists Resource `state` and raises")), "{errs:?}");
+        // Two Resources of one Partition that differ only in case.
+        let mut d = demo();
+        d.partitions[0].resources.push(resource("State"));
+        d.partitions[0].tasks[0].resources.push("State".into());
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R21.3" && e.message.contains("differ only in case")), "{errs:?}");
+        // Two `TASK_NAME` joins that coincide: `a_b` + `c` and `a` + `b_c`.
+        let mut d = demo();
+        let state = |name: &str| StateDecl { name: name.into(), ty: "u32".into(), init: "0".into() };
+        d.partitions[1].tasks.push(TaskDecl { state: vec![state("c")], ..periodic("a_b", 40, 1, &[]) });
+        d.partitions[1].tasks.push(TaskDecl { state: vec![state("b_c")], ..periodic("a", 40, 3, &[]) });
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R21.3" && e.message.contains("`A_B_C`")), "{errs:?}");
+        // The same Tasks with state names that do not coincide are accepted.
+        let mut d = demo();
+        d.partitions[1].tasks.push(TaskDecl { state: vec![state("c")], ..periodic("a_b", 40, 1, &[]) });
+        d.partitions[1].tasks.push(TaskDecl { state: vec![state("c")], ..periodic("a", 40, 3, &[]) });
+        generate(&d).expect("accepted");
+    }
+
+    /// The audit of 2026-12-05 (finding 50): the Init_Arena is not
+    /// implemented, so a declared one is refused (before, any size was
+    /// accepted and had no effect).
+    #[test]
+    fn pr_15_a_declared_init_arena_is_refused_as_not_implemented() {
+        let mut d = demo();
+        d.partitions[1].init_arena = 1024;
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "PR-15" && e.item.to_string() == "partition part1.init_arena"), "{errs:?}");
+    }
+
+    /// The audit of 2026-12-05 (finding 47): the Task_Model carries a
+    /// Resource's declared initialization (R21.1, R25.2).
+    #[test]
+    fn r25_2_the_task_model_carries_a_resources_initial_value() {
+        let mut d = demo();
+        d.partitions[0].resources[0].init = "41 + 1".into();
+        let out = outputs(&d, "rsk-system").unwrap();
+        assert!(out.task_model_json.contains("\"init\": \"41 + 1\""), "{}", out.task_model_json);
+        let other = outputs(&demo(), "rsk-system").unwrap();
+        assert_ne!(out.task_model_json, other.task_model_json);
+    }
+
+    /// The audit of 2026-12-05 (finding 48): a chain over the later of two
+    /// Endpoints between one pair of Tasks is still refused (a hop is the
+    /// first declared Endpoint that connects its Tasks), and the diagnostic
+    /// names that rule and both Endpoints.
+    #[test]
+    fn r41_4_a_chain_over_the_later_of_two_endpoints_names_the_first_endpoint_rule() {
+        let mut d = demo();
+        let role = |role: &str, partition: &str, task: &str| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate: vec![], ops: 1, after: vec![] };
+        for name in ["cmd", "data"] {
+            d.endpoints.push(EndpointDecl { name: name.into(), ty: "u32".into(), protocol: None, roles: vec![role("a", "part0", "control"), role("b", "part1", "log")], capacity: 1, payload: 4 });
+        }
+        d.partitions[1].tasks[0].release = Release::Sporadic { mit: ms(40), policy: MitPolicy::Defer, source: Source::Endpoint("data".into()) };
+        d.chains.push(ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], deadline: ms(100) });
+        let errs = generate(&d).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R41.4" && e.message.contains("first declared Endpoint") && e.message.contains("`cmd`") && e.message.contains("`data`")), "{errs:?}");
+    }
 }

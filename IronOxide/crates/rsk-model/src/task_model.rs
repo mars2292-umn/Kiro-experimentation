@@ -254,6 +254,12 @@ pub struct Resource {
     pub accessors: Vec<String>,
     #[serde(rename = "type")]
     pub ty: String,
+    /// R21.1, R25.2 (the audit of 2026-12-05, finding 47): the declared
+    /// initialization of the Resource, as the expression of the
+    /// declaration. The Generator writes it for every Resource; a model
+    /// written before that date has none and reads as the empty text.
+    #[serde(default)]
+    pub init: String,
     pub derived: Vec<String>,
 }
 
