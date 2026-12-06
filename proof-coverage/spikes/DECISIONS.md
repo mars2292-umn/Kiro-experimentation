@@ -902,7 +902,7 @@ word.
   256 external clauses, 2,804 Checks (207 s of solver time over the
   workers), the run 1,204 s against 1,155 s without tracking. 99 clauses are
   necessary to some proof, and 157 are `assumed_necessary` because one of
-  the crate's 94 goals that fail with the Labels in place holds them. The
+  the 7 goals (of 3,436) whose first check fails with the Labels in place holds them. The
   Coverage_Report differs from the untracked run's in 4 of 15,456
   Element_Statuses: the guards change the query text, and Z3 finds another
   core.
