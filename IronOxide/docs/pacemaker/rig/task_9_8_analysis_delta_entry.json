@@ -1,22 +1,22 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:5ed9468b814bc31dc9fbfe1630a2d958417b2fb3a5fa4117ce4daf2cb1a4b6d2",
+  "binary_hash": "sha256:c9698f359d834a1456550731b86c57a9a12a51e6315e01be54dd87c2498fbb08",
   "target": "nrf52840/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "delta_entry",
-      "cycles": 2725,
+      "cycles": 3617,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "the cycles a Kernel entry charges the Job it interrupts outside the charge points: log's excess over control (49 Jobs) spread over the 156 entries that interrupted log's Jobs (the cycle test, R18.1)",
+        "the cycles a Kernel entry charges the Job it interrupts outside the charge points: log's excess over control (49 Jobs) spread over the 151 entries that interrupted log's Jobs (the cycle test, R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 156,
-        "max_observed": 2180,
+        "runs": 151,
+        "max_observed": 2893,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

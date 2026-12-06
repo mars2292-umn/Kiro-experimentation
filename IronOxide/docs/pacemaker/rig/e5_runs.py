@@ -88,7 +88,7 @@ def store(elf):
     `History`'s fields."""
     address = size = None
     for line in st.sh([e1.NM, "-S", "-C", elf]).stdout.splitlines():
-        if "pacemaker_diag::rsk_state::HISTORY_STORE" in line:
+        if "pacemaker_diag::rsk_jobs::rsk_cells::S_HISTORY_STORE" in line:
             f = line.split()
             address, size = int(f[0], 16), int(f[1], 16)
     if address is None:

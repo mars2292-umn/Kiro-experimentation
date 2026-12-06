@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:a323fdc4d41d7616c7e90acef0c3177183448e86127b93c0844a9a69e8db1733",
+  "binary_hash": "sha256:15e254422a6efe1f3c5f14bd7efbc82b717d4e7d4386dd86ce52c5edf8e9f1d8",
   "target": "nrf52840_coverage/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "delta_hm",
-      "cycles": 8180,
+      "cycles": 8275,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
@@ -16,7 +16,7 @@
       ],
       "measured": {
         "runs": 75,
-        "max_observed": 6544,
+        "max_observed": 6620,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -26,16 +26,16 @@
     },
     {
       "symbol": "delta_restart",
-      "cycles": 9689,
+      "cycles": 9863,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
-        "an entry that restarted a Partition (the Rust half, whole), the Kernel's entry record (task 19.3)",
+        "an entry that restarted a Partition (the Rust half, whole), and the stale supervisor call of a Job it ended, the Kernel's entry record (task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
         "runs": 150,
-        "max_observed": 7751,
+        "max_observed": 7890,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -45,16 +45,16 @@
     },
     {
       "symbol": "delta_enforce",
-      "cycles": 9689,
+      "cycles": 9863,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's release-timing and entry record",
       "conditions": [
-        "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole), the Kernel's entry record (task 19.3)",
+        "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole), and the stale supervisor call of the Job it ended, the Kernel's entry record (task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
         "runs": 75,
-        "max_observed": 7751,
+        "max_observed": 7890,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

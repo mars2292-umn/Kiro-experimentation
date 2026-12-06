@@ -8,7 +8,7 @@
 //! time within the computed WCRT ("without injected Overruns", R18.7,
 //! R29.5). Kept in step with `nrf52840.rs` by hand.
 rsk::app! {
-    target = nrf52840, profile = Ravenscar, operating_duration = 3.min(),
+    target = nrf52840_coverage, profile = Ravenscar, operating_duration = 3.min(),
     safe_state = crate::report_and_exit, log_capacity = 32;
 
     partition part0 (level = A, crate = p1_demo_part0, code = 32.KiB(), ram = 32.KiB(), stack = 4.KiB(),

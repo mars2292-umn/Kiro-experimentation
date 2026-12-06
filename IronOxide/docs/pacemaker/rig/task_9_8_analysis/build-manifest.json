@@ -3,8 +3,8 @@
     {
       "config_checksum": "0xaba91566",
       "file": "pacemaker",
-      "hash": "sha256:f79258c4e30894f568def4b8c85c58bed6c1fd0b635c7167805b6127466b5ae2",
-      "loadable_bytes": 130764,
+      "hash": "sha256:f604a42b3befcc625828e673e54a8191ddf49dbd9ab8dcf25a791c5c97e1402b",
+      "loadable_bytes": 134456,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet)"
     }
@@ -20,62 +20,62 @@
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:1738843a26e4f3f7d64dfe4814cf8ba8b23709ef0c7d9258ad05f7b0a5354b1c",
-      "loadable_bytes": 143496,
+      "hash": "sha256:7d847096ef8d79eb506920c8b98f097e817bdf727d0d8d7fb7e31ce9a42a957a",
+      "loadable_bytes": 147264,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-vvi-90)"
     },
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:a323fdc4d41d7616c7e90acef0c3177183448e86127b93c0844a9a69e8db1733",
-      "loadable_bytes": 143632,
+      "hash": "sha256:15e254422a6efe1f3c5f14bd7efbc82b717d4e7d4386dd86ce52c5edf8e9f1d8",
+      "loadable_bytes": 147432,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,inject,set-vvi-90)"
     },
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:25c1d82e41f5a11ed105ab6c913aa3dc6564f4e3ed5f46da9f1b6617224c38ec",
-      "loadable_bytes": 143496,
+      "hash": "sha256:65ac9973a9e53f8a1425c1c3e5a6a76e6feeefcfbeeee5050c64e380c8e804e0",
+      "loadable_bytes": 147264,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-aai-90)"
     },
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:ddfbdde5053a145a3a7b080f9de1b47ca43a2dbdb9f48f98de1bf3ad8b6c5ad0",
-      "loadable_bytes": 143496,
+      "hash": "sha256:fbe020339c278dec07c2abe80bac64c2e4f664fd4398c509b175060d2cb2ea5a",
+      "loadable_bytes": 147264,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
     },
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:f5402f1a200ffcb055c380ed4cb1c84858cfbc357311ae635817aa70f2360910",
-      "loadable_bytes": 143500,
+      "hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "loadable_bytes": 147264,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
     },
     {
       "config_checksum": "0x008e236d",
       "file": "pacemaker",
-      "hash": "sha256:d3c75f34cf2cdb8ed24ca64584ea39ad25611a1996f2fa2a59b999aa49356eb5",
-      "loadable_bytes": 143532,
+      "hash": "sha256:dc34952f0c04d20c1b71adec51173062ac2d5e71e8a474afe38ff4cb366428ff",
+      "loadable_bytes": 147288,
       "package": "pacemaker",
       "target": "pacemaker (nrf52840, nrf52840,debug-port,quiet,trace-ram,measure,set-env)"
     },
     {
       "config_checksum": "0x91aa4b48",
       "file": "p1-demo",
-      "hash": "sha256:5ed9468b814bc31dc9fbfe1630a2d958417b2fb3a5fa4117ce4daf2cb1a4b6d2",
-      "loadable_bytes": 77604,
+      "hash": "sha256:c9698f359d834a1456550731b86c57a9a12a51e6315e01be54dd87c2498fbb08",
+      "loadable_bytes": 79412,
       "package": "p1-demo",
       "target": "p1-demo (nrf52840, nrf52840,debug-port,quiet,trace-ram,trace-pins,cycles)"
     }
   ],
   "lock_file": {
-    "hash": "sha256:c458cadf6ae2fce6f757e70549d53fb14249319554fb6aec1facba1f89121fc8"
+    "hash": "sha256:510948fb5af607987b923bc2d2575580dac0e82390a7818ca4bc05e310edc726"
   },
   "profile": {
     "variant": "Ravenscar",
@@ -84,7 +84,7 @@
   "schema": "rsk-build-manifest/1",
   "source": {
     "dirty": true,
-    "revision": "d27efb82ae43243825581ee030a241da00e07fac",
+    "revision": "f1cc8858ad47b003024669c2cfe991b052c27e18",
     "tracked": true
   },
   "toolchain": {

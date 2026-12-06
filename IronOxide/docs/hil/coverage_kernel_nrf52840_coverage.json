@@ -1,15 +1,15 @@
 {
   "schema": "rsk-kernel-coverage/1",
   "configuration": "nrf52840_coverage",
-  "binary_hash": "sha256:89cf8611ecd67b8bfb79d483ed3dae3bd8807b2c006480dabcb26aa0df683308",
+  "binary_hash": "sha256:7fc8ed0f39ce0ff1e144a8b5f13769cd0eca282b0da22a529d17c24b517b8215",
   "totals": {
     "file": "total",
-    "lines_covered": 3965,
-    "lines": 6628,
-    "branches_covered": 921,
-    "branches": 1826,
-    "functions_covered": 367,
-    "functions": 557
+    "lines_covered": 3991,
+    "lines": 6712,
+    "branches_covered": 939,
+    "branches": 1866,
+    "functions_covered": 369,
+    "functions": 560
   },
   "files": [
     {
@@ -59,10 +59,10 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/bound.rs",
-      "lines_covered": 334,
-      "lines": 387,
-      "branches_covered": 92,
-      "branches": 148,
+      "lines_covered": 335,
+      "lines": 388,
+      "branches_covered": 93,
+      "branches": 150,
       "functions_covered": 58,
       "functions": 66
     },
@@ -86,12 +86,12 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/entry.rs",
-      "lines_covered": 699,
-      "lines": 1585,
-      "branches_covered": 135,
-      "branches": 406,
-      "functions_covered": 30,
-      "functions": 63
+      "lines_covered": 702,
+      "lines": 1623,
+      "branches_covered": 141,
+      "branches": 422,
+      "functions_covered": 31,
+      "functions": 65
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/ghostv.rs",
@@ -104,10 +104,10 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/mod.rs",
-      "lines_covered": 360,
-      "lines": 522,
-      "branches_covered": 71,
-      "branches": 114,
+      "lines_covered": 366,
+      "lines": 536,
+      "branches_covered": 78,
+      "branches": 126,
       "functions_covered": 50,
       "functions": 67
     },
@@ -149,12 +149,12 @@
     },
     {
       "file": "crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
-      "lines_covered": 358,
-      "lines": 533,
-      "branches_covered": 96,
-      "branches": 156,
-      "functions_covered": 36,
-      "functions": 55
+      "lines_covered": 370,
+      "lines": 546,
+      "branches_covered": 97,
+      "branches": 158,
+      "functions_covered": 37,
+      "functions": 56
     },
     {
       "file": "crates/rsk-kernel/src/arch/mod.rs",
@@ -195,9 +195,9 @@
     {
       "file": "crates/rsk-logic/src/logic/kernel.rs",
       "lines_covered": 679,
-      "lines": 1314,
-      "branches_covered": 88,
-      "branches": 212,
+      "lines": 1331,
+      "branches_covered": 89,
+      "branches": 220,
       "functions_covered": 23,
       "functions": 41
     },
@@ -221,8 +221,8 @@
     },
     {
       "file": "crates/rsk-logic/src/logic/mpu.rs",
-      "lines_covered": 253,
-      "lines": 306,
+      "lines_covered": 254,
+      "lines": 307,
       "branches_covered": 109,
       "branches": 192,
       "functions_covered": 12,
@@ -230,9 +230,9 @@
     },
     {
       "file": "crates/rsk-logic/src/logic/sched.rs",
-      "lines_covered": 225,
+      "lines_covered": 228,
       "lines": 260,
-      "branches_covered": 33,
+      "branches_covered": 35,
       "branches": 46,
       "functions_covered": 11,
       "functions": 13

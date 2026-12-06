@@ -6,12 +6,12 @@
  },
  "binaries": {
   "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d",
-  "pacemaker": "sha256:50c62d1949c96ae009a2eea2657a849674cdeda854525574c377c32539fe6739"
+  "pacemaker": "sha256:c8a89004142cd3ee549c17bb70ccb46a7dab8635ce58324e8601322386dbe459"
  },
  "loss": {
   "bound_ms": 250,
   "bound_transfers": 5,
-  "bytes_skipped": 14,
+  "bytes_skipped": 31,
   "command": "loss",
   "earliest_allowed_transfers": 4,
   "failed": 0,

@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:d24ec9b18aa2375eb7d6869d7e8c346c5b6a06938f2ac6a789382d6256fb6a10",
+  "binary_hash": "sha256:2a6054257166a67ee92b672fd884b78be41d578f69fe8f1ade8e0881ca61c396",
   "target": "nrf52840/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "l_kernel",
-      "cycles": 5778,
+      "cycles": 5867,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -15,8 +15,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 53057,
-        "max_observed": 4622,
+        "runs": 48849,
+        "max_observed": 4693,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -26,7 +26,7 @@
     },
     {
       "symbol": "delta_dispatch",
-      "cycles": 3804,
+      "cycles": 4095,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -35,7 +35,7 @@
       ],
       "measured": {
         "runs": 555,
-        "max_observed": 3043,
+        "max_observed": 3276,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -45,7 +45,7 @@
     },
     {
       "symbol": "delta_timer",
-      "cycles": 5778,
+      "cycles": 5867,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -53,8 +53,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 521,
-        "max_observed": 4622,
+        "runs": 495,
+        "max_observed": 4693,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -64,7 +64,7 @@
     },
     {
       "symbol": "delta_detect",
-      "cycles": 5778,
+      "cycles": 5867,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -72,8 +72,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 521,
-        "max_observed": 4622,
+        "runs": 495,
+        "max_observed": 4693,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -83,7 +83,7 @@
     },
     {
       "symbol": "delta_lock_in",
-      "cycles": 574,
+      "cycles": 648,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -92,7 +92,7 @@
       ],
       "measured": {
         "runs": 715,
-        "max_observed": 459,
+        "max_observed": 518,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -102,7 +102,7 @@
     },
     {
       "symbol": "delta_lock_out",
-      "cycles": 2252,
+      "cycles": 2304,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -111,7 +111,7 @@
       ],
       "measured": {
         "runs": 714,
-        "max_observed": 1801,
+        "max_observed": 1843,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -121,7 +121,7 @@
     },
     {
       "symbol": "delta_complete",
-      "cycles": 4035,
+      "cycles": 4317,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -130,7 +130,7 @@
       ],
       "measured": {
         "runs": 550,
-        "max_observed": 3228,
+        "max_observed": 3453,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -140,7 +140,7 @@
     },
     {
       "symbol": "delta_svc",
-      "cycles": 299,
+      "cycles": 367,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -148,8 +148,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 47926,
-        "max_observed": 239,
+        "runs": 43737,
+        "max_observed": 293,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -159,7 +159,7 @@
     },
     {
       "symbol": "delta_dma_write",
-      "cycles": 917,
+      "cycles": 1002,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -168,7 +168,7 @@
       ],
       "measured": {
         "runs": 2,
-        "max_observed": 733,
+        "max_observed": 801,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -178,7 +178,7 @@
     },
     {
       "symbol": "delta_hm",
-      "cycles": 3215,
+      "cycles": 3269,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -187,7 +187,7 @@
       ],
       "measured": {
         "runs": 3,
-        "max_observed": 2572,
+        "max_observed": 2615,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -197,16 +197,16 @@
     },
     {
       "symbol": "delta_restart",
-      "cycles": 5778,
+      "cycles": 5867,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "an entry that restarted a Partition (the Rust half, whole), the Kernel's entry record (task 19.3)",
+        "an entry that restarted a Partition (the Rust half, whole), and the stale supervisor call of a Job it ended, the Kernel's entry record (task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
         "runs": 3,
-        "max_observed": 4622,
+        "max_observed": 4693,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -216,16 +216,16 @@
     },
     {
       "symbol": "delta_stop",
-      "cycles": 5484,
+      "cycles": 5560,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "an entry that stopped a Partition (the Rust half, whole), the Kernel's entry record (task 19.3)",
+        "an entry that stopped a Partition (the Rust half, whole), and the stale supervisor call of a Job it ended, the Kernel's entry record (task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
         "runs": 1,
-        "max_observed": 4387,
+        "max_observed": 4448,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -235,16 +235,16 @@
     },
     {
       "symbol": "delta_enforce",
-      "cycles": 5778,
+      "cycles": 5867,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole), the Kernel's entry record (task 19.3)",
+        "an entry that recorded an Overrun and applied the Overrun_Response (the Rust half, whole), and the stale supervisor call of the Job it ended, the Kernel's entry record (task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
         "runs": 4,
-        "max_observed": 4622,
+        "max_observed": 4693,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -254,7 +254,7 @@
     },
     {
       "symbol": "delta_view",
-      "cycles": 409,
+      "cycles": 417,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -262,8 +262,8 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 696,
-        "max_observed": 327,
+        "runs": 702,
+        "max_observed": 333,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -273,7 +273,7 @@
     },
     {
       "symbol": "delta_send",
-      "cycles": 2739,
+      "cycles": 2845,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -282,7 +282,7 @@
       ],
       "measured": {
         "runs": 277,
-        "max_observed": 2191,
+        "max_observed": 2276,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -292,7 +292,7 @@
     },
     {
       "symbol": "delta_recv",
-      "cycles": 1145,
+      "cycles": 1233,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -301,7 +301,7 @@
       ],
       "measured": {
         "runs": 369,
-        "max_observed": 916,
+        "max_observed": 986,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [

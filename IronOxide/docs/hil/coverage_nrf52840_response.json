@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_response",
-  "binary_hash": "sha256:2706ec63b7ccd46a592537b2803bf6b494f1613dd35eee12648ebf7603596ba4",
+  "binary_hash": "sha256:36d193d92c865fc981119ab3edfe26cf5353a970ca95fe564e95079cbe4c0b7a",
   "threshold_percent": 50,
   "items": [
     {
@@ -189,7 +189,7 @@
       "percent": 83,
       "uncovered": [
         "p1_demo_part0::inject::spin_ms: 38:84 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -225,7 +225,7 @@
       "percent": 83,
       "uncovered": [
         "p1_demo_part0::inject::spin_ms: 38:84 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -261,7 +261,7 @@
       "percent": 83,
       "uncovered": [
         "p1_demo_part0::inject::spin_ms: 38:84 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -934,7 +934,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "405:80 false"
+        "409:80 false"
       ]
     },
     {

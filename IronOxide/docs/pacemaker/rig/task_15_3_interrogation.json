@@ -6,14 +6,14 @@
  },
  "binaries": {
   "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d",
-  "pacemaker": "sha256:50c62d1949c96ae009a2eea2657a849674cdeda854525574c377c32539fe6739"
+  "pacemaker": "sha256:c8a89004142cd3ee549c17bb70ccb46a7dab8635ce58324e8601322386dbe459"
  },
  "session": {
   "command": "session",
   "steps": [
    {
     "detail": {
-     "first": "0580000000000000000000000000000000000000000000000000000000008bb9",
+     "first": "088000000000000000000000000000000000000000000000000000000000ee22",
      "reports": 1
     },
     "ok": true,
@@ -79,7 +79,7 @@
     "step": "the set read back"
    },
    {
-    "detail": "Status { of: 9, code: 4, state: 1, mode: 63, battery: 0, link_up: true, serial: 1, refused: 0 }",
+    "detail": "Status { of: 9, code: 4, state: 0, mode: 42, battery: 0, link_up: true, serial: 1, refused: 0 }",
     "ok": true,
     "step": "a command this stage does not serve"
    },
@@ -90,7 +90,7 @@
    }
   ],
   "transfers": {
-   "bytes_skipped": 19,
+   "bytes_skipped": 34,
    "dropped_by_the_bridge": 0,
    "gaps_in_the_report_count": 0,
    "of_other_than_32_bytes": 0,
@@ -101,7 +101,7 @@
   "verdict": "PASS"
  },
  "soak": {
-  "bytes_skipped": 4,
+  "bytes_skipped": 3,
   "command": "soak",
   "dropped_by_the_bridge": 0,
   "gaps_in_the_pulse_generators_numbering": 0,
@@ -109,9 +109,9 @@
   "neither_idle_nor_status": 0,
   "not_answered_by_the_poll": 0,
   "of_other_than_32_bytes": 0,
-  "per_second": 19.999916389182875,
+  "per_second": 19.992162614101545,
   "reports_with_a_wrong_sum": 0,
-  "seconds": 120.000501667,
+  "seconds": 120.04704275,
   "status_frames": 1,
   "transfers_reported": 2400,
   "verdict": "PASS"
@@ -119,7 +119,7 @@
  "pulse_generator_counts": {
   "link_stuck": 0,
   "link_started": 1,
-  "link_transfers": 2455
+  "link_transfers": 2458
  },
  "verdict": "PASS"
 }

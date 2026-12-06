@@ -1454,7 +1454,11 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
     for (member, package) in creusot_hil_members(&dir) {
         runs.push((format!("`{member}`"), vec!["-p".to_string(), package]));
     }
-    let run_once = |cmd: &Cmd| match cmd.output_timeout(Some(sandbox), 600, &["why3find", "cargo-creusot"]) {
+    // The bound is a guard against the why3find hang, not a limit on a proof.
+    // 1,500 s since 2026-12-05 (600 s before): the QEMU configuration's
+    // `control` under cvc5 and cvc4 took about 500 s alone and passed 600 s
+    // twice inside the job, after `RoleSlot` gained its contracts.
+    let run_once = |cmd: &Cmd| match cmd.output_timeout(Some(sandbox), 1500, &["why3find", "cargo-creusot"]) {
         Ok(o) => {
             let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
             (o.status.success() && text.contains("Proved ("), text, false)

@@ -4,13 +4,13 @@
  "PM_SET": "0=8,1=90",
  "heart": "fixed",
  "binaries": {
-  "pacemaker": "sha256:75005c22d83746a99aa1fc7738dd82856cb7511835759e8231cf46aa4651d63a",
-  "heart-sim": "sha256:fea7003160a29e4d7e9cd57db864ed4c9f906737e5ffd136d990d99a7c7107fb"
+  "pacemaker": "sha256:a34850766a5b6de0266ca3ba81a62d5eb3a66f41f6718490f531b43272f08d72",
+  "heart-sim": "sha256:32b44f40aa4b6430e7e7d63771a89da9da48b3901c5440f00930b25a8f97e557"
  },
  "capture": {
   "rate_hz": 100000,
   "seconds": 3600.0,
-  "sha256": "sha256:189e9d6e4e91537128b01d2f41a5bce937c1fc1c3ab1950dfcc7c7b629097ba3"
+  "sha256": "sha256:2d897d37430261f721ecf8d256644cc9070428fcf241524ba31c14a4fadddcd1"
  },
  "judge": {
   "mode": "VVI",
@@ -23,7 +23,7 @@
    "ventricular": 4500
   },
   "violations": [],
-  "judged_paces": 4497,
+  "judged_paces": 4496,
   "unjudged_stretches": 0,
   "counts": {
    "ventricular_senses_effective": 1500,
@@ -38,7 +38,7 @@
   },
   "errors_us": {
    "lrl": {
-    "count": 4497,
+    "count": 4496,
     "min": -6.0,
     "max": 4.0
    }
@@ -70,7 +70,7 @@
    "file": "hour.bin",
    "length_us": 3600000000.0,
    "rate_hz": 100000,
-   "sha256": "sha256:189e9d6e4e91537128b01d2f41a5bce937c1fc1c3ab1950dfcc7c7b629097ba3"
+   "sha256": "sha256:2d897d37430261f721ecf8d256644cc9070428fcf241524ba31c14a4fadddcd1"
   },
   "escape_interval_us": 666666.0,
   "mode": "VVI",
@@ -141,8 +141,8 @@
     "min_us": 400.0
    },
    "senses": 4500,
-   "senses_at_the_refractory_boundary": 1,
-   "senses_effective": 1499,
+   "senses_at_the_refractory_boundary": 0,
+   "senses_effective": 1500,
    "senses_refractory": 3000
   },
   "verdict": "PASS",

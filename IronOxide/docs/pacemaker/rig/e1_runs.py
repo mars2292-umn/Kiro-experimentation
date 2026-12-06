@@ -92,7 +92,7 @@ def probe(sub, board, *rest):
 def counts(elf):
     address = None
     for line in sh([NM, "-C", elf]).stdout.splitlines():
-        if "rsk_state::CONTROL_SWEEP" in line:
+        if "rsk_cells::S_CONTROL_SWEEP" in line:
             address = int(line.split()[0], 16)
     if address is None:
         return None

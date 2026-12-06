@@ -7,10 +7,10 @@ typedef int[0,N-1] task_t;
 const int PRIO[N] = { 7, 6, 5, 4, 2, 1 };
 const int PERIOD[N] = { 1280000, 3200000, 3200000, 1280000, 3200000, 6400000 };
 const int DEADLINE[N] = { 192000, 320000, 448000, 1280000, 3200000, 6400000 };
-const int EXEC[N] = { 124222, 123766, 124116, 427650, 209881, 202917 };
-const int OWN[N] = { 91207, 91207, 91207, 387110, 192038, 185074 };
-const int JITTER[N] = { 8642, 8642, 8642, 8642, 8642, 8642 };
-const int BLOCK[N] = { 26179, 26179, 26179, 9689, 9689, 9689 };
+const int EXEC[N] = { 124730, 125560, 122555, 435699, 216171, 205001 };
+const int OWN[N] = { 109326, 105242, 101158, 397361, 198043, 186873 };
+const int JITTER[N] = { 8672, 8672, 8672, 8672, 8672, 8672 };
+const int BLOCK[N] = { 27837, 27837, 27837, 9863, 9863, 9863 };
 const bool SPORADIC[N] = { true, true, true, false, false, false };
 // Task_Model identifiers, by index (R31.7):
 // 0: therapy.pace
@@ -27,8 +27,8 @@ chan release[N];
 urgent broadcast chan go;  // dispatch: no time passes while a Task is eligible
 clock dl[N];              // time since the nominal release instant
 clock c[N];               // wall clock since the Job started
-typedef int[0,13655302] big_t;
-int[0,6827651] W[N];       // bound on c[i] at completion (EXEC of the Job and of every Job started while it was started), capped
+typedef int[0,13671400] big_t;
+int[0,6835700] W[N];       // bound on c[i] at completion (EXEC of the Job and of every Job started while it was started), capped
 big_t cap(task_t k, big_t v) { return v &gt; DEADLINE[k] + EXEC[k] - OWN[k] ? DEADLINE[k] + 1 + EXEC[k] - OWN[k] : v; }
 void begin(task_t i) { for (k : task_t) { if (started[k] &amp;&amp; k != i) { W[k] = cap(k, W[k] + EXEC[i]); } } W[i] = cap(i, EXEC[i]); running = i; started[i] = true; }
 bool preempts(task_t i, int j) { return j &lt; 0 || PRIO[i] &gt; PRIO[j] || (PRIO[i] == PRIO[j] &amp;&amp; i &lt; j); }

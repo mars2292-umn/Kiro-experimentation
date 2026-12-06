@@ -274,7 +274,7 @@ structure rsk_logic.logic.mpu.PartitionLayout where
   windows_ro : Array Bool 5#usize
 
 /-- [rsk_logic::logic::mpu::Layout]
-    Source: 'crates/rsk-logic/src/logic/mpu.rs', lines 442:0-442:34
+    Source: 'crates/rsk-logic/src/logic/mpu.rs', lines 446:0-446:34
     Name pattern: [rsk_logic::logic::mpu::Layout]
     Visibility: public -/
 @[rust_type "rsk_logic::logic::mpu::Layout"]
@@ -824,9 +824,9 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
   let a1 := Array.repeat 5#usize false
   let a2 := Array.repeat 5#usize false
   {
-    shared_code := { base := 131072#u32, size_log2 := 16#u8 },
-    kernel_flash := { base := 0#u32, size_log2 := 17#u8 },
-    kernel_ram := { base := 536870912#u32, size_log2 := 15#u8 },
+    shared_code := { base := 262144#u32, size_log2 := 16#u8 },
+    kernel_flash := { base := 0#u32, size_log2 := 18#u8 },
+    kernel_ram := { base := 536870912#u32, size_log2 := 16#u8 },
     kernel_windows :=
       (Array.make 8#usize [
         { base := 3758096384#u32, size_log2 := 20#u8 },
@@ -840,9 +840,9 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
     partitions :=
       (Array.make 3#usize [
         {
-          code := { base := 196608#u32, size_log2 := 15#u8 },
+          code := { base := 327680#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
-          ram := { base := 536903680#u32, size_log2 := 15#u8 },
+          ram := { base := 536936448#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,
           stack_size := 4096#u32,
           windows := a,
@@ -850,9 +850,9 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
           windows_ro := a1
         },
         {
-          code := { base := 229376#u32, size_log2 := 15#u8 },
+          code := { base := 360448#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
-          ram := { base := 536936448#u32, size_log2 := 15#u8 },
+          ram := { base := 536969216#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,
           stack_size := 4096#u32,
           windows :=
@@ -865,9 +865,9 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
           windows_ro := a2
         },
         {
-          code := { base := 262144#u32, size_log2 := 15#u8 },
+          code := { base := 393216#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
-          ram := { base := 536969216#u32, size_log2 := 15#u8 },
+          ram := { base := 537001984#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,
           stack_size := 4096#u32,
           windows :=

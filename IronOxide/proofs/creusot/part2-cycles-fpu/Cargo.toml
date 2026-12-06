@@ -10,7 +10,7 @@ path = "../../../apps/p1-demo/part2/src/lib.rs"
 
 [dependencies]
 p1-demo-decl = { path = "../../../apps/p1-demo/decl", features = ["nrf52840_cycles_fpu"] }
-rsk = { path = "../../../crates/rsk", features = ["creusot"] }
+rsk = { path = "../../../crates/rsk", features = ["creusot", "spin-even"] }
 creusot-std = { git = "file:///Users/mars2292/repos/Kiro-experimentation/creusot", rev = "18f2d371ecb0019d37ecbd25e67f474bed2dda00" }
 
 [lints.rust.unexpected_cfgs]

@@ -106,7 +106,7 @@ def pg_counts():
     out = {}
     for line in sh([NM, "-C", PG]).stdout.splitlines():
         for name in COUNTS:
-            if f"pacemaker_comms::rsk_state::{name}::" in line:
+            if f"pacemaker_comms::rsk_jobs::rsk_cells::S_{name}::" in line:
                 out[name.lower()] = word(BOARD_A, int(line.split()[0], 16))
     return out
 

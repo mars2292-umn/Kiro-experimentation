@@ -7,10 +7,10 @@ typedef int[0,N-1] task_t;
 const int PRIO[N] = { 7, 6, 5, 4, 2, 1 };
 const int PERIOD[N] = { 1280000, 3200000, 3200000, 1280000, 3200000, 6400000 };
 const int DEADLINE[N] = { 192000, 320000, 448000, 1280000, 3200000, 6400000 };
-const int EXEC[N] = { 124222, 123766, 124116, 427650, 209881, 202917 };
-const int OWN[N] = { 91207, 91207, 91207, 387110, 192038, 185074 };
-const int JITTER[N] = { 8642, 8642, 8642, 8642, 8642, 8642 };
-const int BLOCK[N] = { 26179, 26179, 26179, 9689, 9689, 9689 };
+const int EXEC[N] = { 124730, 125560, 122555, 435699, 216171, 205001 };
+const int OWN[N] = { 109326, 105242, 101158, 397361, 198043, 186873 };
+const int JITTER[N] = { 8672, 8672, 8672, 8672, 8672, 8672 };
+const int BLOCK[N] = { 27837, 27837, 27837, 9863, 9863, 9863 };
 const bool SPORADIC[N] = { true, true, true, false, false, false };
 // Task_Model identifiers, by index (R31.7):
 // 0: therapy.pace

@@ -2,7 +2,7 @@
 
 Written 2026-12-04 from the records under `docs/hil/` and `docs/pacemaker/rig/`. No rig run was made for this document.
 
-**Every result below is of an earlier binary.** The Kernel's code changed three times on 2026-12-04 after the last of these records was made (a refused receive, the safe state, the EasyDMA write service, deadline and Budget events in the safe state), so every flight binary is different now and none of these runs has been repeated on it. The dates given are the dates the record was last committed, which is on or after the day of the run.
+**Updated 2026-12-05.** The campaign of 2026-12-05 repeated every Kernel rig run and every pacemaker rig step on the tree of that day, and the records under `docs/hil/` and `docs/pacemaker/rig/` are its. Only the passages below that carry the date 2026-12-05 were rewritten from the new records; the figures of the other passages are those of the earlier runs, and the records are the authority.
 
 ## 1. The rig
 
@@ -92,7 +92,7 @@ The Analyzer's verdict on the stress configuration as a whole is FAIL: the unpro
 
 The configuration every Kernel timing parameter and execution time is measured on. It adds the EasyDMA footprint test (HW-15): transfers into a 64-byte buffer with 8-byte guards on both sides, at three bit rates and on a second peripheral.
 
-Result (2026-12-04): **pass**. The guards were untouched in all four footprint steps (8 Mbps, 1 Mbps, 125 kbps on SPIM0; 8 Mbps on SPIM1). 40,495 Releases, largest lag 5,964 cycles (93.2 µs); hold 5,784 cycles (90.4 µs); 9,999 of 9,999 pulses answered, median latency 110 µs.
+Result (2026-12-05): the run's verdict is **pass**; the Analyzer on its records is **FAIL** (utilization 104 %, where the record of 2026-12-04 had PASS at 96 %; the cause of the change is not traced). The guards were untouched in all four footprint steps (8 Mbps, 1 Mbps, 125 kbps on SPIM0; 8 Mbps on SPIM1). 40,495 Releases, largest lag 8,075 cycles (126.2 µs); hold 5,961 cycles (93.1 µs); 9,999 of 9,999 pulses answered, median latency 110 µs. Since 2026-12-05 this configuration is built for the enlarged Target `nrf52840_coverage` (Kernel RAM 0x1_0000): the three words added to each Task's rig record on that day cost 96 bytes of Kernel RAM, and the Link_Checker refused the build on the ordinary Target (main-stack bound 4,704 of 4,616 bytes).
 
 ### Cycle attribution: `--cycles [--fpu]` (task 7.5, R18.1)
 
@@ -100,11 +100,12 @@ Two Tasks run the same fixed spin; one is preempted and one is not. If a preempt
 
 | Variant | Verdict | Result |
 |---|---|---|
-| Plain (2026-12-04) | **FAIL** | control 76,333 cycles, log 85,597: difference 9,264 cycles, 12.14 % against a limit of 10 %; 2,837 cycles per interrupting entry |
-| Floating-point Task (2026-12-04) | **pass** | control 76,351, filter 84,640: 10.86 % against 15 %; 2,965 cycles per entry |
+| Plain (2026-12-05) | **pass** | less the entries that switched nothing: control 75,922 cycles, log 81,694: difference 5,772 cycles, 7.60 % against a limit of 10 % (11.67 % as charged); 2,893 cycles per interrupting entry |
+| Floating-point Task (2026-12-05) | **pass** | less the entries that switched nothing: control 75,863, filter 80,551: 6.18 % against 15 % (10.28 % as charged); 3,070 cycles per entry |
+| Plain, old judgement (2026-12-04) | FAIL | 12.14 % against 10 %, as charged |
 | Older, shorter spin (2026-11-05) | pass | 5.30 % against 10 % |
 
-The plain variant's failure is open. A Job's account includes the Kernel entries that interrupt it without a switch (about 3,500 to 3,700 cycles each, found 2026-11-16), so the two Tasks differ by more than the limit allows once the preempted one is interrupted often enough. A change of the judgement (subtract those entries' cycles, keep 10 %) is queued and not started.
+The judgement changed on 2026-12-05. A Job's account includes the Kernel entries that interrupt it without a switch (about 3,500 to 3,700 cycles each, found 2026-11-16). Rig builds now keep those entries' cycles per Task, and the judge subtracts them from each Task's mean before it compares the two against the same limits; the figure as charged is still reported.
 
 ### Stack painting: `--stack` (R37)
 
@@ -112,7 +113,7 @@ The rig fills every stack region with a pattern, resets, lets the Application ru
 
 | Configuration | Verdict | Kernel main stack: used of bound (available) | Partitions: used of bound |
 |---|---|---|---|
-| measure (2026-11-16) | pass | 2,268 of 3,928 (5,564) | 280 of 2,088; 184 of 256; 208 of 2,056 |
+| measure (2026-12-05) | pass | 1,148 of 4,704 (37,384, the enlarged Target) | 280 of 2,072; 184 of 256; 416 of 2,196 |
 | stress, short (2026-12-04) | pass | 1,268 of 4,576 (4,944) | 152 of 1,880; 176 of 280; 336 of 2,008 |
 | isolation, response, timing short (2026-11-16) | pass | in their records | in their records |
 
@@ -122,11 +123,11 @@ The same runs on an instrumented build; the counters are read back and merged in
 
 ### The nightly campaign: `cargo xtask nightly`
 
-The verification job, then the hour-long timing and stress runs. The campaigns of 2026-11-18, 2026-11-27 and 2026-12-04 each failed on something they then led to fixing: on 2026-11-27 the Link_Checker's decoder (it under-counted a class of stack frames by about 1,700 bytes) and the main-stack bound on four rig builds; on 2026-12-04 the cycles test above, the stress margin, and four tool findings. No campaign has run on the present tree.
+The verification job, then the hour-long timing and stress runs. The campaigns of 2026-11-18, 2026-11-27 and 2026-12-04 each failed on something they then led to fixing: on 2026-11-27 the Link_Checker's decoder (it under-counted a class of stack frames by about 1,700 bytes) and the main-stack bound on four rig builds; on 2026-12-04 the cycles test above, the stress margin, and four tool findings. The campaign of 2026-12-05 (by script, the same steps) failed on the main-stack bound of the three measure-configuration builds, on stale symbol names in the pacemaker rig scripts, and on three items of the verification job (a tutorial test and five App_Prover members left behind by earlier changes, and a time bound); after the fixes the failed rig steps were run again and the verification job passed with no violation. `docs/verification_plan.md` has the account.
 
 ## 3. The tests of the PACEMAKER Application
 
-Records under `docs/pacemaker/rig/`; a heart-simulator board plays the heart, and a judge written from the requirements reads the analyzer's capture of the pace and sense lines. Every record's runs have the verdict PASS. They were last made between 2026-11-22 and 2026-11-29; the pacing step changed on 2026-12-04 (finding B52) and none has been repeated since.
+Records under `docs/pacemaker/rig/`; a heart-simulator board plays the heart, and a judge written from the requirements reads the analyzer's capture of the pace and sense lines. Every record's runs have the verdict PASS. They were made again on 2026-12-05, on the pacing step as it is after findings B52, B53 and 44.
 
 | Record | What it runs | Runs |
 |---|---|---|

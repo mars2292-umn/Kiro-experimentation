@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_timing_short",
-  "binary_hash": "sha256:8bd6cc433f25853ffd8cdd82def261f76d47599490e163cc4d07cdc3b901c6e2",
+  "binary_hash": "sha256:e79135186ed86da72e8a9bf0347d0aef6f7f6b227960fc775a4b6997ab057790",
   "threshold_percent": 50,
   "items": [
     {
@@ -79,9 +79,9 @@
       "covered": 13,
       "percent": 81,
       "uncovered": [
-        "p1_demo_part0::sensor: 438:38 false",
-        "p1_demo_part0::sensor: 443:77 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor: 442:38 false",
+        "p1_demo_part0::sensor: 447:77 false",
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -101,9 +101,9 @@
       "covered": 13,
       "percent": 81,
       "uncovered": [
-        "p1_demo_part0::sensor: 438:38 false",
-        "p1_demo_part0::sensor: 443:77 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor: 442:38 false",
+        "p1_demo_part0::sensor: 447:77 false",
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -123,9 +123,9 @@
       "covered": 13,
       "percent": 81,
       "uncovered": [
-        "p1_demo_part0::sensor: 438:38 false",
-        "p1_demo_part0::sensor: 443:77 false",
-        "p1_demo_part0::sensor::{closure}: 405:80 false"
+        "p1_demo_part0::sensor: 442:38 false",
+        "p1_demo_part0::sensor: 447:77 false",
+        "p1_demo_part0::sensor::{closure}: 409:80 false"
       ]
     },
     {
@@ -569,8 +569,8 @@
       "branches": 8,
       "covered": 6,
       "uncovered": [
-        "438:38 false",
-        "443:77 false"
+        "442:38 false",
+        "447:77 false"
       ]
     },
     {
@@ -607,7 +607,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "405:80 false"
+        "409:80 false"
       ]
     },
     {
