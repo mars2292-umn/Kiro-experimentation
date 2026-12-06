@@ -336,7 +336,7 @@ rsk::app! {
     protocol <Name> { <global type> }
     endpoint <name>: <type> | protocol <Name> { <role> => <part>.<task> [validate = ..] [ops = n] [after = <endpoint>], .. }
         capacity = <n>, payload = <bytes>;
-    chain <name> { <part>.<task> -> <part>.<task> } deadline = <time>;
+    chain <name> { <part>.<task> -> | -[<endpoint>]-> <part>.<task> } deadline = <time>;
 }
 ```
 

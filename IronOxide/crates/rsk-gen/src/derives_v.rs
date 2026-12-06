@@ -1276,6 +1276,25 @@ pub open spec fn first_connecting(g: Generated, a: usize, b: usize, e: usize) ->
     &&& forall|q: int| 0 <= q < e ==> !(ep_has(#[trigger] g.endpoints@[q], a) && ep_has(g.endpoints@[q], b))
 }
 
+/// `e` is the Endpoint of the name, and has a role of each of the two Tasks.
+pub open spec fn named_connecting(g: Generated, a: usize, b: usize, e: usize, name: Seq<char>) -> bool {
+    &&& e < g.endpoints@.len()
+    &&& g.endpoints@[e as int].name@ == name
+    &&& ep_has(g.endpoints@[e as int], a)
+    &&& ep_has(g.endpoints@[e as int], b)
+}
+
+/// The Endpoint of a hop (2026-12-05, the audit's finding 48): the one the
+/// declaration names for it, or, for a hop without a name, the first that
+/// connects its two Tasks. Until this date every hop was the first
+/// connecting Endpoint; a declaration that names none derives as before.
+pub open spec fn hop_from(g: Generated, via: Option<String>, a: usize, b: usize, e: usize) -> bool {
+    match via {
+        Some(name) => named_connecting(g, a, b, e, name@),
+        None => first_connecting(g, a, b, e),
+    }
+}
+
 /// Chain `c` of the derived configuration is the declared one (R41.4).
 pub open spec fn chain_from(d: Declaration, g: Generated, c: int, x: GenChain) -> bool {
     let cd = d.chains@[c];
@@ -1283,7 +1302,8 @@ pub open spec fn chain_from(d: Declaration, g: Generated, c: int, x: GenChain) -
     &&& x.tasks@.len() == cd.tasks@.len()
     &&& (forall|h: int| 0 <= h < x.tasks@.len() ==> task_named(d, g, (#[trigger] cd.tasks@[h]).0@, cd.tasks@[h].1@, x.tasks@[h]))
     &&& x.tasks@.len() >= 1 ==> x.endpoints@.len() == x.tasks@.len() - 1
-    &&& (forall|h: int| 0 <= h < x.endpoints@.len() && h + 1 < x.tasks@.len() ==> first_connecting(g, x.tasks@[h], x.tasks@[h + 1], #[trigger] x.endpoints@[h]))
+    &&& x.tasks@.len() >= 1 ==> cd.via@.len() == x.tasks@.len() - 1
+    &&& (forall|h: int| 0 <= h < x.endpoints@.len() && h + 1 < x.tasks@.len() ==> hop_from(g, cd.via@[h], x.tasks@[h], x.tasks@[h + 1], #[trigger] x.endpoints@[h]))
     &&& ticks_of(cd.deadline, g.target.tick_hz, g.target.cpu_hz, 0, x.deadline_ticks)
 }
 
@@ -1312,7 +1332,7 @@ fn chain_check(d: &Declaration, g: &Generated, c: usize, x: &GenChain) -> (ok: b
         }
         h += 1;
     }
-    if n >= 1 && x.endpoints.len() != n - 1 {
+    if n >= 1 && (x.endpoints.len() != n - 1 || cd.via.len() != n - 1) {
         return false;
     }
     let m = x.endpoints.len();
@@ -1322,7 +1342,9 @@ fn chain_check(d: &Declaration, g: &Generated, c: usize, x: &GenChain) -> (ok: b
             h <= m,
             m == x.endpoints@.len(),
             n == x.tasks@.len(),
-            forall|u: int| 0 <= u < h && u + 1 < n ==> first_connecting(*g, x.tasks@[u], x.tasks@[u + 1], #[trigger] x.endpoints@[u]),
+            n >= 1 ==> cd.via@.len() == n - 1,
+            cd == d.chains@[c as int],
+            forall|u: int| 0 <= u < h && u + 1 < n ==> hop_from(*g, cd.via@[u], x.tasks@[u], x.tasks@[u + 1], #[trigger] x.endpoints@[u]),
         decreases m - h,
     {
         if h + 1 < n {
@@ -1330,15 +1352,24 @@ fn chain_check(d: &Declaration, g: &Generated, c: usize, x: &GenChain) -> (ok: b
             if e >= g.endpoints.len() || !ep_has_x(&g.endpoints[e], a) || !ep_has_x(&g.endpoints[e], b) {
                 return false;
             }
-            let mut q: usize = 0;
-            while q < e
-                invariant q <= e, e < g.endpoints@.len(), forall|u: int| 0 <= u < q ==> !(ep_has(#[trigger] g.endpoints@[u], a) && ep_has(g.endpoints@[u], b)),
-                decreases e - q,
-            {
-                if ep_has_x(&g.endpoints[q], a) && ep_has_x(&g.endpoints[q], b) {
-                    return false;
+            match &cd.via[h] {
+                Some(name) => {
+                    if !(g.endpoints[e].name == *name) {
+                        return false;
+                    }
                 }
-                q += 1;
+                None => {
+                    let mut q: usize = 0;
+                    while q < e
+                        invariant q <= e, e < g.endpoints@.len(), forall|u: int| 0 <= u < q ==> !(ep_has(#[trigger] g.endpoints@[u], a) && ep_has(g.endpoints@[u], b)),
+                        decreases e - q,
+                    {
+                        if ep_has_x(&g.endpoints[q], a) && ep_has_x(&g.endpoints[q], b) {
+                            return false;
+                        }
+                        q += 1;
+                    }
+                }
             }
         }
         h += 1;

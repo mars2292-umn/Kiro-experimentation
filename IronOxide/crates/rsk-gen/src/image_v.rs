@@ -468,6 +468,7 @@ fn endpoint_of(e: &GenEndpoint) -> (v: EpO)
         validators,
         received: Vec::new(),
         first_send: Vec::new(),
+        carries: Vec::new(),
     }
 }
 

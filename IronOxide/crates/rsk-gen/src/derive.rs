@@ -512,11 +512,13 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
     for c in &decl.chains {
         let task_ix: Vec<usize> = c.tasks.iter().map(|(p, t)| tasks.iter().position(|x| x.id == format!("{p}.{t}")).expect("validated")).collect();
         let mut hops = Vec::new();
-        for w in task_ix.windows(2) {
-            let ei = endpoints
-                .iter()
-                .position(|e: &GenEndpoint| e.roles.iter().any(|(_, t)| *t == w[0]) && e.roles.iter().any(|(_, t)| *t == w[1]))
-                .expect("validated");
+        for (h, w) in task_ix.windows(2).enumerate() {
+            // The Endpoint the hop names, or the first that connects its
+            // two Tasks (2026-12-05, the audit's finding 48).
+            let ei = match c.via.get(h).and_then(|v| v.as_ref()) {
+                Some(name) => endpoints.iter().position(|e: &GenEndpoint| &e.name == name).expect("validated"),
+                None => endpoints.iter().position(|e: &GenEndpoint| e.roles.iter().any(|(_, t)| *t == w[0]) && e.roles.iter().any(|(_, t)| *t == w[1])).expect("validated"),
+            };
             hops.push(ei);
         }
         let (deadline_ticks, rd) = to_ticks(c.deadline, tick_hz, cpu_hz, Rounding::Down).expect("validated");

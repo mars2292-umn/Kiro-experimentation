@@ -322,7 +322,7 @@ pub(crate) mod tests {
     fn r41_4_a_chains_deadline_is_at_least_a_tick_and_in_range() {
         for deadline in [Time { value: 1, unit: TimeUnit::Ns }, Time { value: u64::MAX, unit: TimeUnit::Ms }] {
             let mut d = demo();
-            d.chains.push(crate::decl::ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], deadline });
+            d.chains.push(crate::decl::ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], via: vec![None], deadline });
             let errs = generate(&d).unwrap_err();
             assert!(errs.iter().any(|e| e.rule == "R41.4" && e.message.contains("at least one tick")), "{errs:?}");
         }
@@ -878,20 +878,69 @@ pub(crate) mod tests {
         assert_ne!(out.task_model_json, other.task_model_json);
     }
 
-    /// The audit of 2026-12-05 (finding 48): a chain over the later of two
-    /// Endpoints between one pair of Tasks is still refused (a hop is the
-    /// first declared Endpoint that connects its Tasks), and the diagnostic
-    /// names that rule and both Endpoints.
+    /// The audit of 2026-12-05 (finding 48): a hop may name its Endpoint. A
+    /// chain over the later of two Endpoints between one pair of Tasks is
+    /// accepted when the hop names it, and its hop in the derived
+    /// configuration and the Task_Model is that Endpoint; without the name
+    /// the hop is the first of the two, as before, and the refusal says how
+    /// to name the other. A name that is no Endpoint, or one that does not
+    /// connect the two Tasks, is refused.
     #[test]
-    fn r41_4_a_chain_over_the_later_of_two_endpoints_names_the_first_endpoint_rule() {
-        let mut d = demo();
-        let role = |role: &str, partition: &str, task: &str| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate: vec![], ops: 1, after: vec![] };
-        for name in ["cmd", "data"] {
-            d.endpoints.push(EndpointDecl { name: name.into(), ty: "u32".into(), protocol: None, roles: vec![role("a", "part0", "control"), role("b", "part1", "log")], capacity: 1, payload: 4 });
-        }
-        d.partitions[1].tasks[0].release = Release::Sporadic { mit: ms(40), policy: MitPolicy::Defer, source: Source::Endpoint("data".into()) };
-        d.chains.push(ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], deadline: ms(100) });
-        let errs = generate(&d).unwrap_err();
-        assert!(errs.iter().any(|e| e.rule == "R41.4" && e.message.contains("first declared Endpoint") && e.message.contains("`cmd`") && e.message.contains("`data`")), "{errs:?}");
+    fn r41_4_a_hop_may_name_its_endpoint() {
+        let two = |via: Option<&str>| {
+            let mut d = demo();
+            let role = |role: &str, partition: &str, task: &str| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate: vec![], ops: 1, after: vec![] };
+            for name in ["cmd", "data"] {
+                d.endpoints.push(EndpointDecl { name: name.into(), ty: "u32".into(), protocol: None, roles: vec![RoleDecl { validate: vec![(None, "crate::ok".into())], ..role("a", "part0", "control") }, role("b", "part1", "log")], capacity: 1, payload: 4 });
+            }
+            d.endpoints.push(EndpointDecl { name: "aside".into(), ty: "u32".into(), protocol: None, roles: vec![RoleDecl { validate: vec![(None, "crate::ok".into())], ..role("a", "part0", "sensor") }, role("b", "part1", "log")], capacity: 1, payload: 4 });
+            d.partitions[1].tasks[0].release = Release::Sporadic { mit: ms(40), policy: MitPolicy::Defer, source: Source::Endpoint("data".into()) };
+            d.chains.push(ChainDecl { name: "c".into(), tasks: vec![("part0".into(), "control".into()), ("part1".into(), "log".into())], via: vec![via.map(String::from)], deadline: ms(100) });
+            d
+        };
+        let chain_errors = |d: &Declaration| -> Vec<String> { generate(d).err().unwrap_or_default().into_iter().filter(|e| e.item.to_string() == "chain c").map(|e| e.message).collect() };
+        // Without a name: the first of the two, and the refusal names the other.
+        let errs = chain_errors(&two(None));
+        assert!(errs.iter().any(|m| m.contains("Name the hop's Endpoint: `part0.control -[data]-> part1.log`")), "{errs:?}");
+        // Named: accepted, and the hop is `data` (Endpoint 1), in the model too.
+        let d = two(Some("data"));
+        assert_eq!(chain_errors(&d), Vec::<String>::new());
+        let g = generate(&d).expect("accepted");
+        assert_eq!(g.chains[0].endpoints, vec![1]);
+        let model: String = outputs(&d, "rsk-system").unwrap().task_model_json.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(model.contains("\"endpoint\":\"data\",\"from\":\"part0.control\",\"to\":\"part1.log\"") || model.contains("\"from\":\"part0.control\",\"to\":\"part1.log\",\"endpoint\":\"data\""), "{model}");
+        // Naming the first one is the hop without a name, with its refusal
+        // (the Task is not released by `cmd`).
+        let errs = chain_errors(&two(Some("cmd")));
+        assert!(errs.iter().any(|m| m.contains("is not released by its role `b` of Endpoint `cmd`")), "{errs:?}");
+        // A name that is no Endpoint, and an Endpoint that does not connect the two Tasks.
+        let errs = chain_errors(&two(Some("nothing")));
+        assert!(errs.iter().any(|m| m.contains("names `nothing`, which is no declared Endpoint")), "{errs:?}");
+        let errs = chain_errors(&two(Some("aside")));
+        assert!(errs.iter().any(|m| m.contains("Endpoint `aside` does not connect")), "{errs:?}");
+    }
+
+    /// 2026-12-05 (noted by the audit with finding 48): a hop runs with
+    /// the flow of its Endpoint. Over a Protocol whose one message goes
+    /// from `ctl` to `sink`, the chain from the Task of `ctl` to the Task of
+    /// `sink` is accepted and the chain the other way is refused.
+    #[test]
+    fn r41_4_a_hop_runs_with_the_flow_of_its_endpoint() {
+        let one_way = |from: (&str, &str), to: (&str, &str)| {
+            let mut d = demo();
+            d.protocols.push(ProtocolDecl { name: "OneWay".into(), text: "M(u32): ctl -> sink; end;".into() });
+            let role = |role: &str, partition: &str, task: &str| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate: vec![], ops: 1, after: vec![] };
+            d.endpoints.push(EndpointDecl { name: "feed".into(), ty: String::new(), protocol: Some("OneWay".into()), roles: vec![role("ctl", "part0", "control"), role("sink", "part1", "log")], capacity: 1, payload: 4 });
+            d.chains.push(ChainDecl { name: "c".into(), tasks: vec![(from.0.into(), from.1.into()), (to.0.into(), to.1.into())], via: vec![None], deadline: ms(100) });
+            d
+        };
+        generate(&one_way(("part0", "control"), ("part1", "log"))).expect("with the flow: accepted");
+        let errs = generate(&one_way(("part1", "log"), ("part0", "control"))).unwrap_err();
+        assert!(errs.iter().any(|e| e.rule == "R41.4" && e.message.contains("carries no message from `part1.log` (role `sink`) to `part0.control` (role `ctl`)")), "{errs:?}");
+        // The verified acceptance refuses it by itself (`own_v::hop_ok`).
+        let mut im = crate::own_v::image(&generate(&one_way(("part0", "control"), ("part1", "log"))).unwrap());
+        assert!(crate::own_v::own_accept(&im));
+        im.chains[0].tasks.reverse();
+        assert!(!crate::own_v::own_accept(&im));
     }
 }

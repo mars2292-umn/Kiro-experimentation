@@ -128,6 +128,11 @@ pub struct EpO {
     /// Per role of a Protocol-governed Endpoint, whether its first action
     /// is a send (2026-11-29, for `releases_ok`).
     pub first_send: Vec<bool>,
+    /// `carries[x][y]`: the Endpoint has a directed channel from role `x`
+    /// to role `y` on which a message travels (2026-12-05, for the
+    /// direction of a chain's hop): each way for the plain form, the
+    /// channels the Protocol_Checker reports for a Protocol.
+    pub carries: Vec<Vec<bool>>,
 }
 
 /// A label a role receives with a payload, and the role that sends it.
@@ -1451,9 +1456,63 @@ pub proof fn lemma_no_gating_cycle(im: ImageO, xs: Seq<int>)
 
 // --------------------------------------------------------------- chains --
 
+/// Role `x` of the Endpoint is Task `a`'s, role `y` is Task `b`'s, and a
+/// message travels from `x` to `y`.
+pub open spec fn flow(e: EpO, x: int, y: int, a: usize, b: usize) -> bool {
+    &&& 0 <= x < e.role_tasks@.len()
+    &&& 0 <= y < e.role_tasks@.len()
+    &&& e.role_tasks@[x] == a
+    &&& e.role_tasks@[y] == b
+    &&& x < e.carries@.len()
+    &&& y < e.carries@[x]@.len()
+    &&& e.carries@[x]@[y]
+}
+
+/// The Endpoint carries a message from Task `a` to Task `b`.
+pub open spec fn flows(e: EpO, a: usize, b: usize) -> bool {
+    exists|x: int, y: int| #[trigger] flow(e, x, y, a, b)
+}
+
+fn flows_x(e: &EpO, a: usize, b: usize) -> (r: bool)
+    ensures r == flows(*e, a, b),
+{
+    let n = e.role_tasks.len();
+    let mut x: usize = 0;
+    while x < n
+        invariant
+            x <= n,
+            n == e.role_tasks@.len(),
+            forall|p: int, q: int| 0 <= p < x ==> !#[trigger] flow(*e, p, q, a, b),
+        decreases n - x,
+    {
+        if e.role_tasks[x] == a && x < e.carries.len() {
+            let mut y: usize = 0;
+            while y < n
+                invariant
+                    y <= n,
+                    x < n,
+                    n == e.role_tasks@.len(),
+                    x < e.carries@.len(),
+                    e.role_tasks@[x as int] == a,
+                    forall|q: int| 0 <= q < y ==> !#[trigger] flow(*e, x as int, q, a, b),
+                decreases n - y,
+            {
+                if e.role_tasks[y] == b && y < e.carries[x].len() && e.carries[x][y] {
+                    assert(flow(*e, x as int, y as int, a, b));
+                    return true;
+                }
+                y += 1;
+            }
+        }
+        x += 1;
+    }
+    false
+}
+
 /// R41.4 on hop `h` of a chain: an Endpoint with a role of each of the
-/// hop's two Tasks; a Sporadic_Task at its end is released by that
-/// Endpoint and does not discard.
+/// hop's two Tasks, which carries a message from the first to the second
+/// (2026-12-05); a Sporadic_Task at its end is released by that Endpoint
+/// and does not discard.
 pub open spec fn hop_ok(im: ImageO, c: ChainO, h: int) -> bool {
     let e = c.endpoints@[h];
     let a = c.tasks@[h];
@@ -1463,6 +1522,7 @@ pub open spec fn hop_ok(im: ImageO, c: ChainO, h: int) -> bool {
     &&& b < im.tasks@.len()
     &&& im.endpoints@[e as int].role_tasks@.contains(a)
     &&& im.endpoints@[e as int].role_tasks@.contains(b)
+    &&& flows(im.endpoints@[e as int], a, b)
     &&& im.tasks@[b as int].sporadic ==> released_by(im.tasks@[b as int]) == Some(im.endpoints@[e as int].name@) && !im.tasks@[b as int].discard
 }
 
@@ -1495,6 +1555,10 @@ fn chain_accept(im: &ImageO, c: &ChainO) -> (r: bool)
             return false;
         }
         if !usize_in(&im.endpoints[e].role_tasks, a) || !usize_in(&im.endpoints[e].role_tasks, b) {
+            assert(!hop_ok(*im, *c, h as int));
+            return false;
+        }
+        if !flows_x(&im.endpoints[e], a, b) {
             assert(!hop_ok(*im, *c, h as int));
             return false;
         }
@@ -2184,6 +2248,7 @@ pub fn image(g: &crate::derive::Generated) -> ImageO {
     for (v, e) in im.endpoints.iter_mut().zip(&g.endpoints) {
         v.received = e.roles.iter().map(|(role, _)| received_of(e, role)).collect();
         v.first_send = e.roles.iter().map(|(role, _)| first_send_of(e, role)).collect();
+        v.carries = e.roles.iter().map(|(x, _)| e.roles.iter().map(|(y, _)| x != y && (e.protocol.is_none() || e.channels.iter().any(|(from, to, k)| from == x && to == y && *k > 0))).collect()).collect();
     }
     im
 }
@@ -2269,6 +2334,7 @@ mod tests {
                 validators: vec![vec![Some(s("m"))], vec![]],
                 received: vec![vec![RecvO { label: s("m"), from: s("b") }], vec![]],
                 first_send: vec![true, false],
+                carries: vec![vec![false, true], vec![true, false]],
             }],
             chains: vec![ChainO { name: s("c"), tasks: vec![0, 2], endpoints: vec![0] }],
             ppi_names: vec![s("ch0")],
@@ -2291,6 +2357,7 @@ mod tests {
             validators: vec![vec![], vec![]],
             received: vec![vec![], vec![]],
             first_send: vec![false, false],
+            carries: vec![vec![false, true], vec![true, false]],
         });
     }
 
@@ -2304,6 +2371,10 @@ mod tests {
         };
         // R41.3 (2026-11-29): a Task released by an arrival on a
         // Protocol-governed Endpoint plays a role that begins with a receive.
+        // R41.4 (2026-12-05): a hop's Endpoint carries a message from the
+        // hop's first Task to its second.
+        refused("a chain against the flow of its Endpoint", &|im| im.endpoints[0].carries = vec![vec![false, false], vec![true, false]]);
+        refused("a chain over an Endpoint whose flow is not known", &|im| im.endpoints[0].carries = vec![]);
         refused("a released Task whose role begins with a send", &|im| im.endpoints[0].first_send = vec![true, true]);
         refused("a released Task whose role's first action is not known", &|im| im.endpoints[0].first_send = vec![true]);
         {

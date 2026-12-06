@@ -389,12 +389,18 @@ pub struct Declaration {
 
 /// An end-to-end chain (task 21.5; R41.4): `chain NAME { PART.TASK ->
 /// PART.TASK [-> ..] } deadline = T;`, each consecutive pair the two roles
-/// of one Endpoint, the message flowing from the first to the second.
+/// of one Endpoint, the message flowing from the first to the second. A
+/// hop may name its Endpoint, `PART.TASK -[ENDPOINT]-> PART.TASK`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainDecl {
     pub name: String,
     /// `(partition, task)` in order.
     pub tasks: Vec<(String, String)>,
+    /// Per hop (one fewer than the Tasks), the Endpoint the declaration
+    /// names for it, `PART.TASK -[ENDPOINT]-> PART.TASK` (2026-12-05, the
+    /// audit's finding 48); `None` for `->`, which is the first declared
+    /// Endpoint with a role of both Tasks.
+    pub via: Vec<Option<String>>,
     pub deadline: Time,
 }
 

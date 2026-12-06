@@ -829,45 +829,73 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 continue;
             }
             let prev = &c.tasks[i - 1];
-            let link = decl.endpoints.iter().find(|e| {
-                e.roles.iter().any(|r| r.partition == prev.0 && r.task == prev.1)
-                    && e.roles.iter().any(|r| r.partition == pt.0 && r.task == pt.1)
-            });
+            let connects = |e: &crate::decl::EndpointDecl| {
+                e.roles.iter().any(|r| r.partition == prev.0 && r.task == prev.1) && e.roles.iter().any(|r| r.partition == pt.0 && r.task == pt.1)
+            };
+            // The hop's Endpoint (2026-12-05, the audit's finding 48): the
+            // one the declaration names (`-[ENDPOINT]->`), which must be
+            // declared and have a role of both Tasks; without a name, the
+            // first declared Endpoint that has (`derives_v::hop_from`).
+            // Until this date there was no name to give, and a chain over
+            // the later of two Endpoints between one pair of Tasks was
+            // refused.
+            let link = match c.via.get(i - 1).and_then(|v| v.as_ref()) {
+                Some(name) => match decl.endpoints.iter().find(|e| &e.name == name) {
+                    None => {
+                        d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: the hop from `{}.{}` to `{}.{}` names `{name}`, which is no declared Endpoint", c.name, prev.0, prev.1, pt.0, pt.1)));
+                        continue;
+                    }
+                    Some(e) if !connects(e) => {
+                        d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: Endpoint `{name}` does not connect `{}.{}` to `{}.{}` (it has no role of one of them)", c.name, prev.0, prev.1, pt.0, pt.1)));
+                        continue;
+                    }
+                    Some(e) => Some(e),
+                },
+                None => decl.endpoints.iter().find(|e| connects(e)),
+            };
             match link {
                 None => d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: no Endpoint connects `{}.{}` to `{}.{}`", c.name, prev.0, prev.1, pt.0, pt.1))),
                 Some(e) => {
+                    let role_of = |x: &(String, String)| e.roles.iter().find(|r| r.partition == x.0 && r.task == x.1).map(|r| r.role.clone()).unwrap_or_default();
+                    // The direction of the hop (2026-12-05, noted by the
+                    // audit with finding 48): the Endpoint carries a
+                    // message from the first Task's role to the second's.
+                    // The plain form has a channel each way; a Protocol
+                    // uses the directed channels the Protocol_Checker
+                    // reports. Until this date a chain against the flow of
+                    // its Endpoint was accepted, with a bound for a message
+                    // that never travels.
+                    if let Some(pname) = &e.protocol {
+                        let roles: Vec<&str> = e.roles.iter().map(|r| r.role.as_str()).collect();
+                        if let Some(checked) = decl.protocols.iter().find(|q| &q.name == pname).and_then(|q| rsk_protocol::check_protocol(&q.text, &roles, e.capacity).ok()) {
+                            let (from, to) = (role_of(prev), role_of(pt));
+                            if !checked.channels.iter().any(|ch| ch.from == from && ch.to == to && ch.k > 0) {
+                                d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: Endpoint `{}` carries no message from `{}.{}` (role `{from}`) to `{}.{}` (role `{to}`): Protocol `{pname}` has none in that direction", c.name, e.name, prev.0, prev.1, pt.0, pt.1)));
+                            }
+                        }
+                    }
                     if let Release::Sporadic { source, policy, .. } = &t.release {
-                        let role = e.roles.iter().find(|r| r.partition == pt.0 && r.task == pt.1).map(|r| r.role.clone()).unwrap_or_default();
+                        let role = role_of(pt);
                         match source {
                             Source::Endpoint(name) if name == &e.name => {
                                 if *policy == crate::decl::MitPolicy::Discard {
-                                    d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: `{}.{}` discards arrivals inside its MIT (`mit_policy = discard`), so a message may wait for a Release the chain cannot bound; declare `defer`", c.name, pt.0, pt.1)));
+                                    d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: `{}.{}` discards arrivals inside its MIT (`mit_policy = discard`), so a message may wait for a Release the chain cannot bound; declare `mit_policy = defer`", c.name, pt.0, pt.1)));
                                 }
                             }
-                            // The audit of 2026-12-05 (finding 48): a hop
-                            // is the first declared Endpoint with a role of
-                            // both Tasks (`derives_v::first_connecting`,
-                            // `own_v::hop_ok`). When the Task is released
-                            // by a later Endpoint that joins the same two
-                            // Tasks the chain is still refused, and the
-                            // diagnostic now says which rule refused it
-                            // (before, it said the Task was not released by
-                            // the first one, which named neither the rule
-                            // nor the Endpoint the declaration meant).
-                            Source::Endpoint(name)
-                                if decl.endpoints.iter().any(|x| {
-                                    &x.name == name
-                                        && x.roles.iter().any(|r| r.partition == prev.0 && r.task == prev.1)
-                                        && x.roles.iter().any(|r| r.partition == pt.0 && r.task == pt.1)
-                                }) =>
-                            {
-                                d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: Endpoints `{}` and `{name}` both connect `{}.{}` to `{}.{}`; a hop is taken to be the first declared Endpoint that connects its two Tasks (`{}`), and the Sporadic_Task `{}.{}` is released by `{name}`, declared after it. A chain over the later of two Endpoints between one pair of Tasks is not supported: declare `{name}` before `{}`", c.name, e.name, prev.0, prev.1, pt.0, pt.1, e.name, pt.0, pt.1, e.name)));
+                            // A hop without a name over the first of two
+                            // Endpoints, the Task released by the other:
+                            // the diagnostic says how to name it.
+                            Source::Endpoint(name) if c.via.get(i - 1).is_some_and(|v| v.is_none()) && decl.endpoints.iter().any(|x| &x.name == name && connects(x)) => {
+                                d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: Endpoints `{}` and `{name}` both connect `{}.{}` to `{}.{}`; a hop written `->` is the first declared Endpoint that connects its two Tasks (`{}`), and the Sporadic_Task `{}.{}` is released by `{name}`. Name the hop's Endpoint: `{}.{} -[{name}]-> {}.{}`", c.name, e.name, prev.0, prev.1, pt.0, pt.1, e.name, pt.0, pt.1, prev.0, prev.1, pt.0, pt.1)));
                             }
                             _ => d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: the Sporadic_Task `{}.{}` is not released by its role `{role}` of Endpoint `{}` (`endpoint = {}`), so the chain does not bound when it reads the message", c.name, pt.0, pt.1, e.name, e.name))),
                         }
                     }
                 }
             }
+        }
+        if c.tasks.len() >= 2 && c.via.len() != c.tasks.len() - 1 {
+            d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}`: {} hops are written for {} Tasks", c.name, c.via.len(), c.tasks.len())));
         }
         if c.deadline.value == 0 {
             d.push(Diagnostic::new("R41.4", cref(), format!("chain `{}` declares a zero deadline", c.name)));

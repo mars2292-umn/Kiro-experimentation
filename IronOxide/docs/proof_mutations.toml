@@ -5175,6 +5175,24 @@ expect = ["own_v.rs"]
 package = "rsk-gen"
 
 [[mutation]]
+id = "own-signal-raised-with-the-name-of-a-listed-resource"
+kills = "contexts_accept (R21.3; 2026-12-05): no Release_Signal a Task raises has the name of a Resource it lists (`context_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "            if lists_resource_x(im, i, &t.raises[g]) {"
+replace = "            if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "own-chain-against-the-flow-of-its-endpoint"
+kills = "chain_accept (R41.4; 2026-12-05): a hop's Endpoint carries a message from the hop's first Task to its second (`flows` in `hop_ok`)"
+file = "crates/rsk-gen/src/own_v.rs"
+find = "        if !flows_x(&im.endpoints[e], a, b) {"
+replace = "        if false {"
+expect = ["own_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
 id = "own-label-from-below-without-a-validation-function"
 kills = "role_validates_x (R42.4; 2026-11-29): a role declares a validation function for every label it receives with a payload from a role of another Partition of lower Criticality_Level (`role_validates`)"
 file = "crates/rsk-gen/src/own_v.rs"
@@ -5311,11 +5329,20 @@ expect = ["derives_v.rs"]
 package = "rsk-gen"
 
 [[mutation]]
-id = "derives-hop-not-the-first-connecting-endpoint"
-kills = "chain_check (R41.4; 2026-11-29): a hop's Endpoint is the first that has a role of both Tasks (`first_connecting`)"
+id = "derives-hop-not-the-named-endpoint"
+kills = "chain_check (R41.4; 2026-12-05): a hop that names its Endpoint is that Endpoint (`named_connecting` in `hop_from`)"
 file = "crates/rsk-gen/src/derives_v.rs"
-find = "                if ep_has_x(&g.endpoints[q], a) && ep_has_x(&g.endpoints[q], b) {"
-replace = "                if false {"
+find = "                    if !(g.endpoints[e].name == *name) {"
+replace = "                    if false {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-hop-not-the-first-connecting-endpoint"
+kills = "chain_check (R41.4; 2026-11-29): a hop without a name is the first Endpoint that has a role of both Tasks (`first_connecting` in `hop_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "                        if ep_has_x(&g.endpoints[q], a) && ep_has_x(&g.endpoints[q], b) {"
+replace = "                        if false {"
 expect = ["derives_v.rs"]
 package = "rsk-gen"
 

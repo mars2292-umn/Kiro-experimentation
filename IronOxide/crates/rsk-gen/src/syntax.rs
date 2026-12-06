@@ -478,13 +478,14 @@ impl Parse for Parsed {
             }
             if kw == "chain" {
                 // Task 21.5 (R41.4): `chain NAME { PART.TASK -> PART.TASK [-> ..] }
-                // deadline = T;`.
+                // deadline = T;`, a hop written `-[ENDPOINT]->` to name its Endpoint.
                 let name: Ident = input.parse()?;
                 let cname = name.to_string();
                 spans.add(ItemRef::Chain(cname.clone()), name.span());
                 let body;
                 braced!(body in input);
                 let mut tasks = Vec::new();
+                let mut via = Vec::new();
                 loop {
                     let part: Ident = body.parse()?;
                     body.parse::<Token![.]>()?;
@@ -493,14 +494,29 @@ impl Parse for Parsed {
                     if body.is_empty() {
                         break;
                     }
-                    body.parse::<Token![->]>()?;
+                    // `->`, or `-[ENDPOINT]->` naming the hop's Endpoint
+                    // (2026-12-05, the audit's finding 48).
+                    if body.peek(Token![->]) {
+                        body.parse::<Token![->]>()?;
+                        via.push(None);
+                    } else {
+                        body.parse::<Token![-]>()?;
+                        let named;
+                        syn::bracketed!(named in body);
+                        let endpoint: Ident = named.parse()?;
+                        if !named.is_empty() {
+                            return err(endpoint.span(), "expected one Endpoint name in `-[ENDPOINT]->`");
+                        }
+                        body.parse::<Token![->]>()?;
+                        via.push(Some(endpoint.to_string()));
+                    }
                 }
                 let attrs = parse_attrs(input)?;
                 input.parse::<Token![;]>()?;
                 let mut ca = Attrs { items: attrs, owner: name.span(), what: "a chain" };
                 let deadline = time(ca.required("deadline")?)?;
                 ca.finish()?;
-                chains.push(ChainDecl { name: cname, tasks, deadline });
+                chains.push(ChainDecl { name: cname, tasks, via, deadline });
                 continue;
             }
             if kw != "partition" {
@@ -842,6 +858,20 @@ mod tests {
         let src = DEMO.replace("target = qemu_mps2_an386", "target = nrf52840").replace("peripherals = [];", "peripherals = [TIMER1, GPIOTE];");
         assert_ne!(src, DEMO);
         format!("{src}\n{channels}")
+    }
+
+    /// 2026-12-05 (the audit's finding 48): a hop is written `->` or, to
+    /// name its Endpoint, `-[ENDPOINT]->`; one name per hop.
+    #[test]
+    fn r41_4_a_chain_hop_may_be_written_with_its_endpoint() {
+        let with = |chain: &str| format!("{DEMO}\n endpoint link: u32 {{ a => part0.control, b => part1.log }} capacity = 1, payload = 4;\n chain c {{ {chain} }} deadline = 100.ms();");
+        let via = |chain: &str| parse_app(with(chain).parse().unwrap()).map(|p| p.decl.chains[0].via.clone()).map_err(|e| e.to_string());
+        assert_eq!(via("part0.control -> part1.log"), Ok(vec![None]));
+        assert_eq!(via("part0.control -[link]-> part1.log"), Ok(vec![Some("link".to_string())]));
+        assert_eq!(via("part0.sensor -> part0.control -[link]-> part1.log"), Ok(vec![None, Some("link".to_string())]));
+        assert!(via("part0.control -[link, other]-> part1.log").is_err());
+        assert!(via("part0.control -[]-> part1.log").is_err());
+        assert!(via("part0.control - part1.log").is_err());
     }
 
     fn rules(src: &str) -> Vec<(String, String)> {
