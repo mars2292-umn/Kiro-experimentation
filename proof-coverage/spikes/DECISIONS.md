@@ -1000,6 +1000,12 @@ On the user's word, the three uses Requirement 27 did not cover (27.11,
   only), 31 of the kernel crate (18). 69 unmatched: 57 values of consts,
   10 derived `clone` clauses, and the 2 same-named methods fixed
   afterwards (not rerun on that workspace; the fixture test covers it).
+- **Values of consts are listed apart** (same day, on the user's word):
+  a body whose function is in the declaring crate's report with no
+  statement is put under `const_values` in the Workspace_Summary (version
+  1.1.0), with one line of text giving the count, so that the unmatched
+  list holds only the joins that failed. Giving a const's value a
+  Source_Element of its own was considered and not done.
 - **Both supported Verus versions** carry the change. The suite passes on
   both (885 tests); the workspace fixture names the pinned version's
   registry crates and is skipped on the second, where a body and a

@@ -269,13 +269,17 @@ fn a_workspace_run_finds_the_uses_in_other_crates() {
         serde_json::from_slice(&std::fs::read(fixture.join(summary_path)).expect("a summary"))
             .expect("the summary is JSON");
     // The one use with nothing to count it for: the value of the const
-    // `LIMIT`, which has no Source_Element in its crate's report.
+    // `LIMIT`, which has no Source_Element in its crate's report. It is
+    // listed apart from the uses that could not be matched.
     let unmatched = summary["unmatched"].as_array().expect("unmatched");
+    assert!(unmatched.is_empty(), "{unmatched:?}");
+    let values = summary["const_values"].as_array().expect("const_values");
+    assert!(!values.is_empty(), "no const value");
     assert!(
-        unmatched
+        values
             .iter()
             .all(|u| u["element"]["id"] == "extern:lemmas::LIMIT.body"),
-        "{unmatched:?}"
+        "{values:?}"
     );
     let changed_of = |package: &str| {
         summary["crates"]

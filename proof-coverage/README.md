@@ -645,7 +645,9 @@ recorded in the report.
   crate, each as a whole: it does not say which part of a body or which
   clause of a broadcast lemma was needed. A function that a macro or a
   derive writes has no elements in its own crate's report, so a use of it
-  is listed in the summary as unmatched, with its status. For a use in
+  is listed in the summary as unmatched, with its status. The value of a
+  `const` has no element either; its uses are listed apart, as
+  `const_values`, and change no status. For a use in
   another crate, `redundant` says only that the caller's proof did not need
   the element given the others it kept.
 - `necessary` is an over-approximation (see above). The removal pass is one

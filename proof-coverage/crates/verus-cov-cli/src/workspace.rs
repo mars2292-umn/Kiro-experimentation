@@ -17,6 +17,8 @@
 //! External_Element's span; the smallest such clause when there are
 //! several. An External_Element with a status other than "no occurrence"
 //! and no match is listed as unmatched: its uses are not counted anywhere.
+//! The body of a function that has no statement in its crate's report, the
+//! value of a `const`, is listed apart from those, as a const value.
 
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -33,7 +35,7 @@ use verus_cov_model::status::{ASSUMED_REASON_PRECEDENCE, ElementStatus, StatusKi
 use verus_cov_report::parser::parse_report;
 
 /// The version of the Workspace_Summary's format.
-pub const WORKSPACE_SUMMARY_VERSION: &str = "1.0.0";
+pub const WORKSPACE_SUMMARY_VERSION: &str = "1.1.0";
 
 /// The default file name of the Workspace_Summary, in the workspace root.
 pub const WORKSPACE_SUMMARY_FILE: &str = "verus-cov-workspace.json";
@@ -171,6 +173,10 @@ pub struct WorkspaceSummary {
     /// In the order of the runs.
     pub crates: Vec<CrateSummary>,
     pub unmatched: Vec<Unmatched>,
+    /// The uses of a body that has no statement in its crate's report: the
+    /// value of a `const`. There is no Source_Element to count them for,
+    /// and so no status of the declaring crate that they would change.
+    pub const_values: Vec<Unmatched>,
     /// The packages whose runs did not succeed: not in `crates`, and their
     /// uses of the other crates' clauses are not counted.
     pub failed_packages: Vec<String>,
@@ -360,6 +366,7 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
     let mut uses: Uses<'_> = BTreeMap::new();
     let mut matched = vec![0usize; runs.len()];
     let mut unmatched = Vec::new();
+    let mut const_values = Vec::new();
     for run in runs {
         let Some(x) = &run.external else { continue };
         let by_id: BTreeMap<&ElementId, &ExternalElement> =
@@ -387,34 +394,49 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
                     .map(|(i, found)| (i, found.into_iter().map(|e| &e.id).collect()));
                 match hit {
                     Some((i, _)) => matched[i] += 1,
-                    None => unmatched.push(Unmatched {
-                        used_by: x.target_crate.clone(),
-                        element: (*el).clone(),
-                        statuses: x
-                            .element_statuses
-                            .iter()
-                            .filter(|t| t.element == s.element)
-                            .filter(|t| {
-                                t.status
-                                    != ElementStatus::Unused {
-                                        reason: Some(StatusReason::NoHypothesisOccurrence),
-                                    }
-                            })
-                            .map(|t| (t.category, t.status.into()))
-                            .collect(),
-                        reason: match declaring {
-                            None => format!("no verified run of crate {}", el.crate_name),
-                            Some(i) if declaring_function(&runs[i].report, el).is_none() => {
-                                "the crate's report has no one function of this name: a \
+                    None => {
+                        // A body in a function the report has, with no
+                        // statement: the value of a const.
+                        let valued = el.kind == ExternalKind::SpecBody
+                            && declaring
+                                .is_some_and(|i| declaring_function(&runs[i].report, el).is_some());
+                        let list = if valued {
+                            &mut const_values
+                        } else {
+                            &mut unmatched
+                        };
+                        list.push(Unmatched {
+                            used_by: x.target_crate.clone(),
+                            element: (*el).clone(),
+                            statuses: x
+                                .element_statuses
+                                .iter()
+                                .filter(|t| t.element == s.element)
+                                .filter(|t| {
+                                    t.status
+                                        != ElementStatus::Unused {
+                                            reason: Some(StatusReason::NoHypothesisOccurrence),
+                                        }
+                                })
+                                .map(|t| (t.category, t.status.into()))
+                                .collect(),
+                            reason: match declaring {
+                                None => format!("no verified run of crate {}", el.crate_name),
+                                Some(i) if declaring_function(&runs[i].report, el).is_none() => {
+                                    "the crate's report has no one function of this name: a \
                                  function that a macro or a derive writes has no \
                                  Source_Elements"
-                                    .to_owned()
-                            }
-                            Some(_) => "the function has no such element in the crate's \
+                                        .to_owned()
+                                }
+                                Some(_) if valued => "the function has no statement in the \
+                                                  crate's report: the value of a const"
+                                    .to_owned(),
+                                Some(_) => "the function has no such element in the crate's \
                                         report (a changed file)"
-                                .to_owned(),
-                        },
-                    }),
+                                    .to_owned(),
+                            },
+                        })
+                    }
                 }
                 hit
             });
@@ -513,6 +535,7 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
         schema_version: WORKSPACE_SUMMARY_VERSION.to_owned(),
         crates,
         unmatched,
+        const_values,
         failed_packages: Vec::new(),
     }
 }
@@ -588,6 +611,17 @@ pub fn text(summary: &WorkspaceSummary) -> String {
             ));
         }
     }
+    let covered = |u: &Unmatched| {
+        u.statuses
+            .values()
+            .find(|s| {
+                matches!(
+                    s.status,
+                    StatusKind::Necessary | StatusKind::AssumedNecessary
+                )
+            })
+            .cloned()
+    };
     if !summary.unmatched.is_empty() {
         out.push_str(&format!(
             "\n{} elements used from another crate could not be matched to an element of \
@@ -596,13 +630,7 @@ pub fn text(summary: &WorkspaceSummary) -> String {
         ));
         // The ones a proof needs, or may need.
         for u in &summary.unmatched {
-            let covered = u.statuses.values().find(|s| {
-                matches!(
-                    s.status,
-                    StatusKind::Necessary | StatusKind::AssumedNecessary
-                )
-            });
-            if let Some(s) = covered {
+            if let Some(s) = covered(u) {
                 let what = match u.element.kind {
                     ExternalKind::Ensures => format!("ensures clause {}", u.element.index),
                     ExternalKind::SpecBody => "body".to_owned(),
@@ -613,11 +641,24 @@ pub fn text(summary: &WorkspaceSummary) -> String {
                     u.element.function,
                     u.element.file,
                     u.element.start_line,
-                    kind_text(s),
+                    kind_text(&s),
                     u.used_by
                 ));
             }
         }
+    }
+    if !summary.const_values.is_empty() {
+        let needed = summary
+            .const_values
+            .iter()
+            .filter(|u| covered(u).is_some())
+            .count();
+        out.push_str(&format!(
+            "\n{} values of consts are used from another crate, {needed} of them necessary \
+             or assumed necessary; a const has no element in its crate's report, so no \
+             status changes; see \"const_values\" in the summary file\n",
+            summary.const_values.len()
+        ));
     }
     out
 }
