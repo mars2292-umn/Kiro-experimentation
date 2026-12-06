@@ -18,7 +18,7 @@ rsk::app! {
     // A stack of 16 KiB (12 until 2026-11-27): the Link_Checker's bound for
     // the four Tasks is 15,864 bytes once it reads the frames allocated
     // with `sub.w sp, sp, #const` whose immediate has its top bit set.
-    partition therapy (level = A, crate = pacemaker_therapy, code = 64.KiB(), ram = 32.KiB(), stack = 16.KiB(),
+    partition therapy (level = A, crate = pacemaker_therapy, code = 96.KiB(), ram = 32.KiB(), stack = 16.KiB(),
                        fault = RESTART_PARTITION, overrun = RESTART_PARTITION, deadline_miss = RESTART_PARTITION,
                        mit_threshold = 10) {
         peripherals = [GPIOTE, P0, TIMER1, TIMER2, TIMER3];

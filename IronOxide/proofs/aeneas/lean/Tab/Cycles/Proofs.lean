@@ -677,4 +677,74 @@ theorem binding_intake_partition (n : U16) : Sys.Insts.Rsk_kernelArchSystemTable
       · simp
     · trivial
 
+/-- `stack_bottom` of a Partition is the base of its RAM interval in the
+generated `LAYOUT`, and 0 for an identifier that names none (2026-12-06;
+the premise of `P18.StackTab`, `Sched/SvcFrameApart.lean`). -/
+theorem stack_bottom_spec (p : U8) : Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom p
+    ⦃ b => (p.val < NP.val → ∃ pl, LAYOUT.partitions.val[p.val]? = some pl ∧ b = pl.ram.base) ∧
+      (¬ p.val < NP.val → b = 0#u32) ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom
+  simp only [np_eq]
+  step as ⟨i, hi⟩
+  split
+  · rename_i hlt
+    step as ⟨i1, hi1⟩
+    have hp : p.val < NP.val := by rw [np_eq]; scalar_tac
+    have e : p.val = i1.val := by scalar_tac
+    step as ⟨pl, hpl⟩
+    refine ⟨fun _ => ⟨pl, by rw [hpl, e]; exact List.getElem?_eq_getElem _, rfl⟩, fun h => absurd (by have := hp; rw [np_eq] at this; exact this) h⟩
+  · rename_i hge
+    simp only [WP.spec_ok]
+    exact ⟨fun h => absurd h (by scalar_tac), fun _ => trivial⟩
+
+/-- `stack_top` of a Partition is `stack_size` bytes above the base of its
+RAM interval in the generated `LAYOUT`, and 0 for an identifier that names
+none. -/
+theorem stack_top_spec (p : U8) : Sys.Insts.Rsk_kernelArchSystemTables.stack_top p
+    ⦃ t => (p.val < NP.val → ∃ pl, LAYOUT.partitions.val[p.val]? = some pl ∧
+        t.val = pl.ram.base.val + pl.stack_size.val) ∧
+      (¬ p.val < NP.val → t = 0#u32) ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.stack_top
+  simp only [np_eq]
+  step as ⟨i, hi⟩
+  split
+  · rename_i hlt
+    step as ⟨i1, hi1⟩
+    have hlen : i1.val < LAYOUT.partitions.val.length := by
+      have := LAYOUT.partitions.property; scalar_tac
+    have hp : p.val < NP.val := by rw [np_eq]; scalar_tac
+    have e : p.val = i1.val := by scalar_tac
+    step as ⟨pl, hpl⟩
+    have := stack_le i1.val hlen
+    rw [← hpl] at this
+    step as ⟨t, ht⟩
+    refine ⟨fun _ => ⟨pl, by rw [hpl, e]; exact List.getElem?_eq_getElem _, ht⟩, fun h => absurd (by have := hp; rw [np_eq] at this; exact this) h⟩
+  · rename_i hge
+    simp only [WP.spec_ok]
+    exact ⟨fun h => absurd h (by scalar_tac), fun _ => trivial⟩
+
+/-- **The stack region the generated accessors give a Partition is the
+bottom of its RAM interval**: for ends that can hold a frame (a top of 32
+or more) the identifier names a Partition, the lower end is the base of
+its RAM interval in `LAYOUT` and the upper end `stack_size` bytes above. -/
+theorem stack_region (p : U8) (b t : U32)
+    (hb : Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom p = ok b)
+    (ht : Sys.Insts.Rsk_kernelArchSystemTables.stack_top p = ok t) (h32 : 32 ≤ t.val) :
+    p.val < NP.val ∧ ∃ pl, LAYOUT.partitions.val[p.val]? = some pl ∧
+      b.val = pl.ram.base.val ∧ t.val = pl.ram.base.val + pl.stack_size.val := by
+  have sb := stack_bottom_spec p
+  have st := stack_top_spec p
+  rw [hb] at sb
+  rw [ht] at st
+  simp only [WP.spec_ok] at sb st
+  by_cases hp : p.val < NP.val
+  · obtain ⟨pl, h1, e1⟩ := sb.1 hp
+    obtain ⟨pl', h2, e2⟩ := st.1 hp
+    have : pl' = pl := Option.some.inj (h2.symm.trans h1)
+    subst this
+    exact ⟨hp, pl', h1, by rw [e1], e2⟩
+  · have := st.2 hp
+    subst this
+    simp at h32
+
 end rsk_system

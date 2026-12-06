@@ -556,7 +556,7 @@ The Jobs themselves are no longer than before in the single-chamber Modes (short
 | `control` | 5 ms | 550.1 µs | 20 ms | 10.877 ms | 1.075 ms |
 | `link` | 2 ms | 541.5 µs | 50 ms | 14.126 ms | 1.476 ms |
 
-The code of `therapy` grew past its 32 KiB region with stage E4 and the region is 64 KiB (finding B37).
+The code of `therapy` grew past its 32 KiB region with stage E4 and the region is 64 KiB (finding B37). Since 2026-12-06 it is 96 KiB in the five board declarations other than the coverage one (finding B54); the QEMU declaration keeps 64 KiB.
 
 The Jobs are longer than on the stage E2 code by some 60 to 90 µs: the State machine and the set in force (tasks 16.2, 16.4), and then the 64-bit instants, which added about 50 µs to a sporadic Job on this 32-bit core (`pace` in VVI went from 218 to 279 µs between the two measurements of 2026-11-24). The bounds are the Budgets' doing: a sporadic Task is charged its Budget wherever it interferes, so 100 µs more of Budget on three Tasks moved `pace`'s bound from 1.925 to 2.220 ms. The longest response measured is 0.40 ms.
 

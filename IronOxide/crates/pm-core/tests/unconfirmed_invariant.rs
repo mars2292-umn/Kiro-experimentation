@@ -2,7 +2,8 @@
 //! audit's medium finding 44), as a randomized test of `step` against a
 //! model of the pacing driver.
 //!
-//! The statement is not proven (see docs/verification_plan.md). This test
+//! The statement was not proven when this test was written (it is since
+//! 2026-12-04; see the end of this comment). This test
 //! searches for a sequence that breaks it: Paced reports delayed by random
 //! times, up to a second and a half, Senses of either Chamber at random
 //! instants, a tick every 20 ms, Pace-Now commands, in every Mode that
@@ -15,6 +16,15 @@
 //! `step` within the first seeds (checked once by hand). The second test,
 //! with the State machine exercised, found finding B53 (a change of State
 //! in force at a ventricular report whose Pace had been accounted).
+//!
+//! 2026-12-06: the statement above is proven since 2026-12-04 (the step is
+//! handed the driver's flags; docs/verification_plan.md, "Finding 44
+//! proven"), and is part of the declared invariant of `timing`. The search
+//! stays as a check of the stronger invariant (`holds`: a Pace the step
+//! could account has a report to come), which is not proven, with two
+//! checks added on that date: in a Mode that paces the ventricle an atrial
+//! Pace is pending only with a ventricular one, and an armed compare is at
+//! the instant the state has pending.
 #![forbid(unsafe_code)]
 
 use pm_core::*;
@@ -171,6 +181,26 @@ fn run(mode: Mode, seed: u64, events: usize, commands: bool) {
                 let link_up = commands && rng.below(2) == 0;
                 apply(&mut s, &mut lines, now, &mut rng, Event::Tick { now: Micros(now), activity, magnet, battery, link_up });
                 next_tick += 20_000;
+            }
+        }
+        // 2026-12-06, two more checks, toward "pacing goes on" (not proven):
+        // what an induction over the Jobs would need besides `holds`, and
+        // that a compare armed for a Pace the step could account is at the
+        // instant the state has the Pace pending.
+        let q = *s.params();
+        assert!(
+            !(q.mode.paces(Chamber::V) && s.chamber[0].pending.armed) || s.chamber[1].pending.armed,
+            "{mode:?}, seed {seed}, event {n}, instant {now}: an atrial Pace pending with no ventricular Pace pending in {:?}",
+            q.mode,
+        );
+        for k in 0..2 {
+            let accountable = s.chamber[k].pending.armed && !s.chamber[k].unconfirmed && !(k == 0 && s.chamber[1].unconfirmed);
+            if let (true, Some(a)) = (accountable, lines[k].armed) {
+                assert!(
+                    a == s.chamber[k].pending.at.0,
+                    "{mode:?}, seed {seed}, event {n}, instant {now}: Chamber {k} armed at {a}, pending at {}",
+                    s.chamber[k].pending.at.0,
+                );
             }
         }
         assert!(

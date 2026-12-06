@@ -8938,3 +8938,30 @@ find = "    (hd : hasBit s.lr 4 = true → s.psp + 32 ≤ s.sp - 8 ∨ s.sp ≤ 
 replace = "    (hd : hasBit s.lr 4 = true → s.psp + 32 ≤ s.sp - 8 ∨ s.sp - 32 ≤ s.psp) :"
 expect = ["Sched/StubModel.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-svc-frame-apart-frame-four-bytes-longer"
+kills = "svc_frame_apart (Sched/SvcFrameApart.lean, 2026-12-06): the frame the Kernel's check accepted is 32 bytes inside the Partition's stack region; nothing says the four bytes above it lie below the Kernel's RAM"
+file = "proofs/aeneas/lean/Sched/SvcFrameApart.lean"
+find = "    (psp.val : Int) + 32 ≤ lo ∨ hi ≤ (psp.val : Int) := by"
+replace = "    (psp.val : Int) + 36 ≤ lo ∨ hi ≤ (psp.val : Int) := by"
+expect = ["Sched/SvcFrameApart.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-frame-apart-main-stack-past-the-kernel-ram"
+kills = "svc_frame_apart (Sched/SvcFrameApart.lean, 2026-12-06): the stretch of the main stack lies inside the layout's `kernel_ram` interval; one that may end four bytes past it can share those bytes with a Partition's RAM"
+file = "proofs/aeneas/lean/Sched/SvcFrameApart.lean"
+find = "    (hhi : hi ≤ (iEnd l.kernel_ram : Int)) :"
+replace = "    (hhi : hi ≤ (iEnd l.kernel_ram : Int) + 4) :"
+expect = ["Sched/SvcFrameApart.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-stack-top-is-the-ram-base"
+kills = "stack_top_spec (Tab/Qemu/Proofs.lean, 2026-12-06): the generated `stack_top` of a Partition is `stack_size` bytes above the base of its RAM interval, not the base"
+file = "proofs/aeneas/lean/Tab/Qemu/Proofs.lean"
+find = "        t.val = pl.ram.base.val + pl.stack_size.val) ∧"
+replace = "        t.val = pl.ram.base.val) ∧"
+expect = ["Tab/Qemu/Proofs.lean"]
+prover = "lean"

@@ -46,7 +46,7 @@ pub mod rsk_target {
         pub const KERNEL_WINDOWS: [(u32, u32); 5] = [(0xe0000000, 0x100000), (0x40000000, 0x1000), (0x40008000, 0x1000), (0x40010000, 0x1000), (0x4001f000, 0x1000)];
         /// Each Partition's code and RAM region, and its stack size (the stack
         /// is the bottom of its RAM; the word below it is outside every view, R16.5).
-        pub const CODE: [(u32, u32); PARTITIONS] = [(0x00050000, 0x10000), (0x00064000, 0x4000), (0x00060000, 0x4000)];
+        pub const CODE: [(u32, u32); PARTITIONS] = [(0x00060000, 0x20000), (0x00084000, 0x4000), (0x00080000, 0x4000)];
         pub const RAM: [(u32, u32); PARTITIONS] = [(0x20010000, 0x8000), (0x2001c000, 0x2000), (0x20018000, 0x4000)];
         pub const STACK: [u32; PARTITIONS] = [16384, 2048, 2048];
         /// Each Partition's RAM region's subregion-disable bits (bit n set: the

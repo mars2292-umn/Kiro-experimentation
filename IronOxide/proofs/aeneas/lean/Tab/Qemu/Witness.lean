@@ -25,6 +25,8 @@ def stiW : _root_.rsk_kernel.arch.SystemTables Unit :=
     binding := Sys.Insts.Rsk_kernelArchSystemTables.binding,
     dispatch_vector := Sys.Insts.Rsk_kernelArchSystemTables.dispatch_vector,
     intake_vector := Sys.Insts.Rsk_kernelArchSystemTables.intake_vector,
+    stack_top := Sys.Insts.Rsk_kernelArchSystemTables.stack_top,
+    stack_bottom := Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom,
     IRQ_COUNT := ok Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT }
 
 /-- The Kernel's adapter over it, method by method. -/
@@ -83,5 +85,42 @@ theorem witness_TablesFacts (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit)
 
 theorem witness_TabOk (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit) :
     P18.TabOk tiW tables vectorOf NT.val := (witness_TablesFacts tables).tab
+
+/-! ## `StackTab` (2026-12-06)
+
+`stiW` carries the generated `stack_top` and `stack_bottom` since this
+date. The layout is of the Kernel's type (the table translation has its
+own copy of the layout's types), with each Partition's RAM interval and
+stack size read from the generated `LAYOUT`. -/
+
+deriving instance Inhabited for _root_.rsk_kernel.rsk_logic.logic.mpu.Layout
+
+/-- Partition `j` of the witness layout: the generated `LAYOUT`'s RAM
+interval and stack size. -/
+def plW (j : Nat) : _root_.rsk_kernel.rsk_logic.logic.mpu.PartitionLayout :=
+  { (default : _root_.rsk_kernel.rsk_logic.logic.mpu.PartitionLayout) with
+    ram := { base := ((LAYOUT.partitions.val[j]?).map (·.ram.base)).getD 0#u32,
+             size_log2 := ((LAYOUT.partitions.val[j]?).map (·.ram.size_log2)).getD 0#u8 },
+    stack_size := ((LAYOUT.partitions.val[j]?).map (·.stack_size)).getD 0#u32 }
+
+def lW : _root_.rsk_kernel.rsk_logic.logic.mpu.Layout 3#usize :=
+  { (default : _root_.rsk_kernel.rsk_logic.logic.mpu.Layout 3#usize) with
+    partitions := Array.make 3#usize [plW 0, plW 1, plW 2] }
+
+/-- **`StackTab` of the generated stack accessors of this configuration**,
+through the Kernel's adapter: no hypothesis left. -/
+theorem witness_StackTab (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit) :
+    P18.StackTab tiW tables lW := by
+  refine stack_tab witness_IsSysTables rfl rfl tables (by rw [np_eq]) (fun j pl h => ?_)
+  have hlen : LAYOUT.partitions.val.length = 3 := by
+    have := LAYOUT.partitions.property; scalar_tac
+  have hj : j < 3 := by
+    by_contra hge
+    rw [List.getElem?_eq_none (by omega)] at h
+    exact absurd h (by simp)
+  obtain rfl | rfl | rfl : j = 0 ∨ j = 1 ∨ j = 2 := by omega
+  all_goals
+    obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp h
+    simp [P18.plAt, lW, plW, Array.make]
 
 end rsk_system

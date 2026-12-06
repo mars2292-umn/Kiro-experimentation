@@ -1,5 +1,6 @@
 import Sched.ResetAll
 import Sched.TablesAdapter
+import Sched.SvcFrameApart
 import Tab.TimingShort.Proofs
 open Aeneas Aeneas.Std Result
 
@@ -103,5 +104,33 @@ theorem tables_facts {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_k
   · intro t u a b htu hu h1 h2
     rw [ed] at h1 h2
     exact dispatch_vector_ascending t u a b htu hu h1 h2
+
+/-- **`P18.StackTab` of the Kernel's adapter over this configuration's
+generated `stack_bottom` and `stack_top`** (2026-12-06;
+`Sched/SvcFrameApart.lean`): each Partition's stack region is the bottom
+of its RAM interval, for a layout `l` of the Kernel's type with the
+generated `LAYOUT`'s base and stack size per Partition (the table
+translation has its own copy of the layout's types). -/
+theorem stack_tab {NPk : Usize}
+    {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_kernel.arch.cm4.SysTables S)}
+    {sti : _root_.rsk_kernel.arch.SystemTables S} (ha : P18.IsSysTables ti sti)
+    (hsb : sti.stack_bottom = Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom)
+    (hst : sti.stack_top = Sys.Insts.Rsk_kernelArchSystemTables.stack_top)
+    (tables : _root_.rsk_kernel.arch.cm4.SysTables S)
+    {l : _root_.rsk_kernel.rsk_logic.logic.mpu.Layout NPk} (hn : NPk.val = NP.val)
+    (hl : ∀ j pl, LAYOUT.partitions.val[j]? = some pl →
+      (P18.plAt l.partitions j).ram.base.val = pl.ram.base.val ∧
+      (P18.plAt l.partitions j).stack_size.val = pl.stack_size.val) :
+    P18.StackTab ti tables l := by
+  refine ⟨fun p b t hb ht h32 => ?_⟩
+  rw [ha.stack_bottom] at hb
+  rw [ha.stack_top] at ht
+  unfold _root_.rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_bottom at hb
+  unfold _root_.rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_top at ht
+  rw [hsb] at hb
+  rw [hst] at ht
+  obtain ⟨hp, pl, hx, e1, e2⟩ := stack_region p b t hb ht h32
+  obtain ⟨h1, h2⟩ := hl _ pl hx
+  exact ⟨by omega, by omega, by omega⟩
 
 end rsk_system
