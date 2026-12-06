@@ -20,10 +20,11 @@ schema = 1
 # The logic, the Hardware_Model lemmas, the MPU view, the bound Kernel, the
 # Analyzer's fixed-point core, and the Protocol_Checker's deadlock-freedom
 # certificate (task 21.6) are proved without `assume`, `admit`, or
-# `external_body`. The only assumption constructs are the eight trusted
+# `external_body`. The only assumption constructs are the six trusted
 # functions of `Cm4Hw` below (ten until 2026-12-06, when `svc_clear_pending`
 # and `stacking_fault_discard` became checked calls of their register
-# drivers; nine until 2026-11-21, when the two trusted
+# drivers, and `now` and `cycles` checked readings once their two reading
+# predicates were given definitions; nine until 2026-11-21, when the two trusted
 # message copies gave way to three single-word leaves) (tasks 5.7, 5.2 and 21.2;
 # "five" here until the
 # audit of 2026-11-13, finding 16: `copy_in` and `copy_out` were listed below
@@ -77,20 +78,6 @@ construct = "#[verifier::external_body]"
 item = "read_label"
 why = "ram_read of the first word of an Endpoint slot, with the link to the label record (A-P2, Verification_Plan 5.15): a word the record holds for that address is the word read, because the storage is Kernel-owned and MPU-protected (R16.1) and copy_in is its only writer. This is what the trusted copy_out said before 2026-11-21, now the one trusted step of it."
 evidence = "The record is written by copy_in alone, with the word it read back from the slot (proven: its body). The HIL Protocol runs (5.14, 5.15) deliver every label the receivers expect. The role API's half of A-P2: rsk::Endpoint::send_words' and recv_words' Creusot contracts (rsk::channel::sent, received) and every generated send_<label>'s and try_recv's ensures, proven by the App_Prover."
-
-[[assumption]]
-file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-construct = "#[verifier::external_body]"
-item = "now"
-why = "The extended 64-bit TIMER counter is a volatile read plus the wrap extension of DD-05."
-evidence = "hil-dt-hw-12 (pending hardware); the release-timing run hil-release-timing (task 7.3); QEMU spike timing (TBR-23)."
-
-[[assumption]]
-file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-construct = "#[verifier::external_body]"
-item = "cycles"
-why = "DWT CYCCNT is a volatile read (HW-13)."
-evidence = "hil-dt-hw-13 and hil-cycles (pending hardware; QEMU has no cycle counter)."
 
 [[assumption]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"

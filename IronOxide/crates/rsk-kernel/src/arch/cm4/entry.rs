@@ -562,13 +562,25 @@ pub trait Tables {
 
 // ------------------------------------------------ the Cortex-M4F hardware
 
-/// `t` is a value `hw::timebase_now` returned (2026-11-26): uninterpreted,
-/// the name of the readings of the Target's time base.
-pub uninterp spec fn timebase_reading(t: u64) -> bool;
+/// `t` is a reading of the Target's time base: the extension of some
+/// counter reading by some state of the wrap count (`drivers::Clock`).
+/// Defined since 2026-12-06, on the user's word (it was uninterpreted, a
+/// name for "a value `hw::timebase_now` returned", and `Cm4Hw::now` was
+/// trusted for it). `clock_reads` is itself uninterpreted, so this says of
+/// a value that it is an extension and nothing of which; the rule of the
+/// extension is `TimeExt::extend`'s (plan.rs).
+pub open spec fn timebase_reading(t: u64) -> bool {
+    exists|m: int, low: u32| t == #[trigger] super::drivers::clock_reads(m, low)
+}
 
-/// `c` is a value `hw::dwt_cyccnt` returned (2026-12-05): uninterpreted,
-/// the name of the readings of the Target's cycle counter.
-pub uninterp spec fn dwt_reading(c: u32) -> bool;
+/// `c` is a reading of the Target's cycle counter: the word of DWT CYCCNT
+/// in some state of the register file. Defined since 2026-12-06, on the
+/// user's word (it was uninterpreted, and `Cm4Hw::cycles` was trusted for
+/// it). Every value is the word of some state, so this holds of every
+/// `c`: it names where the value came from and bounds nothing, as before.
+pub open spec fn dwt_reading(c: u32) -> bool {
+    exists|s: super::drivers::RegState| c == #[trigger] s.mem[super::drivers::addr::DWT_CYCCNT]
+}
 
 /// The Cortex-M4F registers behind `KernelArch`. The ghost `model` is the
 /// state the Kernel has written since this value was created (one value
@@ -659,20 +671,47 @@ impl KernelArch for Cm4Hw {
         timebase_reading(t)
     }
 
-    /// Trusted: the extended TIMER counter (DD-05).
-    #[verifier::external_body]
+    /// The extended TIMER counter (DD-05). Not trusted since 2026-12-06:
+    /// the body is the board's reading (`timer0::now` on the nRF52840, as
+    /// `unsafe_module::hw::timebase_now` is; on the QEMU board the
+    /// free-running down-counter's distance from its reload, as that
+    /// board's `timebase::now`), on `Mmio` and `Clock`.
+    #[cfg(not(feature = "board-qemu-mps2"))]
     fn now(&self) -> (t: u64) {
-        super::unsafe_module::hw::timebase_now()
+        let mut r = super::drivers::Mmio::new();
+        let mut e = super::drivers::Clock::new();
+        let ghost m = e.model@;
+        let ghost low = r.model@.mem[(super::drivers::addr::NRF_TIMER0 + super::drivers::timer0::CC1) as u32];
+        let t = super::drivers::timer0::now(&mut r, &mut e);
+        assert(t == super::drivers::clock_reads(m, low));
+        t
+    }
+
+    #[cfg(feature = "board-qemu-mps2")]
+    fn now(&self) -> (t: u64) {
+        let mut r = super::drivers::Mmio::new();
+        let mut e = super::drivers::Clock::new();
+        let ghost m = e.model@;
+        // CMSDK TIMER0's VALUE (0x4000_0004), a down-counter from 0xFFFF_FFFF.
+        let v = super::drivers::Regs::read(&mut r, 0x4000_0004);
+        let low = 0xFFFF_FFFFu32 - v;
+        let t = super::drivers::Extend::extend(&mut e, low);
+        assert(t == super::drivers::clock_reads(m, low));
+        t
     }
 
     open spec fn cycle_reading(&self, c: u32) -> bool {
         dwt_reading(c)
     }
 
-    /// Trusted: DWT CYCCNT (HW-13).
-    #[verifier::external_body]
+    /// DWT CYCCNT (HW-13). Not trusted since 2026-12-06: one read of the
+    /// register on `Mmio`, as `unsafe_module::hw::dwt_cyccnt` is.
     fn cycles(&self) -> (c: u32) {
-        super::unsafe_module::hw::dwt_cyccnt()
+        let mut r = super::drivers::Mmio::new();
+        let ghost s = r.model@;
+        let c = super::drivers::Regs::read(&mut r, super::drivers::addr::DWT_CYCCNT);
+        assert(c == s.mem[super::drivers::addr::DWT_CYCCNT]);
+        c
     }
 
     /// Trusted: the hardware boot checks of R12.1.
