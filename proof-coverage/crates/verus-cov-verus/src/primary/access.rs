@@ -15,7 +15,7 @@ use verus_cov_core::labeler::{
     Assertion, AttributedQuery, HypothesisRepr, LabeledQuery, label_for, label_query,
 };
 use verus_cov_core::solver_api::{Label, LabelSet, QueryError, QueryRef, SmtQuery};
-use verus_cov_model::external::ExternalElement;
+use verus_cov_model::external::{ExternalElement, ExternalKind};
 use verus_cov_model::ids::{ElementId, FunctionId, ObligationId};
 use verus_cov_model::sidecar::{HypothesisClass, QueryFile, SidecarQuery, VerusSpan};
 use verus_cov_model::source::SourceModel;
@@ -90,11 +90,17 @@ impl PrimaryQueries {
                 // no place to report it at: its guard is always enabled
                 continue;
             };
+            let kind = match x.kind.as_str() {
+                verus_cov_model::sidecar::EXTERNAL_SPEC_BODY => ExternalKind::SpecBody,
+                verus_cov_model::sidecar::EXTERNAL_BROADCAST => ExternalKind::Broadcast,
+                _ => ExternalKind::Ensures,
+            };
             rename.insert(x.label.clone(), x.label.clone());
             external.insert(
                 x.label.clone(),
                 ExternalElement {
-                    id: ExternalElement::id_of(&x.function, x.index),
+                    id: ExternalElement::id_of_kind(kind, &x.function, x.index),
+                    kind,
                     crate_name: x.crate_name.clone(),
                     function: x.function.clone(),
                     index: x.index,

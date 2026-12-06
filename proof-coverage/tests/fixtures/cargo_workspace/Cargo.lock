@@ -6,8 +6,18 @@ version = 4
 name = "app"
 version = "0.3.1"
 dependencies = [
+ "broadcasts",
  "lemmas",
  "plain",
+ "verus_builtin",
+ "verus_builtin_macros",
+ "vstd",
+]
+
+[[package]]
+name = "broadcasts"
+version = "0.3.1"
+dependencies = [
  "verus_builtin",
  "verus_builtin_macros",
  "vstd",

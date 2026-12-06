@@ -35,4 +35,33 @@ pub proof fn hidden_positive(x: int)
     lemmas::lemma_hidden(x);
 }
 
+// Needs the broadcast lemma of `broadcasts`, which it does not call.
+pub proof fn sealed_by_broadcast(x: int)
+    requires
+        x >= 0,
+    ensures
+        broadcasts::sealed(x) >= 1,
+{
+    broadcast use broadcasts::lemma_sealed_positive;
+}
+
+// Needs a clause whose expression a macro of `lemmas` writes.
+pub proof fn hidden_above(x: int)
+    requires
+        x >= 0,
+    ensures
+        lemmas::hidden(x) + 3 > 3,
+{
+    lemmas::lemma_hidden_above(x);
+}
+
+// Needs the body of `Low::fits`, not that of `High::fits`.
+pub proof fn low_fits(l: lemmas::Low)
+    requires
+        l.v == 3,
+    ensures
+        l.fits(),
+{
+}
+
 } // verus!

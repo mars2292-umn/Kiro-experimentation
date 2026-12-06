@@ -429,7 +429,8 @@ This runs every Verus package of the workspace, each with its usual report
 in its own directory, and writes `verus-cov-workspace.json` in the
 workspace root. While it checks a package it also asks, for every goal that
 calls a function of another workspace crate, which of that function's
-`ensures` clauses the proof needs. The summary lists every `ensures` whose
+`ensures` clauses the proof needs, and likewise which spec function bodies
+and broadcast lemmas of that crate it needs. The summary lists every `ensures` whose
 status changes once those uses are counted (for example `unused` in its own
 crate, `necessary` in the workspace, with the crates that use it), and each
 crate's counts and coverage before and after. It prints the same in text.
@@ -637,13 +638,16 @@ recorded in the report.
   by hand and four further fixes.
 - A report is per crate: in it, an `ensures` used only by callers in *other*
   crates shows as unused. `cargo verus-cov --workspace` joins the crates'
-  reports and corrects that (see "A whole workspace"), for the `ensures`
-  clauses of functions. On a workspace of nine Verus packages it took 41
-  minutes and changed 230 statuses of the crate the others build on. It does not see a use of a spec function's body or
-  of a broadcast lemma from another crate, nor an `ensures` that a macro of
-  the declaring crate writes. For a use in another crate, `redundant` says
-  only that the caller's proof did not need the clause given the other
-  clauses it kept.
+  reports and corrects that (see "A whole workspace"). On a workspace of
+  nine Verus packages it took 36 minutes and changed 466 statuses of the
+  crate the others build on. It also counts the
+  use of a spec function's body and of a broadcast lemma from another
+  crate, each as a whole: it does not say which part of a body or which
+  clause of a broadcast lemma was needed. A function that a macro or a
+  derive writes has no elements in its own crate's report, so a use of it
+  is listed in the summary as unmatched, with its status. For a use in
+  another crate, `redundant` says only that the caller's proof did not need
+  the element given the others it kept.
 - `necessary` is an over-approximation (see above). The removal pass is one
   bounded pass, not a search for the smallest set of needed elements.
 - Goals Verus proves without Z3 (`by (compute)`, `integer_ring`) are not

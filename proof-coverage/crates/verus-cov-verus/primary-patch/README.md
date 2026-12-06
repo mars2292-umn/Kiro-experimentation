@@ -88,6 +88,14 @@ each imported function of those crates, with the Label `cov%v<id>` where
 variable (`vir::cov::extern_id`; span ids are unique within one crate only).
 `elements.json` lists them under `external`, with the crate, the function,
 the clause's position and its span text, and the variable's crates under
-`tracked_crates`. The sidecar version is 6. Without the variable the patched
+`tracked_crates`. The sidecar version is 7. Without the variable the patched
 Verus emits what it did before. Requirement 27 says what verus-cov does with
 these Labels.
+
+The same variable guards two more things of a tracked crate where another
+crate imports them, each with one Label and each listed in `external` with
+its `kind`: the axioms `func_axioms_to_air` derives from the body of a spec
+function (`spec_body`; the Label id has bit 38 set, `vir::cov::extern_body_id`),
+and the fact of a broadcast lemma (`broadcast`; bit 39,
+`vir::cov::extern_broadcast_id`). The id's low bits are the function's span
+id; a function without one gets no Label.

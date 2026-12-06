@@ -1,5 +1,5 @@
 [workspace]
-members = ["lemmas", "plain", "app", "generated", "tool"]
+members = ["lemmas", "broadcasts", "plain", "app", "generated", "tool"]
 resolver = "2"
 
 [workspace.package]

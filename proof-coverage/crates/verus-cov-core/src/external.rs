@@ -712,6 +712,7 @@ mod tests {
     fn element_statuses_follow_the_strongest_obligation_status() {
         let el = |n: &str| ExternalElement {
             id: ElementId::new(format!("extern:{n}")),
+            kind: Default::default(),
             crate_name: "c".into(),
             function: "c::f".into(),
             index: 0,

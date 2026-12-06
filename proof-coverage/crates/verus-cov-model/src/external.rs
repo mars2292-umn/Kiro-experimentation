@@ -19,13 +19,36 @@ use serde::{Deserialize, Serialize};
 /// identifier starts with it.
 pub const EXTERNAL_ID_PREFIX: &str = "extern:";
 
-/// One ensures clause of a function of a Tracked_Crate, as the Target_Crate's
+/// What of a Tracked_Crate's function an External_Element is.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalKind {
+    /// One ensures clause.
+    #[default]
+    Ensures,
+    /// The body of a spec function that the Target_Crate can see: every
+    /// axiom Verus derives from it, as one.
+    SpecBody,
+    /// A broadcast lemma: the fact Verus adds where the lemma is in use,
+    /// its requires and ensures clauses as one.
+    Broadcast,
+}
+
+/// One ensures clause of a function of a Tracked_Crate, the body of one of
+/// its spec functions, or one of its broadcast lemmas, as the Target_Crate's
 /// run saw it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExternalElement {
-    /// `extern:<crate>::<function path>@<index>.ensures`.
+    /// `extern:<crate>::<function path>@<index>.ensures`, or
+    /// `extern:<crate>::<function path>.body` or `.broadcast`.
     pub id: ElementId,
+    /// For a body or a broadcast lemma, `index` is 0 and the span is the
+    /// function's.
+    #[serde(default)]
+    pub kind: ExternalKind,
     /// The Tracked_Crate, as Verus names it.
     pub crate_name: String,
     /// Verus's name of the function, starting with the crate's name.
@@ -50,10 +73,24 @@ impl ExternalElement {
     pub fn id_of(function: &str, index: u32) -> ElementId {
         ElementId::new(format!("{EXTERNAL_ID_PREFIX}{function}@{index:04}.ensures"))
     }
+
+    /// The identifier of the element of `kind` of `function`; `index` is
+    /// for an ensures clause.
+    pub fn id_of_kind(kind: ExternalKind, function: &str, index: u32) -> ElementId {
+        match kind {
+            ExternalKind::Ensures => Self::id_of(function, index),
+            ExternalKind::SpecBody => {
+                ElementId::new(format!("{EXTERNAL_ID_PREFIX}{function}.body"))
+            }
+            ExternalKind::Broadcast => {
+                ElementId::new(format!("{EXTERNAL_ID_PREFIX}{function}.broadcast"))
+            }
+        }
+    }
 }
 
 /// The version of the External_Uses file's format.
-pub const EXTERNAL_USES_VERSION: &str = "1.0.0";
+pub const EXTERNAL_USES_VERSION: &str = "1.1.0";
 
 /// The path of the External_Uses file of the Coverage_Report at `report`:
 /// `x.json` gives `x.external.json`, any other name gets `.external.json`

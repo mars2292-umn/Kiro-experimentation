@@ -22,7 +22,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use verus_cov_model::external::{
-    EXTERNAL_USES_VERSION, ExternalElement, ExternalUses, external_uses_path,
+    EXTERNAL_USES_VERSION, ExternalElement, ExternalKind, ExternalUses, external_uses_path,
 };
 use verus_cov_model::ids::ElementId;
 use verus_cov_model::obligation::ObligationCategory;
@@ -158,6 +158,9 @@ pub struct CrateSummary {
 pub struct Unmatched {
     pub used_by: String,
     pub element: ExternalElement,
+    /// What the using crate's proofs make of it, by category; a category
+    /// with no query that holds it is left out.
+    pub statuses: BTreeMap<ObligationCategory, Status>,
     pub reason: String,
 }
 
@@ -219,7 +222,107 @@ fn same_file(root: &str, rel: &str, file: &str) -> bool {
 }
 
 /// The ensures clause of `report` that `x` is (module documentation).
-fn find<'a>(report: &'a CoverageReport, x: &ExternalElement) -> Option<&'a SourceElement> {
+fn find<'a>(report: &'a CoverageReport, x: &ExternalElement) -> Vec<&'a SourceElement> {
+    // The elements of the function that are clauses, or that are not.
+    let of_function = |clauses: bool| -> Vec<&'a SourceElement> {
+        let Some(function) = declaring_function(report, x) else {
+            return Vec::new();
+        };
+        report
+            .source_elements
+            .iter()
+            .filter(|e| e.owning_function.as_ref() == Some(function))
+            .filter(|e| match clauses {
+                true => e.kind == ElementKind::EnsuresClause,
+                false => !e.kind.is_clause(),
+            })
+            .collect()
+    };
+    match x.kind {
+        ExternalKind::Ensures => find_at(report, x)
+            .or_else(|| find_named(report, x))
+            .into_iter()
+            .collect(),
+        // The body as one: every statement of the spec function.
+        ExternalKind::SpecBody => of_function(false),
+        // The lemma as one: each of its ensures clauses.
+        ExternalKind::Broadcast => of_function(true),
+    }
+}
+
+/// The function of `x` in the declaring crate's report: the one function
+/// there that has its module and name, or of several (the same name in
+/// several impls) the one whose span `x` starts in. Verus names an imported method
+/// `krate::module::impl&%N::name`, the report `crate::module::Type::name`.
+fn declaring_function<'a>(
+    report: &'a CoverageReport,
+    x: &ExternalElement,
+) -> Option<&'a verus_cov_model::ids::FunctionId> {
+    let found: Vec<_> = report
+        .functions
+        .iter()
+        .filter(|f| same_function(&x.function, f.id.as_str()))
+        .collect();
+    if let [one] = found[..] {
+        return Some(&one.id);
+    }
+    // The same name in several impls of the module: the one that `x`
+    // starts in.
+    let at = (x.start_line, x.start_col);
+    let mut holding = found.iter().filter(|f| {
+        f.span.as_ref().is_some_and(|s| {
+            same_file(&report.target_crate_root, s.file(), &x.file)
+                && (s.start_line(), s.start_col()) <= at
+                && at < (s.end_line(), s.end_col())
+        })
+    });
+    let first = holding.next()?;
+    holding.next().is_none().then_some(&first.id)
+}
+
+/// Whether `external`, a function as Verus names it in a crate that imports
+/// it, is `reported`, a function of the declaring crate's report.
+fn same_function(external: &str, reported: &str) -> bool {
+    let segments: Vec<&str> = external.split("::").collect();
+    let Some((name, before)) = segments.split_last() else {
+        return false;
+    };
+    let method = before.last().is_some_and(|s| s.starts_with("impl&%"));
+    let Some(module) = before.get(1..before.len() - usize::from(method)) else {
+        return false;
+    };
+    let p: Vec<&str> = reported.split("::").collect();
+    let Some((last, rest)) = p.split_last() else {
+        return false;
+    };
+    let Some((first, middle)) = rest.split_first() else {
+        return false;
+    };
+    let module_of = if method {
+        middle.split_last().map(|(_, m)| m)
+    } else {
+        Some(middle)
+    };
+    *first == "crate" && last == name && module_of == Some(module)
+}
+
+/// The clause by its function and its place among that function's ensures
+/// clauses: for a clause whose expression a macro writes, which the using
+/// crate sees at its place in the macro and the declaring crate's report has
+/// at the invocation.
+fn find_named<'a>(report: &'a CoverageReport, x: &ExternalElement) -> Option<&'a SourceElement> {
+    let function = declaring_function(report, x)?;
+    let mut clauses: Vec<&SourceElement> = report
+        .source_elements
+        .iter()
+        .filter(|e| e.kind == ElementKind::EnsuresClause)
+        .filter(|e| e.owning_function.as_ref() == Some(function))
+        .collect();
+    clauses.sort_by(|a, b| a.id.cmp(&b.id));
+    clauses.get(x.index as usize).copied()
+}
+
+fn find_at<'a>(report: &'a CoverageReport, x: &ExternalElement) -> Option<&'a SourceElement> {
     let at = (x.start_line, x.start_col);
     report
         .source_elements
@@ -261,7 +364,7 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
         let Some(x) = &run.external else { continue };
         let by_id: BTreeMap<&ElementId, &ExternalElement> =
             x.elements.iter().map(|e| (&e.id, e)).collect();
-        let mut target: BTreeMap<&ElementId, Option<(usize, &ElementId)>> = BTreeMap::new();
+        let mut target: BTreeMap<&ElementId, Option<(usize, Vec<&ElementId>)>> = BTreeMap::new();
         for s in &x.element_statuses {
             // In no query of the category: nothing to add.
             if s.status
@@ -274,30 +377,53 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
             let Some(el) = by_id.get(&s.element) else {
                 continue;
             };
-            let found = *target.entry(&s.element).or_insert_with(|| {
+            let found = target.entry(&s.element).or_insert_with(|| {
                 let declaring = runs
                     .iter()
                     .position(|r| crate_name(&r.report) == Some(el.crate_name.as_str()));
-                let hit = declaring.and_then(|i| Some((i, &find(&runs[i].report, el)?.id)));
+                let hit = declaring
+                    .map(|i| (i, find(&runs[i].report, el)))
+                    .filter(|(_, found)| !found.is_empty())
+                    .map(|(i, found)| (i, found.into_iter().map(|e| &e.id).collect()));
                 match hit {
                     Some((i, _)) => matched[i] += 1,
                     None => unmatched.push(Unmatched {
                         used_by: x.target_crate.clone(),
                         element: (*el).clone(),
+                        statuses: x
+                            .element_statuses
+                            .iter()
+                            .filter(|t| t.element == s.element)
+                            .filter(|t| {
+                                t.status
+                                    != ElementStatus::Unused {
+                                        reason: Some(StatusReason::NoHypothesisOccurrence),
+                                    }
+                            })
+                            .map(|t| (t.category, t.status.into()))
+                            .collect(),
                         reason: match declaring {
                             None => format!("no verified run of crate {}", el.crate_name),
-                            Some(_) => "no ensures clause of the crate's report at this place \
-                                        (a clause from a macro expansion, or a changed file)"
+                            Some(i) if declaring_function(&runs[i].report, el).is_none() => {
+                                "the crate's report has no one function of this name: a \
+                                 function that a macro or a derive writes has no \
+                                 Source_Elements"
+                                    .to_owned()
+                            }
+                            Some(_) => "the function has no such element in the crate's \
+                                        report (a changed file)"
                                 .to_owned(),
                         },
                     }),
                 }
                 hit
             });
-            if let Some((i, id)) = found {
-                uses.entry((i, id, s.category))
-                    .or_default()
-                    .push((x.target_crate.as_str(), s.status));
+            if let Some((i, ids)) = found {
+                for id in ids.iter() {
+                    uses.entry((*i, *id, s.category))
+                        .or_default()
+                        .push((x.target_crate.as_str(), s.status));
+                }
             }
         }
     }
@@ -341,14 +467,19 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
                         .expect("every category")
                         .workspace;
                     *counts = moved(*counts, s.status.kind(), combined.kind());
-                    let mut used_by: Vec<UsedBy> = found
-                        .iter()
-                        .map(|(name, st)| UsedBy {
-                            crate_name: (*name).to_owned(),
-                            status: (*st).into(),
+                    // One entry per using crate: a crate may use the element
+                    // in two ways (a broadcast lemma and its clause).
+                    let mut per_crate: BTreeMap<&str, Vec<ElementStatus>> = BTreeMap::new();
+                    for (name, st) in found {
+                        per_crate.entry(name).or_default().push(*st);
+                    }
+                    let used_by: Vec<UsedBy> = per_crate
+                        .into_iter()
+                        .map(|(name, all)| UsedBy {
+                            crate_name: name.to_owned(),
+                            status: combine(all[0], &all[1..]).into(),
                         })
                         .collect();
-                    used_by.sort_by(|a, b| a.crate_name.cmp(&b.crate_name));
                     changed.push(ChangedElement {
                         element: s.element.clone(),
                         span: spans.get(&s.element).copied().flatten().cloned(),
@@ -415,7 +546,10 @@ fn kind_text(s: &Status) -> String {
 
 /// The summary as text, for standard output.
 pub fn text(summary: &WorkspaceSummary) -> String {
-    let mut out = String::from("Workspace summary: ensures clauses used from other crates\n");
+    let mut out = String::from(
+        "Workspace summary: ensures clauses, spec function bodies and broadcast lemmas used \
+         from other crates\n",
+    );
     if !summary.failed_packages.is_empty() {
         out.push_str(&format!(
             "\nNot in the summary, their runs did not succeed: {}\n",
@@ -456,10 +590,34 @@ pub fn text(summary: &WorkspaceSummary) -> String {
     }
     if !summary.unmatched.is_empty() {
         out.push_str(&format!(
-            "\n{} ensures clauses used from another crate could not be matched to a clause of \
+            "\n{} elements used from another crate could not be matched to an element of \
              the declaring crate's report; see \"unmatched\" in the summary file\n",
             summary.unmatched.len()
         ));
+        // The ones a proof needs, or may need.
+        for u in &summary.unmatched {
+            let covered = u.statuses.values().find(|s| {
+                matches!(
+                    s.status,
+                    StatusKind::Necessary | StatusKind::AssumedNecessary
+                )
+            });
+            if let Some(s) = covered {
+                let what = match u.element.kind {
+                    ExternalKind::Ensures => format!("ensures clause {}", u.element.index),
+                    ExternalKind::SpecBody => "body".to_owned(),
+                    ExternalKind::Broadcast => "broadcast lemma".to_owned(),
+                };
+                out.push_str(&format!(
+                    "  {} {what} ({}:{}): {} to {}\n",
+                    u.element.function,
+                    u.element.file,
+                    u.element.start_line,
+                    kind_text(s),
+                    u.used_by
+                ));
+            }
+        }
     }
     out
 }
@@ -517,6 +675,22 @@ mod tests {
             "/w/lemmas/src/other.rs"
         ));
         assert!(!same_file("/w/lemmas", "src/lib.rs", "b.rs"));
+    }
+
+    #[test]
+    fn an_imported_function_is_found_by_module_and_name() {
+        assert!(same_function("lemmas::hidden", "crate::hidden"));
+        assert!(same_function("lemmas::a::b::f", "crate::a::b::f"));
+        assert!(!same_function("lemmas::a::f", "crate::b::f"));
+        assert!(!same_function("lemmas::a::f", "crate::a::g"));
+        // A method: Verus numbers the impl, the report names the type.
+        assert!(same_function(
+            "lemmas::a::impl&%3::get",
+            "crate::a::Pair::get"
+        ));
+        assert!(!same_function("lemmas::a::impl&%3::get", "crate::a::get"));
+        assert!(!same_function("lemmas::a::get", "crate::a::Pair::get"));
+        assert!(!same_function("lemmas", "crate::lemmas"));
     }
 
     #[test]

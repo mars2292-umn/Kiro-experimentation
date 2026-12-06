@@ -795,6 +795,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - `--workspace-report-dir`; a failed package named in the Workspace_Summary; the External_Uses file without its Unused pairs
   - Measured on a workspace of nine Verus packages (`spikes/DECISIONS.md`)
 
+- [x] 45. Spec function bodies, broadcast lemmas and macro-written clauses from other crates (Requirement 27.11, 27.12)
+  - Patch: `guard_axioms`, `extern_body_id`, `extern_broadcast_id`; `kind` in the sidecar's external elements (`SIDECAR_VERSION` 7); both supported versions
+  - `ExternalKind`; External_Uses file 1.1.0; `workspace.rs`: the join by function and place, bodies to statements, broadcast lemmas to clauses, statuses of the unmatched
+  - Fixture package `broadcasts`, the macro `above!`; the workspace integration test
+
 - [x] 38. A script to move `verus.patch` to another Verus commit
   - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
 

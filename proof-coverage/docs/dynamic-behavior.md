@@ -422,10 +422,17 @@ Final_Core and such Labels in its query, with the Final_Core enabled:
 3. One Check per external clause left, as in a Shrinking_Pass: unsat is
    `redundant`, sat or incomplete `necessary`.
 
+The same holds for two more things of a tracked crate, each under one
+Label: the body of a spec function the crate can see, and a broadcast
+lemma. The pass treats them like a clause.
+
 The results go to the External_Uses file beside the report
 (`<report>.external.json`), never into the report. `workspace::merge` in the
 CLI joins the files of a workspace's crates: an external clause is matched
-to the declaring crate's `ensures_clause` element by file and position, and
+to the declaring crate's `ensures_clause` element by file and position, or
+failing that by its function and its place among the clauses (a clause a
+macro writes); a body to the statements of its spec function; a broadcast
+lemma to its clauses; and
 the element's status over the workspace is the strongest of its own and
 its users'.
 

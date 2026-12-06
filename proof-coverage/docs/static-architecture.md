@@ -607,7 +607,7 @@ What to notice:
 ### 5.1 The sidecar format
 
 The sidecar types are in `crates/verus-cov-model/src/sidecar.rs`
-(`SIDECAR_VERSION` is 6). The primary driver reads them with
+(`SIDECAR_VERSION` is 7). The primary driver reads them with
 `primary::read_sidecar` and checks them with their `validate` methods.
 
 ```mermaid

@@ -958,20 +958,55 @@ word.
   goals left hold nearly all of them. Not tried: the `z3` executable
   without the helper on the whole crate (the queries were posed to it by
   hand), and why the fifth goal fails in every form.
-- **Queued:** the uses from other crates that Requirement 27 does not
-  cover (see "Still open").
+
+## Decided 2026-12-06: spec function bodies, broadcast lemmas and macro-written clauses from other crates
+
+On the user's word, the three uses Requirement 27 did not cover (27.11,
+27.12; task 45).
+
+- **A spec function's body and a broadcast lemma are each one
+  External_Element.** In `sst_to_air_func.rs` the axioms Verus derives from
+  the body of an imported spec function, and the axiom of an imported
+  broadcast lemma, are each put under one Label (`guard_axioms`); the Label
+  is the function's span id with one bit set for the kind. The sidecar's
+  external elements carry a `kind` (sidecar version 7), the External_Uses
+  file an `ExternalKind` (1.1.0). The External_Pass is unchanged: it treats
+  them as it treats a clause. Not done: a Label per conjunct of a body or
+  per clause of a broadcast lemma, so the result says the body or the lemma
+  was needed, not which part.
+- **The join.** A clause the position does not find is joined by the
+  function's module and name and its place among the clauses, which finds a
+  clause whose expression a macro writes. A body goes to every statement
+  element of the function, a broadcast lemma to every ensures clause. Of
+  two methods with one name in one module (two impls) the one the element
+  starts in is taken; the first workspace run below left two such bodies
+  unmatched, and the fixture now has the case.
+- **What has nothing to join to** is listed as unmatched with its status:
+  a function that a macro or a derive writes whole, and the value of a
+  `const` (it has no statement element in its crate's report).
+- **Measured on the 20,000-line kernel crate, on a frozen copy of its
+  workspace.** Tracking on against tracking off, same build: 0 of 15,498
+  statuses of the crate's own report differ, the same 3 diverging goals,
+  1,158 s against 1,198 s. 450 External_Elements (256 clauses, 194 bodies,
+  no broadcast lemma is used there), 5,567 Checks in the External_Pass.
+  Two earlier runs looked badly wrong (thousands of
+  `unattributed_hypothesis`, 1,471 goal spans discarded): a source file of
+  the crate was saved by another session during the run, so the spans
+  Verus reported no longer fitted the file the tool read. A run on a tree
+  that is being edited is not to be trusted; nothing in the tool detects it
+  beyond the `discarded_span` diagnostics.
+- **The workspace run** (nine packages, 36 minutes, none failed): 466
+  statuses of the crate the others build on change (230 with clauses
+  only), 31 of the kernel crate (18). 69 unmatched: 57 values of consts,
+  10 derived `clone` clauses, and the 2 same-named methods fixed
+  afterwards (not rerun on that workspace; the fixture test covers it).
+- **Both supported Verus versions** carry the change. The suite passes on
+  both (885 tests); the workspace fixture names the pinned version's
+  registry crates and is skipped on the second, where a body and a
+  broadcast lemma were checked by hand on two small crates.
 
 ## Still open
 
-- **Queued, on the user's word (2026-12-05): the uses from other crates
-  that Requirement 27 does not cover.** A use of another crate's spec
-  function body (an `open` body the caller's proof unfolds), a use of
-  another crate's broadcast lemma, and an ensures clause that a macro of
-  the declaring crate writes, which has no span of its own to join on. The
-  first two need Labels on the imported function's definition axiom and on
-  a broadcast lemma's axiom in `sst_to_air_func.rs`; the third needs the
-  macro invocation site as the span, as Requirement 17 does for the crate's
-  own elements.
 - **Cross-machine determinism** of `rlimit-count` (Spike 3). It needs a
   second machine or operating system; none was available, so nothing new is
   known.

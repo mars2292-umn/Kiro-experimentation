@@ -1216,7 +1216,7 @@ index 587b473..53751d9 100644
  [target.'cfg(windows)'.dependencies]
  win32job = "1"
 diff --git a/source/rust_verify/src/verifier.rs b/source/rust_verify/src/verifier.rs
-index 71d4a33..e45f864 100644
+index 71d4a33..0bf9b54 100644
 --- a/source/rust_verify/src/verifier.rs
 +++ b/source/rust_verify/src/verifier.rs
 @@ -1015,6 +1015,7 @@ impl Verifier {
@@ -1301,7 +1301,7 @@ index 71d4a33..e45f864 100644
          if self.args.log_all || self.args.log_args.log_vir_simple {
              let mut file = self.create_log_file(None, crate::config::VIR_SIMPLE_FILE_SUFFIX)?;
              vir::printer::write_krate(&mut file, &krate, &self.args.log_args.vir_log_option);
-@@ -3392,3 +3423,303 @@ impl VerifierCallbacksEraseMacro {
+@@ -3392,3 +3423,333 @@ impl VerifierCallbacksEraseMacro {
          }
      }
  }
@@ -1497,6 +1497,35 @@ index 71d4a33..e45f864 100644
 +            continue;
 +        }
 +        let Some(crate_index) = vir::cov::tracked_index(krate_id) else { continue };
++        // the function as a whole: the body of a spec function, the fact of
++        // a broadcast lemma
++        let whole = match function.x.mode {
++            vir::ast::Mode::Spec if function.x.body.is_some() => {
++                Some(("spec_body", vir::cov::extern_body_id(crate_index, function.span.id)))
++            }
++            vir::ast::Mode::Proof if function.x.attrs.broadcast_forall => {
++                Some(("broadcast", vir::cov::extern_broadcast_id(crate_index, function.span.id)))
++            }
++            _ => None,
++        };
++        if let Some((kind, id)) = whole.filter(|_| function.span.id != 0) {
++            assert_eq!(
++                id,
++                match kind {
++                    "spec_body" => sc::external_body_label_id(crate_index, function.span.id),
++                    _ => sc::external_broadcast_label_id(crate_index, function.span.id),
++                }
++            );
++            external.push(sc::ExternalElement {
++                kind: kind.to_string(),
++                label: vir::cov::label_of(id).to_string(),
++                crate_name: vir::def::krate_to_string_ignore_stable_id(krate_id),
++                function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
++                default_ensures: false,
++                index: 0,
++                span: function.span.as_string.clone(),
++            });
++        }
 +        let mut index = 0u32;
 +        for el in vir::cov::function_elements(function) {
 +            let default_ensures = match el.kind {
@@ -1507,6 +1536,7 @@ index 71d4a33..e45f864 100644
 +            let id = vir::cov::extern_id(crate_index, el.id);
 +            assert_eq!(sc::external_label_id(crate_index, el.id), id);
 +            external.push(sc::ExternalElement {
++                kind: "ensures".to_string(),
 +                label: vir::cov::label_of(id).to_string(),
 +                crate_name: vir::def::krate_to_string_ignore_stable_id(krate_id),
 +                function: vir::ast_util::fun_as_friendly_rust_name(&function.x.name),
@@ -1674,10 +1704,10 @@ index 48efceb..900224e 100644
      let mut air_body: Vec<air::ast::Stmt> = Vec::new();
 diff --git a/source/vir/src/cov.rs b/source/vir/src/cov.rs
 new file mode 100644
-index 0000000..26b3ad9
+index 0000000..ecb57b8
 --- /dev/null
 +++ b/source/vir/src/cov.rs
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,364 @@
 +//! Verus_Cov (task 22.6, from spike 1): Source_Elements of a function and the attribution of VIR/SST spans
 +//! to them.
 +//!
@@ -1761,6 +1791,49 @@ index 0000000..26b3ad9
 +/// goes above them (`verus_cov_model::sidecar::external_label_id`).
 +pub fn extern_id(index: usize, id: u64) -> u64 {
 +    ((index as u64 + 1) << 40) | id
++}
++
++/// The Label id of the body of a tracked crate's spec function, from the
++/// function's span id (`verus_cov_model::sidecar::external_body_label_id`).
++pub fn extern_body_id(index: usize, id: u64) -> u64 {
++    extern_id(index, id) | (1 << 38)
++}
++
++/// The Label id of a tracked crate's broadcast lemma, from the function's
++/// span id (`verus_cov_model::sidecar::external_broadcast_label_id`).
++pub fn extern_broadcast_id(index: usize, id: u64) -> u64 {
++    extern_id(index, id) | (1 << 39)
++}
++
++/// Guard with `label` every axiom of `commands` from position `from` on, and
++/// declare the Label before them: the axioms of one function of a tracked
++/// crate, as another crate imports them.
++pub fn guard_axioms(
++    commands: &mut Vec<air::ast::Command>,
++    from: usize,
++    label: &air::ast::Ident,
++) {
++    use air::ast::{CommandX, DeclX};
++    let mut guarded = false;
++    for c in commands.iter_mut().skip(from) {
++        if let CommandX::Global(decl) = &**c {
++            if let DeclX::Axiom(axiom) = &**decl {
++                let axiom = air::ast::Axiom {
++                    named: axiom.named.clone(),
++                    expr: air::ast_util::mk_implies(
++                        &air::ast_util::ident_var(label),
++                        &axiom.expr,
++                    ),
++                };
++                *c = Arc::new(CommandX::Global(Arc::new(DeclX::Axiom(axiom))));
++                guarded = true;
++            }
++        }
++    }
++    if guarded {
++        let decl = Arc::new(DeclX::Const(label.clone(), air::ast_util::bool_typ()));
++        commands.insert(from, Arc::new(CommandX::Global(decl)));
++    }
 +}
 +
 +fn push(out: &mut Vec<CovElement>, kind: &'static str, root: Root) {
@@ -2312,7 +2385,7 @@ index 5edb6ba..4f29f90 100644
      }
  
 diff --git a/source/vir/src/sst_to_air_func.rs b/source/vir/src/sst_to_air_func.rs
-index fa291ec..984f8d1 100644
+index fa291ec..c7bf727 100644
 --- a/source/vir/src/sst_to_air_func.rs
 +++ b/source/vir/src/sst_to_air_func.rs
 @@ -428,7 +428,26 @@ fn req_ens_to_air(
@@ -2399,3 +2472,58 @@ index fa291ec..984f8d1 100644
          )?
      };
      ctx.funcs_with_ensure_predicate.insert(function.x.name.clone(), has_ens_pred);
+@@ -808,6 +847,7 @@ pub fn func_axioms_to_air(
+             // Body
+             if public_body {
+                 if let Some(func_body_sst) = &func_axioms_sst.spec_axioms {
++                    let cov_from = decl_commands.len();
+                     func_body_to_air(
+                         ctx,
+                         &mut decl_commands,
+@@ -815,6 +855,23 @@ pub fn func_axioms_to_air(
+                         function,
+                         func_body_sst,
+                     )?;
++                    // Verus_Cov: the body of a tracked crate's spec function,
++                    // imported here, gets a Label of its own
++                    // (a function with no span id is not listed in the
++                    // sidecar, so it gets none)
++                    if crate::cov::enabled()
++                        && function.span.id != 0
++                        && function.x.name.path.krate != ctx.global.crate_name
++                    {
++                        if let Some(index) = crate::cov::tracked_index(&function.x.name.path.krate)
++                        {
++                            let label = crate::cov::label_of(crate::cov::extern_body_id(
++                                index,
++                                function.span.id,
++                            ));
++                            crate::cov::guard_axioms(&mut decl_commands, cov_from, &label);
++                        }
++                    }
+                 }
+                 if let FunctionKind::TraitMethodImpl {
+                     impl_path,
+@@ -987,7 +1044,22 @@ pub fn func_axioms_to_air(
+                     },
+                     expr: fuel_imply,
+                 }));
++                let cov_from = decl_commands.len();
+                 decl_commands.push(Arc::new(CommandX::Global(axiom)));
++                // Verus_Cov: a tracked crate's broadcast lemma, imported
++                // here, gets a Label of its own
++                if crate::cov::enabled()
++                    && function.span.id != 0
++                    && function.x.name.path.krate != ctx.global.crate_name
++                {
++                    if let Some(index) = crate::cov::tracked_index(&function.x.name.path.krate) {
++                        let label = crate::cov::label_of(crate::cov::extern_broadcast_id(
++                            index,
++                            function.span.id,
++                        ));
++                        crate::cov::guard_axioms(&mut decl_commands, cov_from, &label);
++                    }
++                }
+             }
+         }
+     }

@@ -34,6 +34,48 @@ pub proof fn lemma_never_called(x: int)
 {
 }
 
+} // verus!
+
+// An ensures clause whose expression a macro writes, in a function that is
+// written out: `app` needs it too.
+macro_rules! above {
+    ($e:expr, $k:expr) => {
+        ::verus_builtin_macros::verus_proof_expr! { $e + $k > $k }
+    };
+}
+
+verus! {
+
+pub proof fn lemma_hidden_above(x: int)
+    requires
+        x >= 0,
+    ensures
+        above!(hidden(x), 3),
+{
+}
+
+// Two methods of one name in one module: `app` unfolds the body of the
+// first only.
+pub struct Low {
+    pub v: int,
+}
+
+pub struct High {
+    pub v: int,
+}
+
+impl Low {
+    pub open spec fn fits(&self) -> bool {
+        self.v < 10
+    }
+}
+
+impl High {
+    pub open spec fn fits(&self) -> bool {
+        self.v > 10
+    }
+}
+
 // `app` turns on `wide`; without it `app` does not verify.
 #[cfg(feature = "wide")]
 pub const LIMIT: u32 = 1000;

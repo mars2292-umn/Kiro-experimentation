@@ -57,7 +57,7 @@ use std::fmt;
 /// version 3 the functions' `outside_trait_requires`; version 4 the element
 /// kinds `body_requires` and `body_ensures`; version 5 the query files'
 /// `spinoff`.
-pub const SIDECAR_VERSION: u32 = 6;
+pub const SIDECAR_VERSION: u32 = 7;
 
 /// The environment variable naming the sidecar directory.
 pub const SIDECAR_DIR_ENV: &str = "VERUS_COV_DIR";
@@ -75,6 +75,27 @@ pub const TRACK_ENV: &str = "VERUS_COV_TRACK";
 pub fn external_label_id(crate_index: usize, span_id: u64) -> u64 {
     ((crate_index as u64 + 1) << 40) | span_id
 }
+
+/// The same for the body of a Tracked_Crate's spec function, from the
+/// function's span id: span ids stay below 2^38.
+pub fn external_body_label_id(crate_index: usize, span_id: u64) -> u64 {
+    external_label_id(crate_index, span_id) | (1 << 38)
+}
+
+/// The same for a Tracked_Crate's broadcast lemma, from the function's span
+/// id.
+pub fn external_broadcast_label_id(crate_index: usize, span_id: u64) -> u64 {
+    external_label_id(crate_index, span_id) | (1 << 39)
+}
+
+/// [`ExternalElement::kind`] of an ensures clause.
+pub const EXTERNAL_ENSURES: &str = "ensures";
+/// [`ExternalElement::kind`] of the body of a spec function: every axiom
+/// Verus derives from the body, under one Label.
+pub const EXTERNAL_SPEC_BODY: &str = "spec_body";
+/// [`ExternalElement::kind`] of a broadcast lemma: the fact Verus adds
+/// where the lemma is in use, under one Label.
+pub const EXTERNAL_BROADCAST: &str = "broadcast";
 
 /// The elements file in the sidecar directory.
 pub const ELEMENTS_FILE: &str = "elements.json";
@@ -209,6 +230,10 @@ pub struct ElementsFile {
 /// One ensures clause of a function of a Tracked_Crate (Requirement 27).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalElement {
+    /// [`EXTERNAL_ENSURES`], [`EXTERNAL_SPEC_BODY`] or
+    /// [`EXTERNAL_BROADCAST`]. For the last two `index` is 0 and `span` is
+    /// the function's.
+    pub kind: String,
     /// The Label that guards the clause in this run's queries:
     /// `vir_label(external_label_id(..))`.
     pub label: String,

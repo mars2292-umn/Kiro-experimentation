@@ -230,7 +230,8 @@ fn a_binary_target_is_run_on() {
 }
 
 /// `--workspace` runs every Verus package and joins their reports
-/// (Requirement 27): `lemma_hidden`'s first ensures clause, which no proof
+/// (Requirement 27), ensures clauses, spec function bodies and broadcast
+/// lemmas: `lemma_hidden`'s first ensures clause, which no proof
 /// of `lemmas` uses, is necessary to `app`; its second is not needed there;
 /// the clauses of `lemma_never_called` and of a lemma whose call Z3 does not
 /// need stay as their own crate has them.
@@ -245,7 +246,7 @@ fn a_workspace_run_finds_the_uses_in_other_crates() {
 
     assert_eq!(out.status.code(), Some(ExitStatus::Success.code()));
     let summary_path = Path::new(verus_cov_cli::workspace::WORKSPACE_SUMMARY_FILE);
-    let reports: Vec<std::path::PathBuf> = ["lemmas", "app", "generated", "tool"]
+    let reports: Vec<std::path::PathBuf> = ["lemmas", "app", "generated", "tool", "broadcasts"]
         .iter()
         .map(|p| Path::new(p).join(REPORT_OUTPUT_PATH))
         .collect();
@@ -267,14 +268,27 @@ fn a_workspace_run_finds_the_uses_in_other_crates() {
     let summary: serde_json::Value =
         serde_json::from_slice(&std::fs::read(fixture.join(summary_path)).expect("a summary"))
             .expect("the summary is JSON");
-    assert_eq!(summary["unmatched"].as_array().map(Vec::len), Some(0));
-    let lemmas = summary["crates"]
-        .as_array()
-        .expect("crates")
-        .iter()
-        .find(|c| c["package"] == "lemmas")
-        .expect("lemmas in the summary");
-    let changed = lemmas["changed"].as_array().expect("changed");
+    // The one use with nothing to count it for: the value of the const
+    // `LIMIT`, which has no Source_Element in its crate's report.
+    let unmatched = summary["unmatched"].as_array().expect("unmatched");
+    assert!(
+        unmatched
+            .iter()
+            .all(|u| u["element"]["id"] == "extern:lemmas::LIMIT.body"),
+        "{unmatched:?}"
+    );
+    let changed_of = |package: &str| {
+        summary["crates"]
+            .as_array()
+            .expect("crates")
+            .iter()
+            .find(|c| c["package"] == package)
+            .unwrap_or_else(|| panic!("{package} in the summary"))["changed"]
+            .as_array()
+            .expect("changed")
+            .clone()
+    };
+    let changed = &changed_of("lemmas");
     let at = |text: &str| {
         let line = line_of(text);
         changed
@@ -295,6 +309,31 @@ fn a_workspace_run_finds_the_uses_in_other_crates() {
     // the clause is in the query of `hidden_positive`, which never calls
     // the lemma. Neither makes it more than unused.
     assert!(at("double(x) % 2 == 0,").is_none(), "{changed:?}");
+
+    // A clause whose expression a macro writes is joined by its function and
+    // its place among the clauses.
+    let by_macro = at("above!(hidden(x), 3),").expect("the macro's clause changed");
+    assert_eq!(by_macro["workspace"]["status"], "necessary");
+    // The body of the open spec function `double`, which `twice` unfolds.
+    let body = at("2 * x").expect("the body of `double` changed");
+    assert_eq!(body["workspace"]["status"], "necessary");
+    // Of two methods of one name in one module, the one `app` unfolds.
+    let fits = at("self.v < 10").expect("the body of `Low::fits` changed");
+    assert_eq!(fits["workspace"]["status"], "necessary");
+    assert!(at("self.v > 10").is_none(), "{changed:?}");
+    // The broadcast lemma, which `app` brings into use and never calls:
+    // its clause, with one entry for `app`.
+    let broadcasts = changed_of("broadcasts");
+    let lemma = broadcasts
+        .iter()
+        .find(|c| {
+            c["element"]
+                .as_str()
+                .is_some_and(|e| e.ends_with(".ensures"))
+        })
+        .expect("the broadcast lemma's clause changed");
+    assert_eq!(lemma["workspace"]["status"], "necessary");
+    assert_eq!(lemma["used_by"].as_array().map(Vec::len), Some(1));
 
     // The package's own report is the one a run without tracking writes.
     let own = report(&fixture.join(&reports[1]));
