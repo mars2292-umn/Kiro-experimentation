@@ -21,6 +21,57 @@ pub fn header(seed: u32) -> String {
     )
 }
 
+const CORES_ON: &str = "(set-option :produce-unsat-cores true)";
+
+/// The options of a plain Check (module documentation of `z3_session`): the
+/// Solver_Seed, and no unsat cores.
+pub fn plain_header(seed: u32) -> String {
+    format!(
+        "(set-option :smt.random_seed {seed})\n\
+         (set-option :sat.random_seed {seed})"
+    )
+}
+
+/// The query of a plain Check: `script` with each enabled Label defined as
+/// `true` where the script declares it, so that Z3 reads its Hypothesis
+/// without the guard. A Label left out stays a free constant, as in
+/// [`check_command`]. `None` when the declaration of an enabled Label is not
+/// a line of its own in the script.
+pub fn plain_script(script: &str, enabled: &LabelSet) -> Option<String> {
+    let symbols: std::collections::BTreeSet<String> = enabled.iter().filter_map(symbol).collect();
+    let mut out = String::with_capacity(script.len() + 8 * symbols.len());
+    let mut defined = 0;
+    for line in script.split_inclusive('\n') {
+        if line.trim_end() == CORES_ON {
+            // the patched Verus turns them on in the query itself
+            continue;
+        }
+        let name = line
+            .trim_end()
+            .strip_prefix("(declare-const ")
+            .and_then(|l| l.strip_suffix(" Bool)"));
+        match name {
+            Some(name) if symbols.contains(name) => {
+                out.push_str(&format!("(define-fun {name} () Bool true)\n"));
+                defined += 1;
+            }
+            _ => out.push_str(line),
+        }
+    }
+    (defined == enabled.len()).then_some(out)
+}
+
+/// The leading `set-option` lines of a script: in fork mode the helper must
+/// read them before it creates its context.
+pub fn leading_options(script: &str) -> String {
+    script
+        .lines()
+        .take_while(|l| l.starts_with("(set-option ") || l.trim().is_empty())
+        .filter(|l| *l != CORES_ON)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The command that echoes [`SENTINEL`].
 pub fn echo_sentinel() -> String {
     format!("(echo \"{SENTINEL}\")")
@@ -334,6 +385,35 @@ mod tests {
         );
         assert_eq!(check_command(&LabelSet::new()), "(check-sat)");
         assert_eq!(set_rlimit(10_000), "(set-option :rlimit 10000)");
+    }
+
+    #[test]
+    fn a_plain_script_defines_the_enabled_labels() {
+        let script = "(set-option :auto_config false)\n(set-option :smt.mbqi false)\n\
+                      (set-option :produce-unsat-cores true)\n\
+                      (declare-const cov%a Bool)\n(declare-const cov%b Bool)\n\
+                      (declare-const |x y| Bool)\n(declare-const n Int)\n\
+                      (assert (=> cov%a (> n 0)))\n";
+        assert_eq!(
+            plain_script(script, &set(&["cov%a", "x y"])).unwrap(),
+            "(set-option :auto_config false)\n(set-option :smt.mbqi false)\n\
+             (define-fun cov%a () Bool true)\n(declare-const cov%b Bool)\n\
+             (define-fun |x y| () Bool true)\n(declare-const n Int)\n\
+             (assert (=> cov%a (> n 0)))\n"
+        );
+        // no Label enabled: the script without the cores option
+        assert_eq!(
+            plain_script(script, &LabelSet::new()).unwrap(),
+            script.replace("(set-option :produce-unsat-cores true)\n", "")
+        );
+        // a Label the script does not declare on a line of its own
+        assert_eq!(plain_script(script, &set(&["cov%c"])), None);
+        assert_eq!(
+            leading_options(script),
+            "(set-option :auto_config false)\n(set-option :smt.mbqi false)"
+        );
+        assert!(!plain_header(7).contains("unsat-cores"));
+        assert!(plain_header(7).contains(":smt.random_seed 7"));
     }
 
     #[test]

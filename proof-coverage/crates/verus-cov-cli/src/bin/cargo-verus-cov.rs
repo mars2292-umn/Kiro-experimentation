@@ -19,7 +19,10 @@
 //! with its default target and features and its report in its own
 //! directory, and then writes the Workspace_Summary
 //! (`verus_cov_cli::workspace`) to `verus-cov-workspace.json` in the
-//! workspace root and prints it.
+//! workspace root and prints it. With `--workspace-report-dir <dir>` the
+//! reports (`<package>.json`) and the summary go to that directory, and
+//! nothing is written in the workspace. A package whose run fails is named
+//! in the summary and left out of it; the exit code is then that run's.
 //!
 //! Needs the patched Verus roots (`primary-patch/build.sh`, and
 //! `build-nostd-root.sh` for a package whose vstd has no `std`): the std
@@ -47,6 +50,7 @@ const USAGE: &str = "usage: cargo verus-cov -p <package> [--bin <name>] [-F <fea
                      [--no-default-features] [--track] [--manifest-path <Cargo.toml>] \
                      [--target-dir <dir>] [-- <verus-cov arguments>]\n       \
                      cargo verus-cov --workspace [--workspace-output <file>] \
+                     [--workspace-report-dir <dir>] \
                      [--manifest-path <Cargo.toml>] [--target-dir <dir>] \
                      [-- <verus-cov arguments>]";
 
@@ -56,6 +60,9 @@ struct Args {
     track: bool,
     workspace: bool,
     workspace_output: Option<PathBuf>,
+    /// With `--workspace`: the reports go here, one `<package>.json` each,
+    /// and the summary too, instead of into the packages' directories.
+    workspace_report_dir: Option<PathBuf>,
     bin: Option<String>,
     features: Vec<String>,
     no_default_features: bool,
@@ -73,6 +80,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
     let (mut package, mut bin, mut features, mut ndf, mut manifest, mut target_dir) =
         (None, None, Vec::new(), false, None, None);
     let (mut track, mut workspace, mut workspace_output) = (false, false, None);
+    let mut workspace_report_dir = None;
     let mut rest = Vec::new();
     while let Some(a) = it.next() {
         let s = a.to_string_lossy().into_owned();
@@ -100,6 +108,9 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
             "--workspace-output" => {
                 workspace_output = Some(PathBuf::from(value("--workspace-output")?))
             }
+            "--workspace-report-dir" => {
+                workspace_report_dir = Some(PathBuf::from(value("--workspace-report-dir")?))
+            }
             "--manifest-path" => manifest = Some(PathBuf::from(value("--manifest-path")?)),
             "--target-dir" => target_dir = Some(PathBuf::from(value("--target-dir")?)),
             "-h" | "--help" => return Err(USAGE.to_string()),
@@ -125,12 +136,14 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
             .any(|a| a.to_string_lossy().starts_with(&output))
         {
             return Err(format!(
-                "--workspace writes each package's report in the package's directory: \
-                 it takes no {output}\n{USAGE}"
+                "--workspace names each package's report itself (see \
+                 --workspace-report-dir): it takes no {output}\n{USAGE}"
             ));
         }
-    } else if workspace_output.is_some() {
-        return Err(format!("--workspace-output needs --workspace\n{USAGE}"));
+    } else if workspace_output.is_some() || workspace_report_dir.is_some() {
+        return Err(format!(
+            "--workspace-output and --workspace-report-dir need --workspace\n{USAGE}"
+        ));
     }
     let package = match package {
         Some(p) => p,
@@ -146,6 +159,7 @@ fn parse(mut argv: Vec<OsString>) -> Result<Args, String> {
         track,
         workspace,
         workspace_output,
+        workspace_report_dir,
         bin,
         features,
         no_default_features: ndf,
@@ -561,8 +575,21 @@ fn run_workspace(args: &Args, meta: &Metadata, workspace_root: &Path) -> ExitCod
         Ok(e) => e,
         Err(e) => return fail(BUILD_ERROR, format!("cannot find this program: {e}")),
     };
+    // Where each package's report goes.
+    let report_dir = match &args.workspace_report_dir {
+        Some(d) => match std::fs::create_dir_all(d).and_then(|()| d.canonicalize()) {
+            Ok(d) => Some(d),
+            Err(e) => return fail(USAGE_ERROR, format!("cannot use {}: {e}", d.display())),
+        },
+        None => None,
+    };
+    let report_of = |name: &str, dir: &Path| match &report_dir {
+        Some(d) => d.join(format!("{name}.json")),
+        None => dir.join(REPORT_OUTPUT_PATH),
+    };
     let mut failed = None;
-    for (name, _, _) in &members {
+    let mut failed_packages: Vec<String> = Vec::new();
+    for (name, dir, _) in &members {
         eprintln!("cargo-verus-cov: package {name}");
         let mut cmd = Command::new(&exe);
         cmd.args(["verus-cov", "-p", name, "--track"]);
@@ -572,34 +599,43 @@ fn run_workspace(args: &Args, meta: &Metadata, workspace_root: &Path) -> ExitCod
         if let Some(t) = &args.target_dir {
             cmd.arg("--target-dir").arg(t);
         }
-        cmd.arg("--").args(&args.rest);
+        cmd.arg("--");
+        if report_dir.is_some() {
+            let mut o = OsString::from(format!("{}=", OptionName::Output.flag()));
+            o.push(report_of(name, dir));
+            cmd.arg(o);
+        }
+        cmd.args(&args.rest);
         match cmd.status() {
             Ok(s) if s.success() => {}
             Ok(s) => {
                 eprintln!("cargo-verus-cov: package {name} did not finish with success");
                 failed.get_or_insert(s.code().unwrap_or(1).clamp(1, 255) as u8);
+                failed_packages.push(name.to_string());
             }
             Err(e) => return fail(BUILD_ERROR, format!("cannot run {}: {e}", exe.display())),
         }
     }
-    if let Some(code) = failed {
-        return fail(
-            code,
-            "no Workspace_Summary: not every package's run succeeded",
-        );
-    }
+    // The summary is of the packages whose runs succeeded; the others are
+    // named in it, and the exit code is the first failing run's.
     let mut runs = Vec::new();
     for (name, dir, tracks) in &members {
-        match workspace::load(name, &dir.join(REPORT_OUTPUT_PATH), *tracks) {
+        if failed_packages.iter().any(|f| f == name) {
+            continue;
+        }
+        match workspace::load(name, &report_of(name, dir), *tracks) {
             Ok(r) => runs.push(r),
             Err(e) => return fail(BUILD_ERROR, e),
         }
     }
-    let summary = workspace::merge(&runs);
-    let path = args
-        .workspace_output
-        .clone()
-        .unwrap_or_else(|| workspace_root.join(WORKSPACE_SUMMARY_FILE));
+    let mut summary = workspace::merge(&runs);
+    summary.failed_packages = failed_packages;
+    let path = args.workspace_output.clone().unwrap_or_else(|| {
+        report_dir
+            .as_deref()
+            .unwrap_or(workspace_root)
+            .join(WORKSPACE_SUMMARY_FILE)
+    });
     let written = serde_json::to_vec_pretty(&summary)
         .map_err(|e| e.to_string())
         .and_then(|mut bytes| {
@@ -611,5 +647,8 @@ fn run_workspace(args: &Args, meta: &Metadata, workspace_root: &Path) -> ExitCod
     }
     print!("{}", workspace::text(&summary));
     println!("\nWorkspace summary written to {}", path.display());
-    ExitCode::SUCCESS
+    match failed {
+        Some(code) => ExitCode::from(code),
+        None => ExitCode::SUCCESS,
+    }
 }

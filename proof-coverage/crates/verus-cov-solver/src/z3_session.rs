@@ -39,12 +39,29 @@
 //! still depends only on its query, Labels, limit and seed, and the query is
 //! parsed once instead of once per Check. A Check with another seed starts a
 //! new process.
+//!
+//! **Plain Checks** (Requirement 7.11). Z3 proves some queries only when it
+//! is not asked for unsat cores and reads the Hypotheses without their
+//! guards: with cores on, or with the Labels as assumptions, it runs without
+//! the simplifications of its non-incremental solver, and gives up
+//! (`incomplete`) on a goal the unlabelled Verus run proves. When the
+//! Initial_Check of a query returns sat, unknown or incomplete, the session runs it again
+//! as a plain Check: the options of [`smt::plain_header`], the query with
+//! every enabled Label *defined* as `true` ([`smt::plain_script`]), and
+//! `(check-sat)`. If that is unsat, the Initial_Check is unsat with every
+//! Label as its core (Z3 was not asked for one), and every later Check of
+//! that query, in this session and in any other of the provider and its
+//! forks, is a plain Check. A plain Check sends the query again each time;
+//! in fork mode it runs in a fork of a process that has read the options
+//! only. Its result depends only on its query, Labels, limit and seed.
 
 use crate::interrupt::StopControl;
 use crate::smt::{self, ProtocolError, Verdict};
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use verus_cov_core::driver_api::QueryAccess;
 use verus_cov_core::solver_api::{
@@ -61,7 +78,12 @@ pub struct Z3Provider<'q> {
     z3_path: PathBuf,
     queries: &'q (dyn QueryAccess + Sync),
     fork_mode: bool,
+    plain: PlainQueries,
 }
+
+/// The obligations whose queries take plain Checks (module documentation),
+/// shared by a provider, its forks and their sessions.
+type PlainQueries = Arc<Mutex<BTreeSet<String>>>;
 
 impl<'q> Z3Provider<'q> {
     /// A provider that runs the Z3 executable at `z3_path`: the one the
@@ -71,6 +93,7 @@ impl<'q> Z3Provider<'q> {
             z3_path: z3_path.into(),
             queries,
             fork_mode: false,
+            plain: PlainQueries::default(),
         }
     }
 
@@ -81,6 +104,7 @@ impl<'q> Z3Provider<'q> {
             z3_path: z3fork_path.into(),
             queries,
             fork_mode: true,
+            plain: PlainQueries::default(),
         }
     }
 }
@@ -88,11 +112,19 @@ impl<'q> Z3Provider<'q> {
 impl SolverProvider for Z3Provider<'_> {
     fn open(&mut self, query: QueryRef<'_>) -> Result<Box<dyn SolverSession>, QueryError> {
         let text = self.queries.query(query)?;
-        Ok(Box::new(if self.fork_mode {
+        let mut session = if self.fork_mode {
             Z3Session::start_forking(&self.z3_path, text)?
         } else {
             Z3Session::start(&self.z3_path, text)?
-        }))
+        };
+        // The queries of one obligation share the choice.
+        session.plain = match query {
+            QueryRef::Obligation(ob) | QueryRef::ExternalUse(ob) => {
+                Some((ob.to_string(), Arc::clone(&self.plain)))
+            }
+            QueryRef::Precondition(_) => None,
+        };
+        Ok(Box::new(session))
     }
 
     /// Another provider over the same Z3 and queries: each of its sessions
@@ -103,6 +135,7 @@ impl SolverProvider for Z3Provider<'_> {
             z3_path: self.z3_path.clone(),
             queries: self.queries,
             fork_mode: self.fork_mode,
+            plain: Arc::clone(&self.plain),
         }))
     }
 }
@@ -141,6 +174,12 @@ pub struct Z3Session {
     fork_mode: bool,
     /// Fork mode: the seed the process has read the query with.
     loaded: Option<u32>,
+    /// Fork mode: the seed the process has read the options of a plain
+    /// Check with, and nothing else.
+    plain_loaded: Option<u32>,
+    /// The obligation of the query and the provider's plain queries; `None`
+    /// for a session that takes no plain Checks.
+    plain: Option<(String, PlainQueries)>,
 }
 
 impl Z3Session {
@@ -164,6 +203,8 @@ impl Z3Session {
             last_failure: None,
             fork_mode: false,
             loaded: None,
+            plain_loaded: None,
+            plain: None,
         };
         session
             .spawn()
@@ -206,6 +247,7 @@ impl Z3Session {
     fn stop_process(&mut self) {
         self.pipes = None;
         self.loaded = None;
+        self.plain_loaded = None;
         self.control.stop_process();
     }
 
@@ -254,17 +296,44 @@ impl Z3Session {
     fn run(
         &mut self,
         core_requested: bool,
+        plain: bool,
         enabled: &LabelSet,
         rlimit: Option<u64>,
         seed: u32,
     ) -> Result<CheckOutcome, Failure> {
-        if self.fork_mode && self.loaded.is_some_and(|s| s != seed) {
+        // Fork mode: a process serves the Checks of one kind and one seed.
+        let other_kind = if plain {
+            self.loaded.is_some() || self.plain_loaded.is_some_and(|s| s != seed)
+        } else {
+            self.plain_loaded.is_some() || self.loaded.is_some_and(|s| s != seed)
+        };
+        if self.fork_mode && other_kind {
             self.stop_process();
         }
         if self.pipes.is_none() {
             self.spawn().map_err(Failure::Io)?;
         }
-        if self.fork_mode {
+        if plain {
+            let script = smt::plain_script(&self.query.script, enabled).ok_or_else(|| {
+                ProtocolError("the query does not declare a Label on a line of its own".into())
+            })?;
+            if self.fork_mode {
+                if self.plain_loaded.is_none() {
+                    // the helper sets these before it creates its context
+                    self.silent(&format!(
+                        "{}\n{}",
+                        smt::plain_header(seed),
+                        smt::leading_options(&self.query.script)
+                    ))?;
+                    self.plain_loaded = Some(seed);
+                }
+                self.silent(smt::FORK)?;
+            } else {
+                self.silent(smt::RESET)?;
+                self.silent(&smt::plain_header(seed))?;
+            }
+            self.silent(&script)?;
+        } else if self.fork_mode {
             if self.loaded.is_none() {
                 self.silent(&smt::header(seed))?;
                 let script = self.query.script.clone();
@@ -290,7 +359,12 @@ impl Z3Session {
             }
             return Err(Failure::Stopped);
         }
-        let answer = self.send(&smt::check_command(enabled));
+        let command = if plain {
+            smt::check_command(&LabelSet::new())
+        } else {
+            smt::check_command(enabled)
+        };
+        let answer = self.send(&command);
         let stop_requested = self.control.leave_solving();
         let verdict = smt::parse_verdict(&answer?)?;
         if rlimit.is_some() {
@@ -305,7 +379,10 @@ impl Z3Session {
         let result = match verdict {
             Verdict::Sat => CheckResult::Sat,
             Verdict::Unsat => {
-                if core_requested {
+                if core_requested && plain {
+                    // Z3 was not asked: every enabled Label.
+                    core = Some(enabled.clone());
+                } else if core_requested {
                     // Z3's core also lists the query's named assertions, such
                     // as the Verus prelude's `prelude_axiom_array_index`.
                     // They are asserted in every Check, so the enabled Labels
@@ -377,7 +454,36 @@ impl Z3Session {
             return outcome(CheckResult::Stopped, Duration::ZERO);
         }
         let start = Instant::now();
-        let result = self.run(core_requested, enabled, rlimit, seed);
+        let known_plain = self
+            .plain
+            .as_ref()
+            .is_some_and(|(ob, set)| set.lock().expect("no panic holds it").contains(ob));
+        let mut result = self.run(core_requested, known_plain, enabled, rlimit, seed);
+        // An Initial_Check on which Z3 gave up inside its limit: once more,
+        // plain. One that used its limit up is left: its plain Checks would
+        // each cost as much, and take the Time_Budget from the other goals
+        // (measured: one such goal, 48 Labels, used a 20-minute budget).
+        let retry = core_requested
+            && !known_plain
+            && self.plain.is_some()
+            && !enabled.is_empty()
+            && matches!(
+                &result,
+                Ok(o) if matches!(
+                    o.result,
+                    CheckResult::Sat | CheckResult::Incomplete | CheckResult::Unknown
+                )
+            );
+        if retry && let Ok(o) = self.run(true, true, enabled, rlimit, seed) {
+            if o.result.is_unsat()
+                && let Some((ob, set)) = &self.plain
+            {
+                set.lock().expect("no panic holds it").insert(ob.clone());
+            }
+            if o.result.is_unsat() || o.result == CheckResult::Stopped {
+                result = Ok(o);
+            }
+        }
         let stop_requested = self.control.end_check();
         let duration = start.elapsed();
         match result {
@@ -424,6 +530,12 @@ impl SolverSession for Z3Session {
 
     fn interrupt_handle(&self) -> InterruptHandle {
         self.control.handle()
+    }
+
+    fn core_is_every_label(&self) -> bool {
+        self.plain
+            .as_ref()
+            .is_some_and(|(ob, set)| set.lock().expect("no panic holds it").contains(ob))
     }
 }
 

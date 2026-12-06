@@ -92,7 +92,9 @@ pub struct ExternalUses {
     /// `enabled_labels` holds Source_Elements and External_Elements.
     pub check_records: Vec<CheckRecord>,
     /// One per Proof_Obligation and External_Element with a Hypothesis in
-    /// its query, by obligation, then element.
+    /// its query that the External_Pass did not find Unused, by obligation,
+    /// then element. The Unused pairs are left out (on a 20,000-line crate
+    /// they were 120,165 of 121,129); `element_statuses` counts them.
     pub obligation_statuses: Vec<ObligationStatusEntry>,
     /// Three per External_Element, one per Obligation_Category, by element,
     /// then category.

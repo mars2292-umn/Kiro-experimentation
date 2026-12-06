@@ -150,6 +150,14 @@ pub trait SolverSession {
 
     /// A handle that stops the Check in flight, or the next one.
     fn interrupt_handle(&self) -> InterruptHandle;
+
+    /// Whether the Initial_Check of this query was unsat only as a plain
+    /// Check (Requirement 7.11), so that its Initial_Core is every Label
+    /// because Z3 named none. The Shrinking_Pass then removes the Labels in
+    /// groups (Requirement 8.16), as most of them are not needed.
+    fn core_is_every_label(&self) -> bool {
+        false
+    }
 }
 
 /// Which query a session is for.

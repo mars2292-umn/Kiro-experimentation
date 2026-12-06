@@ -435,8 +435,10 @@ crate, `necessary` in the workspace, with the crates that use it), and each
 crate's counts and coverage before and after. It prints the same in text.
 The options after `--` go to every package's run; the time budget is per
 package. `--workspace` does not take `-p`, `--bin`, features or
-`--verus-cov-output`. If one package's run fails, the others still run and
-no summary is written.
+`--verus-cov-output`; `--workspace-report-dir <dir>` puts the reports
+(`<package>.json`) and the summary in a directory of your choice instead of
+in the workspace. If one package's run fails, the others still run, and the
+summary covers them and names the one that failed.
 
 `cargo verus-cov -p <package> --track` does the per-package half alone: it
 writes `<report>.external.json` beside the report (for
@@ -447,8 +449,7 @@ and without `--track`; a few statuses can differ, as they can with another
 seed, because the tracked clauses change the text Z3 reads (4 of 15,456 on
 a 20,000-line kernel crate). The extra checks run last and count against
 the time budget; on that crate they were 2,804 checks for 256 clauses of
-one dependency and added under a minute. The file lists a status per
-clause and goal, and was 50 MB there.
+one dependency and added under a minute.
 
 #### By hand
 
@@ -637,7 +638,8 @@ recorded in the report.
 - A report is per crate: in it, an `ensures` used only by callers in *other*
   crates shows as unused. `cargo verus-cov --workspace` joins the crates'
   reports and corrects that (see "A whole workspace"), for the `ensures`
-  clauses of functions. It does not see a use of a spec function's body or
+  clauses of functions. On a workspace of nine Verus packages it took 41
+  minutes and changed 230 statuses of the crate the others build on. It does not see a use of a spec function's body or
   of a broadcast lemma from another crate, nor an `ensures` that a macro of
   the declaring crate writes. For a use in another crate, `redundant` says
   only that the caller's proof did not need the clause given the other
@@ -648,6 +650,12 @@ recorded in the report.
   analyzed, and neither are the goals of code Verus generates for a
   standard-library `#[derive]` (such as a derived `clone`).
 - A crate where a goal fails only with the labels costs one more Verus run.
+  Z3 gives up on some goals when it is asked which assumptions it used;
+  such a goal is checked again without that question, and if that works
+  its elements come out `necessary` or `redundant`, never `unused`. A goal
+  that fails either way has its elements `assumed_necessary`
+  (`instrumentation_divergence`): 3 of 3,436 goals on a 20,000-line kernel
+  crate.
 - It is slow: each goal costs two checks plus one per element in its first
   proof, and with the `z3` program each check re-sends the whole query (Z3
   cannot reuse a parsed query without letting earlier checks change later

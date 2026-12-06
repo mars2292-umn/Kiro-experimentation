@@ -912,8 +912,66 @@ word.
   real one, and tracking was not exercised on the second Verus version
   (its `cargo verus-cov` tests skip).
 
+## Decided 2026-12-05 (late night): a workspace run, plain Checks, a smaller External_Uses file
+
+- **`--workspace` was run on a real workspace of nine Verus packages**
+  (forking solver, 14 cores, default budget): 41 minutes, every package's
+  run succeeded. Three packages recorded clauses of a dependency. In the
+  crate most others build on, 230 Element_Statuses change once the uses
+  are counted: 110 from `unused` to `necessary`, the rest to
+  `assumed_necessary`; its spec coverage goes from 73.9 % to 78.9 %. Ten
+  clauses could not be joined: the ensures clauses of derived `clone`
+  implementations, which are not Source_Elements of their crate
+  (2026-12-04). Three packages that depend on a Verus package recorded no
+  clause of it; they call it from code outside `verus!`, as far as a
+  reading of their sources shows. The sources were being edited by another
+  session during the run.
+- **`--workspace-report-dir <dir>`** puts every report and the summary in
+  one directory and writes nothing in the workspace. **A package whose run
+  fails no longer stops the summary**: it is of the others, and names the
+  one that failed.
+- **The External_Uses file leaves out the `unused` pairs** of a clause and
+  a goal: on the kernel crate they were 120,165 of 121,129, and the file
+  goes from 50 MB to 10 MB.
+- **An Initial_Check on which Z3 gives up is run again as a plain Check
+  (Requirement 7.11).** The kernel crate has
+  7 goals (of 3,436) whose Initial_Check is not unsat. Two use up their
+  limit. On the other five Z3 answers `incomplete` in a fraction of a
+  second. Their queries were saved and posed to Z3 4.16 in nine ways. With
+  unsat cores on, or with the Labels as assumptions, Z3 gives up on all
+  five, also with the Labels asserted and inside `push`. With cores off and
+  each Label *defined* as `true` where it is declared, it proves four (two
+  goals of each of two functions); the fifth it proves in none. The option
+  is also in the query text the patched Verus writes, which the first
+  attempt missed. So an Initial_Check that returns sat, unknown or
+  incomplete is run once more that way, and if it is unsat every Check of
+  that goal is posed that way: the enabled Labels defined true, the others
+  free, the query sent again each time (in fork mode, in a fork of a
+  process that has read only the options). Z3 names no core, so the
+  Initial_Core is every Label and the pass removes them in groups
+  (8.16): for the goal with 448 Labels, 63 Shrink_Checks. A goal that
+  used its limit up is not run again: tried on one, its plain Checks used
+  a 20-minute budget for 48 Labels. Measured on the kernel crate, tracking
+  on: 3 diverging goals instead of 7, 41 elements `assumed_necessary` for
+  that reason instead of 94, the run 1,145 s against 1,204 s. The
+  tracked clauses held by a diverging goal go from 157 to 155: the three
+  goals left hold nearly all of them. Not tried: the `z3` executable
+  without the helper on the whole crate (the queries were posed to it by
+  hand), and why the fifth goal fails in every form.
+- **Queued:** the uses from other crates that Requirement 27 does not
+  cover (see "Still open").
+
 ## Still open
 
+- **Queued, on the user's word (2026-12-05): the uses from other crates
+  that Requirement 27 does not cover.** A use of another crate's spec
+  function body (an `open` body the caller's proof unfolds), a use of
+  another crate's broadcast lemma, and an ensures clause that a macro of
+  the declaring crate writes, which has no span of its own to join on. The
+  first two need Labels on the imported function's definition axiom and on
+  a broadcast lemma's axiom in `sst_to_air_func.rs`; the third needs the
+  macro invocation site as the span, as Requirement 17 does for the crate's
+  own elements.
 - **Cross-machine determinism** of `rlimit-count` (Spike 3). It needs a
   second machine or operating system; none was available, so nothing new is
   known.

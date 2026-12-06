@@ -95,7 +95,10 @@ pub struct ShrinkInput<'a> {
     pub settings: &'a CheckSettings,
     /// In a Fallback_Pass, the Initial_Core that the Confirmation_Check did
     /// not confirm (Requirement 8.16): the Labels outside it are processed
-    /// first, in groups. `None` in every other pass.
+    /// first, in groups. The empty set in the pass of an obligation whose
+    /// Initial_Core is every Label because Z3 named no core (Requirement
+    /// 7.11): every Label is then processed in groups. `None` in every
+    /// other pass.
     pub unconfirmed_core: Option<&'a LabelSet>,
 }
 

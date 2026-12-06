@@ -790,6 +790,11 @@ Each property-based test lives in its own file, `crates/<crate>/tests/prop_<NN>_
   - `QueryRef::ExternalUse`, `QueryAccess::external_elements` and `externals`; `verus-cov-core/src/external.rs` (the External_Pass, unit tests); `verus-cov-model/src/external.rs` (the External_Uses file)
   - `cargo verus-cov --track` and `--workspace`; `verus-cov-cli/src/workspace.rs` (the Workspace_Summary, unit tests); the integration test on the `cargo_workspace` fixture
 
+- [x] 44. Plain Checks, and the workspace run's follow-ups (Requirements 7.11, 27)
+  - `smt.rs` (`plain_header`, `plain_script`, `leading_options`), `z3_session.rs` (the retry, the shared set of plain obligations, fork mode), `SolverSession::core_is_every_label`
+  - `--workspace-report-dir`; a failed package named in the Workspace_Summary; the External_Uses file without its Unused pairs
+  - Measured on a workspace of nine Verus packages (`spikes/DECISIONS.md`)
+
 - [x] 38. A script to move `verus.patch` to another Verus commit
   - `primary-patch/port.sh` (three-way apply, drift and conflict report, optional build with `build.sh` overrides) and `PORTING.md` (what to change, the drift measured on 2026-12-05, what upstream's `AirObserver` would cover)
 

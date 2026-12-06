@@ -168,6 +168,9 @@ pub struct WorkspaceSummary {
     /// In the order of the runs.
     pub crates: Vec<CrateSummary>,
     pub unmatched: Vec<Unmatched>,
+    /// The packages whose runs did not succeed: not in `crates`, and their
+    /// uses of the other crates' clauses are not counted.
+    pub failed_packages: Vec<String>,
 }
 
 fn rank(k: StatusKind) -> u8 {
@@ -379,6 +382,7 @@ pub fn merge(runs: &[CrateRun]) -> WorkspaceSummary {
         schema_version: WORKSPACE_SUMMARY_VERSION.to_owned(),
         crates,
         unmatched,
+        failed_packages: Vec::new(),
     }
 }
 
@@ -412,6 +416,12 @@ fn kind_text(s: &Status) -> String {
 /// The summary as text, for standard output.
 pub fn text(summary: &WorkspaceSummary) -> String {
     let mut out = String::from("Workspace summary: ensures clauses used from other crates\n");
+    if !summary.failed_packages.is_empty() {
+        out.push_str(&format!(
+            "\nNot in the summary, their runs did not succeed: {}\n",
+            summary.failed_packages.join(", ")
+        ));
+    }
     for c in &summary.crates {
         let name = c.crate_name.as_deref().unwrap_or("(not verified)");
         out.push_str(&format!("\n{} ({name})\n", c.package));

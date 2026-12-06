@@ -543,6 +543,10 @@ impl CoreAnalyzer {
             &unattributed,
         );
         uses.elements = elements;
+        // The file lists the uses: an External_Element in a query whose
+        // proof does without it is most of the pairs, and is left out.
+        uses.obligation_statuses
+            .retain(|s| s.status != verus_cov_model::status::ObligationStatus::Unused);
         Some(uses)
     }
 
@@ -725,6 +729,10 @@ impl CoreAnalyzer {
                 } else {
                     Shrinking::Disabled
                 };
+                // 7.11: Z3 named no core, so every Label is outside "its
+                // core" and is removed in groups (8.16).
+                let no_core = crate::solver_api::LabelSet::new();
+                let unconfirmed_core = session.core_is_every_label().then_some(&no_core);
                 let outcome = run_shrinking_pass(
                     session.as_mut(),
                     &ShrinkInput {
@@ -735,7 +743,7 @@ impl CoreAnalyzer {
                         hypotheses: &hypotheses,
                         element_span: input.spans.element,
                         settings,
-                        unconfirmed_core: None,
+                        unconfirmed_core,
                     },
                     shrinking,
                 )?;
