@@ -16,8 +16,11 @@
 //! `reader_v`, verified with Verus (`cargo verus verify -p rsk-elf`) and, as
 //! compiled, in Lean (`proofs/aeneas/lean/Tools/ElfProofs.lean`): no read
 //! out of range for any bytes, the symbol lookup by name, and the bytes at
-//! an address. This file adds the names as text, the wording of a refusal,
-//! and the loadable image for the binary hash (ordinary Rust, tested).
+//! an address. This file adds the names as text and the wording of a
+//! refusal. The loadable image of a linked file and the input of the binary
+//! hash are `reader_v::load_parts` and `reader_v::encode_parts`, verified
+//! with Verus since 2026-12-06 (not in the Lean translation); the image of
+//! a relocatable file, which no Build_Manifest names, is ordinary Rust.
 #![forbid(unsafe_code)]
 #![cfg_attr(not(verus_keep_ghost), allow(unused_imports))]
 
@@ -291,22 +294,16 @@ impl Elf {
     /// flashing tool writes and nothing that only describes it (debug
     /// information, symbol tables, section names).
     pub fn loadable_image(&self) -> Result<Vec<(u32, Vec<u8>)>, Error> {
-        let mut parts = Vec::new();
-        let mut loads: Vec<&Segment> = self
-            .segments
-            .iter()
-            .filter(|s| s.kind == PT_LOAD && s.filesz > 0)
-            .collect();
-        if !loads.is_empty() {
-            loads.sort_by_key(|s| (s.paddr, s.offset));
-            for s in loads {
-                // The segment's bytes through the verified reader
-                // (2026-12-03), the bytes `lemma_read_is_loaded` speaks of.
-                let bytes = reader_v::segment_bytes(&self.data, s).ok_or_else(|| Error("a PT_LOAD segment lies outside the file".into()))?;
-                parts.push((s.paddr, bytes));
-            }
-            return Ok(parts);
+        // A file with load segments: `reader_v::load_parts`, verified since
+        // 2026-12-06 (the audit of 2026-12-05, finding 74): every load
+        // segment with file content once, in the order of (physical
+        // address, file offset, position), with the file's bytes of its
+        // extent (the bytes `lemma_read_is_loaded` speaks of).
+        if self.segments.iter().any(|s| s.kind == PT_LOAD && s.filesz > 0) {
+            return reader_v::load_parts(&self.data, &self.segments).ok_or_else(|| Error("a PT_LOAD segment lies outside the file".into()));
         }
+        // A relocatable file: ordinary Rust (no Build_Manifest names one).
+        let mut parts = Vec::new();
         let mut sections: Vec<&Section> = self
             .sections
             .iter()
@@ -321,15 +318,11 @@ impl Elf {
 
     /// The bytes over which the binary hash is computed: for each part of
     /// [`Elf::loadable_image`], the 4-byte little-endian address, the
-    /// 4-byte little-endian length, and the content.
+    /// 4-byte little-endian length, and the content
+    /// (`reader_v::encode_parts`, verified; `lemma_encode_injective`: two
+    /// lists of parts with the same input are the same list).
     pub fn hash_input(&self) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::new();
-        for (addr, bytes) in self.loadable_image()? {
-            out.extend_from_slice(&addr.to_le_bytes());
-            out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
-            out.extend_from_slice(&bytes);
-        }
-        Ok(out)
+        reader_v::encode_parts(&self.loadable_image()?).ok_or_else(|| Error("a part of the loadable image has 2^32 bytes or more".into()))
     }
 
     pub fn is_arm(&self) -> bool {
@@ -454,6 +447,44 @@ mod tests {
         altered[pos] = b'X';
         let altered = Elf::parse(altered).expect("parses");
         assert_eq!(altered.hash_input().expect("hash input"), input);
+    }
+
+    /// Finding 74 of the audit of 2026-12-05: the verified selection gives
+    /// the parts a stable sort by (physical address, file offset) gave
+    /// before it, for program headers out of order, with equal keys, with
+    /// other kinds and with no file content; and the verified encoding is
+    /// the one written here.
+    #[test]
+    fn the_verified_image_is_the_sorted_load_segments() {
+        let data: Vec<u8> = (0..=255u8).collect();
+        let seg = |kind, offset, paddr, filesz| Segment { kind, offset, vaddr: paddr, paddr, filesz, memsz: filesz, flags: 0, align: 1 };
+        let segs = vec![
+            seg(PT_LOAD, 40, 0x3000, 8),
+            seg(2, 0, 0x100, 4),
+            seg(PT_LOAD, 16, 0x1000, 4),
+            seg(PT_LOAD, 16, 0x1000, 6),
+            seg(PT_LOAD, 8, 0x1000, 2),
+            seg(PT_LOAD, 0, 0x2000, 0),
+            seg(PT_LOAD, 200, 0x0, 56),
+        ];
+        let mut want: Vec<&Segment> = segs.iter().filter(|s| s.kind == PT_LOAD && s.filesz > 0).collect();
+        want.sort_by_key(|s| (s.paddr, s.offset));
+        let want: Vec<(u32, Vec<u8>)> = want.iter().map(|s| (s.paddr, data[s.offset as usize..(s.offset + s.filesz) as usize].to_vec())).collect();
+        let got = reader_v::load_parts(&data, &segs).expect("inside the file");
+        assert_eq!(got, want);
+        assert_eq!(got.iter().map(|p| (p.0, p.1.len())).collect::<Vec<_>>(), vec![(0, 56), (0x1000, 2), (0x1000, 4), (0x1000, 6), (0x3000, 8)]);
+        let mut bytes = Vec::new();
+        for (a, b) in &want {
+            bytes.extend_from_slice(&a.to_le_bytes());
+            bytes.extend_from_slice(&(b.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(b);
+        }
+        assert_eq!(reader_v::encode_parts(&got).expect("fits"), bytes);
+        // One byte past the file's end: a refusal.
+        let mut over = segs.clone();
+        over[6].filesz = 57;
+        assert!(reader_v::load_parts(&data, &over).is_none());
+        assert_eq!(reader_v::load_parts(&data, &vec![seg(2, 0, 0, 4)]), Some(vec![]));
     }
 
     /// Audit of 2026-12-03: a linked file whose section headers describe

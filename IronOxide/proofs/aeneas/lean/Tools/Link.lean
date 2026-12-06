@@ -337,13 +337,19 @@ def bound_v.unread_of
     Visibility: public -/
 @[global_simps, irreducible] def bound_v.BASIC_FRAME : Std.U32 := 32#u32
 
-/-- [rsk_link::bound_v::FP_FRAME]
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 370:0-370:30
+/-- [rsk_link::bound_v::BASIC_FRAME_ALIGNED]
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 385:0-385:40
     Visibility: public -/
-@[global_simps, irreducible] def bound_v.FP_FRAME : Std.U32 := 104#u32
+@[global_simps, irreducible]
+def bound_v.BASIC_FRAME_ALIGNED : Std.U32 := 36#u32
+
+/-- [rsk_link::bound_v::FP_FRAME_ALIGNED]
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 386:0-386:38
+    Visibility: public -/
+@[global_simps, irreducible] def bound_v.FP_FRAME_ALIGNED : Std.U32 := 108#u32
 
 /-- [rsk_link::bound_v::MspInputs]
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 374:0-389:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 390:0-405:1
     Visibility: public -/
 structure bound_v.MspInputs where
   worst : Std.U64
@@ -355,17 +361,18 @@ structure bound_v.MspInputs where
   any_fp : Bool
 
 /-- [rsk_link::bound_v::msp_value]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 420:0-473:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 437:0-492:1
     Visibility: public -/
 def bound_v.msp_value
   (i : bound_v.MspInputs) :
   Result (Option (Std.U64 × Std.U64 × Std.U64 × Std.U64))
   := do
   let basic ← lift (UScalar.cast .U64 bound_v.BASIC_FRAME)
+  let basic_al ← lift (UScalar.cast .U64 bound_v.BASIC_FRAME_ALIGNED)
   let fatal_frame ←
     if i.any_fp
-    then ok (UScalar.cast .U64 bound_v.FP_FRAME)
-    else ok (UScalar.cast .U64 bound_v.BASIC_FRAME)
+    then ok (UScalar.cast .U64 bound_v.FP_FRAME_ALIGNED)
+    else ok (UScalar.cast .U64 bound_v.BASIC_FRAME_ALIGNED)
   let o ← lift (U64.checked_mul i.levels i.record)
   match o with
   | none => ok none
@@ -378,11 +385,11 @@ def bound_v.msp_value
       match o2 with
       | none => ok none
       | some x2 =>
-        let o3 ← lift (U64.checked_add x2 basic)
+        let o3 ← lift (U64.checked_add x2 basic_al)
         match o3 with
         | none => ok none
         | some y =>
-          let o4 ← lift (U64.checked_add i.reset basic)
+          let o4 ← lift (U64.checked_add i.reset basic_al)
           match o4 with
           | none => ok none
           | some x3 =>
@@ -394,7 +401,7 @@ def bound_v.msp_value
               match o6 with
               | none => ok none
               | some x4 =>
-                let o7 ← lift (U64.checked_add x4 basic)
+                let o7 ← lift (U64.checked_add x4 basic_al)
                 match o7 with
                 | none => ok none
                 | some x5 =>
@@ -424,7 +431,7 @@ def bound_v.msp_value
                           else ok (some (y, y1, x8, x8))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 496:4-515:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 515:4-534:1
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.jobs_bound_loop.body
@@ -449,7 +456,7 @@ def bound_v.jobs_bound_loop.body
   else ok (done (some bound))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 496:4-515:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 515:4-534:1
     Visibility: public -/
 @[rust_loop]
 def bound_v.jobs_bound_loop
@@ -462,7 +469,7 @@ def bound_v.jobs_bound_loop
     (bound, k)
 
 /-- [rsk_link::bound_v::jobs_bound]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 489:0-515:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 508:0-534:1
     Visibility: public -/
 @[reducible]
 def bound_v.jobs_bound

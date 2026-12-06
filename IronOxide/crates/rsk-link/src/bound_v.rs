@@ -369,6 +369,22 @@ pub const BASIC_FRAME: u32 = 32;
 /// Extended frame with S0-S15 and FPSCR (HW-10, eager stacking).
 pub const FP_FRAME: u32 = 104;
 
+/// The word the processor inserts below a frame when the stack pointer is
+/// 4 modulo 8 at the exception's entry (CCR.STKALIGN, set at reset on the
+/// Cortex-M4): a frame stacked at an arbitrary instruction takes up to
+/// this much more than its size. Charged since 2026-12-06 (the audit of
+/// 2026-12-05, finding 72) with the frame taken from the idle loop and
+/// with each HardFault or NMI frame; not with the frame of a handler
+/// preempted at its entry instruction, where the stack pointer is the one
+/// the preempted exception's entry aligned.
+pub const FRAME_ALIGN: u32 = 4;
+
+/// `BASIC_FRAME + FRAME_ALIGN` and `FP_FRAME + FRAME_ALIGN`, the values the
+/// executable sum adds (written out so that the sum has no addition of its
+/// own that could fail; `msp_value`'s contract ties them to the three).
+pub const BASIC_FRAME_ALIGNED: u32 = 36;
+pub const FP_FRAME_ALIGNED: u32 = 108;
+
 /// What the MSP bound is computed from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MspInputs {
@@ -389,14 +405,15 @@ pub struct MspInputs {
 }
 
 /// R37.2, case 1 (the rule before 2026-11-26): the worst entry, one level
-/// record per Job level, the frame of an exception taken from the idle loop.
+/// record per Job level, the frame of an exception taken from the idle
+/// loop with its alignment word.
 pub open spec fn msp_before(i: MspInputs) -> int {
-    i.worst + i.levels * i.record + BASIC_FRAME
+    i.worst + i.levels * i.record + BASIC_FRAME + FRAME_ALIGN
 }
 
 /// Case 2: the start with a HardFault or NMI taken in it.
 pub open spec fn msp_start(i: MspInputs) -> int {
-    i.reset + BASIC_FRAME + i.fatal
+    i.reset + BASIC_FRAME + FRAME_ALIGN + i.fatal
 }
 
 /// Case 3: handlers nested: the worst handler, the level records, the idle
@@ -404,7 +421,7 @@ pub open spec fn msp_start(i: MspInputs) -> int {
 /// innermost handler (an extended frame when a Task has a floating-point
 /// context) with the fatal handler's usage.
 pub open spec fn msp_nested(i: MspInputs) -> int {
-    i.worst_handler + i.levels * i.record + BASIC_FRAME + i.levels * BASIC_FRAME + (if i.any_fp { FP_FRAME as int } else { BASIC_FRAME as int }) + i.fatal
+    i.worst_handler + i.levels * i.record + BASIC_FRAME + FRAME_ALIGN + i.levels * BASIC_FRAME + (if i.any_fp { FP_FRAME as int } else { BASIC_FRAME as int }) + FRAME_ALIGN + i.fatal
 }
 
 /// The bound: the largest of the three.
@@ -424,7 +441,9 @@ pub fn msp_value(i: &MspInputs) -> (r: Option<(u64, u64, u64, u64)>)
         r is None ==> msp_spec(*i) > u64::MAX,
 {
     let basic = BASIC_FRAME as u64;
-    let fatal_frame: u64 = if i.any_fp { FP_FRAME as u64 } else { BASIC_FRAME as u64 };
+    // A frame stacked at an arbitrary instruction, with its alignment word.
+    let basic_al = BASIC_FRAME_ALIGNED as u64;
+    let fatal_frame: u64 = if i.any_fp { FP_FRAME_ALIGNED as u64 } else { BASIC_FRAME_ALIGNED as u64 };
     assert(i.levels * i.record >= 0 && i.levels * BASIC_FRAME >= 0) by (nonlinear_arith);
     let records = match i.levels.checked_mul(i.record) {
         Some(x) => x,
@@ -435,13 +454,13 @@ pub fn msp_value(i: &MspInputs) -> (r: Option<(u64, u64, u64, u64)>)
         None => return None,
     };
     let before = match i.worst.checked_add(records) {
-        Some(x) => match x.checked_add(basic) {
+        Some(x) => match x.checked_add(basic_al) {
             Some(y) => y,
             None => return None,
         },
         None => return None,
     };
-    let start = match i.reset.checked_add(basic) {
+    let start = match i.reset.checked_add(basic_al) {
         Some(x) => match x.checked_add(i.fatal) {
             Some(y) => y,
             None => return None,
@@ -452,7 +471,7 @@ pub fn msp_value(i: &MspInputs) -> (r: Option<(u64, u64, u64, u64)>)
         Some(x) => x,
         None => return None,
     };
-    let n2 = match n1.checked_add(basic) {
+    let n2 = match n1.checked_add(basic_al) {
         Some(x) => x,
         None => return None,
     };

@@ -29,7 +29,10 @@ alone:
   called on a state with `BX` and `OnStack`, returns one with `OnStack`.**
 
 So `OnStack` holds at every state between entries from the boot on, with
-no premise on the model, and the containment statements apply there.
+no premise on the model, and the containment statements apply there:
+stated and proven over the run of core calls since 2026-12-06
+(`Sched/OnStackRun.lean`, `arun_onstack`; until then this sentence was by
+reading, the audit of 2026-12-05, finding 108).
 Assumed, as `Sched/Trace.lean`: `HwT` and `TabT`, and for an interrupt
 entry that the Partition taken as executing is 255 or one of the
 layout's. Handwritten; no `sorry`. -/

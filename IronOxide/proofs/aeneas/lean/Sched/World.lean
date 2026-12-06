@@ -86,6 +86,14 @@ theorem World.mem_ext {lv : LA} {m1 m2 : Int → Int} {base : Int} {ws : List (N
     World lv m2 base ws tp :=
   ⟨framesAt_ext _ _ hm h.frames, h.desc, h.act, h.ok, h.tp⟩
 
+/-- Memory that agrees on the bytes the records take holds the same world
+(2026-12-06). -/
+theorem World.mem_ext_in {lv : LA} {m1 m2 : Int → Int} {base : Int}
+    {ws : List (Nat × Stub.Frame)} {tp : Bool} (h : World lv m1 base ws tp)
+    (hm : ∀ x, base ≤ x → x < base + framesLen (ws.map Prod.snd) → m2 x = m1 x) :
+    World lv m2 base ws tp :=
+  ⟨framesAt_ext_in _ _ hm h.frames, h.desc, h.act, h.ok, h.tp⟩
+
 theorem World.levels_eq {lv lv' : LA} {m : Int → Int} {base : Int} {ws : List (Nat × Stub.Frame)}
     {tp : Bool} (h : World lv m base ws tp) (e : lv' = lv) : World lv' m base ws tp := by
   subst e; exact h
@@ -253,6 +261,24 @@ theorem kentry_world {k' : K} {s0 s1 : arch.cm4.plan.ArchState} {s u : M} {g : I
   rw [hg] at hw1
   simpa using hw1
 
+/-- `kentry_world` asking the agreement of memory only on the bytes the
+records take (2026-12-06, for the SVC stub after the correction of
+`call_svc`: the service writes a Job's frame, which lies outside them). -/
+theorem kentry_world_in {k' : K} {s0 s1 : arch.cm4.plan.ArchState} {s u : M} {g : Int}
+    {ws : List (Nat × Stub.Frame)} {tp : Bool} {hop : Nat}
+    (hw : World s0.levels s.mem (s.sp + g) ws tp) (he : hwEntry s.lr g tp)
+    (hfr : Frame s1 s0) (hai : AI kv k' s1 hop)
+    (hsp : u.sp = s.sp)
+    (hmem : ∀ x, s.sp + g ≤ x → x < s.sp + g + framesLen (ws.map Prod.snd) → u.mem x = s.mem x)
+    (h8 : hop ≠ 0 → hasBit s.lr 8 = true) :
+    World s1.levels u.mem (s.sp + g) ws tp ∧ (hop ≠ 0 → World s1.levels u.mem u.sp ws tp) := by
+  have hw1 : World s1.levels u.mem (s.sp + g) ws tp := (hw.mem_ext_in hmem).levels_eq hfr.1
+  refine ⟨hw1, fun hh => ?_⟩
+  have hg := plan_g0 hai hh hw1 he (h8 hh)
+  rw [hsp]
+  rw [hg] at hw1
+  simpa using hw1
+
 /-- `rsk_busfault_entry` and `rsk_usagefault_entry`'s stub and the main
 stack. -/
 theorem fault_stub_mem (s h : M) (hop : Int) :
@@ -290,20 +316,23 @@ theorem fault_stub_world [KSpec ki kv okK] {k k' : K} {hwd hwd' : A} {tables : T
   exact ⟨hok', hai', w1, w2⟩
 
 /-- `rsk_svc_entry`'s stub and the main stack: the service may write the
-caller's exception frame, which on the main stack lies below the records. -/
+caller's exception frame, which on the main stack lies below the records;
+a Job's frame, on its process stack, is the one place at or above the
+records where memory may differ (2026-12-06, `call_svc` corrected). -/
 theorem svc_stub_mem (s h : M) (hop : Int) (g : Int) (hg : hasBit s.lr 4 = false → 32 ≤ g)
     (hg0 : 0 ≤ g) :
-    ∀ x, s.sp + g ≤ x →
-      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).mem x
+    ∀ x, s.sp + g ≤ x → ¬ (hasBit s.lr 4 = true ∧ s.psp ≤ x ∧ x < s.psp + 32) →
+      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).mem x
         = s.mem x := by
-  intro x hx
+  intro x hx hnf
   cases hb : hasBit s.lr 4
   · have := hg hb
     simp only [kentry_after_call, i_pop_r4_lr, call_svc, call, setr, svc_to_call, i_push_r4_lr,
       i_mov_r_lr, i_mrs_psp_ne, i_mrs_msp_eq, i_tst_lr, hb]
     simp
     split_ifs <;> first | rfl | omega
-  · simp only [kentry_after_call, i_pop_r4_lr, call_svc, call, setr, svc_to_call, i_push_r4_lr,
+  · simp only [hb, true_and] at hnf
+    simp only [kentry_after_call, i_pop_r4_lr, call_svc, call, setr, svc_to_call, i_push_r4_lr,
       i_mov_r_lr, i_mrs_psp_ne, i_mrs_msp_eq, i_tst_lr, hb]
     simp
     split_ifs <;> first | rfl | omega
@@ -315,21 +344,26 @@ theorem svc_stub_world [KSpecD ki kv okK] {k k' : K} {hwd hwd' : A} {tables : T}
     {ws : List (Nat × Stub.Frame)} {tp : Bool}
     (hok : okK k) (hai : AI kv k s0 0) (hw : World s0.levels s.mem (s.sp + g) ws tp)
     (he : hwEntry s.lr g tp) (h8 : hasBit s.lr 8 = true)
+    (hd : hasBit s.lr 4 = true →
+      s.psp + 32 ≤ s.sp - 8 ∨ s.sp + g + framesLen (ws.map Prod.snd) ≤ s.psp)
     (hc : arch.cm4.entry.svc_core ki ai ti k hwd tables s0 frame number
       = ok ((hop, safe), k', hwd', s1, frame')) :
     okK k' ∧ AI kv k' s1 hop.val ∧
     World s1.levels
-      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4)
+      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0)
         hop.val)).mem (s.sp + g) ws tp ∧
     (hop.val ≠ 0 → World s1.levels
-      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4)
+      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0)
         hop.val)).mem
-      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4)
+      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0)
         hop.val)).sp ws tp) := by
   obtain ⟨hok', hai'⟩ := svc_core_keeps hok hai hc
-  obtain ⟨_, _, t1, _⟩ := svc_stub s h hop.val
-  obtain ⟨w1, w2⟩ := kentry_world hw he (svc_core_frame hc) hai' t1
-    (svc_stub_mem s h hop.val g he.2.2.2 he.1) (fun _ => h8)
+  have hn := framesLen_nonneg _ _ hw.frames
+  have hg0 := he.1
+  obtain ⟨_, _, t1, _⟩ := svc_stub s h hop.val (fun hb => by have := hd hb; omega)
+  obtain ⟨w1, w2⟩ := kentry_world_in hw he (svc_core_frame hc) hai' t1
+    (fun x hx hx' => svc_stub_mem s h hop.val g he.2.2.2 he.1 x hx
+      (by rintro ⟨hb, h1, h2⟩; have := hd hb; omega)) (fun _ => h8)
   exact ⟨hok', hai', w1, w2⟩
 
 /-! ## The dispatch stub -/

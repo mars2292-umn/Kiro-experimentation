@@ -8045,19 +8045,19 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-timer-sweep-before-its-start"
-kills = "timer_loop1_all (2026-12-03): the sweep from index `i` reaches the slots from `i` on"
+kills = "timer_loop1_all (2026-12-03; restated 2026-12-06 over `Sweep`, the mutant rewritten for the new text): the sweep from index `i` reaches the slots from `i` on"
 file = "proofs/aeneas/lean/Sched/TimerAll.lean"
-find = "      ∀ j : Usize, i.val ≤ j.val → j.val < NS.val → SweptAt cfg k k' j := by\n  intro n\n  induction n with\n  | zero =>\n    intro k i k' hn h j hij hj"
-replace = "      ∀ j : Usize, 0 ≤ j.val → j.val < NS.val → SweptAt cfg k k' j := by\n  intro n\n  induction n with\n  | zero =>\n    intro k i k' hn h j hij hj"
+find = "    ∀ j : Usize, i.val ≤ j.val → j.val < NS.val → SweptAt cfg i.val NS.val k k' j :=\n"
+replace = "    ∀ j : Usize, 0 ≤ j.val → j.val < NS.val → SweptAt cfg i.val NS.val k k' j :=\n"
 expect = ["Sched/TimerAll.lean"]
 prover = "lean"
 
 [[mutation]]
 id = "lean-timer-sweep-due-slot-ends-entry"
-kills = "SweptAt (2026-12-03): after a served slot the entry goes on by served slots, it does not end there"
+kills = "SweptAt (2026-12-03; restated 2026-12-06 over `Sweep`, the mutant rewritten for the new text): after a served slot the entry goes on with the slots above it, it does not end there"
 file = "proofs/aeneas/lean/Sched/TimerAll.lean"
-find = "      ServedChain cfg k1 k') ∧\n    (¬ SlotDue kj j → ServedChain cfg kj k')"
-replace = "      k1 = k') ∧\n    (¬ SlotDue kj j → ServedChain cfg kj k')"
+find = "      Sweep cfg (j.val + 1) hi k1 k') ∧\n    (¬ SlotDue kj j → Sweep cfg (j.val + 1) hi kj k')"
+replace = "      k1 = k') ∧\n    (¬ SlotDue kj j → Sweep cfg (j.val + 1) hi kj k')"
 expect = ["Sched/TimerAll.lean"]
 prover = "lean"
 
@@ -8119,8 +8119,8 @@ prover = "lean"
 id = "lean-svc-call-rust-half-writes-second-word"
 kills = "svc_call_machine (2026-12-03): the Rust half leaves the frame's words after the first"
 file = "proofs/aeneas/lean/Sched/SvcCall.lean"
-find = "  ∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)"
-replace = "  ∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)"
+find = "  (∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
+replace = "  (∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
 expect = ["Sched/SvcCall.lean"]
 prover = "lean"
 
@@ -8817,3 +8817,124 @@ find = "                if crate::front_v::text_is(&set[q].method, \"placeholder
 replace = "                if crate::front_v::text_is(&set[q].method, \"placeholder\") || p.cycles <= set[q].cycles {"
 expect = ["copy_v.rs"]
 package = "rsk-analyzer"
+
+[[mutation]]
+id = "lean-timer-sweep-state-not-the-loops"
+kills = "SweptAt / Sweep (2026-12-06, the audit of 2026-12-05, finding 105): the state a slot is judged in is the one the sweep of the slots below it ends in; with the sweep below taken from one index higher, the state at the start no longer stands for the loop's state at the slot"
+file = "proofs/aeneas/lean/Sched/TimerAll.lean"
+find = "  ∃ kj : logic.kernel.Kernel NT NR NP NL NS NE, Sweep cfg lo j.val k kj ∧"
+replace = "  ∃ kj : logic.kernel.Kernel NT NR NP NL NS NE, Sweep cfg (lo + 1) j.val k kj ∧"
+expect = ["Sched/TimerAll.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timer-sweep-passes-a-due-slot"
+kills = "timer_loop1_sweep (2026-12-06, finding 105): a slot is passed only when it is not armed and due in the loop's state there; a loop that could pass a due slot is not a `Sweep`"
+file = "proofs/aeneas/lean/Sched/TimerAll.lean"
+find = "      (hv : i.val = lo) (hlt : lo < hi) (hnd : ¬ SlotDue k i)\n      (rest : Sweep cfg (lo + 1) hi k k') : Sweep cfg lo hi k k'"
+replace = "      (hv : i.val = lo) (hlt : lo < hi) (hnd : SlotDue k i)\n      (rest : Sweep cfg (lo + 1) hi k k') : Sweep cfg lo hi k k'"
+expect = ["Sched/TimerAll.lean"]
+prover = "lean"
+
+
+# 2026-12-06: the audit's low findings of 2026-12-05, the remaining group
+
+[[mutation]]
+id = "link-msp-bound-without-the-alignment-word"
+kills = "bound_v::msp_value (R37.2; 2026-12-06, finding 72): a frame stacked at an arbitrary instruction may carry an alignment word; with the plain frame size in the nested-handlers case the bound computed is below the specification's"
+file = "crates/rsk-link/src/bound_v.rs"
+find = "    let n2 = match n1.checked_add(basic_al) {\n"
+replace = "    let n2 = match n1.checked_add(basic) {\n"
+expect = ["bound_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "elf-image-takes-the-later-segment-first"
+kills = "next_load / load_parts (rsk-elf reader_v, 2026-12-06, finding 74): the image's parts are the load segments in address order; with the comparison turned the segment chosen is not the first one after the last"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "                Some(m) => before_x(segs, j, m),\n"
+replace = "                Some(m) => before_x(segs, m, j),\n"
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "elf-hash-input-without-a-part-length"
+kills = "encode_parts (rsk-elf reader_v, 2026-12-06, finding 74): the hash input carries each part's length, which is what makes two different images give two different inputs; without it the bytes written are not the specification's encoding"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "        push_le(&mut out, n as u32);\n"
+replace = ""
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "elf-image-takes-a-segment-not-loaded"
+kills = "next_load (rsk-elf reader_v, 2026-12-06, finding 74): only PT_LOAD segments are parts of the image"
+file = "crates/rsk-elf/src/reader_v.rs"
+find = "        if g.kind == PT_LOAD && g.filesz > 0 && after {\n"
+replace = "        if g.filesz > 0 && after {\n"
+expect = ["reader_v.rs"]
+package = "rsk-elf"
+
+[[mutation]]
+id = "analyzer-repeated-record-of-another-method-reported"
+kills = "copy_v::repeated_records (2026-12-06, finding 69): a record repeats an earlier one when the item and the method are both equal; with the method not compared, two records of one item by two methods are reported as a repeat"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "            if recs[j].item == recs[i].item && recs[j].method == recs[i].method {\n"
+replace = "            if recs[j].item == recs[i].item {\n"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "pm-validate-dynamic-av-minimum-limit-dropped"
+kills = "`limits_hold`'s contract (2026-12-06, the audit of 2026-12-05, finding 100): in DDD and DDDR with the Dynamic AV Delay On, the Minimum Dynamic AV Delay is at least the Sensed AV Delay Offset + 30 ms; without it the program admits a set the specification's limits refuse"
+file = "crates/pm-core/src/validate.rs"
+find = " && (w[word::DYNAMIC_AV] != 1 || w[word::MIN_DYNAMIC_AV] >= w[word::SENSED_AV_OFFSET] + 30));"
+replace = ");"
+expect = ["proof failed", "vc_limits_hold"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "lean-nvic-active-set-misses-the-taken-vector"
+kills = "execa_active (Sched/NvicActive.lean, 2026-12-06, finding 107): the set of active exceptions is the one vector being served; a machine whose taking of a vector does not enter it in the set does not have that invariant"
+file = "proofs/aeneas/lean/Sched/NvicActive.lean"
+find = "some n, a'⟩, insert n act⟩"
+replace = "some n, a'⟩, act⟩"
+expect = ["Sched/NvicActive.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-call-rust-half-may-change-r5"
+kills = "svc_call_machine (2026-12-06, finding 110): the callee-saved registers R4 to R11 are the caller's after the call; with R5 left out of what the Rust half keeps, the conclusion on R5 does not follow"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "  (∀ i, 5 ≤ i → i ≤ 11 → b.r i = c.r i) ∧\n  (∀ i, i < 16 → b.s (16 + i) = c.s (16 + i))"
+replace = "  (∀ i, 6 ≤ i → i ≤ 11 → b.r i = c.r i) ∧\n  (∀ i, i < 16 → b.s (16 + i) = c.s (16 + i))"
+expect = ["Sched/SvcCall.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-charge-handed-count-turned"
+kills = "Charged (Sched/ChargeHand.lean, 2026-12-06, finding 22): the count handed to the Kernel is the reading less the charge point before; the cores do not hand on the difference taken the other way"
+file = "proofs/aeneas/lean/Sched/ChargeHand.lean"
+find = "x = core.num.U32.wrapping_sub c s.last_switch"
+replace = "x = core.num.U32.wrapping_sub s.last_switch c"
+expect = ["Sched/ChargeHand.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "stub-svc-frame-may-overlap-the-records"
+kills = "theorem_svc_stub (2026-12-06, `call_svc` corrected): the service writes the caller's frame wherever it lies, so the stub's theorem holds only for a Job's frame that overlaps neither the stub's pushed words nor the main stack's records; without the premise the records are not kept"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "        has_bit(s.lr, 0x4) ==> s.psp + 32 <= s.sp - 8 || s.sp + g + frames_len(fs) <= s.psp,\n"
+replace = "        true,\n"
+expect = ["stub_model.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "lean-svc-stub-frame-may-cover-the-pushed-words"
+kills = "svc_stub (Sched/StubModel.lean, 2026-12-06, `call_svc` corrected): a Job's frame above the main stack pointer starts at or above the entry's stack pointer; one that may start eight bytes lower covers the stub's pushed R4 and LR"
+file = "proofs/aeneas/lean/Sched/StubModel.lean"
+find = "    (hd : hasBit s.lr 4 = true → s.psp + 32 ≤ s.sp - 8 ∨ s.sp ≤ s.psp) :"
+replace = "    (hd : hasBit s.lr 4 = true → s.psp + 32 ≤ s.sp - 8 ∨ s.sp - 32 ≤ s.psp) :"
+expect = ["Sched/StubModel.lean"]
+prover = "lean"

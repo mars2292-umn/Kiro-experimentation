@@ -35,7 +35,10 @@ composes the first two on the machine state of `Sched/Arm.lean`.
   CONTROL and the frame's other seven words as they were, and R0 zero),
   the Job resumes at the instruction after its `svc` with R0 the word the
   Rust half left first in the frame and R1 to R3, R12, LR, the process
-  stack pointer and the flags as they were at the call.
+  stack pointer and the flags as they were at the call; and, since
+  2026-12-06, with R4 to R11 and S16 to S31 as they were (R4 through the
+  word the stub pushes and pops; the others because the stub leaves them
+  and `RustHalf` now says the callee does).
 
 What stays outside: that the Rust half (`rsk_svc_rust`, the shell and
 `svc_core`) returns as `RustHalf` says, which is the calling convention of
@@ -86,7 +89,10 @@ theorem svc_stub_to_call (base : W) (c1 c2 u1 u2 : Nat) (a0 : Arm.St)
       a6.hfnmi = false ∧ a6.lspact = false ∧ a6.aspen = true ∧
       (∀ q, q < 1073741824 → 4 * q + 8 ≠ a0.sp.toNat → 4 * q + 4 ≠ a0.sp.toNat →
         wv a6.mem q = wv a0.mem q) ∧
-      (∀ q, 4 * q + 4 = a0.sp.toNat → wv a6.mem q = a0.lr) := by
+      (∀ q, 4 * q + 4 = a0.sp.toNat → wv a6.mem q = a0.lr) ∧
+      (∀ q, 4 * q + 8 = a0.sp.toNat → wv a6.mem q = a0.r 4) ∧
+      (∀ i, 4 ≤ i → i ≤ 11 → a6.r i = a0.r i) ∧
+      (∀ i, i < 16 → a6.s (16 + i) = a0.s (16 + i)) := by
   have hb4 := job_return_bit a0 hlr
   obtain ⟨⟨a6, hrun, hit6, hpc6, hR⟩, _⟩ :=
     svc_to_call_run base c1 c2 u1 u2 (r_mOf a0 hal hf hl ha hc) hit hpc hsp8
@@ -112,6 +118,16 @@ theorem svc_stub_to_call (base : W) (c1 c2 u1 u2 : Nat) (a0 : Arm.St)
     intro x
     simp only [svc_to_call, i_tst_lr, i_mrs_msp_eq, i_mrs_psp_ne, i_mov_r_lr, i_push_r4_lr, setr, hb4]
     simp [mOf]
+  have mri : ∀ i, 4 ≤ i → (svc_to_call (mOf a0)).r i = ((a0.r i).toNat : Int) := by
+    intro i hi
+    have h0 : i ≠ 0 := by omega
+    have h1 : i ≠ 1 := by omega
+    simp only [svc_to_call, i_tst_lr, i_mrs_msp_eq, i_mrs_psp_ne, i_mov_r_lr, i_push_r4_lr, setr, hb4]
+    simp [mOf, h0, h1]
+  have mfp : ∀ i, (svc_to_call (mOf a0)).fp i = ((a0.s (16 + i)).toNat : Int) := by
+    intro i
+    simp only [svc_to_call, i_tst_lr, i_mrs_msp_eq, i_mrs_psp_ne, i_mov_r_lr, i_push_r4_lr, setr, hb4]
+    simp [mOf]
   have e0 := hR.r 0 (by omega)
   have e1 := hR.r 1 (by omega)
   have esp := hR.sp
@@ -124,7 +140,8 @@ theorem svc_stub_to_call (base : W) (c1 c2 u1 u2 : Nat) (a0 : Arm.St)
   rw [mctl] at ectl
   refine ⟨a6, hrun, hit6, hpc6, BitVec.eq_of_toNat_eq (by omega), BitVec.eq_of_toNat_eq (by omega),
     by omega, BitVec.eq_of_toNat_eq (by omega), BitVec.eq_of_toNat_eq (by omega), hR.hf, hR.lsp,
-    hR.asp, fun q hq h8 h4 => ?_, fun q h4 => ?_⟩
+    hR.asp, fun q hq h8 h4 => ?_, fun q h4 => ?_, fun q h8 => ?_, fun i h4 h11 => ?_,
+    fun i hi => ?_⟩
   · have em := hR.mem q hq
     rw [mmem, if_neg (by omega), if_neg (by omega)] at em
     have : (4 * (q : Int)).toNat / 4 = q := by omega
@@ -132,6 +149,15 @@ theorem svc_stub_to_call (base : W) (c1 c2 u1 u2 : Nat) (a0 : Arm.St)
     exact BitVec.eq_of_toNat_eq (by omega)
   · have em := hR.mem q (by have := a0.sp.isLt; omega)
     rw [mmem, if_neg (by omega), if_pos (by omega)] at em
+    exact BitVec.eq_of_toNat_eq (by omega)
+  · have em := hR.mem q (by have := a0.sp.isLt; omega)
+    rw [mmem, if_pos (by omega)] at em
+    exact BitVec.eq_of_toNat_eq (by omega)
+  · have e := hR.r i (by omega)
+    rw [mri i h4] at e
+    exact BitVec.eq_of_toNat_eq (by omega)
+  · have e := hR.fp i hi
+    rw [mfp i] at e
     exact BitVec.eq_of_toNat_eq (by omega)
 
 /-- **The stub from the return of its call to the exception return**, for
@@ -143,7 +169,10 @@ theorem svc_stub_from_call (base : W) (c1 c2 u1 u2 : Nat) (b : Arm.St) (lr0 : W)
     (ha : b.aspen = true) (hc : b.control.toNat < 8 ∧ b.control.toNat / 2 % 2 = 0)
     (hr0 : b.r 0 = 0#32) (hpush : ∀ q, 4 * q = b.sp.toNat + 4 → wv b.mem q = lr0) :
     ∃ b3, run (codeAt base (svcCode c1 c2 u1 u2)) 4 b = some b3 ∧ b3.pc = lr0 ∧
-      b3.psp = b.psp ∧ ∀ q, q < 1073741824 → wv b3.mem q = wv b.mem q := by
+      b3.psp = b.psp ∧ (∀ q, q < 1073741824 → wv b3.mem q = wv b.mem q) ∧
+      b3.r 4 = wv b.mem (b.sp.toNat / 4) ∧
+      (∀ i, 5 ≤ i → i ≤ 11 → b3.r i = b.r i) ∧
+      (∀ i, i < 16 → b3.s (16 + i) = b.s (16 + i)) := by
   obtain ⟨⟨b2, hrun2, hit2, hpc2, hR2⟩, _⟩ :=
     svc_after_call_run base c1 c2 u1 u2 (r_mOf b hal hf hl ha hc) hit hpc hhi
   have k0 : (kentry_after_call (mOf b)).r 0 = ((b.r 0).toNat : Int) := by
@@ -164,7 +193,26 @@ theorem svc_stub_from_call (base : W) (c1 c2 u1 u2 : Nat) (b : Arm.St) (lr0 : W)
   have hlr2 : b2.lr = lr0 := BitVec.eq_of_toNat_eq (by omega)
   obtain ⟨⟨b3, hrun3, hit3, hpc3, hR3⟩, _⟩ :=
     svc_return_run base c1 c2 u1 u2 hR2 hit2 hpc2
-  refine ⟨b3, ?_, by rw [hpc3, hlr2], ?_, fun q hq => ?_⟩
+  have hk : ∀ i, kset (fun _ => (0 : Int)) 4 0 i = 0 := by
+    intro i; unfold kset; split <;> rfl
+  refine ⟨b3, ?_, by rw [hpc3, hlr2], ?_, fun q hq => ?_, ?_, fun i h5 h11 => ?_, fun i hi => ?_⟩
+  rotate_left 3
+  · have e := hR3.r 4 (by omega)
+    have m4 : (kentry_return (kentry_after_call (mOf b))).r 4
+        = ((wv b.mem (b.sp.toNat / 4)).toNat : Int) := by
+      simp [kentry_return, i_dsb, kentry_after_call, i_pop_r4_lr, mOf]
+    rw [m4, hk] at e
+    exact BitVec.eq_of_toNat_eq (by omega)
+  · have e := hR3.r i (by omega)
+    have h4 : i ≠ 4 := by omega
+    have mi : (kentry_return (kentry_after_call (mOf b))).r i = ((b.r i).toNat : Int) := by
+      simp [kentry_return, i_dsb, kentry_after_call, i_pop_r4_lr, mOf, h4]
+    rw [mi, hk] at e
+    exact BitVec.eq_of_toNat_eq (by omega)
+  · have e := hR3.fp i hi
+    have mf : (kentry_return (kentry_after_call (mOf b))).fp i = ((b.s (16 + i)).toNat : Int) := rfl
+    rw [mf] at e
+    exact BitVec.eq_of_toNat_eq (by omega)
   · rw [show (4 : Nat) = 2 + 2 from rfl, run_add _ 2 2 b b2 hrun2]
     exact hrun3
   · have e := hR3.psp
@@ -235,12 +283,19 @@ the stub with a plan that unwinds nothing: `c` is the state at the call
 (R0 the frame's address), `b` the state at the instruction after it. The
 main stack pointer, the word the stub pushed for LR, the process stack
 pointer and CONTROL are as they were, R0 is zero, and of the frame only
-its first word (the reply) may differ. -/
+its first word (the reply) may differ. Since 2026-12-06 (the audit of
+2026-12-05, finding 110) also what a callee keeps under the procedure
+call standard and the stub relies on for the Job's context: R5 to R11
+and S16 to S31 are as at the call, and so is the word the stub pushed for
+R4 (the callee may use R4 itself; the stub pops it from that word). -/
 def RustHalf (base : W) (c b : Arm.St) : Prop :=
   b.it = 0#8 ∧ b.pc = base + 22#32 ∧ b.sp = c.sp ∧ b.psp = c.psp ∧ b.control = c.control ∧
   b.hfnmi = false ∧ b.lspact = false ∧ b.aspen = true ∧ b.r 0 = 0#32 ∧
   wv b.mem ((c.sp.toNat + 4) / 4) = wv c.mem ((c.sp.toNat + 4) / 4) ∧
-  ∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)
+  (∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧
+  wv b.mem (c.sp.toNat / 4) = wv c.mem (c.sp.toNat / 4) ∧
+  (∀ i, 5 ≤ i → i ≤ 11 → b.r i = c.r i) ∧
+  (∀ i, i < 16 → b.s (16 + i) = c.s (16 + i))
 
 set_option maxHeartbeats 4000000 in
 /-- **A Job's supervisor call on the machine, from the exception entry to
@@ -263,7 +318,9 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
           (∀ i, (1 ≤ i ∧ i ≤ 3) ∨ i = 12 → c.r i = a.r i) ∧
           c.lr = a.lr ∧ c.pc = BitVec.ofNat 32 (x.ret.toNat / 2 * 2) ∧ c.psp = a.psp ∧
           c.ipsr = BitVec.ofNat 32 (x.xpsr.toNat % 512) ∧
-          spselSet c = true ∧ fpcaSet c = false := by
+          spselSet c = true ∧ fpcaSet c = false ∧
+          (∀ i, 4 ≤ i → i ≤ 11 → c.r i = a.r i) ∧
+          (∀ i, i < 16 → c.s (16 + i) = a.s (16 + i)) := by
   have hlt := a.psp.isLt
   have hslt := a.sp.isLt
   have hop : onPsp x a = true := by unfold onPsp; rw [hth, hsp]; rfl
@@ -285,10 +342,19 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
   have hhf : (excEntry x a).hfnmi = false := by
     show (a.hfnmi || x.fatal) = false
     rw [hf, hfat]; rfl
-  obtain ⟨a6, hrun, hit6, hpc6, hr0, hr1, hsp6, hpsp6, hctl6, hf6, hl6, ha6, hkeep, hslot⟩ :=
+  obtain ⟨a6, hrun, hit6, hpc6, hr0, hr1, hsp6, hpsp6, hctl6, hf6, hl6, ha6, hkeep, hslot, hslot4,
+      hreg6, hfp6⟩ :=
     svc_stub_to_call base c1 c2 u1 u2 (excEntry x a) rfl hvec (by rw [hesp]; exact hm8)
       (by rw [hesp]; exact hmal) hhf hl ha hctl hlr
-  rw [hesp] at hsp6 hkeep hslot
+  rw [hesp] at hsp6 hkeep hslot hslot4
+  have her : ∀ i, 4 ≤ i → i ≤ 11 → (excEntry x a).r i = a.r i := by
+    intro i h4 h11
+    show (if i ≤ 3 ∨ i = 12 then x.unk.r i else a.r i) = a.r i
+    rw [if_neg (by omega)]
+  have hes : ∀ i, (excEntry x a).s i = a.s i := by
+    intro i
+    show (if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i) = a.s i
+    rw [if_neg (by rw [hfp]; simp)]
   have hr0n : (a6.r 0).toNat = 4 * q := by rw [hr0, hep, hq]
   -- a word of the frame, read by address
   have hw : ∀ (mem : W → BitVec 8) (k : Nat), k < 8 →
@@ -304,9 +370,9 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
   refine ⟨a6, hrun, hit6, hpc6, hr0, hr1.trans hlr, fun k hk => ?_, fun b hb => ?_⟩
   · rw [hr0, hw a6.mem k (by omega), hfr k (by omega), ← hw (excEntry x a).mem k (by omega)]
     exact svc_request_words x a hth hsp hfp hal hroom k hk
-  · obtain ⟨bit, bpc, bsp, bpsp, bctl, bhf, bl, ba, br0, bslot, bfr⟩ := hb
+  · obtain ⟨bit, bpc, bsp, bpsp, bctl, bhf, bl, ba, br0, bslot, bfr, bslot4, breg, bfp⟩ := hb
     have hbsp : b.sp.toNat + 8 = a.sp.toNat := by rw [bsp]; exact hsp6
-    obtain ⟨b3, hrun3, hpc3, hpsp3, hmem3⟩ :=
+    obtain ⟨b3, hrun3, hpc3, hpsp3, hmem3, h34, h3r, h3s⟩ :=
       svc_stub_from_call base c1 c2 u1 u2 b (excEntry x a).lr bit bpc (by omega) (by omega) bhf bl ba
         (by rw [bctl, hctl6]; exact hctl) br0
         (fun q' hq' => by
@@ -323,10 +389,17 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
       have e : 4 * q / 4 = q := by omega
       rw [e] at this
       exact this
-    obtain ⟨c, hc, c0, c1', _, c3, c4, c5, _, c7, _, _, _, _, c12, c13, _, _⟩ :=
+    obtain ⟨c, hc, c0, c1', cr, c3, c4, c5, _, c7, _, _, _, _, c12, c13, _, cs⟩ :=
       svc_reply_roundtrip x a b3 hth hsp hfp hal hroom hpc3
         (by rw [hpsp3, bpsp, hpsp6]) hmem
-    refine ⟨b3, c, hrun3, hc, ?_, c1', c3, c4, c5, c7, c12, c13⟩
+    refine ⟨b3, c, hrun3, hc, ?_, c1', c3, c4, c5, c7, c12, c13, fun i h4 h11 => ?_, fun i hi => ?_⟩
+    rotate_left 1
+    · rw [cr i (by omega)]
+      by_cases h : i = 4
+      · subst h
+        rw [h34, bsp, bslot4, hslot4 (a6.sp.toNat / 4) (by omega), her 4 (by omega) (by omega)]
+      · rw [h3r i (by omega) h11, breg i (by omega) h11, hreg6 i h4 h11, her i h4 h11]
+    · rw [cs, h3s i hi, bfp i hi, hfp6 i hi, hes]
     rw [c0]
     have h0 := hw b3.mem 0 (by omega)
     simp only [Nat.mul_zero, Nat.add_zero] at h0

@@ -801,4 +801,126 @@ pub fn overlay_parameters(set: &mut Vec<wc::KernelTimingParameter>, other: Vec<w
     taken
 }
 
+// ---------------------------------------------------------------------------
+// The refusal of repeated records and symbols (R28.7, R13.3), verified
+// since 2026-12-06 (the audit of 2026-12-05, finding 69: until then the two
+// scans were ordinary Rust in `inputs::prepare`). What passes them has one
+// record an item and method and one parameter a symbol, which the gate and
+// the overlay above suppose.
+// ---------------------------------------------------------------------------
+
+/// Record `i` has the item and the method of an earlier record.
+pub open spec fn rec_repeats(recs: Seq<wc::WcetRecord>, i: int) -> bool {
+    exists|j: int| 0 <= j < i && (#[trigger] recs[j]).item@ == recs[i].item@ && recs[j].method@ == recs[i].method@
+}
+
+/// Parameter `i` has the symbol of an earlier parameter.
+pub open spec fn par_repeats(pars: Seq<wc::KernelTimingParameter>, i: int) -> bool {
+    exists|j: int| 0 <= j < i && (#[trigger] pars[j]).symbol@ == pars[i].symbol@
+}
+
+/// The positions of the records that repeat an earlier one, in order.
+/// Empty exactly when no two records have one item and one method.
+pub fn repeated_records(recs: &Vec<wc::WcetRecord>) -> (r: Vec<usize>)
+    ensures
+        forall|k: int| 0 <= k < r@.len() ==> (#[trigger] r@[k]) < recs@.len() && rec_repeats(recs@, r@[k] as int),
+        forall|i: int| 0 <= i < recs@.len() && rec_repeats(recs@, i) ==> r@.contains(i as usize),
+        forall|a: int, b: int| 0 <= a < b < r@.len() ==> r@[a] < r@[b],
+{
+    let mut out: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < recs.len()
+        invariant
+            i <= recs@.len(),
+            forall|k: int| 0 <= k < out@.len() ==> (#[trigger] out@[k]) < i && rec_repeats(recs@, out@[k] as int),
+            forall|x: int| 0 <= x < i && rec_repeats(recs@, x) ==> out@.contains(x as usize),
+            forall|a: int, b: int| 0 <= a < b < out@.len() ==> out@[a] < out@[b],
+        decreases recs@.len() - i,
+    {
+        let mut found = false;
+        let mut j: usize = 0;
+        while j < i
+            invariant
+                j <= i,
+                i < recs@.len(),
+                found ==> rec_repeats(recs@, i as int),
+                !found ==> forall|x: int| 0 <= x < j ==> !((#[trigger] recs@[x]).item@ == recs@[i as int].item@ && recs@[x].method@ == recs@[i as int].method@),
+            decreases i - j,
+        {
+            if recs[j].item == recs[i].item && recs[j].method == recs[i].method {
+                found = true;
+            }
+            j += 1;
+        }
+        let ghost before = out@;
+        if found {
+            out.push(i);
+            proof {
+                assert forall|x: int| 0 <= x <= i && rec_repeats(recs@, x) implies out@.contains(x as usize) by {
+                    if x < i {
+                        let w = choose|w: int| 0 <= w < before.len() && before[w] == x as usize;
+                        assert(out@[w] == x as usize);
+                    } else {
+                        assert(out@[out@.len() - 1] == i);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The positions of the parameters that repeat an earlier symbol, in
+/// order. Empty exactly when no two parameters have one symbol.
+pub fn repeated_parameters(pars: &Vec<wc::KernelTimingParameter>) -> (r: Vec<usize>)
+    ensures
+        forall|k: int| 0 <= k < r@.len() ==> (#[trigger] r@[k]) < pars@.len() && par_repeats(pars@, r@[k] as int),
+        forall|i: int| 0 <= i < pars@.len() && par_repeats(pars@, i) ==> r@.contains(i as usize),
+        forall|a: int, b: int| 0 <= a < b < r@.len() ==> r@[a] < r@[b],
+{
+    let mut out: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < pars.len()
+        invariant
+            i <= pars@.len(),
+            forall|k: int| 0 <= k < out@.len() ==> (#[trigger] out@[k]) < i && par_repeats(pars@, out@[k] as int),
+            forall|x: int| 0 <= x < i && par_repeats(pars@, x) ==> out@.contains(x as usize),
+            forall|a: int, b: int| 0 <= a < b < out@.len() ==> out@[a] < out@[b],
+        decreases pars@.len() - i,
+    {
+        let mut found = false;
+        let mut j: usize = 0;
+        while j < i
+            invariant
+                j <= i,
+                i < pars@.len(),
+                found ==> par_repeats(pars@, i as int),
+                !found ==> forall|x: int| 0 <= x < j ==> (#[trigger] pars@[x]).symbol@ != pars@[i as int].symbol@,
+            decreases i - j,
+        {
+            if pars[j].symbol == pars[i].symbol {
+                found = true;
+            }
+            j += 1;
+        }
+        let ghost before = out@;
+        if found {
+            out.push(i);
+            proof {
+                assert forall|x: int| 0 <= x <= i && par_repeats(pars@, x) implies out@.contains(x as usize) by {
+                    if x < i {
+                        let w = choose|w: int| 0 <= w < before.len() && before[w] == x as usize;
+                        assert(out@[w] == x as usize);
+                    } else {
+                        assert(out@[out@.len() - 1] == i);
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 } // verus!

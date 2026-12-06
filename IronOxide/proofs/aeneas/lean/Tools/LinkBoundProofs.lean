@@ -366,15 +366,23 @@ theorem jobs_bound_spec (jobs : alloc.vec.Vec (U32 × U32)) :
       exact h2
   · exact ⟨by scalar_tac, by simp [jobsSum]⟩
 
-/-- The three cases of R37.2 for the main stack, as numbers. -/
-def mspA (i : bound_v.MspInputs) : Nat := i.worst.val + i.levels.val * i.record.val + 32
-def mspB (i : bound_v.MspInputs) : Nat := i.reset.val + 32 + i.fatal.val
+/-- The three cases of R37.2 for the main stack, as numbers. Since
+2026-12-06 a frame stacked at an arbitrary instruction is counted with the
+4-byte word the processor may insert to align the stack (the audit of
+2026-12-05, finding 72): the idle frame (32 + 4), the frame of a HardFault
+or NMI (32 + 4, or 104 + 4 with a floating-point context). The frames of
+handlers preempted at their entry instruction stay 32 each. -/
+def mspA (i : bound_v.MspInputs) : Nat := i.worst.val + i.levels.val * i.record.val + 32 + 4
+def mspB (i : bound_v.MspInputs) : Nat := i.reset.val + 32 + 4 + i.fatal.val
 def mspC (i : bound_v.MspInputs) : Nat :=
-  i.worst_handler.val + i.levels.val * i.record.val + 32 + i.levels.val * 32 +
-    (if i.any_fp then 104 else 32) + i.fatal.val
+  i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+    (if i.any_fp then 104 else 32) + 4 + i.fatal.val
 
 theorem basic_frame : bound_v.BASIC_FRAME = 32#u32 := by unfold bound_v.BASIC_FRAME; rfl
-theorem fp_frame : bound_v.FP_FRAME = 104#u32 := by unfold bound_v.FP_FRAME; rfl
+theorem basic_frame_aligned : bound_v.BASIC_FRAME_ALIGNED = 36#u32 := by
+  unfold bound_v.BASIC_FRAME_ALIGNED; rfl
+theorem fp_frame_aligned : bound_v.FP_FRAME_ALIGNED = 108#u32 := by
+  unfold bound_v.FP_FRAME_ALIGNED; rfl
 
 /-- One checked addition: two goals, the first for the sum that does not
 fit and the second for the sum's value, each with the fact about the sum
@@ -404,17 +412,18 @@ theorem msp_value_spec (i : bound_v.MspInputs) :
           m.val = max (mspA i) (max (mspB i) (mspC i))
       | none => U64.max < mspA i ∨ U64.max < mspB i ∨ U64.max < mspC i ⦄ := by
   unfold bound_v.msp_value mspA mspB mspC
-  simp only [lift, bind_ok, basic_frame, fp_frame]
+  simp only [lift, bind_ok, basic_frame, basic_frame_aligned, fp_frame_aligned]
   have cb : (UScalar.cast .U64 32#u32).val = 32 := by rw [U32.cast_U64_val_eq]; rfl
-  have cf : (UScalar.cast .U64 104#u32).val = 104 := by rw [U32.cast_U64_val_eq]; rfl
+  have ca : (UScalar.cast .U64 36#u32).val = 36 := by rw [U32.cast_U64_val_eq]; rfl
+  have cf : (UScalar.cast .U64 108#u32).val = 108 := by rw [U32.cast_U64_val_eq]; rfl
   have hmax : U64.max = 18446744073709551615 := by scalar_tac
   obtain ⟨ff, hff, hffv⟩ : ∃ ff : U64,
-      (if i.any_fp = true then (ok (UScalar.cast .U64 104#u32) : Result U64)
-        else ok (UScalar.cast .U64 32#u32)) = ok ff ∧
-      ff.val = (if i.any_fp = true then 104 else 32) := by
+      (if i.any_fp = true then (ok (UScalar.cast .U64 108#u32) : Result U64)
+        else ok (UScalar.cast .U64 36#u32)) = ok ff ∧
+      ff.val = (if i.any_fp = true then 104 else 32) + 4 := by
     cases i.any_fp
-    · exact ⟨UScalar.cast .U64 32#u32, by simp, by simp [cb]⟩
-    · exact ⟨UScalar.cast .U64 104#u32, by simp, by simp [cf]⟩
+    · exact ⟨UScalar.cast .U64 36#u32, by simp, by simp [ca]⟩
+    · exact ⟨UScalar.cast .U64 108#u32, by simp, by simp [cf]⟩
   rw [hff]
   simp only [bind_ok]
   generalize (if i.any_fp = true then 104 else 32) = FF at hffv ⊢
@@ -428,24 +437,24 @@ theorem msp_value_spec (i : bound_v.MspInputs) :
   chk_add i.worst x as x2
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx2, -⟩
-  chk_add x2 (UScalar.cast .U64 32#u32) as y
-  · intro hm; rw [cb] at hm; generalize i.levels.val * i.record.val = P at *; omega
+  chk_add x2 (UScalar.cast .U64 36#u32) as y
+  · intro hm; rw [ca] at hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hy, -⟩
-  rw [cb] at hy
-  chk_add i.reset (UScalar.cast .U64 32#u32) as x3
-  · intro hm; rw [cb] at hm; generalize i.levels.val * i.record.val = P at *; omega
+  rw [ca] at hy
+  chk_add i.reset (UScalar.cast .U64 36#u32) as x3
+  · intro hm; rw [ca] at hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx3, -⟩
-  rw [cb] at hx3
+  rw [ca] at hx3
   chk_add x3 i.fatal as y1
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hy1, -⟩
   chk_add i.worst_handler x as x4
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx4, -⟩
-  chk_add x4 (UScalar.cast .U64 32#u32) as x5
-  · intro hm; rw [cb] at hm; generalize i.levels.val * i.record.val = P at *; omega
+  chk_add x4 (UScalar.cast .U64 36#u32) as x5
+  · intro hm; rw [ca] at hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx5, -⟩
-  rw [cb] at hx5
+  rw [ca] at hx5
   chk_add x5 x1 as x6
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx6, -⟩
@@ -456,14 +465,14 @@ theorem msp_value_spec (i : bound_v.MspInputs) :
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx8, -⟩
   have fin : ∀ m : U64, m.val = max y.val (max y1.val x8.val) →
-      y.val = i.worst.val + i.levels.val * i.record.val + 32 ∧
-      y1.val = i.reset.val + 32 + i.fatal.val ∧
-      x8.val = i.worst_handler.val + i.levels.val * i.record.val + 32 + i.levels.val * 32 + FF +
-        i.fatal.val ∧
-      m.val = max (i.worst.val + i.levels.val * i.record.val + 32)
-        (max (i.reset.val + 32 + i.fatal.val)
-          (i.worst_handler.val + i.levels.val * i.record.val + 32 + i.levels.val * 32 + FF +
-            i.fatal.val)) := by
+      y.val = i.worst.val + i.levels.val * i.record.val + 32 + 4 ∧
+      y1.val = i.reset.val + 32 + 4 + i.fatal.val ∧
+      x8.val = i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+        FF + 4 + i.fatal.val ∧
+      m.val = max (i.worst.val + i.levels.val * i.record.val + 32 + 4)
+        (max (i.reset.val + 32 + 4 + i.fatal.val)
+          (i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+            FF + 4 + i.fatal.val)) := by
     intro m hm
     generalize i.levels.val * i.record.val = P at *
     omega

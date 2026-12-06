@@ -131,8 +131,14 @@ fn walk_once(code: &[u8], base: u32, literal: &dyn Fn(u32) -> Option<u32>, noret
 
 /// The body of the function at `base` with the bytes `code`.
 pub fn body(code: &[u8], base: u32, literal: &dyn Fn(u32) -> Option<u32>, noreturn: &Vec<u32>) -> Body {
-    if code.len() < 2 || base as u64 + code.len() as u64 > u32::MAX as u64 {
+    if code.len() < 2 {
         return Body { insns: vec![], cond: vec![], heights: vec![], certified: false, why: Some("no instruction in the body".to_string()) };
+    }
+    // Nothing above the code and RAM range is decoded (finding 77 of the
+    // audit of 2026-12-05; `CallGraph::build` refuses such a symbol before
+    // this): the sums of the decoder and of the walk stay in range below it.
+    if base as u64 + code.len() as u64 > crate::graph::CODE_LIMIT as u64 {
+        return Body { insns: vec![], cond: vec![], heights: vec![], certified: false, why: Some(format!("the body has a byte at or above {:#010x}", crate::graph::CODE_LIMIT)) };
     }
     let end = base + code.len() as u32;
     // A table read over an address another path reaches as code was read
@@ -254,6 +260,22 @@ mod tests {
 
     /// The unwind stub's shape: a loop that lowers SP and raises it by the
     /// same amount each time round has a certificate.
+    /// Finding 77 of the audit of 2026-12-05: a forward branch at
+    /// 0x7FFF_FF00 (the signed sum of the decoder overflows there), a
+    /// 16-bit literal load near the top of the range, and a body that ends
+    /// at 2^32 are refused without a decode.
+    #[test]
+    fn a_body_above_the_code_range_is_not_decoded() {
+        let none = |_: u32| None;
+        for (code, base) in [(vec![0x7Fu8, 0xE3, 0x70, 0x47], 0x7FFF_FF00u32), (vec![0xFF, 0x48, 0x70, 0x47], 0xFFFF_FFF0), (vec![0x70, 0x47], 0xFFFF_FFFE), (vec![0x70, 0x47], 0x3FFF_FFFF)] {
+            let b = body(&code, base, &none, &vec![]);
+            assert!(!b.certified && b.insns.is_empty(), "{base:#x}");
+            assert!(b.why.as_deref().is_some_and(|w| w.contains("0x40000000")), "{:?}", b.why);
+        }
+        let b = body(&[0x70, 0x47], 0x3FFF_FFFE, &none, &vec![]);
+        assert!(b.certified, "{:?}", b.why);
+    }
+
     #[test]
     fn a_balanced_loop_is_certified() {
         // sub sp, #16; add sp, #16; cbz r0, +0 (to the return); b back; bx lr

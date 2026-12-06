@@ -20,7 +20,13 @@ schema = 1
 # The logic, the Hardware_Model lemmas, the MPU view, the bound Kernel, the
 # Analyzer's fixed-point core, and the Protocol_Checker's deadlock-freedom
 # certificate (task 21.6) are proved without `assume`, `admit`, or
-# `external_body`. The only assumption constructs are the six trusted
+# `external_body` in a function that performs a hardware access other than
+# the ones this file lists. (This paragraph is about the Kernel's hardware
+# surface. The file as a whole registers every assumption construct of every
+# verified crate, 220 entries on 2026-12-06: 55 `external_body`, 79 external
+# type declarations, one `external`, one external trait declaration and 84
+# Creusot `trusted` contracts; the audit of 2026-12-05, finding 119.)
+# There the only assumption constructs are the six trusted
 # functions of `Cm4Hw` below (ten until 2026-12-06, when `svc_clear_pending`
 # and `stacking_fault_discard` became checked calls of their register
 # drivers, and `now` and `cycles` checked readings once their two reading

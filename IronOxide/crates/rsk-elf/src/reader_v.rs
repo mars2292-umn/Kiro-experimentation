@@ -15,6 +15,7 @@
 //! | `symbols` | when it returns `v` (`syms_ok`): every element is an entry of a symbol table (`sym_ok`: its value, size, info and section index are the entry's fields, its name extent is the zero-terminated string at the entry's name offset in the linked string table); the elements are in table order, entries in order; and every entry of every symbol table is there (`valid_entry` implies `has`) |
 //! | `lookup` | `Ok(Some(s))`: `s` is an entry of a symbol table (`sym_ok`), its name bytes are exactly the name asked for (and it is an object when asked), and no entry before it in table order is such; `Ok(None)`: no entry of any symbol table is such |
 //! | `read_at` | when it returns `v`: there is a first allocated, non-empty section `i` holding the address, the range ends inside it, and `v` is the file's bytes from `offset + (addr - section addr)` on, or zeros for a section without file content |
+//! | `load_parts`, `encode_parts` | since 2026-12-06 (R33.3): the parts of the loadable image are the load segments with file content, each once, in the order of (physical address, file offset, position), each with the file's bytes of its extent (`load_order`, `image_ok`), refused only when an extent is outside the file; the hash input is `encode` of the parts, and `encode` is injective (`lemma_encode_injective`) |
 //!
 //! Not stated: which refusal a malformed file gets (the refusals are those
 //! the reader gave before this module existed; the tests fix their text).
@@ -1205,6 +1206,403 @@ pub fn segment_bytes(d: &[u8], g: &Segment) -> (r: Option<Vec<u8>>)
         return None;
     }
     Some(copy_range(d, g.offset as usize, g.filesz as usize))
+}
+
+// ---------------------------------------------------------------------------
+// The loadable image and the input of the binary hash (R33.3), verified
+// since 2026-12-06 (the audit of 2026-12-05, finding 74). Until then the
+// selection and the order of the parts and the encoding were ordinary Rust
+// in `lib.rs`.
+//
+// `load_parts`: the parts are the load segments with file content, each
+// once, in the order of (physical address, file offset, position among the
+// program headers), each with its physical address and the file's bytes of
+// its extent; a refusal only for a segment whose extent is outside the
+// file. `encode_parts`: the address and the length as four little-endian
+// bytes each, then the bytes, part after part. `lemma_encode_injective`:
+// two lists of parts with the same encoding are the same list, so a binary
+// hash names one list of parts (up to a collision of SHA-256).
+// ---------------------------------------------------------------------------
+
+/// A load segment with bytes in the file.
+pub open spec fn is_load(g: Segment) -> bool {
+    g.kind == PT_LOAD && g.filesz > 0
+}
+
+/// Program header `i` comes before program header `j` in the image: by
+/// physical address, then by file offset, then by position (the order a
+/// stable sort by the first two gives).
+pub open spec fn seg_before(segs: Seq<Segment>, i: int, j: int) -> bool {
+    segs[i].paddr < segs[j].paddr || (segs[i].paddr == segs[j].paddr && (segs[i].offset < segs[j].offset || (segs[i].offset == segs[j].offset && i < j)))
+}
+
+/// `order` lists the load segments with file content, each once, in the
+/// image's order.
+pub open spec fn load_order(segs: Seq<Segment>, order: Seq<int>) -> bool {
+    &&& forall|k: int| 0 <= k < order.len() ==> 0 <= #[trigger] order[k] < segs.len() && is_load(segs[order[k]])
+    &&& forall|j: int| 0 <= j < segs.len() && is_load(#[trigger] segs[j]) ==> order.contains(j)
+    &&& forall|a: int, b: int| 0 <= a < b < order.len() ==> seg_before(segs, #[trigger] order[a], #[trigger] order[b])
+}
+
+/// Part `k` is the physical address of segment `order[k]` and the file's
+/// bytes of its extent.
+pub open spec fn image_ok(d: Seq<u8>, segs: Seq<Segment>, order: Seq<int>, parts: Seq<(u32, Vec<u8>)>) -> bool {
+    &&& parts.len() == order.len()
+    &&& forall|k: int| 0 <= k < parts.len() ==> {
+        let g = segs[order[k]];
+        &&& (#[trigger] parts[k]).0 == g.paddr
+        &&& g.offset + g.filesz <= d.len()
+        &&& parts[k].1@ == d.subrange(g.offset as int, g.offset + g.filesz)
+    }
+}
+
+fn before_x(segs: &Vec<Segment>, i: usize, j: usize) -> (r: bool)
+    requires i < segs.len(), j < segs.len(),
+    ensures r == seg_before(segs@, i as int, j as int),
+{
+    let (a, b) = (&segs[i], &segs[j]);
+    a.paddr < b.paddr || (a.paddr == b.paddr && (a.offset < b.offset || (a.offset == b.offset && i < j)))
+}
+
+/// `j` is a load segment with file content after `last` in the image.
+pub open spec fn later_load(segs: Seq<Segment>, last: Option<usize>, j: int) -> bool {
+    0 <= j < segs.len() && is_load(segs[j]) && (last is Some ==> seg_before(segs, last->0 as int, j))
+}
+
+/// The first load segment with file content after `last` (after none: the
+/// first of all), or `None` when there is none.
+fn next_load(segs: &Vec<Segment>, last: Option<usize>) -> (r: Option<usize>)
+    requires last is Some ==> last->0 < segs.len(),
+    ensures
+        match r {
+            Some(m) => later_load(segs@, last, m as int) && forall|j: int| #[trigger] later_load(segs@, last, j) ==> j == m || seg_before(segs@, m as int, j),
+            None => forall|j: int| !#[trigger] later_load(segs@, last, j),
+        },
+{
+    let n = segs.len();
+    let mut best: Option<usize> = None;
+    let mut j: usize = 0;
+    while j < n
+        invariant
+            j <= n,
+            n == segs.len(),
+            last is Some ==> last->0 < n,
+            match best {
+                Some(m) => m < j && later_load(segs@, last, m as int) && forall|q: int| q < j && #[trigger] later_load(segs@, last, q) ==> q == m || seg_before(segs@, m as int, q),
+                None => forall|q: int| q < j ==> !#[trigger] later_load(segs@, last, q),
+            },
+        decreases n - j,
+    {
+        let g = &segs[j];
+        let after = match last {
+            Some(l) => before_x(segs, l, j),
+            None => true,
+        };
+        if g.kind == PT_LOAD && g.filesz > 0 && after {
+            let take = match best {
+                Some(m) => before_x(segs, j, m),
+                None => true,
+            };
+            if take {
+                best = Some(j);
+            }
+        }
+        j += 1;
+    }
+    best
+}
+
+/// A list of positions in the image's order, each a program header, has
+/// no more elements than there are program headers.
+proof fn lemma_ordered_len(segs: Seq<Segment>, order: Seq<int>)
+    requires
+        forall|k: int| 0 <= k < order.len() ==> 0 <= #[trigger] order[k] < segs.len(),
+        forall|a: int, b: int| 0 <= a < b < order.len() ==> seg_before(segs, #[trigger] order[a], #[trigger] order[b]),
+    ensures
+        order.len() <= segs.len(),
+{
+    assert forall|a: int, b: int| 0 <= a < order.len() && 0 <= b < order.len() && a != b implies order[a] != order[b] by {
+        if a < b {
+            assert(seg_before(segs, order[a], order[b]));
+        } else {
+            assert(seg_before(segs, order[b], order[a]));
+        }
+    }
+    assert(order.no_duplicates());
+    order.unique_seq_to_set();
+    let n = segs.len() as int;
+    vstd::set_lib::lemma_int_range(0, n);
+    assert forall|x: int| order.to_set().contains(x) implies vstd::set_lib::set_int_range(0, n).contains(x) by {
+        let k = choose|k: int| 0 <= k < order.len() && order[k] == x;
+        assert(0 <= order[k] < segs.len());
+    }
+    assert(order.to_set().subset_of(vstd::set_lib::set_int_range(0, n)));
+    vstd::set_lib::lemma_len_subset(order.to_set(), vstd::set_lib::set_int_range(0, n));
+}
+
+/// The loadable image of a file with load segments: its parts in order.
+/// `None`: a load segment's extent is outside the file.
+pub fn load_parts(d: &[u8], segs: &Vec<Segment>) -> (r: Option<Vec<(u32, Vec<u8>)>>)
+    ensures
+        match r {
+            Some(parts) => exists|order: Seq<int>| load_order(segs@, order) && image_ok(d@, segs@, order, parts@),
+            None => exists|j: int| 0 <= j < segs.len() && is_load(#[trigger] segs@[j]) && segs@[j].offset + segs@[j].filesz > d@.len(),
+        },
+{
+    let mut parts: Vec<(u32, Vec<u8>)> = Vec::new();
+    let ghost mut order: Seq<int> = Seq::empty();
+    let mut last: Option<usize> = None;
+    loop
+        invariant
+            last is Some <==> order.len() > 0,
+            last is Some ==> last->0 as int == order[order.len() - 1],
+            forall|k: int| 0 <= k < order.len() ==> 0 <= #[trigger] order[k] < segs.len() && is_load(segs@[order[k]]),
+            forall|a: int, b: int| 0 <= a < b < order.len() ==> seg_before(segs@, #[trigger] order[a], #[trigger] order[b]),
+            forall|j: int| 0 <= j < segs.len() && is_load(#[trigger] segs@[j]) && last is Some && !seg_before(segs@, last->0 as int, j) ==> order.contains(j),
+            image_ok(d@, segs@, order, parts@),
+            order.len() <= segs.len(),
+        decreases segs.len() - order.len(),
+    {
+        match next_load(segs, last) {
+            None => {
+                proof {
+                    assert forall|j: int| 0 <= j < segs.len() && is_load(#[trigger] segs@[j]) implies order.contains(j) by {
+                        assert(!later_load(segs@, last, j));
+                    }
+                    assert(load_order(segs@, order));
+                }
+                return Some(parts);
+            },
+            Some(m) => {
+                let ghost next = order.push(m as int);
+                proof {
+                    assert forall|a: int, b: int| 0 <= a < b < next.len() implies seg_before(segs@, #[trigger] next[a], #[trigger] next[b]) by {
+                        if b == order.len() && a < order.len() - 1 {
+                            assert(seg_before(segs@, order[a], order[order.len() - 1]));
+                        }
+                    }
+                    lemma_ordered_len(segs@, next);
+                    assert forall|j: int| 0 <= j < segs.len() && is_load(#[trigger] segs@[j]) && !seg_before(segs@, m as int, j) implies next.contains(j) by {
+                        if later_load(segs@, last, j) {
+                            assert(j == m);
+                            assert(next[next.len() - 1] == j);
+                        } else {
+                            assert(order.contains(j));
+                            let k = choose|k: int| 0 <= k < order.len() && order[k] == j;
+                            assert(next[k] == j);
+                        }
+                    }
+                }
+                let bytes = match segment_bytes(d, &segs[m]) {
+                    Some(b) => b,
+                    None => {
+                        return None;
+                    },
+                };
+                let ghost old_parts = parts@;
+                parts.push((segs[m].paddr, bytes));
+                proof {
+                    assert forall|k: int| 0 <= k < parts@.len() implies {
+                        let g = segs@[next[k]];
+                        &&& (#[trigger] parts@[k]).0 == g.paddr
+                        &&& g.offset + g.filesz <= d@.len()
+                        &&& parts@[k].1@ == d@.subrange(g.offset as int, g.offset + g.filesz)
+                    } by {
+                        if k < old_parts.len() {
+                            assert(parts@[k] == old_parts[k]);
+                            assert(next[k] == order[k]);
+                        }
+                    }
+                    order = next;
+                }
+                last = Some(m);
+            },
+        }
+    }
+}
+
+/// The four bytes of a word, least significant first.
+pub open spec fn le_bytes(x: u32) -> Seq<u8> {
+    seq![(x & 0xff) as u8, ((x >> 8) & 0xff) as u8, ((x >> 16) & 0xff) as u8, ((x >> 24) & 0xff) as u8]
+}
+
+/// The input of the binary hash for a list of parts: for each part its
+/// address, its length and its bytes.
+pub open spec fn encode(parts: Seq<(u32, Seq<u8>)>) -> Seq<u8>
+    decreases parts.len(),
+{
+    if parts.len() == 0 {
+        Seq::empty()
+    } else {
+        le_bytes(parts[0].0) + le_bytes(parts[0].1.len() as u32) + parts[0].1 + encode(parts.skip(1))
+    }
+}
+
+/// The parts as sequences of bytes.
+pub open spec fn views(parts: Seq<(u32, Vec<u8>)>) -> Seq<(u32, Seq<u8>)> {
+    Seq::new(parts.len(), |k: int| (parts[k].0, parts[k].1@))
+}
+
+/// Every part's length is a 32-bit number.
+pub open spec fn lengths_fit(parts: Seq<(u32, Seq<u8>)>) -> bool {
+    forall|k: int| 0 <= k < parts.len() ==> (#[trigger] parts[k]).1.len() <= u32::MAX
+}
+
+proof fn lemma_le_injective(x: u32, y: u32)
+    requires le_bytes(x) == le_bytes(y),
+    ensures x == y,
+{
+    let (a, b) = (le_bytes(x), le_bytes(y));
+    assert(a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]);
+    assert(x == y) by (bit_vector)
+        requires
+            (x & 0xff) as u8 == (y & 0xff) as u8,
+            ((x >> 8) & 0xff) as u8 == ((y >> 8) & 0xff) as u8,
+            ((x >> 16) & 0xff) as u8 == ((y >> 16) & 0xff) as u8,
+            ((x >> 24) & 0xff) as u8 == ((y >> 24) & 0xff) as u8,
+    ;
+}
+
+/// Two lists of parts with the same hash input are the same list.
+pub proof fn lemma_encode_injective(a: Seq<(u32, Seq<u8>)>, b: Seq<(u32, Seq<u8>)>)
+    requires
+        encode(a) == encode(b),
+        lengths_fit(a),
+        lengths_fit(b),
+    ensures
+        a == b,
+    decreases a.len(),
+{
+    if a.len() == 0 {
+        if b.len() > 0 {
+            assert(encode(b).len() >= 4);
+        }
+        assert(a =~= b);
+    } else if b.len() == 0 {
+        assert(encode(a).len() >= 4);
+    } else {
+        let (ea, eb) = (encode(a), encode(b));
+        let (la, lb) = (a[0].1.len() as int, b[0].1.len() as int);
+        assert(ea.subrange(0, 4) =~= le_bytes(a[0].0));
+        assert(eb.subrange(0, 4) =~= le_bytes(b[0].0));
+        lemma_le_injective(a[0].0, b[0].0);
+        assert(ea.subrange(4, 8) =~= le_bytes(la as u32));
+        assert(eb.subrange(4, 8) =~= le_bytes(lb as u32));
+        lemma_le_injective(la as u32, lb as u32);
+        assert(la == lb);
+        assert(ea.subrange(8, 8 + la) =~= a[0].1);
+        assert(eb.subrange(8, 8 + lb) =~= b[0].1);
+        assert(a[0].1 == b[0].1);
+        assert(ea.subrange(8 + la, ea.len() as int) =~= encode(a.skip(1)));
+        assert(eb.subrange(8 + lb, eb.len() as int) =~= encode(b.skip(1)));
+        assert forall|k: int| 0 <= k < a.skip(1).len() implies (#[trigger] a.skip(1)[k]).1.len() <= u32::MAX by {
+            assert(a.skip(1)[k] == a[k + 1]);
+        }
+        assert forall|k: int| 0 <= k < b.skip(1).len() implies (#[trigger] b.skip(1)[k]).1.len() <= u32::MAX by {
+            assert(b.skip(1)[k] == b[k + 1]);
+        }
+        lemma_encode_injective(a.skip(1), b.skip(1));
+        assert(a.len() == b.len()) by {
+            assert(a.skip(1).len() == b.skip(1).len());
+        }
+        assert forall|k: int| 0 <= k < a.len() implies a[k] == b[k] by {
+            if k > 0 {
+                assert(a.skip(1)[k - 1] == a[k]);
+                assert(b.skip(1)[k - 1] == b[k]);
+            }
+        }
+        assert(a =~= b);
+    }
+}
+
+fn push_le(out: &mut Vec<u8>, x: u32)
+    ensures final(out)@ == old(out)@ + le_bytes(x),
+{
+    out.push((x & 0xff) as u8);
+    out.push(((x >> 8) & 0xff) as u8);
+    out.push(((x >> 16) & 0xff) as u8);
+    out.push(((x >> 24) & 0xff) as u8);
+    assert(out@ =~= old(out)@ + le_bytes(x));
+}
+
+/// The input of the binary hash for `parts`. `None`: a part of 2^32 bytes
+/// or more (no load segment and no section is one: their sizes are 32-bit
+/// fields).
+pub fn encode_parts(parts: &Vec<(u32, Vec<u8>)>) -> (r: Option<Vec<u8>>)
+    ensures
+        match r {
+            Some(v) => lengths_fit(views(parts@)) && v@ == encode(views(parts@)),
+            None => !lengths_fit(views(parts@)),
+        },
+{
+    let ghost all = views(parts@);
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    assert(all.skip(0) =~= all);
+    assert(out@ + encode(all) =~= encode(all));
+    while i < parts.len()
+        invariant
+            i <= parts.len(),
+            all == views(parts@),
+            encode(all) == out@ + encode(all.skip(i as int)),
+            forall|k: int| 0 <= k < i ==> (#[trigger] all[k]).1.len() <= u32::MAX,
+        decreases parts.len() - i,
+    {
+        let bytes = &parts[i].1;
+        let n = bytes.len();
+        if n > u32::MAX as usize {
+            assert(all[i as int].1.len() > u32::MAX);
+            return None;
+        }
+        let ghost before_part = out@;
+        let ghost rest = all.skip(i as int);
+        let ghost addr = parts@[i as int].0;
+        proof {
+            assert(rest.len() > 0);
+            assert(rest[0].0 == addr);
+            assert(rest[0] == all[i as int]);
+            assert(rest.skip(1) =~= all.skip(i + 1));
+        }
+        push_le(&mut out, parts[i].0);
+        push_le(&mut out, n as u32);
+        let mut k: usize = 0;
+        while k < n
+            invariant
+                k <= n,
+                n == bytes@.len(),
+                out@ == before_part + le_bytes(addr) + le_bytes(n as u32) + bytes@.subrange(0, k as int),
+            decreases n - k,
+        {
+            out.push(bytes[k]);
+            assert(out@ =~= before_part + le_bytes(addr) + le_bytes(n as u32) + bytes@.subrange(0, k + 1));
+            k += 1;
+        }
+        proof {
+            assert(bytes@.subrange(0, n as int) =~= bytes@);
+            assert(bytes@ == rest[0].1);
+            assert(out@ + encode(all.skip(i + 1)) =~= before_part + encode(rest));
+        }
+        i += 1;
+    }
+    proof {
+        assert(all.skip(i as int) =~= Seq::empty());
+        assert(out@ + encode(all.skip(i as int)) =~= out@);
+    }
+    Some(out)
+}
+
+/// **R33.3, the binary hash names one image.** Two files whose load
+/// segments give the same hash input have the same parts: the same
+/// addresses with the same bytes, in the same order.
+pub proof fn lemma_same_input_same_parts(p1: Seq<(u32, Vec<u8>)>, p2: Seq<(u32, Vec<u8>)>)
+    requires
+        lengths_fit(views(p1)),
+        lengths_fit(views(p2)),
+        encode(views(p1)) == encode(views(p2)),
+    ensures
+        views(p1) == views(p2),
+{
+    lemma_encode_injective(views(p1), views(p2));
 }
 
 } // verus!

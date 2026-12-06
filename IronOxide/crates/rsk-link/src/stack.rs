@@ -67,28 +67,47 @@ pub struct ModelInputs {
 }
 
 impl ModelInputs {
+    /// Reads the fields the stack bound uses. A field that is absent or of
+    /// another JSON type is a refusal (the audit of 2026-12-05, finding 76:
+    /// until 2026-12-06 a present field of the wrong type became `""`, 0 or
+    /// `false`, and for `fpu` and `priority` that made the bound smaller).
     pub fn parse(text: &str) -> Result<ModelInputs, String> {
         let json: Value = serde_json::from_str(text).map_err(|e| format!("Task_Model: {e}"))?;
         let get = |v: &Value, k: &str| v.get(k).cloned().ok_or_else(|| format!("Task_Model: missing `{k}`"));
+        let text_of = |v: &Value, k: &str, of: &str| -> Result<String, String> {
+            get(v, k)?.as_str().map(str::to_string).ok_or_else(|| format!("Task_Model: `{k}` of {of} is not a string"))
+        };
+        let number_of = |v: &Value, k: &str, of: &str| -> Result<u64, String> {
+            get(v, k)?.as_u64().ok_or_else(|| format!("Task_Model: `{k}` of {of} is not a whole number from 0 to 2^64 - 1"))
+        };
         let mut tasks = Vec::new();
-        for t in get(&json, "tasks")?.as_array().ok_or("Task_Model: tasks is not a list")? {
+        for (n, t) in get(&json, "tasks")?.as_array().ok_or("Task_Model: tasks is not a list")?.iter().enumerate() {
+            let id = text_of(t, "id", &format!("Task {n}"))?;
+            let of = format!("Task `{id}`");
             tasks.push(TaskInput {
-                id: get(t, "id")?.as_str().unwrap_or("").to_string(),
-                partition: get(t, "partition")?.as_str().unwrap_or("").to_string(),
-                priority: get(t, "priority")?.as_u64().unwrap_or(0),
-                fpu: get(t, "fpu")?.as_bool().unwrap_or(false),
-                entry: get(t, "entry")?.as_str().unwrap_or("").to_string(),
+                partition: text_of(t, "partition", &of)?,
+                priority: number_of(t, "priority", &of)?,
+                fpu: get(t, "fpu")?.as_bool().ok_or_else(|| format!("Task_Model: `fpu` of {of} is not true or false"))?,
+                entry: text_of(t, "entry", &of)?,
+                id,
             });
         }
         let mut partitions = Vec::new();
-        for p in get(&json, "partitions")?.as_array().ok_or("Task_Model: partitions is not a list")? {
+        for (n, p) in get(&json, "partitions")?.as_array().ok_or("Task_Model: partitions is not a list")?.iter().enumerate() {
+            let id = text_of(p, "id", &format!("Partition {n}"))?;
             let regions = get(p, "regions")?;
-            partitions.push(PartitionInput { id: get(p, "id")?.as_str().unwrap_or("").to_string(), stack: get(&regions, "stack")?.as_u64().unwrap_or(0) });
+            let stack = number_of(&regions, "stack", &format!("the regions of Partition `{id}`"))?;
+            partitions.push(PartitionInput { id, stack });
         }
         let layout = get(&json, "layout")?;
         let kram = get(&layout, "kernel_ram")?;
-        let base = get(&kram, "base")?.as_u64().unwrap_or(0);
-        let size_log2 = get(&kram, "size_log2")?.as_u64().unwrap_or(0);
+        let base = number_of(&kram, "base", "layout.kernel_ram")?;
+        let size_log2 = number_of(&kram, "size_log2", "layout.kernel_ram")?;
+        // An address space of 32 bits: a region of 2^32 bytes or more is no
+        // Kernel RAM region, and `1 << 64` is no number.
+        if size_log2 >= 32 {
+            return Err(format!("Task_Model: `size_log2` of layout.kernel_ram is {size_log2}; a region of 2^{size_log2} bytes does not exist on a 32-bit Target"));
+        }
         Ok(ModelInputs { tasks, partitions, kernel_ram_base: base, kernel_ram_size: 1u64 << size_log2 })
     }
 }
@@ -147,12 +166,13 @@ pub fn msp_bound(i: &MspInputs) -> (u64, Vec<String>) {
     // (2026-11-26); a term that does not fit 64 bits is a bound no region holds.
     let records = i.levels.saturating_mul(i.record);
     let fatal_frame = if i.any_fp { FP_FRAME } else { BASIC_FRAME } as u64;
+    let al = crate::bound_v::FRAME_ALIGN;
     let (before, start, nested, bound) = crate::bound_v::msp_value(i).unwrap_or((u64::MAX, u64::MAX, u64::MAX, u64::MAX));
     let terms = vec![
-        format!("worst entry {} + {} Job levels x {} (level records) + {BASIC_FRAME} (exception frame from the idle loop) = {before}", i.worst, i.levels, i.record),
-        format!("the start with a HardFault or NMI in it: {} + {BASIC_FRAME} + {} = {start}", i.reset, i.fatal),
+        format!("worst entry {} + {} Job levels x {} (level records) + {BASIC_FRAME} + {al} (exception frame from the idle loop and its alignment word) = {before}", i.worst, i.levels, i.record),
+        format!("the start with a HardFault or NMI in it: {} + {BASIC_FRAME} + {al} (alignment word) + {} = {start}", i.reset, i.fatal),
         format!(
-            "handlers nested: worst handler {} + {records} (level records) + {BASIC_FRAME} (idle frame) + {} x {BASIC_FRAME} (a handler preempted at its entry instruction) + {fatal_frame} + {} (a HardFault or NMI in it) = {nested}",
+            "handlers nested: worst handler {} + {records} (level records) + {BASIC_FRAME} + {al} (idle frame and its alignment word) + {} x {BASIC_FRAME} (a handler preempted at its entry instruction) + {fatal_frame} + {al} + {} (a HardFault or NMI in it, with its alignment word) = {nested}",
             i.worst_handler, i.levels, i.fatal
         ),
     ];
@@ -194,6 +214,18 @@ fn unnamed_vectors(elf: &rsk_elf::Elf, functions: &[FunctionReport]) -> Result<V
 
 /// The per-Task usages and per-region bounds, with the violations of
 /// R37.2 and R37.3 and explanatory notes.
+/// A Task of no Partition of the model would be in no region's sum (the
+/// audit of 2026-12-05, finding 76): a violation for each.
+fn tasks_of_no_partition(model: &ModelInputs) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for t in &model.tasks {
+        if !model.partitions.iter().any(|p| p.id == t.partition) {
+            out.push(Violation { rule: "R37.2", message: format!("Task `{}`: its Partition `{}` is not a Partition of the Task_Model, so its stack usage is counted in no region", t.id, t.partition) });
+        }
+    }
+    out
+}
+
 pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionReport]) -> Result<(Vec<TaskUsage>, Vec<RegionBound>, Vec<Violation>, Vec<String>), String> {
     let mut tasks = Vec::new();
     let mut violations = Vec::new();
@@ -201,6 +233,13 @@ pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionRepo
     for t in &model.tasks {
         match find_entry(functions, &t.entry) {
             Some(f) => {
+                // The initial frame and the frame stacked on preemption.
+                // No alignment word is added (the audit of 2026-12-05,
+                // finding 72, which concerns the main stack): the initial
+                // frame is popped before the wrapper's first instruction,
+                // so its 32 bytes lie under the wrapper's usage and cover
+                // the 4 bytes a frame stacked at an arbitrary instruction
+                // may take beyond its size.
                 let frame_bytes = BASIC_FRAME + if t.fpu { FP_FRAME } else { BASIC_FRAME };
                 if let Some(r) = &f.unbounded {
                     violations.push(Violation { rule: "R37.3", message: format!("Task `{}`: its Job wrapper `{}` has no stack bound: {r}", t.id, f.name) });
@@ -210,6 +249,7 @@ pub fn bounds(elf: &rsk_elf::Elf, model: &ModelInputs, functions: &[FunctionRepo
             None => violations.push(Violation { rule: "R37.1", message: format!("Task `{}`: no function named `{}` in the binary", t.id, t.entry) }),
         }
     }
+    violations.extend(tasks_of_no_partition(model));
     let mut regions = Vec::new();
     for p in &model.partitions {
         let mut jobs: Vec<(u32, u32)> = Vec::new();
@@ -314,23 +354,69 @@ mod tests {
 
     #[test]
     fn the_msp_bound_counts_the_start_and_nested_handlers() {
-        // The start with a fault in it is the worst here: 3120 + 32 + 1528.
+        // The start with a fault in it is the worst here: 3120 + 32 + 4 + 1528
+        // (4,680 until 2026-12-06: the alignment word, finding 72).
         let (bound, terms) = msp_bound(&inputs());
-        assert_eq!(bound, 4680);
+        assert_eq!(bound, 4684);
         assert_eq!(terms.len(), 3);
-        // Handlers nested: 1944 + 728 + 32 + 224 + 104 + 1528.
+        // Handlers nested: 1944 + 728 + 32 + 4 + 224 + 104 + 4 + 1528 (4,560
+        // until 2026-12-06).
         let (bound, _) = msp_bound(&MspInputs { reset: 100, ..inputs() });
-        assert_eq!(bound, 4560);
+        assert_eq!(bound, 4568);
         // Without a floating-point context the fatal frame is the basic one.
         let (bound, _) = msp_bound(&MspInputs { reset: 100, any_fp: false, record: 40, ..inputs() });
-        assert_eq!(bound, 1944 + 280 + 32 + 224 + 32 + 1528);
+        assert_eq!(bound, 1944 + 280 + 32 + 4 + 224 + 32 + 4 + 1528);
     }
 
     #[test]
     fn the_msp_bound_is_never_below_the_earlier_rule() {
         for (worst, reset, handler, fatal, levels) in [(3120, 3120, 1944, 1528, 7), (5000, 5000, 10, 0, 1), (900, 100, 900, 0, 0), (2000, 50, 2000, 3, 8)] {
             let i = MspInputs { worst, reset, worst_handler: handler, fatal, levels, record: 104, any_fp: true };
-            assert!(msp_bound(&i).0 >= worst + levels * 104 + 32, "{i:?}");
+            assert!(msp_bound(&i).0 >= worst + levels * 104 + 32 + 4, "{i:?}");
         }
+    }
+
+    fn model_text(task: &str, kram: &str) -> String {
+        format!(r#"{{"tasks":[{task}],"partitions":[{{"id":"p","regions":{{"stack":1024}}}}],"layout":{{"kernel_ram":{kram}}}}}"#)
+    }
+
+    const TASK: &str = r#"{"id":"t","partition":"p","priority":3,"fpu":true,"entry":"::app::rsk_jobs::t"}"#;
+    const KRAM: &str = r#"{"base":536870912,"size_log2":13}"#;
+
+    /// Finding 76 of the audit of 2026-12-05: a field of another type is a
+    /// refusal that names it, not a default.
+    #[test]
+    fn a_field_of_another_type_is_refused() {
+        let m = ModelInputs::parse(&model_text(TASK, KRAM)).unwrap();
+        assert_eq!((m.tasks[0].priority, m.tasks[0].fpu, m.partitions[0].stack, m.kernel_ram_size), (3, true, 1024, 8192));
+        for (from, to, names) in [
+            (r#""fpu":true"#, r#""fpu":"true""#, "`fpu` of Task `t`"),
+            (r#""priority":3"#, r#""priority":-3"#, "`priority` of Task `t`"),
+            (r#""priority":3"#, r#""priority":3.5"#, "`priority` of Task `t`"),
+            (r#""partition":"p""#, r#""partition":7"#, "`partition` of Task `t`"),
+            (r#""entry":"::app::rsk_jobs::t""#, r#""entry":null"#, "`entry` of Task `t`"),
+            (r#""id":"t""#, r#""id":1"#, "`id` of Task 0"),
+        ] {
+            let e = ModelInputs::parse(&model_text(&TASK.replace(from, to), KRAM)).unwrap_err();
+            assert!(e.contains(names), "{to}: {e}");
+        }
+        let e = ModelInputs::parse(&model_text(TASK, KRAM).replace(r#""stack":1024"#, r#""stack":"1024""#)).unwrap_err();
+        assert!(e.contains("`stack` of the regions of Partition `p`"), "{e}");
+        let e = ModelInputs::parse(&model_text(TASK, r#"{"base":"0x20000000","size_log2":13}"#)).unwrap_err();
+        assert!(e.contains("`base` of layout.kernel_ram"), "{e}");
+        for n in [32u64, 64, 4096] {
+            let e = ModelInputs::parse(&model_text(TASK, &format!(r#"{{"base":0,"size_log2":{n}}}"#))).unwrap_err();
+            assert!(e.contains("size_log2"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_task_of_no_partition_is_a_violation() {
+        let mut m = ModelInputs::parse(&model_text(TASK, KRAM)).unwrap();
+        assert!(tasks_of_no_partition(&m).is_empty());
+        m.tasks[0].partition = "q".to_string();
+        let v = tasks_of_no_partition(&m);
+        assert_eq!(v.len(), 1);
+        assert!(v[0].rule == "R37.2" && v[0].message.contains("Task `t`") && v[0].message.contains("`q`"), "{}", v[0].message);
     }
 }

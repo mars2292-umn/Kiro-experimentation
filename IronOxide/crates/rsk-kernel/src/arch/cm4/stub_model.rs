@@ -246,10 +246,16 @@ pub open spec fn call_ret(s: M, h: M, v: int) -> M {
 
 /// The SVC handler's call: the callee returns `v` in R0 and may write the
 /// caller's exception frame (the results of the service), the eight words at
-/// `frame`, when that frame is on the main stack (`on_msp`).
-pub open spec fn call_svc(s: M, h: M, frame: int, on_msp: bool, v: int) -> M {
+/// `frame`, wherever that frame lies: on the main stack below the records,
+/// or on a Job's process stack. Until 2026-12-06 the model let the callee
+/// write the frame only on the main stack, and so kept a process-stack
+/// frame that lies above the main stack pointer, which is not what the
+/// service does to the reply word (corrected on the user's word; the
+/// theorems below take the premise that such a frame does not overlap the
+/// stub's two pushed words or the main stack's records).
+pub open spec fn call_svc(s: M, h: M, frame: int, v: int) -> M {
     let c = call(s, h);
-    setr(M { mem: |x: int| if on_msp && frame <= x < frame + 32 { (h.mem)(x) } else { (c.mem)(x) }, ..c }, 0, v)
+    setr(M { mem: |x: int| if frame <= x < frame + 32 { (h.mem)(x) } else { (c.mem)(x) }, ..c }, 0, v)
 }
 
 // ---- rsk_irq_entry.
@@ -520,6 +526,56 @@ pub open spec fn entry_frame(s: M, g: int) -> Frame {
     }
 }
 
+/// The bytes of the main stack the records `fs` take, gaps included.
+pub open spec fn frames_len(fs: Seq<Frame>) -> int
+    decreases fs.len(),
+{
+    if fs.len() == 0 {
+        0
+    } else {
+        frame_size(fs.last()) + fs.last().gap + frames_len(fs.drop_last())
+    }
+}
+
+/// Memory that agrees on the bytes the records take holds the same records
+/// (2026-12-06: what a write outside the main stack's records, such as the
+/// service's into a Job's process-stack frame, leaves).
+pub proof fn lemma_frames_ext_in(m1: spec_fn(int) -> int, m2: spec_fn(int) -> int, sp: int, fs: Seq<Frame>)
+    requires
+        forall|x: int| sp <= x < sp + frames_len(fs) ==> m1(x) == #[trigger] m2(x),
+        frames_at(m1, sp, fs),
+    ensures frames_at(m2, sp, fs),
+    decreases fs.len(),
+{
+    if fs.len() > 0 {
+        let f = fs.last();
+        let b = if f.has_fp { sp + 64 } else { sp };
+        assert(frames_len(fs) == frame_size(f) + f.gap + frames_len(fs.drop_last()));
+        lemma_frames_len_nonneg(m1, sp + frame_size(f) + f.gap, fs.drop_last());
+        assert forall|i: int| 0 <= i < 10 implies m2(b + 4 * i) == #[trigger] f.regs[i] by {
+            assert(m1(b + 4 * i) == m2(b + 4 * i));
+        }
+        if f.has_fp {
+            assert forall|i: int| 0 <= i < 16 implies m2(sp + 4 * i) == #[trigger] f.fpv[i] by {
+                assert(m1(sp + 4 * i) == m2(sp + 4 * i));
+            }
+        }
+        lemma_frames_ext_in(m1, m2, sp + frame_size(f) + f.gap, fs.drop_last());
+    }
+}
+
+/// The records on a stack take no negative number of bytes.
+pub proof fn lemma_frames_len_nonneg(m: spec_fn(int) -> int, sp: int, fs: Seq<Frame>)
+    requires frames_at(m, sp, fs),
+    ensures frames_len(fs) >= 0,
+    decreases fs.len(),
+{
+    if fs.len() > 0 {
+        let f = fs.last();
+        lemma_frames_len_nonneg(m, sp + frame_size(f) + f.gap, fs.drop_last());
+    }
+}
+
 /// Memory that agrees at and above `sp` holds the same records there.
 pub proof fn lemma_frames_ext(m1: spec_fn(int) -> int, m2: spec_fn(int) -> int, sp: int, fs: Seq<Frame>)
     requires
@@ -748,7 +804,7 @@ pub proof fn theorem_irq_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
 /// model). With the cores' `a1_step` this is the stubs' share of
 /// `entry::a1_run`: between the return of one core and the call of the
 /// next, no stub instruction changes the mask.
-pub proof fn lemma_stubs_keep_basepri(s: M, h: M, out: int, v: (int, int, int, int), frame: int, on_msp: bool, n: int, g: int)
+pub proof fn lemma_stubs_keep_basepri(s: M, h: M, out: int, v: (int, int, int, int), frame: int, n: int, g: int)
     ensures
         irq_to_call(s).basepri == s.basepri, irq_after_call(s).basepri == s.basepri,
         irq_dispatch(s).basepri == s.basepri, irq_restore(s).basepri == s.basepri,
@@ -761,7 +817,7 @@ pub proof fn lemma_stubs_keep_basepri(s: M, h: M, out: int, v: (int, int, int, i
         mm_to_call(s).basepri == s.basepri, fault_to_call(s).basepri == s.basepri,
         call(s, h).basepri == h.basepri, call_ret(s, h, v.0).basepri == h.basepri,
         call_out4(s, h, out, v.0, v.1, v.2, v.3).basepri == h.basepri,
-        call_svc(s, h, frame, on_msp, v.0).basepri == h.basepri,
+        call_svc(s, h, frame, v.0).basepri == h.basepri,
         exc_enter_handler(s, n, g, h).basepri == s.basepri,
         exc_return_handler(s, g, n).basepri == s.basepri,
 {
@@ -777,7 +833,7 @@ pub proof fn lemma_irq_stub_basepri(s: M, h: M, p: (int, int, int, int))
         unwind_entry(irq_to_unwind(irq_restore(irq_called(s, h, p)))).basepri == h.basepri,
 {
     let c = irq_to_call(s);
-    lemma_stubs_keep_basepri(c, h, (c.mem)(c.sp), p, 0, false, 0, 0);
+    lemma_stubs_keep_basepri(c, h, (c.mem)(c.sp), p, 0, 0, 0);
 }
 
 /// A Kernel-level stub, whole (the SVC's; the faults' have the same tail): returning as entered or reaching `rsk_unwind`, BASEPRI is
@@ -785,7 +841,7 @@ pub proof fn lemma_irq_stub_basepri(s: M, h: M, p: (int, int, int, int))
 pub proof fn lemma_svc_stub_basepri(s: M, h: M, hop: int)
     ensures ({
         let c = svc_to_call(s);
-        let u = kentry_after_call(call_svc(c, h, c.r[0], !has_bit(s.lr, 0x4), hop));
+        let u = kentry_after_call(call_svc(c, h, c.r[0], hop));
         kentry_return(u).basepri == h.basepri && unwind_entry(u).basepri == h.basepri
     }),
 {
@@ -1022,7 +1078,8 @@ pub proof fn lemma_kentry_tail<K: KernelOps>(s: M, c: M, t: M, k1: &K, s0: ArchS
         t.sp == c.sp && t.r[0] == hop && t.fp == s.fp && t.psp == s.psp && t.control == s.control,
         (t.mem)(c.sp) == (c.mem)(c.sp) && (t.mem)(c.sp + 4) == (c.mem)(c.sp + 4),
         forall|i: int| 5 <= i <= 11 ==> t.r[i] == s.r[i],
-        forall|x: int| x >= s.sp + g ==> (s.mem)(x) == #[trigger] (t.mem)(x),
+        // (Since 2026-12-06 asked only of the bytes the records take.)
+        forall|x: int| s.sp + g <= x < s.sp + g + frames_len(fs) ==> (s.mem)(x) == #[trigger] (t.mem)(x),
     ensures ({
         let u = kentry_after_call(t);
         &&& wf(u)
@@ -1046,7 +1103,7 @@ pub proof fn lemma_kentry_tail<K: KernelOps>(s: M, c: M, t: M, k1: &K, s0: ArchS
     let u = kentry_after_call(t);
     lemma_match_same(s0, s1, fs);
     k1.lemma_stack_rising();
-    lemma_frames_ext(s.mem, u.mem, s.sp + g, fs);
+    lemma_frames_ext_in(s.mem, u.mem, s.sp + g, fs);
     if hop != 0 {
         super::entry::lemma_plan_number(k1, s1, hop);
         super::entry::lemma_chain_len(k1, s1);
@@ -1064,9 +1121,14 @@ pub proof fn theorem_svc_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
         wf(s), world(s0, s.mem, s.sp + g, fs, tpsp), hw_entry(s.lr, g, tpsp), k1.inv(),
         has_bit(s.lr, 0x8),
         super::entry::kentry_rel(k1, s0, s1, hop),
+        // A Job's frame, on its process stack, overlaps neither the two
+        // words this stub pushes nor the main stack's records (2026-12-06,
+        // with the correction of `call_svc`): it lies below them or above
+        // the last record.
+        has_bit(s.lr, 0x4) ==> s.psp + 32 <= s.sp - 8 || s.sp + g + frames_len(fs) <= s.psp,
     ensures ({
         let c = svc_to_call(s);
-        let t = call_svc(c, h, c.r[0], !has_bit(s.lr, 0x4), hop);
+        let t = call_svc(c, h, c.r[0], hop);
         let u = kentry_after_call(t);
         &&& c.r[0] == (if has_bit(s.lr, 0x4) { s.psp } else { s.sp }) && c.r[1] == s.lr
         &&& u.sp == s.sp && u.lr == s.lr && u.fp == s.fp && u.r[0] == hop
@@ -1077,7 +1139,8 @@ pub proof fn theorem_svc_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
     }),
 {
     let c = svc_to_call(s);
-    let t = call_svc(c, h, c.r[0], !has_bit(s.lr, 0x4), hop);
+    let t = call_svc(c, h, c.r[0], hop);
+    lemma_frames_len_nonneg(s.mem, s.sp + g, fs);
     lemma_kentry_tail(s, c, t, k1, s0, s1, hop, fs, g, tpsp);
 }
 

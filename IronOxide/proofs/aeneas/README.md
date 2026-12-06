@@ -376,6 +376,15 @@ by each function of `Sched/Trace.lean`'s vocabulary and so by every entry
 core). After a change to a stub (`cargo xtask stubs`), the three
 composition files follow `Sched/StubPaths.lean`'s offsets.
 
+Of 2026-12-06, handwritten (the audit's low findings 22, 107 and 108):
+`lean/Sched/OnStackRun.lean` (the on-stack fact at every state of a run of
+entries, `arun_onstack`, and a stopped or restarted Partition's Jobs ended),
+`lean/Sched/NvicActive.lean` (the machine of `Sched/NvicLate.lean` with the
+set of active exceptions as state; `execa_active`: it is the one vector
+being served) and `lean/Sched/ChargeHand.lean` (the timer core, a dispatch
+and the SVC core of a Job's end hand the charge point's count to the
+Kernel).
+
 ## The multiparty progress theorem on the checker as compiled (Verification_Plan 5.20)
 
 `lean/Proto/Proto.lean` is the Aeneas translation of `rsk-protocol`'s

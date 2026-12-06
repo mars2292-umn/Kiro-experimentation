@@ -303,7 +303,31 @@ pub struct CallGraph {
     pub fetch_probes: Vec<usize>,
 }
 
+/// The end of the code and RAM address range of an Armv7-M Target: the
+/// peripherals start here (the limit of `flow_v::decoded_check`).
+pub const CODE_LIMIT: u32 = 0x4000_0000;
+
 impl CallGraph {
+    /// Refuses a function symbol with a byte at or above `CODE_LIMIT`,
+    /// before anything of it is decoded (the audit of 2026-12-05, finding
+    /// 77). The decoder and this file add an instruction's address, its
+    /// length and a branch displacement (under 2^24 in either direction)
+    /// without a check; below the limit none of these sums leaves the range
+    /// of its type. Until 2026-12-06 such a symbol reached the decoder, and
+    /// the tool panicked on the overflow in a build with overflow checks,
+    /// where it now answers with an error (exit status 2). The certificate's
+    /// own gate (`flow_v::decoded_check`, the same limit) is unchanged.
+    fn addresses_in_range(funcs: &[(String, u32, u32)]) -> Result<(), String> {
+        for (name, address, size) in funcs {
+            if *address as u64 + *size as u64 > CODE_LIMIT as u64 {
+                return Err(format!(
+                    "binary: function `{name}` at {address:#010x} with {size} bytes has a byte at or above {CODE_LIMIT:#010x}: no code of a Target is there, and the tool decodes nothing above it"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Decodes every function symbol of the executable sections.
     pub fn build(elf: &rsk_elf::Elf) -> Result<CallGraph, String> {
         let symbols = elf.symbols().map_err(|e| format!("binary: {e}"))?;
@@ -314,6 +338,7 @@ impl CallGraph {
             .collect();
         funcs.sort_by_key(|f| f.1);
         funcs.dedup_by_key(|f| f.1);
+        Self::addresses_in_range(&funcs)?;
         let func_addrs: BTreeSet<u32> = funcs.iter().map(|f| f.1).collect();
         let starts: Vec<u32> = funcs.iter().map(|f| f.1).collect();
         let literal = |a: u32| -> Option<u32> {
@@ -760,6 +785,19 @@ impl CallGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Finding 77 of the audit of 2026-12-05: a function symbol near the
+    /// top of the address range is an error before anything is decoded.
+    #[test]
+    fn a_function_above_the_code_range_is_refused_before_decoding() {
+        let f = |a: u32, n: u32| vec![("f".to_string(), a, n)];
+        assert!(CallGraph::addresses_in_range(&f(0x0000_1000, 64)).is_ok());
+        assert!(CallGraph::addresses_in_range(&f(0x3FFF_FFC0, 64)).is_ok());
+        for (a, n) in [(0x3FFF_FFC0, 66), (0x7FFF_FF00, 16), (0xFFFF_FC00, 0x400), (0xFFFF_FFFE, 2)] {
+            let e = CallGraph::addresses_in_range(&f(a, n)).unwrap_err();
+            assert!(e.contains("`f`") && e.contains("0x40000000"), "{e}");
+        }
+    }
 
     /// `first_unmasked`: a body that masks after its prologue's stack
     /// decrements and register moves has none; a store, a load, a branch, a

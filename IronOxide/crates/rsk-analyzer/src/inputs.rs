@@ -189,15 +189,15 @@ pub fn prepare(
     // twice, have no rule that says which is meant (the gate would take
     // the first of a designated method, and compare a static bound with
     // the first measured record only, R33.5).
-    for (i, r) in wcet.records.iter().enumerate() {
-        if wcet.records[..i].iter().any(|q| q.item == r.item && q.method == r.method) {
-            early.push(reject("R28.7", format!("WCET_Records: `{}` has two records of method `{}`; one record an item and method", r.item, r.method)));
-        }
+    // The two scans are `copy_v::repeated_records` and
+    // `copy_v::repeated_parameters` (verified, 2026-12-06): every position
+    // that repeats an earlier one, in order, and no other.
+    for i in copy_v::repeated_records(&wcet.records) {
+        let r = &wcet.records[i];
+        early.push(reject("R28.7", format!("WCET_Records: `{}` has two records of method `{}`; one record an item and method", r.item, r.method)));
     }
-    for (i, q) in timing.parameters.iter().enumerate() {
-        if timing.parameters[..i].iter().any(|x| x.symbol == q.symbol) {
-            early.push(reject("R13.3", format!("Kernel_Timing_Parameter `{}` is given twice", q.symbol)));
-        }
+    for i in copy_v::repeated_parameters(&timing.parameters) {
+        early.push(reject("R13.3", format!("Kernel_Timing_Parameter `{}` is given twice", timing.parameters[i].symbol)));
     }
     // R28.3, R33.4: a measured record of a HIL build is of the analysed
     // configuration (that build's Generated_Config checksum is the

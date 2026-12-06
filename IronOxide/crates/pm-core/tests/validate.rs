@@ -391,6 +391,41 @@ fn limit_shortened_av_delay_not_below_30_ms() {
     }
 }
 
+/// Since 2026-12-06 (finding 100 of the audit of 2026-12-05): with the
+/// Dynamic AV Delay On, Minimum Dynamic AV Delay less the Sensed AV Delay
+/// Offset ≥ 30 ms, in DDD; with it Off the minimum is not compared. The
+/// audit's set (Fixed 150 ms, Minimum 30 ms, Offset 100 ms) is refused.
+#[test]
+fn limit_shortened_dynamic_av_delay_not_below_30_ms() {
+    for (code, _, ddd) in fixed_rate_modes() {
+        for dynamic in [0, 1] {
+            for min in values(word::MIN_DYNAMIC_AV) {
+                for offset in values(word::SENSED_AV_OFFSET) {
+                    let mut w = loose(code);
+                    w[word::FIXED_AV] = 300;
+                    w[word::DYNAMIC_AV] = dynamic;
+                    w[word::MIN_DYNAMIC_AV] = min;
+                    w[word::SENSED_AV_OFFSET] = offset;
+                    let before = validate(&{
+                        let mut v = w;
+                        v[word::SENSED_AV_OFFSET] = 0;
+                        v
+                    })
+                    .is_some();
+                    assert!(before, "mode {code}: the set without an offset is admitted");
+                    assert_eq!(validate(&w).is_some(), !ddd || dynamic == 0 || min >= offset + 30, "mode {code} dynamic {dynamic} minimum {min} offset {offset}");
+                }
+            }
+        }
+    }
+    let mut w = loose(1);
+    assert_eq!(Mode::PROGRAMMABLE[1], Mode::DDD);
+    (w[word::FIXED_AV], w[word::DYNAMIC_AV], w[word::MIN_DYNAMIC_AV], w[word::SENSED_AV_OFFSET]) = (150, 1, 30, 100);
+    assert!(validate(&w).is_none());
+    w[word::DYNAMIC_AV] = 0;
+    assert!(validate(&w).is_some());
+}
+
 /// Since task 19.5 the Atrial Tachycardia Response, hysteresis and Rate
 /// Smoothing are accepted in every Mode (until then this test had the
 /// first refused in the tracking Modes and the other two everywhere).
@@ -519,7 +554,9 @@ fn each_word_in_ddd_is_accepted_exactly_at_its_table_values_within_the_limits() 
                 && w[word::VRP].saturating_mul(1_000) < 60_000_000 / w[word::URL].max(1)
                 && (w[word::PVARP].saturating_add(w[word::FIXED_AV])).saturating_mul(1_000) <= 60_000_000 / w[word::URL].max(1)
                 && (w[word::DYNAMIC_AV] != 1 || w[word::MIN_DYNAMIC_AV] <= w[word::FIXED_AV])
-                && w[word::FIXED_AV] >= w[word::SENSED_AV_OFFSET].saturating_add(30);
+                && w[word::FIXED_AV] >= w[word::SENSED_AV_OFFSET].saturating_add(30)
+                // Since 2026-12-06 (finding 100 of the audit of 2026-12-05).
+                && (w[word::DYNAMIC_AV] != 1 || w[word::MIN_DYNAMIC_AV] >= w[word::SENSED_AV_OFFSET].saturating_add(30));
             // Since task 19.5 no stage rule (it had hysteresis, Rate
             // Smoothing and ATR refused here); hysteresis has its limit.
             let hysteresis = w[word::HRL] == 0 || w[word::HRL] <= w[word::LRL];

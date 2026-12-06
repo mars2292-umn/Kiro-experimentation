@@ -957,6 +957,28 @@ fn qemu_spike(ws: &Workspace, target_dir: &Path, store: &mut Store, manifest_id:
     commands
 }
 
+/// The exit status by which the job and the rig judge an Analyzer run
+/// (the audit of 2026-12-05, finding 66). Since 2026-12-06 the Analyzer
+/// ends a run it stops for R28.2, R28.4 or R33.5 with the result FAIL,
+/// status 1 and no result row, where it ended with status 2 before. Such a
+/// run is judged as it was: 2 ("no analysis was made"), so that a FAIL
+/// without rows is never read as "no protected Task is among the
+/// unschedulable ones". Every other status is itself.
+pub fn analyzer_judged_status(status: i32, text: &str) -> i32 {
+    let no_analysis = status == 1 && ["[R28.2]", "[R28.4]", "[R33.5]"].iter().any(|k| text.contains(k));
+    if no_analysis {
+        2
+    } else {
+        status
+    }
+}
+
+/// The job's error for a Config_Checker run without the Link_Checker's
+/// stack bounds (R26.2; the audit of 2026-12-05, finding 58).
+fn missing_bounds_message(binary: &str) -> String {
+    format!("Config_Checker: no Link_Checker stack bounds for `{binary}` (the Link_Checker wrote none): the stack region sizes were not checked (R26.2)")
+}
+
 /// R37: the Link_Checker on every Flight_Build binary with a Task_Model;
 /// its `rsk-stack-bounds/1` export is an artifact of the evidence store
 /// (R37.4), which the Config_Checker step then consumes (R26.2).
@@ -1130,6 +1152,8 @@ fn hil_static_checks(ws: &Workspace, target_dir: &Path, builds: &[crate::hil::Hi
         let (link_ok, link_text) = run(&link, "rsk-link");
         if bounds.is_file() {
             conf = conf.arg(&bounds);
+        } else {
+            report.error(Rule::Step, None, missing_bounds_message(&format!("hil-{name}")));
         }
         let (conf_ok, conf_text) = run(&conf, "rsk-confcheck");
         for (tool, prefix, id, kind, what, ok, text, cmd) in [
@@ -2512,8 +2536,7 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
         // before. Such a run is judged here as it was: `judged` is 2 for
         // it, so that a FAIL without rows is never read as "no protected
         // Task unschedulable".
-        let no_analysis = status == 1 && ["[R28.2]", "[R28.4]", "[R33.5]"].iter().any(|k| text.contains(k));
-        let judged = if no_analysis { 2 } else { status };
+        let judged = analyzer_judged_status(status, &text);
         let budget_rejection = judged == 2 && text.contains("[R28.4]") && !text.contains("[R28.2]");
         // A fault-injection configuration (the stress runs) misbehaves by
         // design: its Tasks exceed their Budgets and their deadlines on
@@ -2811,6 +2834,11 @@ fn config_check(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mu
         if bounds.is_file() {
             // R26.2: the stack region sizes against the Link_Checker's bounds.
             cmd = cmd.arg(&bounds);
+        } else {
+            // The audit of 2026-12-05, finding 58: without the bounds the
+            // tool skips the stack comparison with a note and can exit 0.
+            // In the job that is no pass of R26.2 (2026-12-06).
+            report.error(Rule::Step, None, missing_bounds_message(&binary.target_name));
         }
         commands.push(cmd.display());
         let log_name = format!("confcheck-{}.log", binary.target_name);
@@ -3235,6 +3263,29 @@ fn structural_coverage(ws: &Workspace, target_dir: &Path, _sandbox: &Sandbox, st
 #[cfg(test)]
 mod step_tests {
     use super::*;
+
+    /// The audit of 2026-12-05, finding 66: an Analyzer run stopped for a
+    /// missing record, a WCET above the Budget or a measured/static
+    /// inconsistency (FAIL, status 1, the rule in brackets as
+    /// `rsk_analyzer::inputs::Rejection` prints it, no result row) is
+    /// judged as "no analysis was made" (2); a FAIL with result rows, a
+    /// PASS and a rejected input are judged by their own status.
+    #[test]
+    fn an_analyzer_run_without_rows_is_judged_as_no_analysis() {
+        for rule in ["R28.2", "R28.4", "R33.5"] {
+            let text = format!("rsk-analyzer: FAIL\n  [{rule}] Task `sensor`: stopped\n");
+            assert_eq!(analyzer_judged_status(1, &text), 2, "{rule}");
+            // The same text with another status is that status.
+            assert_eq!(analyzer_judged_status(2, &text), 2);
+            assert_eq!(analyzer_judged_status(0, &text), 0);
+        }
+        let rows = "RESULT FAIL\n  control  WCRT 9.1 ms  deadline 8 ms  unschedulable\n";
+        assert_eq!(analyzer_judged_status(1, rows), 1);
+        // Another rule in brackets is not one of the three.
+        assert_eq!(analyzer_judged_status(1, "[R29.5] the recurrence did not converge"), 1);
+        assert_eq!(analyzer_judged_status(2, "[R34.6] rejected"), 2);
+        assert_eq!(analyzer_judged_status(0, "RESULT PASS"), 0);
+    }
 
     /// The total the job prints with each heading is the number of headings
     /// it prints.

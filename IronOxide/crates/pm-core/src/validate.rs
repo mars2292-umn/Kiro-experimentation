@@ -119,7 +119,8 @@ pub mod spec {
     /// Table 19-5 for the Mode `m`: in the Modes that track, LRL ≤ URL,
     /// VRP < URL interval, PVARP + Fixed AV Delay ≤ URL interval and, with
     /// the Dynamic AV Delay On, the minimum ≤ the fixed delay; in the Mode
-    /// that uses the offset, the fixed delay ≥ the offset + 30 ms; in a
+    /// that uses the offset, the fixed delay ≥ the offset + 30 ms and, with
+    /// the Dynamic AV Delay On, the minimum ≥ the offset + 30 ms; in a
     /// rate-adaptive Mode, LRL ≤ MSR, and MSR ≤ URL if the Mode also
     /// tracks; in a Mode that uses hysteresis, with hysteresis on, HRL ≤
     /// LRL.
@@ -132,6 +133,7 @@ pub mod spec {
                 && (w[16]@ + w[4]@) * 1_000 <= 60_000_000 / w[2]@
                 && (w[5]@ != 1 || w[6] <= w[4]))
             && (tracks_spec(m) && m.paces == Chambers::Both ==> w[4]@ >= w[7]@ + 30)
+            && (tracks_spec(m) && m.paces == Chambers::Both && w[5]@ == 1 ==> w[6]@ >= w[7]@ + 30)
             && (m.adaptive || (tracks_spec(m) && w[20]@ == 1) ==> w[1] <= w[3])
             && (tracks_spec(m) && (m.adaptive || w[20]@ == 1) ==> w[3] <= w[2])
             && (hysteresis_spec(m) && w[18]@ != 0 ==> w[18] <= w[1])
@@ -339,7 +341,15 @@ pub const fn delivered_in_e2(m: Mode) -> bool {
 ///   Fixed AV Delay: in the Modes that track (VDD, DDD), the only ones for
 ///   which the Upper Rate Limit limits pacing and the delay can be dynamic;
 /// - Fixed AV Delay less the Sensed AV Delay Offset ≥ 30 ms: in DDD, the
-///   only fixed-rate Mode that uses the offset.
+///   only fixed-rate Mode that uses the offset;
+/// - where the Dynamic AV Delay is On, Minimum Dynamic AV Delay less the
+///   Sensed AV Delay Offset ≥ 30 ms, in the same Mode (since 2026-12-06,
+///   the audit of 2026-12-05, finding 100): the delay after a tracked
+///   Sense is the dynamic delay less the offset, and the dynamic delay
+///   goes down to the minimum, so the limit on the fixed delay alone left
+///   sets whose shortened delay reached 0 (Fixed 150 ms, Minimum 30 ms,
+///   Offset 100 ms). With this limit `step::sensed_av` is 30 ms or more
+///   for every admitted set, which is the reason Table 19-5 gives.
 ///
 /// - LRL ≤ MSR: in the rate-adaptive Modes, the only ones that use the
 ///   Maximum Sensor Rate;
@@ -366,7 +376,8 @@ const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
     } else {
         true
     };
-    let offset = !m.uses_sensed_av_offset() || w[word::FIXED_AV] >= w[word::SENSED_AV_OFFSET] + 30;
+    let offset = !m.uses_sensed_av_offset()
+        || (w[word::FIXED_AV] >= w[word::SENSED_AV_OFFSET] + 30 && (w[word::DYNAMIC_AV] != 1 || w[word::MIN_DYNAMIC_AV] >= w[word::SENSED_AV_OFFSET] + 30));
     // 2026-12-04 (the audit's finding): a tracking Mode with the Atrial
     // Tachycardia Response on uses the MSR too, in ATR Fallback, where
     // the Mode in force is VVIR (PM14.6); until this date its MSR was

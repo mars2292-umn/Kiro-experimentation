@@ -2,7 +2,7 @@
 
 **PACEMAKER on rsk: an experimental Application**
 
-Status: Draft 0.8 (0.8, 2026-11-28, evening: PM-PAR-15 is 7 ms, the user's decision with deadlines of 3, 5 and 7 ms and Budgets of 500 µs for the sporadic Tasks; 0.7, 2026-11-28: PM-PAR-15 is 6 ms, the user's decision with deadlines of 3, 4.5 and 6 ms for the sporadic Tasks; 0.6, 2026-11-25: MSR ≤ URL in VDDR and DDDR, Table 19-5 and PM15.2; 0.5, 2026-11-23: PM-PAR-15 is 4 ms, from task 9.2; amended by `design.md` Draft 0.2, section "Requirements Impact"; 0.4 changes PM27.5 only; nothing implemented; the Task set is the design's Table 2; every open question decided on 2026-11-22). Spec: `pacemaker`. Written 2026-11-22 from the source document, the rsk requirements (`.kiro/specs/rsk-ravenscar-profile/requirements.md`, Draft 0.3) and the rsk tree at that date.
+Status: Draft 0.9 (0.9, 2026-12-06: three criteria reworded on the audit of 2026-12-05, by Claude on the user's word to decide them, each marked where it stands and each to be confirmed or reverted by the user: PM5.2 no longer excludes Off from a Program, as Table 19-1 lists it; PM6.6 words the PG's share from the `control` Job that serves the command, 1,043 ms from the frame's arrival, where it had 923 ms from the arrival; Table 19-5 gains the limit Minimum Dynamic AV Delay less the Sensed AV Delay Offset ≥ 30 ms; 0.8, 2026-11-28, evening: PM-PAR-15 is 7 ms, the user's decision with deadlines of 3, 5 and 7 ms and Budgets of 500 µs for the sporadic Tasks; 0.7, 2026-11-28: PM-PAR-15 is 6 ms, the user's decision with deadlines of 3, 4.5 and 6 ms for the sporadic Tasks; 0.6, 2026-11-25: MSR ≤ URL in VDDR and DDDR, Table 19-5 and PM15.2; 0.5, 2026-11-23: PM-PAR-15 is 4 ms, from task 9.2; amended by `design.md` Draft 0.2, section "Requirements Impact"; 0.4 changes PM27.5 only; nothing implemented; the Task set is the design's Table 2; every open question decided on 2026-11-22). Spec: `pacemaker`. Written 2026-11-22 from the source document, the rsk requirements (`.kiro/specs/rsk-ravenscar-profile/requirements.md`, Draft 0.3) and the rsk tree at that date.
 
 ## Introduction
 
@@ -187,7 +187,7 @@ Terms of the rsk Glossary (Application, Partition, Task, Job, Release, Release_S
 #### Acceptance Criteria
 
 1. THE PG SHALL be programmable to each of the Modes Off, DDDR, VDDR, DDIR, DOOR, VOOR, AOOR, VVIR, AAIR, DDD, VDD, DDI, DOO, VOO, AOO, VVI, AAI, VVT and AAT [PM §3.5].
-2. THE PG SHALL offer the Modes OVO, OAO, ODO and OOO in temporary operation only [PM §3.5].
+2. THE PG SHALL offer the Modes OVO, OAO and ODO in temporary operation only [PM §3.5]. The Mode Off (OOO) SHALL be offered in temporary operation and SHALL also be accepted in a Program, since the source's table of programmable parameters lists Off among the Modes (Table 19-1). (Reworded 2026-12-06: until then this criterion named OOO with the three, which Table 19-1 and the PG contradicted; the audit of 2026-12-05.)
 3. WHILE the response to sensing is O, THE PG SHALL deliver Paces without regard to Senses [PM §3.5.1].
 4. WHILE the response to sensing is T, WHEN a non-refractory Sense occurs in a Chamber, THE PG SHALL deliver a Pace to that Chamber immediately [PM §3.5.2], which SHALL mean within PM-PAR-01 of the Sense (a choice of this spec, decided 2026-11-22); the measured delay SHALL be reported.
 5. WHILE the response to sensing is I, WHEN a non-refractory Sense occurs in a Chamber, THE PG SHALL cancel the Pace pending for that Chamber [PM §3.5.3]. A Sense that precedes the pending Pace by less than PM-PAR-15 need not cancel it: a Sense is acted on by a Job, and a hardware inhibit is outside this design (PD-04); the window SHALL be measured and each such Pace recorded.
@@ -206,7 +206,7 @@ Terms of the rsk Glossary (Application, Partition, Task, Job, Release, Release_S
 3. WHILE in the Temporary State, THE PG SHALL pace with the temporary parameters and SHALL leave the permanent parameters unchanged [PM §3.6.2].
 4. WHEN the link to the DCM is broken, a Pace-Now command is received, or the DCM commands the end of temporary pacing, THE PG SHALL leave the Temporary State [PM §3.6.2].
 5. WHEN the DCM commands Pace-Now, THE PG SHALL enter the Pace-Now State with the Mode VVI, an LRL of 65 ppm, a ventricular amplitude of 5.0 V ±0.5 V, a pulse width of 1.00 ms ±0.02 ms, a VRP of 320 ms ±8 ms, and a ventricular sensitivity of 1.5 mV [PM §3.6.3].
-6. WHEN the DCM commands Pace-Now, THE PG SHALL deliver the first Pace-Now pulse within two cardiac cycles plus 500 ms of the last user action that the command needs [PM §3.6.3]. The PG's share SHALL be: the first pulse no later than one Pace-Now LRL interval (923 ms) after the command arrives at the PG (a choice of this spec, decided 2026-11-22); the HIL_Rig SHALL measure the whole time from the DCM_Stub's send against the source's bound, the two cardiac cycles counted at the rate in force when the command is sent.
+6. WHEN the DCM commands Pace-Now, THE PG SHALL deliver the first Pace-Now pulse within two cardiac cycles plus 500 ms of the last user action that the command needs [PM §3.6.3]. The PG's share SHALL be: the `control` Job that serves the command no later than 120 ms after the command's frame arrives at the PG (one transfer of the link, one `link` Job and one `control` period: 50 + 50 + 20 ms), and the first pulse no later than one Pace-Now LRL interval (923 ms) after that Job, so no later than 1,043 ms after the arrival (a choice of this spec, decided 2026-11-22 as 923 ms from the arrival; reworded 2026-12-06 to what the design's timing table and the PG give, the audit of 2026-12-05, finding 97: a pulse 923 ms from the arrival would need the PG to place it less than one Pace-Now interval after it learns of the command); the HIL_Rig SHALL measure the whole time from the DCM_Stub's send against the source's bound, the two cardiac cycles counted at the rate in force when the command is sent.
 7. WHILE in the Pace-Now State, THE PG SHALL continue Pace-Now pacing until the DCM changes the Mode [PM §3.6.3].
 
 ### Requirement 7: Power-On Reset (Stage E3) [S, P]
@@ -463,6 +463,7 @@ The Upper Rate Limit stays a stored, programmable value in every Mode, since ATR
 | VRP < URL interval; ARP < URL interval | A Chamber is not refractory for a whole cycle at the highest rate |
 | PVARP + Fixed AV Delay ≤ URL interval | The atrium can be sensed and tracked up to the URL |
 | Fixed AV Delay + Sensed AV Delay Offset ≥ 30 ms | The shortened AV delay stays at or above the smallest AV delay the source allows |
+| Minimum Dynamic AV Delay + Sensed AV Delay Offset ≥ 30 ms, where the Dynamic AV Delay is On (DDD, DDDR) | The same reason for the dynamic delay, which goes down to its minimum. Not a limit of the source's text: added 2026-12-06 (the audit of 2026-12-05, finding 100), since the limit on the fixed delay alone admitted sets whose delay after a tracked Sense reached 0 |
 
 ### Part G — DCM and telemetry
 
@@ -662,7 +663,7 @@ Each question is to be resolved, or deferred with a recorded reason, before the 
 | PM-ORQ-03 | **Resolved 2026-11-22 (user).** A rate's ±8 ms is the tolerance of its interval. | PM-ASM-02 |
 | PM-ORQ-04 | **Resolved 2026-11-22 (user).** Both pulse-width tolerances apply as stated; hardware timing meets both (PM28.2). Only the regulated amplitude set is implemented, nominal 3.5 V (PM3.2). | PM3.2, PM3.3, PM6.5, PM7.1, PM28.2 |
 | PM-ORQ-05 | **Resolved 2026-11-22 (user).** Within PM-PAR-01 of the Sense, measured (PM5.4). | PM5.4 |
-| PM-ORQ-06 | **Resolved 2026-11-22 (user).** The PG's share is one Pace-Now LRL interval from the command's arrival; the whole bound is measured from the DCM_Stub's send (PM6.6). | PM6.6 |
+| PM-ORQ-06 | **Resolved 2026-11-22 (user).** The PG's share is one Pace-Now LRL interval from the command's arrival; the whole bound is measured from the DCM_Stub's send (PM6.6). **Reworded 2026-12-06** (not by the user; to be confirmed): the interval counts from the `control` Job that serves the command, at most 120 ms after the arrival. | PM6.6 |
 | PM-ORQ-07 | **Resolved 2026-11-22 (user).** The first accepted programming of permanent parameters (PM7.4). | PM7.4 |
 | PM-ORQ-08 | **Resolved 2026-11-22 (user).** Cross-chamber blanking after an atrial Pace, in the Modes that pace the atrium and sense the ventricle (PM4.5). | PM4.5 |
 | PM-ORQ-09 | **Resolved 2026-11-22 (user).** No non-volatile storage (PM-NG-06, PM30.2). | PM30, PM18.7 |

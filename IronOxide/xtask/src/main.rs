@@ -1027,8 +1027,7 @@ fn measured_wcrt_step(ws: &xtask::workspace::Workspace, _bin: &str, variant: &st
     // record (R28.2), a WCET above the Budget (R28.4) and a measured/static
     // inconsistency (R33.5) end with FAIL, status 1, and no result row,
     // where they ended with status 2: judged here as before.
-    let no_analysis = status == 1 && ["[R28.2]", "[R28.4]", "[R33.5]"].iter().any(|k| text.contains(k));
-    if status == 2 || no_analysis {
+    if xtask::verify::analyzer_judged_status(status, &text) == 2 {
         let why = text.lines().find(|l| l.contains("[R")).unwrap_or("").trim().to_string();
         // The release-timing configuration's injected 50 ms Jobs put a measured
         // WCET above the Budget by design (11.5, 11.6): its rejection under

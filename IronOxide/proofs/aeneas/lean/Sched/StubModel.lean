@@ -199,11 +199,15 @@ def call_out4 (s h : M) (out v0 v1 v2 v3 : Int) : M :=
 def call_ret (s h : M) (v : Int) : M := setr (call s h) 0 v
 
 /-- The SVC handler's call: the callee returns `v` in R0 and may write the
-caller's exception frame, the eight words at `frame`, when that frame is on
-the main stack (`on_msp`). -/
-def call_svc (s h : M) (frame : Int) (on_msp : Bool) (v : Int) : M :=
+caller's exception frame, the eight words at `frame`, wherever that frame
+lies: on the main stack below the records, or on a Job's process stack.
+Until 2026-12-06 the model let the callee write the frame only on the main
+stack, and so kept a process-stack frame that lies above the main stack
+pointer (corrected on the user's word; `svc_stub` takes the premise that
+such a frame does not overlap the stub's two pushed words). -/
+def call_svc (s h : M) (frame : Int) (v : Int) : M :=
   setr { call s h with
-    mem := fun x => if on_msp = true ∧ frame ≤ x ∧ x < frame + 32 then h.mem x
+    mem := fun x => if frame ≤ x ∧ x < frame + 32 then h.mem x
       else (call s h).mem x } 0 v
 
 /-! ## The stubs, line by line (`unsafe_module/stubs.rs`) -/
@@ -528,6 +532,50 @@ theorem frameTop_ext {m1 m2 : Int → Int} {sp : Int} {f : Frame}
 
 theorem frameSize_pos (f : Frame) : 0 < frameSize f := by
   unfold frameSize; split <;> omega
+
+/-- The bytes of the main stack the records take, gaps included. -/
+def framesLen : List Frame → Int
+  | [] => 0
+  | f :: fs => frameSize f + f.gap + framesLen fs
+
+theorem framesLen_nonneg {m : Int → Int} :
+    ∀ (fs : List Frame) (sp : Int), framesAt m sp fs → 0 ≤ framesLen fs := by
+  intro fs
+  induction fs with
+  | nil => intro _ _; simp [framesLen]
+  | cons f fs ih =>
+    intro sp hf
+    obtain ⟨h1, h2⟩ := hf
+    have hg := h1.2.2
+    have := frameSize_pos f
+    have := ih _ h2
+    simp only [framesLen]; omega
+
+/-- Memory that agrees on a record's bytes holds the same record. -/
+theorem frameTop_ext_in {m1 m2 : Int → Int} {sp : Int} {f : Frame}
+    (h : ∀ x, sp ≤ x → x < sp + frameSize f → m2 x = m1 x) (hf : frameTop m1 sp f) :
+    frameTop m2 sp f := by
+  obtain ⟨a, b, c⟩ := hf
+  refine ⟨fun i hi => ?_, fun hfp i hi => ?_, c⟩
+  · rw [h _ (by split <;> omega) (by unfold frameSize; split <;> omega)]; exact a i hi
+  · rw [h _ (by omega) (by unfold frameSize; rw [if_pos hfp]; omega)]; exact b hfp i hi
+
+/-- Memory that agrees on the bytes the records take holds the same records
+(2026-12-06: what a write outside the main stack's records leaves). -/
+theorem framesAt_ext_in {m1 m2 : Int → Int} :
+    ∀ (fs : List Frame) (sp : Int), (∀ x, sp ≤ x → x < sp + framesLen fs → m2 x = m1 x) →
+      framesAt m1 sp fs → framesAt m2 sp fs := by
+  intro fs
+  induction fs with
+  | nil => intro sp _ _; trivial
+  | cons f fs ih =>
+    intro sp h hf
+    obtain ⟨h1, h2⟩ := hf
+    have hg := h1.2.2
+    have := frameSize_pos f
+    have hn := framesLen_nonneg fs _ h2
+    refine ⟨frameTop_ext_in (fun x hx hx' => h x hx (by simp only [framesLen]; omega)) h1,
+      ih _ (fun x hx hx' => h x (by omega) (by simp only [framesLen]; omega)) h2⟩
 
 /-- Memory that agrees at and above `sp` holds the same records there. -/
 theorem framesAt_ext {m1 m2 : Int → Int} :
@@ -1108,20 +1156,23 @@ theorem memmanage_stub (s h : M) (hop : Int) :
 /-- `rsk_svc_entry`: the Rust half is passed the address of the caller's
 exception frame (the PSP for a Job, the main stack pointer otherwise) and
 the entry's LR; the registers are preserved as by the other Kernel-level
-stubs, whatever the service writes into the caller's frame. -/
-theorem svc_stub (s h : M) (hop : Int) :
+stubs, whatever the service writes into the caller's frame. Since
+2026-12-06 (`call_svc` corrected) with the premise that a Job's frame, on
+its process stack, does not overlap the two words the stub pushes. -/
+theorem svc_stub (s h : M) (hop : Int)
+    (hd : hasBit s.lr 4 = true → s.psp + 32 ≤ s.sp - 8 ∨ s.sp ≤ s.psp) :
     (svc_to_call s).r 0 = (if hasBit s.lr 4 = true then s.psp else s.sp) ∧
     (svc_to_call s).r 1 = s.lr ∧
-    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).sp
+    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).sp
       = s.sp ∧
-    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).lr
+    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).lr
       = s.lr ∧
     (∀ i, 4 ≤ i → i ≤ 11 →
-      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).r i
+      (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).r i
         = s.r i) ∧
-    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).r 0
+    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).r 0
       = hop ∧
-    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) (!hasBit s.lr 4) hop)).fp
+    (kentry_after_call (call_svc (svc_to_call s) h ((svc_to_call s).r 0) hop)).fp
       = s.fp := by
   have hc : (svc_to_call s).sp = s.sp - 8 ∧ (svc_to_call s).mem (svc_to_call s).sp = s.r 4 ∧
       (svc_to_call s).mem ((svc_to_call s).sp + 4) = s.lr ∧
@@ -1134,25 +1185,29 @@ theorem svc_stub (s h : M) (hop : Int) :
       (intro i h4 _; first | (split_ifs <;> first | rfl | omega) | (intro h0; omega) | omega)
   obtain ⟨c1, c2, c3, c4, c5, c6, c7⟩ := hc
   generalize hc0 : svc_to_call s = c at *
-  have t4 : (call_svc c h (c.r 0) (!hasBit s.lr 4) hop).sp = c.sp := rfl
-  have t5 : (call_svc c h (c.r 0) (!hasBit s.lr 4) hop).mem c.sp = c.mem c.sp := by
-    have hne : ¬ ((!hasBit s.lr 4) = true ∧ c.r 0 ≤ c.sp ∧ c.sp < c.r 0 + 32) := by
-      rw [c6]; cases hb4 : hasBit s.lr 4 <;> simp <;> first | omega | (intros; omega)
+  have t4 : (call_svc c h (c.r 0) hop).sp = c.sp := rfl
+  have t5 : (call_svc c h (c.r 0) hop).mem c.sp = c.mem c.sp := by
+    have hne : ¬ (c.r 0 ≤ c.sp ∧ c.sp < c.r 0 + 32) := by
+      rw [c6]; cases hb4 : hasBit s.lr 4
+      · simp; omega
+      · have := hd hb4; simp; omega
     simp only [call_svc, call, setr]
     rw [if_neg hne, if_pos (le_refl _)]
-  have t6 : (call_svc c h (c.r 0) (!hasBit s.lr 4) hop).mem (c.sp + 4) = c.mem (c.sp + 4) := by
-    have hne : ¬ ((!hasBit s.lr 4) = true ∧ c.r 0 ≤ c.sp + 4 ∧ c.sp + 4 < c.r 0 + 32) := by
-      rw [c6]; cases hb4 : hasBit s.lr 4 <;> simp <;> first | omega | (intros; omega)
+  have t6 : (call_svc c h (c.r 0) hop).mem (c.sp + 4) = c.mem (c.sp + 4) := by
+    have hne : ¬ (c.r 0 ≤ c.sp + 4 ∧ c.sp + 4 < c.r 0 + 32) := by
+      rw [c6]; cases hb4 : hasBit s.lr 4
+      · simp; omega
+      · have := hd hb4; simp; omega
     simp only [call_svc, call, setr]
     rw [if_neg hne, if_pos (by omega)]
-  have t7 : ∀ i, 5 ≤ i → i ≤ 11 → (call_svc c h (c.r 0) (!hasBit s.lr 4) hop).r i = s.r i := by
+  have t7 : ∀ i, 5 ≤ i → i ≤ 11 → (call_svc c h (c.r 0) hop).r i = s.r i := by
     intro i h5 h11
-    have : (call_svc c h (c.r 0) (!hasBit s.lr 4) hop).r i = c.r i := by
+    have : (call_svc c h (c.r 0) hop).r i = c.r i := by
       simp only [call_svc, call, setr]
       rw [if_neg (by omega), if_pos ⟨by omega, h11⟩]
     rw [this]; exact c4 i (by omega) h11
   obtain ⟨k1, k2, k3, k4, k5, _, _, _⟩ :=
-    kentry_tail s c (call_svc c h (c.r 0) (!hasBit s.lr 4) hop) c1 c2 c3 t4 t5 t6 t7
+    kentry_tail s c (call_svc c h (c.r 0) hop) c1 c2 c3 t4 t5 t6 t7
   refine ⟨c6, c7, k1, k2, k3, ?_, ?_⟩
   · rw [k4]; simp [call_svc, setr]
   · rw [k5]; exact c5

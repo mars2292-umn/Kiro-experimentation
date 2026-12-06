@@ -238,6 +238,55 @@ theorem binding_dispatch_lt (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.bin
       · step*
     · trivial
 
+/-- **No vector but the time base's is bound to the Kernel** (2026-12-06):
+when `binding` answers `Kernel`, the exception number is the timer
+vector's. So the entry of a Kernel-bound vector that is not the time base
+(`irq_entry_core`'s branch that returns at once) is not reached with this
+configuration's tables, and needs no term of the Analyzer. -/
+theorem binding_kernel_timer (n : U16) : Sys.Insts.Rsk_kernelArchSystemTables.binding n
+    ⦃ b => b = rsk_kernel.arch.cm4.entry.Binding.Kernel → n.val = 24 ⦄ := by
+  unfold Sys.Insts.Rsk_kernelArchSystemTables.binding
+  rw [timer_vector_eq]
+  simp only [bind_ok]
+  split
+  · rename_i h
+    simp only [WP.spec_ok]
+    intro _
+    rw [h]; rfl
+  · unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop
+    apply loop.spec_decr_nat (fun (x : Usize) => 1 - x.val) (fun _ => True)
+    · intro t _
+      unfold Sys.Insts.Rsk_kernelArchSystemTables.binding_loop.body
+      simp only [nt_eq]
+      split
+      · rename_i hlt
+        step as ⟨i, hi⟩
+        have hd := dirq_le t.val (by have := DISPATCH_IRQ.property; scalar_tac)
+        rw [← hi] at hd
+        step as ⟨i1, hi1⟩
+        split
+        · step*
+        · step as ⟨i2, hi2⟩
+          have h2 := iirq_le t.val (by have := INTAKE_IRQ.property; scalar_tac)
+          rw [← hi2] at h2
+          split
+          · rename_i hne
+            have h2' : i2.val ≤ 60000 := by
+              rcases h2 with h | h
+              · exact absurd h (by simpa using hne)
+              · exact h
+            step as ⟨i3, hi3⟩
+            split
+            · obtain ⟨c, hc⟩ := config_returns
+              step as ⟨i4, hi4⟩
+              rw [hc]
+              simp only [bind_ok]
+              step*
+            · step*
+          · step*
+      · step*
+    · trivial
+
 /-! ## `TabOk` of this configuration (2026-12-03)
 
 `TabOk` (`Sched/NvicPending.lean`) is a hypothesis of every machine-level
