@@ -1305,6 +1305,97 @@ pub fn explore_system(s: &System) -> (r: Option<(Vec<Config>, usize)>)
     Some((list, k))
 }
 
+/// `ks` bounds every channel of every listed configuration, channel by
+/// channel, and each bound above zero is attained by a listed one (the
+/// audit of 2026-12-05, finding 82: R41.1 asks for a bound "on each
+/// directed channel"; `explore_system` gives the largest over the channels).
+pub open spec fn channel_bounds_of(list: Seq<Cfg>, ks: Seq<usize>) -> bool {
+    &&& forall|a: int, ch: int| 0 <= a < list.len() && 0 <= ch < list[a].chans.len() && ch < ks.len() ==> (#[trigger] list[a].chans[ch]).len() <= ks[ch]
+    &&& forall|ch: int| 0 <= ch < ks.len() ==> ks[ch] == 0 || exists|a: int| 0 <= a < list.len() && ch < list[a].chans.len() && (#[trigger] list[a].chans[ch]).len() == ks[ch]
+}
+
+/// With a certificate the bounds hold of every reachable configuration, so
+/// a channel whose bound is zero never carries a message.
+pub proof fn lemma_channel_bounds_reachable(s: System, list: Seq<Cfg>, ks: Seq<usize>)
+    requires certificate(s, list), channel_bounds_of(list, ks),
+    ensures forall|c: Cfg, ch: int| reachable(s, c) && 0 <= ch < c.chans.len() && ch < ks.len() ==> (#[trigger] c.chans[ch]).len() <= ks[ch],
+{
+    assert forall|c: Cfg, ch: int| reachable(s, c) && 0 <= ch < c.chans.len() && ch < ks.len() implies (#[trigger] c.chans[ch]).len() <= ks[ch] by {
+        let path = choose|path: Seq<Cfg>| #[trigger] run(s, path) && path.last() == c;
+        lemma_run_in_list(s, list, path);
+        let a = choose|a: int| 0 <= a < list.len() && list[a] == c;
+        assert(list[a].chans[ch].len() <= ks[ch]);
+    }
+}
+
+/// The bound of each of the first `m` channels over the listed
+/// configurations (`m` is `roles * roles` for the caller).
+pub fn channel_bounds(list: &Vec<Config>, m: usize) -> (ks: Vec<usize>)
+    ensures ks@.len() == m, channel_bounds_of(cfgs(*list), ks@),
+{
+    let mut ks: Vec<usize> = Vec::new();
+    let mut z: usize = 0;
+    while z < m
+        invariant z <= m, ks@.len() == z, forall|q: int| 0 <= q < z ==> ks@[q] == 0,
+        decreases m - z,
+    {
+        ks.push(0);
+        z += 1;
+    }
+    let mut i: usize = 0;
+    while i < list.len()
+        invariant
+            i <= list.len(),
+            ks@.len() == m,
+            forall|a: int, ch: int| 0 <= a < i && 0 <= ch < cfgs(*list)[a].chans.len() && ch < m ==> (#[trigger] cfgs(*list)[a].chans[ch]).len() <= ks@[ch],
+            forall|ch: int| 0 <= ch < m ==> ks@[ch] == 0 || exists|a: int| 0 <= a < i && ch < cfgs(*list)[a].chans.len() && (#[trigger] cfgs(*list)[a].chans[ch]).len() == ks@[ch],
+        decreases list.len() - i,
+    {
+        let c = &list[i];
+        assert(cfg(*c) == cfgs(*list)[i as int]);
+        let mut ch: usize = 0;
+        while ch < c.chans.len() && ch < m
+            invariant
+                ch <= c.chans.len(),
+                ch <= m,
+                ks@.len() == m,
+                i < list.len(),
+                cfg(*c) == cfgs(*list)[i as int],
+                forall|a: int, q: int| 0 <= a < i && 0 <= q < cfgs(*list)[a].chans.len() && q < m ==> (#[trigger] cfgs(*list)[a].chans[q]).len() <= ks@[q],
+                forall|q: int| 0 <= q < ch ==> (#[trigger] cfgs(*list)[i as int].chans[q]).len() <= ks@[q],
+                forall|q: int| 0 <= q < m ==> ks@[q] == 0 || exists|a: int| 0 <= a <= i && q < cfgs(*list)[a].chans.len() && (#[trigger] cfgs(*list)[a].chans[q]).len() == ks@[q],
+            decreases c.chans.len() - ch,
+        {
+            let n = c.chans[ch].len();
+            assert(cfg(*c).chans[ch as int] == c.chans@[ch as int]@);
+            if n > ks[ch] {
+                let ghost before = ks@;
+                ks.set(ch, n);
+                proof {
+                    assert(cfgs(*list)[i as int].chans[ch as int].len() == ks@[ch as int]);
+                    assert forall|q: int| 0 <= q < m implies ks@[q] == 0 || exists|a: int| 0 <= a <= i && q < cfgs(*list)[a].chans.len() && (#[trigger] cfgs(*list)[a].chans[q]).len() == ks@[q] by {
+                        if q == ch {
+                            assert(0 <= i <= i && q < cfgs(*list)[i as int].chans.len() && cfgs(*list)[i as int].chans[q].len() == ks@[q]);
+                        } else if before[q] != 0 {
+                            let a = choose|a: int| 0 <= a <= i && q < cfgs(*list)[a].chans.len() && (#[trigger] cfgs(*list)[a].chans[q]).len() == before[q];
+                            assert(cfgs(*list)[a].chans[q].len() == ks@[q]);
+                        }
+                    }
+                    assert forall|a: int, q: int| 0 <= a < i && 0 <= q < cfgs(*list)[a].chans.len() && q < m implies (#[trigger] cfgs(*list)[a].chans[q]).len() <= ks@[q] by {
+                        assert(cfgs(*list)[a].chans[q].len() <= before[q]);
+                    }
+                    assert forall|q: int| 0 <= q < ch implies (#[trigger] cfgs(*list)[i as int].chans[q]).len() <= ks@[q] by {
+                        assert(cfgs(*list)[i as int].chans[q].len() <= before[q]);
+                    }
+                }
+            }
+            ch += 1;
+        }
+        i += 1;
+    }
+    ks
+}
+
 } // verus!
 
 #[cfg(test)]

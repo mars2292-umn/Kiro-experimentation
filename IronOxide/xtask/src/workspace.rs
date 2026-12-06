@@ -238,7 +238,7 @@ fn metadata(manifest: &Path, platform: Option<&str>, report: &mut Report) -> Opt
                 Some("Cargo.lock".to_string()),
                 format!(
                     "the dependency graph needs packages that the committed lock file does not list{named}, \
-                     and --frozen forbids updating it: {}",
+                     and --frozen forbids updating it (PR-35: a crate outside the locked, vendored set is no allowed dependency): {}",
                     first_error_line(&e)
                 ),
             );

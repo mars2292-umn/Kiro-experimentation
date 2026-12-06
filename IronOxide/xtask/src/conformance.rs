@@ -115,6 +115,9 @@ pub fn load(root: &Path) -> Result<Suite, String> {
             "reason" => CaseKind::Reason(str_of(c, "reason", &id)?),
             other => return Err(format!("{REGISTER}: {id}: unknown kind `{other}`")),
         };
+        if matches!(kind, CaseKind::CompileFail { .. }) && list_of(c, "expect").iter().all(|e| e.trim().is_empty()) {
+            return Err(format!("{REGISTER}: {id}: a compile-fail case records the compiler error it expects (`expect`, R3.6); with none it would pass on any failure, a missing fixture included"));
+        }
         cases.push(Case { restriction: str_of(c, "restriction", &id)?, category: str_of(c, "category", &id)?, kind, expect: list_of(c, "expect"), note: c.get("note").and_then(Value::as_str).map(String::from), criteria: list_of(c, "criteria"), id });
     }
     let mut accepted = Vec::new();
@@ -169,6 +172,21 @@ pub struct Context<'a> {
     pub only: Option<String>,
 }
 
+/// What a rejection must contain for the case to pass (R3.6): the case's
+/// `expect` strings and, for the MC, LN and LK categories, the PR
+/// identifier of the restriction ("a diagnostic that names the PR
+/// identifier"). Until 2026-12-05 (the audit's finding 92) only `expect`
+/// was required, and seven cases passed on a diagnostic that named another
+/// rule. A TS case passes on the compiler error it records, which `load`
+/// requires it to record.
+fn required_text(case: &Case) -> Vec<String> {
+    let mut required = case.expect.clone();
+    if matches!(case.category.as_str(), "MC" | "LN" | "LK") && !required.iter().any(|e| e.contains(case.restriction.as_str())) {
+        required.push(case.restriction.clone());
+    }
+    required
+}
+
 fn contains_all(text: &str, expect: &[String]) -> Vec<String> {
     expect.iter().filter(|e| !text.contains(e.as_str())).cloned().collect()
 }
@@ -194,6 +212,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
         if cx.only.as_ref().is_some_and(|o| o != &case.id) {
             continue;
         }
+        let required = required_text(case);
         let mut notes: Vec<String> = case.note.iter().cloned().collect();
         let mut artifacts = Vec::new();
         let mut command = String::new();
@@ -227,7 +246,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
                     let log = format!("{}.log", case.id);
                     let _ = cx.store.write_artifact(&log, &output);
                     artifacts.push(log);
-                    let missing = contains_all(&output, &case.expect);
+                    let missing = contains_all(&output, &required);
                     if output.starts_with("accepted") {
                         Err(output)
                     } else if missing.is_empty() {
@@ -252,7 +271,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
                         if o.status.success() {
                             Err(format!("`{member}` compiled"))
                         } else {
-                            let missing = contains_all(&text, &case.expect);
+                            let missing = contains_all(&text, &required);
                             if missing.is_empty() { Ok(true) } else { Err(format!("`{member}` failed without {}", missing.join(", "))) }
                         }
                     }
@@ -280,7 +299,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
                         let log = format!("{}.log", case.id);
                         let _ = cx.store.write_artifact(&log, &text);
                         artifacts.push(log);
-                        let missing = contains_all(&text, &case.expect);
+                        let missing = contains_all(&text, &required);
                         if o.status.success() {
                             Err(format!("the Profile_Lint accepted {file}"))
                         } else if missing.is_empty() {
@@ -299,7 +318,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
                 let log = format!("{}.log", case.id);
                 let _ = cx.store.write_artifact(&log, &text);
                 artifacts.push(log);
-                let missing = contains_all(&text, &case.expect);
+                let missing = contains_all(&text, &required);
                 if found.diagnostics.is_empty() {
                     Err(format!("the Build_System accepted fixture `{fixture}`"))
                 } else if missing.is_empty() {
@@ -337,7 +356,7 @@ pub fn run(cx: &mut Context, report: &mut Report) -> Result<(Vec<String>, bool),
                                     let log = format!("{}.log", case.id);
                                     let _ = cx.store.write_artifact(&log, &text);
                                     artifacts.push(log);
-                                    let missing = contains_all(&text, &case.expect);
+                                    let missing = contains_all(&text, &required);
                                     if o.status.success() {
                                         Err("the Link_Checker accepted the altered binary".to_string())
                                     } else if missing.is_empty() {
@@ -606,6 +625,26 @@ mod tests {
         let text = std::fs::read_to_string(root.join("profile/profile.toml")).unwrap();
         for name in ["proof-kernel-mutual-exclusion", "proof-kernel-ceiling-lifo", "proof-kernel-mpu-views-disjoint", "proof-kernel-no-release-before-init", "proof-kernel-static-priorities", "proof-kernel-queues-refine", "proof-kernel-loop-bounds", "proof-kernel-panic-freedom", "proof-kernel-unsafe-justifications", "proof-kernel-pr02-task-set-stable"] {
             assert!(text.contains(name) && suite.proofs.iter().any(|p| p.evidence == name), "{name}");
+        }
+    }
+
+    /// R3.6 (the audit of 2026-12-05, finding 92): an MC, LN or LK case
+    /// passes only on a rejection that names its PR identifier, whatever
+    /// its `expect` lists; a TS case on the compiler error it records.
+    #[test]
+    fn a_rejection_must_name_the_restriction() {
+        let case = |category: &str, expect: &[&str]| Case { id: "c".into(), restriction: "PR-29".into(), category: category.into(), kind: CaseKind::Reason(String::new()), expect: expect.iter().map(|e| e.to_string()).collect(), note: None, criteria: vec![] };
+        for category in ["MC", "LN", "LK"] {
+            assert_eq!(required_text(&case(category, &["DD-08", "UARTE0"])), vec!["DD-08", "UARTE0", "PR-29"]);
+            assert_eq!(required_text(&case(category, &[])), vec!["PR-29"]);
+            assert_eq!(required_text(&case(category, &["error[PR-29]"])), vec!["error[PR-29]"]);
+        }
+        assert_eq!(required_text(&case("TS", &["error[E0499]"])), vec!["error[E0499]"]);
+        assert_eq!(contains_all("error[DD-08]: UARTE0 is not described", &required_text(&case("MC", &["DD-08", "UARTE0"]))), vec!["PR-29"]);
+        // Every case of the register that is run names something to find.
+        let suite = load(&crate::repository_root()).unwrap();
+        for c in suite.cases.iter().filter(|c| !matches!(c.kind, CaseKind::Reason(_) | CaseKind::FaultInjection { .. })) {
+            assert!(!required_text(c).is_empty(), "{}", c.id);
         }
     }
 

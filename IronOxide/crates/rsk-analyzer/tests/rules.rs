@@ -924,6 +924,22 @@ fn r41_4_chain_bounds_follow_the_hops() {
     let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
     assert_eq!(a6.exit, EXIT_REJECTED);
     assert!(a6.report.rejections.iter().any(|r| r.contains("R41.4") && r.contains("does not connect")), "{:?}", a6.report.rejections);
+
+    // 2026-12-05: a hop runs with the flow of its Endpoint. `triangle`
+    // carries messages from `ctl` (control) to `mid` (log) and none from
+    // `mid` to `ctl`: the hop with the flow resolves, the hop against it
+    // is rejected.
+    let mut v = serde_json::to_value(&m).unwrap();
+    v["chains"][0]["hops"][0]["endpoint"] = "triangle".into();
+    let m7: TaskModel = serde_json::from_value(v.clone()).unwrap();
+    let a7 = analyze(&m7, &w, &t, &manifest(&m7), names(), &dev());
+    assert!(!a7.report.rejections.iter().any(|r| r.contains("R41.4")), "{:?}", a7.report.rejections);
+    v["chains"][0]["hops"][0]["from"] = "part1.log".into();
+    v["chains"][0]["hops"][0]["to"] = "part0.control".into();
+    let m8: TaskModel = serde_json::from_value(v).unwrap();
+    let a8 = analyze(&m8, &w, &t, &manifest(&m8), names(), &dev());
+    assert_eq!(a8.exit, EXIT_REJECTED);
+    assert!(a8.report.rejections.iter().any(|r| r.contains("R41.4") && r.contains("carries no message from `part1.log` to `part0.control`")), "{:?}", a8.report.rejections);
 }
 
 // ---------------------------------------------- audit of 2026-12-03

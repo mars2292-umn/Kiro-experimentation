@@ -50,4 +50,4 @@ pub use state::{Atr, AtrPhase, ChamberState, Pending, State, Therapy};
 pub use state::{params_of, same_set};
 pub use step::{accounted, escape_modifiers, rearmed, step, step_armed};
 pub use time::Micros;
-pub use validate::{delivered_in_e1, delivered_in_e2, validate, word, NOMINAL_WORDS, WORDS};
+pub use validate::{delivered_in_e1, delivered_in_e2, validate, validate_temporary, word, NOMINAL_WORDS, WORDS};

@@ -8647,3 +8647,70 @@ replace = ""
 expect = ["proof failed", "vc_step"]
 package = "pm-core-proof"
 prover = "creusot"
+
+[[mutation]]
+id = "front-chain-hop-against-the-flow-of-its-endpoint"
+kills = "resolve_chains (R41.4; 2026-12-05): the Analyzer's own check that a hop's Endpoint carries a message from the hop's first Task to its second (`flows_f` in `connected`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            if !flows_fx(&f.endpoints[e], &f.chains[c].hops[h].from, &f.chains[c].hops[h].to) {"
+replace = "            if false {"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "certify-channel-bound-not-the-largest-content"
+kills = "channel_bounds (R41.1; 2026-12-05, the audit's finding 82): the bound of a channel is at least the content of that channel in every configuration of the certified list (`channel_bounds_of`)"
+file = "crates/rsk-protocol/src/progress.rs"
+find = "            if n > ks[ch] {"
+replace = "            if n > ks[ch] && i == 0 {"
+expect = ["progress.rs"]
+package = "rsk-protocol"
+
+[[mutation]]
+id = "theory-choice-whose-first-branch-is-not-a-message"
+kills = "choice_shaped_x (R38.5; 2026-12-05, the audit's finding 83): a choice whose first branch does not begin with a message is not of the shape the theorem's `choice_ok` supposes (`choice_shaped`)"
+file = "crates/rsk-protocol/src/theory.rs"
+find = "                        assert(!branches_shaped(branches@, 0, at@, first_to(branches@)));\n                        false"
+replace = "                        true"
+expect = ["theory.rs"]
+package = "rsk-protocol"
+
+[[mutation]]
+id = "pm-rate-sensor-step-from-a-rate-above-the-msr"
+kills = "sensor_next's contract (PM15.2, PM15.5, PM15.6; 2026-12-05, the audit's finding 103): the sensor rate is within the LRL and MSR rates whatever the rate before was"
+file = "crates/pm-core/src/rate.rs"
+find = "    } else if current > high {\n        high\n    } else {\n        current\n    };"
+replace = "    } else {\n        current\n    };"
+expect = ["proof failed", "vc_sensor_next"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-rate-smoothing-up-not-applied"
+kills = "smoothed's contract (PM16.3; 2026-12-05, the audit's finding 103): with Rate Smoothing Up on, the interval is not shorter than the cycle before less the Up percentage of it"
+file = "crates/pm-core/src/rate.rs"
+find = "    if up != 0 && (interval_us as u64) < lo {\n        lo as u32"
+replace = "    if up != 0 && (interval_us as u64) < lo {\n        interval_us"
+expect = ["proof failed", "vc_smoothed"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-rate-fallback-interval-longer-than-the-lrl"
+kills = "fallback_interval's contract (PM14.6; 2026-12-05, the audit's finding 103): the Fallback interval is never longer than the LRL interval"
+file = "crates/pm-core/src/rate.rs"
+find = "    let i = interval_of(rate);\n    if i > p.lrl {\n        p.lrl"
+replace = "    let i = interval_of(rate);\n    if i > p.lrl {\n        i"
+expect = ["proof failed", "vc_fallback_interval"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-validate-temporary-admits-a-mode-code-of-no-mode"
+kills = "validate_temporary's contract (PM5.2; 2026-12-05, the audit's finding 98): a Temporary's set is admitted exactly for the admitted sequences and the three sensing-only Mode codes (`spec::admitted_temporary`)"
+file = "crates/pm-core/src/validate.rs"
+find = "    if code < 19 || code > 21 {\n        return validate(words);"
+replace = "    if code < 19 || code > 22 {\n        return validate(words);"
+expect = ["proof failed", "vc_validate_temporary"]
+package = "pm-core-proof"
+prover = "creusot"

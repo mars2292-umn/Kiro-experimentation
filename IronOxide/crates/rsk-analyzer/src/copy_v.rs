@@ -6,7 +6,7 @@ use vstd::prelude::*;
 use rsk_model::task_model as tm;
 use rsk_model::wcet as wc;
 
-use crate::front_v::{ChainF, EpF, Front, HopF, Par, PartF, Rec, ResF, RoleF, TaskF, Timing};
+use crate::front_v::{ChainF, ChanF, EpF, Front, HopF, Par, PartF, Rec, ResF, RoleF, TaskF, Timing};
 
 verus! {
 
@@ -161,7 +161,6 @@ pub struct ExSlots(tm::Slots);
 pub struct ExValidator(tm::Validator);
 
 #[verifier::external_type_specification]
-#[verifier::external_body]
 pub struct ExEndpointChannel(tm::EndpointChannel);
 
 #[verifier::external_type_specification]
@@ -287,6 +286,10 @@ pub open spec fn endpoint_is(e: tm::Endpoint, v: EpF) -> bool {
     &&& v.cores@ == e.cores@
     &&& v.roles@.len() == e.roles@.len()
     &&& forall|i: int| 0 <= i < v.roles@.len() ==> role_is(e.roles@[i], #[trigger] v.roles@[i])
+    &&& v.protocol == (e.protocol is Some)
+    &&& v.channels@.len() == e.channels@.len()
+    &&& forall|i: int| 0 <= i < v.channels@.len() ==> (#[trigger] v.channels@[i]).from@ == e.channels@[i].from@
+            && v.channels@[i].to@ == e.channels@[i].to@ && v.channels@[i].k == e.channels@[i].k
 }
 
 pub open spec fn hop_is(h: tm::Hop, v: HopF) -> bool {
@@ -364,7 +367,19 @@ fn endpoint_of(e: &tm::Endpoint) -> (v: EpF)
         roles.push(RoleF { role: e.roles[i].role.clone(), task: e.roles[i].task.clone(), ops: e.roles[i].ops });
         i += 1;
     }
-    EpF { id: e.id.clone(), cores: bytes(&e.cores), roles }
+    let mut channels: Vec<ChanF> = Vec::new();
+    let mut i: usize = 0;
+    while i < e.channels.len()
+        invariant
+            i <= e.channels@.len(),
+            channels@.len() == i,
+            forall|j: int| 0 <= j < i ==> (#[trigger] channels@[j]).from@ == e.channels@[j].from@ && channels@[j].to@ == e.channels@[j].to@ && channels@[j].k == e.channels@[j].k,
+        decreases e.channels@.len() - i,
+    {
+        channels.push(ChanF { from: e.channels[i].from.clone(), to: e.channels[i].to.clone(), k: e.channels[i].k });
+        i += 1;
+    }
+    EpF { id: e.id.clone(), cores: bytes(&e.cores), roles, protocol: e.protocol.is_some(), channels }
 }
 
 fn chain_of(c: &tm::Chain) -> (v: ChainF)

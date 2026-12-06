@@ -331,6 +331,7 @@ pub fn prepare(
             front_v::ChainRefusal::NotConnected(c, h) => {
                 reject("R41.4", format!("chain `{}`: Endpoint `{}` does not connect `{}` to `{}`", id(c), hop(c, h).endpoint, hop(c, h).from, hop(c, h).to))
             }
+            front_v::ChainRefusal::Against(c, h) => reject("R41.4", format!("chain `{}`: Endpoint `{}` carries no message from `{}` to `{}` (the model lists no channel with a bound above zero in that direction)", id(c), hop(c, h).endpoint, hop(c, h).from, hop(c, h).to)),
             front_v::ChainRefusal::Broken(c, h) => reject("R41.4", format!("chain `{}`: hop {} starts at `{}`, not where the previous hop ends", id(c), h, hop(c, h).from)),
             front_v::ChainRefusal::NoHop(c) => reject("R41.4", format!("chain `{}` has no hop", id(c))),
             front_v::ChainRefusal::Deadline(c) => reject("R29.6", format!("deadline overflow for chain `{}`", id(c))),

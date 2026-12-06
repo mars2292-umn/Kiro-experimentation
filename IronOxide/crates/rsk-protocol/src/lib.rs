@@ -28,6 +28,8 @@
 //! `continue Name;` inside it (guarded by at least one message on every
 //! path), or `end;`. A block ends with `end`, `continue`, a `choice`, or a
 //! `rec`.
+//! The words `end`, `continue`, `rec`, `choice`, `at` and `or` are
+//! reserved: none is a role, a label or a `rec` name.
 //!
 //! # What the theory gives and where this checker deviates (R38.6, R61)
 //!
@@ -128,6 +130,35 @@ impl std::fmt::Display for ProtocolError {
     }
 }
 
+/// The bound of each directed channel from the verified exploration's
+/// list (`progress::channel_bounds`: every listed, hence every reachable,
+/// configuration holds at most that many messages on the channel, and a
+/// bound above zero is attained), compared one by one with the explorer's
+/// (the audit of 2026-12-05, finding 82: until then only the largest of
+/// the explorer's values was compared with the verified bound, and the
+/// explorer's own values were returned). A channel is listed when its
+/// bound is above zero: a message travels on it in some reachable
+/// configuration, and on no other channel in any.
+fn verified_channel_bounds(roles: &[&str], list: &Vec<progress::Config>, explored: &[Channel]) -> Result<Vec<Channel>, ProtocolError> {
+    let n = roles.len();
+    let ks = progress::channel_bounds(list, n * n);
+    let mut channels = Vec::new();
+    for from in 0..n {
+        for to in 0..n {
+            let k = ks[from * n + to] as u32;
+            let theirs = explored.iter().find(|c| c.from == roles[from] && c.to == roles[to]).map(|c| c.k).unwrap_or(0);
+            if k != theirs {
+                return Err(ProtocolError { rule: "R41.1", message: format!("the verified exploration bounds the channel from `{}` to `{}` at {k} message(s) in transit, the explorer at {theirs}; the two disagree", roles[from], roles[to]) });
+            }
+            if k > 0 {
+                channels.push(Channel { from: roles[from].to_string(), to: roles[to].to_string(), k });
+            }
+        }
+    }
+    channels.sort_by(|a, b| (a.from.as_str(), a.to.as_str()).cmp(&(b.from.as_str(), b.to.as_str())));
+    Ok(channels)
+}
+
 /// Parses, checks, projects, and bounds a Protocol for an Endpoint whose
 /// roles are `roles` and whose channels hold `capacity` messages each
 /// (R22.7: the Generator rejects the Endpoint on `Err`).
@@ -139,9 +170,18 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
         locals.push(((*r).to_string(), project(&global, r)?));
     }
     let exploration = explore(&locals, capacity)?;
+    // The verified conversion reads a choice's sender from `at` and its
+    // receiver from the first branch (`theory::gconv`); that every branch
+    // is such a message is decided here by verified code (the audit of
+    // 2026-12-05, finding 83), not left to the structural checks above,
+    // which refuse the same Protocols: a refusal here is a discrepancy.
+    if !theory::choice_shaped_x(&global) {
+        return Err(ProtocolError { rule: "R38.5", message: "a choice has a branch that is not a message from the choosing role to the receiver of its first branch (theory::choice_shaped), which the structural checks accepted; the two disagree".into() });
+    }
     let mut verified_tables: Vec<Vec<api::StateOps>> = Vec::new();
     let mut verified_trans: Vec<progress::Trans> = Vec::new();
     let mut verified_labels: Vec<String> = Vec::new();
+    let mut verified_channels: Option<Vec<Channel>> = None;
     if roles.len() == 2 {
         // The general theorem's hypothesis for two roles (theory.rs,
         // `theorem_two_role_progress`): the structural acceptance decided
@@ -175,6 +215,7 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
         if !progress::certify(&sys, &list) {
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
         }
+        verified_channels = Some(verified_channel_bounds(roles, &list, &exploration.channels)?);
         // The certificate's two further clauses (2026-12-04,
         // `progress::theorem_clean`): no reachable configuration has a
         // message for a role that has finished, and none an oldest message
@@ -217,6 +258,7 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
         if !progress::certify(&sys, &list) {
             return Err(ProtocolError { rule: "R41.3", message: "the certificate check refused the verified exploration's own list; the two disagree".into() });
         }
+        verified_channels = Some(verified_channel_bounds(roles, &list, &exploration.channels)?);
         // The certificate's two further clauses (2026-12-04,
         // `progress::theorem_clean`): no reachable configuration has a
         // message for a role that has finished, and none an oldest message
@@ -225,7 +267,10 @@ pub fn check_protocol(text: &str, roles: &[&str], capacity: u32) -> Result<Check
             return Err(ProtocolError { rule: "R38.5", message: "a reachable configuration of the automaton has an orphan message (a message for a role that has finished) or an unexpected reception (an oldest message no receive of the role's state takes)".into() });
         }
     }
-    let k = exploration.channels.iter().map(|c| c.k).max().unwrap_or(0);
-    Ok(Checked { global, locals, channels: exploration.channels, k, configurations: exploration.configurations, tables: verified_tables, trans: verified_trans, labels: verified_labels })
+    // The channels returned are the verified ones (two roles or more); the
+    // explorer's were compared with them one by one.
+    let channels = verified_channels.unwrap_or(exploration.channels);
+    let k = channels.iter().map(|c| c.k).max().unwrap_or(0);
+    Ok(Checked { global, locals, channels, k, configurations: exploration.configurations, tables: verified_tables, trans: verified_trans, labels: verified_labels })
 }
 

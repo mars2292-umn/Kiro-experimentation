@@ -324,10 +324,22 @@ pub struct RoleF {
     pub ops: u32,
 }
 
+/// A directed channel of a Protocol-governed Endpoint with the
+/// Protocol_Checker's bound on the messages in transit (R41.1).
+pub struct ChanF {
+    pub from: String,
+    pub to: String,
+    pub k: u32,
+}
+
 pub struct EpF {
     pub id: String,
     pub cores: Vec<u8>,
     pub roles: Vec<RoleF>,
+    /// Governed by a Protocol (otherwise the plain form, a channel each way).
+    pub protocol: bool,
+    /// The directed channels the model lists (Protocol form only).
+    pub channels: Vec<ChanF>,
 }
 
 pub struct TaskF {
@@ -1786,6 +1798,92 @@ pub fn role_of(ep: &EpF, task: &String) -> (r: bool)
     false
 }
 
+/// Channel `c` of the Endpoint runs from role `x` to role `y` and carries
+/// a message (its bound is above zero).
+pub open spec fn chan_carries(ep: EpF, c: int, x: int, y: int) -> bool {
+    &&& 0 <= c < ep.channels@.len()
+    &&& ep.channels@[c].from@ == ep.roles@[x].role@
+    &&& ep.channels@[c].to@ == ep.roles@[y].role@
+    &&& ep.channels@[c].k > 0
+}
+
+/// Role `x` is the first Task's, role `y` the second's, and a message
+/// travels from `x` to `y`: always between two roles of the plain form,
+/// for a Protocol when the model lists the directed channel with a bound
+/// above zero.
+pub open spec fn flow_f(ep: EpF, x: int, y: int, from: Seq<char>, to: Seq<char>) -> bool {
+    &&& 0 <= x < ep.roles@.len()
+    &&& 0 <= y < ep.roles@.len()
+    &&& x != y
+    &&& ep.roles@[x].task@ == from
+    &&& ep.roles@[y].task@ == to
+    &&& (!ep.protocol || exists|c: int| #[trigger] chan_carries(ep, c, x, y))
+}
+
+/// The Endpoint carries a message from the first Task to the second
+/// (2026-12-05: the direction of a chain's hop, which the Generator
+/// refuses to derive against; the Analyzer checks the model it is given).
+pub open spec fn flows_f(ep: EpF, from: Seq<char>, to: Seq<char>) -> bool {
+    exists|x: int, y: int| #[trigger] flow_f(ep, x, y, from, to)
+}
+
+fn chan_listed(ep: &EpF, x: usize, y: usize) -> (r: bool)
+    requires x < ep.roles@.len(), y < ep.roles@.len(),
+    ensures r == exists|c: int| #[trigger] chan_carries(*ep, c, x as int, y as int),
+{
+    let mut c: usize = 0;
+    while c < ep.channels.len()
+        invariant
+            c <= ep.channels@.len(),
+            x < ep.roles@.len(),
+            y < ep.roles@.len(),
+            forall|q: int| 0 <= q < c ==> !#[trigger] chan_carries(*ep, q, x as int, y as int),
+        decreases ep.channels@.len() - c,
+    {
+        if ep.channels[c].from == ep.roles[x].role && ep.channels[c].to == ep.roles[y].role && ep.channels[c].k > 0 {
+            assert(chan_carries(*ep, c as int, x as int, y as int));
+            return true;
+        }
+        c += 1;
+    }
+    false
+}
+
+pub fn flows_fx(ep: &EpF, from: &String, to: &String) -> (r: bool)
+    ensures r == flows_f(*ep, from@, to@),
+{
+    let n = ep.roles.len();
+    let mut x: usize = 0;
+    while x < n
+        invariant
+            x <= n,
+            n == ep.roles@.len(),
+            forall|p: int, q: int| 0 <= p < x ==> !#[trigger] flow_f(*ep, p, q, from@, to@),
+        decreases n - x,
+    {
+        if ep.roles[x].task == *from {
+            let mut y: usize = 0;
+            while y < n
+                invariant
+                    y <= n,
+                    x < n,
+                    n == ep.roles@.len(),
+                    ep.roles@[x as int].task@ == from@,
+                    forall|q: int| 0 <= q < y ==> !#[trigger] flow_f(*ep, x as int, q, from@, to@),
+                decreases n - y,
+            {
+                if x != y && ep.roles[y].task == *to && (!ep.protocol || chan_listed(ep, x, y)) {
+                    assert(flow_f(*ep, x as int, y as int, from@, to@));
+                    return true;
+                }
+                y += 1;
+            }
+        }
+        x += 1;
+    }
+    false
+}
+
 /// One chain resolved (R41.4): its Tasks in order, by index, and its
 /// deadline in cycles.
 pub struct ChainOut {
@@ -1793,13 +1891,16 @@ pub struct ChainOut {
     pub deadline: u64,
 }
 
-/// The first Endpoint of the hop's id connects its two Tasks.
+/// The first Endpoint of the hop's id connects its two Tasks and carries
+/// a message from the first to the second (the direction since 2026-12-05).
 pub open spec fn connected(f: Front, hop: HopF, e: int) -> bool {
     ep_first(f, hop.endpoint@, e) && has_role_of(f.endpoints@[e], hop.from@) && has_role_of(f.endpoints@[e], hop.to@)
+        && flows_f(f.endpoints@[e], hop.from@, hop.to@)
 }
 
 /// Hop `h` of chain `c` runs from Task `tasks[h]` to Task `tasks[h + 1]`
-/// over an Endpoint that has a role of each.
+/// over an Endpoint that has a role of each and carries a message from
+/// the first to the second.
 pub open spec fn hop_ok(f: Front, c: int, tasks: Seq<usize>, h: int) -> bool {
     let hop = f.chains@[c].hops@[h];
     &&& task_first(f, hop.from@, tasks[h] as int)
@@ -1827,6 +1928,9 @@ pub enum ChainRefusal {
     Endpoint(usize, usize),
     /// The Endpoint has no role of one of the hop's Tasks.
     NotConnected(usize, usize),
+    /// The Endpoint carries no message from the hop's first Task to its
+    /// second (2026-12-05).
+    Against(usize, usize),
     /// The hop does not start where the one before ends.
     Broken(usize, usize),
     NoHop(usize),
@@ -1850,6 +1954,9 @@ pub open spec fn chain_refusal_true(x: ChainRefusal, f: Front) -> bool {
             && forall|q: int| 0 <= q < f.endpoints@.len() ==> (#[trigger] f.endpoints@[q]).id@ != f.chains@[c as int].hops@[h as int].endpoint@,
         ChainRefusal::NotConnected(c, h) => c < f.chains@.len() && h < f.chains@[c as int].hops@.len()
             && exists|e: int| #[trigger] ep_first(f, f.chains@[c as int].hops@[h as int].endpoint@, e) && !connected(f, f.chains@[c as int].hops@[h as int], e),
+        ChainRefusal::Against(c, h) => c < f.chains@.len() && h < f.chains@[c as int].hops@.len()
+            && exists|e: int| #[trigger] ep_first(f, f.chains@[c as int].hops@[h as int].endpoint@, e)
+                && !flows_f(f.endpoints@[e], f.chains@[c as int].hops@[h as int].from@, f.chains@[c as int].hops@[h as int].to@),
         ChainRefusal::Broken(c, h) => c < f.chains@.len() && 1 <= h < f.chains@[c as int].hops@.len()
             && exists|a: int, z: int| #[trigger] broken(f, c as int, h as int, a, z),
         ChainRefusal::NoHop(c) => c < f.chains@.len() && f.chains@[c as int].hops@.len() == 0,
@@ -1913,6 +2020,13 @@ pub fn resolve_chains(f: &Front) -> (r: Result<Vec<ChainOut>, ChainRefusal>)
                     assert(chain_refusal_true(ChainRefusal::NotConnected(c, h), *f));
                 }
                 return Err(ChainRefusal::NotConnected(c, h));
+            }
+            if !flows_fx(&f.endpoints[e], &f.chains[c].hops[h].from, &f.chains[c].hops[h].to) {
+                proof {
+                    assert(ep_first(*f, hop.endpoint@, e as int));
+                    assert(chain_refusal_true(ChainRefusal::Against(c, h), *f));
+                }
+                return Err(ChainRefusal::Against(c, h));
             }
             proof {
                 assert(connected(*f, hop, e as int));
@@ -2095,8 +2209,8 @@ mod tests {
             tasks: vec![],
             resources: vec![],
             endpoints: vec![
-                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "tx".into(), task: "t".into(), ops: 3 }] },
-                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "rx".into(), task: "u".into(), ops: 5 }] },
+                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "tx".into(), task: "t".into(), ops: 3 }], protocol: false, channels: vec![] },
+                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "rx".into(), task: "u".into(), ops: 5 }], protocol: false, channels: vec![] },
             ],
             chains: vec![],
         };

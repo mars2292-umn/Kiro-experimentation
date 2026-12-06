@@ -16,6 +16,9 @@ enum Tok {
     RBrace,
 }
 
+/// The reserved words (`lex_v::kw`): none is a role, a label or a `rec` name.
+pub const RESERVED: [&str; 6] = ["end", "continue", "rec", "choice", "at", "or"];
+
 fn tokens(text: &str) -> Result<Vec<Tok>, String> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
@@ -93,8 +96,14 @@ impl Parser {
         }
     }
 
+    /// A name: a role, a label, or the name of a `rec`. The six reserved
+    /// words are no names (the audit of 2026-12-05, finding 80: the
+    /// verified lexer reads them as keywords and its parser refuses them
+    /// as names; this parser took any word, so such a text ended in "the
+    /// two disagree", which named neither the word nor where it stands).
     fn ident(&mut self, what: &str) -> Result<String, String> {
         match self.next() {
+            Some(Tok::Ident(s)) if RESERVED.contains(&s.as_str()) => Err(format!("`{s}` is a reserved word of the Protocol text (`end`, `continue`, `rec`, `choice`, `at`, `or`) and is written where {what} is expected; give it another name")),
             Some(Tok::Ident(s)) => Ok(s),
             Some(x) => Err(format!("expected {what}, found {x:?}")),
             None => Err(format!("expected {what}, found the end of the Protocol")),
@@ -133,9 +142,11 @@ impl Parser {
             }
             Some(Tok::Ident(k)) if k == "choice" => {
                 self.next();
-                let at_kw = self.ident("`at`")?;
-                if at_kw != "at" {
-                    return Err(format!("expected `at` after `choice`, found `{at_kw}`"));
+                match self.next() {
+                    Some(Tok::Ident(k)) if k == "at" => {}
+                    Some(Tok::Ident(k)) => return Err(format!("expected `at` after `choice`, found `{k}`")),
+                    Some(x) => return Err(format!("expected `at`, found {x:?}")),
+                    None => return Err("expected `at`, found the end of the Protocol".into()),
                 }
                 let at = self.ident("the choosing role")?;
                 let mut branches = Vec::new();
@@ -234,5 +245,26 @@ mod tests {
         assert!(parse("M(u8): a -> b;").unwrap_err().contains("must end"));
         assert!(parse("M: a -> b; end").unwrap_err().contains("parentheses"));
         assert!(parse("end; M(u8): a -> b; end").unwrap_err().contains("after the end of a block"));
+    }
+
+    /// The audit of 2026-12-05 (finding 80): a reserved word used as a role,
+    /// a label or a `rec` name is refused naming the word and its place,
+    /// not as a disagreement of the two parsers.
+    #[test]
+    fn a_reserved_word_used_as_a_name_is_named() {
+        for (text, word, place) in [
+            ("M(): at -> b; end", "at", "the sending role"),
+            ("M(): a -> end; end", "end", "the receiving role"),
+            ("or(u8): a -> b; end", "or", "a message label"),
+            ("at(): a -> b; end", "at", "a message label"),
+            ("rec choice { M(): a -> b; continue choice; }", "choice", "the `rec` name"),
+            ("rec X { M(): a -> b; continue rec; }", "rec", "the name of the enclosing `rec`"),
+            ("choice at or { M(): a -> b; end } or { N(): a -> b; end }", "or", "the choosing role"),
+        ] {
+            let e = parse(text).unwrap_err();
+            assert!(e.contains(&format!("`{word}` is a reserved word")) && e.contains(place) && !e.contains("disagree"), "{text}: {e}");
+        }
+        // The words are still themselves where the grammar has them.
+        parse("rec X { choice at a { M(): a -> b; continue X; } or { N(): a -> b; end; } }").unwrap();
     }
 }

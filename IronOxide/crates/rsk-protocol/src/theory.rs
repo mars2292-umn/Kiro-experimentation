@@ -1929,6 +1929,119 @@ pub fn to_theory(global: &crate::ast::Global, roles: &[&str]) -> (r: (GE, Vec<St
     (ge, labels)
 }
 
+// ------------------------------------------------ the shape of a choice --
+//
+// The audit of 2026-12-05, finding 83 (A-P9): `gconv` reads a choice's
+// sender from `at` and its receiver from the first branch, and `bconv`
+// takes each branch's label and continuation only, skipping a branch that
+// is no message. So the theorem's object is the written Protocol only when
+// every branch of every choice is a message from `at` to that one
+// receiver. Until this date that rested on the plain-Rust `check::wf`
+// having run first; `choice_shaped_x` decides it in verified code, and
+// `check_protocol` calls it before the acceptance.
+
+/// The receiver of a choice's first branch (the empty name when the first
+/// branch is no message, which `branches_shaped` then refuses).
+pub open spec fn first_to(bs: Seq<crate::ast::Global>) -> Seq<char> {
+    if bs.len() == 0 {
+        Seq::<char>::empty()
+    } else {
+        match bs[0] {
+            crate::ast::Global::Msg(m, _) => m.to@,
+            _ => Seq::<char>::empty(),
+        }
+    }
+}
+
+/// Every branch of every choice of `g` is a message from the choosing
+/// role to the receiver of the choice's first branch.
+pub open spec fn choice_shaped(g: crate::ast::Global) -> bool
+    decreases g, 0int,
+{
+    match g {
+        crate::ast::Global::End => true,
+        crate::ast::Global::Continue(_) => true,
+        crate::ast::Global::Msg(_, rest) => choice_shaped(*rest),
+        crate::ast::Global::Rec { body, .. } => choice_shaped(*body),
+        crate::ast::Global::Choice { at, branches } => branches_shaped(branches@, 0, at@, first_to(branches@)),
+    }
+}
+
+/// The branches from index `i` on: each a message from `at` to `to`, with
+/// a shaped continuation.
+pub open spec fn branches_shaped(bs: Seq<crate::ast::Global>, i: int, at: Seq<char>, to: Seq<char>) -> bool
+    decreases bs, bs.len() - i,
+{
+    if i < 0 || i >= bs.len() {
+        true
+    } else {
+        match bs[i] {
+            crate::ast::Global::Msg(m, rest) => m.from@ == at && m.to@ == to && choice_shaped(*rest) && branches_shaped(bs, i + 1, at, to),
+            _ => false,
+        }
+    }
+}
+
+/// Decides `choice_shaped`.
+pub fn choice_shaped_x(g: &crate::ast::Global) -> (r: bool)
+    ensures r == choice_shaped(*g),
+    decreases g, 0int,
+{
+    match g {
+        crate::ast::Global::End => true,
+        crate::ast::Global::Continue(_) => true,
+        crate::ast::Global::Msg(_, rest) => {
+            assert(choice_shaped(*g) == choice_shaped(**rest));
+            choice_shaped_x(rest)
+        }
+        crate::ast::Global::Rec { body, .. } => {
+            assert(choice_shaped(*g) == choice_shaped(**body));
+            choice_shaped_x(body)
+        }
+        crate::ast::Global::Choice { at, branches } => {
+            assert(choice_shaped(*g) == branches_shaped(branches@, 0, at@, first_to(branches@)));
+            if branches.len() == 0 {
+                assert(branches_shaped(branches@, 0, at@, first_to(branches@)));
+                true
+            } else {
+                match &branches[0] {
+                    crate::ast::Global::Msg(m, _) => {
+                        assert(first_to(branches@) == m.to@);
+                        branches_shaped_x(branches, 0, at, &m.to)
+                    }
+                    _ => {
+                        assert(!branches_shaped(branches@, 0, at@, first_to(branches@)));
+                        false
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn branches_shaped_x(bs: &Vec<crate::ast::Global>, i: usize, at: &String, to: &String) -> (r: bool)
+    requires i <= bs.len(),
+    ensures r == branches_shaped(bs@, i as int, at@, to@),
+    decreases bs, bs.len() - i,
+{
+    if i >= bs.len() {
+        true
+    } else {
+        match &bs[i] {
+            crate::ast::Global::Msg(m, rest) => {
+                if !(m.from == *at) || !(m.to == *to) {
+                    false
+                } else if !choice_shaped_x(rest) {
+                    false
+                } else {
+                    branches_shaped_x(bs, i + 1, at, to)
+                }
+            }
+            _ => false,
+        }
+    }
+}
+
 // ------------------------------------------- the multiparty fragment (21.7) --
 
 /// Well-formedness of a global type over `n` roles (task 21.7): closed,

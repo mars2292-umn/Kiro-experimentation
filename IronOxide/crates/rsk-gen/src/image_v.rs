@@ -355,8 +355,96 @@ fn partition_of(p: &GenPartition) -> (v: PartO)
     }
 }
 
+/// Channel `c` of the derived Endpoint runs from role `x` to role `y` and
+/// carries a message (its bound is above zero).
+pub open spec fn channel_from_to(e: GenEndpoint, c: int, x: int, y: int) -> bool {
+    &&& 0 <= c < e.channels@.len()
+    &&& e.channels@[c].0@ == e.roles@[x].0@
+    &&& e.channels@[c].1@ == e.roles@[y].0@
+    &&& e.channels@[c].2 > 0
+}
+
+/// A message travels from role `x` to role `y` of the derived Endpoint
+/// (2026-12-05, the direction of a chain's hop): each way between two
+/// roles of the plain form; for a Protocol, when the Protocol_Checker
+/// lists the directed channel with a bound above zero.
+pub open spec fn carries_spec(e: GenEndpoint, x: int, y: int) -> bool {
+    x != y && (e.protocol is None || exists|c: int| #[trigger] channel_from_to(e, c, x, y))
+}
+
+/// `v.carries` is `carries_spec` of the derived Endpoint, role by role.
+pub open spec fn carries_is(e: GenEndpoint, m: Seq<Vec<bool>>) -> bool {
+    &&& m.len() == e.roles@.len()
+    &&& forall|x: int| 0 <= x < m.len() ==> (#[trigger] m[x])@.len() == e.roles@.len()
+    &&& forall|x: int, y: int| 0 <= x < e.roles@.len() && 0 <= y < e.roles@.len() ==> (#[trigger] m[x]@[y]) == carries_spec(e, x, y)
+}
+
+fn channel_listed(e: &GenEndpoint, x: usize, y: usize) -> (r: bool)
+    requires x < e.roles@.len(), y < e.roles@.len(),
+    ensures r == exists|c: int| #[trigger] channel_from_to(*e, c, x as int, y as int),
+{
+    let mut c: usize = 0;
+    while c < e.channels.len()
+        invariant
+            c <= e.channels@.len(),
+            x < e.roles@.len(),
+            y < e.roles@.len(),
+            forall|k: int| 0 <= k < c ==> !#[trigger] channel_from_to(*e, k, x as int, y as int),
+        decreases e.channels@.len() - c,
+    {
+        if e.channels[c].0 == e.roles[x].0 && e.channels[c].1 == e.roles[y].0 && e.channels[c].2 > 0 {
+            assert(channel_from_to(*e, c as int, x as int, y as int));
+            return true;
+        }
+        c += 1;
+    }
+    false
+}
+
+fn carries_of(e: &GenEndpoint) -> (m: Vec<Vec<bool>>)
+    ensures carries_is(*e, m@),
+{
+    let n = e.roles.len();
+    let plain = e.protocol.is_none();
+    let mut m: Vec<Vec<bool>> = Vec::new();
+    let mut x: usize = 0;
+    while x < n
+        invariant
+            x <= n,
+            n == e.roles@.len(),
+            plain == (e.protocol is None),
+            m@.len() == x,
+            forall|p: int| 0 <= p < x ==> (#[trigger] m@[p])@.len() == n,
+            forall|p: int, q: int| 0 <= p < x && 0 <= q < n ==> (#[trigger] m@[p]@[q]) == carries_spec(*e, p, q),
+        decreases n - x,
+    {
+        let mut row: Vec<bool> = Vec::new();
+        let mut y: usize = 0;
+        while y < n
+            invariant
+                y <= n,
+                x < n,
+                n == e.roles@.len(),
+                plain == (e.protocol is None),
+                row@.len() == y,
+                forall|q: int| 0 <= q < y ==> (#[trigger] row@[q]) == carries_spec(*e, x as int, q),
+            decreases n - y,
+        {
+            let found = x != y && !plain && channel_listed(e, x, y);
+            let bit = x != y && (plain || found);
+            assert(bit == carries_spec(*e, x as int, y as int));
+            row.push(bit);
+            y += 1;
+        }
+        m.push(row);
+        x += 1;
+    }
+    m
+}
+
 /// Everything of the Endpoint but `received`.
 pub open spec fn endpoint_is(e: GenEndpoint, v: EpO) -> bool {
+    &&& carries_is(e, v.carries@)
     &&& v.name@ == e.name@
     &&& v.protocol == (e.protocol is Some)
     &&& v.capacity == e.capacity
@@ -468,7 +556,7 @@ fn endpoint_of(e: &GenEndpoint) -> (v: EpO)
         validators,
         received: Vec::new(),
         first_send: Vec::new(),
-        carries: Vec::new(),
+        carries: carries_of(e),
     }
 }
 

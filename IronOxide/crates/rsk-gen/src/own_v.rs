@@ -2248,7 +2248,6 @@ pub fn image(g: &crate::derive::Generated) -> ImageO {
     for (v, e) in im.endpoints.iter_mut().zip(&g.endpoints) {
         v.received = e.roles.iter().map(|(role, _)| received_of(e, role)).collect();
         v.first_send = e.roles.iter().map(|(role, _)| first_send_of(e, role)).collect();
-        v.carries = e.roles.iter().map(|(x, _)| e.roles.iter().map(|(y, _)| x != y && (e.protocol.is_none() || e.channels.iter().any(|(from, to, k)| from == x && to == y && *k > 0))).collect()).collect();
     }
     im
 }

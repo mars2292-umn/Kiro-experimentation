@@ -102,6 +102,24 @@ impl Sha256 {
         out
     }
 
+    /// The compression function's stand-in for the Kani harnesses below
+    /// (the audit of 2026-12-05, finding 93): a cheap function of the state
+    /// and of every byte of the block, in their order, so that the
+    /// harnesses compare which blocks are compressed and in what order
+    /// without the solver carrying 64 rounds per block. `update` and
+    /// `finish` are the code of every build; they call `compress` and read
+    /// nothing of what it does.
+    #[cfg(kani)]
+    fn compress(&mut self, block: &[u8; 64]) {
+        let mut i = 0;
+        while i < 64 {
+            self.state[i % 8] = self.state[i % 8].rotate_left(5) ^ block[i] as u32;
+            i += 1;
+        }
+        self.state[0] = !self.state[0];
+    }
+
+    #[cfg(not(kani))]
     fn compress(&mut self, block: &[u8; 64]) {
         let mut w = [0u32; 64];
         for (i, chunk) in block.chunks_exact(4).enumerate() {
@@ -168,6 +186,63 @@ pub fn sha256_hex(data: &[u8]) -> String {
 /// Hashes a file's contents.
 pub fn sha256_file(path: &std::path::Path) -> std::io::Result<String> {
     Ok(sha256_hex(&std::fs::read(path)?))
+}
+
+/// Kani harnesses on the buffering of `update` and `finish` (the audit of
+/// 2026-12-05, finding 93), with `compress` replaced by the stand-in above.
+/// Bounded: inputs of up to `N` bytes, from every state with fewer than 64
+/// bytes buffered (so up to two blocks are compressed).
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    const N: usize = 70;
+
+    fn any_state() -> Sha256 {
+        let h = Sha256 { state: kani::any(), block: kani::any(), block_len: kani::any(), total_len: kani::any() };
+        kani::assume(h.block_len < 64);
+        h
+    }
+
+    /// From any state with fewer than 64 bytes buffered, feeding an input
+    /// in two parts at any split leaves the state, the buffered bytes,
+    /// their count and the length that feeding it in one part leaves; no
+    /// index is out of range, and fewer than 64 bytes stay buffered. By
+    /// induction on the number of parts, a digest does not depend on how
+    /// its input is cut into `update` calls (within the bound).
+    #[kani::proof]
+    #[kani::unwind(66)]
+    fn update_does_not_depend_on_the_split() {
+        let data: [u8; N] = kani::any();
+        let len: usize = kani::any();
+        let split: usize = kani::any();
+        kani::assume(len <= N && split <= len);
+        let start = any_state();
+        let mut one = start.clone();
+        one.update(&data[..len]);
+        let mut two = start;
+        two.update(&data[..split]);
+        assert!(two.block_len < 64);
+        two.update(&data[split..len]);
+        assert!(one.block_len < 64);
+        assert!(two.block_len == one.block_len);
+        assert!(two.state == one.state);
+        assert!(two.total_len == one.total_len);
+        let mut i = 0;
+        while i < one.block_len {
+            assert!(two.block[i] == one.block[i]);
+            i += 1;
+        }
+    }
+
+    /// `finish` indexes nothing out of range from any state with fewer than
+    /// 64 bytes buffered (the padding is at most 72 bytes and ends a block).
+    #[kani::proof]
+    #[kani::unwind(66)]
+    fn finish_does_not_panic() {
+        let h = any_state();
+        let _ = h.finish();
+    }
 }
 
 #[cfg(test)]

@@ -527,3 +527,42 @@ fn each_word_in_ddd_is_accepted_exactly_at_its_table_values_within_the_limits() 
         }
     }
 }
+
+/// PM5.2 (the audit of 2026-12-05, finding 98): OAO, OVO and ODO are
+/// offered in temporary operation, by the Mode codes 19, 20 and 21, and
+/// not to a Program; every other code is judged as `validate` judges it.
+#[test]
+fn the_sensing_only_modes_are_for_temporary_operation_only() {
+    use pm_core::validate_temporary;
+    for code in 0..40u32 {
+        let mut w = base();
+        w[word::MODE] = code;
+        let temporary = validate_temporary(&w);
+        if (19..=21).contains(&code) {
+            assert_eq!(validate(&w), None, "a Program with mode code {code}");
+            let p = temporary.expect("a sensing-only Mode in temporary operation");
+            assert_eq!(p.mode, Mode::TEMPORARY_ONLY[code as usize - 19]);
+            // The other words are those of the same set under Off.
+            w[word::MODE] = 0;
+            let off = validate(&w).unwrap();
+            assert_eq!(pm_core::Params { mode: off.mode, ..p }, off);
+        } else {
+            assert_eq!(temporary, validate(&w), "mode code {code}");
+        }
+    }
+    // A word outside its row is refused in these Modes as in any other,
+    // and so is a sequence of another length.
+    let mut w = base();
+    w[word::MODE] = 20;
+    w[word::LRL] = 29;
+    assert_eq!(validate_temporary(&w), None);
+    w[word::LRL] = 60;
+    assert_eq!(validate_temporary(&w[..WORDS - 1]), None);
+    assert_eq!(validate_temporary(&[]), None);
+    // No limit of Table 19-5 binds where nothing is paced.
+    w[word::LRL] = 175;
+    w[word::URL] = 50;
+    w[word::MSR] = 50;
+    assert!(validate_temporary(&w).is_some());
+    assert_eq!(Mode::TEMPORARY_ONLY, [Mode::OAO, Mode::OVO, Mode::ODO]);
+}

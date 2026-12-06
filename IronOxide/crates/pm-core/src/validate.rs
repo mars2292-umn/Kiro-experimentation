@@ -148,6 +148,18 @@ pub mod spec {
                 && limits(Mode::PROGRAMMABLE@[w[0]@], w)
         }
     }
+
+    /// The sequences admitted for temporary operation (PM5.2): the
+    /// admitted ones, and those that name a sensing-only Mode (19 OAO,
+    /// 20 OVO, 21 ODO) and are admitted with the Mode word of Off (0) in
+    /// its place: every word a value of Table 19-1, and no limit of Table
+    /// 19-5, none of which binds in a Mode that does not pace.
+    #[logic(open)]
+    pub fn admitted_temporary(w: Seq<u32>) -> bool {
+        pearlite! {
+            admitted(w) || (w.len() == 29 && 19 <= w[0]@ && w[0]@ <= 21 && admitted(w.set(0, 0u32)))
+        }
+    }
 }
 
 /// The number of words of a parameter set.
@@ -510,4 +522,56 @@ pub fn validate(words: &[u32]) -> Option<Params> {
         creusot_std::macros::proof_assert!(crate::mode::tracks_spec(set.mode) ==> crate::step::url_floor(set));
     }
     Some(set)
+}
+
+/// The parameter set `words` describe for temporary operation (PM5.2; the
+/// audit of 2026-12-05, finding 98): what [`validate`] returns, and for
+/// the Mode codes 19, 20 and 21 the sensing-only Modes OAO, OVO and ODO
+/// (`Mode::TEMPORARY_ONLY`) with every word a value of Table 19-1. No
+/// limit of Table 19-5 binds in a Mode that does not pace, so the other
+/// words are judged as those of Off are. A Program's set goes through
+/// [`validate`] and cannot name these Modes.
+#[cfg_attr(creusot, creusot_std::macros::ensures((result != None) == spec::admitted_temporary(words@)))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => words@[0]@ < 19 || (p.mode.paces == crate::mode::Chambers::None && p.mode.response == crate::mode::Response::None && !p.mode.adaptive),
+    None => true,
+}))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::step::av_fits(p),
+    None => true,
+}))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::mode::tracks_spec(p.mode) ==> crate::step::url_floor(p),
+    None => true,
+}))]
+#[inline(always)]
+#[must_use]
+pub fn validate_temporary(words: &[u32]) -> Option<Params> {
+    if words.len() != WORDS {
+        return None;
+    }
+    let code = words[word::MODE];
+    if code < 19 || code > 21 {
+        return validate(words);
+    }
+    // `Mode::OAO`, `Mode::OVO` and `Mode::ODO`, written out: the
+    // App_Prover does not read the value of a constant (a host test
+    // compares these with `Mode::TEMPORARY_ONLY`).
+    let senses = if code == 19 {
+        Chambers::A
+    } else if code == 20 {
+        Chambers::V
+    } else {
+        Chambers::Both
+    };
+    let mode = Mode { paces: Chambers::None, senses, response: crate::mode::Response::None, adaptive: false };
+    let given: &[u32; WORDS] = words.try_into().ok()?;
+    let mut w = *given;
+    w[word::MODE] = 0;
+    #[cfg(creusot)]
+    {
+        creusot_std::macros::proof_assert!(w@ == words@.set(0, 0u32));
+    }
+    let p = validate(&w)?;
+    Some(Params { mode, ..p })
 }

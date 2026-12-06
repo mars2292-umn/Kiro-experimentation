@@ -159,6 +159,11 @@ impl Mode {
         Mode { adaptive: true, ..self }
     }
 
+    /// The three sensing-only Modes a Temporary's parameter set may name
+    /// besides the 19 (PM5.2), in order: their wire codes are 19, 20 and
+    /// 21 (`validate_temporary`). A Program's set cannot name them.
+    pub const TEMPORARY_ONLY: [Mode; 3] = [Mode::OAO, Mode::OVO, Mode::ODO];
+
     /// The 19 Modes a parameter set may name (Table 19-1), in the table's
     /// order: the wire code of a Mode is its index here (task 6.2).
     pub const PROGRAMMABLE: [Mode; 19] = [

@@ -230,7 +230,7 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 Some(t) if t.easy_dma && t.dma.is_none() => d.push(Diagnostic::new(
                     "DD-08",
                     iref,
-                    format!("peripheral `{per}` is EasyDMA-capable but its DMA registers are not described in the Target table, so the Kernel cannot mediate it"),
+                    format!("peripheral `{per}` is EasyDMA-capable but its DMA registers are not described in the Target table, so the Kernel cannot mediate it (PR-29: an EasyDMA-capable peripheral is owned by one Partition only through that mediation)"),
                 )),
                 Some(_) => match peripheral_owner.insert(per.as_str(), p.name.as_str()) {
                     Some(other) => d.push(Diagnostic::new(
@@ -296,7 +296,7 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                 priorities.insert(t.priority);
             }
             if t.core != 0 {
-                d.push(Diagnostic::new("NG-01", field("core"), format!("Task `{}` is assigned to core {}; v1 supports core 0 only (R27.2)", t.name, t.core)));
+                d.push(Diagnostic::new("NG-01", field("core"), format!("Task `{}` is assigned to core {}; v1 supports core 0 only (PR-04, R27.2)", t.name, t.core)));
             }
             let mut res_seen = BTreeSet::new();
             for r in &t.resources {

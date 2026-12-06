@@ -12,7 +12,8 @@
 //! so that `control` knows the link by its messages (PM20.2).
 //! [`admitted`] is the validation function `therapy` declares for the
 //! Endpoint (PM19.3, PM22.3): it accepts exactly these messages, with a
-//! set exactly when `validate` accepts the set.
+//! set exactly when `validate` accepts the set (a Temporary's: when
+//! `validate_temporary` does, which also admits OAO, OVO and ODO; PM5.2).
 //!
 //! **`status`**, from `therapy.control` to `comms.link`: [`STATUS_WORDS`]
 //! words ([`Status`]).
@@ -20,7 +21,7 @@
 use crate::event::Battery;
 use crate::mode::Mode;
 use crate::state::Therapy;
-use crate::validate::{validate, WORDS};
+use crate::validate::{validate, validate_temporary, WORDS};
 #[cfg(creusot)]
 #[allow(unused_imports)]
 use creusot_std::model::View;
@@ -134,8 +135,8 @@ pub fn set_of(m: &[u32; PROGRAM_WORDS]) -> [u32; WORDS] {
 }
 
 /// Whether `m` is a message of the Endpoint `program`: word 0 a code and a
-/// sequence number and nothing above them; with PROGRAM or TEMPORARY a set
-/// `validate` accepts; with BATTERY a level, with ACTIVITY a value up to
+/// sequence number and nothing above them; with PROGRAM a set
+/// `validate` accepts, with TEMPORARY one `validate_temporary` accepts; with BATTERY a level, with ACTIVITY a value up to
 /// 255, with MAGNET_RESPONSE 0 or 1 and with THRESHOLD_START 0 to 3
 /// in word 1 and zeros after it; with the other codes zeros.
 #[inline(always)]
@@ -146,8 +147,11 @@ pub fn admitted(m: &[u32; PROGRAM_WORDS]) -> bool {
     }
     let set = set_of(m);
     let c = code_of(m);
-    if c == code::PROGRAM || c == code::TEMPORARY {
+    if c == code::PROGRAM {
         return validate(&set).is_some();
+    }
+    if c == code::TEMPORARY {
+        return validate_temporary(&set).is_some();
     }
     // A value in word 1: a battery level, or on and off.
     let first = if c == code::BATTERY {

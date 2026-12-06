@@ -160,13 +160,21 @@ impl Inbox {
         let c = code_of(&m);
         self.has_command = true;
         self.command = m;
-        self.set = if c == code::PROGRAM || c == code::TEMPORARY { pm_core::validate(&set_of(&m)) } else { None };
+        self.set = if c == code::PROGRAM {
+            pm_core::validate(&set_of(&m))
+        } else if c == code::TEMPORARY {
+            // PM5.2: a Temporary's set may also name OAO, OVO or ODO.
+            pm_core::validate_temporary(&set_of(&m))
+        } else {
+            None
+        };
     }
 }
 
 /// The validation function of the Endpoint `program` (R42.4, PM19.3,
 /// PM22.3): exactly the messages of `pm_core::wire`, a parameter set
-/// exactly when `pm_core::validate` accepts it.
+/// exactly when `pm_core::validate` accepts it (a Temporary's: when
+/// `pm_core::validate_temporary` does).
 pub fn validate_program(m: &[u32; pm_core::wire::PROGRAM_WORDS]) -> bool {
     pm_core::wire::admitted(m)
 }
@@ -828,6 +836,7 @@ impl Timing {
             let mut hw = Driver::resume(board::Board { words: board }, *driver);
             if tripped {
                 trip(state, ring, written, drained, marks, counts, link, &mut hw);
+                discard(state, &mut hw);
                 if command.is_some() || link.test != 0 {
                     v = verdict::DECLINED;
                     answered = true;
@@ -1013,6 +1022,30 @@ fn trip<H: Hw>(state: &mut State, ring: &mut [Record; RING], written: &mut u32, 
         *drained = 0;
         *marks = Marks::NONE;
         link.tripped = 1;
+    }
+}
+
+/// Below the trip level, in every Job of `control`: the hardware layer's
+/// reports are read and dropped (the audit of 2026-12-05, finding 99). A
+/// pulse that had begun when the level was first seen low ends at its own
+/// end compare (`trip`: `Disarmed::TooLate`), and `pace` accounts nothing
+/// below the level, so until this date its event flags stayed set for the
+/// whole time below it: TIMER3's line stayed asserted and released `pace`
+/// once per MIT, and when the level returned the first Job of `pace`
+/// reported that pulse, with its instant from before the trip, to the
+/// fresh Power-On Reset State. The layer reports a pulse only once it has
+/// ended (`Hw::fired`), so the report is dropped by the first Job of
+/// `control` after the pulse's end, and the line is released then.
+///
+/// Nothing is read while a Chamber is unconfirmed (its report is the
+/// step's to account): below the level none is, the state being the
+/// Power-On Reset State, so the test never fails there; it is what lets
+/// `reports_ok` be kept without a premise on the state.
+#[cfg_attr(creusot, rsk::creusot_std::macros::ensures(reports_ok(*state, *hw, false, false) ==> reports_ok(*state, ^hw, false, false)))]
+fn discard<H: Hw>(state: &State, hw: &mut H) {
+    if !state.chamber[0].unconfirmed && !state.chamber[1].unconfirmed {
+        let _ = hw.fired();
+        let _ = hw.owed();
     }
 }
 

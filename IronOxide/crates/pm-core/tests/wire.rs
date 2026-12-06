@@ -40,7 +40,13 @@ fn a_set_is_admitted_exactly_when_validate_accepts_it() {
             let want = validate(&w).is_some();
             both[want as usize] += 1;
             assert_eq!(admitted(&message_with_set(code::PROGRAM, 0, &w)), want, "word {i} = {v}");
-            assert_eq!(admitted(&message_with_set(code::TEMPORARY, 0xFF, &w)), want, "word {i} = {v}");
+            // 2026-12-05 (the audit's finding 98): a Temporary's set may
+            // also name OAO, OVO or ODO (Mode codes 19 to 21; PM5.2), so
+            // its judge is `validate_temporary`; until this date this line
+            // compared with `validate` as the line above does.
+            let temporary = pm_core::validate_temporary(&w).is_some();
+            assert_eq!(temporary, want || (i == 0 && (19..=21).contains(&v)), "word {i} = {v}");
+            assert_eq!(admitted(&message_with_set(code::TEMPORARY, 0xFF, &w)), temporary, "word {i} = {v}");
         }
     }
     assert!(both[0] > 1000 && both[1] > 100, "{both:?}");
