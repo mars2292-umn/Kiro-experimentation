@@ -8714,3 +8714,106 @@ replace = "    if code < 19 || code > 22 {\n        return validate(words);"
 expect = ["proof failed", "vc_validate_temporary"]
 package = "pm-core-proof"
 prover = "creusot"
+
+# 2026-12-06: the audit of 2026-12-05, findings 55, 64, 66 and 69: the
+# Config_Checker's region of declared bytes, the Analyzer's record gate, its
+# list of lacking records, and the merge over the placeholders.
+
+[[mutation]]
+id = "confcheck-region-of-declared-bytes-may-be-a-size-larger"
+kills = "region_from (R24.5; 2026-12-06, the audit's finding 55): the size is the smallest power of two that holds the declared bytes (`spec_region_from`)"
+file = "crates/rsk-confcheck/src/derive_v.rs"
+find = "                if below >= bytes {\n                    return false;\n                }"
+replace = "                if below > bytes {\n                    return false;\n                }"
+expect = ["derive_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-region-usable-bytes-may-be-a-subregion-more"
+kills = "region_from (R24.5; 2026-12-06, finding 55): the usable bytes are the fewest whole subregions that hold the declared bytes"
+file = "crates/rsk-confcheck/src/derive_v.rs"
+find = "    if usable > sub && usable - sub >= bytes {\n        return false;\n    }"
+replace = "    if usable > sub && usable - sub > bytes {\n        return false;\n    }"
+expect = ["derive_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-region-srd-not-compared"
+kills = "region_from (R24.5; 2026-12-06, finding 55): the subregion byte disables exactly the subregions above the usable bytes"
+file = "crates/rsk-confcheck/src/derive_v.rs"
+find = "    srd as u64 == 256 - enabled\n}"
+replace = "    srd as u64 <= 256 - enabled\n}"
+expect = ["derive_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-fixed-region-with-a-subregion-disabled"
+kills = "fixed_region (R24.5; 2026-12-06, finding 55): a region the Target fixes disables no subregion and holds its usable bytes"
+file = "crates/rsk-confcheck/src/derive_v.rs"
+find = "    if usable < 1 || usable > size {\n        return false;\n    }"
+replace = "    if usable < 1 {\n        return false;\n    }"
+expect = ["derive_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "confcheck-stack-above-the-usable-bytes"
+kills = "stack_usable (R16.5; 2026-12-06, finding 55): the stack lies within the usable bytes of the RAM region"
+file = "crates/rsk-confcheck/src/derive_v.rs"
+find = "    stack > 0 && stack <= usable\n}"
+replace = "    stack > 0\n}"
+expect = ["derive_v.rs"]
+package = "rsk-confcheck"
+
+[[mutation]]
+id = "front-record-observed-above-its-own-bound-passes"
+kills = "screen (R28.4, R34.6; 2026-12-06, the audit's finding 64): no finding exactly when `screen_ok`, which asks every record's observed maximum to be within its own bound (`ok_rec_observed`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if seen > recs[i].wcet {\n                    out.push(Finding::RecObserved(i));"
+replace = "                if seen > recs[i].wcet && i > 0 {\n                    out.push(Finding::RecObserved(i));"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-shortfalls-stops-at-the-first-missing-site"
+kills = "shortfalls (R28.2; 2026-12-06, the audit's finding 66): the list is complete, every site without a usable record is in it (`task_listed`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            assert(site_listed(*f, recs@, *b, *o, out@, i as int, s as int));\n            s += 1;"
+replace = "            assert(site_listed(*f, recs@, *b, *o, out@, i as int, s as int));\n            s += 2;"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-shortfalls-lists-a-task-within-its-budget"
+kills = "shortfalls (R28.4; 2026-12-06, finding 66): each entry of the list is true of the inputs (`shortfall_true`): a Task is listed as above its Budget only when its record is"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if recs[k].wcet > f.tasks[i].budget_cycles as u64 {\n                    proof {\n                        lemma_tasks_kept(*f, recs@, *b, *o, out@, Refusal::OverBudget(i, k), i as int);"
+replace = "                if recs[k].wcet >= f.tasks[i].budget_cycles as u64 {\n                    proof {\n                        lemma_tasks_kept(*f, recs@, *b, *o, out@, Refusal::OverBudget(i, k), i as int);"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "copy-merge-keeps-a-placeholder-beside-a-measured-record"
+kills = "overlay_records (task 19.1; 2026-12-06, the audit's finding 69): no placeholder stays beside a record taken for its item (`recs_overlaid`)"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "            let _ = set.remove(i);\n            assert(set@ == s0.remove(i as int));"
+replace = "            let _ = set.remove(i);\n            i += 1;\n            assert(set@ == s0.remove(i as int));"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "copy-merge-takes-a-placeholder-of-the-measured-set"
+kills = "overlay_records (task 19.1; 2026-12-06, finding 69): a record of the merged set is one of the set before or a record of the measured set that is not a placeholder"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "        if !crate::front_v::text_is(&r.method, \"placeholder\") {\n            proof {\n                lemma_push_has(set@, r);"
+replace = "        if !crate::front_v::text_is(&r.method, \"static\") {\n            proof {\n                lemma_push_has(set@, r);"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "copy-merge-lowers-a-bound"
+kills = "overlay_parameters (task 19.3; 2026-12-06, finding 69): a parameter that was not a placeholder keeps a bound at least as large when the other set holds no placeholder (`par_kept`)"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "                if crate::front_v::text_is(&set[q].method, \"placeholder\") || p.cycles >= set[q].cycles {"
+replace = "                if crate::front_v::text_is(&set[q].method, \"placeholder\") || p.cycles <= set[q].cycles {"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"

@@ -1023,12 +1023,17 @@ fn measured_wcrt_step(ws: &xtask::workspace::Workspace, _bin: &str, variant: &st
     };
     let measured_line = text.lines().find(|l| l.contains("MEASURED")).map(|l| l.trim().to_string()).unwrap_or_default();
     s.push_str(&format!("The Analyzer on this run's records ({}{}): exit {status}. {measured_line}\n\n", ws.rel(&timing), if extra.is_empty() { String::new() } else { format!(", with {}", extra.iter().map(|e| ws.rel(e)).collect::<Vec<_>>().join(", ")) }));
-    if status == 2 {
+    // Since 2026-12-06 (the audit of 2026-12-05, finding 66) a missing
+    // record (R28.2), a WCET above the Budget (R28.4) and a measured/static
+    // inconsistency (R33.5) end with FAIL, status 1, and no result row,
+    // where they ended with status 2: judged here as before.
+    let no_analysis = status == 1 && ["[R28.2]", "[R28.4]", "[R33.5]"].iter().any(|k| text.contains(k));
+    if status == 2 || no_analysis {
         let why = text.lines().find(|l| l.contains("[R")).unwrap_or("").trim().to_string();
         // The release-timing configuration's injected 50 ms Jobs put a measured
         // WCET above the Budget by design (11.5, 11.6): its rejection under
         // R28.4 is the configuration's finding, not the run's failure.
-        if kind == "release-timing" && why.contains("[R28.4]") {
+        if kind == "release-timing" && why.contains("[R28.4]") && !text.contains("[R28.2]") {
             s.push_str(&format!("Not judged, as the configuration intends: {why} (the injected overruns of the release-timing configuration, Verification_Plan 11.6; the schedulability claim is the plain and stress configurations' of 11.14).\n"));
             report.note(format!("task 19.4: the release-timing configuration's measured analysis rejected under R28.4 by design: {why}"));
             return (true, s);

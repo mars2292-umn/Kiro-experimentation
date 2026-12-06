@@ -127,32 +127,43 @@ pub fn analyze(
         version: model.profile.version.clone(),
         variant: model.profile.variant.clone(),
     };
+    // A report without a result row: a rejected input, or a FAIL that is
+    // found before the analysis.
+    let stopped = |result: &str, exit: u8, detail: &str, lines: Vec<String>, names: Inputs, profile: Profile| Analysis {
+        report: report::build(
+            result,
+            names,
+            profile,
+            VERSION,
+            vec![],
+            0,
+            CrossCheck {
+                status: "not_run".into(),
+                detail: detail.into(),
+            },
+            vec![],
+            lines,
+            &[],
+            &[],
+            &[],
+            vec![],
+        ),
+        uppaal_xml: String::new(),
+        uppaal_query: String::new(),
+        exit,
+    };
     let prepared = match inputs::prepare(model, wcet, timing, manifest, options) {
         Ok(p) => p,
         Err(rejections) => {
-            let report = report::build(
-                "REJECTED",
-                names,
-                profile,
-                VERSION,
-                vec![],
-                0,
-                CrossCheck {
-                    status: "not_run".into(),
-                    detail: "input rejected".into(),
-                },
-                vec![],
-                rejections.iter().map(ToString::to_string).collect(),
-                &[],
-                &[],
-                &[],
-                vec![],
-            );
-            return Analysis {
-                report,
-                uppaal_xml: String::new(),
-                uppaal_query: String::new(),
-                exit: EXIT_REJECTED,
+            let lines = rejections.iter().map(ToString::to_string).collect();
+            // R28.2, R28.4, R33.5 say "return FAIL" (the audit of
+            // 2026-12-05, finding 66): when nothing else is refused the
+            // result is FAIL with status 1; a rejected input beside them
+            // keeps the rejection.
+            return if rejections.iter().all(inputs::Rejection::is_fail) {
+                stopped("FAIL", EXIT_FAIL, "no analysis: the WCET_Records fail the set (R28.2, R28.4, R33.5)", lines, names, profile)
+            } else {
+                stopped("REJECTED", EXIT_REJECTED, "input rejected", lines, names, profile)
             };
         }
     };
@@ -167,16 +178,19 @@ pub fn analyze(
     if over_utilized {
         rejections.push(format!("[R29.9] Σ E_j/T_j exceeds 1 ({utilization_percent}%): FAIL without fixed-point iteration"));
     }
+    // R29.6 (the audit of 2026-12-05, finding 67): an overflow inside a
+    // Task's recurrence is an error in place of a result. Until 2026-12-06
+    // the report went on to print FAIL with that Task's row at
+    // R = u64::MAX, labelled a lower bound, and status 1.
+    let overflowed: Vec<String> = prepared.tasks.iter().zip(&wcrts).filter(|(_, w)| w.overflow).map(|(t, _)| format!("[R29.6] arithmetic overflow while analysing `{}`: no result", t.id)).collect();
+    if !overflowed.is_empty() {
+        return stopped("REJECTED", EXIT_REJECTED, "no result: arithmetic overflow (R29.6)", overflowed, names, profile);
+    }
     let mut task_results = Vec::new();
     for (i, t) in prepared.tasks.iter().enumerate() {
         let (r, schedulable) = (judged.tasks[i].r, judged.tasks[i].schedulable);
         let interference = match wcrts.get(i) {
-            Some(w) => {
-                if w.overflow {
-                    rejections.push(format!("[R29.6] arithmetic overflow while analysing `{}`: no result", t.id));
-                }
-                w.interference.clone()
-            }
+            Some(w) => w.interference.clone(),
             None => vec![],
         };
         task_results.push(TaskResult {
@@ -312,16 +326,18 @@ pub mod placeholders {
     /// bound to keep); an item without a placeholder gains the record.
     /// Returns the number of items taken.
     pub fn overlay_wcet(set: &mut WcetSet, measured: &WcetSet) -> usize {
-        let mut taken = 0;
-        for r in &measured.records {
-            if r.method == "placeholder" {
-                continue;
-            }
-            set.records.retain(|q| !(q.item == r.item && q.method == "placeholder"));
-            set.records.push(r.clone());
-            taken += 1;
-        }
-        taken
+        // `copy_v::overlay_records` (proven, 2026-12-06: `recs_overlaid`).
+        crate::copy_v::overlay_records(&mut set.records, measured.records.clone())
+    }
+
+    /// Task 19.3: the parameters of `measured` over the set's
+    /// (`copy_v::overlay_parameters`, proven, 2026-12-06:
+    /// `pars_overlaid`): a symbol `measured` carries replaces the set's
+    /// entry when its bound is at least as large or the entry is a
+    /// placeholder; the set's binary hash and build settings stay the
+    /// set's. Returns the symbols taken.
+    pub fn overlay_timing(set: &mut KernelTiming, measured: &KernelTiming) -> Vec<String> {
+        crate::copy_v::overlay_parameters(&mut set.parameters, measured.parameters.clone())
     }
 
     pub fn make(model: &TaskModel, binary_hash: &str, icache: &str) -> (WcetSet, KernelTiming) {

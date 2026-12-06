@@ -641,10 +641,101 @@ fn r29_5_pass_only_when_every_task_meets_its_deadline_and_nothing_was_rejected()
     assert_eq!(a.exit, EXIT_FAIL);
     let sampler = a.report.tasks.iter().find(|x| x.id == "part2.sampler").unwrap();
     assert!(!sampler.schedulable && sampler.r_cycles > sampler.deadline_cycles);
-    // A rejected input never passes.
+    // A set that lacks a record never passes: FAIL (R28.2; until
+    // 2026-12-06 this ended as a rejected input, status 2, and the line
+    // below asserted that: the audit of 2026-12-05, finding 66).
     let (mut w, t) = placeholders::make(&m, HASH, "off");
     w.records.pop();
-    assert_eq!(analyze(&m, &w, &t, &manifest(&m), names(), &dev()).exit, EXIT_REJECTED);
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_FAIL, "FAIL"));
+    assert!(a.report.tasks.is_empty());
+    // A rejected input never passes.
+    let (w, mut t) = placeholders::make(&m, HASH, "off");
+    t.parameters.pop();
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_REJECTED, "REJECTED"));
+}
+
+/// The audit of 2026-12-05, finding 66 (R28.2, R28.4, R33.5, R30.4): the
+/// three refusals the requirements word as FAIL end as FAIL with status
+/// 1, every missing item and every Task above its Budget is listed, and a
+/// rejected input beside them keeps the rejection.
+#[test]
+fn r28_2_r28_4_r33_5_fail_with_every_item_listed() {
+    let m = model();
+    let (mut w, t) = placeholders::make(&m, HASH, "off");
+    w.records.retain(|r| r.item != "part0.control" && r.item != "part0.sensor#cs:state" && r.item != "part2.sampler");
+    w.records.iter_mut().find(|r| r.item == "part0.echo").unwrap().wcet_cycles = u64::MAX;
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_FAIL, "FAIL"), "{:?}", a.report.rejections);
+    let has = |rule: &str, item: &str| a.report.rejections.iter().any(|r| r.starts_with(&format!("[{rule}]")) && r.contains(&format!("`{item}`")));
+    assert!(has("R28.2", "part0.control") && has("R28.2", "part0.sensor#cs:state") && has("R28.2", "part2.sampler") && has("R28.4", "part0.echo"), "{:#?}", a.report.rejections);
+    assert_eq!(a.report.rejections.len(), 4, "{:#?}", a.report.rejections);
+    assert!(a.report.tasks.is_empty());
+    assert!(report::render_text(&a.report).contains("[R28.2]"));
+    // R33.5 alone: FAIL.
+    let (mut w, _) = placeholders::make(&m, HASH, "off");
+    let base = w.records.iter().find(|r| r.item == "part0.control").unwrap().clone();
+    w.records.retain(|r| r.item != "part0.control");
+    w.records.push(WcetRecord {
+        method: "measured".into(),
+        wcet_cycles: 20_000,
+        measured: Some(rsk_model::wcet::Measured { runs: 100, max_observed: 19_000, margin_percent: 5, coverage_branch_percent: 100, scenarios: vec![] }),
+        ..base.clone()
+    });
+    w.records.push(WcetRecord { method: "static".into(), wcet_cycles: 18_000, ..base.clone() });
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_FAIL, "FAIL"), "{:?}", a.report.rejections);
+    // A rejected input beside a missing record: REJECTED.
+    let (mut w, mut t2) = placeholders::make(&m, HASH, "off");
+    w.records.retain(|r| r.item != "part0.control");
+    t2.parameters.iter_mut().find(|p| p.symbol == "delta_timer").unwrap().measured = Some(rsk_model::wcet::Measured { runs: 1, max_observed: u64::MAX, margin_percent: 0, coverage_branch_percent: 0, scenarios: vec![] });
+    let a = analyze(&m, &w, &t2, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_REJECTED, "REJECTED"), "{:?}", a.report.rejections);
+}
+
+/// The audit of 2026-12-05, finding 64 (R28.4, R34.6): a record whose
+/// observed maximum exceeds its own bound is refused. Until 2026-12-06
+/// the finding's scenario passed the gate and R28.4 compared 100 cycles
+/// with the Budget.
+#[test]
+fn r34_6_a_record_with_an_observed_maximum_above_its_own_bound_is_rejected() {
+    let m = model();
+    let (mut w, t) = placeholders::make(&m, HASH, "off");
+    let base = w.records.iter().find(|r| r.item == "part0.control").unwrap().clone();
+    w.records.retain(|r| r.item != "part0.control");
+    let record = |wcet: u64, max: u64| WcetRecord {
+        method: "measured".into(),
+        wcet_cycles: wcet,
+        measured: Some(rsk_model::wcet::Measured { runs: 100, max_observed: max, margin_percent: 0, coverage_branch_percent: 100, scenarios: vec![] }),
+        ..base.clone()
+    };
+    w.records.push(record(100, 30_000));
+    assert_rejects(&rejections_of(&m, &w, &t, &manifest(&m), &dev()), "R34.6", "part0.control");
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_REJECTED, "REJECTED"));
+    // The bound equal to the maximum is a record.
+    w.records.pop();
+    w.records.push(record(20_000, 20_000));
+    assert!(rejections_of(&m, &w, &t, &manifest(&m), &dev()).is_empty());
+}
+
+/// The audit of 2026-12-05, finding 67 (R29.6): an overflow inside a
+/// Task's recurrence is an error in place of a result. Until 2026-12-06
+/// the report said FAIL, status 1, with that Task at R = u64::MAX "(lower
+/// bound)".
+#[test]
+fn r29_6_an_overflow_in_the_recurrence_gives_no_result() {
+    let m = model();
+    let (mut w, t) = placeholders::make(&m, HASH, "off");
+    // The finding's scenario: a site record near 2^64 on a Resource whose
+    // Ceiling reaches a higher Task; every term fits, the sum C + B does not.
+    w.records.iter_mut().find(|r| r.item == "part0.sensor#cs:state").unwrap().wcet_cycles = u64::MAX - 1_000;
+    let a = analyze(&m, &w, &t, &manifest(&m), names(), &dev());
+    assert_eq!((a.exit, a.report.result.as_str()), (EXIT_REJECTED, "REJECTED"), "{:?}", a.report.rejections);
+    assert!(a.report.rejections.iter().all(|r| r.starts_with("[R29.6]")) && !a.report.rejections.is_empty(), "{:?}", a.report.rejections);
+    assert!(a.report.tasks.is_empty());
+    assert!(!report::render_text(&a.report).contains("lower bound"));
 }
 
 // ------------------------------------------------------------- task 19.3: measured Kernel_Timing_Parameters
@@ -757,6 +848,10 @@ fn task_19_1_a_measured_critical_section_record_replaces_the_placeholder_blockin
     let mut in_cs = cs.clone();
     in_cs.item = "part0.sensor#cs:in_cs".into();
     in_cs.wcet_cycles = 8_000;
+    // (Its observed maximum with it: until 2026-12-06 the clone kept the
+    // other site's 16,000, above this record's own bound, which the gate
+    // now refuses, R34.6.)
+    in_cs.measured.as_mut().unwrap().max_observed = 6_400;
     let measured = WcetSet { schema: rsk_model::wcet::WCET_SCHEMA.into(), records: vec![cs.clone(), in_cs] };
     assert_eq!(placeholders::overlay_wcet(&mut w, &measured), 2);
     assert!(!w.records.iter().any(|r| r.item == site && r.method == "placeholder"));
@@ -1008,4 +1103,68 @@ fn r28_7_two_records_of_one_item_and_method_are_refused() {
     t.parameters.push(twice.clone());
     let r = rejections_of(&m, &w, &t, &manifest, &dev());
     assert_rejects(&r, "R13.3", &twice.symbol);
+}
+
+/// The audit of 2026-12-05, finding 69: the merge the Analyzer runs is
+/// the verified one (`copy_v::overlay_records`, `overlay_parameters`). It
+/// is held here against the rule as it was written before (the records)
+/// and against `KernelTiming::overlay` of the model crate (the
+/// parameters), over sets with repeated items, placeholders in the
+/// measured set, larger and smaller bounds, and new symbols.
+#[test]
+fn task_19_3_the_verified_merge_is_the_models() {
+    let m = model();
+    let (w0, t0) = placeholders::make(&m, HASH, "off");
+    let rec = |item: &str, method: &str, cycles: u64| WcetRecord { item: item.into(), method: method.into(), wcet_cycles: cycles, ..w0.records[0].clone() };
+    let sets = [
+        vec![],
+        vec![rec("part0.control", "measured", 7)],
+        vec![rec("part0.control", "measured", 7), rec("part0.control", "static", 9), rec("part0.echo", "placeholder", 1), rec("nowhere", "measured", 3)],
+        vec![rec("part0.sensor#cs:state", "static", 5), rec("part0.sensor#cs:state", "static", 6), rec("part2.sampler", "measured", 1)],
+    ];
+    for records in &sets {
+        let measured = WcetSet { schema: rsk_model::wcet::WCET_SCHEMA.into(), records: records.clone() };
+        // The rule as `overlay_wcet` was written until 2026-12-06.
+        let mut before = w0.clone();
+        let mut count = 0;
+        for r in &measured.records {
+            if r.method == "placeholder" {
+                continue;
+            }
+            before.records.retain(|q| !(q.item == r.item && q.method == "placeholder"));
+            before.records.push(r.clone());
+            count += 1;
+        }
+        let mut now = w0.clone();
+        assert_eq!(placeholders::overlay_wcet(&mut now, &measured), count);
+        assert_eq!(now, before);
+        // A second file over the first's result.
+        let again = WcetSet { schema: rsk_model::wcet::WCET_SCHEMA.into(), records: sets[2].clone() };
+        let mut expect = now.clone();
+        for r in &again.records {
+            if r.method != "placeholder" {
+                expect.records.retain(|q| !(q.item == r.item && q.method == "placeholder"));
+                expect.records.push(r.clone());
+            }
+        }
+        placeholders::overlay_wcet(&mut now, &again);
+        assert_eq!(now, expect);
+    }
+    let par = |symbol: &str, method: &str, cycles: u64| rsk_model::wcet::KernelTimingParameter { symbol: symbol.into(), method: method.into(), cycles, ..t0.parameters[0].clone() };
+    let others = [
+        vec![],
+        vec![par("j_rel", "measured", 1), par("delta_timer", "measured", u64::MAX)],
+        vec![par("j_rel", "measured", 50), par("j_rel", "measured", 40), par("j_rel", "measured", 60), par("new_symbol", "measured", 2), par("new_symbol", "placeholder", 1)],
+        vec![par("delta_irq", "placeholder", 0), par("delta_irq", "measured", 0), par("l_kernel", "static", 3)],
+    ];
+    for first in &others {
+        for second in &others {
+            let (mut a, mut b) = (t0.clone(), t0.clone());
+            for parameters in [first, second] {
+                let other = KernelTiming { parameters: parameters.clone(), ..t0.clone() };
+                assert_eq!(placeholders::overlay_timing(&mut a, &other), b.overlay(&other));
+                assert_eq!(a, b);
+            }
+        }
+    }
 }

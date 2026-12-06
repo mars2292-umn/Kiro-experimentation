@@ -472,4 +472,333 @@ pub fn front_of(m: &tm::TaskModel) -> (f: Front)
     }
 }
 
+// ------------------------------------- the merge over the placeholders --
+//
+// `--placeholders` (tasks 19.1, 19.3): the measured WCET_Records and
+// Kernel_Timing_Parameters of the files given replace the placeholders of
+// their items and symbols. Stated and proven on 2026-12-06 (the audit of
+// 2026-12-05, finding 69: until then the merge was tested and had no
+// statement, although the proven front end starts from its output). What
+// is stated is which records and parameters the merged sets hold. Not
+// covered: the set's own binary hash, clock and cache setting, which
+// `main` takes from the last file that gives a parameter after checking
+// each such file against the Build_Manifest and the files before it (the
+// audit of 2026-12-03); and that no item and method, and no symbol, occurs
+// twice, which `inputs::prepare` refuses before the gate.
+
+/// A record of method `placeholder`.
+pub open spec fn rec_placeholder(r: wc::WcetRecord) -> bool {
+    r.method@ == "placeholder"@
+}
+
+/// A record of `m` that is not a placeholder names the item.
+pub open spec fn rec_named(m: Seq<wc::WcetRecord>, item: Seq<char>) -> bool {
+    exists|j: int| 0 <= j < m.len() && !rec_placeholder(#[trigger] m[j]) && m[j].item@ == item
+}
+
+/// The record is one the merge drops: a placeholder whose item a record
+/// of `m` that is not a placeholder names.
+pub open spec fn rec_dropped(r: wc::WcetRecord, m: Seq<wc::WcetRecord>) -> bool {
+    rec_placeholder(r) && rec_named(m, r.item@)
+}
+
+/// `new` is `old` with the records of `m` merged in:
+/// - every record of `new` is a record of `old` or a record of `m` that
+///   is not a placeholder, unchanged;
+/// - every record of `m` that is not a placeholder is in `new`;
+/// - no placeholder stays beside a record taken for its item;
+/// - every other record of `old` is kept.
+pub open spec fn recs_overlaid(old: Seq<wc::WcetRecord>, m: Seq<wc::WcetRecord>, new: Seq<wc::WcetRecord>) -> bool {
+    &&& forall|k: int| 0 <= k < new.len() ==> old.contains(#[trigger] new[k]) || (m.contains(new[k]) && !rec_placeholder(new[k]))
+    &&& forall|j: int| 0 <= j < m.len() && !rec_placeholder(#[trigger] m[j]) ==> new.contains(m[j])
+    &&& forall|k: int| 0 <= k < new.len() ==> !rec_dropped(#[trigger] new[k], m)
+    &&& forall|a: int| 0 <= a < old.len() && !rec_dropped(#[trigger] old[a], m) ==> new.contains(old[a])
+}
+
+fn rec_names(m: &Vec<wc::WcetRecord>, item: &String) -> (r: bool)
+    ensures r == rec_named(m@, item@),
+{
+    let mut j: usize = 0;
+    while j < m.len()
+        invariant
+            j <= m@.len(),
+            forall|x: int| 0 <= x < j ==> !(!rec_placeholder(#[trigger] m@[x]) && m@[x].item@ == item@),
+        decreases m@.len() - j,
+    {
+        if !crate::front_v::text_is(&m[j].method, "placeholder") && m[j].item == *item {
+            return true;
+        }
+        j += 1;
+    }
+    false
+}
+
+proof fn lemma_remove_keeps<T>(s: Seq<T>, i: int, x: T)
+    requires 0 <= i < s.len(), s.contains(x), s[i] != x,
+    ensures s.remove(i).contains(x),
+{
+    let w = choose|w: int| 0 <= w < s.len() && s[w] == x;
+    if w < i {
+        assert(s.remove(i)[w] == x);
+    } else {
+        assert(s.remove(i)[w - 1] == x);
+    }
+}
+
+proof fn lemma_push_has<T>(s: Seq<T>, y: T)
+    ensures
+        s.push(y).contains(y),
+        forall|x: T| s.contains(x) ==> #[trigger] s.push(y).contains(x),
+{
+    assert(s.push(y)[s.len() as int] == y);
+    assert forall|x: T| s.contains(x) implies #[trigger] s.push(y).contains(x) by {
+        let i = choose|i: int| 0 <= i < s.len() && s[i] == x;
+        assert(s.push(y)[i] == x);
+    }
+}
+
+/// Task 19.1: the records of `measured` that are not placeholders replace
+/// the placeholder records of their items (a placeholder is the Task's
+/// Budget, never a bound to keep); an item without a placeholder gains
+/// the record. Returns the number of records taken.
+pub fn overlay_records(set: &mut Vec<wc::WcetRecord>, measured: Vec<wc::WcetRecord>) -> (taken: usize)
+    ensures
+        recs_overlaid(old(set)@, measured@, final(set)@),
+        taken <= measured@.len(),
+{
+    let ghost before = set@;
+    let ghost m = measured@;
+    // The placeholders the measured records replace.
+    let mut i: usize = 0;
+    while i < set.len()
+        invariant
+            i <= set@.len(),
+            m == measured@,
+            forall|k: int| 0 <= k < set@.len() ==> before.contains(#[trigger] set@[k]),
+            forall|k: int| 0 <= k < i ==> !rec_dropped(#[trigger] set@[k], m),
+            forall|a: int| 0 <= a < before.len() && !rec_dropped(#[trigger] before[a], m) ==> set@.contains(before[a]),
+        decreases set@.len() - i,
+    {
+        if crate::front_v::text_is(&set[i].method, "placeholder") && rec_names(&measured, &set[i].item) {
+            let ghost s0 = set@;
+            proof {
+                assert(rec_dropped(s0[i as int], m));
+                assert forall|a: int| 0 <= a < before.len() && !rec_dropped(#[trigger] before[a], m) implies s0.remove(i as int).contains(before[a]) by {
+                    lemma_remove_keeps(s0, i as int, before[a]);
+                }
+            }
+            let _ = set.remove(i);
+            assert(set@ == s0.remove(i as int));
+            assert forall|k: int| 0 <= k < set@.len() implies before.contains(#[trigger] set@[k]) by {
+                if k < i {
+                    assert(set@[k] == s0[k]);
+                } else {
+                    assert(set@[k] == s0[k + 1]);
+                }
+            }
+            assert forall|k: int| 0 <= k < i implies !rec_dropped(#[trigger] set@[k], m) by {
+                assert(set@[k] == s0[k]);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    // The measured records, in their order.
+    let n = measured.len();
+    let mut rest = measured;
+    let mut taken: usize = 0;
+    let ghost mut j: int = 0;
+    while rest.len() > 0
+        invariant
+            n == m.len(),
+            0 <= j <= m.len(),
+            rest@ == m.subrange(j, m.len() as int),
+            taken <= j,
+            forall|k: int| 0 <= k < set@.len() ==> before.contains(#[trigger] set@[k]) || (m.contains(set@[k]) && !rec_placeholder(set@[k])),
+            forall|x: int| 0 <= x < j && !rec_placeholder(#[trigger] m[x]) ==> set@.contains(m[x]),
+            forall|k: int| 0 <= k < set@.len() ==> !rec_dropped(#[trigger] set@[k], m),
+            forall|a: int| 0 <= a < before.len() && !rec_dropped(#[trigger] before[a], m) ==> set@.contains(before[a]),
+        decreases rest@.len(),
+    {
+        let ghost r0 = rest@;
+        let r = rest.remove(0);
+        proof {
+            assert(r == m[j]);
+            assert(rest@ =~= m.subrange(j + 1, m.len() as int));
+        }
+        if !crate::front_v::text_is(&r.method, "placeholder") {
+            proof {
+                lemma_push_has(set@, r);
+                assert(m.contains(r));
+            }
+            let ghost s0 = set@;
+            set.push(r);
+            assert forall|k: int| 0 <= k < set@.len() implies before.contains(#[trigger] set@[k]) || (m.contains(set@[k]) && !rec_placeholder(set@[k])) by {
+                if k < s0.len() {
+                    assert(set@[k] == s0[k]);
+                }
+            }
+            assert forall|k: int| 0 <= k < set@.len() implies !rec_dropped(#[trigger] set@[k], m) by {
+                if k < s0.len() {
+                    assert(set@[k] == s0[k]);
+                }
+            }
+            taken += 1;
+        }
+        proof {
+            j = j + 1;
+        }
+    }
+    taken
+}
+
+/// A parameter of method `placeholder`.
+pub open spec fn par_placeholder(p: wc::KernelTimingParameter) -> bool {
+    p.method@ == "placeholder"@
+}
+
+/// A parameter of the set has the symbol.
+pub open spec fn has_symbol(s: Seq<wc::KernelTimingParameter>, symbol: Seq<char>) -> bool {
+    exists|k: int| 0 <= k < s.len() && (#[trigger] s[k]).symbol@ == symbol
+}
+
+pub open spec fn no_par_placeholder(o: Seq<wc::KernelTimingParameter>) -> bool {
+    forall|j: int| 0 <= j < o.len() ==> !par_placeholder(#[trigger] o[j])
+}
+
+/// Position `i` of the merged set against the same position before: the
+/// same symbol, and the parameter it had or a parameter of `o`; when no
+/// parameter of `o` is a placeholder, a parameter that was not a
+/// placeholder has a bound at least as large as before.
+pub open spec fn par_kept(old: Seq<wc::KernelTimingParameter>, o: Seq<wc::KernelTimingParameter>, new: Seq<wc::KernelTimingParameter>, i: int) -> bool {
+    &&& new[i].symbol@ == old[i].symbol@
+    &&& new[i] == old[i] || o.contains(new[i])
+    &&& no_par_placeholder(o) ==> par_placeholder(old[i]) || new[i].cycles >= old[i].cycles
+}
+
+/// `new` is `old` with the parameters of `o` merged in (task 19.3): the
+/// set keeps its length or grows; each earlier position is as `par_kept`
+/// says; each added position holds a parameter of `o`; and every symbol
+/// of `o` is a symbol of `new`.
+pub open spec fn pars_overlaid(old: Seq<wc::KernelTimingParameter>, o: Seq<wc::KernelTimingParameter>, new: Seq<wc::KernelTimingParameter>) -> bool {
+    &&& new.len() >= old.len()
+    &&& forall|i: int| 0 <= i < old.len() ==> #[trigger] par_kept(old, o, new, i)
+    &&& forall|k: int| old.len() <= k < new.len() ==> o.contains(#[trigger] new[k])
+    &&& forall|j: int| 0 <= j < o.len() ==> has_symbol(new, (#[trigger] o[j]).symbol@)
+}
+
+fn find_symbol(set: &Vec<wc::KernelTimingParameter>, symbol: &String) -> (r: Option<usize>)
+    ensures
+        match r {
+            Some(q) => q < set@.len() && set@[q as int].symbol@ == symbol@,
+            None => !has_symbol(set@, symbol@),
+        },
+{
+    let mut k: usize = 0;
+    while k < set.len()
+        invariant k <= set@.len(), forall|x: int| 0 <= x < k ==> (#[trigger] set@[x]).symbol@ != symbol@,
+        decreases set@.len() - k,
+    {
+        if set[k].symbol == *symbol {
+            return Some(k);
+        }
+        k += 1;
+    }
+    None
+}
+
+/// Task 19.3: a symbol `other` carries replaces the set's entry for it
+/// when `other`'s bound is at least as large, or when the set's entry is
+/// a placeholder (a measurement replaces a nominal value whatever its
+/// size); a symbol the set lacks is added. Returns the symbols taken.
+/// (`rsk_model::KernelTiming::overlay` is the same rule in plain Rust,
+/// kept for the tools that do not build with Verus; the test
+/// `task_19_3_the_verified_merge_is_the_models` holds the two together.)
+pub fn overlay_parameters(set: &mut Vec<wc::KernelTimingParameter>, other: Vec<wc::KernelTimingParameter>) -> (taken: Vec<String>)
+    ensures pars_overlaid(old(set)@, other@, final(set)@),
+{
+    let ghost before = set@;
+    let ghost o = other@;
+    let mut rest = other;
+    let mut taken: Vec<String> = Vec::new();
+    let ghost mut j: int = 0;
+    while rest.len() > 0
+        invariant
+            0 <= j <= o.len(),
+            rest@ == o.subrange(j, o.len() as int),
+            set@.len() >= before.len(),
+            forall|i: int| 0 <= i < before.len() ==> #[trigger] par_kept(before, o, set@, i),
+            forall|k: int| before.len() <= k < set@.len() ==> o.contains(#[trigger] set@[k]),
+            forall|x: int| 0 <= x < j ==> has_symbol(set@, (#[trigger] o[x]).symbol@),
+        decreases rest@.len(),
+    {
+        let p = rest.remove(0);
+        proof {
+            assert(p == o[j]);
+            assert(rest@ =~= o.subrange(j + 1, o.len() as int));
+            assert(o.contains(p));
+        }
+        let ghost s0 = set@;
+        match find_symbol(set, &p.symbol) {
+            Some(q) => {
+                if crate::front_v::text_is(&set[q].method, "placeholder") || p.cycles >= set[q].cycles {
+                    taken.push(p.symbol.clone());
+                    set.set(q, p);
+                    assert forall|i: int| 0 <= i < before.len() implies #[trigger] par_kept(before, o, set@, i) by {
+                        assert(par_kept(before, o, s0, i));
+                        if i == q {
+                            if no_par_placeholder(o) && !par_placeholder(before[i]) {
+                                if s0[i] != before[i] {
+                                    let w = choose|w: int| 0 <= w < o.len() && o[w] == s0[i];
+                                    assert(!par_placeholder(o[w]));
+                                }
+                            }
+                        } else {
+                            assert(set@[i] == s0[i]);
+                        }
+                    }
+                    assert forall|k: int| before.len() <= k < set@.len() implies o.contains(#[trigger] set@[k]) by {
+                        if k != q {
+                            assert(set@[k] == s0[k]);
+                        }
+                    }
+                }
+                assert forall|x: int| 0 <= x <= j implies has_symbol(set@, (#[trigger] o[x]).symbol@) by {
+                    if x < j {
+                        let w = choose|w: int| 0 <= w < s0.len() && (#[trigger] s0[w]).symbol@ == o[x].symbol@;
+                        assert(set@[w].symbol@ == o[x].symbol@);
+                    } else {
+                        assert(set@[q as int].symbol@ == o[x].symbol@);
+                    }
+                }
+            }
+            None => {
+                taken.push(p.symbol.clone());
+                set.push(p);
+                assert forall|i: int| 0 <= i < before.len() implies #[trigger] par_kept(before, o, set@, i) by {
+                    assert(par_kept(before, o, s0, i));
+                    assert(set@[i] == s0[i]);
+                }
+                assert forall|k: int| before.len() <= k < set@.len() implies o.contains(#[trigger] set@[k]) by {
+                    if k < s0.len() {
+                        assert(set@[k] == s0[k]);
+                    }
+                }
+                assert forall|x: int| 0 <= x <= j implies has_symbol(set@, (#[trigger] o[x]).symbol@) by {
+                    if x < j {
+                        let w = choose|w: int| 0 <= w < s0.len() && (#[trigger] s0[w]).symbol@ == o[x].symbol@;
+                        assert(set@[w].symbol@ == o[x].symbol@);
+                    } else {
+                        assert(set@[s0.len() as int].symbol@ == o[x].symbol@);
+                    }
+                }
+            }
+        }
+        proof {
+            j = j + 1;
+        }
+    }
+    taken
+}
+
 } // verus!

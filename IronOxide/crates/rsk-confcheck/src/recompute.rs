@@ -202,12 +202,22 @@ pub fn expected_ppi(m: &Model, out: &mut Outcome) -> Vec<[u32; 3]> {
             match owner(&r.peripheral) {
                 Some((partition, base)) => {
                     owners.push(partition);
-                    let expected = base + r.offset;
-                    out.mismatch(format!("{item}.address"), format!("0x{expected:08x}"), format!("0x{:08x}", r.address));
-                    if placed {
-                        u32::try_from(expected).unwrap_or(0)
-                    } else {
-                        0
+                    // Checked (the audit of 2026-12-05, finding 56; until
+                    // 2026-12-06 an offset near 2^64 made this sum panic
+                    // or wrap): a sum beyond 64 bits is no address.
+                    match base.checked_add(r.offset) {
+                        Some(expected) => {
+                            out.mismatch(format!("{item}.address"), format!("0x{expected:08x}"), format!("0x{:08x}", r.address));
+                            if placed {
+                                u32::try_from(expected).unwrap_or(0)
+                            } else {
+                                0
+                            }
+                        }
+                        None => {
+                            out.require(format!("{item}.address"), false, "an address within 64 bits", format!("base 0x{base:08x} + offset 0x{:x}", r.offset));
+                            0
+                        }
                     }
                 }
                 None => {
@@ -446,6 +456,22 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
         out.require(format!("{}.mpu.code", p.id), aligned(&p.code), "an aligned power-of-two region", format!("{:?}", p.code));
         out.require(format!("{}.mpu.ram", p.id), aligned(&p.ram), "an aligned power-of-two region", format!("{:?}", p.ram));
         out.require(format!("{}.regions.stack", p.id), derive_v::stack_fits(p.stack, p.ram.size_log2), format!("1 to {}", size_text(&p.ram)), p.stack);
+        // R24.5, R16.5 (the audit of 2026-12-05, finding 55): each region
+        // is the one the rule gives for the declared bytes (its size, the
+        // subregions it disables, its usable bytes), and the stack lies
+        // within the usable bytes of the RAM, the part the MPU view
+        // enables. Until 2026-12-06 neither the declared bytes nor the
+        // usable bytes were read, the subregion byte was compared with the
+        // binary's only, and the stack with the whole power-of-two size.
+        for (name, bytes, min, r, usable) in [("code", p.code_bytes, 5u8, &p.code, p.code_usable), ("ram", p.ram_bytes, 8u8, &p.ram, p.ram_usable)] {
+            out.require(
+                format!("{}.mpu.{name} (R24.5: the region of the declared {bytes} bytes)", p.id),
+                derive_v::region_from(bytes, min, r.size_log2, r.srd, usable),
+                format!("the smallest power-of-two size of at least 2^{min} that holds them, the fewest whole subregions that hold them usable, the ones above them disabled"),
+                format!("size_log2 {}, srd 0x{:02x}, usable_bytes {usable}", r.size_log2, r.srd),
+            );
+        }
+        out.require(format!("{}.regions.stack (R16.5: within the usable bytes of the RAM region)", p.id), derive_v::stack_usable(p.stack, p.ram_usable), format!("1 to {}", p.ram_usable), p.stack);
         out.require(format!("{}.mpu.code/ram", p.id), disjoint(&p.code, &p.ram), "disjoint", "overlapping");
         for k in [&m.kernel_flash, &m.shared_code, &m.kernel_ram] {
             out.require(format!("{}.mpu vs Kernel regions", p.id), disjoint(&p.code, k) && disjoint(&p.ram, k), "disjoint", "overlapping");
@@ -480,6 +506,16 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
         for per in &p.peripherals {
             out.require(format!("{}.peripherals ({per})", p.id), windowed.contains(&per.as_str()), "a window", "no window");
         }
+    }
+    // The regions the Target fixes (finding 55): no subregion disabled, the
+    // smallest size that holds the usable bytes the model states.
+    for (name, r, usable) in [("kernel_flash", &m.kernel_flash, m.kernel_usable[0]), ("shared_code", &m.shared_code, m.kernel_usable[1]), ("kernel_ram", &m.kernel_ram, m.kernel_usable[2])] {
+        out.require(
+            format!("layout.{name} (R24.5: size, subregions and usable bytes)"),
+            derive_v::fixed_region(r.size_log2, r.srd, usable),
+            "no subregion disabled, and the smallest power-of-two size of at least 32 bytes that holds the usable bytes",
+            format!("size_log2 {}, srd 0x{:02x}, usable_bytes {usable}", r.size_log2, r.srd),
+        );
     }
     for pair in [(&m.kernel_flash, &m.shared_code), (&m.kernel_flash, &m.kernel_ram), (&m.shared_code, &m.kernel_ram)] {
         out.require("layout (Kernel regions)", disjoint(pair.0, pair.1), "disjoint", "overlapping");
@@ -519,7 +555,8 @@ pub fn check_model(m: &Model, out: &mut Outcome) {
 /// The Link_Checker's stack bounds (`rsk-stack-bounds/1`, R37.4) against
 /// the declared stack regions (R26.2): every Partition has a bound, its
 /// `available` is the declared size, and the bound fits; the Kernel MSP
-/// bound fits as well.
+/// bound is within the bytes available, and those within the Kernel's RAM
+/// as the Task_Model states it.
 pub fn check_stack_bounds(m: &Model, bounds: &serde_json::Value, out: &mut Outcome) -> Result<(), String> {
     let schema = bounds.get("schema").and_then(|v| v.as_str()).unwrap_or("");
     if schema != "rsk-stack-bounds/1" {
@@ -539,8 +576,24 @@ pub fn check_stack_bounds(m: &Model, bounds: &serde_json::Value, out: &mut Outco
     }
     match regions.iter().find(|r| r.get("kind").and_then(|v| v.as_str()) == Some("msp")) {
         Some(r) => {
-            let ok = r.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
-            out.require("kernel MSP (Link_Checker bound within Kernel RAM)", ok, "bound <= available", format!("{:?} <= {:?}", r.get("bound"), r.get("available")));
+            // R26.2 (the audit of 2026-12-05, finding 58): the comparison
+            // is this checker's own. Until 2026-12-06 it repeated the
+            // Link_Checker's `ok` flag, so a bound above the room, and a
+            // room larger than the Kernel's RAM, passed with `ok: true`.
+            let number = |k: &str| r.get(k).and_then(|v| v.as_u64());
+            let text = |k: &str| r.get(k).map_or("absent".to_string(), |v| v.to_string());
+            match (number("bound"), number("available")) {
+                (Some(bound), Some(available)) => {
+                    out.require(format!("kernel MSP (worst case {bound})"), bound <= available, format!("at most the {available} bytes available"), bound);
+                    // The room is below `_stack_start`, inside the Kernel's
+                    // RAM, so it is no more than the RAM's usable bytes as
+                    // the Task_Model states them (`layout.kernel_ram`).
+                    let ram = derive_v::size_of(m.kernel_ram.size_log2).map_or(0, |size| size.min(m.kernel_usable[2]));
+                    out.require("kernel MSP (bytes available against layout.kernel_ram)", available <= ram, format!("at most {ram}"), available);
+                    out.mismatch("kernel MSP (the Link_Checker's `ok` against its own numbers)", bound <= available, text("ok"));
+                }
+                _ => out.require("kernel MSP", false, "`bound` and `available` as numbers", format!("bound {}, available {}", text("bound"), text("available"))),
+            }
         }
         None => out.require("kernel MSP", false, "a Link_Checker bound", "none"),
     }
@@ -765,7 +818,15 @@ pub fn expected_endpoints(m: &Model) -> Result<(Vec<image::EndpointCfg>, u32), S
             storage: u32::try_from(offset).map_err(|_| format!("Endpoint `{}`: storage offset {offset}", e.id))?,
             validates,
         });
-        offset += (e.roles.len() * e.roles.len()) as u64 * e.capacity * e.payload_bytes;
+        // Checked (the audit of 2026-12-05, finding 56): a product or sum
+        // beyond 64 bits is a discrepancy to report, not a panic.
+        let roles = e.roles.len() as u64;
+        offset = roles
+            .checked_mul(roles)
+            .and_then(|n| n.checked_mul(e.capacity))
+            .and_then(|n| n.checked_mul(e.payload_bytes))
+            .and_then(|n| offset.checked_add(n))
+            .ok_or_else(|| format!("Endpoint `{}`: storage of {} roles squared, capacity {} and payload {} bytes beyond 64 bits", e.id, roles, e.capacity, e.payload_bytes))?;
     }
     Ok((out, u32::try_from(offset).map_err(|_| format!("Endpoint storage of {offset} bytes"))?))
 }
@@ -860,7 +921,18 @@ pub fn check_endpoints(m: &Model, img: &Image, table: &[image::EndpointCfg], sto
                 out.mismatch(item(&format!("validates[{r}][{f}]")), want, c.validates[r][f]);
             }
         }
-        offset += (e.roles.len() * e.roles.len()) as u64 * e.capacity * e.payload_bytes;
+        // Checked (the audit of 2026-12-05, finding 56; until 2026-12-06 a
+        // capacity and a payload whose product exceeds 64 bits made this
+        // sum panic or wrap): the offsets after such an Endpoint are not
+        // recomputed, and the discrepancy says why.
+        let roles = e.roles.len() as u64;
+        match roles.checked_mul(roles).and_then(|n| n.checked_mul(e.capacity)).and_then(|n| n.checked_mul(e.payload_bytes)).and_then(|n| offset.checked_add(n)) {
+            Some(next) => offset = next,
+            None => {
+                out.require(item("storage bytes"), false, "a size within 64 bits", format!("{roles} roles squared, capacity {} and payload {} bytes", e.capacity, e.payload_bytes));
+                break;
+            }
+        }
     }
     out.mismatch("ENDPOINT_STORAGE_BYTES", offset, storage_bytes);
 }
@@ -877,12 +949,16 @@ pub fn check_init_table(m: &Model, table: Option<&[(u32, u32)]>, out: &mut Outco
         out.require("__rsk_bss_table", false, "present in the binary", "absent");
         return;
     };
-    let span_of = |base: u64, size_log2: u8, skip: u64| match derive_v::size_of(size_log2) {
-        Some(size) if skip <= size => crate::tables_v::Span { base: base.saturating_add(skip), len: size - skip },
+    // `within`: the bytes of the region that count, from its base. For a
+    // Partition they are the usable bytes of its RAM (finding 55 of the
+    // audit of 2026-12-05: until 2026-12-06 the whole power-of-two size,
+    // so that an entry in the subregions the MPU view disables passed).
+    let span_of = |base: u64, size_log2: u8, within: Option<u64>, skip: u64| match derive_v::size_of(size_log2).map(|size| within.map_or(size, |w| w.min(size))) {
+        Some(len) if skip <= len => crate::tables_v::Span { base: base.saturating_add(skip), len: len - skip },
         _ => crate::tables_v::Span { base, len: 0 },
     };
-    let mut spans = vec![span_of(m.kernel_ram.base, m.kernel_ram.size_log2, 0)];
-    spans.extend(m.partitions.iter().map(|p| span_of(p.ram.base, p.ram.size_log2, p.stack)));
+    let mut spans = vec![span_of(m.kernel_ram.base, m.kernel_ram.size_log2, None, 0)];
+    spans.extend(m.partitions.iter().map(|p| span_of(p.ram.base, p.ram.size_log2, Some(p.ram_usable), p.stack)));
     let entries: Vec<crate::tables_v::InitEntry> = table.iter().map(|(start, end)| crate::tables_v::InitEntry { start: *start, end: *end }).collect();
     match crate::tables_v::init_table_check(&entries, &spans) {
         None => out.checked += entries.len(),
@@ -892,7 +968,7 @@ pub fn check_init_table(m: &Model, table: Option<&[(u32, u32)]>, out: &mut Outco
                 (Some((start, end)), Some(s)) => out.require(
                     format!("__rsk_bss_table[{i}] (R14.5)"),
                     false,
-                    format!("a range of whole words in 0x{:08x}..0x{:08x}, {}", s.base, s.base + s.len, whose(i)),
+                    format!("a range of whole words in 0x{:08x}..0x{:08x}, {}", s.base, s.base.saturating_add(s.len), whose(i)),
                     format!("0x{start:08x}..0x{end:08x}"),
                 ),
                 _ => out.require(
@@ -1822,5 +1898,145 @@ mod tests {
             }
         }
         assert!(refusals >= 7 * 9, "the changes refuse too few models to compare the refusals: {refusals}");
+    }
+    /// The audit of 2026-12-05, finding 55 (R24.5, R16.5): each region is
+    /// the one its declared bytes give, the stack lies within the usable
+    /// bytes, and a zero-table entry in the subregions the MPU view
+    /// disables is reported. Until 2026-12-06 each of the altered models
+    /// below passed.
+    #[test]
+    fn r24_5_a_region_is_the_one_its_declared_bytes_give() {
+        let run = |m: &Model| {
+            let mut out = Outcome::default();
+            check_model(m, &mut out);
+            out.discrepancies.iter().map(|d| d.item.clone()).collect::<Vec<_>>()
+        };
+        let demo_model = demo();
+        assert!(run(&demo_model).is_empty(), "{:?}", run(&demo_model));
+        let id = demo_model.partitions[0].id.clone();
+        let ram = demo_model.partitions[0].ram.clone();
+        assert_eq!((ram.size_log2, ram.srd), (15, 0), "the fixture's first Partition has 32 KiB of RAM");
+        // 20,000 declared bytes in a 32 KiB region: five eighths usable,
+        // the upper three disabled. The Generator's plan for such a
+        // declaration, and accepted.
+        let mut part = demo_model.clone();
+        part.partitions[0].ram_bytes = 20_000;
+        part.partitions[0].ram_usable = 20_480;
+        part.partitions[0].ram.srd = 0xE0;
+        assert!(run(&part).is_empty(), "{:?}", run(&part));
+        // A stack that fits the power-of-two size and not the usable bytes.
+        let mut m = part.clone();
+        m.partitions[0].stack = 24_576;
+        assert_eq!(run(&m), [format!("{id}.regions.stack (R16.5: within the usable bytes of the RAM region)")]);
+        // The subregion byte altered alone; the usable bytes altered alone.
+        let mut m = demo_model.clone();
+        m.partitions[0].ram.srd = 0xF0;
+        assert_eq!(run(&m), [format!("{id}.mpu.ram (R24.5: the region of the declared 32768 bytes)")]);
+        let mut m = part.clone();
+        m.partitions[0].ram_usable = 24_576;
+        assert_eq!(run(&m), [format!("{id}.mpu.ram (R24.5: the region of the declared 20000 bytes)")]);
+        // A region smaller than the declared bytes need, and one larger
+        // than they need.
+        let mut m = demo_model.clone();
+        m.partitions[0].ram_bytes = 40_000;
+        assert_eq!(run(&m), [format!("{id}.mpu.ram (R24.5: the region of the declared 40000 bytes)")]);
+        let mut m = demo_model.clone();
+        m.partitions[0].code_bytes = 16_384;
+        assert_eq!(run(&m), [format!("{id}.mpu.code (R24.5: the region of the declared 16384 bytes)")]);
+        // A region the Target fixes with a subregion disabled, and with
+        // more usable bytes than its size.
+        let mut m = demo_model.clone();
+        m.kernel_ram.srd = 0x80;
+        assert_eq!(run(&m), ["layout.kernel_ram (R24.5: size, subregions and usable bytes)"]);
+        let mut m = demo_model.clone();
+        m.kernel_usable[0] = u64::MAX;
+        assert_eq!(run(&m), ["layout.kernel_flash (R24.5: size, subregions and usable bytes)"]);
+        // The zero table: an entry above the stack inside the usable bytes
+        // is accepted, one in the disabled subregions reported.
+        let table = |m: &Model, at: u64| {
+            let k = m.kernel_ram.base as u32;
+            let mut t = vec![(k + 0x100, k + 0x400)];
+            t.extend(m.partitions.iter().map(|p| ((p.ram.base + p.stack) as u32, (p.ram.base + p.stack) as u32 + 0x40)));
+            t[1] = ((m.partitions[0].ram.base + at) as u32, (m.partitions[0].ram.base + at) as u32 + 0x40);
+            let mut out = Outcome::default();
+            check_init_table(m, Some(&t), &mut out);
+            out.discrepancies.iter().map(|d| d.item.clone()).collect::<Vec<_>>()
+        };
+        assert!(table(&part, 20_480 - 0x40).is_empty());
+        assert_eq!(table(&part, 20_480), ["__rsk_bss_table[1] (R14.5)"]);
+        assert!(table(&demo_model, 20_480).is_empty());
+    }
+
+    /// The audit of 2026-12-05, finding 56 (R26.3): a sum or product
+    /// beyond 64 bits is a discrepancy with its item, not a panic. Until
+    /// 2026-12-06 each case below panicked under overflow checks.
+    #[test]
+    fn r26_3_values_beyond_64_bits_are_discrepancies_not_panics() {
+        let text = PPI.replace("\"offset\": 320,\n        \"address\": \"0x40009140\"", "\"offset\": 18446744073709551612,\n        \"address\": \"0x40009140\"");
+        assert_ne!(text, PPI);
+        let mut out = Outcome::default();
+        check_model(&ppi_model(&text), &mut out);
+        assert_eq!(items(&out), ["ppi a.event.offset", "ppi a.event.address"]);
+        // An Endpoint whose storage exceeds 64 bits.
+        let good = demo();
+        assert!(!good.endpoints.is_empty());
+        let (table, bytes) = expected_endpoints(&good).unwrap();
+        let mut m = good.clone();
+        m.endpoints[0].capacity = 1 << 33;
+        m.endpoints[0].payload_bytes = 1 << 33;
+        // (The expected table refuses such a capacity before any sum.)
+        let e = expected_endpoints(&m).err().expect("refused");
+        assert!(e.contains(&m.endpoints[0].id), "{e}");
+        let img = Image { address: 0, bytes: Vec::new(), stored_checksum: 0 };
+        let mut out = Outcome::default();
+        check_endpoints(&m, &img, &table, bytes, &mut out);
+        let storage = format!("ENDPOINTS[0].storage bytes ({})", m.endpoints[0].id);
+        assert!(items(&out).contains(&storage.as_str()), "{:?}", items(&out));
+        // The zero table's report of a span that ends beyond 64 bits.
+        let mut m = good.clone();
+        m.partitions[0].ram.base = u64::MAX - 8;
+        let mut out = Outcome::default();
+        check_init_table(&m, Some(&[(0, 4), (0, 4)]), &mut out);
+        assert!(!out.discrepancies.is_empty());
+    }
+
+    /// The audit of 2026-12-05, finding 58 (R26.2): the Kernel main-stack
+    /// bound is compared with the bytes available by this checker, and the
+    /// bytes available with the Kernel's RAM of the Task_Model. Until
+    /// 2026-12-06 the Link_Checker's `ok` flag was repeated.
+    #[test]
+    fn r26_2_the_kernel_stack_bound_is_compared_here() {
+        let m = demo();
+        let ram = 1u64 << m.kernel_ram.size_log2;
+        let run = |msp: serde_json::Value| {
+            let mut regions: Vec<serde_json::Value> = m.partitions.iter().map(|p| serde_json::json!({ "name": p.id, "kind": "partition", "bound": 64, "available": p.stack, "ok": true })).collect();
+            regions.push(msp);
+            let mut out = Outcome::default();
+            check_stack_bounds(&m, &serde_json::json!({ "schema": "rsk-stack-bounds/1", "regions": regions }), &mut out).unwrap();
+            out.discrepancies.iter().map(|d| d.item.clone()).collect::<Vec<_>>()
+        };
+        let msp = |bound: u64, available: u64, ok: bool| serde_json::json!({ "name": "kernel", "kind": "msp", "bound": bound, "available": available, "ok": ok });
+        assert!(run(msp(1_000, 2_000, true)).is_empty());
+        // The finding's scenario: a bound above the room with `ok: true`.
+        assert_eq!(run(msp(40_000, ram, true)), ["kernel MSP (worst case 40000)", "kernel MSP (the Link_Checker's `ok` against its own numbers)"]);
+        // A room larger than the Kernel's RAM.
+        assert_eq!(run(msp(1_000, ram + 4, true)), ["kernel MSP (bytes available against layout.kernel_ram)"]);
+        // A flag that contradicts the numbers the other way; numbers absent.
+        assert_eq!(run(msp(1_000, 2_000, false)), ["kernel MSP (the Link_Checker's `ok` against its own numbers)"]);
+        assert_eq!(run(serde_json::json!({ "name": "kernel", "kind": "msp", "ok": true })), ["kernel MSP"]);
+    }
+
+    /// The audit of 2026-12-05, finding 59 (R27.2): an Endpoint's `cores`
+    /// is a list of zeros and nothing else. Until 2026-12-06 only the
+    /// first of the altered lists below was rejected.
+    #[test]
+    fn r27_2_an_endpoint_is_on_core_0_alone() {
+        let cores = "\"cores\": [\n        0,\n        0\n      ]";
+        assert!(DEMO.contains(cores));
+        for other in ["[0, 1]", "[0, -1]", "[0, 0.5]", "[\"1\", 0]", "[0, null]", "[]", "0", "null", "\"0\""] {
+            let text = DEMO.replacen(cores, &format!("\"cores\": {other}"), 1);
+            let e = crate::check(&text, None).err().unwrap_or_else(|| panic!("`cores`: {other} accepted"));
+            assert!(e.starts_with("NG-01: Endpoint `"), "{other}: {e}");
+        }
     }
 }

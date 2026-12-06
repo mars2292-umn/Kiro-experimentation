@@ -2505,7 +2505,16 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
         // is a finding of a measurement configuration whose Jobs overrun by
         // design (the release-timing configuration's late `sensor` Jobs):
         // the Analyzer is right to reject the inputs, and the job records it.
-        let budget_rejection = status == 2 && text.contains("[R28.4]");
+        // Since 2026-12-06 (the audit of 2026-12-05, finding 66) the
+        // Analyzer ends on a missing record (R28.2), a WCET above the
+        // Budget (R28.4) and a measured/static inconsistency (R33.5) with
+        // FAIL, status 1, and no result row, where it ended with status 2
+        // before. Such a run is judged here as it was: `judged` is 2 for
+        // it, so that a FAIL without rows is never read as "no protected
+        // Task unschedulable".
+        let no_analysis = status == 1 && ["[R28.2]", "[R28.4]", "[R33.5]"].iter().any(|k| text.contains(k));
+        let judged = if no_analysis { 2 } else { status };
+        let budget_rejection = judged == 2 && text.contains("[R28.4]") && !text.contains("[R28.2]");
         // A fault-injection configuration (the stress runs) misbehaves by
         // design: its Tasks exceed their Budgets and their deadlines on
         // purpose, R18.8's claim being part0's response times on the
@@ -2525,8 +2534,8 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
                 m.tasks.iter().filter(|t| ids.contains(&t.partition)).map(|t| format!("`{}`", t.id)).collect()
             })
             .unwrap_or_default();
-        let protected_schedulable = fault_injection && status == 1 && !protected.is_empty() && !unschedulable.iter().any(|l| protected.iter().any(|t| l.contains(t.as_str())));
-        let verdict = match status {
+        let protected_schedulable = fault_injection && judged == 1 && !protected.is_empty() && !unschedulable.iter().any(|l| protected.iter().any(|t| l.contains(t.as_str())));
+        let verdict = match judged {
             0 => Verdict::Pass,
             1 if protected_schedulable => Verdict::Pass,
             1 if fault_injection => Verdict::Inconclusive,
@@ -2537,7 +2546,7 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
             Some(w) => format!("the measured WCET_Records of {} over placeholders for the rest", ws.rel(w)),
             None => "placeholder WCETs".to_string(),
         };
-        match status {
+        match judged {
             0 => report.note(format!("task 19.3: `{variant}`: schedulable with the measured Kernel_Timing_Parameters of {} and {wcet_used}; {measured_line}", ws.rel(record))),
             1 if protected_schedulable => report.note(format!(
                 "task 19.3: `{variant}`: the protected Partition's Tasks ({}) schedulable with the measured Kernel_Timing_Parameters of {} and {wcet_used}, the lower-criticality Tasks not, as the fault-injection configuration claims (R18.7, 11.14): {}; {measured_line}",
@@ -2574,7 +2583,7 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
             ws.rel(record),
             hash,
             crate::hil::margin_percent(variant),
-            match status {
+            match judged {
                 0 => "schedulable".to_string(),
                 1 if protected_schedulable => format!("the protected Partition's Tasks schedulable, the lower-criticality Tasks not, the fault-injection configuration's documented property (R18.7, 11.14): {}", unschedulable.join(" | ")),
                 1 => format!("NOT schedulable under these inputs, a finding of task 19.3 pending measured WCET_Records: {}", unschedulable.join(" | ")),

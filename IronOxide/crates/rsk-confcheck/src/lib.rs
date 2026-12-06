@@ -107,9 +107,17 @@ fn reject_other_cores(json: &Value) -> Result<(), String> {
         }
     }
     for e in items("endpoints") {
-        let cores: Vec<u64> = e.get("cores").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).collect();
-        if cores.iter().any(|&c| c != 0) {
-            return Err(format!("NG-01: Endpoint `{}` spans cores {:?} (R27.2: v1 is single-core)", id(e), cores));
+        // Until 2026-12-06 only the entries that read as unsigned numbers
+        // were looked at, so a missing, empty or non-list `cores`, and a
+        // negative, fractional or textual entry, passed (the audit of
+        // 2026-12-05, finding 59). Every entry is to be the number 0, as
+        // for a Task and a Resource.
+        let on_core_0 = match e.get("cores").and_then(Value::as_array) {
+            Some(cores) => !cores.is_empty() && cores.iter().all(|c| matches!(c, Value::Number(n) if n.as_u64() == Some(0))),
+            None => false,
+        };
+        if !on_core_0 {
+            return Err(format!("NG-01: Endpoint `{}` is not on core 0 alone but on `{}` (R27.2: v1 is single-core)", id(e), e.get("cores").cloned().unwrap_or(Value::Null)));
         }
     }
     Ok(())

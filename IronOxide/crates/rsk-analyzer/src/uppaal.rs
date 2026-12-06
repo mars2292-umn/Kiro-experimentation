@@ -56,8 +56,8 @@ fn xml_escape(s: &str) -> String {
 ///   any later instant. Each release is followed by a jitter of up to
 ///   `JITTER[i]` before the Task becomes pending (R31.2).
 /// - `Task(i)`: `Idle`, `Pending` (released, waiting for the SRP start
-///   condition `eligible(i)`: no Job of higher or equal Priority and lower
-///   identifier executing, Priority above the System_Ceiling), `Blocked`
+///   condition `eligible(i)`: no Job of higher or equal Priority
+///   executing, Priority above the System_Ceiling), `Blocked`
 ///   (the blocking term, an interval up to `BLOCK[i]`), `Ready` (the
 ///   blocking interval is over and another Job took the processor in it),
 ///   `Running` (a stopwatch `exec[i]` that progresses only while the Task
@@ -88,6 +88,16 @@ fn xml_escape(s: &str) -> String {
 ///   (`resume()`), as fixed-priority preemptive dispatching does (R7.1 to
 ///   R7.3).
 ///
+/// Equal Priorities (`rsk-uppaal/5`, 2026-12-06): a released Task waits
+/// for an executing Job of equal Priority to end, as R7.1 has it. Up to
+/// `rsk-uppaal/4` the Task of lower identifier preempted such a Job, so
+/// its wait for that Job (which the RTA counts: the Job is in hep) was
+/// not a behaviour of the model, and a miss the RTA reports for that Task
+/// could be classified as pessimism (R31.6). Among Tasks of equal
+/// Priority that are eligible at one instant the model starts any one,
+/// where the Kernel starts the lowest identifier (R7.3): a superset of
+/// the Kernel's orders, recorded as an approximation.
+///
 /// Approximations, recorded in the report's omitted terms (R31.2): the
 /// Critical_Sections and the System_Ceiling are represented by the
 /// blocking interval spent before the Job starts, not by locations that
@@ -97,7 +107,7 @@ fn xml_escape(s: &str) -> String {
 pub fn export(tasks: &[AnalysedTask]) -> (String, String) {
     let n = tasks.len();
     let mut decl = String::new();
-    decl.push_str("// rsk UPPAAL export (rsk-uppaal/4). Times in CPU cycles.\n");
+    decl.push_str("// rsk UPPAAL export (rsk-uppaal/5). Times in CPU cycles.\n");
     decl.push_str(&format!("const int N = {n};\n"));
     decl.push_str("typedef int[0,N-1] task_t;\n");
     let col = |name: &str, f: &dyn Fn(&AnalysedTask) -> u64| {
@@ -123,7 +133,12 @@ pub fn export(tasks: &[AnalysedTask]) -> (String, String) {
     decl.push_str("urgent broadcast chan go;  // dispatch: no time passes while a Task is eligible\n");
     decl.push_str("clock dl[N];              // time since the nominal release instant\n");
     decl.push_str("clock exec[N];            // stopwatches: progress only while running (a rate of 0 or 1 in the invariant; `hybrid clock` is for the statistical checker and crashes verifyta's symbolic one)\n");
-    decl.push_str("bool preempts(task_t i, int j) { return j < 0 || PRIO[i] > PRIO[j] || (PRIO[i] == PRIO[j] && i < j); }\n");
+    // R7.1 (`rsk-uppaal/5`, 2026-12-06; the audit of 2026-12-05, finding
+    // 65): a Job starts only above the Priority of the executing Job. Up
+    // to `rsk-uppaal/4` a Task also took the processor from a Job of equal
+    // Priority and higher identifier, which the Kernel never does (R7.3
+    // orders the start of eligible Jobs, not preemption).
+    decl.push_str("bool preempts(task_t i, int j) { return j < 0 || PRIO[i] > PRIO[j]; }\n");
     decl.push_str("bool eligible(task_t i) { return pending[i] && PRIO[i] > ceiling && preempts(i, running); }\n");
     decl.push_str("// The Task that resumes when the executing one completes: the started one of highest Priority, lowest identifier among equals (R7.3); -1 when none.\n");
     decl.push_str("int resume() { int best = -1; for (k : task_t) { if (started[k] && (best < 0 || PRIO[k] > PRIO[best])) { best = k; } } return best; }\n");
@@ -249,7 +264,7 @@ pub fn confirmation_of(xml: &str, query: &str) -> Option<(String, String)> {
          void begin(task_t i) {{ for (k : task_t) {{ if (started[k] &amp;&amp; k != i) {{ W[k] = cap(k, W[k] + EXEC[i]); }} }} W[i] = cap(i, EXEC[i]); running = i; started[i] = true; }}"
     );
     x.replace_range(line_start..line_end, &decl);
-    let ok = swap(&mut x, "rsk UPPAAL export (rsk-uppaal/4).", "rsk UPPAAL confirmation model (rsk-uppaal/4, stopwatch-free over-approximation of the export).", 1)
+    let ok = swap(&mut x, "rsk UPPAAL export (rsk-uppaal/5).", "rsk UPPAAL confirmation model (rsk-uppaal/5, stopwatch-free over-approximation of the export).", 1)
         && swap(&mut x, "exec[i]' == (running == i) &amp;&amp; exec[i] &lt;= EXEC[i] &amp;&amp; dl[i] &lt;= DEADLINE[i]", "c[i] &lt;= W[i] &amp;&amp; dl[i] &lt;= DEADLINE[i]", 1)
         && swap(&mut x, "running = i, started[i] = true, exec[i] = 0", "begin(i), c[i] = 0", 2)
         && swap(&mut x, "<label kind=\"guard\">exec[i] &lt;= EXEC[i] &amp;&amp; running == i</label>", "<label kind=\"guard\">running == i</label>", 1)
@@ -272,6 +287,7 @@ pub fn omissions() -> Vec<String> {
     vec![
         "UPPAAL export: Critical_Sections and the System_Ceiling are approximated by the blocking interval B_i spent before each Job starts, not by locations that raise the ceiling".to_string(),
         "UPPAAL export: the Kernel overheads of R29.3 are folded into each Task's execution-time bound E_i, not modelled as locations".to_string(),
+        "UPPAAL export: among Tasks of equal Priority eligible at one instant the model starts any one, not the lowest identifier first (R7.3); every order the Kernel takes is among the model's".to_string(),
     ]
 }
 
@@ -479,7 +495,13 @@ mod tests {
         assert!(xml.contains("running = resume()") && xml.contains("int resume()"));
         assert!(xml.contains("exec[i] &lt;= EXEC[i] &amp;&amp; running == i") && xml.contains("b &lt;= BLOCK[i] &amp;&amp; preempts(i, running)"));
         assert!(xml.contains("// 0: p.a") && xml.contains("// 1: p.b"));
-        assert_eq!(omissions().len(), 2);
+        // (Two until 2026-12-06: the order among equal Priorities is the third.)
+        assert_eq!(omissions().len(), 3);
+        // R7.1 (the audit of 2026-12-05, finding 65): a Job starts only
+        // above the Priority of the executing Job; no rule lets an equal
+        // Priority take the processor.
+        assert!(xml.contains("bool preempts(task_t i, int j) { return j &lt; 0 || PRIO[i] &gt; PRIO[j]; }") && !xml.contains("PRIO[i] == PRIO[j]"));
+        assert!(xml.contains("bool eligible(task_t i) { return pending[i] &amp;&amp; PRIO[i] &gt; ceiling &amp;&amp; preempts(i, running); }"));
         // 2026-11-21: a running Job is judged at its deadline by its own
         // demand C + O (here 105 and 305, equal to E), not by E.
         assert!(xml.contains("const int OWN[N] = { 105, 305 };") && xml.contains("exec[i] &lt; OWN[i]"));

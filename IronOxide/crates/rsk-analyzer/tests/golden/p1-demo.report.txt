@@ -96,3 +96,4 @@ Omitted or approximated terms:
   the Kernel-level work of a lower-Priority Task's arrivals and timed events and of the housekeeping event (R19.2) interferes with every Task in the RTA; the UPPAAL model carries a Task's own in E_j only, on the Tasks the Task's Jobs preempt
   UPPAAL export: Critical_Sections and the System_Ceiling are approximated by the blocking interval B_i spent before each Job starts, not by locations that raise the ceiling
   UPPAAL export: the Kernel overheads of R29.3 are folded into each Task's execution-time bound E_i, not modelled as locations
+  UPPAAL export: among Tasks of equal Priority eligible at one instant the model starts any one, not the lowest identifier first (R7.3); every order the Kernel takes is among the model's

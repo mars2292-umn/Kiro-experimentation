@@ -768,6 +768,9 @@ pub enum Finding {
     Record(usize, Why),
     /// R33.5: the static record and the measured one.
     Inconsistent(usize, usize),
+    /// R28.4, R34.6 (2026-12-06): the record of this index states an
+    /// observed maximum above its own bound.
+    RecObserved(usize),
     /// R28.3: the Kernel_Timing_Parameters' binary, cache setting, clock.
     TimingBinary,
     TimingIcache,
@@ -808,6 +811,19 @@ pub open spec fn ok_binary(t: Timing, b: Build) -> bool {
     among(b.hashes@, t.binary_hash@) || among(b.hil_hashes@, t.binary_hash@)
 }
 
+/// R28.4, R34.6 (the audit of 2026-12-05, finding 64): a record that
+/// carries an observed maximum states a bound of at least that maximum.
+/// Until 2026-12-06 the gate asked this of the Kernel_Timing_Parameters
+/// alone, and a measured record of 100 cycles with 30,000 observed was
+/// compared with the Budget as 100.
+pub open spec fn rec_bounded(r: Rec) -> bool {
+    r.observed is Some ==> r.observed.unwrap() <= r.wcet
+}
+
+pub open spec fn ok_rec_observed(recs: Seq<Rec>) -> bool {
+    forall|i: int| 0 <= i < recs.len() ==> rec_bounded(#[trigger] recs[i])
+}
+
 /// R13.4: an observed maximum does not exceed the parameter's bound.
 pub open spec fn par_bounded(p: Par) -> bool {
     p.observed is Some ==> p.observed.unwrap() <= p.cycles
@@ -822,7 +838,8 @@ pub open spec fn ok_placeholders(ps: Seq<Par>, allow: bool) -> bool {
 }
 
 /// What the first gate asks of the inputs (R28.3, R28.5, R28.6, R28.8,
-/// R13.2 to R13.4, R27.2, R33.5).
+/// R13.2 to R13.4, R27.2, R33.5; since 2026-12-06 a record's own observed
+/// maximum within its bound).
 pub open spec fn screen_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>) -> bool {
     &&& f.profile_version@ == implemented
     &&& f.profile_variant@ == "Ravenscar"@
@@ -832,6 +849,7 @@ pub open spec fn screen_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opt
     &&& ok_checksum(f, b)
     &&& ok_records(recs, b, f.cpu_hz, o.allow_placeholders)
     &&& ok_consistent(recs, b, f.cpu_hz, o.allow_placeholders)
+    &&& ok_rec_observed(recs)
     &&& ok_binary(t, b)
     &&& t.icache@ == b.icache@
     &&& ok_observed(t.parameters@)
@@ -852,6 +870,7 @@ pub open spec fn finding_true(x: Finding, f: Front, recs: Seq<Rec>, t: Timing, b
         Finding::ChecksumAbsent => b.checksum is None,
         Finding::Record(i, w) => i < recs.len() && w == why_of(recs[i as int], b, f.cpu_hz, o.allow_placeholders) && !why_none(w),
         Finding::Inconsistent(i, m) => inconsistent(recs, b, f.cpu_hz, o.allow_placeholders, i as int, m as int),
+        Finding::RecObserved(i) => i < recs.len() && !rec_bounded(recs[i as int]),
         Finding::TimingBinary => !ok_binary(t, b),
         Finding::TimingIcache => t.icache@ != b.icache@,
         Finding::Observed(i) => i < t.parameters@.len() && !par_bounded(t.parameters@[i as int]),
@@ -1011,8 +1030,28 @@ pub fn screen(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, requi
         }
         i += 1;
     }
+    let ghost g6a = out@.len() == 0;
+    assert(g6a == (g5 && ok_consistent(recs@, *b, cpu_hz, allow)));
+    i = 0;
+    while i < recs.len()
+        invariant
+            i <= recs@.len(),
+            (out@.len() == 0) == (g6a && forall|x: int| 0 <= x < i ==> rec_bounded(#[trigger] recs@[x])),
+            findings_true(out@, *f, recs@, *t, *b, *o, required@, implemented@),
+        decreases recs@.len() - i,
+    {
+        match recs[i].observed {
+            Some(seen) => {
+                if seen > recs[i].wcet {
+                    out.push(Finding::RecObserved(i));
+                }
+            }
+            None => {}
+        }
+        i += 1;
+    }
     let ghost g6 = out@.len() == 0;
-    assert(g6 == (g5 && ok_consistent(recs@, *b, cpu_hz, allow)));
+    assert(g6 == (g6a && ok_rec_observed(recs@)));
     if !contains(&b.hashes, &t.binary_hash) && !contains(&b.hil_hashes, &t.binary_hash) {
         out.push(Finding::TimingBinary);
     }
@@ -1773,6 +1812,184 @@ pub fn resolve(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts, p: Params) -> (r
         i += 1;
     }
     Ok(Resolved { tasks, sites, windows, first, per, any_fpu })
+}
+
+// ------------------------------------- every record that is lacking --
+
+/// R28.2, R28.4: the refusals the report is to list in full: an item
+/// without a usable record, a Task whose record is above its Budget.
+pub open spec fn shortfall(x: Refusal) -> bool {
+    x is NoEntry || x is OverBudget || x is NoSiteRecord
+}
+
+/// The refusal is one of the three and true of the inputs (the clauses of
+/// `refusal_true`, which take no Kernel_Timing_Parameter).
+pub open spec fn shortfall_true(x: Refusal, f: Front, recs: Seq<Rec>, b: Build, o: Opts) -> bool {
+    let n = f.tasks@.len();
+    match x {
+        Refusal::NoEntry(i) => i < n && forall|j: int| !cand(recs, b, f.cpu_hz, o.allow_placeholders, f.tasks@[i as int].id@, j),
+        Refusal::OverBudget(i, k) => i < n && picked(recs, b, f.cpu_hz, o, f.tasks@[i as int].id@, k as int) && recs[k as int].wcet > f.tasks@[i as int].budget_cycles,
+        Refusal::NoSiteRecord(i, s) => i < n && s < f.tasks@[i as int].cs_sites@.len()
+            && forall|j: int| !cand(recs, b, f.cpu_hz, o.allow_placeholders, f.tasks@[i as int].cs_sites@[s as int]@, j),
+        _ => false,
+    }
+}
+
+/// A true shortfall is a true refusal, whatever the parameters.
+pub proof fn lemma_shortfall_is_refusal(x: Refusal, f: Front, recs: Seq<Rec>, b: Build, o: Opts, p: Params)
+    requires shortfall_true(x, f, recs, b, o),
+    ensures shortfall(x), refusal_true(x, f, recs, b, o, p),
+{
+}
+
+/// The list names Task `x`'s entry when it has no usable record, and the
+/// Task when its record is above its Budget.
+pub open spec fn entry_listed(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, x: int) -> bool {
+    let t = f.tasks@[x];
+    &&& (forall|j: int| !cand(recs, b, f.cpu_hz, o.allow_placeholders, t.id@, j)) ==> out.contains(Refusal::NoEntry(x as usize))
+    &&& forall|k: int| #[trigger] picked(recs, b, f.cpu_hz, o, t.id@, k) && recs[k].wcet > t.budget_cycles ==> out.contains(Refusal::OverBudget(x as usize, k as usize))
+}
+
+/// The list names site `s` of Task `x` when it has no usable record.
+pub open spec fn site_listed(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, x: int, s: int) -> bool {
+    (forall|j: int| !cand(recs, b, f.cpu_hz, o.allow_placeholders, f.tasks@[x].cs_sites@[s]@, j)) ==> out.contains(Refusal::NoSiteRecord(x as usize, s as usize))
+}
+
+pub open spec fn task_listed(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, x: int) -> bool {
+    &&& entry_listed(f, recs, b, o, out, x)
+    &&& forall|s: int| 0 <= s < f.tasks@[x].cs_sites@.len() ==> #[trigger] site_listed(f, recs, b, o, out, x, s)
+}
+
+proof fn lemma_push_keeps(s: Seq<Refusal>, y: Refusal)
+    ensures
+        s.push(y).contains(y),
+        forall|x: Refusal| s.contains(x) ==> #[trigger] s.push(y).contains(x),
+{
+    assert(s.push(y)[s.len() as int] == y);
+    assert forall|x: Refusal| s.contains(x) implies #[trigger] s.push(y).contains(x) by {
+        let i = choose|i: int| 0 <= i < s.len() && s[i] == x;
+        assert(s.push(y)[i] == x);
+    }
+}
+
+proof fn lemma_site_kept(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, y: Refusal, x: int, s: int)
+    requires site_listed(f, recs, b, o, out, x, s),
+    ensures site_listed(f, recs, b, o, out.push(y), x, s),
+{
+    lemma_push_keeps(out, y);
+}
+
+proof fn lemma_entry_kept(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, y: Refusal, x: int)
+    requires entry_listed(f, recs, b, o, out, x),
+    ensures entry_listed(f, recs, b, o, out.push(y), x),
+{
+    lemma_push_keeps(out, y);
+}
+
+proof fn lemma_tasks_kept(f: Front, recs: Seq<Rec>, b: Build, o: Opts, out: Seq<Refusal>, y: Refusal, n: int)
+    requires forall|x: int| 0 <= x < n ==> #[trigger] task_listed(f, recs, b, o, out, x),
+    ensures forall|x: int| 0 <= x < n ==> #[trigger] task_listed(f, recs, b, o, out.push(y), x),
+{
+    assert forall|x: int| 0 <= x < n implies #[trigger] task_listed(f, recs, b, o, out.push(y), x) by {
+        assert(task_listed(f, recs, b, o, out, x));
+        lemma_entry_kept(f, recs, b, o, out, y, x);
+        assert forall|s: int| 0 <= s < f.tasks@[x].cs_sites@.len() implies #[trigger] site_listed(f, recs, b, o, out.push(y), x, s) by {
+            assert(site_listed(f, recs, b, o, out, x, s));
+            lemma_site_kept(f, recs, b, o, out, y, x, s);
+        }
+    }
+}
+
+/// R28.2, R28.4 (the audit of 2026-12-05, finding 66): every Task entry
+/// and every Critical_Section site without a usable record, and every
+/// Task whose record is above its Budget, in the model's order. Each
+/// entry of the list is true of the inputs, and the list is complete:
+/// an item without a usable record, and a Task whose record (R28.7) is
+/// above its Budget, is in it. `resolve` stops at the first of them;
+/// until 2026-12-06 the report named that one alone.
+pub fn shortfalls(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts) -> (out: Vec<Refusal>)
+    ensures
+        forall|k: int| 0 <= k < out@.len() ==> shortfall_true(#[trigger] out@[k], *f, recs@, *b, *o),
+        forall|x: int| 0 <= x < f.tasks@.len() ==> #[trigger] task_listed(*f, recs@, *b, *o, out@, x),
+{
+    let mut out: Vec<Refusal> = Vec::new();
+    let n = f.tasks.len();
+    let mut i: usize = 0;
+    while i < n
+        invariant
+            i <= n,
+            n == f.tasks@.len(),
+            forall|k: int| 0 <= k < out@.len() ==> shortfall_true(#[trigger] out@[k], *f, recs@, *b, *o),
+            forall|x: int| 0 <= x < i ==> #[trigger] task_listed(*f, recs@, *b, *o, out@, x),
+        decreases n - i,
+    {
+        let ghost t = f.tasks@[i as int];
+        match pick(recs, b, f.cpu_hz, o, &f.tasks[i].id) {
+            None => {
+                proof {
+                    lemma_tasks_kept(*f, recs@, *b, *o, out@, Refusal::NoEntry(i), i as int);
+                    lemma_push_keeps(out@, Refusal::NoEntry(i));
+                }
+                out.push(Refusal::NoEntry(i));
+            }
+            Some(k) => {
+                if recs[k].wcet > f.tasks[i].budget_cycles as u64 {
+                    proof {
+                        lemma_tasks_kept(*f, recs@, *b, *o, out@, Refusal::OverBudget(i, k), i as int);
+                        lemma_push_keeps(out@, Refusal::OverBudget(i, k));
+                    }
+                    out.push(Refusal::OverBudget(i, k));
+                }
+                proof {
+                    assert(cand(recs@, *b, f.cpu_hz, o.allow_placeholders, t.id@, k as int));
+                    assert forall|k2: int| #[trigger] picked(recs@, *b, f.cpu_hz, *o, t.id@, k2) implies k2 == k by {
+                        lemma_picked_unique(recs@, *b, f.cpu_hz, *o, t.id@, k as int, k2);
+                    }
+                }
+            }
+        }
+        assert(entry_listed(*f, recs@, *b, *o, out@, i as int));
+        let ncs = f.tasks[i].cs_sites.len();
+        let mut s: usize = 0;
+        while s < ncs
+            invariant
+                i < n,
+                n == f.tasks@.len(),
+                t == f.tasks@[i as int],
+                ncs == t.cs_sites@.len(),
+                s <= ncs,
+                forall|k: int| 0 <= k < out@.len() ==> shortfall_true(#[trigger] out@[k], *f, recs@, *b, *o),
+                forall|x: int| 0 <= x < i ==> #[trigger] task_listed(*f, recs@, *b, *o, out@, x),
+                entry_listed(*f, recs@, *b, *o, out@, i as int),
+                forall|q: int| 0 <= q < s ==> #[trigger] site_listed(*f, recs@, *b, *o, out@, i as int, q),
+            decreases ncs - s,
+        {
+            match pick(recs, b, f.cpu_hz, o, &f.tasks[i].cs_sites[s]) {
+                None => {
+                    let ghost y = Refusal::NoSiteRecord(i, s);
+                    proof {
+                        lemma_tasks_kept(*f, recs@, *b, *o, out@, y, i as int);
+                        lemma_entry_kept(*f, recs@, *b, *o, out@, y, i as int);
+                        assert forall|q: int| 0 <= q < s implies #[trigger] site_listed(*f, recs@, *b, *o, out@.push(y), i as int, q) by {
+                            lemma_site_kept(*f, recs@, *b, *o, out@, y, i as int, q);
+                        }
+                        lemma_push_keeps(out@, y);
+                    }
+                    out.push(Refusal::NoSiteRecord(i, s));
+                }
+                Some(k) => {
+                    proof {
+                        assert(cand(recs@, *b, f.cpu_hz, o.allow_placeholders, t.cs_sites@[s as int]@, k as int));
+                    }
+                }
+            }
+            assert(site_listed(*f, recs@, *b, *o, out@, i as int, s as int));
+            s += 1;
+        }
+        assert(task_listed(*f, recs@, *b, *o, out@, i as int));
+        i += 1;
+    }
+    out
 }
 
 // ------------------------------------------------------------ the chains --

@@ -152,7 +152,7 @@ fn main() -> ExitCode {
                     return ExitCode::from(EXIT_REJECTED);
                 }
             };
-            let taken = t.overlay(&measured);
+            let taken = rsk_analyzer::placeholders::overlay_timing(&mut t, &measured);
             if !taken.is_empty() {
                 // R28.3, R33.4 (audit of 2026-12-03): the merged set keeps
                 // one hash, clock and cache setting, the last file's, so

@@ -37,6 +37,14 @@ pub struct Partition {
     pub peripherals: Vec<String>,
     pub code: Region,
     pub ram: Region,
+    /// The declared bytes of the code and of the RAM (`regions.code`,
+    /// `regions.ram`) and the usable bytes the model states for their MPU
+    /// regions (`mpu.code.usable_bytes`, `mpu.ram.usable_bytes`); read
+    /// since 2026-12-06 (the audit of 2026-12-05, finding 55).
+    pub code_bytes: u64,
+    pub ram_bytes: u64,
+    pub code_usable: u64,
+    pub ram_usable: u64,
     pub windows: Vec<Window>,
     pub tasks: Vec<String>,
     pub resources: Vec<String>,
@@ -104,6 +112,9 @@ pub struct Model {
     pub kernel_flash: Region,
     pub shared_code: Region,
     pub kernel_ram: Region,
+    /// The usable bytes the model states for the Kernel's flash, the
+    /// shared code and the Kernel's RAM, in that order (finding 55).
+    pub kernel_usable: [u64; 3],
     /// The Kernel peripheral intervals of the layout (R16.2).
     pub kernel_windows: Vec<Window>,
     pub partitions: Vec<Partition>,
@@ -224,6 +235,10 @@ impl Model {
                 peripherals: strings_of(p, "peripherals", &pat)?,
                 code: region_of(field(mpu, "code", &pat)?, &pat)?,
                 ram: region_of(field(mpu, "ram", &pat)?, &pat)?,
+                code_bytes: u64_of(regions, "code", &pat)?,
+                ram_bytes: u64_of(regions, "ram", &pat)?,
+                code_usable: u64_of(field(mpu, "code", &pat)?, "usable_bytes", &pat)?,
+                ram_usable: u64_of(field(mpu, "ram", &pat)?, "usable_bytes", &pat)?,
                 windows,
                 tasks: strings_of(p, "tasks", &pat)?,
                 resources: strings_of(p, "resources", &pat)?,
@@ -347,6 +362,11 @@ impl Model {
             kernel_flash: region_of(field(layout, "kernel_flash", "layout")?, "layout.kernel_flash")?,
             shared_code: region_of(field(layout, "shared_code", "layout")?, "layout.shared_code")?,
             kernel_ram: region_of(field(layout, "kernel_ram", "layout")?, "layout.kernel_ram")?,
+            kernel_usable: [
+                u64_of(field(layout, "kernel_flash", "layout")?, "usable_bytes", "layout.kernel_flash")?,
+                u64_of(field(layout, "shared_code", "layout")?, "usable_bytes", "layout.shared_code")?,
+                u64_of(field(layout, "kernel_ram", "layout")?, "usable_bytes", "layout.kernel_ram")?,
+            ],
             kernel_windows,
             partitions,
             tasks,

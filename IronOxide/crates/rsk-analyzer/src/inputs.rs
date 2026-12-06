@@ -10,7 +10,8 @@ use rsk_model::{KernelTiming, WcetSet};
 
 use crate::{copy_v, front_v, terms};
 
-/// Why an input was rejected (exit status 2, R30.4).
+/// Why the analysis stopped before a result: a rejected input (exit
+/// status 2, R30.4) or one of the three failures of `is_fail` (status 1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rejection {
     pub rule: String,
@@ -20,6 +21,18 @@ pub struct Rejection {
 impl std::fmt::Display for Rejection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[{}] {}", self.rule, self.message)
+    }
+}
+
+impl Rejection {
+    /// The three refusals the requirements word as "return FAIL" (R28.2 an
+    /// item without a WCET_Record, R28.4 a WCET above the Budget, R33.5 an
+    /// observed maximum above a static bound): the inputs are usable and
+    /// the set fails on them, exit status 1, where every other refusal is
+    /// a rejected input, exit status 2 (R30.4). Until 2026-12-06 the three
+    /// ended as rejected inputs (the audit of 2026-12-05, finding 66).
+    pub fn is_fail(&self) -> bool {
+        matches!(self.rule.as_str(), "R28.2" | "R28.4" | "R33.5")
     }
 }
 
@@ -266,6 +279,13 @@ pub fn prepare(
                     wcet.records[i].wcet_cycles
                 ),
             ),
+            // The audit of 2026-12-05, finding 64: a record that states an
+            // observed maximum above its own bound is not a usable input
+            // (R34.6: a measured WCET is the maximum observed and a margin).
+            front_v::Finding::RecObserved(i) => {
+                let r = &wcet.records[i];
+                reject("R34.6", format!("WCET_Record `{}` ({}): observed {} cycles exceed its own bound {} cycles", r.item, r.method, r.measured.as_ref().map_or(0, |m| m.max_observed), r.wcet_cycles))
+            }
             front_v::Finding::TimingBinary => reject("R28.3", format!("the Kernel_Timing_Parameters' binary hash {} is not in the Build_Manifest", timing.binary_hash)),
             front_v::Finding::TimingIcache => reject("R28.3", format!("the Kernel_Timing_Parameters' icache `{}` differs from the build's `{icache}`", timing.icache)),
             front_v::Finding::Observed(i) => {
@@ -379,6 +399,18 @@ pub fn prepare(
     };
     let done = match front_v::run(&front, &recs, &tim, &build, &opts, &required, crate::profile_version::PROFILE_VERSION, housekeeping) {
         front_v::Outcome::Findings(findings) => return Err(findings.iter().map(word_finding).collect()),
+        // R28.2, R28.4 (the audit of 2026-12-05, finding 66): when the
+        // resolution stops at an item without a record or a Task above its
+        // Budget, the report lists every such item
+        // (`front_v::shortfalls`, proven: each true, the list complete),
+        // not the first alone as until 2026-12-06.
+        front_v::Outcome::Refused(e @ (front_v::Refusal::NoEntry(_) | front_v::Refusal::OverBudget(..) | front_v::Refusal::NoSiteRecord(..))) => {
+            let mut all = front_v::shortfalls(&front, &recs, &build, &opts);
+            if !all.contains(&e) {
+                all.insert(0, e);
+            }
+            return Err(all.into_iter().map(word_refusal).collect());
+        }
         front_v::Outcome::Refused(e) => return Err(vec![word_refusal(e)]),
         // The model's own fields disagree (`front_v::ties`, proven; audit
         // of 2026-11-29): the Generator writes them from one declaration,

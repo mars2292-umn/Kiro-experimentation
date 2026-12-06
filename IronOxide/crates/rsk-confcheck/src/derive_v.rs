@@ -16,6 +16,7 @@
 //! | Priority map | `levels_of` | the Priorities in use, each once, strictly ascending |
 //! | Lock-stack capacity (R23.4) | `sum_checked` | the sum of the nesting depths, or `None` exactly when it exceeds `u64` |
 //! | Regions (DD-07, R16) | `size_of`, `aligned`, `disjoint`, `stack_fits` | the size is `2^size_log2`; two regions are reported disjoint exactly when no address lies in both; no overflow for any base and size |
+//! | Region of declared bytes (R24.5, R16.5; 2026-12-06) | `region_from`, `fixed_region`, `stack_usable` | `true` exactly when the size, the disabled subregions and the usable bytes are the ones the rule gives for the declared bytes (`spec_region_from`); for a region the Target fixes, no subregion disabled and the smallest size that holds the usable bytes; the stack within the usable bytes |
 
 use vstd::prelude::*;
 
@@ -370,6 +371,128 @@ pub fn stack_fits(stack: u64, ram_log2: u8) -> (ok: bool)
         Some(s) => stack > 0 && stack <= s,
         None => false,
     }
+}
+
+/// R24.5, DD-07 (the audit of 2026-12-05, finding 55): the MPU region of a
+/// declared number of bytes, as the Generator plans it
+/// (`rsk_gen::plan_v::region_from`; this is the Config_Checker's own
+/// statement of the rule). The size is a power of two of at least
+/// `2^min` and below `2^32`, the smallest that holds the declared bytes.
+/// Below 256 bytes a region has no subregions: none is disabled and all
+/// its bytes are usable. From 256 bytes the usable bytes are whole
+/// subregions (eighths) from the base, the fewest that hold the declared
+/// bytes and at least one, and `srd` disables exactly the subregions above
+/// them.
+pub open spec fn spec_region_from(bytes: int, min: u8, size_log2: u8, srd: u8, usable: int) -> bool {
+    let size = spec_size(size_log2);
+    let sub = size / 8;
+    &&& min <= size_log2 <= 31
+    &&& size >= bytes
+    &&& (size_log2 > min ==> spec_size((size_log2 - 1) as u8) < bytes)
+    &&& if size_log2 < 8 {
+        srd == 0 && usable == size
+    } else {
+        &&& usable % sub == 0
+        &&& sub <= usable <= size
+        &&& usable >= bytes
+        &&& (usable > sub ==> usable - sub < bytes)
+        &&& srd as int == 256 - spec_size((usable / sub) as u8)
+    }
+}
+
+pub fn region_from(bytes: u64, min: u8, size_log2: u8, srd: u8, usable: u64) -> (ok: bool)
+    ensures ok == spec_region_from(bytes as int, min, size_log2, srd, usable as int),
+{
+    if size_log2 < min || size_log2 > 31 {
+        return false;
+    }
+    let size = match size_of(size_log2) {
+        Some(s) => s,
+        None => return false,
+    };
+    if size < bytes {
+        return false;
+    }
+    if size_log2 > min {
+        match size_of(size_log2 - 1) {
+            Some(below) => {
+                if below >= bytes {
+                    return false;
+                }
+            }
+            None => return false,
+        }
+    }
+    if size_log2 < 8 {
+        return srd == 0 && usable == size;
+    }
+    proof {
+        let n = size_log2 as u64;
+        assert(8 <= n <= 31 ==> (1u64 << n) / 8 >= 32 && (1u64 << n) == 8 * ((1u64 << n) / 8)) by (bit_vector);
+    }
+    let sub = size / 8;
+    if usable % sub != 0 || usable < sub || usable > size || usable < bytes {
+        return false;
+    }
+    if usable > sub && usable - sub >= bytes {
+        return false;
+    }
+    let used = usable / sub;
+    assert(1 <= used <= 8) by (nonlinear_arith)
+        requires sub > 0, sub <= usable, usable <= 8 * sub, used == usable / sub;
+    let enabled = match size_of(used as u8) {
+        Some(e) => e,
+        None => return false,
+    };
+    proof {
+        let u = used as u8 as u64;
+        assert(1 <= u <= 8 ==> (1u64 << u) <= 256) by (bit_vector);
+    }
+    srd as u64 == 256 - enabled
+}
+
+/// A region the Target fixes (the Kernel's flash, the shared code, the
+/// Kernel's RAM; `rsk_gen::plan_v::fixed_from` without the Target's
+/// table, which this checker does not hold for them): no subregion is
+/// disabled, the usable bytes are at least one and within the size, and
+/// the size is the smallest power of two of at least 32 bytes and below
+/// `2^32` that holds them.
+pub open spec fn spec_fixed_region(size_log2: u8, srd: u8, usable: int) -> bool {
+    &&& srd == 0
+    &&& 5 <= size_log2 <= 31
+    &&& 1 <= usable <= spec_size(size_log2)
+    &&& (size_log2 > 5 ==> spec_size((size_log2 - 1) as u8) < usable)
+}
+
+pub fn fixed_region(size_log2: u8, srd: u8, usable: u64) -> (ok: bool)
+    ensures ok == spec_fixed_region(size_log2, srd, usable as int),
+{
+    if srd != 0 || size_log2 < 5 || size_log2 > 31 {
+        return false;
+    }
+    let size = match size_of(size_log2) {
+        Some(s) => s,
+        None => return false,
+    };
+    if usable < 1 || usable > size {
+        return false;
+    }
+    if size_log2 > 5 {
+        match size_of(size_log2 - 1) {
+            Some(below) => below < usable,
+            None => false,
+        }
+    } else {
+        true
+    }
+}
+
+/// R16.5 (finding 55): a Partition's stack is not empty and lies within
+/// the usable bytes of its RAM region, the ones its MPU view enables.
+pub fn stack_usable(stack: u64, usable: u64) -> (ok: bool)
+    ensures ok <==> 0 < stack <= usable,
+{
+    stack > 0 && stack <= usable
 }
 
 } // verus!
