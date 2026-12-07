@@ -96,6 +96,14 @@ pub const COMPARE_DISTANCES: [u32; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16]
 /// quantity the time-base driver records for its own compares
 /// (`stats_arm`), so that the two can be compared (ASM-19).
 pub const W_COMPARE_POST: usize = 140;
+/// Words 152 to 159 (2026-12-06; HW-15): an EasyDMA transfer started with
+/// a count of 0, and one of 4 bytes beside it as the control, on SPIM2 (no
+/// Application of the rig uses it), its clock on the pin the demo's SPIM0
+/// clocks (P0.14, LED2 of the DK) and its data pins disconnected. Per
+/// transfer: whether END came, RXD.AMOUNT, TXD.AMOUNT, and for the count
+/// of 0 whether the receive buffer kept every byte of its pattern (1), for
+/// the count of 4 whether a byte of it changed (1).
+pub const W_DMA: usize = 152;
 pub const W_FPCCR: usize = 134;
 pub const W_FPDSCR: usize = 135;
 pub const W_ACTLR: usize = 136;
@@ -418,7 +426,90 @@ pub fn late() {
         }
         mmio_write(t + EVENTS_COMPARE2, 0);
     }
+    #[cfg(not(feature = "board-qemu-mps2"))]
+    {
+        let (a, b) = (dma_probe(0), dma_probe(4));
+        r[W_DMA..W_DMA + 4].copy_from_slice(&a);
+        r[W_DMA + 4..W_DMA + 8].copy_from_slice(&b);
+    }
     r[W_FLAGS] |= FLAG_LATE;
+}
+
+/// One EasyDMA transfer of `count` bytes in each direction on SPIM2
+/// (HW-15; 2026-12-06): `[END came, RXD.AMOUNT, TXD.AMOUNT, mark]`, where
+/// the mark is, for a count of 0, 1 when the 16-byte receive buffer still
+/// holds its pattern, and otherwise 1 when a byte of it changed. The
+/// clock is on P0.14 with the pin's input buffer connected, which the
+/// peripheral needs to run at all (the first run of this probe, with every
+/// pin disconnected, saw the count of 4 never end); with the data pins
+/// disconnected it receives the idle level, which is not the pattern. The
+/// peripheral is left disabled with its pin, pointers, counts and events
+/// as they were at reset, and the pin's configuration restored.
+#[cfg(not(feature = "board-qemu-mps2"))]
+fn dma_probe(count: u32) -> [u32; 4] {
+    const SPIM2: u32 = 0x4002_3000;
+    const TASKS_START: u32 = 0x010;
+    const TASKS_STOP: u32 = 0x014;
+    const EVENTS_STOPPED: u32 = 0x104;
+    const EVENTS_END: u32 = 0x118;
+    const ENABLE: u32 = 0x500;
+    const RXD_PTR: u32 = 0x534;
+    const RXD_MAXCNT: u32 = 0x538;
+    const RXD_AMOUNT: u32 = 0x53C;
+    const TXD_PTR: u32 = 0x544;
+    const TXD_MAXCNT: u32 = 0x548;
+    const TXD_AMOUNT: u32 = 0x54C;
+    const PSEL_SCK: u32 = 0x508;
+    /// P0's PIN_CNF[14]: 0 is an input with its buffer connected, 2 the
+    /// reset value (input, buffer disconnected).
+    const P0_PIN_CNF14: u32 = 0x5000_0738;
+    const PATTERN: u32 = 0xA5A5_A5A5;
+    let rx = [PATTERN; 4];
+    let tx = [0x5A5A_5A5Au32; 4];
+    let pin_before = mmio_read(P0_PIN_CNF14);
+    mmio_write(P0_PIN_CNF14, 0);
+    mmio_write(SPIM2 + PSEL_SCK, 14);
+    mmio_write(SPIM2 + ENABLE, 7);
+    mmio_write(SPIM2 + RXD_PTR, core::ptr::addr_of!(rx) as u32);
+    mmio_write(SPIM2 + RXD_MAXCNT, count);
+    mmio_write(SPIM2 + TXD_PTR, core::ptr::addr_of!(tx) as u32);
+    mmio_write(SPIM2 + TXD_MAXCNT, count);
+    mmio_write(SPIM2 + EVENTS_END, 0);
+    mmio_write(SPIM2 + TASKS_START, 1);
+    let mut ended = 0;
+    let mut i = 0;
+    while i < 65_536 {
+        if mmio_read(SPIM2 + EVENTS_END) != 0 {
+            ended = 1;
+            break;
+        }
+        i += 1;
+    }
+    let (rx_amount, tx_amount) = (mmio_read(SPIM2 + RXD_AMOUNT), mmio_read(SPIM2 + TXD_AMOUNT));
+    mmio_write(SPIM2 + EVENTS_STOPPED, 0);
+    mmio_write(SPIM2 + TASKS_STOP, 1);
+    let mut j = 0;
+    while j < 65_536 {
+        if mmio_read(SPIM2 + EVENTS_STOPPED) != 0 {
+            break;
+        }
+        j += 1;
+    }
+    // The buffer as the peripheral left it: a volatile read, since the
+    // compiler knows of no writer.
+    // SAFETY (UJ-043): a read of this function's own array.
+    let got = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(rx)) };
+    let kept = if got == [PATTERN; 4] { 1 } else { 0 };
+    mmio_write(SPIM2 + RXD_PTR, 0);
+    mmio_write(SPIM2 + RXD_MAXCNT, 0);
+    mmio_write(SPIM2 + TXD_PTR, 0);
+    mmio_write(SPIM2 + TXD_MAXCNT, 0);
+    mmio_write(SPIM2 + EVENTS_END, 0);
+    mmio_write(SPIM2 + EVENTS_STOPPED, 0);
+    mmio_write(SPIM2 + ENABLE, 0);
+    mmio_write(SPIM2 + PSEL_SCK, 0xFFFF_FFFF);
+    mmio_write(P0_PIN_CNF14, pin_before);
+    [ended, rx_amount, tx_amount, if count == 0 { kept } else { 1 - kept }]
 }
 
 // --------------------------------------------------------- privileged asm

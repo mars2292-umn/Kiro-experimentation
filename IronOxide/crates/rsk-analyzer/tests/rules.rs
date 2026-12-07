@@ -1168,3 +1168,21 @@ fn task_19_3_the_verified_merge_is_the_models() {
         }
     }
 }
+
+/// R28.3, R33.4 (the audit of 2026-12-05, finding 69; 2026-12-06): the
+/// merged Kernel_Timing_Parameters carry the last contributing file's
+/// header only when every contributing file's binary is listed and all
+/// were measured at one clock and cache setting; the first file that
+/// fails is named, an unlisted binary before a disagreement.
+#[test]
+fn r28_3_the_merged_timing_label_is_the_last_files_only_when_every_file_passes() {
+    use rsk_analyzer::copy_v::{merged_label, Given, Label};
+    let g = |listed: bool, clock_hz: u64, icache: &str| Given { binary_hash: "sha256:x".into(), listed, clock_hz, icache: icache.into() };
+    assert!(matches!(merged_label(&vec![]), Label::Placeholders));
+    assert!(matches!(merged_label(&vec![g(true, 64, "on")]), Label::Of(0)));
+    assert!(matches!(merged_label(&vec![g(true, 64, "on"), g(true, 64, "on"), g(true, 64, "on")]), Label::Of(2)));
+    assert!(matches!(merged_label(&vec![g(false, 64, "on")]), Label::Unlisted(0)));
+    assert!(matches!(merged_label(&vec![g(true, 64, "on"), g(false, 16, "off")]), Label::Unlisted(1)));
+    assert!(matches!(merged_label(&vec![g(true, 64, "on"), g(true, 16, "on"), g(false, 64, "on")]), Label::Disagrees(1)));
+    assert!(matches!(merged_label(&vec![g(true, 64, "on"), g(true, 64, "on"), g(true, 64, "off")]), Label::Disagrees(2)));
+}

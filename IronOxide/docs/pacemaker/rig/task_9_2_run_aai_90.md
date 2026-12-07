@@ -1,35 +1,35 @@
 # Task 9.2: measurement run, set aai-90
 
-Binary `pacemaker` (nrf52840,debug-port,quiet,trace-ram,measure,set-aai-90): sha256:65ac9973a9e53f8a1425c1c3e5a6a76e6feeefcfbeeee5050c64e380c8e804e0, Generated_Config checksum 0x008e236d.
+Binary `pacemaker` (nrf52840,debug-port,quiet,trace-ram,measure,set-aai-90): sha256:b45cd5cdbea06f1e58baac68254c6653ecad03dc6955aeea8df430f70e1733f5, Generated_Config checksum 0x008e236d.
 Scenario: nrf52840_measure, set aai-90, Heart_Simulator `fixed` (300 s).
 
 | Task | Jobs | Execution max (cycles / µs) | Budget (µs) | Above Budget | Response max (ms) | Deadline (ms) | Intakes | Intake max (cycles) | Release lag max (cycles) |
 |---|---|---|---|---|---|---|---|---|---|
-| `therapy.pace` | 374 | 18011 / 281.4 | 500 | 0 | 0.362 | 3.000 | 374 | 2352 | 0 |
-| `therapy.sense_v` | 375 | 14918 / 233.1 | 500 | 0 | 0.370 | 5.000 | 375 | 2374 | 0 |
-| `therapy.sense_a` | 375 | 18854 / 294.6 | 500 | 0 | 0.375 | 7.000 | 375 | 2367 | 0 |
-| `therapy.control` | 15000 | 36439 / 569.4 | 5000 | 0 | 1.107 | 20.000 | 0 | 0 | 6155 |
-| `comms.link` | 6000 | 35537 / 555.3 | 2000 | 0 | 1.566 | 50.000 | 0 | 0 | 5623 |
-| `diag.history` | 3000 | 11874 / 185.5 | 2000 | 0 | 1.754 | 100.000 | 0 | 0 | 4971 |
+| `therapy.pace` | 375 | 18085 / 282.6 | 500 | 0 | 0.373 | 3.000 | 375 | 2577 | 0 |
+| `therapy.sense_v` | 375 | 18685 / 292.0 | 500 | 0 | 0.373 | 5.000 | 375 | 2364 | 0 |
+| `therapy.sense_a` | 375 | 21451 / 335.2 | 500 | 0 | 0.417 | 7.000 | 375 | 2378 | 0 |
+| `therapy.control` | 15000 | 36508 / 570.4 | 5000 | 0 | 1.109 | 20.000 | 0 | 0 | 6165 |
+| `comms.link` | 6000 | 40985 / 640.4 | 2000 | 0 | 1.566 | 50.000 | 0 | 0 | 6165 |
+| `diag.history` | 3000 | 11763 / 183.8 | 2000 | 0 | 1.754 | 100.000 | 0 | 0 | 6165 |
 
 Kernel entries (Rust halves):
 
 | Entry | Runs | Max (cycles / µs) |
 |---|---|---|
-| dispatch | 25124 | 3163 / 49.4 |
-| timer | 21521 | 3777 / 59.0 |
-| intake | 1124 | 2497 / 39.0 |
-| lock | 28873 | 529 / 8.3 |
-| unlock | 28873 | 1988 / 31.1 |
-| job_end | 25124 | 2197 / 34.3 |
-| now | 34883 | 291 / 4.5 |
+| dispatch | 25125 | 3202 / 50.0 |
+| timer | 21520 | 3713 / 58.0 |
+| intake | 1125 | 2725 / 42.6 |
+| lock | 28871 | 520 / 8.1 |
+| unlock | 28871 | 1968 / 30.8 |
+| job_end | 25125 | 2187 / 34.2 |
+| now | 34885 | 301 / 4.7 |
 | dma | 95996 | 792 / 12.4 |
-| epilogue | 25124 | 486 / 7.6 |
-| view | 25124 | 409 / 6.4 |
-| send | 6146 | 2833 / 44.3 |
-| recv | 39146 | 1249 / 19.5 |
+| epilogue | 25125 | 1278 / 20.0 |
+| view | 25227 | 416 / 6.5 |
+| send | 6147 | 2821 / 44.1 |
+| recv | 39147 | 1216 / 19.0 |
 
-Hold (L_kernel): 5361 cycles (83.8 µs) over 306809 holds.
+Hold (L_kernel): 5285 cycles (82.6 µs) over 306811 holds.
 
 Events: 3 events mirrored (3 held, 0 of them the post-detach reboot's): operating_end of Task none: 1, safe_state of Task none: 1, debugger of Task none: 1; the trace never froze during the run
 

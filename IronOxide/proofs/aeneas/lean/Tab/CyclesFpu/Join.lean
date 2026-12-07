@@ -133,4 +133,35 @@ theorem stack_tab {NPk : Usize}
   obtain ⟨h1, h2⟩ := hl _ pl hx
   exact ⟨by omega, by omega, by omega⟩
 
+/-- Every Partition's stack region in the generated `LAYOUT` lies apart
+from the Kernel's RAM interval there. -/
+theorem layout_stacks_apart : ∀ pl ∈ LAYOUT.partitions.val,
+    pl.ram.base.val + pl.stack_size.val ≤ LAYOUT.kernel_ram.base.val ∨
+    LAYOUT.kernel_ram.base.val + 2 ^ LAYOUT.kernel_ram.size_log2.val ≤ pl.ram.base.val := by
+  unfold LAYOUT
+  simp [Array.make]
+
+/-- **`P18.StackApart` of the Kernel's adapter over this configuration's
+generated stack accessors** (2026-12-06; `Sched/SvcFrameApart.lean`): each
+Partition's stack region lies apart from the Kernel's RAM interval of the
+generated `LAYOUT`, by that layout's own numbers. -/
+theorem stack_apart
+    {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_kernel.arch.cm4.SysTables S)}
+    {sti : _root_.rsk_kernel.arch.SystemTables S} (ha : P18.IsSysTables ti sti)
+    (hsb : sti.stack_bottom = Sys.Insts.Rsk_kernelArchSystemTables.stack_bottom)
+    (hst : sti.stack_top = Sys.Insts.Rsk_kernelArchSystemTables.stack_top)
+    (tables : _root_.rsk_kernel.arch.cm4.SysTables S) :
+    P18.StackApart ti tables LAYOUT.kernel_ram.base.val
+      (LAYOUT.kernel_ram.base.val + 2 ^ LAYOUT.kernel_ram.size_log2.val) := by
+  refine ⟨fun p b t hb ht h32 => ?_⟩
+  rw [ha.stack_bottom] at hb
+  rw [ha.stack_top] at ht
+  unfold _root_.rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_bottom at hb
+  unfold _root_.rsk_kernel.arch.cm4.SysTables.Insts.Rsk_kernelArchCm4EntryTables.stack_top at ht
+  rw [hsb] at hb
+  rw [hst] at ht
+  obtain ⟨_, pl, hx, e1, e2⟩ := stack_region p b t hb ht h32
+  have := layout_stacks_apart pl (List.mem_of_getElem? hx)
+  omega
+
 end rsk_system

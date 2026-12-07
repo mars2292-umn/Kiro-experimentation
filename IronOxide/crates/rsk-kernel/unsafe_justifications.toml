@@ -309,9 +309,9 @@ reviewed_on = "2026-10-08"
 
 [[justification]]
 id = "UJ-041"
-summary = "init_range: reading one entry of the linker's zero table for partition_reinit on RESTART_PARTITION (R14.5)"
+summary = "image_entry: reading one entry of the linker's zero table for a Partition's re-initialization on RESTART_PARTITION (R14.5; Cm4Hw::reinit), and one entry of the zero or copy table for the reset handler's walks (R12.4)"
 kind = "review"
-why_no_machine_check = "The table comes from the linker script of this build and is read-only data in the Kernel's flash; the walk over its entries is bounded (INIT_RANGES; PR-16) and writes nothing. Kani does not model the linker image. Since 2026-12-05 (the audit's low finding 29) the block only reads: the zeroing loop is Cm4Hw::zero_words, proven by Verus over the word leaf of UJ-056a, and the Config_Checker compares each entry with the layout (init_table_check). Before, this identifier covered the raw-pointer zeroing loop as well."
+why_no_machine_check = "The table comes from the linker script of this build and is read-only data in the Kernel's flash; the walk over its entries is bounded (INIT_RANGES; PR-16) and writes nothing. Kani does not model the linker image. Since 2026-12-05 (the audit's low finding 29) the block only reads: the zeroing loop is Cm4Hw::zero_words, proven by Verus over the word leaf of UJ-056a, and the Config_Checker compares each entry with the layout (init_table_check). Before, this identifier covered the raw-pointer zeroing loop as well. Since 2026-12-06 it also covers image_entry, the one table read behind Cm4Hw::image_entry: the reset handler's zero and copy walks are Cm4Hw::boot_walk, proven by Verus (zero_walked, data_walked), and read entries in order up to the terminating zeros. The restart's search of the zero table is Cm4Hw::reinit, proven by Verus, over the same read; init_range is gone."
 reviewed_by = "rsk kernel review (task 7.5)"
 reviewed_on = "2026-11-02"
 

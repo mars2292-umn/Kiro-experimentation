@@ -319,7 +319,16 @@ pub trait ShellEnv {
 /// middle of an update, when the fault was taken inside a Kernel section,
 /// or as the reset left it, before Init. Trusted of an implementation:
 /// that the operation is `Bound::last_resort(kind)` (`SysLast`): the log's
-/// indices put in range, then `Kernel::fault(kind, true)`. It returns from
+/// indices put in range, then `Kernel::fault(kind, true)`; and, since
+/// 2026-12-06, before it one reading of the time base handed to
+/// `Kernel::observe_last` (`Bound::last_instant`), so that the fault's
+/// event carries the handler's instant and not that of the entry before
+/// it. That function asks nothing of the state and is proven by Verus: the
+/// instant moves forward by the reading when the reading is ahead of it by
+/// no more than 2^32 ticks, and is kept otherwise (the reading is the
+/// time base's extension applied to a state of which nothing is known, so
+/// a reading behind the instant or far ahead of it is not believed);
+/// nothing else of the Kernel changes. `last_resort` returns from
 /// every state (since 2026-11-30, when the repair was added; until then
 /// from every state whose log indices were in range, which was by
 /// inspection of `Log::push`): `Sched/FaultTotal.lean` `last_resort_total`
@@ -368,12 +377,17 @@ pub fn panic_shell<L: LastResort, E: ShellEnv>(k: &mut L, in_kernel: bool, env: 
 } // verus!
 
 /// The Kernel of the generated system crate as the `LastResort` of the
-/// handlers of last resort: `KernelOps::fault(kind, true)`.
+/// handlers of last resort: the handler's reading of the time base
+/// (`KernelLast::last_instant`), then `KernelLast::last_resort(kind)`.
 struct SysLast<S: System>(PhantomData<S>);
 
 impl<S: System> LastResort for SysLast<S> {
     #[inline(always)]
     fn kernel_fault(&mut self, kind: u8) {
+        // 2026-12-06: the handler's own reading first, so that the event
+        // carries its instant (`Kernel::observe_last`).
+        let reading = entry::KernelArch::now(&Cm4Hw::new());
+        crate::arch::bound::KernelLast::last_instant(S::kernel().get(), reading);
         crate::arch::bound::KernelLast::last_resort(S::kernel().get(), kind)
     }
     #[inline(always)]
@@ -860,7 +874,7 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         if let crate::arch::Binding::Intake { task, .. } = binding {
             unsafe_module::stats_intake(task, hw::dwt_cyccnt().wrapping_sub(entry_cycles));
             // Δ_stamp: from the edge the probe latched to this entry's timestamp.
-            unsafe_module::stats_stamp(task, hw::stamp_capture(), entry_now as u32, top_before.is_none());
+            unsafe_module::stats_stamp(task, hw::stamp_capture(), entry_now as u32, top_before.is_none(), entry_cycles);
         }
         // Task 19.3: the entry's cycles by kind, and the Job it interrupted.
         let kind = match binding {

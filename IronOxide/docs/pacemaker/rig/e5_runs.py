@@ -361,7 +361,9 @@ def run_malformed():
     h = ef.heart("fixed")
     st.sh(["cargo", "build", "-q", "-p", "pm-judge"])
     pg = ef.build("nrf52840,debug-port,quiet,rig,set-env,misbehave,trace-ram", "target/pacemaker-misbehave", {"PM_SET": f"0={ef.VVI},1=90", "PM_LINK_FAULT": "record"})
-    cap, launched, ev = ef.run_attached(pg, 30, capture_after=14.0)
+    # 16 s (14 until 2026-12-06): flashing this image takes 14.1 s on the rig, so a capture
+    # begun at 14 s could begin before the pins are driven; the onset is at 10 s of the run.
+    cap, launched, ev = ef.run_attached(pg, 30, capture_after=16.0)
     capture, report = os.path.join(ef.st_scratch(), "capture.bin"), os.path.join(ef.st_scratch(), "judge.json")
     cap.data.tofile(capture)
     if os.path.exists(report):

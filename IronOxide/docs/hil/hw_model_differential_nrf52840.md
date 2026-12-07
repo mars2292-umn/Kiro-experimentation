@@ -1,8 +1,8 @@
 # Hardware_Model differential tests on the nRF52840-DK (task 3.3, R49.3)
 
-Verdict: **pass** (14 rules matched, 0 mismatched, 3 with untested parts)
+Verdict: **pass** (15 rules matched, 0 mismatched, 3 with untested parts)
 
-Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e9b5a3f91bbefdaee33400dcdc6127. The record `DT_RECORD` is written by the Kernel's two boot phases (feature `hw-dt`); the Task-side rows come from the isolation configuration's probes and the access matrix.
+Target 1366:1060:001050217737; binary sha256:91e9c4ff7e969f4ef6124fcce97307e3ed6479103ef7ac64543f23b8a9c15d4c. The record `DT_RECORD` is written by the Kernel's two boot phases (feature `hw-dt`); the Task-side rows come from the isolation configuration's probes and the access matrix.
 
 ## Per rule
 
@@ -22,6 +22,7 @@ Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e
 | HW-12 | TIMER compare semantics and the near-counter rule | match |
 | HW-13 | DWT CYCCNT | match |
 | HW-14 | tail-chaining and late arrival | match |
+| HW-15 | an EasyDMA transfer touches its count's bytes and no other: a count of 0 moves none | match |
 
 ## Observations
 
@@ -38,7 +39,7 @@ Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e
 | HW-04 | MSR PRIMASK/BASEPRI from unprivileged Thread mode ignored | no effect | not tested on silicon: the Link_Checker excludes msr/mrs/cps from every Task's code (PR-22, R16.10), so no Job can execute them; the CPSIE I case above is the one the Kernel_Proofs rely on (`lemma_job_cannot_set_mask`) | not tested (disposition in the observed column) |
 | HW-05 | handler order: test 1 (B more urgent) B A; test 2 (A 0xC0 pended first, B 0x40) B A; test 3 (equal, B pended first) A B (lowest number); test 4 A A; unprivileged test A | [47, 46, 47, 46, 46, 47, 46, 46, 46] | [47, 46, 47, 46, 46, 47, 46, 46, 46] | match |
 | HW-06 | SVC frame R0-R3, R12 hold the patterns loaded before the SVC | 0x11111111 0x22222222 0x33333333 0x44444444 0xcccccccc | 0x11111111 0x22222222 0x33333333 0x44444444 0xcccccccc | match |
-| HW-06 | stacked PC is the instruction after the SVC (the PC that instruction reads, less 4); xPSR.T set; frame 8-byte aligned (MSP) | pc 0x116a; T; aligned | pc 0x116a; xpsr 0x21000000; frame at 0x20008f18 | match |
+| HW-06 | stacked PC is the instruction after the SVC (the PC that instruction reads, less 4); xPSR.T set; frame 8-byte aligned (MSP) | pc 0x1696; T; aligned | pc 0x1696; xpsr 0x21000000; frame at 0x20008f08 | match |
 | HW-06 | a Job's R2-R5, R8, R10, R12 preserved across preemptions (Property 2, R7.5): the FPU Task's pattern probe | 0 failures | 141 runs, 0 failures, mask 0x0 | match |
 | HW-07 | after the handlers returned: IABR clear, ICSR.VECTACTIVE 0 | 0; 0 | 0x0; 0 | match |
 | HW-07 | CCR.NONBASETHRDENA after the Kernel's boot | 0 | 0 | match |
@@ -56,26 +57,27 @@ Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e
 | HW-10 | S0-S31 preserved across preemptions (the hardware's S0-S15 under eager stacking, the stubs' S16-S31) | 0 failures | 141 runs, 0 failures, mask 0x0 | match |
 | HW-11 | ACTLR.DISDEFWBUF after the Kernel's boot | 1 | 1 | match |
 | HW-11 | every BusFault of the PPB attempts precise, with BFAR valid | 6 precise | 6 faults: PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100, PRECISERR+BFARVALID at 0xe000e100 | match |
-| HW-12 | COMPARE fires for every distance of MIN_COMPARE_DISTANCE (16, revised from 2 by this test's first run) ticks or more from the counter captured before the write; below it the event is not guaranteed (ASM-19) | fired for every d >= 16; the model's former 2 refuted (0 to 7 never fire: the capture-to-write path is about 7 ticks) | smallest distance that fired: 8 ticks; d=0: no event after 12560 ticks; d=1: no event after 12560 ticks; d=2: no event after 12560 ticks; d=3: no event after 12560 ticks; d=4: no event after 12560 ticks; d=5: no event after 12560 ticks; d=6: no event after 12560 ticks; d=7: no event after 12560 ticks; d=8: fired after 21 ticks; d=10: fired after 21 ticks; d=12: fired after 21 ticks; d=16: fired after 24 ticks | match |
-| HW-12 | every compare the time-base driver left to the hardware was at least as far ahead of the counter, captured after the write, as a probe compare that fired (ASM-19) | smallest distance left >= smallest that fired | probe: fired from -1 ticks after the write's capture, no event up to -2; Kernel: 4746 compares left to the hardware, the closest 1 ticks ahead of the counter captured after the write (3 below 4 ticks, 6 below 8, 6 below 16); 69 pended by software, the instant reached | match |
-| HW-13 | CYCCNT counts up between two readings | second > first by a few cycles | 0x7 then 0xb | match |
-| HW-13 | CYCCNT wraps at 2^32: a few dozen cycles after writing 0xFFFF_FFF0, two readings have wrapped past zero, count up, and lie within the model's `elapsed_cycles` of the written value | both below 0x2000; second > first; elapsed from 0xFFFF_FFF0 below 0x2000 | 0x3d then 0x42 (elapsed from the write 82) | match |
-| HW-14 | tail-chaining: fewer cycles from one handler's exit to the next's entry when the next was already pending than when it is pended after the return | tail-chained gap below the separate gap | tail-chained 155 cycles, separate 235 cycles | match |
+| HW-12 | COMPARE fires for every distance of MIN_COMPARE_DISTANCE (16, revised from 2 by this test's first run) ticks or more from the counter captured before the write; below it the event is not guaranteed (ASM-19) | fired for every d >= 16; the model's former 2 refuted (0 to 7 never fire: the capture-to-write path is about 7 ticks) | smallest distance that fired: 8 ticks; d=0: no event after 12561 ticks; d=1: no event after 12561 ticks; d=2: no event after 12561 ticks; d=3: no event after 12561 ticks; d=4: no event after 12561 ticks; d=5: no event after 12561 ticks; d=6: no event after 12561 ticks; d=7: no event after 12561 ticks; d=8: fired after 22 ticks; d=10: fired after 22 ticks; d=12: fired after 22 ticks; d=16: fired after 24 ticks | match |
+| HW-12 | every compare the time-base driver left to the hardware was at least as far ahead of the counter, captured after the write, as a probe compare that fired (ASM-19) | smallest distance left >= smallest that fired | probe: fired from -1 ticks after the write's capture, no event up to -2; Kernel: 4728 compares left to the hardware, the closest 14 ticks ahead of the counter captured after the write (0 below 4 ticks, 0 below 8, 4 below 16); 87 pended by software, the instant reached | match |
+| HW-13 | CYCCNT counts up between two readings | second > first by a few cycles | 0x8 then 0xc | match |
+| HW-13 | CYCCNT wraps at 2^32: a few dozen cycles after writing 0xFFFF_FFF0, two readings have wrapped past zero, count up, and lie within the model's `elapsed_cycles` of the written value | both below 0x2000; second > first; elapsed from 0xFFFF_FFF0 below 0x2000 | 0x3a then 0x3e (elapsed from the write 78) | match |
+| HW-14 | tail-chaining: fewer cycles from one handler's exit to the next's entry when the next was already pending than when it is pended after the return | tail-chained gap below the separate gap | tail-chained 157 cycles, separate 238 cycles | match |
 | HW-14 | late arrival (a higher-priority exception replacing the one being entered) | the stub sees the context actually preempted | not driven deliberately: the timing window is a few cycles wide and no probe can place an exception in it; observed in the field by the response suite of task 7.5 (a Job's SVC overtaken by the time base, `SVC_STALE`), where the stub's EXC_RETURN and frame described the context the hardware had preempted, as HW-14 states | not tested (disposition in the observed column) |
+| HW-15 | an EasyDMA transfer started with a count of 0 in both directions ends with both AMOUNT registers 0 and every byte of the receive buffer as it was, while the same probe with a count of 4 moves 4 bytes (the control) | count 0: END, AMOUNT 0 and 0, buffer kept; count 4: END, AMOUNT 4 and 4, buffer changed | count 0: END, AMOUNT 0 and 0, buffer kept; count 4: END, AMOUNT 4 and 4, buffer changed | match |
 
 ## The handler log
 
 | # | Vector | CYCCNT at entry | at exit | CONTROL |
 |---|---|---|---|---|
-| 0 | 47 | 252 | 313 | 0x0 |
-| 1 | 46 | 553 | 614 | 0x0 |
-| 2 | 47 | 949 | 1010 | 0x0 |
-| 3 | 46 | 1165 | 1226 | 0x0 |
-| 4 | 46 | 1552 | 1613 | 0x0 |
-| 5 | 47 | 1768 | 1829 | 0x0 |
-| 6 | 46 | 2079 | 2140 | 0x0 |
-| 7 | 46 | 2375 | 2436 | 0x0 |
-| 8 | 46 | 2922 | 2998 | 0x1 |
+| 0 | 47 | 252 | 311 | 0x0 |
+| 1 | 46 | 553 | 612 | 0x0 |
+| 2 | 47 | 955 | 1014 | 0x0 |
+| 3 | 46 | 1171 | 1230 | 0x0 |
+| 4 | 46 | 1551 | 1610 | 0x0 |
+| 5 | 47 | 1767 | 1826 | 0x0 |
+| 6 | 46 | 2081 | 2140 | 0x0 |
+| 7 | 46 | 2378 | 2437 | 0x0 |
+| 8 | 46 | 2932 | 3007 | 0x1 |
 
 ## The record
 
@@ -84,20 +86,20 @@ Target 1366:1060:001050217737; binary sha256:31a894cd4c80b091ae4bfc21aa79fbe012e
   8: 00000080 00000060 00000040 00000020 00000080 00000080 00000060 00000000
  16: 00000001 c0000000 00000000 40000000 00000001 00000002 00000000 00000000
  24: 00000008 00000001 0000082e 00000000 11111111 22222222 33333333 44444444
- 32: cccccccc e000e41e 0000116a 21000000 20008f18 0000116e 00000007 0000000b
- 40: 0000003d 00000042 0000009b 000000eb 00000009 0000002f 000000fc 00000139
- 48: 00000000 0000002e 00000229 00000266 00000000 0000002f 000003b5 000003f2
- 56: 00000000 0000002e 0000048d 000004ca 00000000 0000002e 00000610 0000064d
- 64: 00000000 0000002f 000006e8 00000725 00000000 0000002e 0000081f 0000085c
- 72: 00000000 0000002e 00000947 00000984 00000000 0000002e 00000b6a 00000bb6
+ 32: cccccccc e000e41e 00001696 21000000 20008f08 0000169a 00000008 0000000c
+ 40: 0000003a 0000003e 0000009d 000000ee 00000009 0000002f 000000fc 00000137
+ 48: 00000000 0000002e 00000229 00000264 00000000 0000002f 000003bb 000003f6
+ 56: 00000000 0000002e 00000493 000004ce 00000000 0000002e 0000060f 0000064a
+ 64: 00000000 0000002f 000006e7 00000722 00000000 0000002e 00000821 0000085c
+ 72: 00000000 0000002e 0000094a 00000985 00000000 0000002e 00000b74 00000bbf
  80: 00000001 00000000 00000000 00000000 00000000 00000000 00000000 00000000
  88: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
  96: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-104: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00003110
-112: 00000000 00003110 00000000 00003110 00000000 00003110 00000000 00003110
-120: 00000000 00003110 00000000 00003110 00000000 00003110 00000001 00000015
-128: 00000001 00000015 00000001 00000015 00000001 00000018 80000000 01000000
+104: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00003111
+112: 00000000 00003111 00000000 00003111 00000000 00003111 00000000 00003111
+120: 00000000 00003111 00000000 00003111 00000000 00003111 00000001 00000016
+128: 00000001 00000016 00000001 00000016 00000001 00000018 80000000 01000000
 136: 00000002 00000200 00000005 00000004 fffffff7 fffffff8 fffffff9 fffffffa
 144: fffffffb fffffffc fffffffd fffffffe ffffffff 00000001 00000003 00000007
-152: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+152: 00000001 00000000 00000000 00000001 00000001 00000004 00000004 00000001
 ```

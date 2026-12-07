@@ -251,7 +251,9 @@ def run_lower():
                                      ("flood", "mflood", False, ("endpoint_full", "protocol_violation")), ("stopped", "fault", True, ("memmanage",))):
         features = "nrf52840,debug-port,quiet,rig,set-env,misbehave,trace-ram" + (",rig-stop" if stop else "")
         pg = build(features, "target/pacemaker-misbehave", {"PM_SET": f"0={VVI},1=90", "PM_LINK_FAULT": kind})
-        cap, launched, ev = run_attached(pg, 30, capture_after=14.0)
+        # 16 s (14 until 2026-12-06): flashing this image takes 14.1 s on the rig, so a capture
+        # begun at 14 s could begin before the pins are driven; the onset is at 10 s of the run.
+        cap, launched, ev = run_attached(pg, 30, capture_after=16.0)
         capture, report = os.path.join(st_scratch(), "capture.bin"), os.path.join(st_scratch(), "judge.json")
         cap.data.tofile(capture)
         if os.path.exists(report):

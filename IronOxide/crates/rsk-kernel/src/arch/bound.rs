@@ -1316,6 +1316,11 @@ pub trait KernelLast {
     /// return from every state is `last_resort_total` there and the harness
     /// `the_last_resort_is_total_from_any_state`.
     fn last_resort(&mut self, kind: u8);
+    /// The handler's own reading of the time base, taken before
+    /// `last_resort` so that the fault's event carries the instant of the
+    /// handler and not of the entry before it (2026-12-06):
+    /// `Kernel::observe_last`, which asks nothing of the state.
+    fn last_instant(&mut self, reading: u64);
 }
 
 impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const NS: usize, const NE: usize> KernelLast
@@ -1328,6 +1333,9 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     fn last_resort(&mut self, kind: u8) {
         self.kernel.log.repair();
         self.kernel.fault(&self.cfg, kind, true)
+    }
+    fn last_instant(&mut self, reading: u64) {
+        self.kernel.observe_last(reading)
     }
 }
 

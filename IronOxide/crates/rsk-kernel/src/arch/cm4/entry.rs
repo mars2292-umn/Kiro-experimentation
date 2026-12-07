@@ -3744,11 +3744,17 @@ pub fn start_core<K: KernelOps, A: KernelArch, T: Tables>(k: &mut K, hw: &mut A,
         final(hw).hw().view == old(hw).hw().view,
         // A4 at the entries (2026-11-26): no vector is pended but the selection's.
         pends_only(final(k), tables, old(hw).hw(), final(hw).hw(), no_others()),
+        // The audit's low finding 22 (2026-12-06): the first stretch a
+        // charge point charges begins at a reading of the cycle counter
+        // taken here.
+        exists|h: A, c: u32| #[trigger] h.cycle_reading(c) && final(state).last_switch == c,
 {
     let ghost k0 = *old(k);
     let ghost s0 = *old(state);
     hw.apply(Action::PrimaskSet);
     state.last_switch = hw.cycles();
+    let ghost h_read = *hw;
+    assert(h_read.cycle_reading(state.last_switch));
     k.start();
     let ghost ha = hw.hw();
     let safe = apply_core(k, hw, tables, state);
@@ -5633,6 +5639,11 @@ pub fn epilogue_core<K: KernelOps, A: KernelArch, T: Tables>(
         // and the preempted context of the record unwound (`epi_rel`).
         !r.1 ==> arch_inv(final(k), *final(state), r.0.3 as int),
         !r.1 ==> epi_rel(final(k), *old(state), *final(state), r.0),
+        // The audit's low finding 22 (2026-12-06): the stretch the next
+        // charge point charges to the resumed Job begins at a reading of
+        // the cycle counter taken in this unwind (the cycles before it
+        // were the Kernel's own).
+        !r.1 ==> exists|h: A, c: u32| #[trigger] h.cycle_reading(c) && final(state).last_switch == c,
         // The unwind stops (no further level named, no safe state) only at
         // the context of the Kernel's executing Job: the Job that the
         // unwound level's record names as preempted is the top of the
@@ -5703,6 +5714,8 @@ pub fn epilogue_core<K: KernelOps, A: KernelArch, T: Tables>(
         state.floor[rec.partition as usize] = rec.floor_before;
     }
     state.last_switch = hw.cycles();
+    let ghost h_read = *hw;
+    assert(h_read.cycle_reading(state.last_switch));
     // Restore the preempted Job's view.
     if rec.previous_partition != 0xFF {
         let view = *k.partition_view(rec.previous_partition);
@@ -5987,6 +6000,214 @@ pub open spec fn zeroed(m0: Map<int, int>, m1: Map<int, int>, start: int, end: i
     &&& forall|x: int| #[trigger] m1[x] != m0[x] ==> start <= x < end && x % 4 == 0 && m1[x] == 0
     &&& (start % 4 == 0 && end % 4 == 0 && start <= end && end - start <= 4 * REINIT_WORDS)
         ==> forall|x: int| start <= x < end && x % 4 == 0 ==> #[trigger] m1[x] == 0
+}
+
+/// The most entries of an initialization table the reset handler walks
+/// (PR-16): one `.bss` or `.data` range per Partition plus the Kernel's
+/// and the shared region's.
+pub const IMAGE_RANGES: u32 = 16;
+
+/// Entry `i` of the linker's zero table (`data` false, `__rsk_bss_table`)
+/// or copy table (`data` true, `__rsk_data_table`) as `(start, end, load)`
+/// (2026-12-06). Uninterpreted: the tables are the binary's, read by the
+/// trusted leaf `Cm4Hw::image_entry`; the Config_Checker compares them with
+/// the layout (`init_table_check`, `check_data_table`).
+pub uninterp spec fn spec_image_entry(data: bool, i: int) -> (u32, u32, u32);
+
+/// An entry that ends a table: `start` and `end` both zero.
+pub open spec fn image_end(e: (u32, u32, u32)) -> bool {
+    e.0 == 0 && e.1 == 0
+}
+
+/// Entry `k` is one the reset handler's walk reaches: among the first
+/// `IMAGE_RANGES` and before the table's end.
+pub open spec fn image_live(data: bool, k: int) -> bool {
+    0 <= k < IMAGE_RANGES && image_upto(data, k + 1)
+}
+
+/// `x` is an aligned word of the range of an entry the walk reaches.
+pub open spec fn in_live_range(data: bool, x: int) -> bool {
+    exists|k: int| #[trigger] image_live(data, k) && spec_image_entry(data, k).0 <= x < spec_image_entry(data, k).1 && x % 4 == 0
+}
+
+/// A range of whole words no longer than `REINIT_WORDS`.
+pub open spec fn range_whole(start: int, end: int) -> bool {
+    start % 4 == 0 && end % 4 == 0 && start <= end && end - start <= 4 * REINIT_WORDS
+}
+
+/// What the reset handler's zero walk leaves of the memory `m0` in `m1`
+/// (R12.4; the audit's low finding 29, 2026-12-06): every word that
+/// differs is zero and is an aligned word of a range the walk reaches,
+/// and every such range of whole words is zero throughout.
+pub open spec fn zero_walked(m0: Map<int, int>, m1: Map<int, int>) -> bool {
+    &&& forall|x: int| #[trigger] m1[x] != m0[x] ==> m1[x] == 0 && in_live_range(false, x)
+    &&& forall|k: int, x: int| #[trigger] image_live(false, k) && range_whole(spec_image_entry(false, k).0 as int, spec_image_entry(false, k).1 as int)
+            && spec_image_entry(false, k).0 <= x < spec_image_entry(false, k).1 && x % 4 == 0 ==> #[trigger] m1[x] == 0
+}
+
+/// What `Cm4Hw::fill_words(start, end, load, true)` leaves of `m0` in `m1`:
+/// every word that differs is an aligned word of `start..end`, and when
+/// the range is one of whole words, the source is word-aligned, does not
+/// pass the end of the address space and shares no byte with the range,
+/// each word of the range is the source's word before.
+pub open spec fn loaded(m0: Map<int, int>, m1: Map<int, int>, start: int, end: int, load: int) -> bool {
+    &&& forall|x: int| #[trigger] m1[x] != m0[x] ==> start <= x < end && x % 4 == 0
+    &&& load_ok(start, end, load) ==> forall|j: int| 0 <= j < (end - start) / 4 ==> #[trigger] mem_word(m1, start, j) == mem_word(m0, load, j)
+}
+
+pub open spec fn load_ok(start: int, end: int, load: int) -> bool {
+    &&& range_whole(start, end) && load % 4 == 0
+    &&& load + (end - start) <= 0xFFFF_FFFF
+    &&& (end <= load || load + (end - start) <= start)
+}
+
+/// What the reset handler's copy walk leaves of `m0` in `m1` (R12.4;
+/// 2026-12-06): every word that differs is an aligned word of a range the
+/// walk reaches, and a table of one entry (the Generator's: the Kernel's
+/// initialized data, `check_data_table`) leaves that entry's range holding
+/// its load image (`loaded`).
+pub open spec fn data_walked(m0: Map<int, int>, m1: Map<int, int>) -> bool {
+    &&& forall|x: int| #[trigger] m1[x] != m0[x] ==> in_live_range(true, x)
+    &&& (!image_end(spec_image_entry(true, 0)) && image_end(spec_image_entry(true, 1)))
+        ==> loaded(m0, m1, spec_image_entry(true, 0).0 as int, spec_image_entry(true, 0).1 as int, spec_image_entry(true, 0).2 as int)
+}
+
+/// The first `i` entries of a table are before its end. Opaque: the
+/// walks use it through the three lemmas below, never the quantifier (in
+/// their bodies it sent the prover into a loop of instantiations).
+#[verifier::opaque]
+pub open spec fn image_upto(data: bool, i: int) -> bool {
+    forall|j: int| 0 <= j < i ==> !image_end(#[trigger] spec_image_entry(data, j))
+}
+
+pub proof fn lemma_upto_zero(data: bool)
+    ensures image_upto(data, 0),
+{
+    reveal(image_upto);
+}
+
+pub proof fn lemma_upto_step(data: bool, i: int)
+    requires image_upto(data, i), !image_end(spec_image_entry(data, i)),
+    ensures image_upto(data, i + 1),
+{
+    reveal(image_upto);
+}
+
+pub proof fn lemma_upto_at(data: bool, i: int, j: int)
+    requires image_upto(data, i), 0 <= j < i,
+    ensures !image_end(spec_image_entry(data, j)),
+{
+    reveal(image_upto);
+}
+
+/// The zero walk's loop invariant after `i` entries: `zero_walked` with
+/// the ranges of the first `i` entries zeroed.
+#[verifier::opaque]
+pub open spec fn zero_inv(m0: Map<int, int>, m: Map<int, int>, i: int) -> bool {
+    &&& forall|x: int| #[trigger] m[x] != m0[x] ==> m[x] == 0 && in_live_range(false, x)
+    &&& forall|k: int, x: int| 0 <= k < i && range_whole(#[trigger] spec_image_entry(false, k).0 as int, spec_image_entry(false, k).1 as int)
+            && spec_image_entry(false, k).0 <= x < spec_image_entry(false, k).1 && x % 4 == 0 ==> #[trigger] m[x] == 0
+}
+
+proof fn lemma_zero_start(m0: Map<int, int>)
+    ensures zero_inv(m0, m0, 0),
+{
+    reveal(zero_inv);
+}
+
+proof fn lemma_zero_step(m0: Map<int, int>, ma: Map<int, int>, mb: Map<int, int>, i: int)
+    requires
+        0 <= i < IMAGE_RANGES,
+        zero_inv(m0, ma, i),
+        image_upto(false, i + 1),
+        zeroed(ma, mb, spec_image_entry(false, i).0 as int, spec_image_entry(false, i).1 as int),
+    ensures zero_inv(m0, mb, i + 1),
+{
+    reveal(zero_inv);
+    let e = spec_image_entry(false, i);
+    assert(image_live(false, i));
+    assert forall|x: int| #[trigger] mb[x] != m0[x] implies mb[x] == 0 && in_live_range(false, x) by {
+        if mb[x] != ma[x] {
+            assert(e.0 <= x < e.1 && x % 4 == 0 && mb[x] == 0);
+        } else {
+            assert(ma[x] != m0[x]);
+        }
+    }
+    assert forall|k: int, x: int| 0 <= k < i + 1 && range_whole(#[trigger] spec_image_entry(false, k).0 as int, spec_image_entry(false, k).1 as int)
+        && spec_image_entry(false, k).0 <= x < spec_image_entry(false, k).1 && x % 4 == 0 implies #[trigger] mb[x] == 0 by {
+        if k < i {
+            assert(ma[x] == 0);
+            if mb[x] != ma[x] {
+            }
+        }
+    }
+}
+
+proof fn lemma_zero_end(m0: Map<int, int>, m: Map<int, int>, i: int)
+    requires
+        0 <= i <= IMAGE_RANGES,
+        zero_inv(m0, m, i),
+        i == IMAGE_RANGES || image_end(spec_image_entry(false, i)),
+    ensures zero_walked(m0, m),
+{
+    reveal(zero_inv);
+    assert forall|k: int, x: int| #[trigger] image_live(false, k) && range_whole(spec_image_entry(false, k).0 as int, spec_image_entry(false, k).1 as int)
+        && spec_image_entry(false, k).0 <= x < spec_image_entry(false, k).1 && x % 4 == 0 implies #[trigger] m[x] == 0 by {
+        if k >= i {
+            lemma_upto_at(false, k + 1, i);
+        }
+    }
+}
+
+/// The copy walk's loop invariant after `i` entries.
+#[verifier::opaque]
+pub open spec fn data_inv(m0: Map<int, int>, m: Map<int, int>, i: int) -> bool {
+    &&& forall|x: int| #[trigger] m[x] != m0[x] ==> in_live_range(true, x)
+    &&& i == 0 ==> m == m0
+    &&& i == 1 ==> loaded(m0, m, spec_image_entry(true, 0).0 as int, spec_image_entry(true, 0).1 as int, spec_image_entry(true, 0).2 as int)
+}
+
+proof fn lemma_data_start(m0: Map<int, int>)
+    ensures data_inv(m0, m0, 0),
+{
+    reveal(data_inv);
+}
+
+proof fn lemma_data_step(m0: Map<int, int>, ma: Map<int, int>, mb: Map<int, int>, i: int)
+    requires
+        0 <= i < IMAGE_RANGES,
+        data_inv(m0, ma, i),
+        image_upto(true, i + 1),
+        loaded(ma, mb, spec_image_entry(true, i).0 as int, spec_image_entry(true, i).1 as int, spec_image_entry(true, i).2 as int),
+    ensures data_inv(m0, mb, i + 1),
+{
+    reveal(data_inv);
+    let e = spec_image_entry(true, i);
+    assert(image_live(true, i));
+    assert forall|x: int| #[trigger] mb[x] != m0[x] implies in_live_range(true, x) by {
+        if mb[x] != ma[x] {
+            assert(e.0 <= x < e.1 && x % 4 == 0);
+        } else {
+            assert(ma[x] != m0[x]);
+        }
+    }
+}
+
+proof fn lemma_data_end(m0: Map<int, int>, m: Map<int, int>, i: int)
+    requires
+        0 <= i <= IMAGE_RANGES,
+        data_inv(m0, m, i),
+        image_upto(true, i),
+        i == IMAGE_RANGES || image_end(spec_image_entry(true, i)),
+    ensures data_walked(m0, m),
+{
+    reveal(data_inv);
+    if !image_end(spec_image_entry(true, 0)) && image_end(spec_image_entry(true, 1)) {
+        if i >= 2 {
+            lemma_upto_at(true, i, 1);
+        }
+        assert(i == 1);
+    }
 }
 
 pub open spec fn copied(m0: Map<int, int>, m1: Map<int, int>, dst: int, src: int, len: int) -> bool {
@@ -6326,29 +6547,206 @@ impl Cm4Hw {
             zeroed(old(self).model@.mem, final(self).model@.mem, start as int, end as int),
             final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
     {
-        if start % 4 != 0 || end % 4 != 0 || start > end {
+        // Since 2026-12-06 the loop is the one the reset handler's walks
+        // run, with nothing read.
+        self.fill_words(start, end, 0, false)
+    }
+
+    /// Trusted (UJ-041; docs/proof_assumptions.toml): one entry of the
+    /// linker's zero or copy table, read and nothing written. The index is
+    /// below `IMAGE_RANGES` (the precondition).
+    #[verifier::external_body]
+    #[inline(always)]
+    fn image_entry(&self, data: bool, i: u32) -> (e: (u32, u32, u32))
+        requires i < IMAGE_RANGES,
+        ensures e == spec_image_entry(data, i as int),
+    {
+        super::unsafe_module::hw::image_entry(data, i)
+    }
+
+    /// The range of a Partition's re-initialization (R14.5; 2026-12-06):
+    /// entry `p + 1` of the linker's zero table, zeroed (`zero_words`), or
+    /// nothing written when the table ends before that entry or the entry
+    /// is not among the `IMAGE_RANGES` walked. Until this date the search
+    /// was a raw-pointer walk of the Kernel_Unsafe_Module (`init_range`,
+    /// UJ-041); it reads through the leaf of the reset handler's walks now.
+    pub fn reinit(&mut self, p: u8)
+        ensures final(self).model@ == (HwModel { mem: final(self).model@.mem, ..old(self).model@ }),
+            image_live(false, p as int + 1)
+                ==> zeroed(old(self).model@.mem, final(self).model@.mem, spec_image_entry(false, p as int + 1).0 as int, spec_image_entry(false, p as int + 1).1 as int),
+            !image_live(false, p as int + 1) ==> final(self).model@.mem == old(self).model@.mem,
+            final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
+    {
+        let mut i: u32 = 0;
+        let mut e = self.image_entry(false, 0);
+        proof {
+            lemma_upto_zero(false);
+        }
+        while i < p as u32 + 1 && i + 1 < IMAGE_RANGES && !(e.0 == 0 && e.1 == 0)
+            invariant
+                i <= p as u32 + 1, i < IMAGE_RANGES,
+                e == spec_image_entry(false, i as int),
+                image_upto(false, i as int),
+                self.model@ == old(self).model@,
+                self.dropped == old(self).dropped, self.discarded == old(self).discarded,
+            decreases IMAGE_RANGES - i,
+        {
+            proof {
+                lemma_upto_step(false, i as int);
+            }
+            i += 1;
+            e = self.image_entry(false, i);
+        }
+        if i == p as u32 + 1 && !(e.0 == 0 && e.1 == 0) {
+            proof {
+                lemma_upto_step(false, i as int);
+            }
+            self.zero_words(e.0, e.1);
+        } else {
+            proof {
+                if image_live(false, p as int + 1) {
+                    assert(p as int + 1 < IMAGE_RANGES);
+                    assert(i as int <= p as int + 1);
+                    assert(image_end(spec_image_entry(false, i as int)));
+                    lemma_upto_at(false, p as int + 2, i as int);
+                    assert(false);
+                }
+            }
+        }
+    }
+
+    /// One range of the reset handler's walks (R12.4; the audit's low
+    /// finding 29, 2026-12-06) and of a Partition's re-initialization: the
+    /// words of `start..end` are zeroed (`data` false, `load` not used) or
+    /// written from the words at `load` (`data` true). Total for every
+    /// argument: nothing is written unless both ends are word-aligned and
+    /// `start <= end`, and for a copy unless `load` is word-aligned and
+    /// the source does not pass the end of the address space. Every word
+    /// that changes is an aligned word of the range; a range of at most
+    /// `REINIT_WORDS` words is zeroed whole (`zeroed`), or, sharing no
+    /// byte with its source, then holds the source's words (`loaded`).
+    pub fn fill_words(&mut self, start: u32, end: u32, load: u32, data: bool)
+        ensures final(self).model@ == (HwModel { mem: final(self).model@.mem, ..old(self).model@ }),
+            data ==> loaded(old(self).model@.mem, final(self).model@.mem, start as int, end as int, load as int),
+            !data ==> zeroed(old(self).model@.mem, final(self).model@.mem, start as int, end as int),
+            final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
+    {
+        if start % 4 != 0 || end % 4 != 0 || start > end || (data && (load % 4 != 0 || end - start > u32::MAX - load)) {
             return;
         }
+        let len: u32 = end - start;
         let ghost m0 = self.model@.mem;
-        let mut a: u32 = start;
-        let mut words: u32 = 0;
+        let mut i: u32 = 0;
         // The bound (PR-16): at most `REINIT_WORDS` words, the bound the
-        // reset handler's walk has.
-        while a < end && words < REINIT_WORDS
+        // reset handler's walk has had.
+        while i < len && i < 4 * REINIT_WORDS
             invariant
-                start % 4 == 0, end % 4 == 0, a % 4 == 0, start <= a <= end, words <= REINIT_WORDS,
-                a as int == start as int + 4 * words as int,
+                start % 4 == 0, end % 4 == 0, start <= end, len == end - start,
+                i % 4 == 0, i <= len, i <= 4 * REINIT_WORDS,
+                data ==> load % 4 == 0 && load as int + len as int <= u32::MAX as int,
                 self.model@ == (HwModel { mem: self.model@.mem, ..old(self).model@ }),
                 m0 == old(self).model@.mem,
                 self.dropped == old(self).dropped, self.discarded == old(self).discarded,
-                forall|x: int| !(start as int <= x < a as int && x % 4 == 0) ==> #[trigger] self.model@.mem[x] == m0[x],
-                forall|x: int| start as int <= x < a as int && x % 4 == 0 ==> #[trigger] self.model@.mem[x] == 0,
-            decreases end - a,
+                forall|x: int| !(start as int <= x < start as int + i as int && x % 4 == 0) ==> #[trigger] self.model@.mem[x] == m0[x],
+                !data ==> forall|x: int| start as int <= x < start as int + i as int && x % 4 == 0 ==> #[trigger] self.model@.mem[x] == 0,
+                (data && (end as int <= load as int || load as int + len as int <= start as int))
+                    ==> forall|j: int| 0 <= j < i as int / 4 ==> #[trigger] mem_word(self.model@.mem, start as int, j) == mem_word(m0, load as int, j),
+            decreases len - i,
         {
-            self.ram_write(a, 0);
-            a += 4;
-            words += 1;
+            let ghost m1 = self.model@.mem;
+            let w = if data { self.ram_read(load + i) } else { 0 };
+            self.ram_write(start + i, w);
+            proof {
+                let m2 = self.model@.mem;
+                if data && (end as int <= load as int || load as int + len as int <= start as int) {
+                    assert(m1[load as int + i as int] == m0[load as int + i as int]);
+                    assert forall|j: int| 0 <= j < (i as int + 4) / 4 implies #[trigger] mem_word(m2, start as int, j) == mem_word(m0, load as int, j) by {
+                        if j < i as int / 4 {
+                            assert(mem_word(m1, start as int, j) == mem_word(m0, load as int, j));
+                        }
+                    }
+                }
+            }
+            i += 4;
         }
+    }
+
+    /// One of the reset handler's two walks (R12.4; the audit's low
+    /// finding 29, 2026-12-06): each range of the linker's zero table
+    /// (`data` false) or copy table (`data` true) up to the table's end,
+    /// and no more than `IMAGE_RANGES` of them, through `fill_words`.
+    /// Until this date two raw-pointer loops of `rsk-entry`'s `Reset`,
+    /// justified by review (UJ-101). Proven: `zero_walked` of the zero
+    /// walk, `data_walked` of the copy walk. Verified without loop
+    /// isolation: with it the prover ran out of its limit.
+    #[verifier::loop_isolation(false)]
+    pub fn boot_walk(&mut self, data: bool)
+        ensures final(self).model@ == (HwModel { mem: final(self).model@.mem, ..old(self).model@ }),
+            data ==> data_walked(old(self).model@.mem, final(self).model@.mem),
+            !data ==> zero_walked(old(self).model@.mem, final(self).model@.mem),
+            final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
+    {
+        let ghost m0 = self.model@.mem;
+        let ghost mut stop: int = 0;
+        let mut i: u32 = 0;
+        proof {
+            lemma_zero_start(m0);
+            lemma_data_start(m0);
+            lemma_upto_zero(data);
+        }
+        while i < IMAGE_RANGES
+            invariant
+                0 <= stop <= IMAGE_RANGES,
+                i == stop || (i == IMAGE_RANGES && image_end(spec_image_entry(data, stop))),
+                image_upto(data, stop),
+                self.model@ == (HwModel { mem: self.model@.mem, ..old(self).model@ }),
+                m0 == old(self).model@.mem,
+                self.dropped == old(self).dropped, self.discarded == old(self).discarded,
+                data ==> data_inv(m0, self.model@.mem, stop),
+                !data ==> zero_inv(m0, self.model@.mem, stop),
+            decreases IMAGE_RANGES - i,
+        {
+            let e = self.image_entry(data, i);
+            let ghost ma = self.model@.mem;
+            if e.0 == 0 && e.1 == 0 {
+                i = IMAGE_RANGES;
+            } else {
+                self.fill_words(e.0, e.1, e.2, data);
+                proof {
+                    lemma_upto_step(data, stop);
+                    if data {
+                        lemma_data_step(m0, ma, self.model@.mem, stop);
+                    } else {
+                        lemma_zero_step(m0, ma, self.model@.mem, stop);
+                    }
+                    stop = stop + 1;
+                }
+                i += 1;
+            }
+        }
+        proof {
+            if data {
+                lemma_data_end(m0, self.model@.mem, stop);
+            } else {
+                lemma_zero_end(m0, self.model@.mem, stop);
+            }
+        }
+    }
+
+    /// **The memory image of the reset path (R12.4; the audit's low
+    /// finding 29, 2026-12-06):** the zero walk, then the copy walk, as
+    /// `rsk-entry`'s `Reset` ran them in two raw-pointer loops until this
+    /// date. It uses no static of the Kernel (`Cm4Hw` holds none), so it
+    /// may run before the image it writes exists.
+    pub fn boot_image(&mut self)
+        ensures final(self).model@ == (HwModel { mem: final(self).model@.mem, ..old(self).model@ }),
+            exists|mid: Map<int, int>| zero_walked(old(self).model@.mem, mid) && #[trigger] data_walked(mid, final(self).model@.mem),
+            final(self).dropped == old(self).dropped, final(self).discarded == old(self).discarded,
+    {
+        self.boot_walk(false);
+        let ghost mid = self.model@.mem;
+        self.boot_walk(true);
+        assert(data_walked(mid, self.model@.mem));
     }
 
     /// The Endpoint message copy (task 21.2; DD-09, R42.2): `len` bytes

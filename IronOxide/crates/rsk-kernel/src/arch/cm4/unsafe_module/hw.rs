@@ -151,6 +151,54 @@ extern "C" {
     /// terminated by zeros: the Kernel's first, then one per Partition in
     /// declaration order (the Generator's `link.x`, `.rsk.tables`).
     static __rsk_bss_table: InitRange;
+    /// `(start, end, load)` triples of the RAM ranges copied from flash at
+    /// reset, terminated by zeros (the Generator's `link.x`: one entry,
+    /// the Kernel's initialized data).
+    static __rsk_data_table: InitRange;
+}
+
+/// Entry `i` of the linker's zero table (`data` false) or copy table
+/// (`data` true) as `(start, end, load)`: the one read behind
+/// `Cm4Hw::image_entry`, whose callers (`boot_walk`, `reinit`) read entries in order
+/// below `INIT_RANGES` (that function's precondition, proven of the walk)
+/// and stop at the first with `start` and `end` zero, so that no entry
+/// past a table's end is read. `(0, 0, 0)` on the host, where there is no
+/// linked image.
+#[cfg_attr(feature = "coverage", coverage(off))]
+#[inline(always)]
+pub fn image_entry(data: bool, i: u32) -> (u32, u32, u32) {
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    {
+        // SAFETY (UJ-041): the tables are the linker's for this build,
+        // read-only data in the Kernel's flash; the caller reads entries
+        // in order up to the terminating zeros and no further than
+        // `INIT_RANGES` (`Cm4Hw::image_entry`'s precondition), and nothing
+        // is written.
+        unsafe {
+            let table = if data { &__rsk_data_table as *const InitRange } else { &__rsk_bss_table as *const InitRange };
+            let entry = table.add(i as usize);
+            ((*entry).start, (*entry).end, (*entry).load)
+        }
+    }
+    #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+    {
+        let _ = (data, i);
+        (0, 0, 0)
+    }
+}
+
+/// The memory image of the reset path (R12.4): `Cm4Hw::boot_image`, the
+/// zero walk and the copy walk proven by Verus (2026-12-06). Called by
+/// `rsk-entry`'s `Reset` after it has set PRIMASK and before anything
+/// that reads a static. Not inlined: inlined, the compiler computed the
+/// walk's receiver in `Reset` before the mask, which the Link_Checker
+/// refuses (R12.4: only the prologue's stack decrements and moves into
+/// registers come before `cpsid i`).
+#[cfg_attr(feature = "coverage", coverage(off))]
+#[inline(never)]
+pub fn boot_image() {
+    let mut hw = crate::arch::cm4::entry::Cm4Hw::new();
+    hw.boot_image();
 }
 
 /// The most table entries walked and the most words zeroed (PR-16; the
@@ -238,42 +286,16 @@ pub fn partition_reinit(p: u8) {
     {
         // Since 2026-12-05 (the audit's low finding 29) the zeroing loop
         // is `Cm4Hw::zero_words`, proven by Verus over the word leaf of
-        // the message copy: only the table entry is read here.
-        let (start, end) = init_range(p);
+        // the message copy; since 2026-12-06 the search for the
+        // Partition's entry of the zero table is proven too
+        // (`Cm4Hw::reinit`), over the table read `image_entry`.
         let mut hw = crate::arch::cm4::entry::Cm4Hw::new();
-        hw.zero_words(start, end);
+        hw.reinit(p);
     }
     #[cfg(not(all(target_arch = "arm", target_os = "none")))]
     {
         super::sim::partition_reinit(p)
     }
-}
-
-/// Entry `p + 1` of the linker's zero table as `(start, end)`, or `(0, 0)`
-/// when the table ends before it or holds more entries than are walked
-/// (`INIT_RANGES`): a range `Cm4Hw::zero_words` then writes nothing of.
-#[cfg(all(target_arch = "arm", target_os = "none"))]
-fn init_range(p: u8) -> (u32, u32) {
-    // SAFETY (UJ-041): the table is the linker's for this build (the reset
-    // path of rsk-entry walks the same table), read-only data in the
-    // Kernel's flash; entries are read up to the terminating zeros and no
-    // further than `INIT_RANGES`, and nothing is written.
-    unsafe {
-        let mut entry = &__rsk_bss_table as *const InitRange;
-        let mut i = 0;
-        while i < INIT_RANGES {
-            let (start, end) = ((*entry).start, (*entry).end);
-            if start == 0 && end == 0 {
-                return (0, 0);
-            }
-            if i == p as usize + 1 {
-                return (start, end);
-            }
-            entry = entry.add(1);
-            i += 1;
-        }
-    }
-    (0, 0)
 }
 
 /// Writes a memory-mapped register. Precondition: `addr::kernel_access_ok(a)`

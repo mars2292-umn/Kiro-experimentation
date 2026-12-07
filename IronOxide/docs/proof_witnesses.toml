@@ -384,6 +384,13 @@ file = "Sched/CoreTotal.lean"
 open = "`systables_tabt` gives it from `STabT`, which has no witness (see `STabT`)."
 
 [[structure]]
+name = "StackApart"
+file = "Sched/SvcFrameApart.lean"
+witness = "witness_StackApart"
+witness_file = "Tab/Qemu/Witness.lean"
+on = "the generated stack accessors of the QEMU demo configuration, against the Kernel's RAM interval of the generated `LAYOUT`"
+
+[[structure]]
 name = "StackTab"
 file = "Sched/SvcFrameApart.lean"
 witness = "witness_StackTab"

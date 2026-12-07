@@ -3,10 +3,10 @@
   "records": [
     {
       "item": "therapy.pace",
-      "wcet_cycles": 20850,
+      "wcet_cycles": 25160,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -15,12 +15,12 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "1749 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2805 cycles",
         "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 1749,
-        "max_observed": 16680,
+        "max_observed": 20128,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -30,10 +30,10 @@
     },
     {
       "item": "therapy.sense_v",
-      "wcet_cycles": 23083,
+      "wcet_cycles": 18642,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -42,12 +42,12 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2757 cycles",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
         "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 18466,
+        "max_observed": 14913,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -57,10 +57,10 @@
     },
     {
       "item": "therapy.sense_a",
-      "wcet_cycles": 23243,
+      "wcet_cycles": 23399,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -69,12 +69,12 @@
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "375 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2845 cycles",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2853 cycles",
         "branch coverage 54 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 18594,
+        "max_observed": 18719,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -84,10 +84,10 @@
     },
     {
       "item": "therapy.control",
-      "wcet_cycles": 45474,
+      "wcet_cycles": 45295,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -95,12 +95,12 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2865 cycles",
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2841 cycles",
         "branch coverage 55 % of the Task entry's functions, from the coverage builds' runs under the same scenarios (docs/pacemaker/rig/task_9_9_coverage.json; R34.4)"
       ],
       "measured": {
         "runs": 15000,
-        "max_observed": 36379,
+        "max_observed": 36236,
         "margin_percent": 25,
         "coverage_branch_percent": 55,
         "scenarios": [
@@ -110,10 +110,10 @@
     },
     {
       "item": "comms.link",
-      "wcet_cycles": 51493,
+      "wcet_cycles": 51277,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -123,11 +123,11 @@
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "6000 executions, below PAR-02's 10000",
         "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (dispatch, intake), 5911 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (dispatch, intake), 5875 cycles"
       ],
       "measured": {
         "runs": 6000,
-        "max_observed": 41194,
+        "max_observed": 41021,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -137,10 +137,10 @@
     },
     {
       "item": "diag.history",
-      "wcet_cycles": 18733,
+      "wcet_cycles": 18894,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -150,11 +150,11 @@
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "3000 executions, below PAR-02's 10000",
         "branch coverage not measured (R34.4)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2857 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2945 cycles"
       ],
       "measured": {
         "runs": 3000,
-        "max_observed": 14986,
+        "max_observed": 15115,
         "margin_percent": 25,
         "coverage_branch_percent": 0,
         "scenarios": [
@@ -164,10 +164,10 @@
     },
     {
       "item": "therapy.pace#cs:timing",
-      "wcet_cycles": 11845,
+      "wcet_cycles": 16499,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -180,7 +180,7 @@
       ],
       "measured": {
         "runs": 1749,
-        "max_observed": 9476,
+        "max_observed": 13199,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -190,10 +190,10 @@
     },
     {
       "item": "therapy.sense_v#cs:timing",
-      "wcet_cycles": 14522,
+      "wcet_cycles": 9970,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -206,7 +206,7 @@
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 11617,
+        "max_observed": 7976,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -216,10 +216,10 @@
     },
     {
       "item": "therapy.sense_a#cs:timing",
-      "wcet_cycles": 9987,
+      "wcet_cycles": 14720,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -232,7 +232,7 @@
       ],
       "measured": {
         "runs": 375,
-        "max_observed": 7989,
+        "max_observed": 11776,
         "margin_percent": 25,
         "coverage_branch_percent": 54,
         "scenarios": [
@@ -242,10 +242,10 @@
     },
     {
       "item": "therapy.control#cs:timing",
-      "wcet_cycles": 25125,
+      "wcet_cycles": 25164,
       "method": "measured",
       "tool": "xtask pm-measure: the Kernel's Budget accounting",
-      "binary_hash": "sha256:0a3656d664c4405fd76a91ede180b674b0fa3b13751f554a90af670db19b4259",
+      "binary_hash": "sha256:4df7b0b71e537aaf36b994b0b983dab1c6991e1a59ab70369a24c7c13e07bd7f",
       "target": "nrf52840_coverage/r0p1",
       "clock_hz": 64000000,
       "icache": "off",
@@ -257,7 +257,7 @@
       ],
       "measured": {
         "runs": 24751,
-        "max_observed": 20100,
+        "max_observed": 20131,
         "margin_percent": 25,
         "coverage_branch_percent": 55,
         "scenarios": [

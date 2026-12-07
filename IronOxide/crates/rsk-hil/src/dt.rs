@@ -43,6 +43,9 @@ const LOG_LEN: usize = 16;
 const W_COMPARE: usize = 110;
 /// Per distance, the compare value less the counter captured after the write (signed).
 const W_COMPARE_POST: usize = 140;
+/// Words 152 to 159 (2026-12-06): the EasyDMA transfers of count 0 and 4
+/// (`rsk-kernel`'s `dt::W_DMA`).
+const W_DMA: usize = 152;
 const COMPARE_DISTANCES: [u32; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16];
 const W_FPCCR: usize = 134;
 const W_FPDSCR: usize = 135;
@@ -190,7 +193,7 @@ fn untested(rule: &'static str, what: &str, predicted: impl Into<String>, dispos
 }
 
 /// The rules, in order, with their one-line names.
-pub const RULES: [(&str, &str); 14] = [
+pub const RULES: [(&str, &str); 15] = [
     ("HW-01", "priority encoding, 3 implemented bits, PRIGROUP"),
     ("HW-02", "execution priority"),
     ("HW-03", "BASEPRI and BASEPRI_MAX"),
@@ -205,6 +208,7 @@ pub const RULES: [(&str, &str); 14] = [
     ("HW-12", "TIMER compare semantics and the near-counter rule"),
     ("HW-13", "DWT CYCCNT"),
     ("HW-14", "tail-chaining and late arrival"),
+    ("HW-15", "an EasyDMA transfer touches its count's bytes and no other: a count of 0 moves none"),
 ];
 
 /// Every row of the differential tests.
@@ -328,7 +332,25 @@ pub fn judge(r: &Record, side: &TaskSide) -> Vec<Row> {
     // HW-14
     rows.push(row("HW-14", "tail-chaining: fewer cycles from one handler's exit to the next's entry when the next was already pending than when it is pended after the return", "tail-chained gap below the separate gap", format!("tail-chained {} cycles, separate {} cycles", w[W_GAP_TAIL], w[W_GAP_SEPARATE]), w[W_GAP_TAIL] > 0 && w[W_GAP_TAIL] < w[W_GAP_SEPARATE]));
     rows.push(untested("HW-14", "late arrival (a higher-priority exception replacing the one being entered)", "the stub sees the context actually preempted", "not driven deliberately: the timing window is a few cycles wide and no probe can place an exception in it; observed in the field by the response suite of task 7.5 (a Job's SVC overtaken by the time base, `SVC_STALE`), where the stub's EXC_RETURN and frame described the context the hardware had preempted, as HW-14 states"));
+    rows.push(dma_zero_row(w));
     rows
+}
+
+/// HW-15 for a count of 0 (2026-12-06): what `DmaBuf::reclaim`'s disarm
+/// rests on (a START written after it finds a count of 0, R17.5). The
+/// probe starts a transfer with both counts 0 on a serial peripheral with
+/// a patterned receive buffer, and one of 4 bytes as the control that the
+/// same probe sees bytes move when there are bytes to move.
+fn dma_zero_row(w: &[u32]) -> Row {
+    let what = "an EasyDMA transfer started with a count of 0 in both directions ends with both AMOUNT registers 0 and every byte of the receive buffer as it was, while the same probe with a count of 4 moves 4 bytes (the control)";
+    let predicted = "count 0: END, AMOUNT 0 and 0, buffer kept; count 4: END, AMOUNT 4 and 4, buffer changed";
+    let d = &w[W_DMA..W_DMA + 8];
+    if d.iter().all(|x| *x == 0) {
+        return untested("HW-15", what, predicted, "the record has no EasyDMA probe (a build before 2026-12-06)");
+    }
+    let side = |x: &[u32], zero: bool| format!("{}, AMOUNT {} and {}, buffer {}", if x[0] == 1 { "END" } else { "no END" }, x[1], x[2], match (zero, x[3] == 1) { (true, true) => "kept", (true, false) => "changed", (false, true) => "changed", (false, false) => "kept" });
+    let ok = d[..4] == [1, 0, 0, 1] && d[4..] == [1, 4, 4, 1];
+    row("HW-15", what, predicted, format!("count 0: {}; count 4: {}", side(&d[..4], true), side(&d[4..], false)), ok)
 }
 
 /// One verdict per rule: a mismatch in any row fails the rule; a rule
@@ -380,6 +402,26 @@ pub fn render(r: &Record, rows: &[Row], target: &str, binary: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-12-06, HW-15: the count-0 transfer matches only when it ended
+    /// with nothing moved and the count-4 control moved its bytes; a
+    /// record without the probe is not tested, not a match.
+    #[test]
+    fn hw_15_a_count_of_zero_moves_no_byte_and_the_control_moves_four() {
+        let mut w = vec![0u32; WORDS];
+        assert_eq!(dma_zero_row(&w).verdict, Verdict::NotTested);
+        w[W_DMA..W_DMA + 8].copy_from_slice(&[1, 0, 0, 1, 1, 4, 4, 1]);
+        let r = dma_zero_row(&w);
+        assert_eq!(r.verdict, Verdict::Match);
+        assert!(r.observed.contains("count 0: END, AMOUNT 0 and 0, buffer kept; count 4: END, AMOUNT 4 and 4, buffer changed"));
+        // A byte moved with a count of 0, an amount reported, no END, or a
+        // control that saw nothing move: each a mismatch.
+        for (i, v) in [(3, 0), (1, 1), (2, 1), (0, 0), (7, 0), (5, 0)] {
+            let mut bad = w.clone();
+            bad[W_DMA + i] = v;
+            assert_eq!(dma_zero_row(&bad).verdict, Verdict::Mismatch, "word {i}");
+        }
+    }
 
     fn good() -> Record {
         let mut w = vec![0u32; WORDS];

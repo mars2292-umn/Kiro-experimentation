@@ -1255,7 +1255,7 @@ file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 name = "epilogue_core"
 tool = "verus"
 says = "Among its postconditions: when the unwind stops (no further level to unwind, no safe state) and a Job is in progress, the hardware model's floating-point access flag equals the declared floating-point use of the Task on top of the Kernel's Job stack, the Job being resumed. The others concern the view, the priority mask, the level records and the invariant of the entry code."
-reviewed = "9e53b30b908d66a7"
+reviewed = "f2caecfa3839bcb4"
 
 
 # ---------------------------------------------------------------- R12

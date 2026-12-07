@@ -5,13 +5,13 @@
   "C": "1366:1061:001050211852"
  },
  "binaries": {
-  "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d",
-  "pacemaker": "sha256:c8a89004142cd3ee549c17bb70ccb46a7dab8635ce58324e8601322386dbe459"
+  "pm-bridge": "sha256:257bb84e00e994d4c59480ae88c64ddc94e1febfef42be4c835281f585e0b569",
+  "pacemaker": "sha256:605999f69a138306001660b53c227dcfd921b873181e5ce6370c0c74702461b8"
  },
  "loss": {
   "bound_ms": 250,
   "bound_transfers": 5,
-  "bytes_skipped": 31,
+  "bytes_skipped": 25,
   "command": "loss",
   "earliest_allowed_transfers": 4,
   "failed": 0,

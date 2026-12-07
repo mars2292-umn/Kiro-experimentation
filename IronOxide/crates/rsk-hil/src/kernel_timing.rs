@@ -185,6 +185,41 @@ pub fn wake_parameter(woken: &[&crate::stats::TaskStats], cycles_per_tick: u64, 
     })
 }
 
+/// Δ_stamp or Δ_wake raised to the sum of its parts (2026-12-06). A
+/// run's largest lag from an edge to the intake handler's timestamp
+/// depends on whether one of its edges met the longest hold near that
+/// hold's beginning, which the edges of a short run seldom do: the same
+/// binary read 3,780 to 6,084 cycles over 180 s runs and about 7,000 over
+/// an hour. The parts do not depend on that meeting: the longest hold is
+/// taken over every Kernel entry of the run, and the clear path is the
+/// largest lag among the edges that arrived with no hold in progress (the
+/// exception entry, after the exit of a handler that was ending, and the
+/// handler's read). When the binary records the clear path, the parameter
+/// is the larger of the run's own largest lag and the two parts' sum, with
+/// the margin; the conditions say which and give both. Not in the sum:
+/// the cycles of a handler's stub before its Rust half begins (an edge in
+/// them is counted as masked; the stub is the one the clear path runs
+/// through), and a second Kernel-level entry taken ahead of the intake.
+/// The margin stands for those. `p` is left as it is without the record.
+pub fn raise_to_parts(p: &mut KernelTimingParameter, hold: Option<&crate::release_timing::Hold>, cycles_per_tick: u64) {
+    let Some(h) = hold.filter(|h| h.clear_count > 0 && h.max_cycles > 0) else { return };
+    let Some(m) = p.measured.as_mut() else { return };
+    let clear = h.clear_max_ticks as u64 * cycles_per_tick;
+    let parts = h.max_cycles as u64 + clear;
+    let own = m.max_observed;
+    p.conditions.push(format!(
+        "the parts (2026-12-06): the longest hold of the run, {} cycles over {} holds, plus the clear path, {clear} cycles, the largest lag of the {} edges that arrived with no hold in progress: {parts} cycles; the run's own largest lag: {own} cycles; the record's value is the larger, {}",
+        h.max_cycles,
+        h.count,
+        h.clear_count,
+        if parts > own { "the parts' sum" } else { "the run's own lag" }
+    ));
+    if parts > own {
+        m.max_observed = parts;
+        p.cycles = bound(parts, m.margin_percent);
+    }
+}
+
 /// The margin-applied bound of R34.6: `max * (1 + m / 100)`, rounded up.
 pub fn bound(max_observed: u64, margin_percent: u64) -> u64 {
     let scaled = max_observed as u128 * (100 + margin_percent as u128);
@@ -268,11 +303,17 @@ pub fn record(inputs: &Inputs<'_>, out: &Outcome, binding: &Binding<'_>, margin_
             ],
             measured: Some(Measured { runs, max_observed: max, margin_percent, coverage_branch_percent: 0, scenarios: vec![scenario.clone()] }),
         });
+        if let Some(p) = parameters.last_mut() {
+            raise_to_parts(p, out.hold.as_ref(), cycles_per_tick);
+        }
     }
     // Δ_wake (Table 13-1, R7.8): the same lag over the edges whose intake
-    // found no Job executing, the processor in the idle activity's WFI.
+    // found no Job executing, the processor in the idle activity's WFI. A
+    // Kernel entry (the time base's) may be in progress then too, so the
+    // parts are the same.
     let woken: Vec<&crate::stats::TaskStats> = stamped.iter().copied().filter(|t| t.wake_count > 0).collect();
-    if let Some(p) = wake_parameter(&woken, cycles_per_tick, margin_percent, &scenario) {
+    if let Some(mut p) = wake_parameter(&woken, cycles_per_tick, margin_percent, &scenario) {
+        raise_to_parts(&mut p, out.hold.as_ref(), cycles_per_tick);
         parameters.push(p);
     }
     parameters.extend(entry_parameters(st, &scenario, margin_percent, out.span.as_ref(), out.hold.as_ref()));
@@ -357,6 +398,51 @@ mod tests {
     }
 
     use super::*;
+
+    /// 2026-12-06: Δ_stamp is the larger of the run's own largest lag and
+    /// the longest hold plus the clear path; it is never lowered, and a
+    /// binary without the clear path's record leaves it as measured.
+    #[test]
+    fn the_stamp_term_is_raised_to_the_sum_of_its_parts_and_never_lowered() {
+        use crate::release_timing::Hold;
+        let lag = |max: u64| {
+            let t = crate::stats::TaskStats { wake_count: 1, wake_max_ticks: (max / 4) as u32, ..Default::default() };
+            wake_parameter(&[&t], 4, 25, "s").unwrap()
+        };
+        let hold = Hold { max_cycles: 5886, count: 9, clear_count: 7, clear_max_ticks: 300, ..Hold::default() };
+        // The parts' sum is the larger: 5886 + 300 * 4 = 7086.
+        let mut p = lag(4972);
+        raise_to_parts(&mut p, Some(&hold), 4);
+        assert_eq!((p.measured.as_ref().unwrap().max_observed, p.cycles), (7086, bound(7086, 25)));
+        assert!(p.conditions.last().unwrap().contains("7086 cycles; the run's own largest lag: 4972 cycles"));
+        // The run's own lag is the larger: kept.
+        let mut p = lag(8000);
+        raise_to_parts(&mut p, Some(&hold), 4);
+        assert_eq!((p.measured.as_ref().unwrap().max_observed, p.cycles), (8000, 10000));
+        // No clear-path record (an older binary), or no hold record: as measured.
+        let mut p = lag(4972);
+        raise_to_parts(&mut p, Some(&Hold { clear_count: 0, ..hold.clone() }), 4);
+        raise_to_parts(&mut p, None, 4);
+        assert_eq!((p.measured.as_ref().unwrap().max_observed, p.cycles, p.conditions.len()), (4972, 6215, 2));
+    }
+
+    /// 2026-12-06: the hold record's reader takes the clear path's words
+    /// when the binary has them and zeros when it does not.
+    #[test]
+    fn the_hold_record_is_read_with_and_without_the_clear_path() {
+        use crate::release_timing::Hold;
+        let kinds = crate::stats::ENTRY_NAMES.len();
+        let mut w = vec![0x5253_4b41, 5886, 9, 0, 0, 1, 1, 7, 8, 0];
+        w.extend((0..kinds as u32).map(|k| 100 + k));
+        let old = Hold::from_words(&w).unwrap();
+        assert_eq!((old.max_cycles, old.count, old.by_kind.len(), old.clear_count, old.clear_max_ticks), (5886, 9, kinds, 0, 0));
+        w.extend([123_456, 7, 300]);
+        let new = Hold::from_words(&w).unwrap();
+        assert_eq!((new.by_kind.clone(), new.clear_count, new.clear_max_ticks), (old.by_kind, 7, 300));
+        assert!(Hold::from_words(&w[..9]).is_none());
+        w[0] = 0;
+        assert!(Hold::from_words(&w).is_none());
+    }
 
     /// 2026-12-04: a stale supervisor call's longest entry is carried by
     /// each response that ends a Job, and by no other parameter; a run that

@@ -123,4 +123,12 @@ theorem witness_StackTab (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit) :
     obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp h
     simp [P18.plAt, lW, plW, Array.make]
 
+/-- **`StackApart` of the generated stack accessors of this configuration**
+against the Kernel's RAM interval of the generated `LAYOUT`: no hypothesis
+left (2026-12-06). -/
+theorem witness_StackApart (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit) :
+    P18.StackApart tiW tables LAYOUT.kernel_ram.base.val
+      (LAYOUT.kernel_ram.base.val + 2 ^ LAYOUT.kernel_ram.size_log2.val) :=
+  stack_apart witness_IsSysTables rfl rfl tables
+
 end rsk_system

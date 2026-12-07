@@ -10,14 +10,14 @@ From `rig/task_9_8_analysis/report.json`: result **PASS**, utilization 62 %. A r
 
 | Task | Deadline (ms) | R, the Analyzer's bound (ms) | Within its deadline | Longest response measured (ms) |
 |---|---|---|---|---|
-| `pace` | 3.000 | 2.972 | yes | 0.362 |
-| `sense_v` | 5.000 | 4.658 | yes | 0.376 |
-| `sense_a` | 7.000 | 6.357 | yes | 0.375 |
-| `control` | 20.000 | 12.545 | yes | 1.107 |
+| `pace` | 3.000 | 2.972 | yes | 0.373 |
+| `sense_v` | 5.000 | 4.658 | yes | 0.544 |
+| `sense_a` | 7.000 | 6.357 | yes | 0.497 |
+| `control` | 20.000 | 12.545 | yes | 1.109 |
 
 The Analyzer's own statement about its inputs: "PLACEHOLDER TIMING DATA: 4 input value(s) carry the method `placeholder` (no measurement or analysis): delta_release, delta_fp_save, delta_fp_restore, delta_stop. This report is not timing evidence." Which parameters those are and why is in `design.md`, "What the measurement settled".
 
-Measured Kernel parameters of this Application, the largest seen (`rig/task_9_2_kernel_timing_*.json`): release lag J_rel 96.2 µs; from a sense edge to the Kernel's timestamp of it (Δ_stamp, on the atrial source) 12.0 µs; the longest stretch with interrupts held off (L_kernel) 83.8 µs.
+Measured Kernel parameters of this Application, the largest seen (`rig/task_9_2_kernel_timing_*.json`): release lag J_rel 110.2 µs; from a sense edge to the Kernel's timestamp of it (Δ_stamp, on the atrial source) 67.8 µs; the longest stretch with interrupts held off (L_kernel) 82.7 µs.
 
 ## The chains of stage E1
 
@@ -27,7 +27,7 @@ In every chain the edges themselves are hardware: a Pace starts and ends at comp
 |---|---|---|---|---|---|---|---|
 | Pace to the next Pace of the Chamber: the LRL interval (PM9.1, PM9.2, PM27.6) | start of the pulse → its end releases `pace` → the Job arms the next start compare | the pulse (1.9 ms at most) + R of `pace` (2.972 ms) + `LEAD` (0.5 ms) = 5.372 ms | the shortest escape interval, 342.857 ms (175 ppm) | held | 2 µs + rounding | PM-PAR-01, ±8 ms | 1746 intervals in 37 runs, the farthest 7 µs from its escape interval (`rig/task_9_4_e1_runs.json`) |
 | Sense to the next Pace: inhibition and the interval restarted (PM5.5, PM9.3) | sense edge captured → its count releases the sense Task → the Job moves the start compare to the capture plus the escape interval | R of the sense Task (4.658 ms ventricular, 6.357 ms atrial) + `LEAD` = 6.857 ms | the shortest escape interval, 342.857 ms | held | 2 µs + rounding | PM-PAR-01, ±8 ms | the same record: the intervals judged include those that start at a Sense |
-| The inhibition window: a Sense this close before a pending Pace need not cancel it (PM5.5, PD-04) | sense edge → the sense Job withdraws the pending start before it fires | R of the sense Task: 4.658 ms ventricular, 6.357 ms atrial | PM-PAR-15, 7 ms | held | — | — | a Sense 221 µs before its Pace was the farthest still followed by it (44 such Paces in 24 runs); none at a nominal 285 µs or beyond, up to 5000 µs (`rig/task_9_5_inhibition_window.json`; ventricle only) |
+| The inhibition window: a Sense this close before a pending Pace need not cancel it (PM5.5, PD-04) | sense edge → the sense Job withdraws the pending start before it fires | R of the sense Task: 4.658 ms ventricular, 6.357 ms atrial | PM-PAR-15, 7 ms | held | — | — | a Sense 145 µs before its Pace was the farthest still followed by it (42 such Paces in 24 runs); none at a nominal 220 µs or beyond, up to 5000 µs (`rig/task_9_5_inhibition_window.json`; ventricle only) |
 | Refractory periods (PM12.1, PM12.2, PM4.4) | none: the sense Job compares the capture with the instant of the event that started the period (PM27.3) | — | — | — | 2 µs | PM-PAR-01, ±8 ms | 220 Senses judged effective, 47 refractory, 5 within the tolerance of the boundary, no violation (`rig/task_9_4_e1_runs.json`) |
 | Pulse width (PM3.3, PM28.2) | none: the end compare is written with the start, in one Critical_Section | — | — | — | 1 µs | PM-PAR-05, 0.2 ms (0.02 ms for the Pace-Now and POR pulses) | 1779 pulses over the twenty widths of Table 19-1, the farthest 1 µs from its width (`rig/task_9_4_e1_runs.json`) |
 | The first Pace after a start, and a parameter set taking effect (PM9.1) | `control`'s Job arms the first escape interval | R of `control`, 12.545 ms | its period, 20.000 ms | held | 2 µs + rounding from the instant the Job reads | PM-PAR-01, ±8 ms | every run begins this way; the first interval is not judged (the capture starts after it) |
@@ -38,17 +38,17 @@ All 37 runs of `rig/task_9_4_e1_runs.json` have the verdict PASS; arming too lat
 
 ## The chains of stage E2
 
-The bounds are the Analyzer's above; the measurements are the 16 rig runs of `rig/task_13_2_e2_runs.json` (30 s of capture each), judged by `rig/e2_runs.py` from the requirements: 613 Paces judged, each against the instant it was due; verdicts PASS.
+The bounds are the Analyzer's above; the measurements are the 16 rig runs of `rig/task_13_2_e2_runs.json` (30 s of capture each), judged by `rig/e2_runs.py` from the requirements: 625 Paces judged, each against the instant it was due; verdicts PASS.
 
 | Requirement | Chain | Bound of the chain | Must stay under | Held | Tolerance | Measured on the rig |
 |---|---|---|---|---|---|---|
 | AV delay after an atrial Pace (PM11.1 to PM11.3) | pulse → `pace` arms the ventricular start, if it is not armed there already | 1.9 + 2.972 + 0.5 = 5.372 ms | the smallest AV delay, 30 ms | held | PM-PAR-01, ±8 ms | 77 Paces, the farthest 1 µs from the instant due |
-| AV delay after a tracked atrial Sense, with the offset and the dynamic delay (PM5.6, PM11.4, PM11.5) | `sense_a` arms the ventricular start | 6.357 + 0.5 = 6.857 ms | 30 ms | held | PM-PAR-01, ±8 ms; the offset ±1 ms (PM-PAR-03) | 256 Paces, the farthest 1 µs from the instant due |
+| AV delay after a tracked atrial Sense, with the offset and the dynamic delay (PM5.6, PM11.4, PM11.5) | `sense_a` arms the ventricular start | 6.357 + 0.5 = 6.857 ms | 30 ms | held | PM-PAR-01, ±8 ms; the offset ±1 ms (PM-PAR-03) | 268 Paces, the farthest 1 µs from the instant due |
 | The URL: a tracked Pace delayed to it (PM10.1, PM10.2) | the same Job | the same | the same | held | PM-PAR-01, ±8 ms | 95 Paces, the farthest 2 µs from the instant due |
-| The atrial Pace, one AV delay before the end of the escape interval (PM9.2) | a ventricular event → its Job arms the atrial start | R of the Job (4.658 ms at most) + `LEAD` | the shortest atrial escape interval | held | PM-PAR-01, ±8 ms | 92 Paces, the farthest 3 µs from the instant due |
-| Triggered Pace (PM5.4) | Sense → sense Job → Pace one `LEAD` after the present | 6.357 + 0.5 = 6.857 ms | PM-PAR-01, 8 ms | held | — | 68 triggered Paces, from 704 to 706 µs after their Sense |
+| The atrial Pace, one AV delay before the end of the escape interval (PM9.2) | a ventricular event → its Job arms the atrial start | R of the Job (4.658 ms at most) + `LEAD` | the shortest atrial escape interval | held | PM-PAR-01, ±8 ms | 92 Paces, the farthest 4 µs from the instant due |
+| Triggered Pace (PM5.4) | Sense → sense Job → Pace one `LEAD` after the present | 6.357 + 0.5 = 6.857 ms | PM-PAR-01, 8 ms | held | — | 68 triggered Paces, from 708 to 710 µs after their Sense |
 
-In those runs the PG counted 0 armings too late, 0 forced pulses and 113 Paces moved (every triggered Pace is one: the step asks for the Sense's own instant). Stretches the judge left unjudged because a Sense fell within the tolerance of the end of a period: 37.
+In those runs the PG counted 0 armings too late, 0 forced pulses and 113 Paces moved (every triggered Pace is one: the step asks for the Sense's own instant). Stretches the judge left unjudged because a Sense fell within the tolerance of the end of a period: 31.
 
 ## Chains of stage E3
 

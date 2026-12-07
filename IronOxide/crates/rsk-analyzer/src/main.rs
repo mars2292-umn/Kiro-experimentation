@@ -136,7 +136,7 @@ fn main() -> ExitCode {
         // or more) replace the placeholders of their symbols; the set keeps
         // the measurement binary's hash so that R28.3/R33.4 apply to it.
         let mut names = Vec::new();
-        let mut merged_build: Option<(u64, String)> = None;
+        let mut givens: Vec<rsk_analyzer::copy_v::Given> = Vec::new();
         for path in &timing {
             let text = match read(path) {
                 Ok(t) => t,
@@ -159,21 +159,27 @@ fn main() -> ExitCode {
                 // the gate sees those alone. Each file that gives a value
                 // is therefore checked here: its binary is one the
                 // Build_Manifest lists, and it agrees with the files
-                // before it on the clock and the cache.
+                // before it on the clock and the cache. Since 2026-12-06
+                // (the audit of 2026-12-05, finding 69) the decision is
+                // `copy_v::merged_label`, verified: the header is the last
+                // file's exactly when every file that gave a value passes
+                // both checks.
                 let listed = ["binaries", "hil_binaries"].iter().any(|k| {
                     manifest.get(*k).and_then(|b| b.as_array()).is_some_and(|b| b.iter().any(|b| b.get("hash").and_then(|h| h.as_str()) == Some(measured.binary_hash.as_str())))
                 });
-                if !listed {
-                    eprintln!("rsk-analyzer: rejected input: [R28.3] {}: the Kernel_Timing_Parameters' binary hash {} is not in the Build_Manifest", path.display(), measured.binary_hash);
-                    return ExitCode::from(EXIT_REJECTED);
-                }
-                if let Some((clock, cache)) = &merged_build {
-                    if *clock != measured.clock_hz || *cache != measured.icache {
+                givens.push(rsk_analyzer::copy_v::Given { binary_hash: measured.binary_hash.clone(), listed, clock_hz: measured.clock_hz, icache: measured.icache.clone() });
+                match rsk_analyzer::copy_v::merged_label(&givens) {
+                    rsk_analyzer::copy_v::Label::Unlisted(_) => {
+                        eprintln!("rsk-analyzer: rejected input: [R28.3] {}: the Kernel_Timing_Parameters' binary hash {} is not in the Build_Manifest", path.display(), measured.binary_hash);
+                        return ExitCode::from(EXIT_REJECTED);
+                    }
+                    rsk_analyzer::copy_v::Label::Disagrees(_) => {
+                        let (clock, cache) = (givens[0].clock_hz, &givens[0].icache);
                         eprintln!("rsk-analyzer: rejected input: [R28.3] {}: measured at {} Hz with icache `{}`, the files before it at {clock} Hz with icache `{cache}`", path.display(), measured.clock_hz, measured.icache);
                         return ExitCode::from(EXIT_REJECTED);
                     }
+                    rsk_analyzer::copy_v::Label::Of(_) | rsk_analyzer::copy_v::Label::Placeholders => {}
                 }
-                merged_build = Some((measured.clock_hz, measured.icache.clone()));
                 t.binary_hash = measured.binary_hash.clone();
                 t.target = measured.target.clone();
                 t.clock_hz = measured.clock_hz;

@@ -1842,6 +1842,30 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
         &&& self.history@ == old.history@
     }
 
+    /// The reading of a handler of last resort (2026-12-06; the audit's low
+    /// finding 1, what was left of it): the Kernel's reading is brought up
+    /// to `reading` when that is later by no more than the time base's own
+    /// 32 bits, and nothing else changes. It asks nothing of the state
+    /// (the handler may have been taken in the middle of an update), so it
+    /// is not `observe`; the span is the guard against a reading taken
+    /// while the extension of the time base was itself being updated. Until
+    /// this date the event of a HardFault or of a panic in Kernel code
+    /// carried the instant of the entry before it.
+    pub fn observe_last(&mut self, reading: u64)
+        ensures
+            final(self).now == (if reading > old(self).now && reading - old(self).now <= 0xFFFF_FFFF { reading } else { old(self).now }),
+            final(self).now >= old(self).now,
+            final(self).sched == old(self).sched, final(self).timing == old(self).timing, final(self).slots == old(self).slots,
+            final(self).budget == old(self).budget, final(self).log == old(self).log, final(self).stopped == old(self).stopped,
+            final(self).mit_violations == old(self).mit_violations, final(self).reinit_partition == old(self).reinit_partition,
+            final(self).stop_dma == old(self).stop_dma, final(self).safe_state == old(self).safe_state,
+            final(self).started == old(self).started, final(self).history@ == old(self).history@,
+    {
+        if reading > self.now && reading - self.now <= 0xFFFF_FFFF {
+            self.now = reading;
+        }
+    }
+
     /// Advances the observed instant (monotone; Kernel_Arch reads the time base).
     pub fn observe(&mut self, cfg: &Config<NT, NR, NP>, now: u64)
         requires old(self).inv(cfg), now <= cfg.operating_duration,

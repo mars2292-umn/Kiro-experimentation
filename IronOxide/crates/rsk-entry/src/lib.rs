@@ -91,32 +91,12 @@ const fn interrupts() -> [Vector; Sys::IRQ_COUNT as usize] {
 #[no_mangle]
 pub static __INTERRUPTS: [Vector; Sys::IRQ_COUNT as usize] = interrupts();
 
-/// The most ranges an initialization table holds: one `.bss` or `.data`
-/// range per Partition plus the Kernel's and the shared region's (PR-16).
-const MAX_RANGES: usize = 16;
-/// The RAM of the Target in words (nRF52840: 256 KiB; PR-16).
-const RAM_WORDS: usize = 65_536;
-
-/// An entry of the linker-provided initialization tables.
-#[repr(C)]
-struct Range {
-    start: u32,
-    end: u32,
-    load: u32,
-}
-
-extern "C" {
-    /// `(start, end, 0)` triples of regions to zero, terminated by zeros.
-    static __rsk_bss_table: Range;
-    /// `(start, end, load)` triples of regions to copy from flash, terminated by zeros.
-    static __rsk_data_table: Range;
-}
-
 /// The reset entry (R12.4): memory image, boot checks, Init, instant 0,
 /// then the idle activity (R7.6, privileged Thread mode on the MSP, WFI).
-// SAFETY (UJ-101): the tables come from the linker script of this build;
-// each range lies in RAM that nothing else uses before Init, and each load
-// range lies in flash.
+// SAFETY (UJ-101): the handler is the reset vector's, entered once by the
+// hardware with nothing else running. Since 2026-12-06 it reads and writes
+// no memory itself: the image walks are `hw::boot_image` of rsk-kernel,
+// under that crate's justifications for the table reads and word accesses.
 #[no_mangle]
 pub unsafe extern "C" fn Reset() -> ! {
     // A10 (2026-11-30): PRIMASK from the handler's first instruction, so
@@ -127,38 +107,13 @@ pub unsafe extern "C" fn Reset() -> ! {
     // the binary for it (R12.4: only the prologue's stack decrements come
     // before `cpsid i`).
     hw::primask_set();
-    // PR-16: the tables have at most one range per Partition and Kernel
-    // region (MAX_RANGES), and no range exceeds the RAM (RAM_WORDS words).
-    let mut entry = &__rsk_bss_table as *const Range;
-    let mut ranges = 0;
-    while ((*entry).start != 0 || (*entry).end != 0) && ranges < MAX_RANGES {
-        let mut a = (*entry).start as usize as *mut u32;
-        let end = (*entry).end as usize as *mut u32;
-        let mut words = 0;
-        while a < end && words < RAM_WORDS {
-            core::ptr::write_volatile(a, 0);
-            a = a.add(1);
-            words += 1;
-        }
-        entry = entry.add(1);
-        ranges += 1;
-    }
-    let mut entry = &__rsk_data_table as *const Range;
-    let mut ranges = 0;
-    while ((*entry).start != 0 || (*entry).end != 0) && ranges < MAX_RANGES {
-        let mut a = (*entry).start as usize as *mut u32;
-        let end = (*entry).end as usize as *mut u32;
-        let mut src = (*entry).load as usize as *const u32;
-        let mut words = 0;
-        while a < end && words < RAM_WORDS {
-            core::ptr::write_volatile(a, core::ptr::read_volatile(src));
-            a = a.add(1);
-            src = src.add(1);
-            words += 1;
-        }
-        entry = entry.add(1);
-        ranges += 1;
-    }
+    // The memory image (2026-12-06; the audit's low finding 29): the zero
+    // walk over `__rsk_bss_table`, then the copy walk over
+    // `__rsk_data_table`, each of at most 16 ranges of at most 65,536 words
+    // (PR-16). Until this date two raw-pointer loops here; now
+    // `Cm4Hw::boot_image`, proven by Verus over the word leaves of the
+    // message copy (`zero_walked`, `data_walked`). It reads no static.
+    hw::boot_image();
     // The HIL build's trace freeze (feature `trace-ram`): the events the
     // system crate declares as the run's own do not freeze the Kernel trace.
     #[cfg(feature = "app-p1-demo")]

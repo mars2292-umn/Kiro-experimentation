@@ -589,8 +589,11 @@ pub fn stats_response(t: u8, response: u64) {
 /// recorded as the wake-up record of Δ_wake (Table 13-1, R7.8), which is
 /// the wake-up from sleep with the exception entry and this handler's
 /// read after it.
+///
+/// `entry_cycles`: the cycle counter read beside `now`, for the clear
+/// path's record (`stamp_clear`).
 #[cfg(feature = "trace-ram")]
-pub fn stats_stamp(t: u8, captured: u32, now: u32, idle: bool) {
+pub fn stats_stamp(t: u8, captured: u32, now: u32, idle: bool, entry_cycles: u32) {
     let s = stats();
     if t as usize >= STATS_TASKS || captured == 0 {
         return;
@@ -608,6 +611,7 @@ pub fn stats_stamp(t: u8, captured: u32, now: u32, idle: bool) {
     if lag > s[v + 1] {
         s[v + 1] = lag;
     }
+    stamp_clear(entry_cycles, lag);
     if idle {
         let w = STATS_HEADER + t as usize * STATS_PER_TASK + 58;
         s[w] = s[w].saturating_add(1);
@@ -1060,11 +1064,23 @@ pub fn span_reset() {
 /// the hold's start, its entries so far (0: closed), the entry kind that
 /// closed the longest, that hold's entries, its first entry's descriptor
 /// and its last one's (`span_close`), the open hold's first descriptor;
-/// then the maximum per closing entry kind (`ENTRY_KINDS`).
+/// then the maximum per closing entry kind (`ENTRY_KINDS`); then, since
+/// 2026-12-06, three words of the clear path of Δ_stamp (`HOLD_CLEAR`):
+/// the cycle counter at the last hold's end, and the count and the largest
+/// lag in ticks of the latched edges that arrived after it, which found
+/// no hold in progress (`stamp_clear`).
 #[cfg(feature = "trace-ram")]
 const HOLD_HEADER: usize = 10;
 #[cfg(feature = "trace-ram")]
-const HOLD_WORDS: usize = HOLD_HEADER + ENTRY_KINDS;
+const HOLD_CLEAR: usize = HOLD_HEADER + ENTRY_KINDS;
+#[cfg(feature = "trace-ram")]
+const HOLD_WORDS: usize = HOLD_CLEAR + 3;
+/// Cycles by which an edge may seem to precede the last hold's end and
+/// still be counted as arriving after it: the edge's instant is known to a
+/// tick and the two counters are read some cycles apart. In doubt an edge
+/// is counted, which can only raise the clear path's maximum.
+#[cfg(feature = "trace-ram")]
+const CLEAR_SLACK: u32 = 16;
 #[cfg(feature = "trace-ram")]
 struct HoldCell(UnsafeCell<[u32; HOLD_WORDS]>);
 // SAFETY (UJ-005h): as UJ-005.
@@ -1102,6 +1118,27 @@ fn hold_enter(now: u32) {
     }
 }
 
+/// The clear path of Δ_stamp (2026-12-06): an edge latched `lag` ticks
+/// before the intake entry whose Rust half began at `entry_cycles` (the
+/// cycle counter read beside the time base). When the edge is not before
+/// the last hold's end, no hold was in progress when it arrived, and its
+/// lag is the exception entry (after the stub's exit and the return of
+/// the handler before, if one was ending) and the handler's read alone:
+/// the part of Δ_stamp that does not depend on where in a hold the edge
+/// falls. The rig's record adds the longest hold to its maximum.
+#[cfg(feature = "trace-ram")]
+fn stamp_clear(entry_cycles: u32, lag: u32) {
+    let s = hold();
+    let edge = entry_cycles.wrapping_sub(lag.wrapping_mul(hw::CYCLES_PER_TICK));
+    if (edge.wrapping_add(CLEAR_SLACK).wrapping_sub(s[HOLD_CLEAR]) as i32) < 0 {
+        return;
+    }
+    s[HOLD_CLEAR + 1] = s[HOLD_CLEAR + 1].saturating_add(1);
+    if lag > s[HOLD_CLEAR + 2] {
+        s[HOLD_CLEAR + 2] = lag;
+    }
+}
+
 #[cfg(feature = "trace-ram")]
 fn hold_leave(now: u32, kind: u8, unwind: bool, what: u32) {
     let s = hold();
@@ -1115,6 +1152,7 @@ fn hold_leave(now: u32, kind: u8, unwind: bool, what: u32) {
     let len = now.wrapping_sub(s[3]);
     let entries = s[4];
     s[4] = 0;
+    s[HOLD_CLEAR] = now;
     s[2] = s[2].wrapping_add(1);
     if len > s[1] {
         s[1] = len;

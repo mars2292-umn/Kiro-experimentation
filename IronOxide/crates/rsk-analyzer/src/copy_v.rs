@@ -923,4 +923,75 @@ pub fn repeated_parameters(pars: &Vec<wc::KernelTimingParameter>) -> (r: Vec<usi
     out
 }
 
+/// What the merge of measured Kernel_Timing_Parameter files reads of one
+/// file that gave a value (the audit of 2026-12-05, finding 69;
+/// 2026-12-06): the binary its header names, whether the Build_Manifest
+/// lists that binary, and the clock and cache setting it was measured at.
+pub struct Given {
+    pub binary_hash: String,
+    pub listed: bool,
+    pub clock_hz: u64,
+    pub icache: String,
+}
+
+/// The verdict on the files that gave a value, in the order given.
+pub enum Label {
+    /// No file gave a value: the set is the placeholders'.
+    Placeholders,
+    /// The set carries the header of this file, the last.
+    Of(usize),
+    /// This file's binary is not in the Build_Manifest (R28.3).
+    Unlisted(usize),
+    /// This file was measured at another clock or cache setting than the
+    /// files before it (R28.3, R33.4).
+    Disagrees(usize),
+}
+
+pub open spec fn given_agree(a: Given, b: Given) -> bool {
+    a.clock_hz == b.clock_hz && a.icache@ == b.icache@
+}
+
+/// The first `n` files are of binaries the Build_Manifest lists and were
+/// measured at the first file's clock and cache setting.
+pub open spec fn givens_ok(g: Seq<Given>, n: int) -> bool {
+    forall|i: int| 0 <= i < n ==> (#[trigger] g[i]).listed && given_agree(g[i], g[0])
+}
+
+/// R28.3, R33.4 for the merged Kernel_Timing_Parameters (finding 69): the
+/// merged set has one header, and the gate downstream sees that header
+/// alone. The label is the last file's exactly when every file that gave
+/// a value is of a binary the Build_Manifest lists and all were measured
+/// at one clock and cache setting, so that the header's clock and cache
+/// are every contributing file's, and its binary is a listed one. The
+/// first file that fails is named, an unlisted binary before a
+/// disagreement of the same file, as the merge reported them before this
+/// function was written.
+pub fn merged_label(g: &Vec<Given>) -> (l: Label)
+    ensures
+        match l {
+            Label::Placeholders => g@.len() == 0,
+            Label::Of(k) => g@.len() > 0 && k == g@.len() - 1 && givens_ok(g@, g@.len() as int),
+            Label::Unlisted(i) => i < g@.len() && !g@[i as int].listed && givens_ok(g@, i as int),
+            Label::Disagrees(i) => 0 < i < g@.len() && g@[i as int].listed && !given_agree(g@[i as int], g@[0]) && givens_ok(g@, i as int),
+        },
+{
+    if g.len() == 0 {
+        return Label::Placeholders;
+    }
+    let mut i: usize = 0;
+    while i < g.len()
+        invariant i <= g@.len(), g@.len() > 0, givens_ok(g@, i as int),
+        decreases g@.len() - i,
+    {
+        if !g[i].listed {
+            return Label::Unlisted(i);
+        }
+        if g[i].clock_hz != g[0].clock_hz || g[i].icache != g[0].icache {
+            return Label::Disagrees(i);
+        }
+        i += 1;
+    }
+    Label::Of(g.len() - 1)
+}
+
 } // verus!

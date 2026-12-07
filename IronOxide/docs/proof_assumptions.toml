@@ -81,6 +81,13 @@ evidence = "hw::set_ram_word is raw::write_ram_word, one write_volatile of an ad
 [[assumption]]
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
 construct = "#[verifier::external_body]"
+item = "image_entry"
+why = "One entry of the linker's zero table or copy table (UJ-041), read for the reset handler's walks (Cm4Hw::boot_walk; 2026-12-06): Verus does not model the linked image, so the entry is an uninterpreted value of the binary (spec_image_entry). The walks' statements are over whatever the tables hold; that the tables hold the layout's ranges (each zero range inside its region's RAM, the one copy range inside the Kernel's RAM loaded from the Kernel's flash) is the Config_Checker's finding of each binary (init_table_check, check_data_table). The walks also write through ram_write and read the load image through ram_read: at reset nothing else runs (PRIMASK is set by the handler's first instruction after its prologue, Link_Checker R12.4)."
+evidence = "hw::image_entry reads one InitRange of the table named, at an index below INIT_RANGES (the precondition of Cm4Hw::image_entry, proven of the walk), and writes nothing; its caller stops at the first entry whose start and end are zero. The QEMU boot run and the HIL boot-check suite execute the reset path."
+
+[[assumption]]
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+construct = "#[verifier::external_body]"
 item = "read_label"
 why = "ram_read of the first word of an Endpoint slot, with the link to the label record (A-P2, Verification_Plan 5.15): a word the record holds for that address is the word read, because the storage is Kernel-owned and MPU-protected (R16.1) and copy_in is its only writer. This is what the trusted copy_out said before 2026-11-21, now the one trusted step of it."
 evidence = "The record is written by copy_in alone, with the word it read back from the slot (proven: its body). The HIL Protocol runs (5.14, 5.15) deliver every label the receivers expect. The role API's half of A-P2: rsk::Endpoint::send_words' and recv_words' Creusot contracts (rsk::channel::sent, received) and every generated send_<label>'s and try_recv's ensures, proven by the App_Prover."

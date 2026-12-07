@@ -131,9 +131,38 @@ pub struct Hold {
     pub last: u32,
     /// The maximum per closing entry kind (`stats::ENTRY_NAMES`).
     pub by_kind: Vec<u32>,
+    /// The clear path of Δ_stamp (2026-12-06; zero from a binary without
+    /// the record): the latched edges that arrived with no hold in
+    /// progress, and their largest lag to the intake handler's timestamp
+    /// in ticks.
+    pub clear_count: u32,
+    pub clear_max_ticks: u32,
 }
 
 impl Hold {
+    /// The record from the words of `ARCH_HOLD`: the header, the maxima
+    /// per closing entry kind, and the clear path's three words when the
+    /// binary has them.
+    pub fn from_words(w: &[u32]) -> Option<Hold> {
+        if w.len() < 10 || w[0] != 0x5253_4b41 {
+            return None;
+        }
+        let kinds = crate::stats::ENTRY_NAMES.len();
+        let by_kind = w[10..w.len().min(10 + kinds)].to_vec();
+        let clear = w.get(10 + kinds..10 + kinds + 3);
+        Some(Hold {
+            max_cycles: w[1],
+            count: w[2],
+            kind: w[5] as u8,
+            entries: w[6],
+            first: w[7],
+            last: w[8],
+            by_kind,
+            clear_count: clear.map_or(0, |c| c[1]),
+            clear_max_ticks: clear.map_or(0, |c| c[2]),
+        })
+    }
+
     pub fn render(&self, cpu_hz: u64) -> String {
         let us = |c: u32| c as f64 * 1e6 / cpu_hz as f64;
         let first = SpanEntry { what: self.first, begin: 0, end: 0 }.describe();
@@ -587,8 +616,7 @@ pub fn run(inputs: &Inputs<'_>) -> Outcome {
         }
     }
     if let Ok(Some(w)) = target.read_words(inputs.target_elf, "ARCH_HOLD", &scratch) {
-        if w.len() >= 10 && w[0] == 0x5253_4b41 {
-            let hold = Hold { max_cycles: w[1], count: w[2], kind: w[5] as u8, entries: w[6], first: w[7], last: w[8], by_kind: w[10..].to_vec() };
+        if let Some(hold) = Hold::from_words(&w) {
             out.hold = Some(hold.clone());
             let name = crate::stats::ENTRY_NAMES.get(hold.kind as usize).copied().unwrap_or("?");
             out.step(

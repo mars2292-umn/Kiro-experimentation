@@ -7,9 +7,9 @@ schema = 1
 
 [[justification]]
 id = "UJ-101"
-summary = "Reset: zero and copy the memory image from the linker tables, then boot"
+summary = "Reset: the reset vector's handler; masks, has the memory image written (rsk-kernel's hw::boot_image), then boots"
 kind = "review"
-why_no_machine_check = "The tables and ranges are defined by the generated linker script of the build; their consistency with the MPU layout is what the Config_Checker verifies (R16.7). The QEMU boot run and the HIL boot-check suite execute the path."
+why_no_machine_check = "The handler is entered by the hardware at reset, a link-level construct. Since 2026-12-06 it holds no memory access of its own: the zero and copy walks over the linker tables are Cm4Hw::boot_walk of rsk-kernel, proven by Verus (zero_walked, data_walked) over the table read of UJ-041 and the word accesses of UJ-056 and UJ-056a; the tables' consistency with the MPU layout is what the Config_Checker verifies (R16.7; init_table_check, check_data_table). The QEMU boot run and the HIL boot-check suite execute the path."
 reviewed_by = "rsk kernel review (task 5.1)"
 reviewed_on = "2026-10-08"
 

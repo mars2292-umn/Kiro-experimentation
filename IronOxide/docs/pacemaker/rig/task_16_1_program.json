@@ -5,9 +5,9 @@
   "C": "1366:1061:001050211852"
  },
  "binaries": {
-  "pm-bridge": "sha256:7ca34f5263cbc05b8645acb733981c6bf1496ef0928c2737c997112558dad89d",
-  "pacemaker": "sha256:7315e5a452cc54038ec2951c4f61b9e2868fa9464ec64ed89f8f1ef01ac78092",
-  "heart-sim": "sha256:686e2403b7c578fcb869c6466273272da45ff287ec113a1cb6d7d240c4c77b11"
+  "pm-bridge": "sha256:257bb84e00e994d4c59480ae88c64ddc94e1febfef42be4c835281f585e0b569",
+  "pacemaker": "sha256:372566257e8c94a9c95fdc278cd48e5d82aa43270e833e8814049466e7169ab6",
+  "heart-sim": "sha256:72875f9c20ff0a02a5daf3a4a914d52606588dd83cbe9438be856d0d0bec8d88"
  },
  "program": {
   "command": "program",
@@ -169,18 +169,18 @@
   "binaries": {
    "heart-sim": {
     "path": "target/heart-sim-silent/thumbv7em-none-eabihf/release/heart-sim",
-    "sha256": "sha256:686e2403b7c578fcb869c6466273272da45ff287ec113a1cb6d7d240c4c77b11"
+    "sha256": "sha256:72875f9c20ff0a02a5daf3a4a914d52606588dd83cbe9438be856d0d0bec8d88"
    },
    "pacemaker": {
     "path": "target/pacemaker-link-trace/thumbv7em-none-eabihf/release/pacemaker",
-    "sha256": "sha256:7315e5a452cc54038ec2951c4f61b9e2868fa9464ec64ed89f8f1ef01ac78092"
+    "sha256": "sha256:372566257e8c94a9c95fdc278cd48e5d82aa43270e833e8814049466e7169ab6"
    }
   },
   "capture": {
    "file": "capture.bin",
    "length_us": 30000000.0,
    "rate_hz": 1000000,
-   "sha256": "sha256:5cf1f23872efaf3fdcd9c1ab9239407a7e9c4201cc439c38913e1397ed1917a4"
+   "sha256": "sha256:0e504a4e5ede03575a26c2dde37e8a894677028ca67d9886185f95b618db26e2"
   },
   "escape_interval_us": 666666.0,
   "mode": "VVI",

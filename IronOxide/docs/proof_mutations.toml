@@ -8965,3 +8965,106 @@ find = "        t.val = pl.ram.base.val + pl.stack_size.val) ∧"
 replace = "        t.val = pl.ram.base.val) ∧"
 expect = ["Tab/Qemu/Proofs.lean"]
 prover = "lean"
+
+# 2026-12-06: the reset handler's walks and a Partition's re-initialization
+# on one proven loop (the audit's low finding 29), the merged timing label
+# (finding 69), the charged stretches of a run (finding 22), and the
+# supervisor call's frame by the tables' own stack regions.
+[[mutation]]
+id = "fill-words-writes-one-word-past-the-range"
+kills = "fill_words (2026-12-06): every word that changes is a word of `start..end` (`zeroed`, `loaded`); a loop that goes one word further writes outside the range the linker's table names"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        while i < len && i < 4 * REINIT_WORDS\n            invariant\n                start % 4 == 0, end % 4 == 0, start <= end, len == end - start,"
+replace = "        while i <= len && i < 4 * REINIT_WORDS\n            invariant\n                start % 4 == 0, end % 4 == 0, start <= end, len == end - start,"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "fill-words-copies-the-word-before-the-source"
+kills = "fill_words (2026-12-06): a copied range holds its source's words (`loaded`), the Kernel's initialized data at reset; a copy that reads each word from four bytes below its source loads another image"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            let w = if data { self.ram_read(load + i) } else { 0 };"
+replace = "            let w = if data { self.ram_read(if load + i >= 4 { load + i - 4 } else { 0 }) } else { 0 };"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "boot-walk-goes-on-past-the-tables-end"
+kills = "boot_walk (2026-12-06): the walk stops at the first entry whose start and end are zero (`zero_walked`, `data_walked`: every word that changes lies in a range before the table's end); one that skips the entry and goes on writes ranges the table does not hold"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            if e.0 == 0 && e.1 == 0 {\n                i = IMAGE_RANGES;\n            } else {"
+replace = "            if e.0 == 0 && e.1 == 0 && e.2 == 0 {\n                i = IMAGE_RANGES;\n            } else {"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "reinit-zeroes-the-entry-before-the-partitions"
+kills = "reinit (2026-12-06, R14.5): the range zeroed at a restart is entry `p + 1` of the linker's zero table, the restarted Partition's; entry `p` is the Partition before it, or the Kernel's"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "        while i < p as u32 + 1 && i + 1 < IMAGE_RANGES && !(e.0 == 0 && e.1 == 0)"
+replace = "        while i < p as u32 && i + 1 < IMAGE_RANGES && !(e.0 == 0 && e.1 == 0)"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "observe-last-takes-a-reading-behind-the-instant"
+kills = "observe_last (2026-12-06): the instant a handler of last resort logs never moves back; a reading behind the Kernel's instant (the time base's extension applied to a state of which nothing is known) is not taken"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "        if reading > self.now && reading - self.now <= 0xFFFF_FFFF {"
+replace = "        if reading != self.now && reading.wrapping_sub(self.now) <= 0xFFFF_FFFF {"
+expect = ["kernel.rs"]
+package = "rsk-logic"
+
+[[mutation]]
+id = "merged-label-accepts-an-unlisted-binary"
+kills = "merged_label (2026-12-06, R28.3): the merged Kernel_Timing_Parameters carry the last file's header only when every contributing file's binary is in the Build_Manifest"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "        if !g[i].listed {\n            return Label::Unlisted(i);\n        }"
+replace = "        if !g[i].listed && i == 0 {\n            return Label::Unlisted(i);\n        }"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "merged-label-accepts-another-cache-setting"
+kills = "merged_label (2026-12-06, R28.3, R33.4): every contributing file was measured at the header's clock and cache setting; a file measured with the cache in another state is refused"
+file = "crates/rsk-analyzer/src/copy_v.rs"
+find = "        if g[i].clock_hz != g[0].clock_hz || g[i].icache != g[0].icache {"
+replace = "        if g[i].clock_hz != g[0].clock_hz {"
+expect = ["copy_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "lean-charge-run-gap-of-two-to-the-32"
+kills = "charges_exact (Sched/ChargeRun.lean, 2026-12-06): a charge is its stretch's length only while two marks are less than 2^32 cycles apart; at 2^32 the counter has wrapped once and the charge is 0"
+file = "proofs/aeneas/lean/Sched/ChargeRun.lean"
+find = "  | last, m :: ms => last ≤ m.time ∧ m.time - last < 2 ^ 32 ∧ Spaced m.time ms"
+replace = "  | last, m :: ms => last ≤ m.time ∧ m.time - last ≤ 2 ^ 32 ∧ Spaced m.time ms"
+expect = ["Sched/ChargeRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-charge-run-stretches-overlap"
+kills = "stretches_apart (Sched/ChargeRun.lean, 2026-12-06): each charged stretch ends no later than the next begins; a stretch counted from one cycle before its mark shares that cycle with the stretch before"
+file = "proofs/aeneas/lean/Sched/ChargeRun.lean"
+find = "  | last, m :: ms => (if m.charge then [(last, m.time)] else []) ++ stretches m.time ms"
+replace = "  | last, m :: ms => (if m.charge then [(last - 1, m.time)] else []) ++ stretches m.time ms"
+expect = ["Sched/ChargeRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-frame-apart-tab-region-may-reach-the-kernel-ram"
+kills = "svc_frame_apart_tab (Sched/SvcFrameApart.lean, 2026-12-06): a stack region that may end four bytes inside the Kernel's RAM stretch leaves a Job's frame able to share those bytes with the main stack"
+file = "proofs/aeneas/lean/Sched/SvcFrameApart.lean"
+find = "    ti.stack_top tables p = ok t → 32 ≤ t.val → t.val ≤ kb ∨ ke ≤ b.val"
+replace = "    ti.stack_top tables p = ok t → 32 ≤ t.val → t.val ≤ kb + 4 ∨ ke ≤ b.val"
+expect = ["Sched/SvcFrameApart.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tab-stacks-apart-kernel-ram-twice-as-long"
+kills = "layout_stacks_apart (Tab/Qemu/Join.lean, 2026-12-06): each Partition's stack region of the generated `LAYOUT` lies apart from that layout's Kernel RAM interval; the statement is of that interval, not of one twice as long, which reaches the first Partition's RAM"
+file = "proofs/aeneas/lean/Tab/Qemu/Join.lean"
+find = "    LAYOUT.kernel_ram.base.val + 2 ^ LAYOUT.kernel_ram.size_log2.val ≤ pl.ram.base.val := by"
+replace = "    LAYOUT.kernel_ram.base.val + 2 * 2 ^ LAYOUT.kernel_ram.size_log2.val ≤ pl.ram.base.val := by"
+expect = ["Tab/Qemu/Join.lean"]
+prover = "lean"

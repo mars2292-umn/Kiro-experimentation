@@ -184,7 +184,7 @@ pub fn measure(ws: &Workspace, rig: &rsk_hil::config::Rig, set: &str, scenario: 
         Err(e) => return fail(report, e),
     };
     let hold = match target.read_words(&build.elf, "ARCH_HOLD", &scratch) {
-        Ok(Some(w)) if w.len() >= 10 && w[0] == 0x5253_4b41 => Some(Hold { max_cycles: w[1], count: w[2], kind: w[5] as u8, entries: w[6], first: w[7], last: w[8], by_kind: w[10..].to_vec() }),
+        Ok(Some(w)) => Hold::from_words(&w),
         _ => None,
     };
     let events = target.read_events(&build.elf, &scratch).ok().flatten();
