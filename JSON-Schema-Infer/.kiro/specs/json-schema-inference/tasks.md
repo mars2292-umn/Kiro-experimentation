@@ -61,7 +61,7 @@ Conventions used by every task:
     - Delete `kernel/spike/` once the decision is recorded; nothing from the spike is imported by later code.
     - _Requirements: 36.1_
 
-- [ ] 3. Kernel data and specification: Json, Schema, Guard, Valid
+- [x] 3. Kernel data and specification: Json, Schema, Guard, Valid
   - [x] 3.1 Define JSON values in the Kernel (`kernel/Json.dfy`)
     - Define `datatype Json = Null | Bool(b) | Num(n: real) | Str(s: string) | Arr(seq<Json>) | Obj(seq<(string, Json)>)`. Numbers are `real` (a Number_Value, exact); strings are sequences of Unicode scalar values. No floating-point type appears anywhere in the Kernel.
     - Define the well-formedness predicate for objects: keys are distinct and in strictly increasing code-point order, at every depth. With it, Dafny equality on `Json` is JSON equality with numbers compared by Number_Value, which is the equality `enum`, `const`, and `uniqueItems` use.
@@ -87,35 +87,42 @@ Conventions used by every task:
     - Make it terminate with `decreases Size(v), rank, s`, where `rank` is the `Guard` rank of the `$defs` entry being evaluated: a guarded reference is applied to a strictly smaller value, any other reference moves to a lower rank. `Valid` requires a Guarded, well-formed root and is then total for every finite value.
     - _Requirements: 36.2_
 
-- [ ] 4. Kernel checker (K1) and annotation neutrality (K8)
-  - [ ] 4.1 Write the checker for scalar keywords (`kernel/Check.dfy`)
+- [x] 4. Kernel checker (K1) and annotation neutrality (K8)
+  - [x] 4.1 Write the checker for scalar keywords (`kernel/Check.dfy`)
     - Define `Verdict = Accept | Reject(keyword: Pointer, instance: Pointer)` and `function Check(root, s, v, o): Verdict` with the same parameters and the same measure as `Valid`. The function carries the schema pointer and the instance pointer it has reached, and a `Reject` holds the JSON Pointer of one keyword the value fails, as that keyword's own location in the document (a keyword inside a referenced entry is reported at `/$defs/<name>/...`, not through the `$ref`), and the location of the failing value.
     - Implement the boolean schemas and the scalar keywords: `type`, `enum`, `const`, `format`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`.
     - Evaluate the keywords of a `Node` in one fixed order and return the first `Reject`, so the reported keyword is a function of the inputs.
     - _Requirements: 36.3_
-  - [ ] 4.2 Extend the checker to object and array keywords (`kernel/Check.dfy`)
+  - [x] 4.2 Extend the checker to object and array keywords (`kernel/Check.dfy`)
     - Implement `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `required`, `dependentRequired`, `minProperties`, `maxProperties`, `prefixItems`, `items`, `contains`, `minItems`, `maxItems`, and `uniqueItems`.
     - A failure inside a member or an element reports the pointer of the keyword inside the subschema and the location of the member or element; a failed `required` or `dependentRequired` reports the keyword at the object's location; a failed `contains` reports the `contains` keyword and the array's location.
     - `uniqueItems` compares elements by `Json` equality with a pairwise scan that needs no hashing.
     - _Requirements: 36.3_
-  - [ ] 4.3 Extend the checker to combinators, conditionals, and references (`kernel/Check.dfy`)
+  - [x] 4.3 Extend the checker to combinators, conditionals, and references (`kernel/Check.dfy`)
     - Implement `anyOf`, `oneOf`, `allOf`, `not`, `if`/`then`/`else`, and `$ref` to a `$defs` entry. A failed `anyOf`, `oneOf`, or `not` reports that keyword at the current instance; a failed `allOf` entry, `then`, `else`, or `$ref` reports the failing keyword inside it, which for a `$ref` is a keyword of the referenced `$defs` entry at its own location.
     - Prove termination with the measure of `Valid`; `Check` requires a Guarded, well-formed root and never recurses on a missing entry.
     - _Requirements: 36.3_
-  - [ ] 4.4 Prove checker correctness
+  - [x] 4.4 Prove checker correctness
     - **Kernel theorem K1: `Check(r, s, v, o).Accept? <==> Valid(r, s, v, o)` for every Guarded Kernel_Fragment root, value, and oracle pair, and a `Reject` names a keyword whose assertion the value fails.**
     - **Establishes: Requirements 37.1, 36.3, and the meaning of the Certificate claim in Requirement 38**
     - Lemma `Check.CheckCorrect`, by induction on the measure of `Valid`; `Check` mirrors `Valid` keyword by keyword, so there is one case per keyword. State "names a failing keyword" as a ghost predicate that resolves the reported pointer to a keyword of the schema and says `Valid` restricted to that keyword is false at the reported instance.
     - No `assume`, axiom, or bodyless declaration. Note beside the lemma the two mutations 52 enters in the mutation register: a code mutation (`Check` counting string length in UTF-16 units) and a statement mutation (dropping the Guarded precondition from `CheckCorrect`). Each must make `Check.CheckCorrect` fail.
-  - [ ] 4.5 Write `Strip` (`kernel/Canon.dfy`)
+  - [x] 4.5 Write `Strip` (`kernel/Canon.dfy`)
     - Write `Strip(root)`, which empties the annotation field of every `Keywords` in the root schema and in every `$defs` entry and leaves every other keyword as it is. `Canon.dfy` holds only `Strip` at this milestone; 51 adds `Canon`.
     - Prove that `Strip` keeps well-formedness and the `Guard` result, and that it is idempotent.
     - _Requirements: 36.2, 3.9_
-  - [ ] 4.6 Prove annotation neutrality
+  - [x] 4.6 Prove annotation neutrality
     - **Kernel theorem K8: `Valid(r, v) <==> Valid(Strip(r), v)`, so adding, changing, or removing an annotation keyword or an `x-` keyword anywhere changes the set of accepted values in no way.**
     - **Establishes: Requirements 37.8, 26.11, and the last clause of 3.9**
     - Lemma `Canon.AnnotationsNeutral`, by induction on the measure of `Valid`: `Valid` never reads the stripped field. Add the corollary that two roots with equal `Strip` accept the same values.
     - Note for 52: a code mutation (`Strip` also dropping `format`) and a statement mutation (dropping the Guarded precondition from `AnnotationsNeutral`). Each must make `Canon.AnnotationsNeutral` fail.
+  - As built (2026-12-10):
+    - The entry points are `Check(root, v, o)` for the root schema and `CheckEntry(root, name, v, o)` for a `$defs` entry, as `Valid` and `ValidEntry` are; the recursive function `CheckAt` takes the subschema. It carries no pointers on the way in: a failure builds its two pointers on the way out, so an accepted value costs no pointer work.
+    - `Check` requires a Guarded root only, not a well-formed one, and `CheckCorrect` holds without well-formedness.
+    - `Valid.dfy` gained `Keyword`, `Name`, and `KeywordHolds` (the meaning of one keyword of a schema object) with `HoldsByKeyword`; "names a failing keyword" is `Check.NamesFailure`, stated with `KeywordHolds`. The predicates the checker runs (`HasType`, `Matches`, `HasKey`, `PrefixLength` and the three that sort a member under `properties`, `patternProperties`, or `additionalProperties`) are no longer ghost.
+    - A member key that fails `propertyNames` is reported as the `propertyNames` keyword at the object, not as a keyword inside the subschema at the key.
+    - The code mutations make a lemma the theorem rests on fail (`Check.PassesDecides`; `Canon.StrippedNode`), not the theorem by name; the statement mutations make the theorem itself fail. All four were run by hand on 2026-12-10.
+    - The `properties` lookup is a linear scan per member. The checker recurses a few frames per nesting level and loops over lists, so 7's adapter sets the recursion limit by document depth, not length.
 
 - [ ] 5. Kernel Naive_Merge join (K2)
   - [ ] 5.1 Write `NaiveOf` and `Join` (`kernel/Naive.dfy`)

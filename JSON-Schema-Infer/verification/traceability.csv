@@ -99,3 +99,16 @@ criterion,method,evidence,primary
 36.2,Proof,lemma:Valid.ExampleAnyOf,no
 36.2,Proof,lemma:Valid.ExampleConditionals,no
 36.2,Proof,lemma:Valid.ExamplePropertyNames,no
+36.3,Proof,lemma:Check.CheckCorrect,yes
+36.3,Proof,lemma:Check.CheckEntryCorrect,no
+36.3,Proof,lemma:Check.ExampleRejectNamesTheKeyword,no
+36.3,Proof,lemma:Check.ExampleFirstFailureInOrder,no
+36.3,Proof,lemma:Check.ExampleRejectInsideAMember,no
+37.1,Proof,lemma:Check.CheckCorrect,yes
+37.8,Proof,lemma:Canon.AnnotationsNeutral,yes
+37.8,Proof,lemma:Canon.EqualStripsAcceptTheSame,no
+26.11,Proof,lemma:Canon.AnnotationsNeutral,yes
+3.9,Proof,lemma:Canon.AnnotationsNeutral,no
+36.2,Proof,lemma:Canon.StripIsIdempotent,no
+36.2,Proof,lemma:Canon.StripKeepsGuard,no
+36.2,Proof,lemma:Canon.StripKeepsWellFormed,no

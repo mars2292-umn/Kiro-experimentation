@@ -1,6 +1,7 @@
 // The specification of the Kernel: what it means for a schema of the
 // Kernel_Fragment to accept a JSON value under draft 2020-12 (Requirement
-// 36.2). Everything here is ghost. The checker, the Widening check, the
+// 36.2). `Holds` and `Valid` are ghost; the predicates that look at one value
+// and no subschema can also be run, and the checker runs them. The checker, the Widening check, the
 // disjointness check, and every Certificate are statements about `Valid`.
 //
 // Three points make the definition usable.
@@ -37,7 +38,7 @@ module Valid {
   // Whether `v` has the JSON type `name`. `integer` is every number with a
   // zero fractional part, so `1.0` is an integer; a name that is no type name
   // is the type of nothing.
-  ghost predicate HasType(v: Json, name: string)
+  predicate HasType(v: Json, name: string)
   {
     || (name == "null" && v.Null?)
     || (name == "boolean" && v.Bool?)
@@ -50,14 +51,14 @@ module Valid {
 
   // Whether the string `s` matches the Pattern `p`. One case per constructor
   // and no wildcard: a Pattern the Kernel decides itself gets its case here.
-  ghost predicate Matches(o: Oracles, p: Pattern, s: string)
+  predicate Matches(o: Oracles, p: Pattern, s: string)
   {
     match p
     case Opaque(source) => o.pattern(source, s)
   }
 
   // Whether the object members hold the key `name`.
-  ghost predicate HasKey(members: seq<(string, Json)>, name: string)
+  predicate HasKey(members: seq<(string, Json)>, name: string)
   {
     exists i :: 0 <= i < |members| && members[i].0 == name
   }
@@ -105,13 +106,13 @@ module Valid {
   // ---------------------------------------------------------------------
 
   // Whether `properties` names the key.
-  ghost predicate NamedByProperties(k: Keywords, key: string)
+  predicate NamedByProperties(k: Keywords, key: string)
   {
     k.properties.Properties? && exists p :: 0 <= p < |k.properties.value| && k.properties.value[p].0 == key
   }
 
   // Whether a `patternProperties` Pattern matches the key.
-  ghost predicate MatchedByPatternProperties(k: Keywords, key: string, o: Oracles)
+  predicate MatchedByPatternProperties(k: Keywords, key: string, o: Oracles)
   {
     k.patternProperties.Patterns?
     && exists p :: 0 <= p < |k.patternProperties.value| && Matches(o, k.patternProperties.value[p].0, key)
@@ -119,7 +120,7 @@ module Valid {
 
   // `additionalProperties` governs exactly the members that `properties` does
   // not name and no `patternProperties` Pattern matches.
-  ghost predicate IsAdditional(k: Keywords, key: string, o: Oracles)
+  predicate IsAdditional(k: Keywords, key: string, o: Oracles)
   {
     !NamedByProperties(k, key) && !MatchedByPatternProperties(k, key, o)
   }
@@ -198,7 +199,7 @@ module Valid {
   }
 
   // The number of positions the tuple prefix governs.
-  ghost function PrefixLength(k: Keywords): nat
+  function PrefixLength(k: Keywords): nat
   {
     if k.prefixItems.Schemas? then |k.prefixItems.value| else 0
   }
@@ -645,5 +646,324 @@ module Valid {
     assert badOuter.members[0] == ("next", badInner);
     ListUnfolds(Str("x"), o);
     ListUnfolds(Obj([("other", Num(1.0))]), o);
+  }
+
+  // ---------------------------------------------------------------------
+  // One keyword at a time
+  // ---------------------------------------------------------------------
+
+  // The keywords that mean something. `Holds` is the conjunction of what each
+  // of them says (`HoldsByKeyword`), so a value a schema object rejects fails
+  // at least one of them, and the checker reports one by this name.
+  datatype Keyword =
+    | KType | KEnum | KConst
+    | KFormat | KPattern | KMinLength | KMaxLength
+    | KMinimum | KMaximum | KExclusiveMinimum | KExclusiveMaximum
+    | KMinItems | KMaxItems | KUniqueItems
+    | KMinProperties | KMaxProperties | KRequired | KDependentRequired
+    | KRef | KAllOf | KAnyOf | KOneOf | KNot | KIf | KThen | KElse
+    | KPrefixItems | KItems | KContains
+    | KProperties | KPatternProperties | KAdditionalProperties | KPropertyNames
+
+  // The keyword as a schema document writes it.
+  function Name(kw: Keyword): string
+  {
+    match kw
+    case KType => "type"
+    case KEnum => "enum"
+    case KConst => "const"
+    case KFormat => "format"
+    case KPattern => "pattern"
+    case KMinLength => "minLength"
+    case KMaxLength => "maxLength"
+    case KMinimum => "minimum"
+    case KMaximum => "maximum"
+    case KExclusiveMinimum => "exclusiveMinimum"
+    case KExclusiveMaximum => "exclusiveMaximum"
+    case KMinItems => "minItems"
+    case KMaxItems => "maxItems"
+    case KUniqueItems => "uniqueItems"
+    case KMinProperties => "minProperties"
+    case KMaxProperties => "maxProperties"
+    case KRequired => "required"
+    case KDependentRequired => "dependentRequired"
+    case KRef => "$ref"
+    case KAllOf => "allOf"
+    case KAnyOf => "anyOf"
+    case KOneOf => "oneOf"
+    case KNot => "not"
+    case KIf => "if"
+    case KThen => "then"
+    case KElse => "else"
+    case KPrefixItems => "prefixItems"
+    case KItems => "items"
+    case KContains => "contains"
+    case KProperties => "properties"
+    case KPatternProperties => "patternProperties"
+    case KAdditionalProperties => "additionalProperties"
+    case KPropertyNames => "propertyNames"
+  }
+
+  // What one keyword that needs no subschema says about `v`: its conjunct of
+  // `ValueKeywordsHold`. True for every other keyword.
+  ghost predicate ValueKeywordHolds(k: Keywords, kw: Keyword, v: Json, o: Oracles)
+  {
+    match kw
+    case KType => k.type_.Some? ==> exists i :: 0 <= i < |k.type_.value| && HasType(v, k.type_.value[i])
+    case KEnum => k.enum.Some? ==> exists i :: 0 <= i < |k.enum.value| && k.enum.value[i] == v
+    case KConst => k.const_.Some? ==> k.const_.value == v
+    case KFormat => v.Str? && k.format.Some? ==> o.format(k.format.value, v.s)
+    case KPattern => v.Str? && k.pattern.Some? ==> Matches(o, k.pattern.value, v.s)
+    case KMinLength => v.Str? && k.minLength.Some? ==> k.minLength.value <= |v.s|
+    case KMaxLength => v.Str? && k.maxLength.Some? ==> |v.s| <= k.maxLength.value
+    case KMinimum => v.Num? && k.minimum.Some? ==> k.minimum.value <= v.n
+    case KMaximum => v.Num? && k.maximum.Some? ==> v.n <= k.maximum.value
+    case KExclusiveMinimum => v.Num? && k.exclusiveMinimum.Some? ==> k.exclusiveMinimum.value < v.n
+    case KExclusiveMaximum => v.Num? && k.exclusiveMaximum.Some? ==> v.n < k.exclusiveMaximum.value
+    case KMinItems => v.Arr? && k.minItems.Some? ==> k.minItems.value <= |v.items|
+    case KMaxItems => v.Arr? && k.maxItems.Some? ==> |v.items| <= k.maxItems.value
+    case KUniqueItems =>
+      v.Arr? && k.uniqueItems == Some(true) ==>
+        forall i, j :: 0 <= i < j < |v.items| ==> v.items[i] != v.items[j]
+    case KMinProperties => v.Obj? && k.minProperties.Some? ==> k.minProperties.value <= |v.members|
+    case KMaxProperties => v.Obj? && k.maxProperties.Some? ==> |v.members| <= k.maxProperties.value
+    case KRequired =>
+      v.Obj? && k.required.Some? ==>
+        forall i :: 0 <= i < |k.required.value| ==> HasKey(v.members, k.required.value[i])
+    case KDependentRequired =>
+      v.Obj? && k.dependentRequired.Some? ==>
+        forall d, j ::
+          0 <= d < |k.dependentRequired.value| && 0 <= j < |k.dependentRequired.value[d].1|
+          && HasKey(v.members, k.dependentRequired.value[d].0)
+          ==> HasKey(v.members, k.dependentRequired.value[d].1[j])
+    case KRef | KAllOf | KAnyOf | KOneOf | KNot | KIf | KThen | KElse
+       | KPrefixItems | KItems | KContains
+       | KProperties | KPatternProperties | KAdditionalProperties | KPropertyNames => true
+  }
+
+  // What one keyword of the schema object `s` says about `v`: its conjunct of
+  // `Holds`. `if` alone says nothing; `then` and `else` speak only beside it.
+  ghost predicate KeywordHolds(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, kw: Keyword, v: Json,
+                               o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    decreases Size(v), rank, s, 0
+  {
+    ChildrenWithinRank(root, ranks, s, rank);
+    PartsAreSmaller(v);
+    var k := s.keywords;
+    var top := RootRank(root);
+    match kw
+    case KType | KEnum | KConst | KFormat | KPattern | KMinLength | KMaxLength
+       | KMinimum | KMaximum | KExclusiveMinimum | KExclusiveMaximum
+       | KMinItems | KMaxItems | KUniqueItems
+       | KMinProperties | KMaxProperties | KRequired | KDependentRequired =>
+      ValueKeywordHolds(k, kw, v, o)
+    case KRef => k.ref.Some? ==> Holds(root, ranks, ranks[k.ref.value], root.defs[k.ref.value], v, o)
+    case KAllOf =>
+      k.allOf.Schemas? ==>
+        forall i :: 0 <= i < |k.allOf.value| ==> Holds(root, ranks, rank, k.allOf.value[i], v, o)
+    case KAnyOf =>
+      k.anyOf.Schemas? ==>
+        exists i :: 0 <= i < |k.anyOf.value| && Holds(root, ranks, rank, k.anyOf.value[i], v, o)
+    case KOneOf =>
+      k.oneOf.Schemas? ==>
+        exists i :: && 0 <= i < |k.oneOf.value|
+                    && Holds(root, ranks, rank, k.oneOf.value[i], v, o)
+                    && forall j :: 0 <= j < |k.oneOf.value| && j != i
+                                   ==> !Holds(root, ranks, rank, k.oneOf.value[j], v, o)
+    case KNot => k.not.Some? ==> !Holds(root, ranks, rank, k.not.value, v, o)
+    case KIf => true
+    case KThen =>
+      k.if_.Some? && k.then_.Some? && Holds(root, ranks, rank, k.if_.value, v, o)
+      ==> Holds(root, ranks, rank, k.then_.value, v, o)
+    case KElse =>
+      k.if_.Some? && k.else_.Some? && !Holds(root, ranks, rank, k.if_.value, v, o)
+      ==> Holds(root, ranks, rank, k.else_.value, v, o)
+    case KPrefixItems =>
+      v.Arr? && k.prefixItems.Schemas? ==>
+        forall i :: 0 <= i < |k.prefixItems.value| && i < |v.items|
+                    ==> Holds(root, ranks, top, k.prefixItems.value[i], v.items[i], o)
+    case KItems =>
+      v.Arr? && k.items.Some? ==>
+        forall i :: PrefixLength(k) <= i < |v.items| ==> Holds(root, ranks, top, k.items.value, v.items[i], o)
+    case KContains =>
+      v.Arr? && k.contains.Some? ==>
+        exists i :: 0 <= i < |v.items| && Holds(root, ranks, top, k.contains.value, v.items[i], o)
+    case KProperties =>
+      v.Obj? && k.properties.Properties? ==>
+        forall m, p :: 0 <= m < |v.members| && 0 <= p < |k.properties.value|
+                       && v.members[m].0 == k.properties.value[p].0
+                       ==> Holds(root, ranks, top, k.properties.value[p].1, v.members[m].1, o)
+    case KPatternProperties =>
+      v.Obj? && k.patternProperties.Patterns? ==>
+        forall m, p :: 0 <= m < |v.members| && 0 <= p < |k.patternProperties.value|
+                       && Matches(o, k.patternProperties.value[p].0, v.members[m].0)
+                       ==> Holds(root, ranks, top, k.patternProperties.value[p].1, v.members[m].1, o)
+    case KAdditionalProperties =>
+      v.Obj? && k.additionalProperties.Some? ==>
+        forall m :: 0 <= m < |v.members| && IsAdditional(k, v.members[m].0, o)
+                    ==> Holds(root, ranks, top, k.additionalProperties.value, v.members[m].1, o)
+    case KPropertyNames =>
+      v.Obj? && k.propertyNames.Some? ==>
+        forall m :: 0 <= m < |v.members|
+                    ==> (KeyIsSmaller(v, m);
+                         Holds(root, ranks, rank, k.propertyNames.value, Str(v.members[m].0), o))
+  }
+
+  // The keywords that need no subschema, taken together and one at a time.
+  lemma ValueKeywordsHoldByKeyword(k: Keywords, v: Json, o: Oracles)
+    ensures ValueKeywordsHold(k, v, o) <==>
+              && ValueKeywordHolds(k, KType, v, o) && ValueKeywordHolds(k, KEnum, v, o)
+              && ValueKeywordHolds(k, KConst, v, o) && ValueKeywordHolds(k, KFormat, v, o)
+              && ValueKeywordHolds(k, KPattern, v, o) && ValueKeywordHolds(k, KMinLength, v, o)
+              && ValueKeywordHolds(k, KMaxLength, v, o) && ValueKeywordHolds(k, KMinimum, v, o)
+              && ValueKeywordHolds(k, KMaximum, v, o) && ValueKeywordHolds(k, KExclusiveMinimum, v, o)
+              && ValueKeywordHolds(k, KExclusiveMaximum, v, o) && ValueKeywordHolds(k, KMinItems, v, o)
+              && ValueKeywordHolds(k, KMaxItems, v, o) && ValueKeywordHolds(k, KUniqueItems, v, o)
+              && ValueKeywordHolds(k, KMinProperties, v, o) && ValueKeywordHolds(k, KMaxProperties, v, o)
+              && ValueKeywordHolds(k, KRequired, v, o) && ValueKeywordHolds(k, KDependentRequired, v, o)
+  {
+  }
+
+  // The keywords that apply a subschema to the same value.
+  ghost predicate SameKeywordsHold(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+  {
+    KeywordHolds(root, ranks, rank, s, KRef, v, o) && KeywordHolds(root, ranks, rank, s, KAllOf, v, o) && KeywordHolds(root, ranks, rank, s, KAnyOf, v, o) && KeywordHolds(root, ranks, rank, s, KOneOf, v, o) && KeywordHolds(root, ranks, rank, s, KNot, v, o) && KeywordHolds(root, ranks, rank, s, KIf, v, o) && KeywordHolds(root, ranks, rank, s, KThen, v, o) && KeywordHolds(root, ranks, rank, s, KElse, v, o)
+  }
+
+  // The keywords that apply a subschema to the elements of an array.
+  ghost predicate ArrayKeywordsHold(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+  {
+    KeywordHolds(root, ranks, rank, s, KPrefixItems, v, o) && KeywordHolds(root, ranks, rank, s, KItems, v, o) && KeywordHolds(root, ranks, rank, s, KContains, v, o)
+  }
+
+  // The keywords that apply a subschema to the members or the keys of an object.
+  ghost predicate ObjectKeywordsHold(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+  {
+    KeywordHolds(root, ranks, rank, s, KProperties, v, o) && KeywordHolds(root, ranks, rank, s, KPatternProperties, v, o) && KeywordHolds(root, ranks, rank, s, KAdditionalProperties, v, o) && KeywordHolds(root, ranks, rank, s, KPropertyNames, v, o)
+  }
+
+  // A schema object accepts a value exactly when its keywords do, group by
+  // group: the conjuncts of `Holds`, regrouped.
+  lemma HoldsByGroup(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    ensures Holds(root, ranks, rank, s, v, o) <==>
+              && ValueKeywordsHold(s.keywords, v, o)
+              && SameKeywordsHold(root, ranks, rank, s, v, o)
+              && ArrayKeywordsHold(root, ranks, rank, s, v, o)
+              && ObjectKeywordsHold(root, ranks, rank, s, v, o)
+  {
+    if Holds(root, ranks, rank, s, v, o) {
+      HoldsGivesSame(root, ranks, rank, s, v, o);
+      HoldsGivesArray(root, ranks, rank, s, v, o);
+      HoldsGivesObject(root, ranks, rank, s, v, o);
+    } else if && ValueKeywordsHold(s.keywords, v, o) && SameKeywordsHold(root, ranks, rank, s, v, o)
+               && ArrayKeywordsHold(root, ranks, rank, s, v, o) && ObjectKeywordsHold(root, ranks, rank, s, v, o) {
+      GroupsGiveHolds(root, ranks, rank, s, v, o);
+    }
+  }
+
+  lemma HoldsGivesSame(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires Holds(root, ranks, rank, s, v, o)
+    ensures SameKeywordsHold(root, ranks, rank, s, v, o)
+  {
+  }
+
+  lemma HoldsGivesArray(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires Holds(root, ranks, rank, s, v, o)
+    ensures ArrayKeywordsHold(root, ranks, rank, s, v, o)
+  {
+  }
+
+  lemma HoldsGivesObject(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires Holds(root, ranks, rank, s, v, o)
+    ensures ObjectKeywordsHold(root, ranks, rank, s, v, o)
+  {
+  }
+
+  lemma GroupsGiveHolds(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires ValueKeywordsHold(s.keywords, v, o)
+    requires SameKeywordsHold(root, ranks, rank, s, v, o) && ArrayKeywordsHold(root, ranks, rank, s, v, o) && ObjectKeywordsHold(root, ranks, rank, s, v, o)
+    ensures Holds(root, ranks, rank, s, v, o)
+  {
+  }
+
+  // A schema object accepts a value exactly when every keyword does.
+  lemma {:fuel Holds, 0} {:fuel KeywordHolds, 0} HoldsByKeyword(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    ensures Holds(root, ranks, rank, s, v, o) <==>
+              forall kw: Keyword :: KeywordHolds(root, ranks, rank, s, kw, v, o)
+  {
+    if Holds(root, ranks, rank, s, v, o) {
+      HoldsGivesEveryKeyword(root, ranks, rank, s, v, o);
+    }
+    if forall kw: Keyword :: KeywordHolds(root, ranks, rank, s, kw, v, o) {
+      EveryKeywordGivesHolds(root, ranks, rank, s, v, o);
+    }
+  }
+
+  lemma HoldsGivesEveryKeyword(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires Holds(root, ranks, rank, s, v, o)
+    ensures forall kw: Keyword :: KeywordHolds(root, ranks, rank, s, kw, v, o)
+  {
+    HoldsByGroup(root, ranks, rank, s, v, o);
+    ValueKeywordsHoldByKeyword(s.keywords, v, o);
+    forall kw: Keyword
+      ensures KeywordHolds(root, ranks, rank, s, kw, v, o)
+    {
+      assert SameKeywordsHold(root, ranks, rank, s, v, o) && ArrayKeywordsHold(root, ranks, rank, s, v, o) && ObjectKeywordsHold(root, ranks, rank, s, v, o);
+      assert ValueKeywordHolds(s.keywords, kw, v, o);
+    }
+  }
+
+  lemma EveryKeywordGivesHolds(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node?
+    requires forall kw: Keyword :: KeywordHolds(root, ranks, rank, s, kw, v, o)
+    ensures Holds(root, ranks, rank, s, v, o)
+  {
+    assert KeywordHolds(root, ranks, rank, s, KType, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KEnum, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KConst, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KFormat, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KPattern, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMinLength, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMaxLength, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMinimum, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMaximum, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KExclusiveMinimum, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KExclusiveMaximum, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMinItems, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMaxItems, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KUniqueItems, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMinProperties, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KMaxProperties, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KRequired, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KDependentRequired, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KRef, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KAllOf, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KAnyOf, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KOneOf, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KNot, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KIf, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KThen, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KElse, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KPrefixItems, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KItems, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KContains, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KProperties, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KPatternProperties, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KAdditionalProperties, v, o);
+    assert KeywordHolds(root, ranks, rank, s, KPropertyNames, v, o);
+    assert SameKeywordsHold(root, ranks, rank, s, v, o) && ArrayKeywordsHold(root, ranks, rank, s, v, o) && ObjectKeywordsHold(root, ranks, rank, s, v, o);
+    ValueKeywordsHoldByKeyword(s.keywords, v, o);
+    HoldsByGroup(root, ranks, rank, s, v, o);
   }
 }
