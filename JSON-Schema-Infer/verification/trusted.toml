@@ -1,0 +1,54 @@
+# The Trusted_Assumption register (Requirement 39.8).
+#
+# Everything a guarantee of jsinfer depends on that is not proven. A proof
+# about the Kernel holds "given these"; the user documentation states each
+# guarantee together with the entries it depends on.
+
+# Dafny escapes: every `assume`, `{:axiom}`, `{:verify false}`, `{:extern}`,
+# and bodyless declaration in kernel/ must be listed here with its file, its
+# declaration name, and a justification. The verify command fails on one that
+# is not. The Kernel is designed to need none, because the oracles are
+# parameters, so the list is empty.
+escapes = []
+
+[[assumptions]]
+id = "dafny-verifier"
+assumes = "The Dafny verifier accepts a lemma only when the lemma holds."
+guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10"]
+justification = "A proof is only as good as its checker. Dafny is pinned to one release (verification/toolchain.toml), and the mutation register shows that each theorem's proof fails when the code or the statement is broken."
+
+[[assumptions]]
+id = "z3-solver"
+assumes = "The Z3 solver reports a verification condition as valid only when it is valid."
+guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10"]
+justification = "Dafny discharges its verification conditions with Z3. The solver is pinned to the version bundled with the pinned Dafny release, and each proof must pass under several solver seeds."
+
+[[assumptions]]
+id = "dafny-python-compiler"
+assumes = "The Dafny-to-Python compiler and the DafnyRuntimePython package preserve the meaning of the verified Dafny functions."
+guarantees = ["certificate", "relaxation-monotonicity", "one-of-disjointness", "naive-merge-soundness"]
+justification = "The proofs are about Dafny functions; the Inferrer runs their compiled Python. The compiler is not verified. The conformance tests compare the compiled checker with the Validator on generated and corpus inputs, which would show a miscompilation of the checker."
+
+[[assumptions]]
+id = "cpython"
+assumes = "CPython executes the compiled Kernel and the adapter according to the language definition."
+guarantees = ["certificate", "relaxation-monotonicity", "one-of-disjointness", "naive-merge-soundness"]
+justification = "Every guarantee is delivered by running Python code. The supported CPython versions are declared in the project metadata and exercised by the test suite."
+
+[[assumptions]]
+id = "ingestor-parsers"
+assumes = "The Ingestor's parsers return, for each input document, the JSON value the document's bytes denote under RFC 8259, with integers preserved exactly."
+guarantees = ["certificate"]
+justification = "A Certificate speaks about parsed documents. Parsing is done by orjson with a standard-library fallback, both outside the Kernel, and is covered by the ingestion and parsing-fidelity properties."
+
+[[assumptions]]
+id = "adapter"
+assumes = "The adapter converts JSON values and schemas to Kernel values, and back, without changing them."
+guarantees = ["certificate", "relaxation-monotonicity", "one-of-disjointness", "naive-merge-soundness"]
+justification = "The Kernel sees only what the adapter hands it. The adapter is small, performs no validation, inference, or normalization, and its round trip is a property test over generated values and schemas."
+
+[[assumptions]]
+id = "format-oracle"
+assumes = "The Format_Oracle is a fixed function: asked twice whether a string satisfies a Format (or matches a Pattern outside the Pattern_Fragment), it gives the same answer."
+guarantees = ["certificate"]
+justification = "The Kernel treats format and opaque-pattern decisions as parameters, so no proof depends on what the oracle answers, only on its being a function. The oracle is the Validator, whose format checks are deterministic."

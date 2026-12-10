@@ -21,20 +21,20 @@ Conventions used by every task:
 
 ### M0: Feasibility and Kernel core
 
-- [ ] 1. Set up the project, the proof toolchain, and the verification registers
-  - [ ] 1.1 Create the project skeleton (`pyproject.toml`, `uv.lock`, `src/jsinfer/`, `tests/`)
+- [x] 1. Set up the project, the proof toolchain, and the verification registers
+  - [x] 1.1 Create the project skeleton (`pyproject.toml`, `uv.lock`, `src/jsinfer/`, `tests/`)
     - Create the package layout of the design: `kernel/` for Dafny source, `verification/`, `scripts/`, `src/jsinfer/` with its subpackages (`kernel/`, `config/`, `core/`, `io/`, `mdl/`, `decide/`, `structure/`, `deps/`, `values/`, `robust/`, `corpus/`, `learn/`, `pipeline/`, `bench/`), and `tests/` with `unit/`, `property/`, `integration/`, `bench_smoke/`, `fixtures/`, and `strategies.py`.
     - Pin every dependency with `==` in `pyproject.toml` and lock it in `uv.lock`. At this milestone the runtime dependencies are `DafnyRuntimePython` (pinned to the Dafny release of 1.2), `orjson`, and `jsonschema-rs`; the dev group holds `pytest`, `hypothesis`, and `regress`. Later tasks add their own pins.
     - Configure pytest and the two Hypothesis profiles: `ci` (`max_examples=100`, `derandomize=True`) and `nightly` (`max_examples=500`). State in `tests/README` or the conftest docstring that every property test carries the tag comment `# Feature: json-schema-inference, Property N: <title>`.
     - Write a smoke test that the lock file resolves each package to exactly one version.
     - _Requirements: 29.5, 36.1_
-  - [ ] 1.2 Pin Dafny and Z3 (`verification/toolchain.toml`)
+  - [x] 1.2 Pin Dafny and Z3 (`verification/toolchain.toml`)
     - Write `verification/toolchain.toml` with exactly one Dafny version and one Z3 version, each with the SHA-256 of its release archive per platform, the per-proof resource limit passed to `dafny verify --resource-limit`, and the Dafny options the project always uses (`--unicode-char`, the Python target).
     - Write `scripts/verify.py` with a `toolchain` helper that locates the installed `dafny` and `z3`, compares version and digest with the file, and returns a named mismatch. The `verify` command of 8 calls it as its first step.
     - Document the install steps in the repository README: Dafny and Z3 are needed only to change the Kernel; installing and running jsinfer needs neither.
     - Unit tests: a matching toolchain passes; a wrong version and a wrong digest are each reported by name.
     - _Requirements: 39.1_
-  - [ ] 1.3 Create the traceability matrix and the Trusted_Assumption register (`verification/traceability.csv`, `verification/trusted.toml`)
+  - [x] 1.3 Create the traceability matrix and the Trusted_Assumption register (`verification/traceability.csv`, `verification/trusted.toml`)
     - Create `verification/traceability.csv` with the columns `criterion, method, evidence`, plus a `primary` flag so that a criterion can list secondary evidence beside its one primary row. `method` is a Verification_Method: one of Proof, Checked, Static, Property, Example, Inspection (the glossary's order, strongest first), or Measured, which stands outside that order. `evidence` is a typed reference: `lemma:<Module>.<Name>`, `test:<pytest node id>`, `static:<test name>`, `check:<run-time check name>`, or `table:<benchmark table title>`.
     - Create `verification/trusted.toml` with one entry per Trusted_Assumption, each with an id, what is assumed, which guarantees depend on it, and a justification. Enter at least: the Dafny verifier; the Z3 solver; the Dafny-to-Python compiler and runtime; CPython; the Ingestor's parsers; the adapter; and the Format_Oracle, assumed only to be a fixed function.
     - Give the register a second section, `escapes`, for Dafny escapes (`assume`, `{:axiom}`, `{:verify false}`, `{:extern}`, bodyless declarations), each with file, declaration name, and justification. It starts empty: the Kernel is designed to need none, because the oracles are parameters.
@@ -42,80 +42,87 @@ Conventions used by every task:
     - Unit tests: both files parse; every required Trusted_Assumption is present; each rejection above is reported with the offending row or entry.
     - _Requirements: 39.7, 39.8_
 
-- [ ] 2. Feasibility check: a Dafny-to-Python spike and the checker's speed
-  - [ ] 2.1 Build the spike: a small Dafny `Json` and `Check` compiled to Python and called through a stub adapter (`kernel/spike/`, `scripts/kernel_spike.py`)
+- [x] 2. Feasibility check: a Dafny-to-Python spike and the checker's speed
+  - [x] 2.1 Build the spike: a small Dafny `Json` and `Check` compiled to Python and called through a stub adapter (`kernel/spike/`, `scripts/kernel_spike.py`)
     - Write about 50 lines of Dafny: a `Json` datatype (null, boolean, number as `real`, string, array, object) and a `Check` function for `type` and `properties` only, with a lemma that it equals a ghost `Valid` for those two keywords. No other Kernel code is written before this task ends.
     - Verify it with the pinned toolchain under the resource limit, translate it with `dafny translate py`, and call the result from a stub adapter that converts Python values to the compiled types (`int` exactly, `float` through `as_integer_ratio()`, `str` as a sequence of Unicode scalar values).
     - Confirm on the pinned version each fact the design relies on, and write down any that differs: `real` compiles to an exact rational; strings are sequences of Unicode scalar values under `--unicode-char`; `--resource-limit` bounds a proof by solver resource units; `--random-seed` (or `measure-complexity --iterations`) re-verifies under other seeds; translating the same source twice gives byte-identical Python; and the translated modules can be imported from a subpackage directory without editing them.
     - Check that an astral character, a 100-digit integer, `1.0`, and `-0.0` pass through the stub adapter and come back as expected.
     - _Requirements: 36.1, 39.1, 39.3_
-  - [ ] 2.2 Measure documents per second of the compiled checker (`scripts/kernel_spike.py`)
+  - [x] 2.2 Measure documents per second of the compiled checker (`scripts/kernel_spike.py`)
     - Generate, from a fixed seed, a collection with the shape of criterion 29.6: 100,000 newline-delimited documents, mean serialized size at most 2 KB, at most 1,000 distinct Paths, nesting depth up to 10. Build by hand the `type` and `properties` schema that describes it.
     - Time three parts separately on the Reference_Laptop: parsing, conversion through the stub adapter, and the compiled `Check`. Report documents per second for one process and for 8 worker processes over fixed-size chunks, as the median of 3 runs.
     - From those numbers, estimate the time to certify one run on the 29.6 collection and the time to certify every run of the benchmarks of Requirements 31 and 33 at their proposed sizes. State the assumption that the full `Check` costs more per document than the two-keyword spike, with a measured factor from a schema using nested `properties` at depth 10.
     - _Requirements: 36.1_
-  - [ ] 2.3 Decide the verification tool and record the decision (`design.md`, Open Decisions, "Verification tool")
+  - [x] 2.3 Decide the verification tool and record the decision (`design.md`, Open Decisions, "Verification tool")
     - Choose one of three outcomes and write it, with the measured documents per second, into the Open Decisions row: (1) Dafny as designed; (2) Dafny for `Widens`, `Disjoint`, `Join`, and `Canon`, with harness certification limited to collections of at most `bench.certify_max_documents` documents (a Resource_Parameter with no limit by default) and the numbers of certified and skipped runs reported; (3) the Lean 4 fallback with a native checker, which replaces `kernel/` and the adapter and keeps the rest of the design.
     - Present the numbers and the proposed outcome to the user and take their decision; the requirements give no numeric cut-off, so this is not decided silently.
     - For outcome (2), record the value chosen for `bench.certify_max_documents`; 38 reads it and reports each run above it as skipped; for outcome (3), stop and return to the design before 3.
     - Delete `kernel/spike/` once the decision is recorded; nothing from the spike is imported by later code.
     - _Requirements: 36.1_
 
-- [ ] 3. Kernel data and specification: Json, Schema, Guard, Valid
-  - [ ] 3.1 Define JSON values in the Kernel (`kernel/Json.dfy`)
+- [x] 3. Kernel data and specification: Json, Schema, Guard, Valid
+  - [x] 3.1 Define JSON values in the Kernel (`kernel/Json.dfy`)
     - Define `datatype Json = Null | Bool(b) | Num(n: real) | Str(s: string) | Arr(seq<Json>) | Obj(seq<(string, Json)>)`. Numbers are `real` (a Number_Value, exact); strings are sequences of Unicode scalar values. No floating-point type appears anywhere in the Kernel.
     - Define the well-formedness predicate for objects: keys are distinct and in strictly increasing code-point order, at every depth. With it, Dafny equality on `Json` is JSON equality with numbers compared by Number_Value, which is the equality `enum`, `const`, and `uniqueItems` use.
     - Define `Size(v)`, strictly larger than the size of every member or element, with the lemmas the termination measures need. Define `IsInteger(n)` as a zero fractional part, and `Pointer` as a sequence of string tokens with a function that appends an object key or an array index.
     - The module imports nothing outside `kernel/`.
     - _Requirements: 36.1, 36.2_
-  - [ ] 3.2 Define schemas of the Kernel_Fragment (`kernel/Schema.dfy`)
+  - [x] 3.2 Define schemas of the Kernel_Fragment (`kernel/Schema.dfy`)
     - Define `datatype Schema = True | False | Node(Keywords)` and `Root(schema, defs: map<string, Schema>)`. `Keywords` has one optional field per keyword of criterion 2.4: `type`, `properties`, `required`, `additionalProperties`, `patternProperties`, `propertyNames`, `items`, `prefixItems`, `contains`, `enum`, `const`, `format`, `pattern`, the four numeric bounds, `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `uniqueItems`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else`, `dependentRequired`, and `$ref` as the name of a `$defs` entry.
     - Hold the annotation keywords of criterion 2.10, `$schema`, the root `$id`, and the `x-` keywords in one separate field of `Keywords` (a map from keyword name to a `Json` value), so they survive a round trip and `Valid` never reads them.
     - Define `datatype Pattern` with the constructor `Opaque(source: string)`. 61 adds `Frag(Regex)` together with the reference matcher; until then every `pattern` and every `patternProperties` key is `Opaque` and is decided by the pattern oracle, as criterion 36.2 states. Every function that takes a Pattern by case names `Opaque` explicitly and has no wildcard case, so each one must be revisited when the second constructor arrives.
     - Hold every list-valued keyword (`type`, `required`, `enum`, each `dependentRequired` list, the combinator lists, `prefixItems`) as a sequence in document order, and `properties`, `patternProperties`, and `dependentRequired` as sequences of pairs with distinct keys in code-point order, so a conversion from a schema document and back loses nothing and 51 has an order to canonicalize.
-    - Define schema well-formedness: bounds that count things are non-negative integers, combinator lists are non-empty, lists that the draft requires to hold unique members do, and `type` names come from the seven JSON type names.
+    - Define schema well-formedness: bounds that count things are non-negative integers, combinator lists are non-empty, a `type` list and `prefixItems` hold at least one member (as the draft's meta-schema requires, so that a well-formed Kernel schema is a valid schema document), lists that the draft requires to hold unique members do, and `type` names come from the seven JSON type names.
     - _Requirements: 36.2_
-  - [ ] 3.3 Define and decide Guardedness (`kernel/Schema.dfy`)
+  - [x] 3.3 Define and decide Guardedness (`kernel/Guard.dfy`)
     - Write `Guard(root)`, an executable function that returns a rank for every `$defs` entry, or `None`. A reference reached from the top of its entry (or of the root schema) through at least one of `properties`, `patternProperties`, `additionalProperties`, `items`, `prefixItems`, or `contains` is guarded and puts no condition on ranks; any other reference (directly in the entry, or under `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else`, or `propertyNames` only) must name an entry of strictly lower rank than the entry it sits in (the root schema ranks above every entry).
     - `Guard` returns `None` when a reference names a missing entry or when the unguarded references form a cycle, and a rank assignment otherwise. Prove both directions: a returned assignment satisfies the rank condition, and `None` is returned only when no assignment exists.
     - Example lemmas (or tests after 7): a list-like recursive entry referenced through `properties` is Guarded; an entry that references itself directly, or two entries that reference each other through `anyOf`, are not.
     - _Requirements: 36.2, 8.9_
-  - [ ] 3.4 Write the specification `Valid` (`kernel/Valid.dfy`)
-    - Write `ghost predicate Valid(root, s, v, o: Oracles)` as a direct transcription of draft 2020-12: `True` accepts, `False` rejects, and a `Node` accepts a value when every keyword present accepts it. `Oracles(format: (string, string) -> bool, pattern: (string, string) -> bool)` are parameters; no lemma assumes anything about them.
+  - [x] 3.4 Write the specification `Valid` (`kernel/Valid.dfy`)
+    - Write the specification as a direct transcription of draft 2020-12: the core `ghost predicate Holds(root, ranks, rank, s, v, o: Oracles)`, which evaluates a subschema at a rank, and on top of it `Valid(root, v, o)` for the root schema and `ValidEntry(root, name, v, o)` for a `$defs` entry, both with the ranks `Guard` computes: `True` accepts, `False` rejects, and a `Node` accepts a value when every keyword present accepts it. `Oracles(format: (string, string) -> bool, pattern: (string, string) -> bool)` are parameters; no lemma assumes anything about them.
     - Fix the points criterion 36.2 names: `integer` accepts every number with a zero fractional part; `minLength` and `maxLength` count Unicode scalar values; `enum`, `const`, and `uniqueItems` use `Json` equality; `format` asks `o.format(name, string)`; an `Opaque` Pattern asks `o.pattern(source, string)`, for `pattern` and for the keys of `patternProperties` alike; annotation and `x-` keywords are ignored; a keyword applies only to values of its own JSON type and accepts all others.
     - Give the object and array keywords their draft meaning: `additionalProperties` governs members named by no `properties` key and matched by no `patternProperties` Pattern; `items` governs elements past `prefixItems`; `patternProperties` applies each subschema to the members whose key its Pattern matches, and `propertyNames` applies its subschema to each key as a string; `dependentRequired` requires the listed keys when its key is present; `contains` needs at least one accepted element; `if`/`then`/`else` apply `then` or `else` according to `if`, and `then`/`else` without `if` are ignored; `oneOf` needs exactly one accepted branch.
     - Make it terminate with `decreases Size(v), rank, s`, where `rank` is the `Guard` rank of the `$defs` entry being evaluated: a guarded reference is applied to a strictly smaller value, any other reference moves to a lower rank. `Valid` requires a Guarded, well-formed root and is then total for every finite value.
     - _Requirements: 36.2_
 
-- [ ] 4. Kernel checker (K1) and annotation neutrality (K8)
-  - [ ] 4.1 Write the checker for scalar keywords (`kernel/Check.dfy`)
+- [x] 4. Kernel checker (K1) and annotation neutrality (K8)
+  - [x] 4.1 Write the checker for scalar keywords (`kernel/Check.dfy`)
     - Define `Verdict = Accept | Reject(keyword: Pointer, instance: Pointer)` and `function Check(root, s, v, o): Verdict` with the same parameters and the same measure as `Valid`. The function carries the schema pointer and the instance pointer it has reached, and a `Reject` holds the JSON Pointer of one keyword the value fails, as that keyword's own location in the document (a keyword inside a referenced entry is reported at `/$defs/<name>/...`, not through the `$ref`), and the location of the failing value.
     - Implement the boolean schemas and the scalar keywords: `type`, `enum`, `const`, `format`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`.
     - Evaluate the keywords of a `Node` in one fixed order and return the first `Reject`, so the reported keyword is a function of the inputs.
     - _Requirements: 36.3_
-  - [ ] 4.2 Extend the checker to object and array keywords (`kernel/Check.dfy`)
+  - [x] 4.2 Extend the checker to object and array keywords (`kernel/Check.dfy`)
     - Implement `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `required`, `dependentRequired`, `minProperties`, `maxProperties`, `prefixItems`, `items`, `contains`, `minItems`, `maxItems`, and `uniqueItems`.
     - A failure inside a member or an element reports the pointer of the keyword inside the subschema and the location of the member or element; a failed `required` or `dependentRequired` reports the keyword at the object's location; a failed `contains` reports the `contains` keyword and the array's location.
     - `uniqueItems` compares elements by `Json` equality with a pairwise scan that needs no hashing.
     - _Requirements: 36.3_
-  - [ ] 4.3 Extend the checker to combinators, conditionals, and references (`kernel/Check.dfy`)
+  - [x] 4.3 Extend the checker to combinators, conditionals, and references (`kernel/Check.dfy`)
     - Implement `anyOf`, `oneOf`, `allOf`, `not`, `if`/`then`/`else`, and `$ref` to a `$defs` entry. A failed `anyOf`, `oneOf`, or `not` reports that keyword at the current instance; a failed `allOf` entry, `then`, `else`, or `$ref` reports the failing keyword inside it, which for a `$ref` is a keyword of the referenced `$defs` entry at its own location.
     - Prove termination with the measure of `Valid`; `Check` requires a Guarded, well-formed root and never recurses on a missing entry.
     - _Requirements: 36.3_
-  - [ ] 4.4 Prove checker correctness
+  - [x] 4.4 Prove checker correctness
     - **Kernel theorem K1: `Check(r, s, v, o).Accept? <==> Valid(r, s, v, o)` for every Guarded Kernel_Fragment root, value, and oracle pair, and a `Reject` names a keyword whose assertion the value fails.**
     - **Establishes: Requirements 37.1, 36.3, and the meaning of the Certificate claim in Requirement 38**
     - Lemma `Check.CheckCorrect`, by induction on the measure of `Valid`; `Check` mirrors `Valid` keyword by keyword, so there is one case per keyword. State "names a failing keyword" as a ghost predicate that resolves the reported pointer to a keyword of the schema and says `Valid` restricted to that keyword is false at the reported instance.
     - No `assume`, axiom, or bodyless declaration. Note beside the lemma the two mutations 52 enters in the mutation register: a code mutation (`Check` counting string length in UTF-16 units) and a statement mutation (dropping the Guarded precondition from `CheckCorrect`). Each must make `Check.CheckCorrect` fail.
-  - [ ] 4.5 Write `Strip` (`kernel/Canon.dfy`)
+  - [x] 4.5 Write `Strip` (`kernel/Canon.dfy`)
     - Write `Strip(root)`, which empties the annotation field of every `Keywords` in the root schema and in every `$defs` entry and leaves every other keyword as it is. `Canon.dfy` holds only `Strip` at this milestone; 51 adds `Canon`.
     - Prove that `Strip` keeps well-formedness and the `Guard` result, and that it is idempotent.
     - _Requirements: 36.2, 3.9_
-  - [ ] 4.6 Prove annotation neutrality
+  - [x] 4.6 Prove annotation neutrality
     - **Kernel theorem K8: `Valid(r, v) <==> Valid(Strip(r), v)`, so adding, changing, or removing an annotation keyword or an `x-` keyword anywhere changes the set of accepted values in no way.**
     - **Establishes: Requirements 37.8, 26.11, and the last clause of 3.9**
     - Lemma `Canon.AnnotationsNeutral`, by induction on the measure of `Valid`: `Valid` never reads the stripped field. Add the corollary that two roots with equal `Strip` accept the same values.
     - Note for 52: a code mutation (`Strip` also dropping `format`) and a statement mutation (dropping the Guarded precondition from `AnnotationsNeutral`). Each must make `Canon.AnnotationsNeutral` fail.
+  - As built (2026-12-10):
+    - The entry points are `Check(root, v, o)` for the root schema and `CheckEntry(root, name, v, o)` for a `$defs` entry, as `Valid` and `ValidEntry` are; the recursive function `CheckAt` takes the subschema. It carries no pointers on the way in: a failure builds its two pointers on the way out, so an accepted value costs no pointer work.
+    - `Check` requires a Guarded root only, not a well-formed one, and `CheckCorrect` holds without well-formedness.
+    - `Valid.dfy` gained `Keyword`, `Name`, and `KeywordHolds` (the meaning of one keyword of a schema object) with `HoldsByKeyword`; "names a failing keyword" is `Check.NamesFailure`, stated with `KeywordHolds`. The predicates the checker runs (`HasType`, `Matches`, `HasKey`, `PrefixLength` and the three that sort a member under `properties`, `patternProperties`, or `additionalProperties`) are no longer ghost.
+    - A member key that fails `propertyNames` is reported as the `propertyNames` keyword at the object, not as a keyword inside the subschema at the key.
+    - The code mutations make a lemma the theorem rests on fail (`Check.PassesDecides`; `Canon.StrippedNode`), not the theorem by name; the statement mutations make the theorem itself fail. All four were run by hand on 2026-12-10.
+    - The `properties` lookup is a linear scan per member. The checker recurses a few frames per nesting level and loops over lists, so 7's adapter sets the recursion limit by document depth, not length.
 
 - [ ] 5. Kernel Naive_Merge join (K2)
   - [ ] 5.1 Write `NaiveOf` and `Join` (`kernel/Naive.dfy`)
@@ -204,14 +211,14 @@ Conventions used by every task:
     - **Validates: Requirements 36.4, 36.5, 39.6**
 
 - [ ] 8. The verify and trace commands, the Trusted_Assumption register, and the verified-build stamp
-  - [ ] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
+  - [x] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
     - `scripts/verify.py verify` first checks the installed Dafny and Z3 against `toolchain.toml` (version and SHA-256) and stops with the mismatch when they differ.
-    - It then runs `dafny verify` over the whole of `kernel/` with the per-proof resource limit from `toolchain.toml` and a fixed `--random-seed`. It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the runs under further seeds.
+    - It then runs `dafny verify` over the whole of `kernel/` with the options and the per-proof resource limit from `toolchain.toml` (`dafny verify` takes no seed and is deterministic for a given toolchain). It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the seed-varied runs, which use `dafny measure-complexity --mutations`.
     - Print one line per module with the proofs checked and the largest resource use, so a proof close to the limit is visible before it becomes unstable.
     - Add a CI job that runs `verify` on every change under `kernel/` and nightly.
     - Tests on a fixture Kernel directory (small `.dfy` files, skipped when Dafny is absent): a passing file exits 0; a false lemma exits non-zero and is named; a lemma that exceeds a tiny resource limit is reported as over the limit.
     - _Requirements: 39.1_
-  - [ ] 8.2 Add the escape scan against the Trusted_Assumption register (`scripts/verify.py`, `verification/trusted.toml`)
+  - [x] 8.2 Add the escape scan against the Trusted_Assumption register (`scripts/verify.py`, `verification/trusted.toml`)
     - Before running any proof, scan every `kernel/*.dfy` for `assume` statements, `{:axiom}`, `{:verify false}`, `{:extern}`, and functions, predicates, or lemmas without a body. Ignore matches inside comments and string literals.
     - Compare what is found with the `escapes` section of `trusted.toml` by file and declaration name. Fail and list each escape the register does not name, and each register entry that matches nothing in the source.
     - Also fail when a required Trusted_Assumption entry (the list of criterion 39.8) is missing from the register.
@@ -228,7 +235,7 @@ Conventions used by every task:
     - `stamp.py` exposes `kernel_stamp()`, returning the Kernel version, the digest of the installed generated files, and `verified`, which is true exactly when that digest equals the one in the shipped `verified.json`. A missing or unreadable `verified.json` gives `verified = false`. It never raises and never stops a run; 25 records the result in the Inference_Report and 28 in the Certificate.
     - Tests: a clean tree is verified; one changed byte in a generated file gives `verified = false`; a missing `verified.json` gives `verified = false`; the digest does not depend on the order in which the file system lists the files; a built wheel contains `verified.json`.
     - _Requirements: 39.9, 39.3_
-  - [ ] 8.5 Write the `trace` command (`scripts/verify.py`, `verification/traceability.csv`)
+  - [x] 8.5 Write the `trace` command (`scripts/verify.py`, `verification/traceability.csv`)
     - `scripts/verify.py trace` parses every acceptance criterion of Requirements 1 to 39 out of `requirements.md` (requirement number and criterion number), notes which are phrased "FOR ALL", and parses each Table 2 row into the ordered list of methods its Method cell names, separated by `;` (for example "Checked; Proof"; the method is the first word of each part, so "Proof for the canonical form" reads as Proof), together with the Kernel theorems (K1 to K10) its Evidence cell names.
     - It reads `traceability.csv` and resolves each evidence reference: a lemma by name in `kernel/`; a test by pytest node id; a static rule by test name; a run-time check as `module:function` naming a function under `src/jsinfer/`; a benchmark table by its title in `bench/reporting.py`.
     - It fails when: a criterion has two primary rows; a row names a criterion that does not exist; evidence does not resolve; a "FOR ALL" criterion has the method Example or Inspection; or a Table 2 criterion has a primary method weaker than the first method of its row.
@@ -246,21 +253,21 @@ Conventions used by every task:
 ### M1: Core
 
 - [ ] 10. Determinism and sampling utilities and the static source rules
-  - [ ] 10.1 Implement seeded random streams, canonical ordering, and the canonical JSON encoder (`src/jsinfer/core/determinism.py`)
+  - [x] 10.1 Implement seeded random streams, canonical ordering, and the canonical JSON encoder (`src/jsinfer/core/determinism.py`)
     - `rng(seed, purpose, *keys)` returns `np.random.default_rng(SeedSequence(seed, spawn_key=(h(purpose), *map(h, keys))))`, where `h` is a 32-bit BLAKE2b digest of the key's canonical bytes (UTF-8 for a string, decimal text for an integer, the rendered string for a Path). A stream is named by its use (Technique and Path), never by execution order.
     - `DEFAULT_SEED = 0`, a constant that is not derived from the clock or from system entropy.
     - Ordering helpers that sort strings by Unicode code point and return the members of a set or the items of a dict in that order, so callers never iterate a hashed collection directly. Python's `hash()` is not used anywhere.
-    - `canonical_dumps(value) -> bytes`: the one encoder for every JSON file the tool writes, `json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n"` in UTF-8 with the stdlib encoder (which writes integers of any size exactly). `canonical_bytes(value)` is the compact single-line form used for digests and stored documents, and `digest(value)` is its SHA-256.
+    - `canonical_dumps(value) -> bytes`: the one encoder for every JSON file the tool writes, `json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n"` in UTF-8 with the stdlib encoder (which writes integers of any size exactly). `canonical_bytes(value)` is the compact single-line form used for digests and stored documents, which keeps the key order of every object as written. `sorted_canonical_bytes(value)` is the same form with the keys of every object in code-point order, and `digest(value)` is the SHA-256 of that, so two values that are equal as JSON apart from key order have the same digest; every digest of a schema, a model, or a configuration is taken with `digest`.
     - Unit tests: the same seed, purpose, and keys give the same stream in two processes with different `PYTHONHASHSEED` values; different purposes or keys give different streams; `canonical_dumps` rejects NaN and infinities and writes a 100-digit integer exactly.
     - _Requirements: 27.2, 27.14_
-  - [ ] 10.2 Implement the worker pool helpers (`src/jsinfer/core/workers.py`)
+  - [x] 10.2 Implement the worker pool helpers (`src/jsinfer/core/workers.py`)
     - `chunks(n_items, chunk_size)` splits work into fixed-size units that depend only on the data and the chunk-size Resource_Parameter, never on the worker count.
     - `run_chunks(fn, units, workers, stage)` runs the units with joblib (loky) in at most `workers` processes and returns the results in submission order; with one worker the units run in the calling process. Callers reduce the results only with exact operations (integer counts, or `math.fsum` for floats), so a reduction does not depend on how the units were grouped.
     - `single_threaded()` limits the OpenMP and BLAS pools that threadpoolctl controls to one thread inside every unit, with one worker too, so a unit sees one thread whatever the worker count.
     - An error raised inside a worker is re-raised in the parent with the stage name attached.
     - Unit tests: results are identical for worker counts 1, 2, and 4; a failing unit surfaces with its stage name.
     - _Requirements: 27.5, 29.4_
-  - [ ] 10.3 Implement seeded uniform sampling (`src/jsinfer/core/sampling.py`)
+  - [x] 10.3 Implement seeded uniform sampling (`src/jsinfer/core/sampling.py`)
     - `sample_indices(n, k, rng)` returns `sorted(rng.choice(n, size=k, replace=False))` when `n > k`, and all `n` indices with no draw when `n <= k`.
     - It also returns a `SampleInfo(sampled, total)` when a sample was drawn and `None` otherwise; this is the value a Technique puts in the `sample` field of a Provenance_Record.
     - `sample_size(technique_id, resources)` reads the sample-size Resource_Parameter the Technique registry names for a Technique declared super-linear, so a Technique never chooses its own sample size.
@@ -278,24 +285,24 @@ Conventions used by every task:
     - Each failure message names the file, the line, and the rule, and the test fails the build.
     - Unit tests of the lint itself: one small source fixture per rule that must be reported, and one compliant fixture per rule that must pass; a file under a `kernel/_generated/` directory that iterates a `set` is not reported; a clock call in an allow-listed module is not reported and the same call in any other module is.
     - _Requirements: 27.14_
-  - [ ] 10.6 Add the lock-file and supported-interpreter checks (`tests/unit/test_lockfile.py`, CI configuration)
+  - [x] 10.6 Add the lock-file and supported-interpreter checks (`tests/unit/test_lockfile.py`, CI configuration)
     - A test parses `uv.lock` and `pyproject.toml` and fails when any package resolves to more than one version, or when a direct dependency is not pinned with `==`. The lock covers the dependencies used only by the Trainer and the Evaluation_Harness too.
     - A test checks that the supported CPython minor versions declared in the project metadata start at 3.11.
     - The CI matrix installs from the lock file and runs the test suite on every declared CPython minor version, on macOS and on Linux. The integration tests of 27, which run the tool end to end through the API and the command line, run on every cell of this matrix.
     - _Requirements: 29.1, 29.5_
 
 - [ ] 11. Core data models (Path, JSON value model, ObservationStore and views, Schema_Model, Provenance_Record, Inference_Report)
-  - [ ] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
+  - [x] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
     - `Step(kind, key)` is a frozen, ordered dataclass with kind 0 = Key (carries the key), 1 = Elem (`[*]`), 2 = MapVal (`{*}`), so steps order Key < Elem < MapVal and keys order by code point. `Path = tuple[Step, ...]`, and `()` is the root.
     - `render(path)` writes `$`, `.name` (or `["name"]` when the name is not an identifier), `[*]`, and `{*}`, for example `$.users[*].tags{*}`; `parse(text)` is its inverse and raises `ValueError` on malformed text.
     - `ShapePath` is the column key of the ObservationStore: a tuple of `{*}` and `[*]` steps only, since every object step is a wildcard there.
     - Tuple positions are not Path steps: all elements of an array share the one `[*]` step.
     - Unit tests: render and parse round trip, including keys with dots, quotes, and non-ASCII characters; sort order.
     - _Requirements: 27.6_
-  - [ ] 11.2 Implement the JSON value model (`src/jsinfer/core/jsonvalue.py`)
+  - [x] 11.2 Implement the JSON value model (`src/jsinfer/core/jsonvalue.py`)
     - `JType` is an `IntEnum`: NULL 0, BOOLEAN 1, INTEGER 2, NUMBER 3, STRING 4, ARRAY 5, OBJECT 6. `jtype(value)` returns INTEGER for every number with a zero fractional part (`1`, `1.0`, `1e3`, `-0.0`) and NUMBER for every other number; booleans are never numbers.
     - `canonical_key(scalar)` is `(type_rank, value)` with an integral number turned into `int(x)`, so `1` and `1.0` share a key and `true` and `1` do not. This is JSON Schema instance equality and `enum` equality, and numbers compare by Number_Value (an integer of any size exactly; a non-integral literal by its binary64 value).
-    - `canonical_value(value)` gives the representative that is written out: an integral float becomes an `int`, recursively through arrays and objects. `value_order(value)` orders any two JSON values by type rank, then value, with arrays and objects ordered by their canonical bytes.
+    - `canonical_value(value)` gives the representative that is written out: an integral float becomes an `int`, recursively through arrays and objects. `value_order(value)` orders any two JSON values by type rank, then value, with all numbers taken as one type and ordered by Number_Value (so `0.5, 1, 1.5, 2` sort in that order), and arrays and objects ordered by their canonical bytes.
     - `type_names(jtypes)` returns the `type` list for a set of observed JTypes in the order null, boolean, integer, number, string, array, object, listing `integer` when every observed number is INTEGER and `number` otherwise, never both.
     - `code_points(s)` counts string length in Unicode code points.
     - Unit tests: `1.0`, `1e3`, `-0.0`, 2^70, and `0.1` classify and compare as stated; `type_names` over mixed integers and non-integral numbers lists `number` only.
@@ -353,7 +360,7 @@ Conventions used by every task:
     - _Requirements: 2.4, 2.7_
 
 - [ ] 12. Configuration, the Technique registry, the threshold and resource registries, and the Model_Bundle reader
-  - [ ] 12.1 Implement the Technique registry (`src/jsinfer/config/registry.py`)
+  - [x] 12.1 Implement the Technique registry (`src/jsinfer/config/registry.py`)
     - `TechniqueSpec(id, area, tier, default_enabled, implemented, prerequisites, superlinear, sample_param, thresholds)`. A duplicate id fails at import.
     - Register the 35 Techniques of Table 1 under unique ids: `variants.minhash_lsh`, `variants.dbscan`, `variants.hdbscan`, `variants.bernoulli_mixture`; `groups.fpgrowth_slim`, `groups.bmf`; `structure.hybrid_record_map`, `structure.shared_defs`, `structure.recursion`, `structure.array_grammar`; `rules.cooccurrence`, `rules.decision_trees`, `rules.exclusion`, `rules.keys`, `rules.fd_ind`; `values.latent_type`, `values.format`, `values.semantic_type`, `values.pattern`, `values.enum_estimation`, `values.bounds`; `robust.isolation_forest`, `robust.lof`, `robust.mdl_exceptions`, `robust.change_point`; `decide.mdl`, `decide.dm_record_map`, `decide.dm_closed_record`, `decide.dm_tuple_list`, `decide.dm_closed_enum`, `decide.dm_merge_split`, `decide.weak_supervision`; `corpus.name_suggest`, `corpus.cf_suggest`, `corpus.nearest_schema`.
     - Tiers: Must for the four `variants.*`, `rules.cooccurrence`, `values.latent_type`, `values.format`, `values.enum_estimation`, `values.bounds`, `decide.mdl`, and the five `decide.dm_*`; Could for `groups.bmf`, `structure.array_grammar`, `rules.keys`, `rules.fd_ind`, `values.semantic_type`, `robust.change_point`, and `corpus.cf_suggest`; Should for the rest.
@@ -361,13 +368,13 @@ Conventions used by every task:
     - DBSCAN, HDBSCAN, LOF, FP-growth, BMF, decision trees, FD/IND discovery, pattern induction, and change points are declared super-linear, each with the name of its `sample.*` Resource_Parameter.
     - Smoke test (`tests/unit/test_registry.py`): every semicolon-separated entry of Table 1 maps to exactly one registered id; registering an id twice fails; every super-linear entry names a sample parameter and no other entry does.
     - _Requirements: 28.1, 29.8_
-  - [ ] 12.2 Implement the Decision_Point table (`src/jsinfer/config/registry.py`)
+  - [x] 12.2 Implement the Decision_Point table (`src/jsinfer/config/registry.py`)
     - `DecisionPointSpec(kind, serving, fallback_doc, fallback, tie_rule)`: `serving` lists the Technique ids that serve the kind in priority order, `fallback` is a function that returns a constant outcome and invokes no Technique, and `tie_rule` is the name (a string, or none) of the description-length tie rule a requirement mandates for that kind; this table holds only the names, and 20 implements the function behind each name and applies it in the DecisionEngine: `record_or_map` → Record, `tuple_or_list` → List, `array_pattern` → the plain List or Tuple schema, `string_constraint` → no Pattern, then fewer sub-patterns, `closed_or_open_enum` → open, `bound` → the candidate nearest the observed extreme, `value_exception` → widening. `serves(technique_id)` and `rank(technique_id, kind)` are derived from this one table. 20 adds one more field to the spec, the boolean `always_mdl` (default false), for a kind whose requirement selects by description length whatever the state of `decide.mdl`; build every entry here with keyword arguments, so that the added field changes no entry.
     - Register every Decision_Point kind with exactly one Fallback_Behavior: `record_or_map` → Record; `record_map_partition` → no partition; `closed_or_open_record` → open; `variant_grouping` → one Variant; `merge_or_split` → split; `field_groups` → none; `tuple_or_list` → List; `array_pattern` → the plain List or Tuple schema; `shared_definition` → inline; `cooccurrence_rule`, `discriminator`, `exclusion_rule`, `key`, `reference`, `fd`, `string_constraint`, `suggestion` → none; `closed_or_open_enum` → open; `bound` → omit; `document_outlier` → not flagged; `value_exception` → widen; `version_split` → single schema; `relaxation` → the documented candidate order, least widening first; `judgment_model` → the Decision_Model trained on synthetic examples only.
     - Serving Techniques per kind, in priority order: `record_or_map`: `decide.dm_record_map`, `decide.mdl`; `record_map_partition`: `structure.hybrid_record_map`; `closed_or_open_record`: `decide.dm_closed_record`, `decide.mdl`; `variant_grouping`: `variants.minhash_lsh`, `variants.dbscan`, `variants.hdbscan`, `variants.bernoulli_mixture`; `merge_or_split`: `decide.dm_merge_split`, `decide.mdl`; `field_groups`: `groups.fpgrowth_slim`, `groups.bmf`; `tuple_or_list`: `decide.dm_tuple_list`, `decide.mdl`; `array_pattern`: `structure.array_grammar`; `shared_definition`: `structure.shared_defs`, `structure.recursion`; `cooccurrence_rule`: `rules.cooccurrence`; `discriminator`: `rules.decision_trees`; `exclusion_rule`: `rules.exclusion`; `key`: `rules.keys`; `reference` and `fd`: `rules.fd_ind`; `string_constraint`: `values.latent_type`, `values.format`, `values.semantic_type`, `corpus.name_suggest`, `corpus.cf_suggest`, `values.pattern`; `closed_or_open_enum`: `decide.dm_closed_enum` (it serves only while `values.enum_estimation` is enabled; record this serving gate in the entry), `values.enum_estimation`; `bound`: `values.bounds`; `document_outlier`: `robust.isolation_forest`, `robust.lof`; `value_exception`: `robust.mdl_exceptions`; `version_split`: `robust.change_point`; `suggestion`: `corpus.name_suggest`, `corpus.cf_suggest`; `relaxation`: `decide.mdl`; `judgment_model`: `decide.weak_supervision`. The design's table gives `corpus.nearest_schema` no Decision_Point kind, so it serves none.
     - A serving id that 12.1 did not register fails at import.
     - `describe()` returns, for every Technique, its id, default state, served Decision_Points, rank in each one's priority order, prerequisites, and the Fallback_Behavior of each served Decision_Point.
-    - Smoke test (`tests/unit/test_registry.py`): every kind has exactly one Fallback_Behavior; every Technique other than `corpus.nearest_schema` serves at least one kind; priority ranks within a kind are distinct; each fallback runs without importing a Technique module; `describe()` has one entry per registered Technique.
+    - Smoke test (`tests/unit/test_decision_points.py`): every kind has exactly one Fallback_Behavior; every Technique other than `corpus.nearest_schema` serves at least one kind; priority ranks within a kind are distinct; each fallback runs without importing a Technique module; `describe()` has one entry per registered Technique.
     - _Requirements: 28.1, 28.3_
   - [ ] 12.3 Implement the Resource_Parameter registry and reader (`src/jsinfer/config/resources.py`)
     - `SettingSpec(name, type, range, default)` and a single table of Resource_Parameters. Register `workers` (integer ≥ 1, default `os.cpu_count()`), `ingest.chunk_size` (default 2,000), and every `sample.*` parameter the Technique registry names (`sample.dbscan` 5,000, `sample.hdbscan` 5,000, `sample.lof` 20,000, `sample.fpgrowth` 50,000, `sample.bmf` 20,000, `sample.trees` 50,000, `sample.fd` 100,000, `sample.patterns` 20,000, `sample.changepoint` 20,000), each an integer ≥ 1 (the unit is the Technique's own: signatures for DBSCAN and HDBSCAN, documents for LOF, objects for FP-growth, distinct values for pattern induction). Later tasks add the parameters of their components to this table (for example 22 adds `minhash.perm` and `lsh.bands`). A `SettingSpec` describes one parameter on its own; a rule that relates two parameters is a cross-setting check of the Run_Configuration validation (12.5).
@@ -426,7 +433,7 @@ Conventions used by every task:
   - [ ] 13.1 Implement document parsing (`src/jsinfer/io/ingest.py`)
     - `parse_document(data: bytes) -> (value, parser)` strips one leading UTF-8 byte order mark, then tries orjson first. The stdlib `json` parser runs only when orjson raises, or when orjson's result contains an integral float with magnitude ≥ 2^63, which marks an integer orjson could not hold exactly; the stdlib result preserves every integer exactly.
     - The stdlib path decodes strict UTF-8 and uses `parse_constant` to reject `NaN`, `Infinity`, and `-Infinity`. Comments, trailing commas, single-quoted strings, more than one top-level value, a second byte order mark, and invalid UTF-8 fail with both parsers.
-    - These are parse failures with an explicit reason, although the literal is well-formed: a number that overflows an IEEE double, a string with an unpaired surrogate escape, an integer longer than the interpreter's integer conversion limit, and nesting deeper than `MAX_NESTING_DEPTH`, a module constant set to a depth both parsers and the recursive stages handle (the design names the constant without a value; propose one at 17).
+    - These are parse failures with an explicit reason, although the literal is well-formed: a number that overflows an IEEE double, a string with an unpaired surrogate escape, an integer longer than the interpreter's integer conversion limit, and nesting deeper than `MAX_NESTING_DEPTH = 200`, a module constant: the compiled Kernel and the recursive stages recurse once or a few times per nesting level, and 200 levels stay well inside Python's default recursion limit.
     - Any top-level JSON type is a document: object, array, string, number, boolean, or null. The requirements do not say what a repeated key in one object means; take the last value, which is what both parsers return, and raise the choice at 17.
     - A failure raises `ParseFailure(reason, line, column)`: the line and column come from the stdlib parser's `JSONDecodeError` (`lineno`, `colno`), or the line from the count of newlines before the offending byte for invalid UTF-8. The Ingestor adds the record's starting line, so a reported line is a line of the file.
     - Unit tests: each forbidden construct; 2^64, 2^200, and `-2^63 - 1` preserved exactly; `1e30` (a legitimate large float) parses to the same float; a document with a byte order mark.
@@ -604,27 +611,27 @@ Conventions used by every task:
   - All unit, property, and integration tests of 10 to 16 pass under the `ci` profile on every cell of the interpreter matrix, and the static source rules and the validator import lint pass.
   - `scripts/verify.py verify` passes, and `scripts/verify.py trace` reports a row with resolving evidence for every criterion this milestone implements.
   - `jsinfer list-techniques` shows 35 Techniques, all registered as unimplemented and disabled; `naive_merge` on a sample collection emits a schema that the Validator accepts every document against and that equals the Kernel's fold of `Join` over `NaiveOf`.
-  - Raise with the user: the smoke-test results for integers beyond 64 bits, overflowing doubles, and unpaired surrogates in jsonschema-rs, and whether the last two stay parse failures; the value of `MAX_NESTING_DEPTH` and the last-value rule for a repeated object key; the default values of `ingest.chunk_size` and the `sample.*` Resource_Parameters; shipping a Model_Bundle with no artifacts as the default until one is trained; and the number of schemas the conformance check skips because the adapter refuses them.
+  - Raise with the user: the smoke-test results for integers beyond 64 bits, overflowing doubles, and unpaired surrogates in jsonschema-rs, and whether the last two stay parse failures; the last-value rule for a repeated object key; the default values of `ingest.chunk_size` and the `sample.*` Resource_Parameters; shipping a Model_Bundle with no artifacts as the default until one is trained; and the number of schemas the conformance check skips because the adapter refuses them.
 
 ### M2: Decisions
 
 - [ ] 18. Safe regex AST (the Pattern_Fragment): printer and parser
-  - [ ] 18.1 Define the safe regex AST and its printer (`src/jsinfer/values/patterns.py`)
+  - [x] 18.1 Define the safe regex AST and its printer (`src/jsinfer/values/patterns.py`)
     - Define immutable AST node types for the Pattern_Fragment: literal character, character class (a set of explicit ASCII characters and ASCII ranges), concatenation, alternation, and repetition (`?`, `*`, `+`, `{m}`, `{m,n}`). The constructors refuse a repetition applied to anything but a character class or a group, a non-ASCII class member, and `m > n`.
     - Provide the five named classes that producers of Patterns use: `[0-9]`, `[a-z]`, `[A-Z]`, `[A-Za-z]`, `[0-9A-Za-z]`.
     - `print_pattern(ast) -> str` writes every Pattern as `^(?:alt1|…|altk)$(?!\n)`: the body sits in one non-capturing group, and the closing `(?!\n)` is the only lookaround. Under ECMA-262 and Python `re` search semantics the printed Pattern then matches only when the body matches the whole string, including any trailing line terminator.
-    - Escape a literal only when it is an ECMA syntax character (`^$\.*+?()[]{}|/`); write every other character raw, non-ASCII ones included. Inside a class, escape `]`, `\`, `^`, and `-`. Never print a backreference, a flag, `.`, a shorthand class, or a Unicode property class.
+    - Escape a literal only when it is an ECMA syntax character (`^$\.*+?()[]{}|/`); write every other character raw, non-ASCII ones included. Inside a class, escape `[`, `]`, `\`, `^`, and `-` (an unescaped `[` is valid but makes Python `re` warn about a possible nested set). Never print a backreference, a flag, `.`, a shorthand class, or a Unicode property class.
     - A repeated literal is always wrapped in a group, so a repeated astral character prints as `(?:😀){2}` and means the same in UTF-16 and code-point engines.
     - `normalize(ast)` merges adjacent atoms whose classes overlap and flattens nested concatenations and alternations, so that a string has at most one decomposition under a normalized Pattern.
     - Unit tests: escaping of each syntax character, class printing, astral repetition, anchoring of one and of several alternatives, constructor refusals.
     - _Requirements: 14.4, 14.5_
-  - [ ] 18.2 Parse printed Patterns back into the AST (`src/jsinfer/values/patterns.py`)
-    - `parse_pattern(source: str) -> Ast | None` accepts exactly the strings of the form `^(?:…)$(?!\n)` whose body lies in the Pattern_Fragment and returns `None` for everything else (another anchoring, a capturing group, `.`, `\d`, a flag, a lookaround in the body, a non-ASCII class member, a repetition on a bare literal).
+  - [x] 18.2 Parse printed Patterns back into the AST (`src/jsinfer/values/patterns.py`)
+    - `parse_pattern(source: str) -> Ast | None` accepts exactly the strings of the form `^(?:…)$(?!\n)` whose body lies in the Pattern_Fragment and returns `None` for everything else (a repetition count above 1,000, groups nested more than 32 deep, another anchoring, a capturing group, `.`, `\d`, a flag, a lookaround in the body, a non-ASCII class member, a repetition on a bare literal).
     - `in_fragment(source: str) -> bool` is `parse_pattern(source) is not None`. Value sources that take a Pattern from outside the printer use it to set `details.pattern_fragment = false` in the Provenance_Record of a Pattern that does not parse, so that dialect agreement is claimed only for the Pattern_Fragment.
     - The parser is a pure function with no dependency on the rest of `values/`. The Kernel adapter calls it in 61 to tell a fragment Pattern (converted to the Kernel's `Regex` and decided by the Kernel's reference matcher) from an opaque one; until the Kernel contains the reference matcher, every Pattern is decided by the oracle and listed as oracle-decided in the Certificate. The printer and this parser must therefore be inverse on the fragment.
     - Unit tests: `parse_pattern(print_pattern(a)) == a` on hand-written normalized ASTs, and one rejected example for each construct outside the fragment.
     - _Requirements: 14.5_
-  - [ ] 18.3 Match a string against an AST and return its decomposition (`src/jsinfer/values/patterns.py`)
+  - [x] 18.3 Match a string against an AST and return its decomposition (`src/jsinfer/values/patterns.py`)
     - `match(ast, s) -> Decomposition | None` decides whether the whole string `s` (a sequence of Unicode code points) belongs to the language of the AST. On a match it returns the alternative index and, per token, the matched run length.
     - The matcher works on the AST directly, uses no regex engine, and terminates on every input, including nested repetitions with a zero lower bound.
     - The MDL_Scorer uses the decomposition to code a string under a Pattern, and the property test of this task uses the verdict as the meaning of "the unanchored body matches the entire string".
@@ -632,6 +639,7 @@ Conventions used by every task:
     - _Requirements: 14.4, 19.1_
   - [ ] 18.4 Write property test for pattern anchoring and dialect agreement
     - Inputs: safe regex ASTs paired with adversarial strings (non-ASCII, astral, `\n`, `\r`, U+2028, trailing line terminators) from `tests/strategies.py`. In this task the three engines (Python `re.search`, the ECMA-262 engine `regress`, and the Validator's `matches_pattern`) are compared with each other and with `match` of 18.3; the comparison with the Kernel's reference matcher is added in 61.
+    - Two limits on the generated ASTs, both stated in the test: no bounded repetition around a group that can match the empty string (the ECMA-262 reference engine `regress` does not terminate in reasonable time on such Patterns, for example `(?:(?:a*){2}){1,2}`; pattern induction never produces one), and repetition counts and group nesting inside the fragment's limits. The round trip `parse_pattern(print_pattern(a)) == a` is asserted on normalized ASTs only; for other ASTs the printed text denotes the same language.
     - **Property 24: Pattern anchoring and dialect agreement**
     - **Validates: Requirements 14.4, 14.5, 39.6**
 
@@ -1291,15 +1299,15 @@ Conventions used by every task:
 ### M3: Learning
 
 - [ ] 31. Field-name normalization, the Synthetic_Generator, and labels
-  - [ ] 31.1 Implement field-name normalization (`src/jsinfer/corpus/normalize.py`)
+  - [x] 31.1 Implement field-name normalization (`src/jsinfer/corpus/normalize.py`)
     - `normalize_name(name: str) -> tuple[str, ...]`: split the name into tokens at every underscore, at every hyphen, and at each transition from a lowercase letter or a digit to an uppercase letter; drop empty tokens; apply `casefold()` to every token.
     - `emailAddress`, `email_address`, `email-address`, and `EMAIL_ADDRESS` must all give `("email", "address")`. Characters other than underscores and hyphens never split and are never removed (`$schema` gives `("$schema",)`); a name made only of underscores and hyphens, and the empty string, give the empty tuple. A run of uppercase letters is one token (`HTTPServer` gives `("httpserver",)`), because the rule splits only after a lowercase letter or a digit.
     - Provide `render_normalized(tokens) -> str` (tokens joined by `_`) for places that need a string key, such that `normalize_name(render_normalized(t)) == t` for every tuple `t` that `normalize_name` returns. This is what "idempotent" means for the function.
     - This is the single normalization used by the Synthetic_Generator's value index, the featurizers' name tokens, the semantic-type name mapping, the Trainer's Corpus_Index stage, and the Corpus_Advisor; no other module splits field names itself.
     - Unit tests: the four spellings above, a name with consecutive separators, a name with digits (`address2Line` gives `("address2", "line")`), an all-uppercase name, a name with other punctuation, and the empty string.
     - _Requirements: 24.2_
-  - [ ] 31.2 Write property test for field-name normalization
-    - Generate token sequences in which each token is one or more lowercase ASCII letters followed by zero or more digits. A digit inside a token followed by a letter must not be generated: SCREAMING_SNAKE_CASE would turn it into a digit-to-uppercase transition and split the token. Render each sequence in the five styles and compare the results; check idempotence through `render_normalized`.
+  - [x] 31.2 Write property test for field-name normalization
+    - Generate token sequences in which each token is one or more lowercase ASCII letters followed by zero or more digits. A digit inside a token followed by a letter must not be generated: SCREAMING_SNAKE_CASE would turn it into a digit-to-uppercase transition and split the token. A single-letter token without digits must not be followed by another token either: PascalCase and camelCase would render the two as a run of uppercase letters, which is one token. Render each sequence in the five styles and compare the results; check idempotence through `render_normalized`.
     - **Property 38: Field-name normalization**
     - **Validates: Requirements 24.2**
   - [ ] 31.3 Define the corpus manifest and Schema_Split file models (`src/jsinfer/bench/splits.py`)
@@ -2337,7 +2345,7 @@ Conventions used by every task:
     - **Establishes: Requirements 37.7, 2.3, 2.7**
     - State the equality of Requirement 2 criterion 7 as a ghost predicate in `kernel/Canon.dfy`, over two roots: the same keywords with equal values at every location, `required`, `enum`, `type`, and each `dependentRequired` list compared as sets, and the annotation-field entries `$schema` and `x-provenance` left out. Prove `Canon.CanonFaithful` from one helper lemma: sorting and deduplicating a list does not change the set of its members, and two lists with equal member sets sort to the same list. `Valid` reads each of the four lists only through membership and never reads the annotation field (K8), which gives preservation; idempotence follows from a sorted duplicate-free list being a fixed point.
     - Name beside the lemma the two mutations 52.5 enters in the mutation register: a code mutation (`Canon` leaving `type` unsorted) and a statement mutation (stating the equivalence with plain schema equality in place of the ghost predicate), each with the lemma that must fail.
-    - Traceability: the primary rows of 2.3, 2.7, and 2.8 stay at Property, with the round-trip property tests as evidence, because the theorem is about the canonical form and not about the emitted bytes. Add secondary Proof rows naming `Canon.CanonFaithful` for 2.3 and 2.7.
+    - Traceability: the primary rows of 2.3, 2.7, and 2.8 stay at Property, with the round-trip property tests as evidence, because the theorem is about the canonical form and not about the emitted bytes. Add secondary Proof rows naming `Canon.CanonFaithful` for 2.3, 2.7, and 2.8, the three criteria of that Table 2 row.
   - [ ] 51.14 Write reference folding and unfolding (`kernel/Canon.dfy`, `kernel/Api.dfy`)
     - Add the total functions `Fold(root, pointer, name)` and `Unfold(root, pointer)` to `kernel/Canon.dfy`; they are the operations K9 speaks about, and they give the mutation register an executable function to change for K9. `Fold` replaces the subschema at `pointer` with a `$ref` to the `$defs` entry `name`, adding the entry when the name is fresh and requiring the entry to be identical to the subschema when the name is taken. `Unfold` replaces a `$ref` at `pointer` with the entry it names. Each returns a declared error value for a pointer that does not resolve or a name that holds a different entry.
     - `Fold` must give a Guarded root from a Guarded root: a fresh entry gets a `Guard` rank above the rank of every entry it refers to.
@@ -2787,7 +2795,7 @@ Conventions used by every task:
     - Complete the matrix: exactly one primary row for every acceptance criterion of Requirements 1 to 39, including the Measured rows (29.6, 29.7, and 29.9 naming the "Reference_Laptop performance" table) and the Inspection rows (for example 39.8 naming `docs/guarantees.md`).
     - Make the `--strict` behavior of the `trace` command (8) the behavior of every run: it fails on a criterion with no row, on a row marked pending, on a pending secondary row, and on a criterion with two primary rows. From this task on no allowance for unfinished work remains.
     - Confirm the other failures hold on the complete matrix: evidence that does not resolve, in a primary or a secondary row (a lemma by name in `kernel/`, a test by node id, a static rule by test name, a run-time check by its `module:function`, a benchmark table by its title in `reporting.py`); a "FOR ALL" criterion with the method Example or Inspection; and a Table 2 criterion whose primary method is weaker, in the glossary's order (Proof, Checked, Static, Property, Example, Inspection; Measured stands apart), than the first method its row names.
-    - Confirm that every method a Table 2 row names after the first has a secondary row with resolving evidence, now that the whole Kernel exists: K3 for 3.5; K7 for the canonical form of 2.3 and 2.7; K5 for the closing Constraints 4.8, 7.3, 7.4, 9.7, 15.3, and 16.6; K6 for 10.7; K9 for 8.2, 8.4, and 18.8; K10 for 14.3, 14.4, and 14.5; the static rule of 27.14 and K2 for 27.5 and 27.6. Correct any primary row an earlier task set above or below the table's first method: the first method is the primary one (for example Checked for 18.8 and for the closing Constraints, Property for 14.3 to 14.5 and 10.7), and the Proof goes in the secondary row. Add a test over the real matrix that fails when one of these secondary rows is missing.
+    - Confirm that every method a Table 2 row names after the first has a secondary row with resolving evidence, now that the whole Kernel exists: K3 for 3.5; K7 for the canonical form of 2.3, 2.7, and 2.8; K5 for the closing Constraints 4.8, 7.3, 7.4, 9.7, 15.3, and 16.6; K6 for 10.7; K9 for 8.2, 8.4, and 18.8; K10 for 14.3, 14.4, and 14.5; the static rule of 27.14 and K2 for 27.5 and 27.6. Correct any primary row an earlier task set above or below the table's first method: the first method is the primary one (for example Checked for 18.8 and for the closing Constraints, Property for 14.3 to 14.5 and 10.7), and the Proof goes in the secondary row. Add a test over the real matrix that fails when one of these secondary rows is missing.
     - Unit tests on copies of the matrix: deleting a row, marking a row pending, adding a second primary row, renaming a piece of evidence, and lowering a Table 2 criterion's primary method below the row's first method each make `trace` exit non-zero and name the criterion; deleting a secondary Proof row fails the test over the matrix.
     - _Requirements: 39.7_
 

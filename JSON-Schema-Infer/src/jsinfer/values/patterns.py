@@ -1,816 +1,783 @@
-"""Safe regex AST, printer, and matcher (Requirements 14.4, 14.5).
+"""The safe regex AST: the Pattern_Fragment as data, its printer, parser, matcher, and normal form.
 
-Pattern induction (task 32.1) builds its candidates from this AST, the
-Emitter writes them with the printer, and the MDL_Scorer reads pattern data
-bits off the matcher's decomposition.
+Every Pattern the Value_Inferrer induces is built as one of these nodes and
+written by ``print_pattern``, never assembled as text. The node constructors
+refuse what lies outside the Pattern_Fragment, so a printed Pattern has the
+form ``^(?:alt1|…|altk)$(?!\\n)`` and means the same under ECMA-262, under
+Python ``re`` search semantics, and in the Validator (Requirement 14
+criteria 4 and 5).
 
-AST
-    A :class:`Pattern` is a non-empty disjunction of :class:`Alternative`
-    sub-patterns, and an Alternative is a sequence of :class:`Token` atoms. A
-    Token is one of the five ASCII classes of :class:`CharClass` (``[0-9]``,
-    ``[a-z]``, ``[A-Z]``, ``[A-Za-z]``, ``[0-9A-Za-z]``) or one literal code
-    point, repeated as its :class:`Quantifier` says. A Quantifier repeats at
-    least once and at most ``high`` times, or without bound when ``high`` is
-    ``None``. These are FlashProfile's atoms: an exact run length is
-    ``{n}``, a range ``{n,m}``, and the most general form ``+``.
+Nodes
+    ``Lit``        one literal character (any Unicode scalar value)
+    ``CharClass``  a non-empty set of ASCII characters, held as ranges
+    ``Concat``     a sequence of nodes; the empty sequence is the empty string
+    ``Alt``        a choice between one or more nodes
+    ``Repeat``     ``?``, ``*``, ``+``, ``{m}``, or ``{m,n}`` on a class or a group
 
-    A literal is never an ASCII letter or digit (those characters belong to
-    the classes, as in FlashProfile tokenization) and never a surrogate code
-    point (jsonschema-rs takes patterns as Rust strings, which cannot hold
-    one, and a UTF-16 engine would see half of a pair).
+A group is a ``Concat`` or an ``Alt`` under a ``Repeat``; it prints as
+``(?:…)``. A repeated literal is therefore ``Repeat(Concat((Lit(c),)), m, n)``,
+which ``repeat`` builds.
 
-Normal form and unique decomposition
-    The five classes overlap only by containment: ``[0-9]``, ``[a-z]``, and
-    ``[A-Z]`` are disjoint, ``[A-Za-z]`` is the union of the last two, and
-    ``[0-9A-Za-z]`` holds all three. Building an Alternative merges adjacent
-    tokens that share a character, left to right until no adjacent pair
-    does: two classes become the larger class with the quantifiers added
-    (``[a-z]{2}[A-Za-z]+`` becomes ``[A-Za-z]{3,}``, which may accept more
-    strings), and two runs of one literal become one run (``--`` becomes
-    ``(?:-){2}``, which accepts the same strings). A literal never shares a
-    character with a class. Duplicate alternatives of a Pattern are dropped,
-    keeping the first.
-
-    In normal form every token matches at least one character and adjacent
-    tokens are disjoint. The character after a token's run therefore belongs
-    to the next token and not to this one, so each token consumes exactly
-    the maximal run of its characters that starts where the previous token
-    stopped. A string matched by an alternative thus has exactly one split
-    into token runs. Among the alternatives, the decomposition uses the first
-    one that matches, which makes it unique for the whole Pattern.
-
-Printer
-    :attr:`Pattern.source` is ``^(?:alt1|…|altk)$(?!\\n)``. The anchors make
-    every engine require a match of the whole string. Python's ``$`` also
-    matches before a final newline, and the lookahead rules that position
-    out; ECMA-262 and jsonschema-rs's default fancy-regex engine (which
-    supports lookaround) match ``$`` only at the end. Inside an alternative:
-
-    - a class prints as written above;
-    - a literal prints raw, except that the ECMA-262 syntax characters
-      ``^$\\.*+?()[]{}|/`` get a backslash. Nothing else is escaped, because
-      ECMA-262 in Unicode mode rejects identity escapes of other characters
-      (``\\-`` is a syntax error there);
-    - a quantifier prints as nothing (exactly once), ``{n}``, ``{n,m}``,
-      ``+``, or ``{n,}``. It follows a class directly and wraps a literal in a
-      group, so ``(?:😀){2}`` repeats the whole astral character in UTF-16
-      engines too, where ``😀{2}`` would repeat only its low surrogate.
-
-    An alternative without tokens prints as the empty string and matches
-    only ``""``.
-
-Parser
-    :meth:`Pattern.from_source` inverts the printer: it returns the Pattern
-    whose :attr:`Pattern.source` is the given string, and raises
-    ``ValueError`` for every other string, including regexes that are
-    equivalent but printed differently (``[a-z][a-z]``, ``{1}``, ``{1,}``,
-    a needless escape, repeated alternatives). The MDL_Scorer uses it to
-    read the AST back from a ``pattern`` value or a ``patternProperties``
-    key.
-
-Matcher
-    :meth:`Pattern.match` returns a :class:`Decomposition`: the index of the
-    first matching alternative and, per token, the code-point span of its
-    run. Its repetition count is the span's length, since each repetition is
-    one code point. Matching scans each run once, so it is linear in the
-    string length per alternative, and it never compiles the printed
-    pattern. A string matches exactly when the unanchored body matches the
-    entire string, which is what all three engines report for the anchored
-    source (Property 24).
+``parse_pattern`` reads a Pattern back into these nodes and so decides what
+lies in the Pattern_Fragment; ``match`` decides membership of a string on
+the AST itself, with no regex engine, and reports how the string splits
+among the tokens of the matching alternative.
 """
 
 from __future__ import annotations
 
-import math
-import re
-from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from enum import Enum
-from typing import Final
+from typing import TypeAlias
 
-__all__ = [
-    "ONE",
-    "PLUS",
-    "SYNTAX_CHARACTERS",
-    "Alternative",
-    "CharClass",
-    "Decomposition",
-    "Pattern",
-    "Quantifier",
-    "Token",
-    "escape",
-]
+# The ECMA-262 syntax characters and the solidus: the only literals written
+# with a backslash.
+SYNTAX_CHARACTERS = "^$\\.*+?()[]{}|/"
 
-# ECMA-262 SyntaxCharacter plus "/", the characters a literal escapes.
-SYNTAX_CHARACTERS: Final = "^$\\.*+?()[]{}|/"
+# The characters written with a backslash inside a class.
+CLASS_ESCAPED = "[]\\^-"
+
+_ASCII_LIMIT = 0x7F
+_SURROGATE_FIRST = 0xD800
+_SURROGATE_LAST = 0xDFFF
 
 
-# ---------------------------------------------------------------------------
-# Character classes
-# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class Lit:
+    """One literal character: a Unicode scalar value, so never a lone surrogate."""
 
-_DIGIT_BIT: Final = 1
-_LOWER_BIT: Final = 2
-_UPPER_BIT: Final = 4
+    char: str
 
-
-def _base_bit(ch: str) -> int:
-    """The base-class bit of one character: digit, lower, upper, or 0 for anything else."""
-    if "0" <= ch <= "9":
-        return _DIGIT_BIT
-    if "a" <= ch <= "z":
-        return _LOWER_BIT
-    if "A" <= ch <= "Z":
-        return _UPPER_BIT
-    return 0
+    def __post_init__(self) -> None:
+        if not isinstance(self.char, str) or len(self.char) != 1:
+            raise ValueError(f"a literal is exactly one character, got {self.char!r}")
+        # A lone surrogate has no UTF-8 encoding, so a Pattern holding one could
+        # not be written into a schema, and the Kernel's strings have none.
+        if _SURROGATE_FIRST <= ord(self.char) <= _SURROGATE_LAST:
+            raise ValueError(f"a literal is a Unicode scalar value, not the surrogate {self.char!r}")
 
 
-class CharClass(Enum):
-    """One of the five ASCII classes; the value is its printed form."""
+@dataclass(frozen=True, slots=True)
+class CharClass:
+    """A non-empty set of ASCII characters.
 
-    DIGIT = "[0-9]"
-    LOWER = "[a-z]"
-    UPPER = "[A-Z]"
-    ALPHA = "[A-Za-z]"
-    ALNUM = "[0-9A-Za-z]"
+    Built from single characters and inclusive ``(low, high)`` pairs. The
+    members are stored as sorted, disjoint, non-adjacent ranges, so two
+    classes with the same members are equal however they were written.
+    """
 
-    @property
-    def size(self) -> int:
-        """The number of characters in the class."""
-        return _SIZES[self]
+    ranges: tuple[tuple[str, str], ...]
 
-    def contains(self, ch: str) -> bool:
-        """Whether the one-character string ``ch`` is in the class."""
-        return bool(_MASKS[self] & _base_bit(ch))
+    def __init__(self, *members: str | tuple[str, str]) -> None:
+        spans: list[tuple[int, int]] = []
+        for member in members:
+            pair = (member, member) if isinstance(member, str) else member
+            if not isinstance(pair, tuple) or len(pair) != 2:
+                raise ValueError(f"a class member is one character or a pair of characters, got {member!r}")
+            low, high = pair
+            for end in (low, high):
+                if not isinstance(end, str) or len(end) != 1:
+                    raise ValueError(f"a class member is one character or a pair of characters, got {member!r}")
+                if ord(end) > _ASCII_LIMIT:
+                    raise ValueError(f"a class holds ASCII characters only, got {end!r}")
+            if low > high:
+                raise ValueError(f"class range {low!r}-{high!r} is reversed")
+            spans.append((ord(low), ord(high)))
+        if not spans:
+            raise ValueError("a class has at least one member")
+        spans.sort()
+        merged = [spans[0]]
+        for low_code, high_code in spans[1:]:
+            last_low, last_high = merged[-1]
+            if low_code <= last_high + 1:
+                merged[-1] = (last_low, max(last_high, high_code))
+            else:
+                merged.append((low_code, high_code))
+        object.__setattr__(self, "ranges", tuple((chr(a), chr(b)) for a, b in merged))
+
+    def contains(self, char: str) -> bool:
+        """Whether ``char`` is a member."""
+        return any(low <= char <= high for low, high in self.ranges)
 
     def overlaps(self, other: CharClass) -> bool:
-        """Whether the two classes share a character (then one contains the other)."""
-        return bool(_MASKS[self] & _MASKS[other])
+        """Whether the two classes share a member."""
+        return any(a_low <= b_high and b_low <= a_high for a_low, a_high in self.ranges for b_low, b_high in other.ranges)
 
-    def issubset(self, other: CharClass) -> bool:
-        return _MASKS[self] & ~_MASKS[other] == 0
-
-    def join(self, other: CharClass) -> CharClass:
-        """The smallest of the five classes that contains both (``[0-9]`` and ``[a-z]`` join at ``[0-9A-Za-z]``)."""
-        union = _MASKS[self] | _MASKS[other]
-        for candidate in _BY_SIZE:
-            if _MASKS[candidate] & union == union:
-                return candidate
-        raise AssertionError("ALNUM contains every class")  # pragma: no cover
-
-    @classmethod
-    def base_of(cls, ch: str) -> CharClass | None:
-        """``DIGIT``, ``LOWER``, or ``UPPER`` for an ASCII digit or letter, else None."""
-        return _BASE_CLASSES.get(_base_bit(ch))
-
-
-_MASKS: Final[dict[CharClass, int]] = {
-    CharClass.DIGIT: _DIGIT_BIT,
-    CharClass.LOWER: _LOWER_BIT,
-    CharClass.UPPER: _UPPER_BIT,
-    CharClass.ALPHA: _LOWER_BIT | _UPPER_BIT,
-    CharClass.ALNUM: _DIGIT_BIT | _LOWER_BIT | _UPPER_BIT,
-}
-_SIZES: Final[dict[CharClass, int]] = {
-    CharClass.DIGIT: 10,
-    CharClass.LOWER: 26,
-    CharClass.UPPER: 26,
-    CharClass.ALPHA: 52,
-    CharClass.ALNUM: 62,
-}
-_BY_SIZE: Final = (CharClass.DIGIT, CharClass.LOWER, CharClass.UPPER, CharClass.ALPHA, CharClass.ALNUM)
-_BASE_CLASSES: Final = {_DIGIT_BIT: CharClass.DIGIT, _LOWER_BIT: CharClass.LOWER, _UPPER_BIT: CharClass.UPPER}
-
-# Maximal-run scanners: run(s, pos).end() is where the class's run from pos stops.
-_CLASS_RUNS: Final = {cls: re.compile(cls.value + "*").match for cls in _BY_SIZE}
-
-
-# ---------------------------------------------------------------------------
-# Quantifiers
-# ---------------------------------------------------------------------------
-
-
-def _count(value: object, what: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"{what} must be an int, got {type(value).__name__}")
-    return value
+    def union(self, other: CharClass) -> CharClass:
+        """The class holding the members of both."""
+        return CharClass(*self.ranges, *other.ranges)
 
 
 @dataclass(frozen=True, slots=True)
-class Quantifier:
-    """A repetition count from ``low`` (at least 1) to ``high``, or unbounded when ``high`` is None."""
+class Concat:
+    """The parts one after another; no parts is the empty string."""
 
-    low: int
-    high: int | None
+    parts: tuple[Ast, ...]
 
     def __post_init__(self) -> None:
-        low = _count(self.low, "Quantifier low")
-        if low < 1:
-            raise ValueError(f"Quantifier low must be at least 1 (every token matches a character), got {low}")
-        if self.high is not None and _count(self.high, "Quantifier high") < low:
-            raise ValueError(f"Quantifier high ({self.high}) must not be below low ({low})")
-
-    @classmethod
-    def exactly(cls, n: int) -> Quantifier:
-        return cls(n, n)
-
-    @classmethod
-    def at_least(cls, n: int) -> Quantifier:
-        return cls(n, None)
-
-    @property
-    def bounded(self) -> bool:
-        return self.high is not None
-
-    def accepts(self, count: int) -> bool:
-        """Whether a run of ``count`` repetitions is allowed."""
-        return self.low <= count and (self.high is None or count <= self.high)
-
-    def __add__(self, other: Quantifier) -> Quantifier:
-        """The counts of two consecutive runs of one atom, as one run."""
-        if not isinstance(other, Quantifier):
-            return NotImplemented
-        high = None if self.high is None or other.high is None else self.high + other.high
-        return Quantifier(self.low + other.low, high)
-
-    @property
-    def source(self) -> str:
-        """``""`` (once), ``{n}``, ``{n,m}``, ``+``, or ``{n,}``."""
-        if self.high is None:
-            return "+" if self.low == 1 else f"{{{self.low},}}"
-        if self.high == self.low:
-            return "" if self.low == 1 else f"{{{self.low}}}"
-        return f"{{{self.low},{self.high}}}"
-
-    def __str__(self) -> str:
-        return self.source
-
-
-ONE: Final = Quantifier(1, 1)
-PLUS: Final = Quantifier(1, None)
-
-
-# ---------------------------------------------------------------------------
-# Tokens
-# ---------------------------------------------------------------------------
-
-
-def escape(ch: str) -> str:
-    """One literal character as printed: a backslash before an ECMA-262 syntax character, else raw."""
-    return "\\" + ch if ch in SYNTAX_CHARACTERS else ch
-
-
-def _check_literal(ch: str) -> str:
-    if len(ch) != 1:
-        raise ValueError(f"a literal is exactly one code point, got {ch!r}")
-    if _base_bit(ch):
-        raise ValueError(f"the literal {ch!r} is an ASCII letter or digit; use a CharClass for it")
-    if "\ud800" <= ch <= "\udfff":
-        raise ValueError(f"the literal {ch!r} is a surrogate code point")
-    return ch
+        object.__setattr__(self, "parts", _nodes(self.parts, "concatenation"))
 
 
 @dataclass(frozen=True, slots=True)
-class Token:
-    """One atom, a :class:`CharClass` or a literal code point, repeated as ``quantifier`` says."""
+class Alt:
+    """A choice between the options, in printed order."""
 
-    atom: CharClass | str
-    quantifier: Quantifier = ONE
+    options: tuple[Ast, ...]
 
     def __post_init__(self) -> None:
-        if isinstance(self.atom, str):
-            _check_literal(self.atom)
-        elif not isinstance(self.atom, CharClass):
-            raise TypeError(f"a token atom must be a CharClass or a one-character str, got {type(self.atom).__name__}")
-        if not isinstance(self.quantifier, Quantifier):
-            raise TypeError(f"a token quantifier must be a Quantifier, got {type(self.quantifier).__name__}")
-
-    @property
-    def is_literal(self) -> bool:
-        return isinstance(self.atom, str)
-
-    @property
-    def alphabet_size(self) -> int:
-        """The number of characters one repetition can be: the class size, or 1 for a literal."""
-        return self.atom.size if isinstance(self.atom, CharClass) else 1
-
-    def accepts(self, ch: str) -> bool:
-        """Whether one repetition can be the character ``ch``."""
-        if isinstance(self.atom, CharClass):
-            return self.atom.contains(ch)
-        return ch == self.atom
-
-    def overlaps(self, other: Token) -> bool:
-        """Whether a repetition of each can be the same character."""
-        if isinstance(self.atom, CharClass):
-            return isinstance(other.atom, CharClass) and self.atom.overlaps(other.atom)
-        return self.atom == other.atom
-
-    def merge(self, other: Token) -> Token:
-        """The token for this run followed by ``other``'s, when the two overlap."""
-        if not self.overlaps(other):
-            raise ValueError(f"cannot merge disjoint tokens {self.source!r} and {other.source!r}")
-        if isinstance(self.atom, CharClass) and isinstance(other.atom, CharClass):
-            return Token(self.atom.join(other.atom), self.quantifier + other.quantifier)
-        return Token(self.atom, self.quantifier + other.quantifier)
-
-    def run_end(self, s: str, pos: int) -> int:
-        """Where the maximal run of this token's characters that starts at ``pos`` ends."""
-        if isinstance(self.atom, CharClass):
-            found = _CLASS_RUNS[self.atom](s, pos)
-            assert found is not None, "a starred run always matches"
-            return found.end()
-        end, n = pos, len(s)
-        while end < n and s[end] == self.atom:
-            end += 1
-        return end
-
-    @property
-    def source(self) -> str:
-        """The printed token: a class with its quantifier, or a literal (in a group when quantified)."""
-        if isinstance(self.atom, CharClass):
-            return self.atom.value + self.quantifier.source
-        if self.quantifier == ONE:
-            return escape(self.atom)
-        return f"(?:{escape(self.atom)}){self.quantifier.source}"
-
-
-# ---------------------------------------------------------------------------
-# Alternatives and Patterns
-# ---------------------------------------------------------------------------
-
-Span = tuple[int, int]
-
-# The anchors around the printed disjunction (see Printer in the module docstring).
-_SOURCE_PREFIX: Final = "^(?:"
-_SOURCE_SUFFIX: Final = ")$(?!\\n)"
-
-
-def _normal_form(tokens: Iterable[Token]) -> tuple[Token, ...]:
-    """Merge overlapping adjacent tokens until adjacent tokens are disjoint."""
-    merged: list[Token] = []
-    for token in tokens:
-        if not isinstance(token, Token):
-            raise TypeError(f"an alternative holds Tokens, got {type(token).__name__}")
-        while merged and merged[-1].overlaps(token):
-            token = merged.pop().merge(token)
-        merged.append(token)
-    return tuple(merged)
+        object.__setattr__(self, "options", _nodes(self.options, "alternation"))
+        if not self.options:
+            raise ValueError("an alternation has at least one option")
 
 
 @dataclass(frozen=True, slots=True)
-class Alternative:
-    """One sub-pattern: a sequence of tokens, stored in normal form (see the module docstring)."""
+class Repeat:
+    """``inner`` repeated between ``min`` and ``max`` times; ``max=None`` is unbounded.
 
-    tokens: tuple[Token, ...] = ()
+    The Pattern_Fragment has ``?``, ``*``, ``+``, ``{m}``, and ``{m,n}`` but no
+    ``{m,}``, so an unbounded repetition has ``min`` 0 or 1.
+    """
+
+    inner: Ast
+    min: int
+    max: int | None
 
     def __post_init__(self) -> None:
-        if isinstance(self.tokens, (str, Token)):
-            raise TypeError("Alternative takes an iterable of Tokens")
-        object.__setattr__(self, "tokens", _normal_form(self.tokens))
+        if not isinstance(self.inner, CharClass | Concat | Alt):
+            raise ValueError(
+                f"a repetition applies to a class or a group, not to a {type(self.inner).__name__}; "
+                "wrap the operand in a Concat"
+            )
+        if not _is_count(self.min) or not (self.max is None or _is_count(self.max)):
+            raise ValueError(f"repetition bounds are non-negative integers, got {self.min!r} and {self.max!r}")
+        if self.max is None:
+            if self.min > 1:
+                raise ValueError(f"the Pattern_Fragment has no {{m,}}: an unbounded repetition starts at 0 or 1, got {self.min}")
+        elif self.min > self.max:
+            raise ValueError(f"repetition {{{self.min},{self.max}}} has m > n")
 
-    def match(self, s: str) -> tuple[Span, ...] | None:
-        """The code-point span of each token's run when ``s`` matches as a whole, else None."""
-        spans: list[Span] = []
-        pos = 0
-        for token in self.tokens:
-            end = token.run_end(s, pos)
-            if not token.quantifier.accepts(end - pos):
+
+Ast: TypeAlias = Lit | CharClass | Concat | Alt | Repeat
+
+# The five named classes that producers of Patterns use.
+DIGIT = CharClass(("0", "9"))
+LOWER = CharClass(("a", "z"))
+UPPER = CharClass(("A", "Z"))
+ALPHA = CharClass(("A", "Z"), ("a", "z"))
+ALNUM = CharClass(("0", "9"), ("A", "Z"), ("a", "z"))
+NAMED_CLASSES: tuple[CharClass, ...] = (DIGIT, LOWER, UPPER, ALPHA, ALNUM)
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _nodes(children: object, owner: str) -> tuple[Ast, ...]:
+    if isinstance(children, str):
+        raise ValueError(f"a {owner} takes nodes, not a string")
+    try:
+        result = tuple(children)  # type: ignore[arg-type]
+    except TypeError:
+        raise ValueError(f"a {owner} takes a sequence of nodes, got {children!r}") from None
+    for child in result:
+        if not isinstance(child, Lit | CharClass | Concat | Alt | Repeat):
+            raise ValueError(f"a {owner} takes nodes, got {child!r}")
+    return result
+
+
+def literal(text: str) -> Concat:
+    """The concatenation of the characters of ``text`` as literals."""
+    return Concat(tuple(Lit(char) for char in text))
+
+
+def repeat(operand: Ast, min: int, max: int | None) -> Repeat:
+    """A repetition of ``operand``, with a literal or a repetition wrapped in a group first."""
+    if isinstance(operand, Lit | Repeat):
+        operand = Concat((operand,))
+    return Repeat(operand, min, max)
+
+
+# --- printing ---------------------------------------------------------------
+
+
+def print_pattern(ast: Ast) -> str:
+    """Write ``ast`` as an anchored Pattern, ``^(?:alt1|…|altk)$(?!\\n)``.
+
+    The body sits in one non-capturing group, so the anchors bind to every
+    alternative. Python's ``$`` also matches before a final newline; the
+    closing lookahead rules that out, and it is the only lookaround.
+    """
+    return f"^(?:{_print_alternatives(ast)})$(?!\\n)"
+
+
+def _print_alternatives(node: Ast) -> str:
+    if isinstance(node, Alt):
+        return "|".join(_print_alternatives(option) for option in node.options)
+    return _print_sequence(node)
+
+
+def _print_sequence(node: Ast) -> str:
+    if isinstance(node, Concat):
+        return "".join(_print_sequence(part) for part in node.parts)
+    if isinstance(node, Alt):
+        return f"(?:{_print_alternatives(node)})"
+    if isinstance(node, Lit):
+        return _print_literal(node.char)
+    if isinstance(node, CharClass):
+        return _print_class(node)
+    operand = _print_class(node.inner) if isinstance(node.inner, CharClass) else f"(?:{_print_alternatives(node.inner)})"
+    return operand + _print_quantifier(node.min, node.max)
+
+
+def _print_literal(char: str) -> str:
+    return "\\" + char if char in SYNTAX_CHARACTERS else char
+
+
+def _print_class_member(char: str) -> str:
+    return "\\" + char if char in CLASS_ESCAPED else char
+
+
+def _print_class(node: CharClass) -> str:
+    out = ["["]
+    for low, high in node.ranges:
+        out.append(_print_class_member(low))
+        if low != high:
+            # Two neighbouring characters are listed; a longer run is a range.
+            if ord(high) - ord(low) > 1:
+                out.append("-")
+            out.append(_print_class_member(high))
+    out.append("]")
+    return "".join(out)
+
+
+def _print_quantifier(low: int, high: int | None) -> str:
+    if high is None:
+        return "*" if low == 0 else "+"
+    if (low, high) == (0, 1):
+        return "?"
+    return f"{{{low}}}" if low == high else f"{{{low},{high}}}"
+
+
+# --- normal form ------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Atom:
+    """A run of one class, or of one repeated literal, inside a concatenation."""
+
+    unit: CharClass | str
+    min: int
+    max: int | None
+
+
+def normalize(ast: Ast) -> Ast:
+    """The normal form of ``ast``.
+
+    Nested concatenations and alternations are flattened, a repeated
+    alternative is listed once, ``{1}`` and one-element groups are unwrapped,
+    and adjacent atoms of a concatenation whose classes overlap are merged
+    into one atom over the union of the classes with the bounds added. An
+    atom is a class or a repetition of a class or of one literal; a plain
+    literal is not an atom and is never merged.
+
+    Merging atoms of the same class keeps the language. Merging atoms of
+    different overlapping classes widens it to the union class, and never
+    removes a string. An unbounded merged atom with a minimum above 1 is
+    written ``C{m}C*``, the one adjacent pair that is left: its first token
+    always takes exactly ``m`` characters. In a normalized concatenation no
+    two neighbouring atoms can therefore share a character in more than one
+    way, which is what gives a string at most one decomposition.
+    """
+    if isinstance(ast, Lit | CharClass):
+        return ast
+    if isinstance(ast, Alt):
+        options: list[Ast] = []
+        for option in ast.options:
+            normal = normalize(option)
+            for flat in normal.options if isinstance(normal, Alt) else (normal,):
+                if flat not in options:
+                    options.append(flat)
+        return options[0] if len(options) == 1 else Alt(tuple(options))
+    if isinstance(ast, Concat):
+        parts: list[Ast] = []
+        for part in ast.parts:
+            normal = normalize(part)
+            parts.extend(normal.parts if isinstance(normal, Concat) else (normal,))
+        parts = _merge_atoms(parts)
+        return parts[0] if len(parts) == 1 else Concat(tuple(parts))
+    return _normalize_repeat(ast)
+
+
+def _normalize_repeat(node: Repeat) -> Ast:
+    if node.max == 0:
+        return Concat(())
+    inner = normalize(node.inner)
+    if (node.min, node.max) == (1, 1):
+        return inner
+    if inner == Concat(()):
+        return inner
+    return repeat(inner, node.min, node.max)
+
+
+def _as_atom(node: Ast) -> _Atom | None:
+    if isinstance(node, CharClass):
+        return _Atom(node, 1, 1)
+    if isinstance(node, Repeat):
+        if isinstance(node.inner, CharClass):
+            return _Atom(node.inner, node.min, node.max)
+        if isinstance(node.inner, Concat) and len(node.inner.parts) == 1 and isinstance(node.inner.parts[0], Lit):
+            return _Atom(node.inner.parts[0].char, node.min, node.max)
+    return None
+
+
+def _atoms_overlap(a: _Atom, b: _Atom) -> bool:
+    if isinstance(a.unit, str) and isinstance(b.unit, str):
+        return a.unit == b.unit
+    if isinstance(a.unit, str):
+        return b.unit.contains(a.unit)  # type: ignore[union-attr]
+    if isinstance(b.unit, str):
+        return a.unit.contains(b.unit)
+    return a.unit.overlaps(b.unit)
+
+
+def _merge_pair(a: _Atom, b: _Atom) -> _Atom:
+    unit: CharClass | str
+    if isinstance(a.unit, str) and isinstance(b.unit, str):
+        unit = a.unit
+    else:
+        # A literal only overlaps a class that contains it, so it is ASCII here.
+        left = CharClass(a.unit) if isinstance(a.unit, str) else a.unit
+        right = CharClass(b.unit) if isinstance(b.unit, str) else b.unit
+        unit = left.union(right)
+    high = None if a.max is None or b.max is None else a.max + b.max
+    return _Atom(unit, a.min + b.min, high)
+
+
+def _atom_nodes(atom: _Atom) -> list[Ast]:
+    base: Ast = Lit(atom.unit) if isinstance(atom.unit, str) else atom.unit
+    if atom.max == 0:
+        return []
+    if (atom.min, atom.max) == (1, 1):
+        return [base]
+    if atom.max is None and atom.min > 1:
+        return [repeat(base, atom.min, atom.min), repeat(base, 0, None)]
+    return [repeat(base, atom.min, atom.max)]
+
+
+def _merge_atoms(parts: list[Ast]) -> list[Ast]:
+    """Merge neighbouring atoms that overlap, until no two neighbours do."""
+    stack: list[Ast | _Atom] = []
+    for part in parts:
+        atom = _as_atom(part)
+        if atom is None:
+            stack.append(part)
+            continue
+        # A merge can widen the class so that it now overlaps the atom before it.
+        while stack and isinstance(stack[-1], _Atom) and _atoms_overlap(stack[-1], atom):
+            atom = _merge_pair(stack.pop(), atom)  # type: ignore[arg-type]
+        stack.append(atom)
+    out: list[Ast] = []
+    for entry in stack:
+        if isinstance(entry, _Atom):
+            out.extend(_atom_nodes(entry))
+        else:
+            out.append(entry)
+    return out
+
+
+# --- parsing ----------------------------------------------------------------
+
+_PREFIX = "^(?:"
+_SUFFIX = ")$(?!\\n)"
+
+# Outside a class these are never a raw literal. The solidus is not among
+# them: ECMA-262 and Python both read a raw ``/`` as itself.
+_RAW_REFUSED = "^$\\.*+?()[]{}|"
+
+# What a backslash may precede inside a class: the escapes both dialects read
+# as the character itself.
+_CLASS_ESCAPABLE = SYNTAX_CHARACTERS + "-"
+
+# Raw, doubled, these are reserved in a class for set operations (Python warns).
+_CLASS_SET_OPERATORS = "&~|"
+
+_DIGITS = "0123456789"
+
+# The two size limits of the Pattern_Fragment (glossary). A repetition count
+# above the first, or groups nested deeper than the second, puts a Pattern
+# outside the fragment: the engines disagree on what they accept there (the
+# Validator refuses large counts that Python compiles), so no dialect agreement
+# is claimed for it. Induced Patterns are far below both.
+MAX_REPEAT_COUNT = 1000
+MAX_GROUP_DEPTH = 32
+
+
+def parse_pattern(source: str) -> Ast | None:
+    """The AST that ``source`` denotes, or ``None`` when it is outside the Pattern_Fragment.
+
+    Accepted are exactly the strings ``^(?:`` body ``)$(?!\\n)`` whose body is
+    built from:
+
+    - literals: a raw character other than ``^ $ \\ . * + ? ( ) [ ] { } |``
+      (and not a lone surrogate), or a backslash before an ECMA syntax
+      character or ``/``; no other escape (``\\d``, ``\\n``, ``\\x41``, ``\\1``)
+      is in the fragment;
+    - classes ``[…]`` of ASCII characters and ranges ``a-z``, not negated and
+      not empty. Inside a class ``[``, ``]`` and ``\\`` are written escaped, a
+      syntax character or ``-`` may be escaped, a raw ``^`` may not come
+      first, a raw ``-`` is a member only when it comes first or last and is
+      otherwise the range operator between two other members, and a raw
+      ``&&``, ``~~`` or ``||`` is refused;
+    - non-capturing groups ``(?:…)`` and alternation ``|``;
+    - ``?``, ``*``, ``+``, ``{m}`` and ``{m,n}`` (ASCII digits, ``m <= n``,
+      counts up to ``MAX_REPEAT_COUNT``) directly after a class or a group,
+      with groups nested at most ``MAX_GROUP_DEPTH`` deep.
+
+    The printer's canonical spelling is not required: ``\\/`` and ``/``,
+    ``[ba]`` and ``[ab]``, ``{02}`` and ``{2}`` are read alike, and the result
+    is the AST the text denotes. On the printer's own output the parser is its
+    inverse for a normalized AST, ``parse_pattern(print_pattern(a)) == a``:
+
+    - a sequence of exactly one item is that item, any other is a ``Concat``;
+    - two or more alternatives are an ``Alt``;
+    - a group under a quantifier is the ``Repeat``'s operand: an ``Alt`` when
+      it holds two or more alternatives, otherwise the ``Concat`` of its
+      items, also when there is one item or none;
+    - a group without a quantifier is what its content parses to.
+
+    The function is pure, never raises, and reads the source once from left
+    to right with an explicit stack, so deep nesting cannot exhaust the
+    interpreter's stack.
+    """
+    if not isinstance(source, str) or len(source) < len(_PREFIX) + len(_SUFFIX):
+        return None
+    if not (source.startswith(_PREFIX) and source.endswith(_SUFFIX)):
+        return None
+    return _parse_body(source[len(_PREFIX) : len(source) - len(_SUFFIX)])
+
+
+def in_fragment(source: str) -> bool:
+    """Whether ``source`` is a Pattern of the Pattern_Fragment."""
+    return parse_pattern(source) is not None
+
+
+def _sequence(items: list[Ast]) -> Ast:
+    return items[0] if len(items) == 1 else Concat(tuple(items))
+
+
+def _parse_body(body: str) -> Ast | None:
+    # The groups that are still open, outermost first: for each, the finished
+    # alternatives and the items of the alternative being read.
+    enclosing: list[tuple[list[Ast], list[Ast]]] = []
+    options: list[Ast] = []
+    items: list[Ast] = []
+    pos = 0
+    while pos < len(body):
+        char = body[pos]
+        if char == "|":
+            options.append(_sequence(items))
+            items = []
+            pos += 1
+        elif char == "(":
+            # Only the non-capturing group; a capturing group, a lookaround,
+            # a flag group, and a named group all fail here.
+            if not body.startswith("(?:", pos):
                 return None
-            spans.append((pos, end))
-            pos = end
-        return tuple(spans) if pos == len(s) else None
+            if len(enclosing) == MAX_GROUP_DEPTH:
+                return None
+            enclosing.append((options, items))
+            options, items = [], []
+            pos += 3
+        elif char == ")":
+            if not enclosing:
+                return None
+            pos += 1
+            quantifier = _parse_quantifier(body, pos)
+            node: Ast
+            if quantifier is not None:
+                low, high, pos = quantifier
+                inner = Alt((*options, _sequence(items))) if options else Concat(tuple(items))
+                node = Repeat(inner, low, high)
+            elif options:
+                node = Alt((*options, _sequence(items)))
+            else:
+                node = _sequence(items)
+            options, items = enclosing.pop()
+            items.append(node)
+        elif char == "[":
+            parsed = _parse_class(body, pos)
+            if parsed is None:
+                return None
+            node, pos = parsed
+            quantifier = _parse_quantifier(body, pos)
+            if quantifier is not None:
+                low, high, pos = quantifier
+                node = Repeat(node, low, high)
+            items.append(node)
+        elif char == "\\":
+            if pos + 1 >= len(body) or body[pos + 1] not in SYNTAX_CHARACTERS:
+                return None
+            items.append(Lit(body[pos + 1]))
+            pos += 2
+        elif char in _RAW_REFUSED or _SURROGATE_FIRST <= ord(char) <= _SURROGATE_LAST:
+            # This is also where a quantifier after a bare literal, a second
+            # quantifier, a malformed ``{…}``, and ``.`` end up.
+            return None
+        else:
+            items.append(Lit(char))
+            pos += 1
+    if enclosing:
+        return None
+    return Alt((*options, _sequence(items))) if options else _sequence(items)
 
-    @property
-    def source(self) -> str:
-        return "".join(token.source for token in self.tokens)
+
+def _parse_class(body: str, start: int) -> tuple[CharClass, int] | None:
+    """The class whose ``[`` is at ``start``, and the position after its ``]``."""
+    atoms: list[tuple[str, bool]] = []  # the character, and whether it was escaped
+    pos = start + 1
+    while True:
+        if pos >= len(body):
+            return None
+        char = body[pos]
+        if char == "]":
+            pos += 1
+            break
+        if char == "\\":
+            if pos + 1 >= len(body) or body[pos + 1] not in _CLASS_ESCAPABLE:
+                return None
+            atoms.append((body[pos + 1], True))
+            pos += 2
+            continue
+        if char == "[" or ord(char) > _ASCII_LIMIT:
+            return None
+        if char in _CLASS_SET_OPERATORS and atoms and atoms[-1] == (char, False):
+            return None
+        atoms.append((char, False))
+        pos += 1
+    if not atoms or atoms[0] == ("^", False):
+        return None
+    hyphen = ("-", False)
+    last = len(atoms) - 1
+    members: list[str | tuple[str, str]] = []
+    index = 0
+    while index <= last:
+        atom = atoms[index]
+        if atom == hyphen:
+            if index not in (0, last):
+                return None
+            members.append("-")
+            index += 1
+        elif index + 1 < last and atoms[index + 1] == hyphen:
+            low, high = atom[0], atoms[index + 2]
+            if high == hyphen or ord(high[0]) > _ASCII_LIMIT or ord(low) > _ASCII_LIMIT or low > high[0]:
+                return None
+            members.append((low, high[0]))
+            index += 3
+        else:
+            if ord(atom[0]) > _ASCII_LIMIT:
+                return None
+            members.append(atom[0])
+            index += 1
+    return CharClass(*members), pos
+
+
+def _parse_quantifier(body: str, pos: int) -> tuple[int, int | None, int] | None:
+    """The quantifier at ``pos`` as (min, max, position after it); ``None`` when there is none.
+
+    A ``{`` that does not open a well-formed ``{m}`` or ``{m,n}`` is not a
+    quantifier; the caller then meets it as a raw ``{`` and refuses the Pattern.
+    """
+    if pos >= len(body):
+        return None
+    char = body[pos]
+    if char == "?":
+        return 0, 1, pos + 1
+    if char == "*":
+        return 0, None, pos + 1
+    if char == "+":
+        return 1, None, pos + 1
+    if char != "{":
+        return None
+    end = body.find("}", pos)
+    if end < 0:
+        return None
+    low_text, comma, high_text = body[pos + 1 : end].partition(",")
+    low = _parse_count(low_text)
+    high = _parse_count(high_text) if comma else low
+    if low is None or high is None or low > high:
+        return None
+    return low, high, end + 1
+
+
+def _parse_count(text: str) -> int | None:
+    if not text or any(char not in _DIGITS for char in text):
+        return None
+    significant = text.lstrip("0")
+    # Checked on the text first: converting an arbitrarily long run of digits can fail.
+    if len(significant) > len(str(MAX_REPEAT_COUNT)):
+        return None
+    value = int(significant or "0")
+    return value if value <= MAX_REPEAT_COUNT else None
+
+
+# --- matching ---------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
 class Decomposition:
-    """How a string matches a Pattern: the first matching alternative and each token's run."""
+    """How a string matches a Pattern.
+
+    ``alternative`` is the index, in printed order, of the first alternative
+    that matches the whole string (an index into ``alternatives(ast)``).
+    ``runs`` has one entry per token of that alternative (``tokens``), the
+    number of code points the token matched; the entries sum to the length of
+    the string. For a class or literal the run is 1, and for a repetition of
+    a class or of one literal it is the repetition count.
+    """
 
     alternative: int
-    spans: tuple[Span, ...]
-
-    @property
-    def counts(self) -> tuple[int, ...]:
-        """The repetition count of each token of the alternative (its run length in code points)."""
-        return tuple(end - start for start, end in self.spans)
+    runs: tuple[int, ...]
 
 
-@dataclass(frozen=True, slots=True)
-class Pattern:
-    """A disjunction of one or more alternatives, matched as a whole string."""
-
-    alternatives: tuple[Alternative, ...]
-
-    def __post_init__(self) -> None:
-        if isinstance(self.alternatives, (str, Alternative)):
-            raise TypeError("Pattern takes an iterable of Alternatives")
-        alternatives = tuple(self.alternatives)
-        for alternative in alternatives:
-            if not isinstance(alternative, Alternative):
-                raise TypeError(f"a pattern holds Alternatives, got {type(alternative).__name__}")
-        if not alternatives:
-            raise ValueError("a pattern needs at least one alternative")
-        object.__setattr__(self, "alternatives", tuple(dict.fromkeys(alternatives)))
-
-    def match(self, s: str) -> Decomposition | None:
-        """The unique decomposition of ``s``, or None when no alternative matches all of it."""
-        for index, alternative in enumerate(self.alternatives):
-            spans = alternative.match(s)
-            if spans is not None:
-                return Decomposition(index, spans)
-        return None
-
-    def matches(self, s: str) -> bool:
-        return self.match(s) is not None
-
-    @property
-    def body(self) -> str:
-        """The unanchored disjunction ``alt1|…|altk``."""
-        return "|".join(alternative.source for alternative in self.alternatives)
-
-    @property
-    def source(self) -> str:
-        """The emitted ``pattern`` keyword value: ``^(?:alt1|…|altk)$(?!\\n)``."""
-        return f"{_SOURCE_PREFIX}{self.body}{_SOURCE_SUFFIX}"
-
-    @classmethod
-    def from_source(cls, source: str) -> Pattern:
-        """The Pattern whose :attr:`source` is ``source``; ``ValueError`` for any other string."""
-        if not isinstance(source, str):
-            raise TypeError(f"a pattern source is a str, got {type(source).__name__}")
-        if not (
-            source.startswith(_SOURCE_PREFIX)
-            and source.endswith(_SOURCE_SUFFIX)
-            and len(source) >= len(_SOURCE_PREFIX) + len(_SOURCE_SUFFIX)
-        ):
-            raise ValueError(f"{source!r} is not anchored as ^(?:…)$(?!\\n)")
-        pattern = cls(_parse_body(source[len(_SOURCE_PREFIX) : len(source) - len(_SOURCE_SUFFIX)]))
-        if pattern.source != source:
-            raise ValueError(f"{source!r} is not the printed form of a safe pattern (it prints as {pattern.source!r})")
-        return pattern
-
-    def __str__(self) -> str:
-        return self.source
-
-    def __canonical__(self) -> str:
-        return self.source
+def alternatives(ast: Ast) -> tuple[Ast, ...]:
+    """The alternatives of ``ast`` as the printer lists them between the anchors."""
+    if isinstance(ast, Alt):
+        return tuple(flat for option in ast.options for flat in alternatives(option))
+    return (ast,)
 
 
-# ---------------------------------------------------------------------------
-# Parser
-# ---------------------------------------------------------------------------
+def tokens(alternative: Ast) -> tuple[Ast, ...]:
+    """The tokens of one alternative: its parts in printed order, nested concatenations flattened.
 
-_CLASS_SOURCES: Final = tuple((cls.value, cls) for cls in _BY_SIZE)  # no class source is a prefix of another
-_GROUP_OPEN: Final = "(?:"
-
-
-def _parse_body(body: str) -> tuple[Alternative, ...]:
-    """Read the alternatives of an unanchored printed disjunction (the printer's output, leniently).
-
-    Accepts every string the printer writes and raises ``ValueError`` on
-    input it cannot read as classes, literals, groups, and quantifiers.
-    :meth:`Pattern.from_source` rejects the remaining non-canonical inputs by
-    printing the result again.
+    A token is a literal, a class, a repetition, or an alternation group.
     """
-    alternatives: list[Alternative] = []
-    tokens: list[Token] = []
-    i, n = 0, len(body)
-    while i < n:
-        ch = body[i]
-        if ch == "|":
-            alternatives.append(Alternative(tuple(tokens)))
-            tokens = []
-            i += 1
-        elif ch == "[":
-            for text, cls in _CLASS_SOURCES:
-                if body.startswith(text, i):
-                    quantifier, i = _parse_quantifier(body, i + len(text))
-                    tokens.append(Token(cls, quantifier))
+    if isinstance(alternative, Concat):
+        return tuple(flat for part in alternative.parts for flat in tokens(part))
+    return (alternative,)
+
+
+def match(ast: Ast, s: str) -> Decomposition | None:
+    """Decide whether the whole of ``s`` is in the language of ``ast``, and how.
+
+    ``s`` is read as a sequence of code points; nothing is ignored, so a
+    trailing line terminator must be matched like any other character. The
+    answer is the meaning of "the unanchored body matches the entire string".
+
+    On a match the result names the first alternative, in printed order, that
+    matches. When that alternative can split the string among its tokens in
+    several ways, the split is the leftmost-greedy one: each token, from left
+    to right, takes the longest run that still lets the remaining tokens
+    match the rest. Under a normalized Pattern there is only one split.
+
+    The matcher walks the AST and uses no regex engine. For each node and
+    start position it computes once the set of positions where a match of
+    the node can end, so it does not backtrack: the work is polynomial in the
+    length of ``s`` and the size of the AST. A repetition stops as soon as
+    another round reaches no new set of positions, which bounds it by the
+    length of ``s`` whatever its count and even when its operand can match
+    the empty string. Recursion goes only as deep as the AST is nested.
+    """
+    matcher = _Matcher(s)
+    whole = 1 << len(s)
+    for index, alternative in enumerate(alternatives(ast)):
+        parts = tokens(alternative)
+        # reach[j]: where token j can start, having matched tokens 0..j-1 from position 0.
+        reach = [1]
+        for part in parts:
+            reach.append(matcher.step(part, reach[-1]))
+        if not reach[-1] & whole:
+            continue
+        # viable[j]: the positions of reach[j] from which tokens j.. match up to the end.
+        viable = [0] * len(parts) + [whole]
+        for j in range(len(parts) - 1, -1, -1):
+            pending = reach[j]
+            while pending:
+                bit = pending & -pending
+                pending ^= bit
+                if matcher.ends(parts[j], bit.bit_length() - 1) & viable[j + 1]:
+                    viable[j] |= bit
+        runs: list[int] = []
+        position = 0
+        for j, part in enumerate(parts):
+            longest = (matcher.ends(part, position) & viable[j + 1]).bit_length() - 1
+            runs.append(longest - position)
+            position = longest
+        return Decomposition(index, tuple(runs))
+    return None
+
+
+class _Matcher:
+    """End-position sets for the nodes of one AST over one string.
+
+    A set of positions is an integer with bit ``p`` set for position ``p``,
+    which keeps unions cheap and every traversal in ascending order.
+    """
+
+    def __init__(self, s: str) -> None:
+        self._s = s
+        # Keyed by node identity: the caller's AST keeps the nodes alive, and
+        # hashing a node would walk its whole subtree on every lookup.
+        self._memo: dict[tuple[int, int], int] = {}
+
+    def step(self, node: Ast, starts: int) -> int:
+        """The positions where ``node`` can end when it starts at any of ``starts``."""
+        out = 0
+        while starts:
+            bit = starts & -starts
+            starts ^= bit
+            out |= self.ends(node, bit.bit_length() - 1)
+        return out
+
+    def ends(self, node: Ast, start: int) -> int:
+        """The positions where a match of ``node`` starting at ``start`` can end."""
+        s = self._s
+        if isinstance(node, Lit):
+            return 1 << (start + 1) if start < len(s) and s[start] == node.char else 0
+        if isinstance(node, CharClass):
+            return 1 << (start + 1) if start < len(s) and node.contains(s[start]) else 0
+        key = (id(node), start)
+        known = self._memo.get(key)
+        if known is not None:
+            return known
+        if isinstance(node, Concat):
+            result = 1 << start
+            for part in node.parts:
+                result = self.step(part, result)
+                if not result:
                     break
-            else:
-                raise ValueError(f"unknown character class at index {i} of {body!r}")
-        elif body.startswith(_GROUP_OPEN, i):
-            literal, i = _parse_literal(body, i + len(_GROUP_OPEN))
-            if not body.startswith(")", i):
-                raise ValueError(f"a group holds one literal; expected ')' at index {i} of {body!r}")
-            quantifier, i = _parse_quantifier(body, i + 1)
-            tokens.append(Token(literal, quantifier))
+        elif isinstance(node, Alt):
+            result = 0
+            for option in node.options:
+                result |= self.ends(option, start)
+        elif isinstance(node.inner, CharClass):
+            result = self._class_run(node.inner, node.min, node.max, start)
         else:
-            literal, i = _parse_literal(body, i)
-            tokens.append(Token(literal))
-    alternatives.append(Alternative(tuple(tokens)))
-    return tuple(alternatives)
+            result = self._rounds(node, start)
+        self._memo[key] = result
+        return result
 
+    def _class_run(self, members: CharClass, low: int, high: int | None, start: int) -> int:
+        s = self._s
+        limit = len(s) - start if high is None else min(high, len(s) - start)
+        run = 0
+        while run < limit and members.contains(s[start + run]):
+            run += 1
+        if run < low:
+            return 0
+        return ((1 << (run - low + 1)) - 1) << (start + low)
 
-def _parse_literal(body: str, i: int) -> tuple[str, int]:
-    """One printed literal at ``i`` (raw, or a backslash before a syntax character) and the index after it."""
-    if i >= len(body):
-        raise ValueError(f"expected a literal at the end of {body!r}")
-    ch = body[i]
-    if ch == "\\":
-        if i + 1 < len(body) and body[i + 1] in SYNTAX_CHARACTERS:
-            return body[i + 1], i + 2
-        raise ValueError(f"only syntax characters are escaped; bad escape at index {i} of {body!r}")
-    if ch in SYNTAX_CHARACTERS:
-        raise ValueError(f"unescaped syntax character {ch!r} at index {i} of {body!r}")
-    return ch, i + 1
-
-
-def _parse_quantifier(body: str, i: int) -> tuple[Quantifier, int]:
-    """The quantifier printed at ``i`` (``ONE`` when there is none) and the index after it."""
-    if body.startswith("+", i):
-        return PLUS, i + 1
-    if not body.startswith("{", i):
-        return ONE, i
-    close = body.find("}", i)
-    if close < 0:
-        raise ValueError(f"unterminated quantifier at index {i} of {body!r}")
-    low_text, comma, high_text = body[i + 1 : close].partition(",")
-    low = _parse_count(low_text, body)
-    if not comma:
-        return Quantifier.exactly(low), close + 1
-    if not high_text:
-        return Quantifier.at_least(low), close + 1
-    return Quantifier(low, _parse_count(high_text, body)), close + 1
-
-
-def _parse_count(text: str, body: str) -> int:
-    if not text or not text.isascii() or not text.isdigit():
-        raise ValueError(f"bad repetition count {text!r} in {body!r}")
-    return int(text)
-
-
-# ---------------------------------------------------------------------------
-# Induction (task 32.1; Requirements 14.1, 14.2, 14.7, 14.8)
-# ---------------------------------------------------------------------------
-#
-# FlashProfile-style, as the design describes it:
-#
-# - :func:`tokenize` splits a string into atoms: maximal runs of ``[0-9]``,
-#   ``[a-z]``, and ``[A-Z]``, and single literal characters (a run of one
-#   literal is one token after normal form).
-# - Strings are grouped into *profiles* by their atom sequence
-#   (:func:`profiles`); a profile keeps every string's run lengths.
-# - A profile yields one alternative per rung of the generality ladder
-#   (:data:`LADDER`): exact run lengths when every string shares them,
-#   ``{min,max}`` ranges, class widening (``[0-9]``/``[a-z]``/``[A-Z]`` to
-#   ``[A-Za-z]`` to ``[0-9A-Za-z]``), and ``+``.
-# - :class:`Induction` builds one candidate Pattern per rung: the
-#   alternatives of every profile at that rung, merged greedily by the
-#   smallest estimated description-length increase (:func:`estimate_bits`,
-#   the MDL_Scorer's pattern coding without a view) until at most
-#   ``max_alternatives`` remain. Two alternatives merge token by token
-#   (classes join, equal literals stay, quantifiers take the union); a
-#   pair whose atom sequences cannot be aligned does not merge, and a rung
-#   that cannot reach the cap yields no candidate.
-#
-# The candidates are yielded from the most specific rung to the most
-# general; duplicates (the same source) are yielded once. The caller
-# checks each against all strings with the Validator (14.7) and stops at
-# the attempt budget (14.8).
-
-
-Atom = CharClass | str
-
-
-@dataclass(frozen=True, slots=True)
-class Profile:
-    """The strings that share one atom sequence, with each string's run lengths per atom."""
-
-    atoms: tuple[Atom, ...]
-    runs: tuple[tuple[int, ...], ...]  # one tuple per string, in first-seen order
-    count: int  # occurrences of the profile's strings, with multiplicity
-
-    def low(self, i: int) -> int:
-        return min(run[i] for run in self.runs)
-
-    def high(self, i: int) -> int:
-        return max(run[i] for run in self.runs)
-
-
-def tokenize(s: str) -> tuple[Token, ...]:
-    """The atoms of ``s`` with exact run lengths: maximal class runs and single literal characters."""
-    tokens: list[Token] = []
-    pos, n = 0, len(s)
-    while pos < n:
-        base = CharClass.base_of(s[pos])
-        if base is not None:
-            end = _CLASS_RUNS[base](s, pos).end()  # type: ignore[union-attr]
-            tokens.append(Token(base, Quantifier.exactly(end - pos)))
-            pos = end
-        else:
-            ch = s[pos]
-            end = pos + 1
-            while end < n and s[end] == ch:
-                end += 1
-            tokens.append(Token(ch, Quantifier.exactly(end - pos)))
-            pos = end
-    return tuple(tokens)
-
-
-def profiles(strings: Iterable[str], counts: Iterable[int] | None = None) -> list[Profile]:
-    """Group ``strings`` by atom sequence, in first-seen order (see the induction notes)."""
-    counts_list = list(counts) if counts is not None else None
-    found: dict[tuple[Atom, ...], tuple[list[tuple[int, ...]], int]] = {}
-    for index, s in enumerate(strings):
-        tokens = tokenize(s)
-        key = tuple(token.atom for token in tokens)
-        runs, count = found.setdefault(key, ([], 0))
-        runs.append(tuple(token.quantifier.low for token in tokens))
-        found[key] = (runs, count + (counts_list[index] if counts_list is not None else 1))
-    return [Profile(atoms, tuple(runs), count) for atoms, (runs, count) in found.items()]
-
-
-LADDER: Final = ("exact", "range", "widen", "plus")
-_WIDEN: Final = {CharClass.DIGIT: CharClass.ALNUM, CharClass.LOWER: CharClass.ALPHA, CharClass.UPPER: CharClass.ALPHA}
-
-
-def alternative_at(profile: Profile, rung: str) -> Alternative:
-    """The alternative of ``profile`` at a rung of :data:`LADDER`."""
-    if rung not in LADDER:
-        raise ValueError(f"rung must be one of {LADDER}, got {rung!r}")
-    tokens: list[Token] = []
-    for i, atom in enumerate(profile.atoms):
-        low, high = profile.low(i), profile.high(i)
-        if rung == "exact":
-            quantifier = Quantifier(low, high)  # exact when every string agrees, else the observed range
-        elif rung == "range":
-            quantifier = Quantifier(low, high)
-        elif rung == "widen":
-            quantifier = Quantifier(low, high)
-            if isinstance(atom, CharClass):
-                atom = _WIDEN.get(atom, atom)
-        elif isinstance(atom, CharClass):
-            quantifier = PLUS
-            atom = _WIDEN.get(atom, atom)
-        else:
-            quantifier = Quantifier(low, high)  # a literal keeps its observed run lengths at every rung
-        tokens.append(Token(atom, quantifier))
-    return Alternative(tokens)
-
-
-def _unique_lengths(profile: Profile) -> bool:
-    return all(profile.low(i) == profile.high(i) for i in range(len(profile.atoms)))
-
-
-def merge_alternatives(a: Alternative, b: Alternative) -> Alternative | None:
-    """Merge two alternatives token by token (classes join, equal literals stay, quantifiers union), or None."""
-    if len(a.tokens) != len(b.tokens):
-        return None
-    tokens: list[Token] = []
-    for x, y in zip(a.tokens, b.tokens):
-        if isinstance(x.atom, CharClass) and isinstance(y.atom, CharClass):
-            atom: Atom = x.atom.join(y.atom)
-        elif x.atom == y.atom:
-            atom = x.atom
-        else:
-            return None
-        low = min(x.quantifier.low, y.quantifier.low)
-        high = None if x.quantifier.high is None or y.quantifier.high is None else max(x.quantifier.high, y.quantifier.high)
-        tokens.append(Token(atom, Quantifier(low, high)))
-    return Alternative(tokens)
-
-
-def _log2(n: int) -> float:
-    return math.log2(n) if n > 1 else 0.0
-
-
-def _item_bits(alternative: Alternative, profile: Profile) -> float:
-    """The bits of one alternative and its profile's strings, without the per-string alternative-choice term."""
-    tokens = alternative.tokens
-    model = 2.0 + sum(4.0 + _log2(t.quantifier.low + 1) + (0.0 if t.quantifier.high is None else _log2(t.quantifier.high - t.quantifier.low + 1)) for t in tokens)
-    if not tokens:
-        return model
-    last = len(tokens) - 1
-    class_bits = [_log2(t.atom.size) if isinstance(t.atom, CharClass) else 0.0 for t in tokens]
-    bounded = [None if t.quantifier.high is None else _log2(t.quantifier.high - t.quantifier.low + 1) for t in tokens]
-    lows = [t.quantifier.low for t in tokens]
-    data = 0.0
-    for run in profile.runs:
-        # Normal form may fuse adjacent tokens after a class join, so a run is charged under the token
-        # at its index, the last token absorbing the rest.
-        for i, length in enumerate(run):
-            j = i if i < last else last
-            data += length * class_bits[j]
-            fixed = bounded[j]
-            data += fixed if fixed is not None else _log2(length - lows[j] + 2)
-    return model + data
-
-
-def estimate_bits(alternatives: Sequence[tuple[Alternative, Profile]]) -> float:
-    """A description-length estimate of a Pattern over its profiles (the scorer's pattern coding, without a view).
-
-    Model bits follow ``mdl.scorer.M_re``'s shape (a constant per token plus
-    the quantifier counts); data bits are, per string, ``log2`` of the
-    number of alternatives plus, per token, the run length times
-    ``log2 |class|`` (0 for a literal) plus the count code of its quantifier.
-    """
-    k = len(alternatives)
-    strings = sum(len(profile.runs) for _, profile in alternatives)
-    return _log2(k + 1) + strings * _log2(k) + math.fsum(_item_bits(a, p) for a, p in alternatives)
-
-
-_MAX_PROFILES: Final = 64  # profiles a rung may hold before the greedy merge is skipped (free text, not a pattern)
-
-
-@dataclass(frozen=True, slots=True)
-class Induced:
-    """One induced candidate: the Pattern, its rung, and the number of profiles it merged into alternatives."""
-
-    pattern: Pattern
-    rung: str
-    merged: int
-
-    @property
-    def sub_patterns(self) -> int:
-        return len(self.pattern.alternatives)
-
-
-class Induction:
-    """Candidate Patterns of a set of strings, most specific first (see the induction notes)."""
-
-    __slots__ = ("_max_alternatives", "_profiles")
-
-    def __init__(self, strings: Iterable[str], counts: Iterable[int] | None = None, *, max_alternatives: int = 4) -> None:
-        if isinstance(max_alternatives, bool) or not isinstance(max_alternatives, int) or max_alternatives < 1:
-            raise ValueError(f"max_alternatives must be a positive int, got {max_alternatives!r}")
-        self._profiles = profiles(strings, counts)
-        self._max_alternatives = max_alternatives
-
-    @property
-    def profiles(self) -> list[Profile]:
-        return list(self._profiles)
-
-    def _merge_down(self, items: list[tuple[Alternative, Profile]]) -> list[tuple[Alternative, Profile]] | None:
-        """Greedily merge the pair with the smallest estimated bit increase until the cap is met, or None.
-
-        The increase of merging two items is the merged item's bits minus
-        the two items' bits (the alternative-count terms change equally for
-        every pair), so each pair is evaluated once and only the pairs of a
-        newly merged item are evaluated again. More than
-        :data:`_MAX_PROFILES` profiles is free text, not a pattern: None.
-        """
-        if len(items) > _MAX_PROFILES:
-            return None
-        live: dict[int, tuple[Alternative, Profile, float]] = {i: (a, p, _item_bits(a, p)) for i, (a, p) in enumerate(items)}
-        order = list(range(len(items)))  # canonical order of the live items, for deterministic ties
-        pairs: dict[tuple[int, int], tuple[float, Alternative] | None] = {}
-
-        def evaluate(i: int, j: int) -> tuple[float, Alternative] | None:
-            key = (i, j)
-            if key not in pairs:
-                a, pa, bits_a = live[i]
-                b, pb, bits_b = live[j]
-                merged = merge_alternatives(a, b)
-                if merged is None:
-                    pairs[key] = None
-                else:
-                    joint = Profile(pa.atoms, pa.runs + pb.runs, pa.count + pb.count)
-                    pairs[key] = (_item_bits(merged, joint) - bits_a - bits_b, merged)
-            return pairs[key]
-
-        next_id = len(items)
-        while len(order) > self._max_alternatives:
-            best: tuple[float, int, int] | None = None
-            for x in range(len(order)):
-                for y in range(x + 1, len(order)):
-                    found = evaluate(order[x], order[y])
-                    if found is not None and (best is None or (found[0], x, y) < best):
-                        best = (found[0], x, y)
-            if best is None:
-                return None
-            _, x, y = best
-            i, j = order[x], order[y]
-            increase, merged = pairs[(i, j)]  # type: ignore[misc]
-            pa, pb = live[i][1], live[j][1]
-            joint = Profile(pa.atoms, pa.runs + pb.runs, pa.count + pb.count)
-            live[next_id] = (merged, joint, _item_bits(merged, joint))
-            del live[i], live[j]
-            order = [o for o in order if o not in (i, j)] + [next_id]
-            next_id += 1
-        return [(live[o][0], live[o][1]) for o in order]
-
-    def candidates(self) -> Iterator[Induced]:
-        """Yield one candidate per rung of :data:`LADDER` that reaches the alternatives cap, distinct sources once."""
-        if not self._profiles:
-            return
-        seen: set[str] = set()
-        for rung in LADDER:
-            if rung == "exact" and not all(_unique_lengths(p) for p in self._profiles):
-                continue  # exact lengths exist only when every string of every profile agrees
-            items = [(alternative_at(p, rung), p) for p in self._profiles]
-            merged = self._merge_down(items)
-            if merged is None:
-                continue
-            pattern = Pattern([alternative for alternative, _ in merged])
-            if pattern.source in seen:
-                continue
-            seen.add(pattern.source)
-            yield Induced(pattern, rung, len(self._profiles) - len(merged))
-
-
-__all__ += ["LADDER", "Induced", "Induction", "Profile", "alternative_at", "estimate_bits", "merge_alternatives", "profiles", "tokenize"]
+    def _rounds(self, node: Repeat, start: int) -> int:
+        current = 1 << start
+        result = current if node.min == 0 else 0
+        done = 0
+        while current and (node.max is None or done < node.max):
+            following = self.step(node.inner, current)
+            done += 1
+            if following == current:
+                # Every later round ends at these same positions, and min <= max,
+                # so a round that counts is among them.
+                result |= following
+                break
+            if done >= node.min:
+                result |= following
+            current = following
+        return result

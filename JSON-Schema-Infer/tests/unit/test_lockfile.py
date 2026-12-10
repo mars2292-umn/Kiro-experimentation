@@ -1,196 +1,273 @@
-"""Smoke tests for the project lock file (task 1.3; Requirement 29.5).
-
-``uv.lock`` must pin every direct and transitive dependency, including the
-dev group used by the Trainer and the Evaluation_Harness tests, to exactly one
-version, and the environment the tests run in must be the one it describes.
-"""
+"""The dependency pins, the supported interpreters, and the CI matrix (Requirements 29.1, 29.5, 36.1)."""
 
 from __future__ import annotations
 
-import importlib.metadata
-import os
 import re
-import shutil
-import subprocess
-import sys
-import sysconfig
 import tomllib
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
-import pytest
+from tests.conftest import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
-LOCK: dict[str, Any] = tomllib.loads((ROOT / "uv.lock").read_text("utf-8"))
-PYPROJECT: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
-PACKAGES: list[dict[str, Any]] = LOCK["package"]
-PROJECT = PYPROJECT["project"]["name"]
+_PIN = re.compile(r"([A-Za-z0-9_.-]+)(?:\[[A-Za-z0-9_.,-]+\])?==([0-9][0-9A-Za-z.]*)")
+_CLASSIFIER = "Programming Language :: Python :: "
+_WORKFLOW = Path(".github") / "workflows" / "jsinfer-tests.yml"
 
-# A normalized PEP 440 version: one exact release, no ranges or wildcards.
-EXACT_VERSION = re.compile(r"^(\d+!)?\d+(\.\d+)*((a|b|rc)\d+)?(\.post\d+)?(\.dev\d+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$")
-EXACT_PIN = re.compile(r"^\s*(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*==\s*(?P<version>[^\s;]+)\s*(;.*)?$")
-SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+Minor = tuple[int, int]
 
 
-def _normalize(name: str) -> str:
+def _pyproject() -> dict:
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _lock() -> dict:
+    return tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+
+
+def _group(groups: dict, name: str) -> list[str]:
+    """One dependency group, with each `{include-group = ...}` entry replaced by that group's members."""
+    members: list[str] = []
+    for entry in groups[name]:
+        members.extend(_group(groups, entry["include-group"]) if isinstance(entry, dict) else [entry])
+    return members
+
+
+def _requirements() -> list[str]:
+    """Every direct dependency: runtime, extras, and dependency groups.
+
+    The Trainer's and the Evaluation_Harness's own dependencies are declared
+    in one of these places, so the checks below cover them.
+    """
+    project = _pyproject()
+    extras = project["project"].get("optional-dependencies", {})
+    groups = project.get("dependency-groups", {})
+    return [
+        *project["project"]["dependencies"],
+        *project.get("tool", {}).get("uv", {}).get("dev-dependencies", []),
+        *(r for name in sorted(extras) for r in extras[name]),
+        *(r for name in sorted(groups) for r in _group(groups, name)),
+    ]
+
+
+def _normalized(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _locked_versions() -> dict[str, str]:
-    return {_normalize(package["name"]): package["version"] for package in PACKAGES}
+def _minor(text: str) -> Minor:
+    major, minor = text.split(".")
+    return int(major), int(minor)
 
 
-def _direct_requirements() -> list[str]:
-    groups = PYPROJECT.get("dependency-groups", {})
-    return [*PYPROJECT["project"]["dependencies"], *(r for name in sorted(groups) for r in groups[name])]
+def _classified_minors() -> list[Minor]:
+    """The CPython minor versions the classifiers of the project metadata name."""
+    classifiers = _pyproject()["project"].get("classifiers", [])
+    names = [c.removeprefix(_CLASSIFIER) for c in classifiers if c.startswith(_CLASSIFIER)]
+    return sorted(_minor(name) for name in names if re.fullmatch(r"\d+\.\d+", name))
 
 
-def _dependency_references(package: dict[str, Any]) -> list[dict[str, Any]]:
-    references = list(package.get("dependencies", []))
-    for table in ("optional-dependencies", "dev-dependencies"):
-        groups = package.get(table, {})
-        references.extend(r for name in sorted(groups) for r in groups[name])
-    return references
+def _workflow() -> str:
+    # The git root is the project directory or its parent.
+    for root in (REPO_ROOT, REPO_ROOT.parent):
+        if (root / _WORKFLOW).is_file():
+            return (root / _WORKFLOW).read_text(encoding="utf-8")
+    raise AssertionError(f"{_WORKFLOW} not found")
 
 
-def test_lock_lists_each_package_once() -> None:
-    counts = Counter(_normalize(package["name"]) for package in PACKAGES)
-    duplicated = sorted(name for name, count in counts.items() if count > 1)
-    assert not duplicated, f"uv.lock resolves these packages to more than one version: {duplicated}"
-    assert _normalize(PROJECT) in counts
+def _matrix_axis(name: str) -> list[str]:
+    """One axis of the workflow's matrix, which is written as a one-line list."""
+    lines = re.findall(rf"^ +{re.escape(name)}: \[(.*)\]$", _workflow(), flags=re.MULTILINE)
+    assert len(lines) == 1, (name, lines)
+    items = [item.strip().strip("\"'") for item in lines[0].split(",")]
+    assert all(items), (name, lines)
+    return items
 
 
-def test_each_locked_package_pins_one_exact_version() -> None:
-    inexact = sorted(
-        f"{package['name']} {package.get('version')!r}"
-        for package in PACKAGES
-        if not isinstance(package.get("version"), str) or not EXACT_VERSION.match(package["version"])
+def _run_commands() -> list[str]:
+    return [line.strip() for line in re.findall(r"^ +run: (.+)$", _workflow(), flags=re.MULTILINE)]
+
+
+def _runner_platform(system: str) -> tuple[str, tuple[str, ...]]:
+    """The wheel platform family and the architectures a GitHub-hosted runner image installs."""
+    arm = system.endswith("-arm")
+    if system.startswith("macos-"):
+        # The hosted macOS images are Apple silicon unless the label says Intel.
+        return "macosx", ("x86_64", "universal2") if system.endswith("-intel") else ("arm64", "universal2")
+    if system.startswith("ubuntu-"):
+        return "manylinux", ("aarch64",) if arm else ("x86_64",)
+    raise AssertionError(f"no wheel platform known for the runner {system}")
+
+
+def _wheel_fits(filename: str, minor: Minor, platform: str, architectures: tuple[str, ...]) -> bool:
+    """Whether a wheel file installs on that CPython minor version, platform, and architecture."""
+    python_tag, abi_tag, platform_tag = filename.removesuffix(".whl").split("-")[-3:]
+    if platform_tag != "any" and not any(
+        part.startswith(platform) and part.endswith(architectures) for part in platform_tag.split(".")
+    ):
+        return False
+    for tag in python_tag.split("."):
+        if tag == "py3":
+            return True
+        if tag.startswith("cp3") and tag[3:].isdigit():
+            built_for = (3, int(tag[3:]))
+            abis = abi_tag.split(".")
+            if built_for == minor and (f"cp3{minor[1]}" in abis or "abi3" in abis or "none" in abis):
+                return True
+            if built_for < minor and "abi3" in abis:
+                return True
+    return False
+
+
+def test_the_lock_file_resolves_each_package_to_one_version() -> None:
+    versions = Counter(package["name"] for package in _lock()["package"])
+    assert versions and all(count == 1 for count in versions.values()), versions
+
+
+def test_every_dependency_is_pinned_to_one_version() -> None:
+    requirements = _requirements()
+    assert requirements
+    for requirement in requirements:
+        assert _PIN.fullmatch(requirement), requirement
+
+
+def test_every_pinned_dependency_is_the_locked_version() -> None:
+    locked = {package["name"]: package["version"] for package in _lock()["package"]}
+    for requirement in _requirements():
+        pin = _PIN.fullmatch(requirement)
+        assert pin, requirement
+        assert locked.get(_normalized(pin[1])) == pin[2], requirement
+
+
+def test_the_dafny_runtime_is_pinned_to_the_toolchain_release(verify) -> None:
+    pins = dict(requirement.split("==") for requirement in _pyproject()["project"]["dependencies"])
+    assert pins["DafnyRuntimePython"] == verify.load_toolchain().dafny_version
+
+
+def test_the_lock_file_holds_every_package_it_depends_on() -> None:
+    packages = _lock()["package"]
+    locked = {package["name"] for package in packages}
+    for package in packages:
+        groups = package.get("dev-dependencies", {})
+        extras = package.get("optional-dependencies", {})
+        edges = [
+            *package.get("dependencies", []),
+            *(edge for name in sorted(groups) for edge in groups[name]),
+            *(edge for name in sorted(extras) for edge in extras[name]),
+        ]
+        for edge in edges:
+            assert edge["name"] in locked, (package["name"], edge["name"])
+            assert "version" not in edge, (package["name"], edge)  # only a forked lock names one
+
+
+def test_the_lock_file_was_made_from_the_declared_dependencies() -> None:
+    project = _pyproject()
+    (root,) = [p for p in _lock()["package"] if p["name"] == _normalized(project["project"]["name"])]
+    metadata = root.get("metadata", {})
+
+    def locked_pins(entries: list[dict]) -> list[str]:
+        return sorted(f"{entry['name']}{entry['specifier']}" for entry in entries if "extra" not in entry)
+
+    def declared_pins(requirements: list[str]) -> list[str]:
+        pins = [_PIN.fullmatch(requirement) for requirement in requirements]
+        return sorted(f"{_normalized(pin[1])}=={pin[2]}" if pin else "unpinned" for pin in pins)
+
+    assert locked_pins(metadata.get("requires-dist", [])) == declared_pins(project["project"]["dependencies"])
+    groups = project.get("dependency-groups", {})
+    locked_groups = metadata.get("requires-dev", {})
+    assert sorted(locked_groups) == sorted(groups)
+    for name in sorted(groups):
+        assert locked_pins(locked_groups[name]) == declared_pins(sorted(set(_group(groups, name)))), name
+    extras = project["project"].get("optional-dependencies", {})
+    locked_extras = sorted(
+        (entry["extra"], f"{entry['name']}{entry['specifier']}")
+        for entry in metadata.get("requires-dist", [])
+        if "extra" in entry
     )
-    assert not inexact, f"uv.lock entries without one exact version: {inexact}"
+    declared_extras = sorted((name, pin) for name in extras for pin in declared_pins(extras[name]))
+    assert locked_extras == declared_extras
 
 
-def test_registry_packages_pin_hashed_artifacts() -> None:
-    problems: list[str] = []
-    for package in PACKAGES:
-        source = package.get("source", {})
-        if "registry" in source:
-            artifacts = [*([package["sdist"]] if "sdist" in package else []), *package.get("wheels", [])]
-            if not artifacts:
-                problems.append(f"{package['name']}: no sdist or wheel")
-            problems.extend(
-                f"{package['name']}: {artifact.get('url')} has no sha256 hash"
-                for artifact in artifacts
-                if not SHA256.match(artifact.get("hash", ""))
-            )
-        elif "git" in source:
-            if not re.search(r"#[0-9a-f]{40}$", source["git"]):
-                problems.append(f"{package['name']}: git source not pinned to a commit")
-        elif _normalize(package["name"]) != _normalize(PROJECT):
-            problems.append(f"{package['name']}: unpinned source {source}")
-    assert not problems, "\n".join(problems)
+def test_the_supported_interpreters_start_at_cpython_3_11() -> None:
+    requires = _pyproject()["project"]["requires-python"]
+    lower_bounds = re.findall(r">=\s*(\d+\.\d+)(?![.\d])", requires)
+    assert [_minor(bound) for bound in lower_bounds] == [(3, 11)], requires
+    assert _lock()["requires-python"] == requires
+    classified = _classified_minors()
+    if classified:  # the classifiers list the supported minor versions one by one
+        assert classified[0] == (3, 11), classified
+        assert classified == [(3, 11 + i) for i in range(len(classified))], classified
 
 
-def test_every_dependency_reference_is_locked_unambiguously() -> None:
-    """The lock covers the transitive closure, and no reference needs a version to disambiguate."""
-    locked = _locked_versions()
-    problems: list[str] = []
-    for package in PACKAGES:
-        for reference in _dependency_references(package):
-            name = _normalize(reference["name"])
-            if name not in locked:
-                problems.append(f"{package['name']} depends on {reference['name']}, which uv.lock does not pin")
-            if "version" in reference or "source" in reference:
-                problems.append(f"{package['name']} -> {reference['name']} is disambiguated by version or source")
-    assert not problems, "\n".join(problems)
+def test_the_ci_matrix_covers_every_supported_interpreter_on_macos_and_linux() -> None:
+    minors = [_minor(version) for version in _matrix_axis("python-version")]
+    assert minors[0] == (3, 11), minors
+    assert minors == [(3, 11 + i) for i in range(len(minors))], minors
+    classified = _classified_minors()
+    if classified:
+        assert minors == classified, (minors, classified)
+    for bound in re.findall(r"<\s*(\d+\.\d+)", _pyproject()["project"]["requires-python"]):
+        assert minors[-1] == (_minor(bound)[0], _minor(bound)[1] - 1), (minors, bound)
+    systems = _matrix_axis("os")
+    assert any(system.startswith("macos-") for system in systems), systems
+    assert any(system.startswith("ubuntu-") for system in systems), systems
+    workflow = _workflow()
+    for removed_cell in ("exclude:", "include:", "continue-on-error", "if:"):
+        assert removed_cell not in workflow, removed_cell
+    # Every job takes its runner and its interpreter from the matrix cell.
+    assert re.findall(r"^ +runs-on: (.+)$", workflow, flags=re.MULTILINE) == ["${{ matrix.os }}"]
+    assert "UV_PYTHON: ${{ matrix.python-version }}" in workflow
+    assert re.search(r"^  push:$", workflow, flags=re.MULTILINE)
+    assert re.search(r"^  pull_request:$", workflow, flags=re.MULTILINE)
+    assert "working-directory: " + REPO_ROOT.name in workflow
 
 
-def test_direct_dependencies_are_exact_pins_matching_the_lock() -> None:
-    locked = _locked_versions()
-    problems: list[str] = []
-    for requirement in [*_direct_requirements(), *PYPROJECT["build-system"]["requires"]]:
-        match = EXACT_PIN.match(requirement)
-        if not match or not EXACT_VERSION.match(match.group("version")):
-            problems.append(f"{requirement!r} is not an exact '==' pin")
-    for requirement in _direct_requirements():
-        match = EXACT_PIN.match(requirement)
-        if match:
-            name, version = _normalize(match.group("name")), match.group("version")
-            if locked.get(name) != version:
-                problems.append(f"{requirement!r} but uv.lock has {name} {locked.get(name)!r}")
-    assert not problems, "\n".join(problems)
+def test_every_ci_cell_installs_from_the_lock_file_and_runs_the_whole_suite() -> None:
+    commands = _run_commands()
+    assert "uv sync --locked" in commands, commands
+    # No path, -k, -m, or --ignore: tests/integration runs on every cell.
+    assert "uv run --locked pytest" in commands, commands
+    options = _pyproject()["tool"]["pytest"]["ini_options"]
+    assert options["testpaths"] == ["tests"], options
+    for selection in ("-k", "-m", "--ignore", "--deselect", "--co", "-x", "--maxfail", "--lf", "--sw"):
+        assert selection not in options.get("addopts", "").replace("=", " ").split(), selection
+    assert "PYTEST_ADDOPTS" not in _workflow()
+    assert (REPO_ROOT / "tests" / "integration").is_dir()
+    for command in commands:
+        if command.startswith("uv "):
+            assert "--locked" in command, command
 
 
-def test_installed_distributions_match_the_lock() -> None:
-    """The test environment was installed from uv.lock (Requirement 29.1)."""
-    direct = {_normalize(m.group("name")) for r in _direct_requirements() if (m := EXACT_PIN.match(r))}
-    problems: list[str] = []
-    for name, version in sorted(_locked_versions().items()):
-        try:
-            installed = importlib.metadata.version(name)
-        except importlib.metadata.PackageNotFoundError:
-            # Platform-specific transitive packages (colorama on Windows) may be absent.
-            if name in direct:
-                problems.append(f"{name} is a direct dependency but is not installed")
+def test_every_locked_package_has_a_wheel_for_every_ci_cell() -> None:
+    # An interpreter that a pinned native package has no wheel for cannot
+    # install from the lock file without a compiler.
+    minors = [_minor(version) for version in _matrix_axis("python-version")]
+    systems = _matrix_axis("os")
+    for package in _lock()["package"]:
+        wheels = [wheel["url"].rsplit("/", 1)[1] for wheel in package.get("wheels", [])]
+        if not wheels:
+            assert package["source"].keys() & {"editable", "virtual"}, package["name"]
             continue
-        if installed != version:
-            problems.append(f"{name} {installed} is installed but uv.lock pins {version}")
-    assert not problems, "\n".join(problems)
-
-
-def _find_uv() -> str | None:
-    """The uv executable: ``$UV``, then PATH, then the usual install locations that are often not on PATH.
-
-    pip's ``--user`` install puts the binary in the user scripts directory of
-    the interpreter that ran pip (``~/Library/Python/3.x/bin`` for macOS
-    framework builds), and uv's standalone installer uses ``~/.local/bin`` or
-    ``~/.cargo/bin``. The test environment's interpreter may be a different
-    Python, so a pip-installed uv package is also located by asking each
-    Python on PATH (``uv.find_uv_bin()``).
-    """
-    explicit = os.environ.get("UV")
-    if explicit:
-        return explicit
-    found = shutil.which("uv")
-    if found:
-        return found
-    home = Path.home()
-    directories = [
-        home / ".local" / "bin",
-        home / ".cargo" / "bin",
-        Path(sys.executable).parent,
-        Path(sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user"))),
-    ]
-    found = shutil.which("uv", path=os.pathsep.join(str(directory) for directory in directories))
-    if found:
-        return found
-    for name in ("python3", "python"):
-        interpreter = shutil.which(name)
-        if not interpreter:
+        if all(name.endswith("-any.whl") for name in wheels):
             continue
-        result = subprocess.run(
-            [interpreter, "-c", "import uv; print(uv.find_uv_bin())"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        candidate = result.stdout.strip()
-        if result.returncode == 0 and candidate and os.access(candidate, os.X_OK):
-            return candidate
-    return None
+        for minor in minors:
+            for system in systems:
+                fits = [name for name in wheels if _wheel_fits(name, minor, *_runner_platform(system))]
+                assert fits, (package["name"], minor, system)
 
 
-def test_lock_is_current_with_pyproject() -> None:
-    uv = _find_uv()
-    if not uv:
-        pytest.skip("uv is not available (install it, or set UV to its path)")
-    result = subprocess.run(
-        [uv, "lock", "--check", "--offline"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert result.returncode == 0, f"uv.lock is out of date with pyproject.toml:\n{result.stderr}"
+def test_a_wheel_fits_only_its_own_interpreter_platform_and_architecture() -> None:
+    arm_mac, intel_linux = ("macosx", ("arm64", "universal2")), ("manylinux", ("x86_64",))
+    assert _wheel_fits("numpy-2.4.6-cp314-cp314-macosx_14_0_arm64.whl", (3, 14), *arm_mac)
+    assert not _wheel_fits("numpy-2.4.6-cp314-cp314-macosx_14_0_arm64.whl", (3, 15), *arm_mac)
+    assert not _wheel_fits("numpy-2.4.6-cp314-cp314-macosx_14_0_x86_64.whl", (3, 14), *arm_mac)
+    assert not _wheel_fits("numpy-2.4.6-cp314-cp314t-macosx_14_0_arm64.whl", (3, 14), *arm_mac)
+    assert not _wheel_fits("numpy-2.4.6-pp311-pypy311_pp73-macosx_14_0_arm64.whl", (3, 11), *arm_mac)
+    universal = "orjson-3.13.0-cp312-cp312-macosx_10_15_x86_64.macosx_11_0_arm64.macosx_10_15_universal2.whl"
+    assert _wheel_fits(universal, (3, 12), *arm_mac) and not _wheel_fits(universal, (3, 12), *intel_linux)
+    stable = "jsonschema_rs-0.61.2-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    assert _wheel_fits(stable, (3, 11), *intel_linux) and _wheel_fits(stable, (3, 14), *intel_linux)
+    assert not _wheel_fits("hypothesis-6.170.15-cp315-abi3.abi3t-manylinux_2_31_riscv64.whl", (3, 14), *intel_linux)
+    assert not _wheel_fits("hypothesis-6.170.15-cp315-abi3.abi3t-manylinux2014_x86_64.whl", (3, 14), *intel_linux)
+    assert not _wheel_fits("regress-2026.9.1-cp313-cp313-musllinux_1_2_x86_64.whl", (3, 13), *intel_linux)
+    assert not _wheel_fits("regress-2026.9.1-cp313-cp313-manylinux_2_17_aarch64.whl", (3, 13), *intel_linux)
+    assert _wheel_fits("pytest-9.2.0-py3-none-any.whl", (3, 13), *intel_linux)
+    assert _runner_platform("macos-latest") == arm_mac and _runner_platform("ubuntu-24.04") == intel_linux

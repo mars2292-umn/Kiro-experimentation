@@ -1,357 +1,219 @@
-"""Unit tests for core/determinism.py (task 1.2)."""
+"""Seeded streams, canonical ordering, and the canonical encoder (Requirements 27.2, 27.14)."""
 
 from __future__ import annotations
 
+import ast
 import hashlib
-import itertools
 import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from jsinfer.core import determinism as det
+from jsinfer.core import determinism
+from jsinfer.core.determinism import (
+    DEFAULT_SEED,
+    canonical_bytes,
+    canonical_dumps,
+    code_point_sorted,
+    digest,
+    key_bytes,
+    key_hash,
+    rng,
+    sorted_items,
+    sorted_members,
+)
 
-# ---------------------------------------------------------------------------
-# canonical_bytes and stable_hash32
-# ---------------------------------------------------------------------------
+SRC = Path(determinism.__file__).resolve().parents[2]
 
-
-@dataclass(frozen=True)
-class _Step:
-    """Stand-in for a Path step that opts into canonical hashing."""
-
-    kind: int
-    key: str = ""
-
-    def __canonical__(self) -> list[object]:
-        return [self.kind, self.key]
-
-
-def test_canonical_bytes_is_compact_sorted_json() -> None:
-    assert det.canonical_bytes({"b": [1, "é"], "a": None}) == '{"a":null,"b":[1,"é"]}'.encode()
-
-
-def test_canonical_bytes_ignores_key_order_and_integral_float_form() -> None:
-    assert det.canonical_bytes({"x": 1.0, "y": [2e0]}) == det.canonical_bytes({"y": [2], "x": 1})
-    assert det.canonical_bytes(-0.0) == det.canonical_bytes(0)
-    assert det.canonical_bytes(1.5) != det.canonical_bytes(1)
-
-
-def test_canonical_bytes_keeps_booleans_apart_from_numbers() -> None:
-    assert det.canonical_bytes(True) != det.canonical_bytes(1)
-    assert det.canonical_bytes(False) != det.canonical_bytes(0)
-    assert det.canonical_bytes("1") != det.canonical_bytes(1)
-
-
-def test_canonical_bytes_tuples_numpy_scalars_and_hook() -> None:
-    assert det.canonical_bytes(("a", 1)) == det.canonical_bytes(["a", 1])
-    assert det.canonical_bytes(np.int64(7)) == b"7"
-    assert det.canonical_bytes(np.float64(2.0)) == b"2"
-    assert det.canonical_bytes(np.bool_(True)) == b"true"
-    assert det.canonical_bytes((_Step(0, "users"), _Step(1))) == b'[[0,"users"],[1,""]]'
-
-
-def test_canonical_bytes_keeps_big_integers_exact() -> None:
-    big = 2**80 + 1
-    assert det.canonical_bytes(big) == str(big).encode()
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), [1, float("nan")]])
-def test_canonical_bytes_rejects_non_finite_numbers(bad: object) -> None:
-    with pytest.raises(ValueError):
-        det.canonical_bytes(bad)
-
-
-@pytest.mark.parametrize("bad", [{1, 2}, object(), {1: "x"}, b"raw"])
-def test_canonical_bytes_rejects_values_without_canonical_form(bad: object) -> None:
-    with pytest.raises(TypeError):
-        det.canonical_bytes(bad)
-
-
-def test_stable_hash32_is_blake2b_of_canonical_bytes() -> None:
-    expected = int.from_bytes(hashlib.blake2b(b'"variants.dbscan"', digest_size=4).digest(), "big")
-    assert det.stable_hash32("variants.dbscan") == expected
-    for value in ["", "a", 0, 2**40, ("$", "users"), {"k": [1, 2]}]:
-        assert 0 <= det.stable_hash32(value) < 2**32
-
-
-# ---------------------------------------------------------------------------
-# rng streams
-# ---------------------------------------------------------------------------
-
-
-def _draw(gen: np.random.Generator) -> list[int]:
-    return gen.integers(0, 2**62, size=8).tolist()
-
-
-def test_rng_is_reproducible_and_uses_default_seed_zero() -> None:
-    assert det.DEFAULT_SEED == 0
-    first = _draw(det.rng("variants.dbscan", ("$", "users")))
-    assert first == _draw(det.rng("variants.dbscan", ("$", "users")))
-    assert first == _draw(det.rng("variants.dbscan", ("$", "users"), seed=0))
-
-
-def test_rng_matches_documented_seed_sequence() -> None:
-    keys = ("$", "users")
-    expected = np.random.default_rng(
-        np.random.SeedSequence(5, spawn_key=(det.stable_hash32("lof"), det.stable_hash32(keys)))
-    )
-    assert _draw(det.rng("lof", keys, seed=5)) == _draw(expected)
-
-
-def test_rng_streams_differ_by_purpose_keys_key_order_and_seed() -> None:
-    streams = [
-        det.rng("a"),
-        det.rng("b"),
-        det.rng("a", "x"),
-        det.rng("a", "y"),
-        det.rng("a", "x", "y"),
-        det.rng("a", "y", "x"),
-        det.rng("a", seed=1),
-    ]
-    draws = [tuple(_draw(s)) for s in streams]
-    assert len(set(draws)) == len(draws)
-
-
-def test_rng_keys_follow_json_equality() -> None:
-    # 1.0 and 1 are the same JSON value, so they key the same stream.
-    assert _draw(det.rng("p", 1.0)) == _draw(det.rng("p", 1))
-    assert _draw(det.rng("p", True)) != _draw(det.rng("p", 1))
-
-
-@pytest.mark.parametrize("seed", [-1, 1.5, "0", True, None])
-def test_rng_rejects_invalid_seeds(seed: object) -> None:
-    with pytest.raises(ValueError):
-        det.rng("p", seed=seed)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("purpose", ["", 3, None])
-def test_rng_rejects_invalid_purposes(purpose: object) -> None:
-    with pytest.raises(ValueError):
-        det.rng(purpose)  # type: ignore[arg-type]
-
-
-def test_random_state_is_stable_32_bit_int() -> None:
-    value = det.random_state("iforest", "$")
-    assert value == det.random_state("iforest", "$")
-    assert value != det.random_state("iforest", "$", seed=1)
-    assert 0 <= value < 2**32
-
-
-_SUBPROCESS_SNIPPET = """
+# Draws from a few streams and prints them; the set literal makes the script's
+# own behaviour depend on PYTHONHASHSEED if anything in rng() were to.
+DRAW_SCRIPT = """
 import json
-from jsinfer.core import determinism as det
-gen = det.rng("variants.dbscan", ("$", "users"), {"b": 1, "a": 2}, seed=7)
-print(json.dumps({
-    "draws": gen.integers(0, 2**62, size=8).tolist(),
-    "hash": det.stable_hash32(["x", 1.5, None]),
-    "state": det.random_state("lof", "$.a"),
-}))
+from jsinfer.core.determinism import rng, sorted_members
+names = {"alpha", "beta", "gamma", "delta", "\\u00e9", "\\U0001f600"}
+out = {name: rng(7, "kmeans", name, 3).integers(0, 2**62, size=4).tolist() for name in sorted_members(names)}
+out["no keys"] = rng(0, "sampling").random(3).tolist()
+out["hash order"] = list(names)
+print(json.dumps(out))
 """
 
 
-@pytest.mark.parametrize("hash_seed", ["0", "12345", "random"])
-def test_rng_is_identical_across_processes_and_hash_seeds(hash_seed: str) -> None:
-    env = {**os.environ, "PYTHONHASHSEED": hash_seed}
-    out = subprocess.run(
-        [sys.executable, "-c", _SUBPROCESS_SNIPPET],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=env,
-    ).stdout
-    gen = det.rng("variants.dbscan", ("$", "users"), {"a": 2, "b": 1}, seed=7)
-    expected = {
-        "draws": _draw(gen),
-        "hash": det.stable_hash32(["x", 1.5, None]),
-        "state": det.random_state("lof", "$.a"),
-    }
-    assert json.loads(out) == expected
+def draws(generator: np.random.Generator) -> list[int]:
+    return generator.integers(0, 2**62, size=8).tolist()
 
 
-# ---------------------------------------------------------------------------
-# Canonical ordering
-# ---------------------------------------------------------------------------
+def run_with_hash_seed(hash_seed: str) -> dict:
+    env = {**os.environ, "PYTHONHASHSEED": hash_seed, "PYTHONPATH": str(SRC)}
+    done = subprocess.run(
+        [sys.executable, "-c", DRAW_SCRIPT], env=env, capture_output=True, text=True, check=True
+    )
+    return json.loads(done.stdout)
 
 
-def test_codepoint_order_is_not_utf16_or_locale_order() -> None:
-    # U+FF5E sorts before U+1F600 by code point but after it by UTF-16 code unit.
-    strings = ["\U0001f600", "\uff5e", "b", "B", "a", "é"]
-    assert det.sorted_codepoint(strings) == ["B", "a", "b", "é", "\uff5e", "\U0001f600"]
-    assert det.codepoint_key("x") == "x"
+def test_same_seed_purpose_and_keys_give_the_same_stream_under_different_hash_seeds():
+    first = run_with_hash_seed("0")
+    second = run_with_hash_seed("1")
+    # The two processes do differ in hash order, so the comparison is not vacuous.
+    assert first.pop("hash order") != second.pop("hash order")
+    assert first == second
+    # And this process agrees with both.
+    assert first["alpha"] == rng(7, "kmeans", "alpha", 3).integers(0, 2**62, size=4).tolist()
 
 
-def test_sorted_items_orders_by_key() -> None:
-    assert det.sorted_items({"b": 1, "a": 2, "B": 3}) == [("B", 3), ("a", 2), ("b", 1)]
+def test_same_name_gives_the_same_stream_in_one_process():
+    assert draws(rng(5, "dbscan", "$.a.b", 2)) == draws(rng(5, "dbscan", "$.a.b", 2))
 
 
-def test_json_type_rank_matches_design_type_order() -> None:
-    cases = [(None, 0), (False, 1), (3, 2), (3.0, 2), (1e3, 2), (2.5, 3), ("s", 4), ([], 5), ((), 5), ({}, 6)]
-    for value, rank in cases:
-        assert det.json_type_rank(value) == rank
+def test_requesting_other_streams_first_does_not_change_a_stream():
+    alone = draws(rng(1, "lof", "$.x"))
+    rng(1, "lof", "$.w").random(100)
+    rng(1, "kmeans", "$.x").random(100)
+    assert draws(rng(1, "lof", "$.x")) == alone
 
 
-def test_value_sort_key_keeps_true_and_one_distinct() -> None:
-    assert det.value_sort_key(True) != det.value_sort_key(1)
-    assert det.value_sort_key(False) != det.value_sort_key(0)
-    assert det.value_sort_key(1.0) == det.value_sort_key(1)
-    assert det.value_sort_key([1.0, {"b": 0, "a": 1}]) == det.value_sort_key([1, {"a": 1, "b": 0}])
+def test_different_purposes_give_different_streams():
+    assert draws(rng(0, "kmeans", "$.a")) != draws(rng(0, "dbscan", "$.a"))
 
 
-def test_sorted_values_follows_canonical_value_order() -> None:
-    # Containers compare by canonical bytes: b"[1,2]" < b"[1]" because "," < "]".
-    expected = [None, False, True, -3, 1, 2, 0.5, 2.5, "", "a", "é", [1, 2], [1], {"a": 1}]
-    values = [{"a": 1}, "é", 2.5, [1, 2], True, 1, None, "a", -3, False, 0.5, [1], "", 2]
-    assert det.sorted_values(values) == expected
+def test_different_keys_give_different_streams():
+    base = draws(rng(0, "kmeans", "$.a"))
+    assert draws(rng(0, "kmeans", "$.b")) != base
+    assert draws(rng(0, "kmeans")) != base
+    assert draws(rng(0, "kmeans", "$.a", 0)) != base
+    assert draws(rng(0, "kmeans", "$.a", 0)) != draws(rng(0, "kmeans", "$.a", 1))
+    assert draws(rng(0, "kmeans", "$.a", "$.b")) != draws(rng(0, "kmeans", "$.b", "$.a"))
 
 
-def test_sorted_values_is_independent_of_input_order() -> None:
-    values = [None, True, 0, 1, 1.5, "x", [0], {"k": None}]
-    results = {tuple(map(det.canonical_bytes, det.sorted_values(p))) for p in itertools.permutations(values)}
-    assert len(results) == 1
+def test_different_seeds_give_different_streams():
+    assert draws(rng(0, "kmeans", "$.a")) != draws(rng(1, "kmeans", "$.a"))
 
 
-def test_value_sort_key_rejects_non_json_values() -> None:
-    with pytest.raises(ValueError):
-        det.value_sort_key(float("nan"))
+def test_rng_is_the_documented_seed_sequence_construction():
+    def h(data: bytes) -> int:
+        return int.from_bytes(hashlib.blake2b(data, digest_size=4).digest(), "big")
+
+    sequence = np.random.SeedSequence(3, spawn_key=(h(b"kmeans"), h("$.é".encode()), h(b"12")))
+    assert draws(rng(3, "kmeans", "$.é", 12)) == draws(np.random.default_rng(sequence))
+
+
+def test_key_bytes_are_utf8_for_a_string_and_decimal_text_for_an_integer():
+    assert key_bytes("é\U0001f600") == "é\U0001f600".encode("utf-8")
+    assert key_bytes(-12) == b"-12"
+    assert key_bytes(10**30) == b"1" + b"0" * 30
+
+
+def test_key_hash_is_32_bits_and_fixed():
+    assert all(0 <= key_hash(key) < 2**32 for key in ("", "a", "$.a.b", 0, 10**30))
+    assert key_hash("kmeans") == int.from_bytes(hashlib.blake2b(b"kmeans", digest_size=4).digest(), "big")
+
+
+@pytest.mark.parametrize("key", [True, 1.5, None, b"a", ("a",)])
+def test_a_key_that_is_not_a_string_or_an_integer_is_rejected(key):
     with pytest.raises(TypeError):
-        det.value_sort_key({1, 2})
+        rng(0, "kmeans", key)
 
 
-# ---------------------------------------------------------------------------
-# Canonical encoder
-# ---------------------------------------------------------------------------
-
-
-def test_encode_canonical_matches_stdlib_form() -> None:
-    doc = {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "enum": [2**70, "é"]}
-    expected = json.dumps(doc, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-    assert det.dumps_canonical(doc) == expected
-    assert det.encode_canonical(doc) == expected.encode("utf-8")
-
-
-def test_encode_canonical_emits_non_ascii_raw_with_trailing_newline() -> None:
-    data = det.encode_canonical({"name": "café ☃"})
-    assert data == '{\n  "name": "café ☃"\n}\n'.encode()
-    assert b"\\u" not in data
-
-
-def test_encode_canonical_preserves_insertion_order() -> None:
-    assert det.dumps_canonical({"b": 1, "a": 2}) == '{\n  "b": 1,\n  "a": 2\n}\n'
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), {"x": -float("inf")}])
-def test_encode_canonical_rejects_nan_and_infinity(bad: object) -> None:
+@pytest.mark.parametrize("seed", [-1, True, 1.0, "0", None])
+def test_a_seed_that_is_not_a_non_negative_integer_is_rejected(seed):
     with pytest.raises(ValueError):
-        det.encode_canonical(bad)
+        rng(seed, "kmeans")
 
 
-# ---------------------------------------------------------------------------
-# Atomic writers
-# ---------------------------------------------------------------------------
+def test_default_seed_is_the_constant_zero():
+    assert DEFAULT_SEED == 0 and type(DEFAULT_SEED) is int
+    tree = ast.parse(Path(determinism.__file__).read_text(encoding="utf-8"))
+    values = [
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "DEFAULT_SEED" for t in node.targets)
+    ]
+    assert len(values) == 1 and isinstance(values[0], ast.Constant)
 
 
-class _Boom(Exception):
-    pass
+def test_module_does_not_use_hash_the_clock_or_entropy():
+    tree = ast.parse(Path(determinism.__file__).read_text(encoding="utf-8"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add((node.module or "").split(".")[0])
+    assert not imported & {"time", "datetime", "random", "secrets", "uuid", "os"}
+    called = sorted(n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name))
+    assert "hash" not in called
 
 
-def test_atomic_write_bytes_creates_and_replaces(tmp_path: Path) -> None:
-    target = tmp_path / "schema.json"
-    det.atomic_write_bytes(target, b"first")
-    det.atomic_write_bytes(target, b"second")
-    assert target.read_bytes() == b"second"
-    assert sorted(os.listdir(tmp_path)) == ["schema.json"]
+def test_strings_sort_by_code_point():
+    # Z < a < é < U+FF5E < U+1F600: code-point order, where UTF-16 order would put U+1F600 before U+FF5E.
+    strings = ["\U0001f600", "a", "～", "Z", "é", "", "aa"]
+    assert code_point_sorted(strings) == ["", "Z", "a", "aa", "é", "～", "\U0001f600"]
 
 
-def test_atomic_write_text_is_utf8_without_newline_translation(tmp_path: Path) -> None:
-    target = tmp_path / "config.toml"
-    det.atomic_write_text(target, "a = \"é\"\r\nb = 1\n")
-    assert target.read_bytes() == 'a = "é"\r\nb = 1\n'.encode()
+def test_set_members_come_back_in_code_point_order():
+    assert sorted_members({"b", "a", "B", "é"}) == ["B", "a", "b", "é"]
+    assert sorted_members(frozenset()) == []
 
 
-def test_atomic_file_failure_leaves_existing_file_and_no_temp(tmp_path: Path) -> None:
-    target = tmp_path / "report.json"
-    target.write_bytes(b"old")
-    with pytest.raises(_Boom), det.atomic_file(target) as handle:
-        handle.write(b"partial")
-        raise _Boom
-    assert target.read_bytes() == b"old"
-    assert os.listdir(tmp_path) == ["report.json"]
+def test_dict_items_come_back_in_code_point_order_of_their_keys():
+    assert sorted_items({"b": 1, "a": [2], "B": None}) == [("B", None), ("a", [2]), ("b", 1)]
+    assert sorted_items({}) == []
 
 
-def test_atomic_file_failure_creates_nothing(tmp_path: Path) -> None:
-    with pytest.raises(_Boom), det.atomic_file(tmp_path / "new.json", text=True) as handle:
-        handle.write("partial")
-        raise _Boom
-    assert os.listdir(tmp_path) == []
+def test_canonical_dumps_is_the_indented_stdlib_form_with_a_final_newline():
+    value = {"b": [1, 2.5, "é\U0001f600", None, True], "a": {}}
+    expected = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    assert canonical_dumps(value) == expected.encode("utf-8")
+    assert canonical_dumps({"b": 1, "a": "é"}) == '{\n  "b": 1,\n  "a": "é"\n}\n'.encode("utf-8")
 
 
-def test_atomic_file_honours_umask_like_open(tmp_path: Path) -> None:
-    det.atomic_write_bytes(tmp_path / "a", b"")
-    (tmp_path / "b").write_bytes(b"")
-    assert (tmp_path / "a").stat().st_mode == (tmp_path / "b").stat().st_mode
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("encode", [canonical_dumps, canonical_bytes, digest])
+def test_nan_and_infinities_are_rejected(encode, bad):
+    with pytest.raises(ValueError):
+        encode(bad)
+    with pytest.raises(ValueError):
+        encode({"a": [1, bad]})
 
 
-def test_atomic_directory_replaces_whole_directory(tmp_path: Path) -> None:
-    bundle = tmp_path / "bundle"
-    with det.atomic_directory(bundle) as staging:
-        (staging / "manifest.json").write_text("v1")
-        (staging / "stale.json").write_text("x")
-    with det.atomic_directory(bundle) as staging:
-        (staging / "manifest.json").write_text("v2")
-    assert sorted(os.listdir(bundle)) == ["manifest.json"]
-    assert (bundle / "manifest.json").read_text() == "v2"
-    assert sorted(os.listdir(tmp_path)) == ["bundle"]
+def test_a_100_digit_integer_is_written_exactly():
+    big = 10**99 + 12345678901234567890123456789
+    assert len(str(big)) == 100
+    assert canonical_dumps(big) == (str(big) + "\n").encode("ascii")
+    assert canonical_dumps({"n": -big}) == ('{\n  "n": -' + str(big) + "\n}\n").encode("ascii")
+    assert canonical_bytes([big]) == ("[" + str(big) + "]").encode("ascii")
+    assert json.loads(canonical_dumps(big)) == big
 
 
-def test_atomic_directory_failure_keeps_old_directory(tmp_path: Path) -> None:
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    (bundle / "manifest.json").write_text("v1")
-    with pytest.raises(_Boom), det.atomic_directory(bundle) as staging:
-        (staging / "manifest.json").write_text("v2")
-        raise _Boom
-    assert (bundle / "manifest.json").read_text() == "v1"
-    assert sorted(os.listdir(tmp_path)) == ["bundle"]
+def test_canonical_bytes_is_compact_and_on_one_line():
+    value = {"b": [1, 2.5, "é\n"], "a": {"c": None}}
+    assert canonical_bytes(value) == '{"b":[1,2.5,"é\\n"],"a":{"c":null}}'.encode("utf-8")
+    assert b"\n" not in canonical_bytes(value)
 
 
-def test_atomic_outputs_moves_files_and_replaces_same_names(tmp_path: Path) -> None:
-    out = tmp_path / "out" / "run"
-    out.mkdir(parents=True)
-    (out / "schema.json").write_text("old")
-    (out / "unrelated.txt").write_text("keep")
-    (out / "versions").mkdir()
-    (out / "versions" / "stale.json").write_text("old")
-    with det.atomic_outputs(out) as staging:
-        (staging / "schema.json").write_text("new")
-        (staging / "report.json").write_text("r")
-        (staging / "versions").mkdir()
-        (staging / "versions" / "v1.json").write_text("v1")
-    assert sorted(os.listdir(out)) == ["report.json", "schema.json", "unrelated.txt", "versions"]
-    assert (out / "schema.json").read_text() == "new"
-    assert (out / "unrelated.txt").read_text() == "keep"
-    assert os.listdir(out / "versions") == ["v1.json"]
+def test_both_forms_decode_to_the_value_they_encode():
+    value = {"k": [0, -1, 1.0, -0.0, 1e300, "", " ", {"é": False}]}
+    assert json.loads(canonical_dumps(value)) == value
+    assert json.loads(canonical_bytes(value)) == value
+    assert canonical_bytes(1.0) == b"1.0" and canonical_bytes(-0.0) == b"-0.0"
 
 
-def test_atomic_outputs_creates_missing_out_dir(tmp_path: Path) -> None:
-    out = tmp_path / "a" / "b"
-    with det.atomic_outputs(out) as staging:
-        (staging / "schema.json").write_text("s")
-    assert os.listdir(out) == ["schema.json"]
+def test_digest_is_the_sha256_of_the_compact_form():
+    value = {"a": [1, "é"]}
+    assert digest(value) == hashlib.sha256(canonical_bytes(value)).hexdigest()
+    assert digest(value) == hashlib.sha256('{"a":[1,"é"]}'.encode("utf-8")).hexdigest()
+    assert digest(value) != digest({"a": [1, "e"]})
 
 
-def test_atomic_outputs_failure_leaves_no_new_outputs(tmp_path: Path) -> None:
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "schema.json").write_text("previous")
-    with pytest.raises(_Boom), det.atomic_outputs(out) as staging:
-        (staging / "schema.json").write_text("partial")
-        (staging / "explanation.json").write_text("partial")
-        raise _Boom
-    assert os.listdir(out) == ["schema.json"]
-    assert (out / "schema.json").read_text() == "previous"
+def test_a_digest_does_not_depend_on_key_order_but_stored_bytes_keep_it() -> None:
+    from jsinfer.core.determinism import sorted_canonical_bytes
+
+    first, second = {"b": 1, "a": {"y": [1, {"q": 0, "p": 1}], "x": 2}}, {"a": {"x": 2, "y": [1, {"p": 1, "q": 0}]}, "b": 1}
+    assert first == second
+    assert canonical_bytes(first) != canonical_bytes(second)  # stored documents keep the written order
+    assert sorted_canonical_bytes(first) == sorted_canonical_bytes(second) == b'{"a":{"x":2,"y":[1,{"p":1,"q":0}]},"b":1}'
+    assert digest(first) == digest(second)
+    assert digest(first) != digest({"a": {"x": 2, "y": [{"p": 1, "q": 0}, 1]}, "b": 1})  # array order is content

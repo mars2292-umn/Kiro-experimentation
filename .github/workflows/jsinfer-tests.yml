@@ -1,0 +1,59 @@
+# jsinfer: install from the lock file and run the test suite on every
+# supported CPython minor version, on macOS and on Linux (Requirement 29.1).
+#
+# tests/unit/test_lockfile.py reads this file as text: keep the two matrix
+# axes as one-line lists, and keep python-version equal to the
+# "Programming Language :: Python :: 3.x" classifiers of pyproject.toml.
+name: jsinfer tests
+
+on:
+  push:
+    paths:
+      - "JSON-Schema-Infer/**"
+      - ".github/workflows/jsinfer-tests.yml"
+  pull_request:
+    paths:
+      - "JSON-Schema-Infer/**"
+      - ".github/workflows/jsinfer-tests.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: JSON-Schema-Infer
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}, CPython ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest", "macos-latest"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    env:
+      # .python-version names 3.11; without this every cell would use it.
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.1"
+
+      - name: Install from the lock file
+        run: uv sync --locked
+
+      - name: Check that the cell runs its own interpreter
+        run: >-
+          uv run --locked python -c
+          "import sys; assert sys.implementation.name == 'cpython' and
+          '%d.%d' % sys.version_info[:2] == '${{ matrix.python-version }}', sys.version"
+
+      # The whole suite, with no selection: unit, property, benchmark smoke,
+      # and the integration tests under tests/integration, which run the tool
+      # end to end through the API and the command line.
+      - name: Run the test suite
+        run: uv run --locked pytest

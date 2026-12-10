@@ -1,13 +1,12 @@
-"""Unit tests for core/paths.py (task 2.1)."""
+"""Paths: steps, the text form and its inverse, and the sort order (task 11.1)."""
 
 from __future__ import annotations
 
 import dataclasses
-import pickle
+import itertools
 
 import pytest
 
-from jsinfer.core import determinism as det
 from jsinfer.core.paths import (
     ELEM,
     ELEM_STEP,
@@ -15,272 +14,286 @@ from jsinfer.core.paths import (
     MAPVAL,
     MAPVAL_STEP,
     ROOT,
-    Path,
-    PathSyntaxError,
     Step,
-    fewest_steps_key,
+    is_shape_path,
     key_step,
-    parse_path,
-    path_sort_key,
-    render_path,
-    render_step,
-    sorted_paths,
+    parse,
+    render,
+    shape_path,
 )
 
+# Keys that stress the text form: identifiers, non-identifiers, the characters
+# the syntax itself uses, escapes, and non-ASCII text in and out of the BMP.
+KEYS = [
+    "users",
+    "_private",
+    "a1",
+    "",
+    "1a",
+    "a.b",
+    ".",
+    "a b",
+    'say "hi"',
+    '"',
+    "back\\slash",
+    "\\",
+    '\\"',
+    "tab\there",
+    "line\nbreak",
+    "\x00",
+    "\x7f",
+    "[*]",
+    "{*}",
+    "*",
+    "$",
+    '"]',
+    '["x"]',
+    "a]b",
+    "é",
+    "naïve",
+    "日本語",
+    "ключ",
+    "😀",
+    "é",
+    " ",
+    "\ud800",
+]
 
-def k(name: str) -> Step:
-    return key_step(name)
 
-
-E, M = ELEM_STEP, MAPVAL_STEP
-
-# ---------------------------------------------------------------------------
-# Step model
-# ---------------------------------------------------------------------------
-
-
-def test_step_kinds_and_constants() -> None:
+def test_step_kinds_are_key_elem_mapval() -> None:
     assert (KEY, ELEM, MAPVAL) == (0, 1, 2)
-    assert k("a") == Step(KEY, "a")
-    assert E == Step(ELEM) and E.key == ""
-    assert M == Step(MAPVAL) and M.key == ""
-    assert ROOT == ()
+    assert key_step("a") == Step(0, "a")
+    assert ELEM_STEP == Step(1) and MAPVAL_STEP == Step(2)
+    assert ELEM_STEP.key == "" and MAPVAL_STEP.key == ""
 
 
-@pytest.mark.parametrize("kind", [3, -1, True, "0", 1.0, None])
-def test_step_rejects_bad_kind(kind: object) -> None:
-    with pytest.raises(ValueError, match="step kind"):
-        Step(kind)  # type: ignore[arg-type]
-
-
-def test_step_rejects_bad_keys() -> None:
-    with pytest.raises(TypeError, match="must be str"):
-        Step(KEY, 5)  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="only Key steps"):
-        Step(ELEM, "x")
-    with pytest.raises(ValueError, match="only Key steps"):
-        Step(MAPVAL, "x")
-    with pytest.raises(ValueError, match="surrogate code point U\\+D800 at index 1"):
-        k("a\ud800")
-
-
-def test_step_is_frozen_hashable_and_pickles() -> None:
-    step = k("users")
+def test_step_is_frozen_and_usable_as_a_dict_key() -> None:
+    step = key_step("a")
     with pytest.raises(dataclasses.FrozenInstanceError):
-        step.key = "other"  # type: ignore[misc]
-    path: Path = (k("users"), E, k("tags"), M)
-    assert {path: 1}[(k("users"), E, k("tags"), M)] == 1
-    assert pickle.loads(pickle.dumps(path)) == path
-
-
-def test_paths_hash_by_content_in_canonical_bytes() -> None:
-    assert det.canonical_bytes((k("users"), E, M)) == b'[[0,"users"],[1,""],[2,""]]'
-    assert det.canonical_bytes(ROOT) == b"[]"
-    # Equal Paths give equal streams; a Key named "" differs from Elem.
-    a = det.rng("t", (k("a"), E)).integers(0, 2**32, 4).tolist()
-    assert a == det.rng("t", (k("a"), E)).integers(0, 2**32, 4).tolist()
-    assert det.canonical_bytes((k(""),)) != det.canonical_bytes((E,))
-
-
-# ---------------------------------------------------------------------------
-# Order
-# ---------------------------------------------------------------------------
-
-
-def test_step_order_key_elem_mapval() -> None:
-    assert k("zzz") < E < M
-    assert sorted([M, E, k("b"), k("a")]) == [k("a"), k("b"), E, M]
-
-
-def test_keys_order_by_code_point() -> None:
-    # U+FFFF precedes U+1F600 in code-point order (but not in UTF-16 order).
-    names = ["\U0001f600", "\uffff", "é", "a", "Z", "_", ""]
-    assert sorted(names, key=lambda n: k(n)) == ["", "Z", "_", "a", "é", "\uffff", "\U0001f600"]
-
-
-def test_paths_sort_by_step_tuples() -> None:
-    paths: list[Path] = [
-        (M,),
-        (k("b"),),
-        (E, k("a")),
-        (k("a"), M),
-        (k("a"), E),
-        (k("a"),),
-        ROOT,
-        (E,),
-    ]
-    expected: list[Path] = [ROOT, (k("a"),), (k("a"), E), (k("a"), M), (k("b"),), (E,), (E, k("a")), (M,)]
-    assert sorted_paths(paths) == expected
-    assert sorted(paths) == expected
-    assert sorted(paths, key=path_sort_key) == expected
-
-
-def test_sorted_paths_accepts_lists_and_returns_tuples() -> None:
-    assert sorted_paths([[k("b")], [k("a"), E]]) == [(k("a"), E), (k("b"),)]
-
-
-def test_fewest_steps_then_lexicographic() -> None:
-    # Requirement 18.3: fewest steps first, ties by step order.
-    candidates: list[Path] = [(k("a"), k("ts")), (E, k("ts")), (k("updated"),), (k("created"),)]
-    ranked = sorted(candidates, key=fewest_steps_key)
-    assert ranked == [(k("created"),), (k("updated"),), (k("a"), k("ts")), (E, k("ts"))]
-    assert min(candidates, key=fewest_steps_key) == (k("created"),)
-
-
-# ---------------------------------------------------------------------------
-# Rendering
-# ---------------------------------------------------------------------------
-
-
-def test_render_examples() -> None:
-    assert render_path(ROOT) == "$"
-    assert render_path((k("users"), E, k("tags"), M)) == "$.users[*].tags{*}"
-    assert render_path((E, E, M, M)) == "$[*][*]{*}{*}"
-    assert render_path((k("_id"), k("a1"), k("A_b2"))) == "$._id.a1.A_b2"
-    assert str(k("x")) == ".x" and str(E) == "[*]" and str(M) == "{*}"
-    assert render_step(k("a b")) == '["a b"]'
+        step.key = "b"  # type: ignore[misc]
+    assert {(step,): 1}[(Step(KEY, "a"),)] == 1
 
 
 @pytest.mark.parametrize(
-    ("name", "rendered"),
+    ("kind", "key"),
+    [(3, ""), (-1, ""), (True, ""), ("0", ""), (ELEM, "a"), (MAPVAL, "a"), (KEY, None), (KEY, 1)],
+)
+def test_step_rejects_values_outside_the_model(kind: object, key: object) -> None:
+    with pytest.raises(ValueError):
+        Step(kind, key)  # type: ignore[arg-type]
+
+
+def test_root_is_the_empty_tuple_and_renders_as_dollar() -> None:
+    assert ROOT == ()
+    assert render(()) == "$"
+    assert parse("$") == ()
+
+
+def test_render_writes_the_design_example() -> None:
+    path = (key_step("users"), ELEM_STEP, key_step("tags"), MAPVAL_STEP)
+    assert render(path) == "$.users[*].tags{*}"
+    assert parse("$.users[*].tags{*}") == path
+
+
+@pytest.mark.parametrize(
+    ("key", "text"),
     [
-        ("", '[""]'),
-        ("1a", '["1a"]'),
-        ("first-name", '["first-name"]'),
-        ("a.b", '["a.b"]'),
-        ("$ref", '["$ref"]'),
-        ("*", '["*"]'),
-        ("café", '["café"]'),
-        ("a/b", '["a/b"]'),
-        ('say "hi"', '["say \\"hi\\""]'),
-        ("back\\slash", '["back\\\\slash"]'),
-        ("\b\f\n\r\t", '["\\b\\f\\n\\r\\t"]'),
-        ("\x00\x1f\x7f", '["\\u0000\\u001f\x7f"]'),
-        ("\U0001f600", '["\U0001f600"]'),
+        ("name", "$.name"),
+        ("_x9", "$._x9"),
+        ("", '$[""]'),
+        ("1a", '$["1a"]'),
+        ("a.b", '$["a.b"]'),
+        ("a b", '$["a b"]'),
+        ('say "hi"', '$["say \\"hi\\""]'),
+        ("back\\slash", '$["back\\\\slash"]'),
+        ("line\nbreak", '$["line\\nbreak"]'),
+        ("\x00", '$["\\u0000"]'),
+        ("[*]", '$["[*]"]'),
+        ("{*}", '$["{*}"]'),
+        ("日本語", '$["日本語"]'),
+        ("é", '$["é"]'),
+        ("😀", '$["😀"]'),
     ],
 )
-def test_render_bracket_form_for_non_identifiers(name: str, rendered: str) -> None:
-    assert render_step(k(name)) == rendered
-    assert parse_path("$" + rendered) == (k(name),)
+def test_render_quotes_a_name_that_is_not_an_identifier(key: str, text: str) -> None:
+    assert render((key_step(key),)) == text
+    assert parse(text) == (key_step(key),)
 
 
-def test_render_rejects_non_steps() -> None:
-    with pytest.raises(TypeError, match="expected a Step"):
-        render_path(("users",))  # type: ignore[arg-type]
+def test_a_key_that_looks_like_a_wildcard_is_not_the_wildcard() -> None:
+    assert parse('$["[*]"]') == (key_step("[*]"),) != parse("$[*]")
+    assert parse('$["{*}"]') == (key_step("{*}"),) != parse("${*}")
+    assert render((key_step("*"),)) == '$["*"]'
 
 
-# ---------------------------------------------------------------------------
-# Parsing and round trip
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("key", KEYS)
+def test_parse_inverts_render_for_a_single_key(key: str) -> None:
+    for path in [
+        (key_step(key),),
+        (key_step(key), ELEM_STEP),
+        (MAPVAL_STEP, key_step(key), key_step(key)),
+        (key_step("a"), key_step(key), MAPVAL_STEP, key_step("z")),
+    ]:
+        assert parse(render(path)) == path
+
+
+def test_parse_inverts_render_for_every_short_path() -> None:
+    steps = [ELEM_STEP, MAPVAL_STEP] + [key_step(k) for k in ("a", "", "a.b", 'q"', "é", "[*]", "\\")]
+    seen: dict[str, tuple[Step, ...]] = {}
+    for length in range(4):
+        for path in itertools.product(steps, repeat=length):
+            text = render(path)
+            assert parse(text) == path
+            # Distinct Paths never share a text form.
+            assert seen.setdefault(text, path) == path
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "$",
-        "$.users[*].tags{*}",
-        "$[*]",
-        "${*}",
-        '$[""]',
-        '$.a["b.c"][*]["1"]{*}._',
-        '$["a\\"b\\\\c\\n\\u0001"]',
-        '$["é"].x["\U0001f600"]',
+        "",
+        "users",
+        ".users",
+        "$$",
+        " $",
+        "$ ",
+        "$.",
+        "$..a",
+        "$.a.",
+        "$.1a",
+        "$.a b",
+        "$.é",
+        "$a",
+        "$[",
+        "$[]",
+        "$[0]",
+        "$[*",
+        "$[**]",
+        "$[ * ]",
+        "${",
+        "${*",
+        "${}",
+        "${a}",
+        "$*",
+        '$["a"',
+        '$["a',
+        '$["a]',
+        '$["a\\"]',
+        '$["a\\q"]',
+        '$["a\\u12"]',
+        '$["a\nb"]',
+        "$['a b']",
+        '$[ "a b" ]',
+        '$["a b"]x',
+        "$.a[*]}",
     ],
 )
-def test_canonical_strings_round_trip(text: str) -> None:
-    assert render_path(parse_path(text)) == text
+def test_parse_rejects_malformed_text(text: str) -> None:
+    with pytest.raises(ValueError):
+        parse(text)
 
 
 @pytest.mark.parametrize(
-    "path",
-    [
-        ROOT,
-        (k("users"), E, k("tags"), M),
-        (k(""), k(" "), k("\u2028"), k("\x00")),
-        (M, E, k("[*]"), k("{*}"), k('"]'), k("$")),
-    ],
+    "text",
+    ['$["name"]', '$["\\u0061 b"]', '$["a\\/b"]', '$["\\u00e9"]', '$["\\ud83d\\ude00"]'],
 )
-def test_paths_round_trip(path: Path) -> None:
-    assert parse_path(render_path(path)) == path
+def test_parse_rejects_a_second_spelling_of_a_path(text: str) -> None:
+    with pytest.raises(ValueError, match="canonical form"):
+        parse(text)
 
 
-def test_parse_examples() -> None:
-    assert parse_path("$") == ROOT
-    assert parse_path("$.users[*].tags{*}") == (k("users"), E, k("tags"), M)
-    assert parse_path("$.created_at") == (k("created_at"),)
+def test_identifier_is_ascii_only_and_whole_name() -> None:
+    # Digits and letters outside ASCII, and a name ending in a line break (which
+    # a `$`-anchored pattern would let through), are written quoted.
+    for key in ("٣", "a٣", "ａ", "ſ", "a\n", "a\x00"):
+        text = render((key_step(key),))
+        assert text.startswith('$["')
+        assert parse(text) == (key_step(key),)
+    for text in ("$.a\n", "$\n", "$.a٣", "$.ａ", '$["a b"]\n'):
+        with pytest.raises(ValueError):
+            parse(text)
 
 
-@pytest.mark.parametrize(
-    ("text", "path"),
-    [
-        ('$["users"]', (k("users"),)),
-        ('$["\\u0041"]', (k("A"),)),
-        ('$["a\\/b"]', (k("a/b"),)),
-        ('$["\\ud83d\\ude00"]', (k("\U0001f600"),)),
-        ('$["\\u00E9"]', (k("é"),)),
-    ],
-)
-def test_parse_accepts_non_canonical_spellings(text: str, path: Path) -> None:
-    assert parse_path(text) == path
+def test_two_lone_surrogates_stay_two_characters() -> None:
+    # Written as they are, a high and a low surrogate must not be joined into
+    # one astral character on the way back.
+    pair = chr(0xD83D) + chr(0xDE00)
+    assert len(pair) == 2
+    path = (key_step(pair),)
+    assert parse(render(path)) == path != (key_step(chr(0x1F600)),)
 
 
-@pytest.mark.parametrize(
-    ("text", "position"),
-    [
-        ("", 0),
-        ("users", 0),
-        (" $", 0),
-        ("$ ", 1),
-        ("$.", 2),
-        ("$..a", 2),
-        ("$.1a", 2),
-        ("$.café", 5),
-        ("$.a-b", 3),
-        ("$.a.", 4),
-        ("$[", 1),
-        ("$[*", 1),
-        ("$[0]", 1),
-        ("$['a']", 1),
-        ("${}", 1),
-        ("$*", 1),
-        ("$$", 1),
-        ('$["a"', 5),
-        ('$["a]', 2),
-        ('$["a"x]', 5),
-        ('$["\\x"]', 3),
-        ('$["\\u12"]', 4),
-        ('$["a\nb"]', 4),
-        ('$["\\ud800"]', 2),
-        ('$["\ud800"]', 2),
-    ],
-)
-def test_parse_rejects_malformed_input(text: str, position: int) -> None:
-    with pytest.raises(PathSyntaxError) as info:
-        parse_path(text)
-    err = info.value
-    assert (err.text, err.position) == (text, position)
-    assert str(err).startswith(f"invalid Path {text!r} at position {position}: ")
+def test_parse_rejects_a_value_that_is_not_text() -> None:
+    with pytest.raises(ValueError):
+        parse(b"$")  # type: ignore[arg-type]
 
 
-def test_parse_error_messages_and_pickling() -> None:
-    with pytest.raises(PathSyntaxError, match="starts with '\\$'"):
-        parse_path("users")
-    for text in ("$.first-name.x", "$.café", "$.1a"):
-        with pytest.raises(PathSyntaxError, match='write other keys as \\["key"\\]'):
-            parse_path(text)
-    with pytest.raises(PathSyntaxError) as info:
-        parse_path("$[*]-")
-    assert "write other keys" not in str(info.value)
-    with pytest.raises(PathSyntaxError, match="unpaired surrogate"):
-        parse_path('$["\\udc00"]')
-    with pytest.raises(PathSyntaxError, match="Unterminated string"):
-        parse_path('$["a')
-    err = PathSyntaxError("$.", 2, "reason")
-    assert isinstance(err, ValueError)
-    clone = pickle.loads(pickle.dumps(err))
-    assert (clone.text, clone.position, clone.reason, str(clone)) == ("$.", 2, "reason", str(err))
+def test_steps_order_key_before_elem_before_mapval() -> None:
+    assert key_step("\U0010ffff") < ELEM_STEP < MAPVAL_STEP
+    assert sorted([MAPVAL_STEP, ELEM_STEP, key_step("z"), key_step("")]) == [
+        key_step(""),
+        key_step("z"),
+        ELEM_STEP,
+        MAPVAL_STEP,
+    ]
 
 
-def test_parse_rejects_non_str() -> None:
-    with pytest.raises(TypeError, match="must be str"):
-        parse_path(b"$")  # type: ignore[arg-type]
+def test_keys_order_by_code_point() -> None:
+    # Upper case before lower case, ASCII before accented letters, and a
+    # character outside the BMP after U+FFFF (UTF-16 order would put it before).
+    keys = ["", "B", "Z", "a", "ab", "b", "z", "é", "日", "￿", "😀"]
+    assert keys == sorted(keys, key=lambda k: [ord(c) for c in k])
+    steps = [key_step(k) for k in keys]
+    for permutation in (steps[::-1], steps[3:] + steps[:3], steps[::2] + steps[1::2]):
+        assert sorted(permutation) == steps
+
+
+def test_paths_order_by_their_step_tuples() -> None:
+    ordered = [
+        (),
+        (key_step("a"),),
+        (key_step("a"), key_step("b")),
+        (key_step("a"), ELEM_STEP),
+        (key_step("a"), ELEM_STEP, key_step("x")),
+        (key_step("a"), MAPVAL_STEP),
+        (key_step("b"),),
+        (key_step("é"),),
+        (ELEM_STEP,),
+        (ELEM_STEP, key_step("a")),
+        (ELEM_STEP, ELEM_STEP),
+        (MAPVAL_STEP,),
+    ]
+    for permutation in (ordered[::-1], ordered[5:] + ordered[:5], ordered[1::2] + ordered[::2]):
+        assert sorted(permutation) == ordered
+
+
+def test_sorted_paths_do_not_depend_on_the_order_they_were_seen_in() -> None:
+    paths = [parse(t) for t in ("$.b", "$", "$[*]", '$["a.b"]', "$.a{*}", "$.a[*]", "$.a.c", "${*}")]
+    expected = sorted(paths)
+    for permutation in itertools.islice(itertools.permutations(paths), 0, 40320, 97):
+        assert sorted(permutation) == expected
+
+
+def test_array_elements_share_one_step_with_no_position() -> None:
+    # No step kind carries an index, and the text form has no way to write one.
+    assert [f.name for f in dataclasses.fields(Step)] == ["kind", "key"]
+    assert ELEM_STEP == Step(ELEM)
+    for text in ("$[0]", "$[1]", "$.a[2].b"):
+        with pytest.raises(ValueError):
+            parse(text)
+
+
+def test_shape_path_turns_every_object_step_into_the_wildcard() -> None:
+    path = parse("$.users[*].tags{*}")
+    assert shape_path(path) == (MAPVAL_STEP, ELEM_STEP, MAPVAL_STEP, MAPVAL_STEP)
+    assert render(shape_path(path)) == "${*}[*]{*}{*}"
+    assert shape_path(()) == ()
+    # A Record field and a Map value at the same depth read the same column.
+    assert shape_path(parse("$.a.b")) == shape_path(parse("$.a{*}")) == shape_path(parse("${*}{*}"))
+
+
+def test_is_shape_path_accepts_wildcard_steps_only() -> None:
+    assert is_shape_path(())
+    assert is_shape_path((MAPVAL_STEP, ELEM_STEP))
+    assert is_shape_path(shape_path(parse('$.a["b c"][*]')))
+    assert not is_shape_path((MAPVAL_STEP, key_step("a")))

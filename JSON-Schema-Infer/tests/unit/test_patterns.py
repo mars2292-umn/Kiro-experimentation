@@ -1,382 +1,383 @@
-"""Unit tests for values/patterns.py (tasks 9.1, 10.2): safe regex AST, printer, parser, and matcher."""
+"""The safe regex AST, its printer, and its normal form (Requirement 14.4, 14.5)."""
 
 from __future__ import annotations
 
-import itertools
-import pickle
 import re
 
 import pytest
 import regress
-from hypothesis import given
 
-from jsinfer.core.determinism import canonical_bytes
-from jsinfer.io.validator import Validator
 from jsinfer.values.patterns import (
-    ONE,
-    PLUS,
+    ALNUM,
+    ALPHA,
+    DIGIT,
+    LOWER,
+    NAMED_CLASSES,
     SYNTAX_CHARACTERS,
-    Alternative,
+    UPPER,
+    Alt,
     CharClass,
-    Decomposition,
-    Pattern,
-    Quantifier,
-    Token,
-    escape,
+    Concat,
+    Lit,
+    Repeat,
+    literal,
+    normalize,
+    print_pattern,
+    repeat,
 )
-from tests.strategies import safe_patterns
 
-D, L, U, A, N = CharClass.DIGIT, CharClass.LOWER, CharClass.UPPER, CharClass.ALPHA, CharClass.ALNUM
-
-
-def q(low: int, high: int | None) -> Quantifier:
-    return Quantifier(low, high)
+PREFIX = "^(?:"
+SUFFIX = ")$(?!\\n)"
 
 
-def alt(*tokens: Token) -> Alternative:
-    return Alternative(tokens)
+def body(ast) -> str:
+    """The printed Pattern without its anchoring."""
+    printed = print_pattern(ast)
+    assert printed.startswith(PREFIX) and printed.endswith(SUFFIX)
+    return printed[len(PREFIX) : -len(SUFFIX)]
 
 
-def pat(*alternatives: Alternative) -> Pattern:
-    return Pattern(alternatives)
+def engines(pattern: str, string: str) -> tuple[bool, bool]:
+    """The verdicts of Python ``re.search`` and of the ECMA-262 engine."""
+    return re.search(pattern, string) is not None, regress.Regex(pattern).find(string) is not None
 
 
-# ---------------------------------------------------------------------------
-# Character classes
-# ---------------------------------------------------------------------------
+def assert_both(ast, string: str, expected: bool) -> None:
+    assert engines(print_pattern(ast), string) == (expected, expected), (print_pattern(ast), string)
 
 
-def test_class_sizes_and_membership() -> None:
-    assert [c.size for c in (D, L, U, A, N)] == [10, 26, 26, 52, 62]
-    for cls in CharClass:
-        members = [chr(cp) for cp in range(128) if cls.contains(chr(cp))]
-        assert len(members) == cls.size
-        assert all(re.fullmatch(cls.value, ch) for ch in members)
-    assert not N.contains("é") and not N.contains("_") and not N.contains("٣")
+# --- literals ---------------------------------------------------------------
 
 
-def test_base_of() -> None:
-    assert [CharClass.base_of(ch) for ch in "7qQ-é"] == [D, L, U, None, None]
+@pytest.mark.parametrize("char", list(SYNTAX_CHARACTERS))
+def test_each_syntax_character_is_escaped_and_matches_only_itself(char: str) -> None:
+    assert body(Lit(char)) == "\\" + char
+    assert_both(Lit(char), char, True)
+    assert_both(Lit(char), char + char, False)
+    assert_both(Lit(char), "x", False)
+
+
+def test_the_syntax_characters_are_the_ecma_ones_and_the_solidus() -> None:
+    assert sorted(SYNTAX_CHARACTERS) == sorted("^$\\.*+?()[]{}|/")
+
+
+@pytest.mark.parametrize("char", ["a", "-", " ", "#", "&", "~", "\n", "\t", "é", "\u2028", "😀"])
+def test_other_characters_are_written_raw(char: str) -> None:
+    assert body(Lit(char)) == char
+    assert_both(Lit(char), char, True)
+
+
+def test_literal_builds_a_concatenation_of_escaped_characters() -> None:
+    assert body(literal("a.b/c")) == "a\\.b\\/c"
+    assert_both(literal("a.b/c"), "a.b/c", True)
+    assert_both(literal("a.b/c"), "axb/c", False)
+
+
+# --- classes ----------------------------------------------------------------
+
+
+def test_named_classes_print_as_the_five_ascii_classes() -> None:
+    assert [body(c) for c in NAMED_CLASSES] == ["[0-9]", "[a-z]", "[A-Z]", "[A-Za-z]", "[0-9A-Za-z]"]
+    assert NAMED_CLASSES == (DIGIT, LOWER, UPPER, ALPHA, ALNUM)
+
+
+def test_class_members_are_sorted_and_merged_into_ranges() -> None:
+    assert body(CharClass("c", "a", "b", "x")) == "[a-cx]"
+    assert body(CharClass("b", "a")) == "[ab]"
+    assert CharClass(("a", "m"), ("k", "z")) == LOWER
+    assert CharClass(("a", "z"), ("A", "Z")) == ALPHA
+
+
+def test_class_escapes_bracket_backslash_caret_and_hyphen_only() -> None:
+    assert body(CharClass("]")) == "[\\]]"
+    assert body(CharClass("\\")) == "[\\\\]"
+    assert body(CharClass("^")) == "[\\^]"
+    assert body(CharClass("-")) == "[\\-]"
+    assert body(CharClass(".", "$", "*", "(")) == "[$(*.]"
+    assert body(CharClass(("+", "-"))) == "[+-\\-]"
+
+
+@pytest.mark.parametrize("char", ["]", "\\", "^", "-", ".", "$", "{", "|", "/"])
+def test_a_class_of_one_punctuation_character_matches_only_it(char: str) -> None:
+    cls = CharClass(char)
+    assert_both(cls, char, True)
+    assert_both(cls, "a", False)
+    assert_both(cls, char + "\n", False)
+
+
+def test_class_membership_overlap_and_union() -> None:
+    assert DIGIT.contains("5") and not DIGIT.contains("a")
+    assert LOWER.overlaps(ALPHA) and not LOWER.overlaps(UPPER)
+    assert DIGIT.union(ALPHA) == ALNUM
+
+
+# --- repetition -------------------------------------------------------------
+
+
+def test_each_quantifier_form_is_printed() -> None:
+    assert body(Repeat(DIGIT, 0, 1)) == "[0-9]?"
+    assert body(Repeat(DIGIT, 0, None)) == "[0-9]*"
+    assert body(Repeat(DIGIT, 1, None)) == "[0-9]+"
+    assert body(Repeat(DIGIT, 3, 3)) == "[0-9]{3}"
+    assert body(Repeat(DIGIT, 2, 5)) == "[0-9]{2,5}"
+
+
+def test_a_repeated_astral_character_is_wrapped_in_a_group() -> None:
+    ast = repeat(Lit("😀"), 2, 2)
+    assert ast == Repeat(Concat((Lit("😀"),)), 2, 2)
+    assert print_pattern(ast) == "^(?:(?:😀){2})$(?!\\n)"
+    assert_both(ast, "😀😀", True)
+    assert_both(ast, "😀", False)
+    assert_both(ast, "😀😀😀", False)
+
+
+def test_a_repeated_group_prints_its_alternatives_inside_the_group() -> None:
+    ast = Repeat(Alt((literal("ab"), DIGIT)), 1, None)
+    assert body(ast) == "(?:ab|[0-9])+"
+    assert_both(ast, "ab7ab", True)
+    assert_both(ast, "a7", False)
+
+
+# --- anchoring --------------------------------------------------------------
+
+
+def test_one_alternative_is_anchored_in_one_group() -> None:
+    assert print_pattern(Repeat(DIGIT, 1, None)) == "^(?:[0-9]+)$(?!\\n)"
+
+
+def test_several_alternatives_share_one_anchoring_group() -> None:
+    ast = Alt((literal("ab"), Repeat(DIGIT, 2, 2), Lit("|")))
+    assert print_pattern(ast) == "^(?:ab|[0-9]{2}|\\|)$(?!\\n)"
+    for string, expected in [("ab", True), ("12", True), ("|", True), ("xab", False), ("123", False), ("ab12", False)]:
+        assert_both(ast, string, expected)
+
+
+def test_an_alternation_inside_a_concatenation_gets_its_own_group() -> None:
+    ast = Concat((Lit("x"), Alt((Lit("a"), Lit("b"))), Lit("y")))
+    assert body(ast) == "x(?:a|b)y"
+    assert_both(ast, "xby", True)
+    assert_both(ast, "xa", False)
+
+
+def test_the_empty_concatenation_matches_only_the_empty_string() -> None:
+    assert print_pattern(Concat(())) == "^(?:)$(?!\\n)"
+    assert_both(Concat(()), "", True)
+    assert_both(Concat(()), "\n", False)
+    assert_both(Concat(()), "a", False)
 
 
 @pytest.mark.parametrize(
-    ("a", "b", "overlap", "joined"),
+    "ast",
     [
-        (D, D, True, D),
-        (D, L, False, N),
-        (D, U, False, N),
-        (L, U, False, A),
-        (L, A, True, A),
-        (U, A, True, A),
-        (D, A, False, N),
-        (D, N, True, N),
-        (A, N, True, N),
+        Repeat(DIGIT, 1, None),
+        Alt((literal("ab"), Repeat(LOWER, 0, None))),
+        Concat((Repeat(UPPER, 1, 1), Lit("-"), Repeat(ALNUM, 2, 4))),
+        repeat(Lit("é"), 0, 1),
+        Concat(()),
     ],
 )
-def test_class_lattice(a: CharClass, b: CharClass, overlap: bool, joined: CharClass) -> None:
-    assert a.overlaps(b) is overlap and b.overlaps(a) is overlap
-    assert a.join(b) is joined and b.join(a) is joined
-    # Overlap only by containment, so merging overlapping classes yields the larger one.
-    if overlap:
-        assert a.issubset(b) or b.issubset(a)
-
-
-# ---------------------------------------------------------------------------
-# Construction and validation
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("terminator", ["\n", "\r", "\u2028", "\r\n"])
+def test_a_trailing_line_terminator_is_not_ignored(ast, terminator: str) -> None:
+    string = next(s for s in ("7", "ab", "A-b2", "é", "") if re.fullmatch(body(ast), s))
+    assert_both(ast, string, True)
+    assert_both(ast, string + terminator, False)
+    assert_both(ast, terminator + string, False)
 
 
 @pytest.mark.parametrize(
-    ("args", "error"),
+    ("ast", "strings"),
     [
-        ((0, 1), ValueError),
-        ((0, None), ValueError),
-        ((3, 2), ValueError),
-        ((True, 1), TypeError),
-        ((1, 2.0), TypeError),
+        (Concat((Repeat(DIGIT, 4, 4), Lit("-"), Repeat(DIGIT, 2, 2))), ["2024-01", "2024-01\n", "2024-1", "x2024-01", "٢٠٢٤-٠١"]),
+        (Alt((Repeat(ALPHA, 1, None), Repeat(DIGIT, 1, 3))), ["abc", "12", "1234", "ab1", "abc\n", "é", ""]),
+        (Concat((Lit("$"), Repeat(DIGIT, 1, None), Lit("."), Repeat(DIGIT, 2, 2))), ["$1.00", "$1x00", "$1.00\n", "1.00"]),
+        (Concat((literal("id"), repeat(Lit("😀"), 0, None))), ["id", "id😀😀", "id\n", "ID"]),
+        (Repeat(CharClass(" ", "-", "]", "^", "\\"), 0, None), ["", " -]^\\", "a", "\n", " \n"]),
     ],
 )
-def test_quantifier_rejects_bad_counts(args: tuple[object, object], error: type[Exception]) -> None:
-    with pytest.raises(error):
-        Quantifier(*args)  # type: ignore[arg-type]
+def test_python_re_and_the_ecma_engine_agree_on_printed_patterns(ast, strings: list[str]) -> None:
+    pattern = print_pattern(ast)
+    verdicts = []
+    for string in strings:
+        python, ecma = engines(pattern, string)
+        assert python == ecma, (pattern, string)
+        assert python == (re.fullmatch(body(ast), string) is not None), (pattern, string)
+        verdicts.append(python)
+    assert True in verdicts and False in verdicts
 
 
-def test_quantifier_addition_and_acceptance() -> None:
-    assert q(1, 3) + q(2, 2) == q(3, 5)
-    assert q(1, 3) + PLUS == q(2, None)
-    assert Quantifier.exactly(4) == q(4, 4) and Quantifier.at_least(2) == q(2, None)
-    assert [q(2, 4).accepts(k) for k in range(6)] == [False, False, True, True, True, False]
-    assert PLUS.accepts(10**9) and not PLUS.accepts(0)
+def test_printed_patterns_hold_no_construct_outside_the_fragment() -> None:
+    ast = Alt((Concat((literal("a.b"), Repeat(ALNUM, 1, None))), repeat(Lit("😀"), 2, 3), Repeat(Alt((DIGIT, Lit("d"))), 0, 1)))
+    printed = print_pattern(ast)
+    assert printed.count("(?!") == 1 and "(?=" not in printed and "(?<" not in printed
+    assert re.compile(printed).groups == 0
+    inside = printed[len(PREFIX) : -len(SUFFIX)]
+    for shorthand in ("\\d", "\\w", "\\s", "\\p", "\\1", "(?i"):
+        assert shorthand not in inside
+    assert "." not in inside.replace("\\.", "")
 
 
-@pytest.mark.parametrize("atom", ["a", "Z", "5", "ab", "", "\ud800", "\udfff", 3])
-def test_token_rejects_bad_atoms(atom: object) -> None:
-    with pytest.raises((TypeError, ValueError)):
-        Token(atom)  # type: ignore[arg-type]
+# --- constructor refusals ---------------------------------------------------
 
 
-def test_containers_reject_bad_members() -> None:
-    with pytest.raises(TypeError):
-        Token(D, (1, 1))  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        Alternative(["-"])  # type: ignore[list-item]
-    with pytest.raises(TypeError):
-        Alternative(Token("-"))  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        Pattern([Token("-")])  # type: ignore[list-item]
+@pytest.mark.parametrize("operand", [Lit("a"), Lit("😀"), Repeat(DIGIT, 1, 2)])
+def test_repetition_of_anything_but_a_class_or_a_group_is_refused(operand) -> None:
+    with pytest.raises(ValueError, match="class or a group"):
+        Repeat(operand, 1, 2)
+
+
+def test_repetition_with_m_above_n_is_refused() -> None:
+    with pytest.raises(ValueError, match="m > n"):
+        Repeat(DIGIT, 3, 2)
+
+
+@pytest.mark.parametrize(("low", "high"), [(-1, 2), (0, -1), (1.0, 2), (True, 2)])
+def test_repetition_bounds_must_be_non_negative_integers(low, high) -> None:
+    with pytest.raises(ValueError, match="non-negative integers"):
+        Repeat(DIGIT, low, high)
+
+
+def test_unbounded_repetition_above_one_is_refused_because_the_fragment_has_no_open_brace_form() -> None:
+    with pytest.raises(ValueError, match="unbounded"):
+        Repeat(DIGIT, 2, None)
+
+
+@pytest.mark.parametrize("member", ["é", "\u0080", ("a", "é"), "😀"])
+def test_a_non_ascii_class_member_is_refused(member) -> None:
+    with pytest.raises(ValueError, match="ASCII"):
+        CharClass(member)
+
+
+@pytest.mark.parametrize("members", [(), ("ab",), (("z", "a"),), (("a",),), (1,)])
+def test_an_empty_or_malformed_class_is_refused(members) -> None:
     with pytest.raises(ValueError):
-        Pattern(())
+        CharClass(*members)
 
 
-# ---------------------------------------------------------------------------
-# Normal form
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("char", ["", "ab"])
+def test_a_literal_of_other_than_one_character_is_refused(char: str) -> None:
+    with pytest.raises(ValueError):
+        Lit(char)
+
+
+def test_an_empty_alternation_and_non_node_children_are_refused() -> None:
+    with pytest.raises(ValueError):
+        Alt(())
+    with pytest.raises(ValueError):
+        Concat(("a",))  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        Concat("ab")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("children", [None, 5, Lit("a")])
+@pytest.mark.parametrize("node_type", [Concat, Alt])
+def test_children_that_are_not_a_sequence_are_refused_with_a_value_error(node_type, children) -> None:
+    with pytest.raises(ValueError, match="sequence of nodes"):
+        node_type(children)
+
+
+@pytest.mark.parametrize("char", ["\ud800", "\udbff", "\udc00", "\udfff"])
+def test_a_lone_surrogate_literal_is_refused(char: str) -> None:
+    with pytest.raises(ValueError, match="surrogate"):
+        Lit(char)
+
+
+@pytest.mark.parametrize("char", ["\ud7ff", "\ue000", "\U0010ffff", "\x00"])
+def test_the_scalar_values_next_to_the_surrogates_are_accepted_and_agree(char: str) -> None:
+    assert body(Lit(char)) == char
+    assert_both(Lit(char), char, True)
+    assert_both(Lit(char), char + "\n", False)
+
+
+def test_nodes_are_immutable_and_usable_as_keys() -> None:
+    node = Repeat(DIGIT, 1, 2)
+    with pytest.raises(AttributeError):
+        node.min = 0  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        DIGIT.ranges = ()  # type: ignore[misc]
+    assert {node: 1}[Repeat(CharClass(("0", "9")), 1, 2)] == 1
+    assert Concat([Lit("a")]).parts == (Lit("a"),)  # type: ignore[arg-type]
+
+
+# --- normalize --------------------------------------------------------------
+
+
+def test_normalize_flattens_nested_concatenations_and_alternations() -> None:
+    nested = Concat((Lit("a"), Concat((Lit("b"), Concat((Lit("c"),)))), Concat(())))
+    assert normalize(nested) == literal("abc")
+    alts = Alt((Lit("a"), Alt((Lit("b"), Alt((Lit("c"), Lit("a")))))))
+    assert normalize(alts) == Alt((Lit("a"), Lit("b"), Lit("c")))
+    assert normalize(Alt((Concat((Lit("a"),)),))) == Lit("a")
+
+
+def test_normalize_adds_the_bounds_of_adjacent_atoms_of_one_class() -> None:
+    assert normalize(Concat((DIGIT, DIGIT, DIGIT))) == Repeat(DIGIT, 3, 3)
+    assert normalize(Concat((Repeat(DIGIT, 1, 2), Repeat(DIGIT, 0, 3)))) == Repeat(DIGIT, 1, 5)
+    assert normalize(Concat((Repeat(DIGIT, 0, 1), Repeat(DIGIT, 1, None)))) == Repeat(DIGIT, 1, None)
+    assert normalize(Concat((Repeat(DIGIT, 0, 1), Repeat(DIGIT, 0, 0)))) == Repeat(DIGIT, 0, 1)
+
+
+def test_normalize_merges_overlapping_classes_into_their_union() -> None:
+    assert normalize(Concat((Repeat(LOWER, 1, None), Repeat(ALPHA, 0, 2)))) == Repeat(ALPHA, 1, None)
+    assert normalize(Concat((Repeat(DIGIT, 2, 2), Repeat(LOWER, 1, 1)))) == Concat((Repeat(DIGIT, 2, 2), LOWER))
+
+
+def test_normalize_keeps_merging_when_a_union_reaches_back_to_an_earlier_atom() -> None:
+    ast = Concat((CharClass("a"), CharClass("b"), CharClass("a", "b")))
+    assert normalize(ast) == Repeat(CharClass("a", "b"), 3, 3)
+
+
+def test_normalize_does_not_merge_across_a_literal_or_merge_plain_literals() -> None:
+    ast = Concat((Repeat(DIGIT, 1, None), Lit("-"), Repeat(DIGIT, 1, None)))
+    assert normalize(ast) == ast
+    assert normalize(Concat((Lit("a"), Repeat(LOWER, 1, None)))) == Concat((Lit("a"), Repeat(LOWER, 1, None)))
+    assert normalize(literal("aa")) == literal("aa")
+
+
+def test_normalize_merges_repeated_literals_with_themselves_and_with_a_class_holding_them() -> None:
+    smile = repeat(Lit("😀"), 1, 2)
+    assert normalize(Concat((smile, smile))) == repeat(Lit("😀"), 2, 4)
+    assert normalize(Concat((repeat(Lit("a"), 0, 1), Repeat(LOWER, 1, None)))) == Repeat(LOWER, 1, None)
+    assert normalize(Concat((repeat(Lit("a"), 0, 1), Repeat(DIGIT, 1, None)))) == Concat(
+        (repeat(Lit("a"), 0, 1), Repeat(DIGIT, 1, None))
+    )
+
+
+def test_normalize_writes_an_unbounded_run_above_one_as_exact_count_then_star() -> None:
+    merged = normalize(Concat((Repeat(DIGIT, 2, 2), Repeat(DIGIT, 1, None))))
+    assert merged == Concat((Repeat(DIGIT, 3, 3), Repeat(DIGIT, 0, None)))
+    assert body(merged) == "[0-9]{3}[0-9]*"
+    assert normalize(merged) == merged
+
+
+def test_normalize_unwraps_trivial_repetitions_and_groups() -> None:
+    assert normalize(Repeat(DIGIT, 1, 1)) == DIGIT
+    assert normalize(Repeat(DIGIT, 0, 0)) == Concat(())
+    assert normalize(Repeat(Concat((DIGIT,)), 2, 3)) == Repeat(DIGIT, 2, 3)
+    assert normalize(Repeat(Concat((Lit("a"),)), 2, 3)) == Repeat(Concat((Lit("a"),)), 2, 3)
+    assert normalize(Repeat(Concat((Lit("a"), Concat((Lit("b"),)))), 0, 1)) == Repeat(literal("ab"), 0, 1)
+    assert normalize(Repeat(Concat(()), 0, None)) == Concat(())
+    assert normalize(Repeat(Concat((Repeat(DIGIT, 1, 2),)), 2, 2)) == Repeat(Concat((Repeat(DIGIT, 1, 2),)), 2, 2)
 
 
 @pytest.mark.parametrize(
-    ("tokens", "merged"),
+    "ast",
     [
-        ((Token(D, q(1, 3)), Token(D, q(2, 2))), (Token(D, q(3, 5)),)),
-        ((Token(L, q(2, 2)), Token(A, PLUS)), (Token(A, q(3, None)),)),
-        ((Token(D), Token(N)), (Token(N, q(2, 2)),)),
-        # Merging cascades: [A-Z] and [A-Za-z] merge, and the result now overlaps [a-z].
-        ((Token(L), Token(U), Token(A)), (Token(A, q(3, 3)),)),
-        ((Token("-"), Token("-", PLUS)), (Token("-", q(2, None)),)),
-        # Disjoint neighbours stay apart.
-        ((Token(L), Token(U)), (Token(L), Token(U))),
-        ((Token(D), Token(L), Token(D)), (Token(D), Token(L), Token(D))),
-        ((Token(D), Token("-"), Token(D)), (Token(D), Token("-"), Token(D))),
-        ((Token("-"), Token(".")), (Token("-"), Token("."))),
-        ((), ()),
+        Concat((Lit("a"), Concat((DIGIT, Repeat(ALNUM, 0, 2), Alt((Lit("x"), Alt((Lit("y"), Lit("x"))))))))),
+        Alt((Concat((Repeat(LOWER, 2, 2), Repeat(LOWER, 1, None))), Repeat(Alt((DIGIT,)), 1, 1))),
+        Repeat(Concat((CharClass("a"), CharClass("b"), CharClass("a", "b"))), 0, None),
     ],
 )
-def test_adjacent_overlapping_tokens_merge(tokens: tuple[Token, ...], merged: tuple[Token, ...]) -> None:
-    alternative = Alternative(tokens)
-    assert alternative.tokens == merged
-    assert Alternative(alternative.tokens) == alternative  # normal form is a fixed point
-    assert all(not a.overlaps(b) for a, b in itertools.pairwise(alternative.tokens))
+def test_normalize_is_idempotent_and_never_removes_a_string(ast) -> None:
+    assert normalize(ast) != ast
+    normal = normalize(ast)
+    assert normalize(normal) == normal
+    for string in ["", "a", "a1", "a1x", "a12y", "abc", "abcd", "7", "aba", "abbbab", "ab"]:
+        if re.fullmatch(body(ast), string):
+            assert re.fullmatch(body(normal), string), (body(ast), body(normal), string)
 
 
-def test_merge_of_disjoint_tokens_is_an_error() -> None:
-    with pytest.raises(ValueError):
-        Token(D).merge(Token(L))
-    with pytest.raises(ValueError):
-        Token(D).merge(Token("-"))
-
-
-def test_pattern_drops_duplicate_alternatives_keeping_order() -> None:
-    a, b = alt(Token(D, PLUS)), alt(Token(L, PLUS))
-    # [0-9][0-9] normalizes to [0-9]{2}, so it duplicates the third alternative.
-    p = pat(a, b, alt(Token(D), Token(D)), a, alt(Token(D, q(2, 2))))
-    assert p.alternatives == (a, b, alt(Token(D, q(2, 2))))
-
-
-# ---------------------------------------------------------------------------
-# Printer
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("quantifier", "text"),
-    [(ONE, ""), (q(3, 3), "{3}"), (q(2, 4), "{2,4}"), (PLUS, "+"), (q(2, None), "{2,}")],
-)
-def test_quantifier_and_class_printing(quantifier: Quantifier, text: str) -> None:
-    assert quantifier.source == text
-    assert Token(D, quantifier).source == "[0-9]" + text
-    assert Token(N, quantifier).source == "[0-9A-Za-z]" + text
-
-
-def test_only_ecma_syntax_characters_are_escaped() -> None:
-    for ch in SYNTAX_CHARACTERS:
-        assert escape(ch) == "\\" + ch
-        assert Token(ch).source == "\\" + ch
-    for ch in "-_#&~ ,:;<>=!@%'\"`\t\n\r\x00\u2028é中😀":
-        assert escape(ch) == ch
-        assert Token(ch).source == ch
-
-
-def test_quantified_literals_print_as_groups() -> None:
-    assert Token("😀", q(2, 2)).source == "(?:😀){2}"
-    assert Token("😀", PLUS).source == "(?:😀)+"
-    assert Token("-", q(2, 3)).source == "(?:-){2,3}"
-    assert Token(".", q(2, None)).source == "(?:\\.){2,}"
-    assert Token("😀").source == "😀"
-
-
-def test_anchoring() -> None:
-    p = pat(alt(Token(U, q(2, 2)), Token("-"), Token(D, q(1, 4))), alt(Token(L, PLUS)))
-    assert p.body == "[A-Z]{2}-[0-9]{1,4}|[a-z]+"
-    assert p.source == "^(?:[A-Z]{2}-[0-9]{1,4}|[a-z]+)$(?!\\n)"
-    assert str(p) == p.source
-    assert pat(alt()).source == "^(?:)$(?!\\n)"
-    assert pat(alt(), alt(Token(D))).source == "^(?:|[0-9])$(?!\\n)"
-
-
-def test_printed_pattern_requires_a_whole_string_match_in_every_engine() -> None:
-    p = pat(alt(Token(U, q(2, 2)), Token("/"), Token("😀", q(2, 2))), alt())
-    validator = Validator()
-    cases = {"AB/😀😀": True, "": True, "AB/😀😀\n": False, "\n": False, "xAB/😀😀": False, "AB/😀": False}
-    for s, expected in cases.items():
-        assert (re.search(p.source, s) is not None) is expected
-        assert (regress.Regex(p.source).find(s) is not None) is expected
-        assert (regress.Regex(p.source, "u").find(s) is not None) is expected
-        assert validator.matches_pattern(p.source, s) is expected
-        assert p.matches(s) is expected
-
-
-# ---------------------------------------------------------------------------
-# Parser
-# ---------------------------------------------------------------------------
-
-
-_QUANTIFIERS = (ONE, q(3, 3), q(2, 4), PLUS, q(2, None))
-
-
-def test_parser_inverts_the_printer_for_every_token_shape() -> None:
-    atoms: list[CharClass | str] = [*CharClass, "-", "😀", "\n", "é", *SYNTAX_CHARACTERS]
-    for atom, quantifier in itertools.product(atoms, _QUANTIFIERS):
-        p = pat(alt(Token(atom, quantifier)), alt(), alt(Token("_"), Token(D, PLUS), Token("|")))
-        assert Pattern.from_source(p.source) == p
-    for p in (
-        pat(alt()),
-        pat(alt(), alt(Token(D))),
-        pat(alt(Token(U, q(2, 2)), Token("-"), Token(D, q(1, 4))), alt(Token(L, PLUS))),
-        pat(alt(Token("\\", q(2, 2)), Token("(", PLUS), Token(")"), Token("{"), Token(N, q(10, 12)))),
-        pat(alt(Token(A, q(1, 10**30)))),
-    ):
-        assert Pattern.from_source(p.source) == p
-        assert Pattern.from_source(p.source).source == p.source
-
-
-@given(safe_patterns())
-def test_parser_round_trips_generated_patterns(p: Pattern) -> None:
-    assert Pattern.from_source(p.source) == p
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        "[a-z][a-z]",  # not in normal form: prints as [a-z]{2}
-        "[0-9]{1}",  # ONE prints as nothing
-        "[0-9]{1,}",  # prints as +
-        "[0-9]{02}",
-        "[0-9]{3,3}",
-        "[0-9]{0}",
-        "[0-9]{3,2}",
-        "[0-9]{,3}",
-        "[0-9]{a}",
-        "[0-9]{3",
-        "[0-9]*",
-        "[0-8]",
-        "a",  # letters and digits belong to the classes
-        "\\-",  # needless escape
-        "\\d",
-        "-\\",
-        ".",  # unescaped syntax character
-        "(?:-)",  # a group needs a quantifier
-        "(?:-",
-        "(?:--){2}",
-        "(?:[a-z]){2}",
-        "--",  # prints as (?:-){2}
-        "-|-",  # duplicate alternatives
-        "\ud800",
-    ],
-)
-def test_parser_rejects_bodies_the_printer_never_writes(body: str) -> None:
-    with pytest.raises(ValueError):
-        Pattern.from_source(f"^(?:{body})$(?!\\n)")
-
-
-@pytest.mark.parametrize("source", ["", "^(?:-)$", "(?:-)$(?!\\n)", "^-$(?!\\n)", "^(?:)$(?!\\n)x", "^(?:$(?!\\n)"])
-def test_parser_requires_the_anchors(source: str) -> None:
-    with pytest.raises(ValueError):
-        Pattern.from_source(source)
-
-
-def test_parser_rejects_non_strings() -> None:
-    with pytest.raises(TypeError):
-        Pattern.from_source(b"^(?:)$(?!\\n)")  # type: ignore[arg-type]
-
-
-# ---------------------------------------------------------------------------
-# Matcher
-# ---------------------------------------------------------------------------
-
-
-def _all_decompositions(alternative: Alternative, s: str) -> list[tuple[int, ...]]:
-    """Every split of ``s`` into token runs that the tokens accept (brute force)."""
-    found: list[tuple[int, ...]] = []
-    tokens = alternative.tokens
-
-    def walk(i: int, pos: int, counts: tuple[int, ...]) -> None:
-        if i == len(tokens):
-            if pos == len(s):
-                found.append(counts)
-            return
-        token = tokens[i]
-        for end in range(pos + 1, len(s) + 1):
-            if not token.accepts(s[end - 1]):
-                break
-            if token.quantifier.accepts(end - pos):
-                walk(i + 1, end, (*counts, end - pos))
-
-    walk(0, 0, ())
-    return found
-
-
-def test_decomposition_spans_and_counts() -> None:
-    p = pat(alt(Token(U, q(2, 2)), Token("-"), Token(D, q(1, 4))))
-    assert p.match("AB-123") == Decomposition(0, ((0, 2), (2, 3), (3, 6)))
-    assert p.match("AB-123").counts == (2, 1, 3)  # type: ignore[union-attr]
-    for s in ("AB-12345", "AB-", "ABC-1", "Ab-1", "AB-123\n", "AB_1", ""):
-        assert p.match(s) is None
-
-
-def test_first_matching_alternative_is_reported() -> None:
-    p = pat(alt(Token(D, PLUS)), alt(Token(N, PLUS)), alt())
-    assert p.match("123") == Decomposition(0, ((0, 3),))
-    assert p.match("a1") == Decomposition(1, ((0, 2),))
-    assert p.match("") == Decomposition(2, ())
-    assert p.match("a-1") is None
-
-
-def test_counts_are_code_points() -> None:
-    p = pat(alt(Token("😀", q(2, 3)), Token(L, PLUS)))
-    assert p.match("😀😀ab") == Decomposition(0, ((0, 2), (2, 4)))
-    assert p.match("😀ab") is None
-    assert pat(alt(Token(L, PLUS))).match("é") is None
-
-
-@pytest.mark.parametrize(
-    ("tokens", "strings"),
-    [
-        ((Token(D, q(1, 3)), Token(D, q(1, 3))), ["1", "12", "123456", "1234567"]),
-        ((Token(L, PLUS), Token(A, PLUS), Token(D, q(1, 2))), ["aB1", "abcD12", "ab", "a123"]),
-        ((Token(D, PLUS), Token(L, PLUS), Token(D, PLUS)), ["1a1", "12ab345", "1a", "a1"]),
-        ((Token("-", q(1, 2)), Token("-", q(1, 2)), Token(N)), ["--x", "----9", "-x", "-----x"]),
-        ((Token(U), Token(".", PLUS), Token(N, q(2, None))), ["A.ab", "A...a1b2", "A.a", "Aab"]),
-    ],
-)
-def test_decomposition_is_unique_and_agrees_with_full_match(tokens: tuple[Token, ...], strings: list[str]) -> None:
-    alternative = alt(*tokens)
-    p = pat(alternative)
-    for s in strings:
-        decompositions = _all_decompositions(alternative, s)
-        assert len(decompositions) <= 1, (s, decompositions)
-        found = p.match(s)
-        assert (found is not None) is (re.fullmatch(p.body, s) is not None)
-        assert (found.counts if found is not None else None) == (decompositions[0] if decompositions else None)
-
-
-# ---------------------------------------------------------------------------
-# Value semantics
-# ---------------------------------------------------------------------------
-
-
-def test_patterns_pickle_and_hash_by_content() -> None:
-    p = pat(alt(Token(U, q(2, 2)), Token("-"), Token(D, PLUS)), alt(Token("😀", q(2, 2))))
-    clone = pickle.loads(pickle.dumps(p))
-    assert clone == p and clone.source == p.source
-    assert canonical_bytes(p) == canonical_bytes(p.source)
-    same = pat(alt(Token(U), Token(U), Token("-"), Token(D, PLUS)), alt(Token("😀"), Token("😀")))
-    assert same == p and {same: 1}[p] == 1
+def test_an_opening_bracket_inside_a_class_is_escaped() -> None:
+    # Unescaped it is valid but makes Python's `re` warn about a possible nested set.
+    printed = print_pattern(CharClass("[", "a"))
+    assert "[\\[a]" in printed
+    assert re.search(printed, "[") and re.search(printed, "a") and not re.search(printed, "b")

@@ -1,112 +1,98 @@
-"""Unit tests for config/registry.py (task 3.1; Requirements 28.1, 28.3, 29.8).
-
-The expected tables below are transcribed from the design's Technique
-registry section (Decision_Point table, tie rules, Learned_Threshold table,
-and the super-linear sampling list), so a drifting registry entry fails here.
-"""
+"""The Technique registry against Table 1 of the requirements (Requirements 28.1, 29.8)."""
 
 from __future__ import annotations
 
 import dataclasses
-import pickle
+import importlib
+import sys
 
 import pytest
 
-from jsinfer.config.registry import (
-    REGISTRY,
-    TIE_CRITERIA,
-    TIE_FEWER_SUBPATTERNS,
-    TIE_NEAREST_EXTREME,
-    ConstantOutcome,
-    DecisionPointSpec,
-    Registry,
-    RegistryError,
-    TechniqueSpec,
-    TieRule,
-)
+from jsinfer.config import registry
+from tests.conftest import REPO_ROOT
 
-# Decision_Point kind -> (serving Techniques in priority order, fallback outcome).
-EXPECTED_DECISION_POINTS = {
-    "record_or_map": (("decide.dm_record_map", "decide.mdl"), "record"),
-    "record_map_partition": (("structure.hybrid_record_map",), "none"),
-    "closed_or_open_record": (("decide.dm_closed_record", "decide.mdl"), "open"),
-    "variant_grouping": (
-        ("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "variants.bernoulli_mixture"),
-        "one-variant",
-    ),
-    "merge_or_split": (("decide.dm_merge_split", "decide.mdl"), "split"),
-    "field_groups": (("groups.fpgrowth_slim", "groups.bmf"), "none"),
-    "tuple_or_list": (("decide.dm_tuple_list", "decide.mdl"), "list"),
-    "array_pattern": (("structure.array_grammar",), "base-array-schema"),
-    "shared_definition": (("structure.shared_defs", "structure.recursion"), "inline"),
-    "cooccurrence_rule": (("rules.cooccurrence",), "none"),
-    "discriminator": (("rules.decision_trees",), "none"),
-    "exclusion_rule": (("rules.exclusion",), "none"),
-    "key": (("rules.keys",), "none"),
-    "reference": (("rules.fd_ind",), "none"),
-    "fd": (("rules.fd_ind",), "none"),
-    "string_constraint": (
-        (
-            "values.latent_type",
-            "values.format",
-            "values.semantic_type",
-            "corpus.name_suggest",
-            "corpus.cf_suggest",
-            "values.pattern",
-        ),
-        "none",
-    ),
-    "closed_or_open_enum": (("decide.dm_closed_enum", "values.enum_estimation"), "open"),
-    "bound": (("values.bounds",), "none"),
-    "document_outlier": (("robust.isolation_forest", "robust.lof"), "not-flagged"),
-    "value_exception": (("robust.mdl_exceptions",), "widen"),
-    "version_split": (("robust.change_point",), "single-schema"),
-    "suggestion": (("corpus.name_suggest", "corpus.cf_suggest"), "none"),
-    "relaxation": (("decide.mdl",), "candidate-order"),
-    "judgment_model": (("decide.weak_supervision",), "synthetic-only"),
+REQUIREMENTS = REPO_ROOT / ".kiro" / "specs" / "json-schema-inference" / "requirements.md"
+TABLE_TITLE = "**Table 1: Minimum Technique set**"
+
+# The id each Table 1 entry is registered under, keyed by the entry's text in the requirements.
+ID_OF_ENTRY = {
+    "MinHash/LSH candidate grouping": "variants.minhash_lsh",
+    "DBSCAN": "variants.dbscan",
+    "HDBSCAN": "variants.hdbscan",
+    "Bernoulli mixture with BIC": "variants.bernoulli_mixture",
+    "FP-growth with SLIM/Krimp-style MDL selection": "groups.fpgrowth_slim",
+    "Boolean matrix factorization": "groups.bmf",
+    "Hybrid Record/Map partitioning": "structure.hybrid_record_map",
+    "Shared_Definition extraction": "structure.shared_defs",
+    "recursion detection": "structure.recursion",
+    "array grammar inference": "structure.array_grammar",
+    "Co-occurrence mining": "rules.cooccurrence",
+    "per-field decision trees for Tagged_Unions": "rules.decision_trees",
+    "exclusion mining": "rules.exclusion",
+    "key discovery": "rules.keys",
+    "functional and inclusion dependency discovery": "rules.fd_ind",
+    "Latent-type detection": "values.latent_type",
+    "Format detection": "values.format",
+    "Semantic_Type_Classifier": "values.semantic_type",
+    "FlashProfile-style pattern induction": "values.pattern",
+    "Good–Turing/Chao1 enum estimation": "values.enum_estimation",
+    "bound generalization": "values.bounds",
+    "Isolation Forest": "robust.isolation_forest",
+    "Local Outlier Factor": "robust.lof",
+    "MDL exception encoding": "robust.mdl_exceptions",
+    "change-point detection": "robust.change_point",
+    "MDL selection": "decide.mdl",
+    "Record-or-Map Decision_Model": "decide.dm_record_map",
+    "Closed-or-Open-Record Decision_Model": "decide.dm_closed_record",
+    "Tuple-or-List Decision_Model": "decide.dm_tuple_list",
+    "Closed-or-Open-Enum Decision_Model": "decide.dm_closed_enum",
+    "Merge-or-Split Decision_Model": "decide.dm_merge_split",
+    "weak supervision": "decide.weak_supervision",
+    "Name-based suggestions": "corpus.name_suggest",
+    "collaborative-filtering suggestions": "corpus.cf_suggest",
+    "nearest-known-schema lookup": "corpus.nearest_schema",
 }
 
-EXPECTED_TIE_RULES = {
-    "record_or_map": (("record",), ("4.10",)),
-    "tuple_or_list": (("list",), ("7.10",)),
-    "array_pattern": (("base-array-schema",), ("7.8",)),
-    "string_constraint": (("none", TIE_FEWER_SUBPATTERNS), ("14.2",)),
-    "closed_or_open_enum": (("open",), ("15.6",)),
-    "bound": ((TIE_NEAREST_EXTREME,), ("16.7",)),
-    "value_exception": (("widen",), ("17.2", "17.3")),
+# The id prefix of each area row of Table 1.
+PREFIX_OF_AREA = {
+    "Variant discovery": "variants",
+    "Field groups": "groups",
+    "Structure": "structure",
+    "Inter-field rules": "rules",
+    "Values": "values",
+    "Robustness": "robust",
+    "Decisions": "decide",
+    "Corpus": "corpus",
 }
 
-EXPECTED_TIERS = {
-    "must": [
-        "variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "variants.bernoulli_mixture",
-        "rules.cooccurrence", "values.latent_type", "values.format", "values.enum_estimation", "values.bounds",
-        "decide.mdl", "decide.dm_record_map", "decide.dm_closed_record", "decide.dm_tuple_list",
-        "decide.dm_closed_enum", "decide.dm_merge_split",
-    ],
-    "should": [
-        "groups.fpgrowth_slim", "structure.hybrid_record_map", "structure.shared_defs", "structure.recursion",
-        "rules.decision_trees", "rules.exclusion", "values.pattern", "robust.isolation_forest", "robust.lof",
-        "robust.mdl_exceptions", "decide.weak_supervision", "corpus.name_suggest", "corpus.nearest_schema",
-    ],
-    "could": [
-        "groups.bmf", "structure.array_grammar", "rules.keys", "rules.fd_ind", "values.semantic_type",
-        "robust.change_point", "corpus.cf_suggest",
-    ],
+MUST = {
+    "variants.minhash_lsh",
+    "variants.dbscan",
+    "variants.hdbscan",
+    "variants.bernoulli_mixture",
+    "rules.cooccurrence",
+    "values.latent_type",
+    "values.format",
+    "values.enum_estimation",
+    "values.bounds",
+    "decide.mdl",
+    "decide.dm_record_map",
+    "decide.dm_closed_record",
+    "decide.dm_tuple_list",
+    "decide.dm_closed_enum",
+    "decide.dm_merge_split",
+}
+COULD = {
+    "groups.bmf",
+    "structure.array_grammar",
+    "rules.keys",
+    "rules.fd_ind",
+    "values.semantic_type",
+    "robust.change_point",
+    "corpus.cf_suggest",
 }
 
-TABLE_1_AREAS = {
-    "variants": "Variant discovery",
-    "groups": "Field groups",
-    "structure": "Structure",
-    "rules": "Inter-field rules",
-    "values": "Values",
-    "robust": "Robustness",
-    "decide": "Decisions",
-    "corpus": "Corpus",
-}
-
-# Super-linear Techniques and their sample-size Resource_Parameters (design "Sampling", 29.8).
-EXPECTED_SAMPLE_PARAMS = {
+SAMPLE_PARAM_OF = {
     "variants.dbscan": "sample.dbscan",
     "variants.hdbscan": "sample.hdbscan",
     "robust.lof": "sample.lof",
@@ -118,221 +104,179 @@ EXPECTED_SAMPLE_PARAMS = {
     "robust.change_point": "sample.changepoint",
 }
 
-# Learned_Thresholds read at inference (design Learned_Threshold table).
-EXPECTED_THRESHOLDS = {
-    "variants.minhash_lsh": {"lsh.keyset_jaccard"},
-    "variants.dbscan": {"dbscan.eps", "dbscan.min_samples"},
-    "variants.hdbscan": {"hdbscan.min_cluster_size"},
-    "rules.cooccurrence": {"cooccur.min_support", "cooccur.min_confidence"},
-    "rules.decision_trees": {"tagged.branch_support"},
-    "rules.exclusion": {"exclusion.min_confidence"},
-    "rules.keys": {"keys.min_confidence"},
-    "rules.fd_ind": {"ind.min_confidence", "fd.min_confidence"},
-    "values.semantic_type": {"semantic.min_probability"},
-    "robust.isolation_forest": {"iforest.score"},
-    "robust.lof": {"lof.score", "lof.n_neighbors"},
-    "robust.change_point": {"changepoint.penalty", "changepoint.min_segment"},
-    "corpus.name_suggest": {"corpus.suggest_min_confidence"},
-    "corpus.cf_suggest": {"corpus.suggest_min_confidence"},
-}
+
+def table_1() -> list[tuple[str, str]]:
+    """The (area, entry) pairs of Table 1, parsed from the requirements document."""
+    lines = REQUIREMENTS.read_text(encoding="utf-8").splitlines()
+    titles = [number for number, line in enumerate(lines) if line.startswith(TABLE_TITLE)]
+    assert len(titles) == 1, "the requirements hold exactly one Table 1"
+    rows: list[list[str]] = []
+    for line in lines[titles[0] + 1 :]:
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip().strip("|").split("|")])
+        elif rows:
+            break
+        else:
+            assert not line.strip(), "only blank lines separate the title from the table"
+    assert rows[0] == ["Area", "Techniques"] and set(rows[1][0]) <= set("-: ")
+    pairs = [(area, entry.strip()) for area, cell in rows[2:] for entry in cell.split(";")]
+    assert all(entry for _, entry in pairs)
+    return pairs
 
 
-# ---------------------------------------------------------------------------
-# The shipped registry matches the design
-# ---------------------------------------------------------------------------
+def test_table_1_has_thirty_five_distinct_entries() -> None:
+    entries = [entry for _, entry in table_1()]
+    assert len(entries) == 35 and len(set(entries)) == 35
 
 
-def test_decision_points_match_design_table() -> None:
-    assert REGISTRY.kinds() == tuple(EXPECTED_DECISION_POINTS)
-    for kind, (served_by, outcome) in EXPECTED_DECISION_POINTS.items():
-        dp = REGISTRY.decision_point(kind)
-        assert dp.served_by == served_by, kind
-        assert dp.fallback == ConstantOutcome(outcome), kind
-        assert dp.fallback_doc and dp.requirements, kind
+def test_every_table_1_entry_maps_to_exactly_one_registered_id() -> None:
+    entries = [entry for _, entry in table_1()]
+    assert sorted(entries) == sorted(ID_OF_ENTRY), "the entry-to-id map covers Table 1 and nothing else"
+    ids = [ID_OF_ENTRY[entry] for entry in entries]
+    assert len(set(ids)) == len(ids), "no two entries share an id"
+    assert sorted(ids) == sorted(registry.TECHNIQUES), "the registered ids are exactly those of Table 1"
+    assert len(registry.TECHNIQUES) == 35
 
 
-def test_tie_rules_match_design() -> None:
-    rules = {kind: dp.tie_rule for kind, dp in REGISTRY.decision_points.items() if dp.tie_rule is not None}
-    assert {kind: (rule.favors, rule.requirements) for kind, rule in rules.items()} == EXPECTED_TIE_RULES
-    assert set(TIE_CRITERIA) == {TIE_FEWER_SUBPATTERNS, TIE_NEAREST_EXTREME}
+def test_every_entry_is_registered_under_the_area_of_its_table_row() -> None:
+    for area, entry in table_1():
+        spec = registry.get(ID_OF_ENTRY[entry])
+        assert spec.area == PREFIX_OF_AREA[area] and spec.id.startswith(spec.area + "."), spec
 
 
-def test_technique_entries_match_design() -> None:
-    assert len(REGISTRY.ids()) == 35
-    assert sorted(REGISTRY.ids()) == sorted(id_ for ids in EXPECTED_TIERS.values() for id_ in ids)
-    for tier, ids in EXPECTED_TIERS.items():
-        for tid in ids:
-            spec = REGISTRY.technique(tid)
-            assert spec.tier == tier, tid
-            assert spec.area == TABLE_1_AREAS[tid.partition(".")[0]], tid
-            # A Technique is on by default exactly when it is built (Technique tasks flip ``implemented``).
-            assert spec.default_enabled is spec.implemented, tid
-            assert spec.prerequisites == (("decide.mdl",) if tid == "structure.hybrid_record_map" else ()), tid
-            assert spec.sample_param == EXPECTED_SAMPLE_PARAMS.get(tid), tid
-            assert spec.superlinear is (tid in EXPECTED_SAMPLE_PARAMS), tid
-            assert set(spec.thresholds) == EXPECTED_THRESHOLDS.get(tid, set()), tid
-    assert REGISTRY.default_states() == {tid: REGISTRY.technique(tid).implemented for tid in REGISTRY.ids()}
+def test_every_entry_is_keyed_by_its_own_id() -> None:
+    assert all(key == spec.id for key, spec in registry.TECHNIQUES.items())
+    assert registry.technique_ids() == tuple(registry.TECHNIQUES)
 
 
-def test_serves_and_priority_agree_with_decision_points() -> None:
-    for tid, spec in REGISTRY.techniques.items():
-        expected = [kind for kind, (served_by, _) in EXPECTED_DECISION_POINTS.items() if tid in served_by]
-        assert list(spec.serves) == expected, tid
-        for kind in spec.serves:
-            assert spec.priority[kind] == REGISTRY.rank(tid, kind) == REGISTRY.servers(kind).index(tid) + 1
-    assert REGISTRY.technique("corpus.nearest_schema").serves == ()
-    assert REGISTRY.technique("decide.mdl").priority == {
-        "record_or_map": 2, "closed_or_open_record": 2, "merge_or_split": 2, "tuple_or_list": 2, "relaxation": 1,
-    }
+def test_registering_an_id_twice_fails() -> None:
+    first = registry.technique("decide.mdl", "must")
+    second = registry.technique("decide.mdl", "should")
+    with pytest.raises(registry.RegistryError, match="decide.mdl.*registered twice"):
+        registry.build_registry([first, second])
 
 
-# ---------------------------------------------------------------------------
-# Fallback_Behaviors are constant and invoke no Technique (28.3, 28.4)
-# ---------------------------------------------------------------------------
+def test_a_duplicate_id_in_the_table_fails_at_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-run the module with one entry repeated in its table: the import itself raises."""
+    source = registry.__file__
+    assert source is not None
+    with open(source, encoding="utf-8") as handle:
+        text = handle.read()
+    line = '    technique("decide.mdl", "must"),\n'
+    assert text.count(line) == 1
+    namespace = {"__name__": "jsinfer.config._registry_with_duplicate"}
+    # dataclasses resolves the annotations of a class through sys.modules[cls.__module__].
+    monkeypatch.setitem(sys.modules, namespace["__name__"], registry)
+    # The re-run module defines its own RegistryError class, so match on the base class and the message.
+    with pytest.raises(ValueError, match="'decide.mdl' is registered twice"):
+        exec(compile(text.replace(line, line + line), source, "exec"), namespace)
 
 
-def test_fallbacks_are_constant_and_ignore_the_view() -> None:
-    class Exploding:
-        def __getattr__(self, name: str) -> object:
-            raise AssertionError(f"a Fallback_Behavior inspected the view ({name})")
-
-    for kind in REGISTRY.kinds():
-        fallback = REGISTRY.fallback(kind)
-        assert isinstance(fallback, ConstantOutcome)
-        assert fallback(None) == fallback(Exploding()) == fallback() == fallback.outcome
-
-
-def test_fallback_must_be_a_constant_outcome() -> None:
-    with pytest.raises(TypeError, match="ConstantOutcome"):
-        DecisionPointSpec("k", "K", ("a.b",), "doc", lambda view: "record", ("1.1",))  # type: ignore[arg-type]
-
-
-def test_active_servers_follow_toggles_priority_and_defaults() -> None:
-    off = dict.fromkeys(REGISTRY.ids(), False)
-    for kind in REGISTRY.kinds():
-        assert REGISTRY.active_servers(kind, off) == ()
-        assert REGISTRY.fallback_applies(kind, off)
-        # Unset ids take the registered default (on exactly when implemented).
-        assert REGISTRY.active_servers(kind, {}) == REGISTRY.active_servers(kind, REGISTRY.default_states())
-    on = dict.fromkeys(REGISTRY.ids(), True)
-    assert REGISTRY.active_servers("record_or_map", on) == ("decide.dm_record_map", "decide.mdl")
-    mdl_only = {"decide.mdl": True, "decide.dm_record_map": False}
-    assert REGISTRY.active_servers("record_or_map", mdl_only) == ("decide.mdl",)
-    assert not REGISTRY.fallback_applies("record_or_map", mdl_only)
-
-
-def test_closed_enum_decision_model_serves_only_with_enum_estimation() -> None:
-    kind = "closed_or_open_enum"
-    assert REGISTRY.decision_point(kind).serves_only_with == {"decide.dm_closed_enum": "values.enum_estimation"}
-    model_only = {"decide.dm_closed_enum": True, "values.enum_estimation": False}
-    assert REGISTRY.active_servers(kind, model_only) == ()
-    assert REGISTRY.fallback_applies(kind, model_only)  # 15.7: open whatever the model says
-    both = {"decide.dm_closed_enum": True, "values.enum_estimation": True}
-    assert REGISTRY.active_servers(kind, both) == ("decide.dm_closed_enum", "values.enum_estimation")
-    estimation_only = {"values.enum_estimation": True, "decide.dm_closed_enum": False}
-    assert REGISTRY.active_servers(kind, estimation_only) == ("values.enum_estimation",)
-
-
-def test_registry_pickles_for_worker_processes() -> None:
-    copy = pickle.loads(pickle.dumps(REGISTRY))
-    assert copy.ids() == REGISTRY.ids() and copy.kinds() == REGISTRY.kinds()
-    assert list(copy.techniques.values()) == list(REGISTRY.techniques.values())
-    assert list(copy.decision_points.values()) == list(REGISTRY.decision_points.values())
-
-
-def test_lookups_name_unregistered_entries() -> None:
-    with pytest.raises(KeyError, match=r"unregistered Technique 'nope\.x'; registered: variants\.minhash_lsh"):
-        REGISTRY.technique("nope.x")
-    with pytest.raises(KeyError, match="unregistered Decision_Point kind"):
-        REGISTRY.decision_point("nope")
-    with pytest.raises(KeyError, match="does not serve"):
-        REGISTRY.rank("values.bounds", "record_or_map")
-
-
-# ---------------------------------------------------------------------------
-# Validation of hand-built specs and registries
-# ---------------------------------------------------------------------------
-
-
-def spec(tid: str, ranks: dict[str, int] | None = None, **fields: object) -> TechniqueSpec:
-    """A TechniqueSpec serving the kinds of ``ranks`` at those ranks; ``fields`` override any field."""
-    values: dict[str, object] = dict(
-        id=tid, title=tid, area="Test", tier="must", default_enabled=False, implemented=False,
-        serves=tuple(ranks or {}), priority=dict(ranks or {}), prerequisites=(), superlinear=False,
-        sample_param=None, thresholds=(),
-    )
-    values.update(fields)
-    return TechniqueSpec(**values)  # type: ignore[arg-type]
-
-
-def point(kind: str, served_by: tuple[str, ...], **fields: object) -> DecisionPointSpec:
-    return DecisionPointSpec(kind, kind, served_by, "none", ConstantOutcome("none"), ("1.1",), **fields)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize(
-    ("fields", "message"),
-    [
-        ({"default_enabled": True}, "not implemented"),
-        ({"superlinear": True}, "sample-size Resource_Parameter"),
-        ({"sample_param": "sample.x"}, "not marked super-linear"),
-        ({"superlinear": True, "sample_param": "trees.max_depth"}, r"sample\.\* Resource_Parameter"),
-        ({"prerequisites": ("a.x",)}, "itself"),
-        ({"tier": "may"}, "tier"),
-        ({"thresholds": ("t", "t")}, "duplicate"),
-        ({"serves": ("k",), "priority": {"k": 0}}, ">= 1"),
-        ({"serves": ("k",), "priority": {}}, "rank exactly"),
-        ({"id": "NoDot"}, "Technique id"),
-    ],
-)
-def test_technique_spec_rejects_inconsistent_fields(fields: dict[str, object], message: str) -> None:
-    with pytest.raises(ValueError, match=message):
-        spec("a.x", **fields)
-
-
-def test_registry_reports_every_cross_reference_problem() -> None:
-    with pytest.raises(RegistryError) as exc:
-        Registry(
-            [
-                spec("a.x", {"k": 2}),  # wrong rank
-                spec("a.x"),  # duplicate id
-                spec("a.y", {"missing": 1}),  # unregistered kind
-                spec("a.z", prerequisites=("a.nope",)),
-                spec("a.on", default_enabled=True, implemented=True, prerequisites=("a.y",)),
-            ],
-            [point("k", ("a.x", "a.ghost")), point("k", ("a.x",))],
-        )
-    problems = exc.value.problems
-    assert "duplicate Technique id 'a.x'" in problems
-    assert "duplicate Decision_Point kind 'k'" in problems
-    assert any("'a.x' must serve 'k' at rank 1" in p for p in problems)
-    assert any("unregistered Technique 'a.ghost'" in p for p in problems)
-    assert any("unregistered Decision_Point kind 'missing'" in p for p in problems)
-    assert any("unregistered prerequisite 'a.nope'" in p for p in problems)
-    assert any("'a.on' is enabled by default but its prerequisite 'a.y' is not" in p for p in problems)
-
-
-def test_registry_rejects_one_sided_serving_and_cycles() -> None:
-    with pytest.raises(RegistryError, match="does not list it in served_by"):
-        Registry([spec("a.x", {"k": 1}), spec("a.y", {"k": 1})], [point("k", ("a.x",))])
-    with pytest.raises(RegistryError, match=r"prerequisite cycle a\.x -> a\.y -> a\.x"):
-        Registry([spec("a.x", prerequisites=("a.y",)), spec("a.y", prerequisites=("a.x",))], [])
-
-
-def test_decision_point_spec_checks_gates_and_tie_rules() -> None:
-    with pytest.raises(ValueError, match="does not serve"):
-        point("k", ("a.x",), serves_only_with={"a.y": "a.x"})
-    with pytest.raises(ValueError, match="on itself"):
-        point("k", ("a.x",), serves_only_with={"a.x": "a.x"})
-    with pytest.raises(RegistryError, match="unregistered Technique 'a.g'"):
-        Registry([spec("a.x", {"k": 1})], [point("k", ("a.x",), serves_only_with={"a.x": "a.g"})])
-    with pytest.raises(ValueError, match="at least one"):
-        TieRule((), "doc", ("1.1",))
-    with pytest.raises(ValueError, match="at least one Technique"):
-        point("k", ())
-
-
-def test_specs_are_frozen() -> None:
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        REGISTRY.technique("decide.mdl").implemented = True  # type: ignore[misc]
+def test_the_registry_cannot_be_changed_after_import() -> None:
     with pytest.raises(TypeError):
-        REGISTRY.techniques["decide.mdl"] = REGISTRY.technique("decide.mdl")  # type: ignore[index]
+        registry.TECHNIQUES["extra.one"] = registry.get("decide.mdl")  # type: ignore[index]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        registry.get("decide.mdl").implemented = True  # type: ignore[misc]
+
+
+def test_the_tiers_follow_the_delivery_priority() -> None:
+    for spec in registry.TECHNIQUES.values():
+        expected = "must" if spec.id in MUST else "could" if spec.id in COULD else "should"
+        assert spec.tier == expected, spec.id
+    assert MUST | COULD <= set(registry.TECHNIQUES)
+
+
+def test_the_default_state_is_enabled_exactly_when_implemented() -> None:
+    assert all(spec.default_enabled == spec.implemented for spec in registry.TECHNIQUES.values())
+    with pytest.raises(registry.RegistryError, match="default state"):
+        dataclasses.replace(registry.get("decide.mdl"), default_enabled=not registry.get("decide.mdl").implemented)
+    built = registry.technique("decide.mdl", "must", implemented=True)
+    assert built.implemented and built.default_enabled
+
+
+def test_the_only_prerequisite_is_hybrid_partitioning_on_mdl_selection() -> None:
+    declared = {spec.id: spec.prerequisites for spec in registry.TECHNIQUES.values() if spec.prerequisites}
+    assert declared == {"structure.hybrid_record_map": ("decide.mdl",)}
+
+
+def test_a_prerequisite_must_be_registered() -> None:
+    dependent = registry.technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",))
+    with pytest.raises(registry.RegistryError, match="unregistered Technique 'decide.mdl'"):
+        registry.build_registry([dependent])
+
+
+def test_every_superlinear_entry_names_a_sample_parameter_and_no_other_entry_does() -> None:
+    for spec in registry.TECHNIQUES.values():
+        if spec.superlinear:
+            assert spec.sample_param is not None and spec.sample_param.startswith("sample."), spec.id
+        else:
+            assert spec.sample_param is None, spec.id
+
+
+def test_the_superlinear_techniques_and_their_sample_parameters_are_the_declared_ones() -> None:
+    declared = {spec.id: spec.sample_param for spec in registry.TECHNIQUES.values() if spec.superlinear}
+    assert declared == SAMPLE_PARAM_OF
+    assert sorted(registry.sample_params()) == sorted(SAMPLE_PARAM_OF.values())
+    assert len(set(registry.sample_params())) == len(SAMPLE_PARAM_OF), "each Technique has its own sample parameter"
+
+
+def test_a_malformed_entry_is_rejected() -> None:
+    mdl = registry.get("decide.mdl")
+    for change in (
+        {"superlinear": True},
+        {"sample_param": "sample.mdl"},
+        {"superlinear": True, "sample_param": "mdl.sample"},
+        {"superlinear": True, "sample_param": "sample."},
+        {"superlinear": True, "sample_param": "sample.two words"},
+        {"superlinear": 1, "sample_param": "sample.mdl"},
+        {"tier": "maybe"},
+        {"area": "values"},
+        {"id": "mdl"},
+        {"id": "decide."},
+        {"id": "decide.a.b"},
+        {"id": "decide. mdl"},
+        {"id": "decide.Mdl"},
+        {"id": "decide.md\u00fc"},
+        {"id": "decide.\U0001d4b3"},
+        {"id": "unknown.mdl", "area": "unknown"},
+        {"prerequisites": ("decide.mdl",)},
+        {"prerequisites": "decide.dm_record_map"},
+        {"prerequisites": ["decide.dm_record_map"]},
+        {"prerequisites": ("decide.dm_record_map", "decide.dm_record_map")},
+        {"thresholds": "lsh.keyset_jaccard"},
+        {"thresholds": ("",)},
+    ):
+        with pytest.raises(registry.RegistryError):
+            dataclasses.replace(mdl, **change)
+
+
+def test_a_well_formed_entry_with_thresholds_and_a_sample_parameter_is_accepted() -> None:
+    """The shape a Technique task leaves its entry in: implemented, with its thresholds named."""
+    spec = registry.technique(
+        "variants.minhash_lsh", "must", implemented=True, sample_param="sample.x_2", thresholds=("lsh.keyset_jaccard",)
+    )
+    assert spec.default_enabled and spec.superlinear and spec.thresholds == ("lsh.keyset_jaccard",)
+    assert registry.build_registry([spec])["variants.minhash_lsh"] is spec
+    assert dict(registry.build_registry([])) == {}
+
+
+def test_the_registry_keeps_the_order_of_table_1() -> None:
+    """Registration order is the order listings are printed in, so it is fixed to the table's."""
+    assert list(registry.technique_ids()) == [ID_OF_ENTRY[entry] for _, entry in table_1()]
+
+
+def test_importing_the_registry_loads_no_technique_package() -> None:
+    """The registry is a table: it can be read (for example to list Techniques) without loading any Technique."""
+    technique_packages = ("structure", "deps", "values", "robust", "corpus", "learn", "pipeline")
+    saved = {name: module for name, module in sys.modules.items() if name.startswith("jsinfer")}
+    for name in saved:
+        del sys.modules[name]
+    try:
+        importlib.import_module("jsinfer.config.registry")
+        loaded = sorted(name for name in sys.modules if name.startswith("jsinfer."))
+        assert "jsinfer.config.registry" in loaded
+        assert [name for name in loaded if name.split(".")[1] in technique_packages] == []
+    finally:
+        for name in [name for name in sys.modules if name.startswith("jsinfer")]:
+            del sys.modules[name]
+        sys.modules.update(saved)

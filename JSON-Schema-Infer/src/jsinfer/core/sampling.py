@@ -1,51 +1,116 @@
-"""Seeded uniform sampling without replacement (Requirement 29.8).
+"""Seeded uniform sampling for the super-linear Techniques (Requirements 29.8, 26.4).
 
-Super-linear Techniques run on a sample of their view's Observations when
-the view has more rows than the Technique's sample-size Resource_Parameter.
-The sample is drawn with a stream from ``core.determinism.rng`` keyed by the
-Technique and the Path, so it depends only on the seed and the data.
+A Technique whose cost grows faster than linearly in its Observations is
+declared super-linear in the Technique registry, which also names the
+``sample.*`` Resource_Parameter that bounds its input. When such a Technique
+is given more Observations than that parameter allows, it works on a sample
+of exactly that many, drawn uniformly without replacement from a stream of
+``core.determinism.rng``, so the run's seed fixes the sample.
+
+``sample_size`` reads the bound, so a Technique never chooses its own sample
+size. ``sample_indices`` draws the sample and returns, with the indices, the
+``SampleInfo`` the Technique puts in the ``sample`` field of each
+Provenance_Record it derives from the sample.
+
+Two rules hold for every Technique that samples, and this module cannot
+enforce either; each super-linear Technique relies on them and keeps them:
+
+* A Constraint derived from a sample is still checked by its Technique
+  against every non-flagged Observation, the ones left out of the sample
+  included. The sample bounds the cost of finding a Constraint, never the
+  evidence it must agree with.
+* Support always counts every non-flagged Observation, never the sample
+  alone. ``SampleInfo`` is recorded beside the Support and does not replace
+  it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any, TypeVar, overload
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ["sample_rows"]
-
-T = TypeVar("T")
+from jsinfer.config import registry
 
 
-@overload
-def sample_rows(rows: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray: ...
-@overload
-def sample_rows(rows: Sequence[T], k: int, rng: np.random.Generator) -> list[T]: ...
+class SampleSizeError(ValueError):
+    """A sample size was asked for a Technique that has none, or the configured value is unusable."""
 
 
-def sample_rows(rows: Any, k: int, rng: np.random.Generator) -> Any:
-    """Return a uniform sample of exactly ``k`` rows when ``len(rows) > k``, else all rows.
+@dataclass(frozen=True)
+class SampleInfo:
+    """The sample a Constraint was derived from: how many Observations were
+    sampled, out of how many non-flagged Observations in total (26.4)."""
 
-    The sample is ``rows[sorted(rng.choice(n, size=k, replace=False))]``: every
-    ``k``-subset of positions is equally likely, and the chosen rows keep their
-    relative order in ``rows``. View rows are sorted and distinct, so the
-    result is sorted and distinct too. When ``len(rows) <= k`` no randomness is
-    consumed and every row is returned.
+    sampled: int
+    total: int
 
-    ``rows`` is a numpy array (a numpy array is returned) or any other sequence
-    (a new list is returned). ``k`` must be an integer >= 1, matching the
-    accepted range of sample-size Resource_Parameters (Requirement 29.11).
+    def __post_init__(self) -> None:
+        for name in ("sampled", "total"):
+            if not _is_int(getattr(self, name)):
+                raise TypeError(f"SampleInfo.{name} is an int, not {type(getattr(self, name)).__name__}")
+        # A sample exists only when it leaves something out; otherwise the record's field is None.
+        if not 1 <= self.sampled < self.total:
+            raise ValueError(
+                f"a sample holds at least 1 and fewer than all Observations, not {self.sampled} of {self.total}"
+            )
+
+
+def _is_int(value: object) -> bool:
+    # bool is an int to isinstance; True would otherwise pass as the size 1.
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_count(value: object) -> bool:
+    # np.bool_ is not an np.integer, so neither kind of boolean passes.
+    return _is_int(value) or isinstance(value, np.integer)
+
+
+def sample_indices(n: int, k: int, rng: np.random.Generator) -> tuple[np.ndarray, SampleInfo | None]:
+    """The rows a Technique works on, out of ``n``, under the sample size ``k``.
+
+    When ``n > k``: exactly ``k`` distinct indices drawn uniformly without
+    replacement from ``rng``, in increasing order, with ``SampleInfo(k, n)``.
+    When ``n <= k``: all ``n`` indices and ``None``, and ``rng`` is not drawn from.
     """
-    if isinstance(k, bool) or not isinstance(k, (int, np.integer)) or k < 1:
-        raise ValueError(f"sample size must be an integer >= 1, got {k!r}")
-    k = int(k)
-    n = len(rows)
-    is_array = isinstance(rows, np.ndarray)
+    if not _is_count(n) or n < 0:
+        raise ValueError(f"the number of rows is a non-negative integer, not {n!r}")
+    if not _is_count(k) or k < 1:
+        raise ValueError(f"the sample size is an integer of at least 1, not {k!r}")
+    # A count taken from a numpy array is a numpy integer; SampleInfo holds plain ints,
+    # which the canonical JSON encoder can write.
+    n, k = int(n), int(k)
+    if not isinstance(rng, np.random.Generator):
+        raise TypeError(f"the stream is a numpy Generator from core.determinism.rng, not {type(rng).__name__}")
     if n <= k:
-        return rows if is_array else list(rows)
-    # shuffle=False skips an unneeded permutation; the subset stays uniform.
-    picks = np.sort(rng.choice(n, size=k, replace=False, shuffle=False))
-    if is_array:
-        return rows[picks]
-    return [rows[i] for i in picks.tolist()]
+        return np.arange(n, dtype=np.intp), None
+    drawn = rng.choice(n, size=k, replace=False)
+    return np.sort(drawn).astype(np.intp, copy=False), SampleInfo(sampled=k, total=n)
+
+
+def sample_size(technique_id: str, resources: Mapping[str, object]) -> int:
+    """The sample size of a super-linear Technique: the value in ``resources``
+    of the Resource_Parameter the Technique registry names for it.
+
+    Raises ``SampleSizeError`` for an unregistered Technique, a Technique not
+    declared super-linear, a parameter missing from ``resources``, and a
+    value that is not an integer of at least 1.
+    """
+    spec = registry.TECHNIQUES.get(technique_id) if isinstance(technique_id, str) else None
+    if spec is None:
+        raise SampleSizeError(f"{technique_id!r} is not a registered Technique")
+    if not spec.superlinear or spec.sample_param is None:
+        raise SampleSizeError(
+            f"Technique {technique_id!r} is not declared super-linear in the registry and has no sample size"
+        )
+    param = spec.sample_param
+    if param not in resources:
+        raise SampleSizeError(f"Resource_Parameter {param!r}, the sample size of {technique_id!r}, has no value")
+    value = resources[param]
+    if not _is_int(value) or value < 1:  # type: ignore[operator]
+        raise SampleSizeError(
+            f"Resource_Parameter {param!r}, the sample size of {technique_id!r}, "
+            f"must be an integer of at least 1, not {value!r}"
+        )
+    return value  # type: ignore[return-value]
