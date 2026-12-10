@@ -124,20 +124,27 @@ Conventions used by every task:
     - The code mutations make a lemma the theorem rests on fail (`Check.PassesDecides`; `Canon.StrippedNode`), not the theorem by name; the statement mutations make the theorem itself fail. All four were run by hand on 2026-12-10.
     - The `properties` lookup is a linear scan per member. The checker recurses a few frames per nesting level and loops over lists, so 7's adapter sets the recursion limit by document depth, not length.
 
-- [ ] 5. Kernel Naive_Merge join (K2)
-  - [ ] 5.1 Write `NaiveOf` and `Join` (`kernel/Naive.dfy`)
+- [x] 5. Kernel Naive_Merge join (K2)
+  - [x] 5.1 Write `NaiveOf` and `Join` (`kernel/Naive.dfy`)
     - Define the Naive_Merge schemas as the subset of `Schema` that uses only `type`, `properties`, `items`, and `required` (the fifth Naive_Merge keyword, `$schema`, is added at emission), with a predicate `IsNaive`.
     - `NaiveOf(v)` maps one value to its schema: the one JSON type of `v`, with `integer` for a number with a zero fractional part and `number` otherwise; for an object, `properties` with `NaiveOf` of each member and `required` listing every key; for an array, `items` as the join of its elements' schemas, and no `items` for an empty array.
     - `Join(a, b)` merges two such schemas: the union of the type sets, with `integer` absorbed by `number` when both appear; `properties` joined pointwise over the union of keys; `required` as the intersection, where a side with no object type leaves the other side's list unchanged; `items` joined when both sides have it and taken from the one side that has it otherwise; a key under `properties` on one side only keeps that side's subschema. `IsNaive` requires `type` and `required` to be duplicate-free and in one fixed order (the type order null, boolean, integer, number, string, array, object; code-point order for keys), and `NaiveOf` and `Join` produce that order, so schemas that are equal as sets are equal Dafny values.
     - Prove `IsNaive` is closed under `Join`, and that both functions return Guarded, well-formed roots with empty `$defs`.
     - _Requirements: 36.4, 34.4_
-  - [ ] 5.2 Prove that Naive_Merge is a sound semilattice
+  - [x] 5.2 Prove that Naive_Merge is a sound semilattice
     - **Kernel theorem K2: `Join` is associative, commutative, and idempotent; `Valid(NaiveOf(v), v)`; and a schema that absorbs a value's schema accepts the value, so the Naive_Merge of any finite collection accepts each of its documents and is the same schema for every order and every chunking.**
     - **Establishes: Requirements 37.2, and 3.1, 27.5, 27.6, 28.5 for the Baseline_Rules**
     - Lemmas `Naive.JoinSemilattice` and `Naive.JoinSound`, by structural induction on the two schemas: types are sets, `required` is intersection, `properties` is a pointwise join. Add the corollary over a fold: `Fold(Join, map(NaiveOf, docs))` is invariant under permutation and under any split into chunks, and accepts every element of `docs`.
     - Prove soundness exactly as criterion 37.2 states it: `Join(a, NaiveOf(v)) == a ==> Valid(a, v)` for every `IsNaive` schema `a`. The collection claim follows from the three semilattice laws, because the fold absorbs the schema of each of its documents.
     - Do not state or prove `Valid(a, v) ==> Valid(Join(a, b), v)`; it is false. Keep the counterexample as a negative example lemma: `NaiveOf({})` accepts `{"k": 1}`, and its join with `NaiveOf({"k": "x"})` does not.
     - Note for 52: a code mutation (`Join` taking the union of `required`) and a statement mutation (stating `JoinSound` without the absorption hypothesis `Join(a, NaiveOf(v)) == a`). Each must make `Naive.JoinSound` fail.
+  - As built (2026-12-10):
+    - `Join` and `NaiveOf` are total; the laws and the soundness lemma require `IsNaive` schemas and well-formed values (sorted, distinct keys, which the adapter establishes). Outside those they return something about which nothing is claimed.
+    - `IsNaive` also requires `properties` and `required` to be present exactly when `object` is a listed type, and `items` only beside `array`. Each of the four keywords of a join is the other side's when one side lacks it, which is the task's rule for `required` and `items` and, under `IsNaive`, for `properties`.
+    - The fold is `Fold(xs)` over a non-empty list of schemas and `MergeAll(docs) = Fold(SchemasOf(docs))`; there is no schema of an empty collection. The collection corollaries are `MergeAllAccepts`, `MergeAllIgnoresOrder` (equal multisets of documents) and `MergeAllIgnoresChunks` (the join of the chunks' merges is the merge of the flattened chunks). `FoldDependsOnMembersOnly` is stronger than permutation invariance: repeats do not matter either.
+    - The negative example is `ExampleJoinDoesNotKeepEveryAcceptedValue`.
+    - The code mutation makes `AbsorbingRequiresHeldKeys` fail, on which `JoinSound` rests, and five other lemmas with it; the statement mutation makes `JoinSound` itself fail. Both were run by hand on 2026-12-10.
+    - `Merge` (of `properties`) and `Inter` (of `required`) are one pass over two sorted lists, compiled as loops; the compiled code recurses only as deep as a schema is nested.
 
 - [ ] 6. Kernel Widening check and removal progress (K3, K4)
   - [ ] 6.1 Write the Widening check `Widens`: the walk and the per-keyword comparisons (`kernel/Widen.dfy`)

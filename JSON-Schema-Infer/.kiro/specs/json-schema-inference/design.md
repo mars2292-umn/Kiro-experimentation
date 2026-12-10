@@ -593,7 +593,7 @@ flowchart LR
 | `Guard` | `Guard(root)`, which returns a rank per `$defs` entry or `None`; `Guarded`, `Ranks`, `RootRank`, and the `WithinRank` invariant that `Valid` carries | Guardedness is decidable, in both directions (8.9) |
 | `Valid` | `ghost predicate Holds(root, ranks, rank, s, v, o: Oracles)`, the draft 2020-12 meaning of every keyword for a subschema evaluated at a rank; `Valid(root, v, o)` for the root schema and `ValidEntry(root, name, v, o)` for a `$defs` entry; `Keyword` and `KeywordHolds`, the meaning of one keyword of a schema object | Total on Guarded roots; a schema object accepts a value exactly when each of its keywords does (`HoldsByKeyword`) |
 | `Check` | `function Check(root, v, o): Verdict` for the root schema and `CheckEntry(root, name, v, o)` for a `$defs` entry, with `Verdict = Accept \| Reject(keyword: Pointer, instance: Pointer)`; both require a Guarded root. Keywords are evaluated in one fixed order and the first failure is reported, at the keyword's own location in the document | K1 |
-| `Naive` | `NaiveOf(v)`, `Join(a, b)` over the five Naive_Merge keywords | K2 |
+| `Naive` | `IsNaive(s)`, the Naive_Merge schemas in one fixed form (the four keywords `type`, `properties`, `required`, `items`; `$schema` is added at emission); `NaiveOf(v)`; `Join(a, b)`; `Fold(schemas)` and `MergeAll(docs)` for a non-empty collection; `NaiveRoot(s)`, the schema document of a Naive_Merge schema | K2; `Join` and `NaiveOf` return well-formed, Guarded documents without `$defs` |
 | `Widen` | `Widens(root, root')`, `KeywordCount(root)`, `RemoveAt(root, pointer)` | K3, K4 |
 | `Disjoint` | `Disjoint(root, b1, b2)` | K6 |
 | `Canon` | `Canon(root)`; `Strip(root)`, which drops annotation and `x-` keywords | K7, K8, K9 |
