@@ -1,0 +1,38 @@
+file_format_version = "1.0"
+dafny_version = "4.11.0.0"
+[options_by_module.Json]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Schema]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Guard]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Valid]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Check]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Naive]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Widen]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Canon]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
+[options_by_module.Api]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
