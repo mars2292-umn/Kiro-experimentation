@@ -37,7 +37,7 @@ def formName : Instr → String
   | .b .. => "b" | .bcond .. => "bcond" | .cbz .. => "cbz" | .bl .. => "bl" | .bx .. => "bx"
   | .subspS .. => "subspS" | .addspS .. => "addspS" | .strpre .. => "strpre"
   | .ldrpost .. => "ldrpost" | .strdpre .. => "strdpre" | .poppc .. => "poppc"
-  | .ldrpc .. => "ldrpc"
+  | .ldrpc .. => "ldrpc" | .vmovd .. => "vmovd" | .vmsr .. => "vmsr"
 
 /-! ## Mutants: wrong copies of single rules (the self-test) -/
 
@@ -70,6 +70,12 @@ def effM (m : Nat) (i : Instr) (len : W) (s : St) : Option St :=
       if a.toNat % 4 ≠ 0 then none
       else some { s with
         mem := wrws s.mem a ((List.range regs).map fun k => s.s (d + k)), sp := a, pc := next }
+  -- 8: `vmov dm, rt, rt2` writes only the low word of the register
+  | 8, .vmovd dm rt _ =>
+    (fpCheck s).bind fun t =>
+      some { t with s := fun k => if k = 2 * dm then getR t rt else t.s k, pc := next }
+  -- 9: `vmsr` leaves FPSCR
+  | 9, .vmsr _ => (fpCheck s).bind fun t => some { t with pc := next }
   | _, _ => eff i len s
 
 /-- `execI` over `effM`; mutant 6 does not advance ITSTATE over an
@@ -99,6 +105,7 @@ def showSt (t : St) : String := Id.run do
   o := o ++ s!"{8 * b2n t.n + 4 * b2n t.z + 2 * b2n t.c + b2n t.v} {t.it.toNat} "
   o := o ++ s!"{b2n t.primask} {b2n t.faultmask} {t.control.toNat} {t.ipsr.toNat}"
   for i in [0:32] do o := o ++ " " ++ toString (t.s i).toNat
+  o := o ++ " " ++ toString t.fpscr.toNat
   return o
 
 /-- The bytes of the windows that differ between two memories. -/
@@ -125,7 +132,8 @@ def nums (line : String) : Array Nat :=
 /-- One test line: kind (0 an instruction, 1 an exception entry, 2 an
 exception return), id, mutant, h1, h2, pc, sp, lr, psp, nzcv, it, primask,
 faultmask, control, ipsr, hfnmi, lspact, aspen, r0 to r12, s0 to s31, then
-thread, stkalign, ret, xpsr, vec, num, fatal, fpscr (the entry's inputs),
+thread, stkalign, ret, xpsr, vec, num, fatal, fpscr (the entry's inputs;
+the last is also the state's FPSCR, for an instruction and for an entry),
 the number of words stored over the initial memory and each as address and
 value, the number of windows and each as address and length. -/
 def runLine (f : Array Nat) : String := Id.run do
@@ -153,7 +161,7 @@ def runLine (f : Array Nat) : String := Id.run do
       n := nzcv / 8 % 2 = 1, z := nzcv / 4 % 2 = 1, c := nzcv / 2 % 2 = 1, v := nzcv % 2 = 1,
       it := BitVec.ofNat 8 (g 10), primask := g 11 = 1, faultmask := g 12 = 1,
       control := BitVec.ofNat 32 (g 13), ipsr := BitVec.ofNat 32 (g 14),
-      s := fun i => BitVec.ofNat 32 (ss.getD i 0), mem := mem0,
+      s := fun i => BitVec.ofNat 32 (ss.getD i 0), fpscr := BitVec.ofNat 32 (g 70), mem := mem0,
       hfnmi := g 15 = 1, lspact := g 16 = 1, aspen := g 17 = 1 }
   if kind = 0 then
     let pc := s.pc

@@ -17,20 +17,25 @@
 # `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
 # the list of what is still assumed without an instance.
 
-# 2026-12-10: fourteen more witnesses (Tab/Qemu/WitnessMore.lean,
-# Tab/Qemu/WitnessLayout.lean, Sched/WitnessesMore.lean).
+# 2026-12-10: twenty-one more witnesses (Tab/Qemu/WitnessMore.lean,
+# WitnessLayout.lean, WitnessBound.lean, WitnessInv.lean,
+# Sched/WitnessesMore.lean).
 
 schema = 1
 
 [[structure]]
 name = "BT"
 file = "Sched/TotalBound.lean"
-open = "An invariant of states the Kernel reaches, established by `bound_init_bt` from a `Bound` whose `validate` passed. `Config::validate` is evaluated on a generated configuration (`CfgW`, `KT`); `Bound::validate` also runs `Layout::validate`, which is not evaluated on a generated LAYOUT in Lean (its power-of-two and modulo loops need lemmas per value)."
+witness = "witness_BT"
+witness_file = "Tab/Qemu/WitnessBound.lean"
+on = "the linked Kernel's state made of the QEMU demo's validated CONFIG, the Kernel state `Kernel::init` returns on it and the generated LAYOUT (`boundW`); proven field by field, without evaluating `Bound::validate`"
 
 [[structure]]
 name = "BX"
 file = "Sched/BoundAll.lean"
-open = "As `BT`: established by `bound_init_bx`; a closed witness needs `Layout::validate` evaluated on a generated LAYOUT."
+witness = "witness_BX"
+witness_file = "Tab/Qemu/WitnessBound.lean"
+on = "the same state (`boundW`): `BT`, the layout's bounds from its literal intervals, the Ceilings from the validation, the System_Ceiling from `init`"
 
 [[structure]]
 name = "CI"
@@ -157,12 +162,16 @@ on = "the register-model machine archM over leavesLV and restId"
 [[structure]]
 name = "Inv"
 file = "Sched/NvicPending.lean"
-open = "An invariant of states the Kernel reaches, established by `start_inv` from a return of `start_core`; a closed witness needs the boot and the start run on the register model from a validated `Bound` (see `BT`)."
+witness = "witness_Inv"
+witness_file = "Tab/Qemu/WitnessInv.lean"
+on = "the Kernel state `Bound::start` returns from the QEMU demo's boot state (started, not in the safe state) with a chosen hardware state: BASEPRI as that state calls for, every enable and pending bit set. An instance on generated tables, not the state the boot's writes produce (`start_inv`)"
 
 [[structure]]
 name = "InvW"
 file = "Sched/NvicLate.lean"
-open = "Established by `invw_take` from `Inv` and a taken exception; a closed witness needs one of `Inv` first."
+witness = "witness_InvW"
+witness_file = "Tab/Qemu/WitnessInv.lean"
+on = "the same state, for exception 16 and any Kernel_Arch state, the entry having changed no bit"
 
 [[structure]]
 name = "IsBound"
@@ -237,7 +246,9 @@ on = "the linked Kernel"
 [[structure]]
 name = "KP"
 file = "Sched/BoundAll.lean"
-open = "A relation between two states of the linked Kernel that each method is proven to keep (`b*_kp`); its only closed instance without a reachable state is reflexivity."
+witness = "witness_KP"
+witness_file = "Tab/Qemu/WitnessInv.lean"
+on = "the QEMU demo's boot state and the state `Bound::start` returns from it"
 
 [[structure]]
 name = "KSpec"
@@ -442,7 +453,9 @@ on = "the timing state of the Kernel state `Kernel::init` returns on the QEMU de
 [[structure]]
 name = "Tr"
 file = "Sched/Trace.lean"
-open = "A relation between two states of the linked Kernel (`Tr.rfl'`, `coreret_trace`); its only closed instance without a reachable state is reflexivity."
+witness = "witness_Tr"
+witness_file = "Tab/Qemu/WitnessInv.lean"
+on = "the QEMU demo's boot state and the state `Bound::start` returns from it"
 
 [[structure]]
 name = "Wf"
@@ -468,4 +481,6 @@ on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated
 [[definition]]
 name = "VectorsOk"
 file = "Sched/Nvic.lean"
-open = "It holds after a boot that applied the vectors' priorities (`vectors_ok_of_boot`); a closed witness needs a boot run on the register model from a validated configuration."
+witness = "witness_VectorsOk"
+witness_file = "Tab/Qemu/WitnessInv.lean"
+on = "the QEMU demo's generated dispatch vectors (36 + the Task's index) and the group priorities that encode its validated CONFIG's Priorities"

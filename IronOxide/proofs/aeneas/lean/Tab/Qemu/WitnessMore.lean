@@ -24,10 +24,11 @@ instance on a generated configuration, which is what a hypothesis needs
 not to be vacuous. The states reached later are the invariants' own
 theorems (`Wf.step`, `dreach_basic`, the `k*_t` theorems).
 
-Not here: `BT` and `BX`, which are of a `Bound` whose `validate` passed
-and so need `Layout::validate` evaluated on the generated `LAYOUT`. The
-layout structures themselves (`LayoutOk`, `PairOk`, `PartOk`) are proven
-of that `LAYOUT` clause by clause in `Tab/Qemu/WitnessLayout.lean`.
+The layout structures (`LayoutOk`, `PairOk`, `PartOk`) are proven of the
+generated `LAYOUT` clause by clause in `Tab/Qemu/WitnessLayout.lean`, `BT`
+and `BX` of the linked Kernel's state at boot in
+`Tab/Qemu/WitnessBound.lean`, and `Inv`, `InvW`, `VectorsOk`, `KP` and `Tr`
+in `Tab/Qemu/WitnessInv.lean`.
 Handwritten; no `sorry`. -/
 
 deriving instance Inhabited for rsk_kernel.verus_builtin.Ghost

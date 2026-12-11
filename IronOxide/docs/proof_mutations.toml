@@ -9123,8 +9123,8 @@ prover = "lean"
 id = "lean-arm-vmsr-leaves-fpscr"
 kills = "sim_vmsr (Sched/StubRefine.lean, 2026-12-10; A7.7.247, R16.11): `vmsr fpscr, rt` writes FPSCR; with a machine that leaves it the clears do not zero it"
 file = "proofs/aeneas/lean/Sched/Arm.lean"
-find = "    (fpCheck s).bind fun t => some { t with fpscr := getR t rt, pc := next }\n"
-replace = "    (fpCheck s).bind fun t => some { t with pc := next }\n"
+find = "      some { t with fpscr := getR t rt &&& 0xF7C0009F#32, pc := next }\n"
+replace = "      some { t with pc := next }\n"
 expect = ["Sched/StubRefine.lean"]
 prover = "lean"
 
@@ -9166,3 +9166,15 @@ find = "  s.ceiling.val < p ∧ (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.va
 replace = "  s.ceiling.val ≤ p ∧ (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.val - 1)) < p)\n"
 expect = ["Sched/"]
 prover = "lean"
+
+# 2026-12-10, later: which pending bits a Kernel entry sets (Sched/NoPend.lean).
+
+[[mutation]]
+id = "lean-pdact-any-pend-allowed"
+kills = "NoPd.apply (Sched/NoPend.lean, 2026-12-10): an action that pends an exception number is allowed only for a number in `S`; with every `Pend` allowed the frame says nothing of which bits an entry sets, and the step lemma does not follow"
+file = "proofs/aeneas/lean/Sched/NoPend.lean"
+find = "  | .Pend v => S v.val\n"
+replace = "  | .Pend _ => True\n"
+expect = ["Sched/NoPend.lean"]
+prover = "lean"
+

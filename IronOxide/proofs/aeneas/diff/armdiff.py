@@ -26,10 +26,14 @@ WIDE = 0x1400   # the window round SP searched for an instruction's writes
 
 FORMS = ["cps", "push", "pop", "tst", "it", "vpush", "vpop", "mrs", "msr", "movr", "movi",
          "subsp", "addsp", "addrsp", "strsp", "ldrsp", "cmpi", "dsb", "isb", "b", "bcond",
-         "cbz", "bl", "bx", "subspS", "addspS", "strpre", "ldrpost", "strdpre", "poppc", "ldrpc"]
+         "cbz", "bl", "bx", "subspS", "addspS", "strpre", "ldrpost", "strdpre", "poppc", "ldrpc",
+         "vmovd", "vmsr"]
 # forms that touch no data memory: the stack pointer may be anywhere
 NO_MEM = {"cps", "tst", "it", "mrs", "msr", "movr", "movi", "subsp", "addsp", "addrsp", "cmpi",
-          "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS"}
+          "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr"}
+# the floating-point forms (added 2026-12-10: `vmov` to a doubleword register, `vmsr`)
+FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr"}
+FPSCR_BITS = 0xF7C0009F   # the bits of FPSCR a Cortex-M4 implements
 # forms that compute SP from an immediate that need not be a multiple of 4
 SP_WRITERS = {"subsp", "addsp", "subspS", "addspS", "strpre", "ldrpost", "ldrpc"}
 EDGE = [0, 1, 2, 3, 4, 8, 0x7F, 0x80, 0xFF, 0x100, 0x7FFFFFFF, 0x80000000, 0x80000001,
@@ -55,11 +59,11 @@ def lean(args, inp_path, out_path):
 # ---------------------------------------------------------------- enumeration
 
 FAMILY_H1 = ([0xE92D, 0xE8BD, 0xF3EF, 0xF3BF, 0xF8DD, 0xF84D, 0xF85D, 0xE96D,
-              0xED2D, 0xED6D, 0xECBD, 0xECFD,
+              0xED2D, 0xED6D, 0xECBD, 0xECFD, 0xEEE1,
               0xF1AD, 0xF5AD, 0xF2AD, 0xF6AD, 0xF10D, 0xF50D, 0xF20D, 0xF60D, 0xF11D, 0xF51D]
              + list(range(0xF380, 0xF390)) + list(range(0xF010, 0xF020))
              + list(range(0xF410, 0xF420)) + list(range(0xF1B0, 0xF1C0))
-             + list(range(0xF5B0, 0xF5C0)))
+             + list(range(0xF5B0, 0xF5C0)) + list(range(0xEC40, 0xEC50)))
 
 
 def cmd_enum(a):
@@ -182,6 +186,9 @@ def gen_state(rnd, form, h1, h2, klass):
     st["ipsr"] = rnd.choice([2, 3, 4, 5, 6, 11, 12, 14, 15, 16, 17, 22, 63, 255]) if rnd.random() < 0.8 \
         else rnd.randrange(1, 256)
     st["hfnmi"] = 1 if klass == "H" else 0
+    # FPSCR: zero for the forms of 2026-11-29 (as then); any implemented
+    # bits for the two forms that came with the register
+    st["fpscr"] = rnd.getrandbits(32) & FPSCR_BITS if form in ("vmovd", "vmsr") else 0
     st["lspact"], st["aspen"] = 0, 1
     if klass == "F":
         st["lspact"], st["aspen"] = rnd.choice([(1, 1), (0, 0), (1, 0)])
@@ -196,7 +203,7 @@ def pick_class(rnd, form):
         return "P"
     if form == "cps" and p < 0.30:
         return "H"
-    if form in ("vpush", "vpop") and p < 0.12:
+    if form in FP_FORMS and p < 0.12:
         return "F"
     return "N"
 
@@ -215,7 +222,7 @@ def merge(wins):
 def line_of(tid, mut, h1, h2, st, wins):
     f = [0, tid, mut, h1, h2, st["pc"], st["sp"], st["lr"], st["psp"], st["nzcv"], st["it"],
          st["primask"], st["faultmask"], st["control"], st["ipsr"], st["hfnmi"], st["lspact"],
-         st["aspen"]] + st["r"] + st["s"] + [0] * 8 + [0, len(wins)]
+         st["aspen"]] + st["r"] + st["s"] + [0] * 7 + [st.get("fpscr", 0)] + [0, len(wins)]
     for lo, hi in wins:
         f += [lo, hi - lo]
     return " ".join(map(str, f))
@@ -255,10 +262,12 @@ class Emu:
              (A.UC_ARM_REG_MSP, st["sp"]), (A.UC_ARM_REG_SP, st["sp"]),
              (A.UC_ARM_REG_PSP, st["psp"]), (A.UC_ARM_REG_LR, st["lr"]),
              (A.UC_ARM_REG_PRIMASK, st["primask"]), (A.UC_ARM_REG_FAULTMASK, st["faultmask"]),
-             (A.UC_ARM_REG_BASEPRI, st["basepri"]), (A.UC_ARM_REG_FPSCR, 0)]
+             (A.UC_ARM_REG_BASEPRI, st["basepri"]), (A.UC_ARM_REG_FPSCR, st.get("fpscr", 0))]
         w += [(A.UC_ARM_REG_R0 + k, st["r"][k]) for k in range(13)]
         w += [(A.UC_ARM_REG_S0 + k, st["s"][k]) for k in range(32)]
         uc.reg_write_batch(w)
+        # the model's input is FPSCR as the emulator holds it
+        st["fpscr"] = uc.reg_read(A.UC_ARM_REG_FPSCR)
         pc = st["pc"]
         uc.mem_write(pc, struct.pack("<HH", h1, h2))
         # also what was translated earlier at the address the step stops at:
@@ -375,8 +384,22 @@ def compare(form, st, klass, tag, m, u, mdiff, udiff):
         d.append("uc-basepri")
     if u["q"] != st["q"]:
         d.append("uc-q")
-    if u["fpscr"] != 0:
-        d.append("uc-fpscr")
+    if m["fpscr"] != u["fpscr"]:
+        # The model's check before a floating-point instruction sets
+        # CONTROL.FPCA and leaves FPSCR; the processor, creating a context
+        # (FPCA clear, ASPEN set), also loads FPSCR's control bits 26 to 22
+        # from FPDSCR (B1.5.7; FPDSCR is 0 in both emulators). That known
+        # omission of the model (`Sched/Arm.lean`'s header) is a note.
+        # Both emulators load the whole register; Unicorn does so too with
+        # FPCA set, when it sets its CONTROL bit 3 (a bit of Armv8-M that a
+        # Cortex-M4 does not have).
+        new_ctx = st["aspen"] == 1 and st["lspact"] == 0 and \
+            ((st["control"] >> 2) & 1 == 0 or u["control"] & 8)
+        if form in FP_FORMS and form != "vmsr" and new_ctx and \
+                u["fpscr"] in (0, m["fpscr"] & ~0x07C00000):
+            notes.append("fpscr-loaded-from-fpdscr")
+        else:
+            d.append("fpscr")
     return d, notes
 
 
@@ -457,7 +480,7 @@ def run_chunk(arg):
             n = list(map(int, tk[3:]))
             m = {"r": n[0:13], "sp": n[13], "lr": n[14], "pc": n[15], "psp": n[16],
                  "nzcv": n[17], "it": n[18], "primask": n[19], "faultmask": n[20],
-                 "control": n[21], "ipsr": n[22], "s": n[23:55]}
+                 "control": n[21], "ipsr": n[22], "s": n[23:55], "fpscr": n[55]}
             for p in tail.split():
                 a, b = p.split(":")
                 mdiff[int(a)] = int(b)
@@ -585,7 +608,9 @@ MUTANTS = {1: ("cmpi", "cmp computes the carry as an addition does"),
            4: ("mrs", "mrs rd, primask returns the mask in bit 1"),
            5: ("bl", "bl leaves bit 0 of LR clear"),
            6: ("movi,strsp,ldrsp,movr", "ITSTATE not advanced over an instruction whose condition fails"),
-           7: ("vpush", "vpush does not set CONTROL.FPCA")}
+           7: ("vpush", "vpush does not set CONTROL.FPCA"),
+           8: ("vmovd", "vmov dm, rt, rt2 writes only the low word of the register"),
+           9: ("vmsr", "vmsr leaves FPSCR")}
 
 
 def cmd_selftest(a):

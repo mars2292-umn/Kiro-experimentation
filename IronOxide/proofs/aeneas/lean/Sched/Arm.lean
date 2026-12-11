@@ -30,8 +30,10 @@ What is modelled, and how far:
   one instruction that writes it (`vmsr`, with `vmov` to a doubleword
   register: the clears of the two stubs that start or resume a Job,
   requirement R16.11). Not modelled: when `ExecuteFPCheck` sets
-  CONTROL.FPCA it also loads FPSCR's control bits (AHP, DN, FZ, RMode)
-  from FPDSCR (B1.5.7); `fpCheck` leaves FPSCR. So what this file says of
+  CONTROL.FPCA it also loads FPSCR from FPDSCR (B1.5.7; by my reading of
+  the manual its control bits AHP, DN, FZ and RMode, which I could not
+  check against the text on 2026-12-10; Unicorn and QEMU's Cortex-M4 load
+  the whole register); `fpCheck` leaves FPSCR. So what this file says of
   FPSCR after a floating-point instruction other than `vmsr` is not the
   processor's when that instruction was the first of its context. The
   statements that use FPSCR (`Sched/StartClean.lean`) are of the state
@@ -604,8 +606,13 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
         s := fun k => if k = 2 * m then getR t rt else if k = 2 * m + 1 then getR t rt2 else t.s k,
         pc := next }
   | .vmsr rt =>
-    -- A7.7.247: `FPSCR = R[t]`
-    (fpCheck s).bind fun t => some { t with fpscr := getR t rt, pc := next }
+    -- A7.7.247: `FPSCR = R[t]`. The bits of FPSCR a Cortex-M4 does not
+    -- implement ignore the write (reserved, RAZ/WI): N, Z, C, V, AHP, DN, FZ,
+    -- RMode, IDC, IXC, UFC, OFC, DZC and IOC are kept. Until the differential
+    -- test of 2026-12-10 (the day the form was added) the rule wrote all 32
+    -- bits, which Unicorn and QEMU both contradicted.
+    (fpCheck s).bind fun t =>
+      some { t with fpscr := getR t rt &&& 0xF7C0009F#32, pc := next }
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own
 condition; any other instruction is executed when the current condition

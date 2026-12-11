@@ -140,7 +140,34 @@ python3 startclean.py <an image built before 2026-12-10> --old    # expected to 
 
 On 2026-12-10: the image of that day, 30 starts and 29 resumptions, every
 register judged zero; the image the verification job built on 2026-12-06,
-a register not zero at each of its 30 starts. The two new instruction
-forms of `Sched/Arm.lean` (`vmov` to a doubleword register, `vmsr`) are
-not in `armdiff.py`'s or `armqemu.py`'s lists: their semantics is not
-compared with the emulators.
+a register not zero at each of its 30 starts. 
+## The two forms of 2026-12-10: `vmov` to a doubleword register, `vmsr`
+
+Both are in the lists since the day they were added to the model
+(`vmovd`, `vmsr`; FPSCR is a field of the test line and of the printed
+state; `--only` on both scripts restricts a run to named forms).
+
+```sh
+$PY armdiff.py enum     --out $OUT
+$PY armdiff.py run      --out $OUT --seed 20261210 --only vmovd,vmsr
+$PY armqemu.py instr    --out $OUT --seed 20261210 --per-form 400 --only vmovd,vmsr
+$PY armdiff.py selftest --out $OUT --seed 20261210 --scale 0.1
+```
+
+The run of 2026-12-10 (logs in `runs-2026-11-26/arm-diff-2026-12-10/`):
+3,136 encodings of `vmovd` and 14 of `vmsr` accepted by the decoder.
+
+- **One disagreement, corrected the same day**: `vmsr` wrote all 32 bits
+  of FPSCR; both emulators keep only the bits a Cortex-M4 implements
+  (`0xF7C0009F`). After the correction: Unicorn, 52,178 states, the
+  classes N, U and P agree on every state; QEMU, 1,680 states, every
+  class agrees.
+- **A note, not a difference of the forms**: an instruction that creates a
+  floating-point context (CONTROL.FPCA clear, FPCCR.ASPEN set) loads
+  FPSCR from FPDSCR in both emulators, the whole register. The model's
+  check sets FPCA and leaves FPSCR. Counted as `fpscr-loaded-from-fpdscr`
+  (Unicorn does it with FPCA set too, when it sets its CONTROL bit 3).
+- Unicorn's class F (LSPACT set or ASPEN clear) differs as it does for
+  `vpush` and `vpop`: it has neither bit. QEMU's class F agrees.
+- Self-test: nine mutants, each killed; two are of the new forms (`vmov`
+  writing one word of the register, `vmsr` leaving FPSCR).

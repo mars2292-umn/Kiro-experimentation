@@ -232,7 +232,7 @@ def parse_model(line):
         n = list(map(int, tk[3:]))
         m = {"r": n[0:13], "sp": n[13], "lr": n[14], "pc": n[15], "psp": n[16], "nzcv": n[17],
              "it": n[18], "primask": n[19], "faultmask": n[20], "control": n[21], "ipsr": n[22],
-             "s": n[23:55]}
+             "s": n[23:55], "fpscr": n[55]}
         for p in tail.split():
             a, b = p.split(":")
             mdiff[int(a)] = int(b)
@@ -299,7 +299,7 @@ def instr_tests(enc, seed, per_form):
         for j in range(m):
             h1, h2 = rnd.choice(lst)
             tests.append(("H", form, h1, h2, f"{seed}:qh:{h1}:{h2}:{j}"))
-        if form in ("vpush", "vpop"):
+        if form in D.FP_FORMS:
             for j in range(per_form):
                 h1, h2 = rnd.choice(lst)
                 tests.append(("F", form, h1, h2, f"{seed}:qf:{h1}:{h2}:{j}"))
@@ -327,6 +327,8 @@ def avoid_exc_return(form, h1, h2, st):
 
 def cmd_instr(a):
     enc = D.load_encodings(a.out)
+    if a.only:
+        enc = {k: v for k, v in enc.items() if k[0] in set(a.only.split(","))}
     tests = instr_tests(enc, a.seed, a.per_form)
     q = Qemu(a.out, a.port)
     inp = os.path.join(a.out, "qemu_instr.in")
@@ -348,7 +350,7 @@ def cmd_instr(a):
                         st["ipsr"], st["hfnmi"] = env["ipsr"], env["hfnmi"]
                         st["aspen"], st["lspact"] = env["aspen"], env["lspact"]
                         avoid_exc_return(form, h1, h2, st)
-                        fpform = form in ("vpush", "vpop")
+                        fpform = form in D.FP_FORMS
                         if fpform or q.fp is None:
                             q.set_fp(st["s"])
                         q.msr_all(st["psp"], st["basepri"], st["control"], st["primask"], st["faultmask"])
@@ -359,10 +361,13 @@ def cmd_instr(a):
                         sy = q.sys()
                         st["sp"], st["psp"], st["primask"], st["control"], st["basepri"], st["faultmask"] = sy
                         st["s"] = list(q.fp)
+                        if form in ("vmovd", "vmsr"):
+                            # FPSCR as drawn, where the stub takes the write
+                            q.g.cmd(f"P{REG_FPSCR:x}=" + struct.pack("<I", st["fpscr"]).hex())
                         st["fpscr"] = q.rr(REG_FPSCR)
                         q.step()
                         u = post_state(q, fpform or len(exp) % 20 == 0)
-                        u["fpscr"] = 0 if q.rr(REG_FPSCR) == st["fpscr"] else 1
+                        u["fpscr"] = q.rr(REG_FPSCR)
                         sp = st["sp"]
                         wins, udiff = [], {}
                         if RAM_BASE + WIN <= sp <= RAM_BASE + RAM_SIZE - WIN:
@@ -695,6 +700,7 @@ def main():
     ap.add_argument("--per-form", type=int, default=400)
     ap.add_argument("--count", type=int, default=2000)
     ap.add_argument("--port", type=int, default=23950)
+    ap.add_argument("--only", default="")
     a = ap.parse_args()
     {"instr": cmd_instr, "exc": cmd_exc}[a.cmd](a)
 

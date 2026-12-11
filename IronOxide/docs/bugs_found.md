@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 118 identifiers cover more than 118 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 119 identifiers cover more than 119 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -19,7 +19,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 | Section | Area | Identifiers |
 |---|---|---|
 | 1 | The Kernel (flight code) | K-1 to K-34 |
-| 2 | Hardware_Model, Target tables, layout | HM-1 to HM-6 |
+| 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
 | 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 6, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
 | 5 | Proofs, models and statements | PF-1 to PF-10 |
@@ -201,7 +201,7 @@ All found by reading unless noted.
 - *Found by:* the proof of the stubs against a machine model (plan 5.17, item 3), which stated what each register holds at a dispatch. Recorded then and not changed: no requirement spoke of registers.
 - *What:* a dispatched Job started with R5 to R7, R9 to R11 and S0 to S31 as the preempted Job left them, possibly another Partition's, with an address of the Kernel's main stack in R4 and an EXC_RETURN value in R8; and a Job with no floating-point context resumed with S0 to S31 and FPSCR as the Jobs that had preempted it left them. Code that conforms to the Profile cannot read a register it has not written; a Partition running arbitrary machine code could.
 - *Corrected:* requirement R16.11 (added on the user's decision), and R6.6 and PR-31 amended to allow the one write of zero to FPSCR (Profile 0.7). The dispatch path of `rsk_irq_entry` zeroes R4 to R11, S0 to S31 and FPSCR before its exception return; `rsk_unwind` zeroes S0 to S31 and FPSCR when the context it resumes has no floating-point context.
-- *Assured now:* Verus, `theorem_irq_stub` and `theorem_unwind` (`regs_cleared`, `fp_cleared`) with four mutants; Lean, the stubs' machine code on the Armv7-M model (`dispatch_starts_clean`, `unwind_resumes_clean`, `Sched/StartClean.lean`) with four mutants; the Link_Checker allows an FPSCR write only once in each of the two stubs (unit test); `cargo xtask stubs` ties a binary's stub words to the Lean code. On QEMU, by hand (`proofs/aeneas/diff/startclean.py`): every register judged was zero at 30 starts and 29 resumptions of the new demo image, and not at any of the 30 starts of the image built before the change. Not measured on the board. Not covered: the return of a Kernel entry to the Job it interrupted, where S0 to S15 hold what the Kernel's own code left if it used them (the demo's Kernel code has no floating-point instruction outside the stubs).
+- *Assured now:* Verus, `theorem_irq_stub` and `theorem_unwind` (`regs_cleared`, `fp_cleared`) with four mutants; Lean, the stubs' machine code on the Armv7-M model (`dispatch_starts_clean`, `unwind_resumes_clean`, `Sched/StartClean.lean`) with four mutants; the Link_Checker allows an FPSCR write only once in each of the two stubs (unit test); `cargo xtask stubs` ties a binary's stub words to the Lean code. On QEMU, by hand (`proofs/aeneas/diff/startclean.py`): every register judged was zero at 30 starts and 29 resumptions of the new demo image, and not at any of the 30 starts of the image built before the change. Not measured on the board. The return of a Kernel entry to the Job it interrupted restores nothing of S0 to S15 when that Job has no floating-point context; R16.11 therefore forbids any floating-point instruction in Kernel code outside the two stubs, and the Link_Checker reports one (none in 48 images built before the rule).
 
 ## 2. The Hardware_Model, the Target tables and the layout
 
@@ -240,6 +240,12 @@ All found by reading unless noted.
 - *What:* SP written without its alignment rule, the exception return adding 4 where the manual ORs bit 2, and S0 to S15 at an entry. None in a case a stub executes. Earlier (2026-11-26) the model's decoders accepted encodings the manual gives as UNPREDICTABLE.
 - *Corrected:* in the model; the decoders refuse those encodings.
 - *Assured now:* every one of QEMU's 15,604 handler states agrees; 243,049 encodings agree with LLVM's disassembler.
+
+**HM-7. The Lean machine's `vmsr` wrote the reserved bits of FPSCR (2026-12-10).**
+- *Found by:* the differential test against Unicorn and QEMU, run on the two instruction forms the day they were added to the model.
+- *What:* the rule was the manual's pseudocode line, `FPSCR = R[t]`; a Cortex-M4 implements fourteen bits of the register and ignores a write to the others. The model disagreed with both emulators whenever the register written held one of the others (1,103 of 1,763 states on Unicorn, 272 of 400 on QEMU). No statement was wrong by it: the stubs write zero.
+- *Corrected:* the rule keeps the implemented bits (`0xF7C0009F`); the simulation lemma is for a register that holds zero.
+- *Assured now:* the two forms agree with both emulators on every state of the normal classes (52,178 states on Unicorn, 1,680 on QEMU); two mutants of the test's self-test and one registered proof mutant. Known and not modelled: a floating-point instruction that creates a context loads FPSCR from FPDSCR; the model leaves FPSCR there, and the theorems read it only after the `vmsr`.
 
 ## 3. The Partition API (`rsk`) and its macros
 
@@ -438,7 +444,7 @@ These are defects of the evidence, not of the flight code: a statement that was 
 - *Found by:* the audit, by reading.
 - *What:* nothing showed that the assumptions of the machine-level theorems could hold together. PF-8 is the case where they could not.
 - *Corrected:* the witnesses register and its check; an unused-arguments lint over the Lean sources.
-- *Assured now:* `cargo xtask witnesses` in `cargo xtask check`. The structures still without a witness are listed in the register as open: 21 of 70 since 2026-12-10, when fourteen more were witnessed (35 before).
+- *Assured now:* `cargo xtask witnesses` in `cargo xtask check`. The structures still without a witness are listed in the register as open: 14 of 70 since 2026-12-10, when twenty-one more were witnessed (35 before); eight of the fourteen are the `Follows*` structures of PF-8, which nothing can witness.
 
 **PF-10. Smaller statements corrected.**
 - Property 17 as worded was not monotone in the lower bound; refined (design and Lean).
@@ -698,7 +704,7 @@ These are listed with rsk's own entries: the Config_Checker's Endpoint storage n
 Each of these was found and is not corrected, or is corrected only in part.
 
 1. **One stimulus pulse of 203,333 went unanswered** in the first hour-long timing run (2026-11-01). Not reproduced in any run since; no cause known.
-2. **Two findings block the machine-level lift of the stale-stub run** (2026-12-01): the Budget timer can be served ahead of an owed vector, and a stale entry can arrive with nothing owed. The Analyzer has terms for the entries (AN-2); the machine-level proof of the counts is not done, and no stale supervisor-call entry has been measured. Since 2026-12-10 the controller's three guards of that run are proven of a machine state (`Sched/NvicStale.lean`); the join to executions of the machine is still not made (the machine's Thread-mode step carries no condition, and the cores' setting of pending bits has no frame lemma).
+2. **Two findings block the machine-level lift of the stale-stub run** (2026-12-01): the Budget timer can be served ahead of an owed vector, and a stale entry can arrive with nothing owed. The Analyzer has terms for the entries (AN-2); the machine-level proof of the counts is not done, and no stale supervisor-call entry has been measured. Since 2026-12-10 the controller's three guards of that run are proven of a machine state (`Sched/NvicStale.lean`); the join to executions of the machine is still not made. The machine's Thread-mode step carries no condition; the frame for which pending bits a core sets is proven for every entry but the interrupt entry taken from Thread mode (`Sched/NoPend.lean`).
 3. **Two suppositions of `call_svc`'s join to the layout** remain premises (HM-5).
 4. **`message_premise`** of the message copy proof is assumed (2026-11-21).
 5. **The run-to-run spread of J_rel and of the stamp term** is recorded, not explained (2026-12-06).
@@ -707,4 +713,4 @@ Each of these was found and is not corrected, or is corrected only in part.
 8. **Pacemaker:** A5 and B43 are open in `docs/pacemaker/findings.md`; for B25 rsk is unchanged and the application works around it (API-2); "pacing goes on" in the stronger form of finding 44 is unproven.
 9. **The UPPAAL corpus** was left out of the last two rounds on the user's word; mutant m49 is open (AN-4).
 10. **Rig and proof runs not repeated after later changes** are named in each entry's *Assured now*. A full verify, Kani and the hour-long campaigns were last run on the dates the plan records, not after every correction listed here.
-11. **R16.11 on the board, and on the return of a Kernel entry** (K-34): the clears are proven of the model and the machine code and seen on QEMU; no rig step measures them, and S0 to S15 on a return to the interrupted Job are outside the requirement.
+11. **R16.11 on the board** (K-34): the clears are proven of the model and the machine code and seen on QEMU; no rig step measures them.

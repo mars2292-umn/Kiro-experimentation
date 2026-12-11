@@ -243,7 +243,7 @@ theorem irq_clear_run (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.St} {m : M}
   have q24 : a24.pc = base + 134#32 := by rw [p24, q23]; pcn
   have mk24 := execI_masks e24 (by intros; simp)
   have wp24 : a24.primask = true := by rw [mk24.1]; exact wp23
-  obtain ⟨a25, e25, p25, t25, s25, r25⟩ := sim_vmsr r24 t24 (rt := 4) (by omega) (by simp [kset])
+  obtain ⟨a25, e25, p25, t25, s25, r25⟩ := sim_vmsr r24 t24 (rt := 4) (by omega) (by simp [kset]) (by simp [vmov_r, i_mov, i_movs, setr])
   have st25 : step (codeAt base (irqCode c1 c2 u1 u2)) a24 = some a25 :=
     step_of (by rw [q24]; exact irq_f134 base c1 c2 u1 u2) e25
   have q25 : a25.pc = base + 138#32 := by rw [p25, q24]; pcn
@@ -796,7 +796,7 @@ theorem unwind_clear_run (base : W) (c1 c2 : Nat) {a : Arm.St} {m : M}
   have q17 : a17.pc = base + 100#32 := by rw [p17, q16]; pcn
   have mk17 := execI_masks e17 (by intros; simp)
   have wp17 : a17.primask = true := by rw [mk17.1]; exact wp16
-  obtain ⟨a18, e18, p18, t18, s18, r18⟩ := sim_vmsr r17 t17 (rt := 3) (by omega) (by simp [kset])
+  obtain ⟨a18, e18, p18, t18, s18, r18⟩ := sim_vmsr r17 t17 (rt := 3) (by omega) (by simp [kset]) (by simp [vmov_r, i_movs, setr])
   have st18 : step (codeAt base (unwindCode c1 c2)) a17 = some a18 :=
     step_of (by rw [q17]; exact unwind_f100 base c1 c2) e18
   have q18 : a18.pc = base + 104#32 := by rw [p18, q17]; pcn

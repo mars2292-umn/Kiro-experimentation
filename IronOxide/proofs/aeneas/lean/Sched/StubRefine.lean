@@ -926,8 +926,12 @@ theorem sim_vmov_d (h : R 0 kr a m) (hit : a.it = 0#8) {d rt rt2 : Nat} (hrt : r
       · rw [if_pos c2, if_pos c2]; omega
       · rw [if_neg c2, if_neg c2]; exact h.fplo i hi
 
-/-- `vmsr fpscr, rt` outside an IT block. -/
-theorem sim_vmsr (h : R 0 kr a m) (hit : a.it = 0#8) {rt : Nat} (hrt : rt ≤ 12) (k1 : kr rt = 0) :
+/-- `vmsr fpscr, rt` outside an IT block, from a register that holds zero
+(the machine keeps only the bits of FPSCR the processor implements, the
+model writes the register's value: they agree on zero, which is all the
+stubs write). -/
+theorem sim_vmsr (h : R 0 kr a m) (hit : a.it = 0#8) {rt : Nat} (hrt : rt ≤ 12) (k1 : kr rt = 0)
+    (hz : m.r rt = 0) :
     ∃ a', execI (.vmsr rt) 4#32 a = some a' ∧ a'.pc = a.pc + 4#32 ∧ a'.it = 0#8 ∧
       a'.sp = a.sp ∧ R 0 kr a' (i_vmsr m rt) := by
   rw [execI_al hit (by simp) (by simp)]
@@ -949,8 +953,14 @@ theorem sim_vmsr (h : R 0 kr a m) (hit : a.it = 0#8) {rt : Nat} (hrt : rt ≤ 12
     split_ifs <;> omega
   case cb => exact o4.2
   case fpscr =>
-    show m.r rt = (((Arm.getR { a with control := a.control ||| 4#32 } rt).toNat : Nat) : Int)
-    rw [g1]; omega
+    show m.r rt =
+      ((((Arm.getR { a with control := a.control ||| 4#32 } rt) &&& 0xF7C0009F#32).toNat : Nat) : Int)
+    have hz' : a.r rt = 0#32 := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ofNat]
+      omega
+    rw [g1, hz', hz]
+    rfl
 
 /-- `beq` outside an IT block. -/
 theorem exec_beq (hit : a.it = 0#8) (off : W) :

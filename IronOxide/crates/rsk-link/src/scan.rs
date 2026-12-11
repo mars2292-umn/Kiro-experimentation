@@ -291,6 +291,12 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
         }
         for (addr, class) in &f.fp {
             match class {
+                // R16.11 (2026-12-10): outside the two stubs, whose moves are
+                // the clears, Kernel code executes no floating-point data
+                // move. One would leave a Kernel value in S0 to S15 for the
+                // Job an entry returns to when that Job has no
+                // floating-point context to restore them from.
+                FpClass::Move if !FPSCR_CLEAR_STUBS.contains(&f.name.as_str()) => violations.push(Violation { rule: "R16.11", message: format!("Kernel code `{}` executes a floating-point data-movement instruction at 0x{addr:08x} outside the stubs' register clears (reachable from {}): the Job an entry returns to could read the value it leaves in S0 to S15", f.name, origin(i, &reaches)) }),
                 FpClass::Move => fp_moves_in_kernel += 1,
                 FpClass::FpscrRead => {}
                 FpClass::Arith => violations.push(Violation { rule: "R6.6", message: format!("Kernel code `{}` executes a floating-point arithmetic, comparison, or conversion instruction at 0x{addr:08x} (PR-31; reachable from {})", f.name, origin(i, &reaches)) }),
@@ -304,7 +310,7 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
             }
         }
     }
-    notes.push(format!("R6.6: {} Kernel functions scanned, {fp_moves_in_kernel} floating-point data-movement instructions, no arithmetic, comparison or conversion, {fpscr_clears} FPSCR write(s), each the one clear of R16.11 in a stub that starts or resumes a Job (the context-preservation vpush/vpop of the stubs are stack effects, PR-31)", kernel_set.len()));
+    notes.push(format!("R6.6: {} Kernel functions scanned, {fp_moves_in_kernel} floating-point data-movement instructions, all in the two stubs that clear registers (R16.11), no arithmetic, comparison or conversion, {fpscr_clears} FPSCR write(s), each the one clear of R16.11 in a stub that starts or resumes a Job (the context-preservation vpush/vpop of the stubs are stack effects, PR-31)", kernel_set.len()));
     for (id, i, fpu) in task_entries.iter() {
         if *fpu {
             continue;
@@ -651,8 +657,9 @@ mod tests {
     }
 
     /// R6.6, PR-31: a floating-point arithmetic instruction or an FPSCR write
-    /// in Kernel code is reported (a data move is not), and a floating-point
-    /// instruction reachable from an FPU-free Task is reported.
+    /// in Kernel code is reported, and a floating-point instruction reachable
+    /// from an FPU-free Task is reported. R16.11: so is a data move in Kernel
+    /// code outside the two stubs (until 2026-12-10 it was not).
     #[test]
     fn floating_point_classes_in_kernel_and_fpu_free_tasks() {
         let (_, mut f, r) = fixture(vec![("Reset", Realm::Kernel, vec![0x200]), ("_ZN10rsk_kernel4boot17h0000000000000000E", Realm::Kernel, vec![]), ("_ZN13p1_demo_part08rsk_jobs7control17h0000000000000000E", Realm::Partition, vec![0x400]), ("_ZN3rsk5debug17h0000000000000000E", Realm::Shared, vec![])]);
@@ -660,8 +667,8 @@ mod tests {
         f[3].fp = vec![(0x400, FpClass::Move)];
         let v = scan_fixture(f, r, vec![("control".into(), 2, false)], vec![0], &[HANDLER], &[], CORE);
         let rules: Vec<&str> = v.iter().map(|x| x.rule).collect();
-        assert_eq!(rules, vec!["R6.6", "R6.6", "PR-31"], "{v:?}");
-        assert!(v[0].message.contains("arithmetic") && v[1].message.contains("FPSCR") && v[2].message.contains("FPU-free Task `control`"));
+        assert_eq!(rules, vec!["R16.11", "R6.6", "R6.6", "PR-31"], "{v:?}");
+        assert!(v[0].message.contains("data-movement") && v[1].message.contains("arithmetic") && v[2].message.contains("FPSCR") && v[3].message.contains("FPU-free Task `control`"));
     }
 
     /// R16.3, R16.10, PR-22: a Task reaching Kernel code other than through an
