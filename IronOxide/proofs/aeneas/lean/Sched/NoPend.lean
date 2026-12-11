@@ -29,7 +29,9 @@ that entry (one with a Release pending then), or the entry's own.
 Not here: the interrupt entry taken from Thread mode, whose loop enables
 and pends again the vectors deferred in its window (`S` would hold those
 too; the loop's lemma is left out, as in `Sched/NoEnable.lean`); and the
-count of entries per Release that this frame is for. No `sorry`. -/
+count of entries per Release that this frame is for. Both the loop's
+lemma and the frame against the Kernel state an entry returns are in
+`Sched/NoPendLast.lean` (the same night). No `sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

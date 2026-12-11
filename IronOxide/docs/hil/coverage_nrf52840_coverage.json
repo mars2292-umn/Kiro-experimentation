@@ -1,7 +1,7 @@
 {
   "schema": "rsk-branch-coverage/1",
   "configuration": "nrf52840_coverage",
-  "binary_hash": "sha256:af66d3c2386d108a475c8aefc8e6582407bc3859c0a7413c74422c46c8e3ab50",
+  "binary_hash": "sha256:41cc484029cc6fd44d18c44ab51c0269f8ef2ad14444279c3755982d62d039bf",
   "threshold_percent": 50,
   "items": [
     {
@@ -291,16 +291,9 @@
     {
       "name": "Reset",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-entry/src/lib.rs",
-      "branches": 20,
-      "covered": 14,
-      "uncovered": [
-        "134:35 true",
-        "134:57 false",
-        "138:26 false",
-        "148:35 true",
-        "148:57 false",
-        "153:26 false"
-      ]
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
     },
     {
       "name": "__rustc::rust_begin_unwind",
@@ -308,8 +301,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "259:8 true",
-        "259:8 false"
+        "214:8 true",
+        "214:8 false"
       ]
     },
     {
@@ -325,9 +318,9 @@
       "branches": 4,
       "covered": 1,
       "uncovered": [
-        "521:8 true",
-        "521:14 true",
-        "521:14 false"
+        "535:8 true",
+        "535:14 true",
+        "535:14 false"
       ]
     },
     {
@@ -343,12 +336,12 @@
       "branches": 6,
       "covered": 0,
       "uncovered": [
-        "1386:12 true",
-        "1386:12 false",
-        "1388:41 true",
-        "1388:41 false",
-        "1393:44 true",
-        "1393:44 false"
+        "1400:12 true",
+        "1400:12 false",
+        "1402:41 true",
+        "1402:41 false",
+        "1407:44 true",
+        "1407:44 false"
       ]
     },
     {
@@ -378,8 +371,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1361:8 true",
-        "1361:8 false"
+        "1375:8 true",
+        "1375:8 false"
       ]
     },
     {
@@ -395,8 +388,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "362:8 true",
-        "362:8 false"
+        "371:8 true",
+        "371:8 false"
       ]
     },
     {
@@ -405,7 +398,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "577:8 false"
+        "591:8 false"
       ]
     },
     {
@@ -414,8 +407,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "771:8 true",
-        "771:8 false"
+        "785:8 true",
+        "785:8 false"
       ]
     },
     {
@@ -424,12 +417,12 @@
       "branches": 6,
       "covered": 0,
       "uncovered": [
-        "1423:24 true",
-        "1423:24 false",
-        "1436:29 true",
-        "1436:29 false",
-        "1437:12 true",
-        "1437:12 false"
+        "1437:24 true",
+        "1437:24 false",
+        "1450:29 true",
+        "1450:29 false",
+        "1451:12 true",
+        "1451:12 false"
       ]
     },
     {
@@ -452,9 +445,9 @@
       "branches": 6,
       "covered": 3,
       "uncovered": [
-        "687:8 true",
-        "691:8 true",
-        "695:8 true"
+        "701:8 true",
+        "705:8 true",
+        "709:8 true"
       ]
     },
     {
@@ -470,9 +463,9 @@
       "branches": 8,
       "covered": 5,
       "uncovered": [
-        "662:18 true",
-        "667:22 false",
-        "669:12 false"
+        "676:18 true",
+        "681:22 false",
+        "683:12 false"
       ]
     },
     {
@@ -481,7 +474,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "909:33 false"
+        "923:33 false"
       ]
     },
     {
@@ -567,7 +560,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "765:8 true"
+        "769:8 true"
       ]
     },
     {
@@ -576,7 +569,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "811:8 true"
+        "815:8 true"
       ]
     },
     {
@@ -585,18 +578,6 @@
       "branches": 0,
       "covered": 0,
       "uncovered": []
-    },
-    {
-      "name": "rsk_kernel::arch::cm4::unsafe_module::stats_stamp",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
-      "branches": 14,
-      "covered": 10,
-      "uncovered": [
-        "595:8 true",
-        "595:37 true",
-        "599:8 true",
-        "604:8 true"
-      ]
     },
     {
       "name": "rsk_kernel::arch::cm4::unsafe_module::events_reset",
@@ -618,7 +599,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "1139:8 false"
+        "1177:8 false"
       ]
     },
     {
@@ -627,7 +608,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "623:8 true"
+        "627:8 true"
       ]
     },
     {
@@ -657,8 +638,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "738:8 true",
-        "738:37 true"
+        "742:8 true",
+        "742:37 true"
       ]
     },
     {
@@ -667,8 +648,8 @@
       "branches": 6,
       "covered": 4,
       "uncovered": [
-        "750:8 true",
-        "750:37 true"
+        "754:8 true",
+        "754:37 true"
       ]
     },
     {
@@ -687,7 +668,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "839:8 true"
+        "843:8 true"
       ]
     },
     {
@@ -703,10 +684,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "643:11 true",
-        "643:11 false",
-        "647:12 true",
-        "647:12 false"
+        "647:11 true",
+        "647:11 false",
+        "651:12 true",
+        "651:12 false"
       ]
     },
     {
@@ -715,7 +696,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "824:8 true"
+        "828:8 true"
       ]
     },
     {
@@ -724,10 +705,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "717:8 true",
-        "717:8 false",
-        "728:8 true",
-        "728:8 false"
+        "721:8 true",
+        "721:8 false",
+        "732:8 true",
+        "732:8 false"
       ]
     },
     {
@@ -736,8 +717,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "789:8 true",
-        "797:8 false"
+        "793:8 true",
+        "801:8 false"
       ]
     },
     {
@@ -767,7 +748,7 @@
       "branches": 4,
       "covered": 3,
       "uncovered": [
-        "1376:28 false"
+        "1398:28 false"
       ]
     },
     {
@@ -811,9 +792,9 @@
       "branches": 10,
       "covered": 7,
       "uncovered": [
-        "184:19 false",
-        "186:20 false",
-        "186:34 true"
+        "232:19 false",
+        "234:20 false",
+        "234:34 true"
       ]
     },
     {
@@ -864,12 +845,12 @@
       "branches": 12,
       "covered": 6,
       "uncovered": [
-        "976:8 false",
-        "986:12 false",
-        "986:32 false",
-        "993:12 false",
-        "993:32 true",
-        "996:12 false"
+        "998:8 false",
+        "1008:12 false",
+        "1008:32 false",
+        "1015:12 false",
+        "1015:32 true",
+        "1018:12 false"
       ]
     },
     {
@@ -878,7 +859,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "1082:8 true"
+        "1098:8 true"
       ]
     },
     {
@@ -887,7 +868,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "1036:8 true"
+        "1040:8 true"
       ]
     },
     {
@@ -905,7 +886,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "1244:8 true"
+        "1282:8 true"
       ]
     },
     {
@@ -921,8 +902,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "918:8 true",
-        "918:8 false"
+        "922:8 true",
+        "922:8 false"
       ]
     },
     {
@@ -931,8 +912,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1209:8 true",
-        "1209:8 false"
+        "1247:8 true",
+        "1247:8 false"
       ]
     },
     {
@@ -941,8 +922,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "985:8 true",
-        "985:8 false"
+        "989:8 true",
+        "989:8 false"
       ]
     },
     {
@@ -958,7 +939,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "1295:8 true"
+        "1309:8 true"
       ]
     },
     {
@@ -967,9 +948,9 @@
       "branches": 20,
       "covered": 17,
       "uncovered": [
-        "877:33 false",
-        "877:50 false",
-        "883:20 false"
+        "891:33 false",
+        "891:50 false",
+        "897:20 false"
       ]
     },
     {
@@ -978,7 +959,7 @@
       "branches": 8,
       "covered": 7,
       "uncovered": [
-        "925:33 false"
+        "939:33 false"
       ]
     },
     {
@@ -987,11 +968,11 @@
       "branches": 8,
       "covered": 3,
       "uncovered": [
-        "1033:8 true",
-        "1033:31 true",
-        "1033:66 false",
-        "1061:8 true",
-        "1061:8 false"
+        "1047:8 true",
+        "1047:31 true",
+        "1047:66 false",
+        "1075:8 true",
+        "1075:8 false"
       ]
     },
     {
@@ -1014,8 +995,8 @@
       "branches": 8,
       "covered": 6,
       "uncovered": [
-        "638:18 true",
-        "641:22 false"
+        "652:18 true",
+        "655:22 false"
       ]
     },
     {
@@ -1086,10 +1067,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "5897:18 true",
-        "5897:18 false",
-        "5897:31 true",
-        "5897:31 false"
+        "5910:18 true",
+        "5910:18 false",
+        "5910:31 true",
+        "5910:31 false"
       ]
     },
     {
@@ -1109,7 +1090,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "3760:8 false"
+        "3766:8 false"
       ]
     },
     {
@@ -1154,8 +1135,8 @@
       "branches": 6,
       "covered": 4,
       "uncovered": [
-        "4956:43 false",
-        "4956:72 true"
+        "4962:43 false",
+        "4962:72 true"
       ]
     },
     {
@@ -1212,7 +1193,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "3787:8 true"
+        "3793:8 true"
       ]
     },
     {
@@ -1303,17 +1284,17 @@
       "branches": 24,
       "covered": 13,
       "uncovered": [
-        "5685:8 true",
-        "5685:22 true",
-        "5702:8 false",
-        "5711:22 true",
-        "5736:8 true",
-        "5748:12 true",
-        "5748:12 false",
-        "5777:37 true",
-        "5788:16 true",
-        "5801:20 true",
-        "5801:20 false"
+        "5696:8 true",
+        "5696:22 true",
+        "5713:8 false",
+        "5724:22 true",
+        "5749:8 true",
+        "5761:12 true",
+        "5761:12 false",
+        "5790:37 true",
+        "5801:16 true",
+        "5814:20 true",
+        "5814:20 false"
       ]
     },
     {
@@ -1372,18 +1353,18 @@
       "branches": 22,
       "covered": 10,
       "uncovered": [
-        "5116:8 false",
-        "5116:24 false",
-        "5130:16 true",
-        "5173:16 false",
-        "5214:8 false",
-        "5214:40 true",
-        "5214:56 true",
-        "5214:56 false",
-        "5214:81 true",
-        "5214:81 false",
-        "5226:12 true",
-        "5226:12 false"
+        "5122:8 false",
+        "5122:24 false",
+        "5136:16 true",
+        "5179:16 false",
+        "5220:8 false",
+        "5220:40 true",
+        "5220:56 true",
+        "5220:56 false",
+        "5220:81 true",
+        "5220:81 false",
+        "5232:12 true",
+        "5232:12 false"
       ]
     },
     {
@@ -1404,12 +1385,12 @@
       "branches": 6,
       "covered": 0,
       "uncovered": [
-        "3865:8 true",
-        "3865:8 false",
-        "3865:31 true",
-        "3865:31 false",
-        "3865:66 true",
-        "3865:66 false"
+        "3871:8 true",
+        "3871:8 false",
+        "3871:31 true",
+        "3871:31 false",
+        "3871:66 true",
+        "3871:66 false"
       ]
     },
     {
@@ -1499,8 +1480,8 @@
       "branches": 6,
       "covered": 4,
       "uncovered": [
-        "4869:5 false",
-        "4870:59 false"
+        "4875:5 false",
+        "4876:59 false"
       ]
     },
     {
@@ -1539,24 +1520,24 @@
       "branches": 32,
       "covered": 14,
       "uncovered": [
-        "5359:23 false",
-        "5360:12 false",
-        "5374:15 true",
-        "5379:23 true",
-        "5379:23 false",
-        "5380:12 true",
-        "5380:12 false",
-        "5401:23 false",
-        "5411:15 true",
-        "5433:15 true",
-        "5433:37 true",
-        "5439:23 true",
-        "5439:23 false",
-        "5453:12 true",
-        "5453:12 false",
-        "5453:34 true",
-        "5453:34 false",
-        "5467:15 false"
+        "5365:23 false",
+        "5366:12 false",
+        "5380:15 true",
+        "5385:23 true",
+        "5385:23 false",
+        "5386:12 true",
+        "5386:12 false",
+        "5407:23 false",
+        "5417:15 true",
+        "5439:15 true",
+        "5439:37 true",
+        "5445:23 true",
+        "5445:23 false",
+        "5459:12 true",
+        "5459:12 false",
+        "5459:34 true",
+        "5459:34 false",
+        "5473:15 false"
       ]
     },
     {
@@ -1565,11 +1546,11 @@
       "branches": 12,
       "covered": 7,
       "uncovered": [
-        "4529:38 false",
-        "4529:84 false",
-        "4548:8 true",
-        "4575:8 true",
-        "4587:8 true"
+        "4535:38 false",
+        "4535:84 false",
+        "4554:8 true",
+        "4581:8 true",
+        "4593:8 true"
       ]
     },
     {
@@ -1632,27 +1613,27 @@
       "branches": 36,
       "covered": 15,
       "uncovered": [
-        "4714:8 false",
-        "4714:24 false",
-        "4714:49 true",
-        "4741:8 false",
-        "4741:24 true",
-        "4746:15 true",
-        "4746:15 false",
-        "4750:16 true",
-        "4750:16 false",
-        "4750:30 true",
-        "4750:30 false",
-        "4750:56 true",
-        "4750:56 false",
-        "4755:12 true",
-        "4755:12 false",
-        "4772:8 true",
-        "4772:18 true",
-        "4800:59 false",
-        "4801:12 true",
-        "4814:8 true",
-        "4838:8 true"
+        "4720:8 false",
+        "4720:24 false",
+        "4720:49 true",
+        "4747:8 false",
+        "4747:24 true",
+        "4752:15 true",
+        "4752:15 false",
+        "4756:16 true",
+        "4756:16 false",
+        "4756:30 true",
+        "4756:30 false",
+        "4756:56 true",
+        "4756:56 false",
+        "4761:12 true",
+        "4761:12 false",
+        "4778:8 true",
+        "4778:18 true",
+        "4806:59 false",
+        "4807:12 true",
+        "4820:8 true",
+        "4844:8 true"
       ]
     },
     {
@@ -1661,10 +1642,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "3890:8 true",
-        "3890:8 false",
-        "3893:8 true",
-        "3893:8 false"
+        "3896:8 true",
+        "3896:8 false",
+        "3899:8 true",
+        "3899:8 false"
       ]
     },
     {
@@ -1673,8 +1654,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "3945:8 true",
-        "3945:8 false"
+        "3951:8 true",
+        "3951:8 false"
       ]
     },
     {
@@ -1683,7 +1664,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "3817:8 true"
+        "3823:8 true"
       ]
     },
     {
@@ -1713,9 +1694,9 @@
       "branches": 12,
       "covered": 9,
       "uncovered": [
-        "5556:36 true",
-        "5563:23 false",
-        "5571:23 false"
+        "5562:36 true",
+        "5569:23 false",
+        "5577:23 false"
       ]
     },
     {
@@ -1924,8 +1905,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1076:8 true",
-        "1076:8 false"
+        "1090:8 true",
+        "1090:8 false"
       ]
     },
     {
@@ -1934,8 +1915,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1404:23 true",
-        "1404:23 false"
+        "1418:23 true",
+        "1418:23 false"
       ]
     },
     {
@@ -1951,13 +1932,13 @@
       "branches": 24,
       "covered": 17,
       "uncovered": [
-        "1187:40 true",
-        "1198:12 true",
-        "1198:20 true",
-        "1198:20 false",
-        "1204:12 false",
-        "1215:8 true",
-        "1219:30 true"
+        "1201:40 true",
+        "1212:12 true",
+        "1212:20 true",
+        "1212:20 false",
+        "1218:12 false",
+        "1229:8 true",
+        "1233:30 true"
       ]
     },
     {
@@ -2485,6 +2466,13 @@
     },
     {
       "name": "_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelLast>::last_resort",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/bound.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelLast>::last_instant",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/bound.rs",
       "branches": 0,
       "covered": 0,
@@ -3416,7 +3404,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "2076:21 true"
+        "2100:21 true"
       ]
     },
     {
@@ -3425,10 +3413,10 @@
       "branches": 10,
       "covered": 6,
       "uncovered": [
-        "2163:12 true",
-        "2165:27 true",
-        "2165:27 false",
-        "2171:12 false"
+        "2187:12 true",
+        "2189:27 true",
+        "2189:27 false",
+        "2195:12 false"
       ]
     },
     {
@@ -3451,16 +3439,16 @@
       "branches": 24,
       "covered": 14,
       "uncovered": [
-        "3000:19 false",
-        "3003:23 true",
-        "3005:23 true",
-        "3012:20 true",
-        "3012:20 false",
-        "3021:23 true",
-        "3022:20 true",
-        "3022:20 false",
-        "3031:23 false",
-        "3041:20 false"
+        "3024:19 false",
+        "3027:23 true",
+        "3029:23 true",
+        "3036:20 true",
+        "3036:20 false",
+        "3045:23 true",
+        "3046:20 true",
+        "3046:20 false",
+        "3055:23 false",
+        "3065:20 false"
       ]
     },
     {
@@ -3469,8 +3457,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "2343:12 false",
-        "2355:12 true"
+        "2367:12 false",
+        "2379:12 true"
       ]
     },
     {
@@ -3479,8 +3467,8 @@
       "branches": 18,
       "covered": 16,
       "uncovered": [
-        "2773:12 true",
-        "2813:60 true"
+        "2797:12 true",
+        "2837:60 true"
       ]
     },
     {
@@ -3496,14 +3484,23 @@
       "branches": 8,
       "covered": 0,
       "uncovered": [
-        "3364:12 true",
-        "3364:12 false",
-        "3364:37 true",
-        "3364:37 false",
-        "3367:12 true",
-        "3367:12 false",
-        "3370:12 true",
-        "3370:12 false"
+        "3388:12 true",
+        "3388:12 false",
+        "3388:37 true",
+        "3388:37 false",
+        "3391:12 true",
+        "3391:12 false",
+        "3394:12 true",
+        "3394:12 false"
+      ]
+    },
+    {
+      "name": "rsk_logic::logic::kernel::Kernel<_$C$_$C$_$C$_$C$_$C$_>::observe_last",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-logic/src/logic/kernel.rs",
+      "branches": 4,
+      "covered": 3,
+      "uncovered": [
+        "1864:34 false"
       ]
     },
     {
@@ -3526,8 +3523,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "2703:12 true",
-        "2703:12 false"
+        "2727:12 true",
+        "2727:12 false"
       ]
     },
     {
@@ -3536,24 +3533,24 @@
       "branches": 18,
       "covered": 0,
       "uncovered": [
-        "3541:12 true",
-        "3541:12 false",
-        "3541:44 true",
-        "3541:44 false",
-        "3547:12 true",
-        "3547:12 false",
-        "3550:16 true",
-        "3550:16 false",
-        "3552:20 true",
-        "3552:20 false",
-        "3554:24 true",
-        "3554:24 false",
-        "3576:28 true",
-        "3576:28 false",
-        "3605:12 true",
-        "3605:12 false",
-        "3609:12 true",
-        "3609:12 false"
+        "3565:12 true",
+        "3565:12 false",
+        "3565:44 true",
+        "3565:44 false",
+        "3571:12 true",
+        "3571:12 false",
+        "3574:16 true",
+        "3574:16 false",
+        "3576:20 true",
+        "3576:20 false",
+        "3578:24 true",
+        "3578:24 false",
+        "3600:28 true",
+        "3600:28 false",
+        "3629:12 true",
+        "3629:12 false",
+        "3633:12 true",
+        "3633:12 false"
       ]
     },
     {
@@ -3562,8 +3559,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "2265:12 false",
-        "2265:25 false"
+        "2289:12 false",
+        "2289:25 false"
       ]
     },
     {
@@ -3572,16 +3569,16 @@
       "branches": 16,
       "covered": 6,
       "uncovered": [
-        "2547:12 true",
-        "2547:31 true",
-        "2547:48 true",
-        "2567:12 false",
-        "2592:16 true",
-        "2592:16 false",
-        "2592:37 true",
-        "2592:37 false",
-        "2602:29 true",
-        "2602:29 false"
+        "2571:12 true",
+        "2571:31 true",
+        "2571:48 true",
+        "2591:12 false",
+        "2616:16 true",
+        "2616:16 false",
+        "2616:37 true",
+        "2616:37 false",
+        "2626:29 true",
+        "2626:29 false"
       ]
     },
     {
@@ -3597,7 +3594,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "2223:12 true"
+        "2247:12 true"
       ]
     },
     {
@@ -3606,10 +3603,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "3661:12 true",
-        "3661:12 false",
-        "3664:12 true",
-        "3664:12 false"
+        "3685:12 true",
+        "3685:12 false",
+        "3688:12 true",
+        "3688:12 false"
       ]
     },
     {
@@ -3618,12 +3615,12 @@
       "branches": 6,
       "covered": 0,
       "uncovered": [
-        "3247:12 true",
-        "3247:12 false",
-        "3247:48 true",
-        "3247:48 false",
-        "3258:12 true",
-        "3258:12 false"
+        "3271:12 true",
+        "3271:12 false",
+        "3271:48 true",
+        "3271:48 false",
+        "3282:12 true",
+        "3282:12 false"
       ]
     },
     {
@@ -3639,13 +3636,13 @@
       "branches": 14,
       "covered": 7,
       "uncovered": [
-        "3105:12 true",
-        "3125:12 false",
-        "3126:16 false",
-        "3126:62 false",
-        "3127:20 true",
-        "3156:23 true",
-        "3156:23 false"
+        "3129:12 true",
+        "3149:12 false",
+        "3150:16 false",
+        "3150:62 false",
+        "3151:20 true",
+        "3180:23 true",
+        "3180:23 false"
       ]
     },
     {
@@ -3668,10 +3665,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "3988:12 true",
-        "3988:12 false",
-        "3993:16 true",
-        "3993:16 false"
+        "4012:12 true",
+        "4012:12 false",
+        "4017:16 true",
+        "4017:16 false"
       ]
     },
     {
@@ -3680,12 +3677,12 @@
       "branches": 6,
       "covered": 0,
       "uncovered": [
-        "3830:15 true",
-        "3830:15 false",
-        "3850:16 true",
-        "3850:16 false",
-        "3850:64 true",
-        "3850:64 false"
+        "3854:15 true",
+        "3854:15 false",
+        "3874:16 true",
+        "3874:16 false",
+        "3874:64 true",
+        "3874:64 false"
       ]
     },
     {
@@ -3694,10 +3691,10 @@
       "branches": 4,
       "covered": 0,
       "uncovered": [
-        "2200:15 true",
-        "2200:15 false",
-        "2205:16 true",
-        "2205:16 false"
+        "2224:15 true",
+        "2224:15 false",
+        "2229:16 true",
+        "2229:16 false"
       ]
     },
     {
@@ -3706,18 +3703,18 @@
       "branches": 12,
       "covered": 0,
       "uncovered": [
-        "3891:15 true",
-        "3891:15 false",
-        "3906:16 true",
-        "3906:16 false",
-        "3915:20 true",
-        "3915:20 false",
-        "3915:58 true",
-        "3915:58 false",
-        "3931:20 true",
-        "3931:20 false",
-        "3931:58 true",
-        "3931:58 false"
+        "3915:15 true",
+        "3915:15 false",
+        "3930:16 true",
+        "3930:16 false",
+        "3939:20 true",
+        "3939:20 false",
+        "3939:58 true",
+        "3939:58 false",
+        "3955:20 true",
+        "3955:20 false",
+        "3955:58 true",
+        "3955:58 false"
       ]
     },
     {
@@ -3733,9 +3730,9 @@
       "branches": 4,
       "covered": 1,
       "uncovered": [
-        "3454:12 false",
-        "3454:22 true",
-        "3454:22 false"
+        "3478:12 false",
+        "3478:22 true",
+        "3478:22 false"
       ]
     },
     {
@@ -3744,7 +3741,7 @@
       "branches": 6,
       "covered": 5,
       "uncovered": [
-        "1947:24 false"
+        "1971:24 false"
       ]
     },
     {
@@ -3753,11 +3750,11 @@
       "branches": 6,
       "covered": 1,
       "uncovered": [
-        "2445:12 true",
-        "2445:23 true",
-        "2445:23 false",
-        "2445:50 true",
-        "2445:50 false"
+        "2469:12 true",
+        "2469:23 true",
+        "2469:23 false",
+        "2469:50 true",
+        "2469:50 false"
       ]
     },
     {
@@ -3766,14 +3763,14 @@
       "branches": 18,
       "covered": 10,
       "uncovered": [
-        "4311:41 true",
-        "4347:20 false",
-        "4347:36 false",
-        "4347:56 true",
-        "4348:24 true",
-        "4348:24 false",
-        "4348:69 true",
-        "4348:69 false"
+        "4335:41 true",
+        "4371:20 false",
+        "4371:36 false",
+        "4371:56 true",
+        "4372:24 true",
+        "4372:24 false",
+        "4372:69 true",
+        "4372:69 false"
       ]
     },
     {
@@ -3782,8 +3779,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "3696:12 true",
-        "3696:12 false"
+        "3720:12 true",
+        "3720:12 false"
       ]
     },
     {
@@ -3820,8 +3817,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "2304:12 false",
-        "2316:12 true"
+        "2328:12 false",
+        "2340:12 true"
       ]
     },
     {
@@ -3830,8 +3827,8 @@
       "branches": 4,
       "covered": 2,
       "uncovered": [
-        "4147:12 false",
-        "4150:12 false"
+        "4171:12 false",
+        "4174:12 false"
       ]
     },
     {
@@ -3941,7 +3938,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "199:12 true"
+        "154:12 true"
       ]
     },
     {
@@ -4574,7 +4571,7 @@
       "branches": 10,
       "covered": 9,
       "uncovered": [
-        "1126:8 false"
+        "1164:8 false"
       ]
     },
     {
@@ -4590,8 +4587,8 @@
       "branches": 10,
       "covered": 8,
       "uncovered": [
-        "664:8 true",
-        "689:8 true"
+        "668:8 true",
+        "693:8 true"
       ]
     },
     {
@@ -4600,8 +4597,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1228:8 true",
-        "1228:8 false"
+        "1266:8 true",
+        "1266:8 false"
       ]
     },
     {
@@ -4617,18 +4614,18 @@
       "branches": 22,
       "covered": 10,
       "uncovered": [
-        "1297:8 true",
-        "1315:20 false",
-        "1315:33 true",
-        "1315:61 true",
-        "1315:61 false",
-        "1319:21 true",
-        "1320:8 false",
-        "1320:21 true",
-        "1320:40 true",
-        "1320:40 false",
-        "1320:53 true",
-        "1320:53 false"
+        "1335:8 true",
+        "1353:20 false",
+        "1353:33 true",
+        "1353:61 true",
+        "1353:61 false",
+        "1357:21 true",
+        "1358:8 false",
+        "1358:21 true",
+        "1358:40 true",
+        "1358:40 false",
+        "1358:53 true",
+        "1358:53 false"
       ]
     },
     {
@@ -4639,14 +4636,33 @@
       "uncovered": []
     },
     {
+      "name": "rsk_kernel::arch::cm4::unsafe_module::stamp_clear",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
+      "branches": 4,
+      "covered": 4,
+      "uncovered": []
+    },
+    {
+      "name": "rsk_kernel::arch::cm4::unsafe_module::stats_stamp",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
+      "branches": 14,
+      "covered": 10,
+      "uncovered": [
+        "598:8 true",
+        "598:37 true",
+        "602:8 true",
+        "607:8 true"
+      ]
+    },
+    {
       "name": "rsk_kernel::arch::cm4::unsafe_module::record_leave",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs",
       "branches": 14,
       "covered": 11,
       "uncovered": [
-        "1146:8 true",
-        "1151:8 false",
-        "1176:8 false"
+        "1184:8 true",
+        "1189:8 false",
+        "1214:8 false"
       ]
     },
     {
@@ -4669,29 +4685,13 @@
       "uncovered": []
     },
     {
-      "name": "rsk_kernel::arch::cm4::unsafe_module::hw::init_range",
-      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs",
-      "branches": 8,
-      "covered": 0,
-      "uncovered": [
-        "264:15 true",
-        "264:15 false",
-        "266:16 true",
-        "266:16 false",
-        "266:30 true",
-        "266:30 false",
-        "269:16 true",
-        "269:16 false"
-      ]
-    },
-    {
       "name": "rsk_kernel::arch::cm4::unsafe_module::hw::trace_pins::init",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs",
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1356:19 true",
-        "1356:19 false"
+        "1378:19 true",
+        "1378:19 false"
       ]
     },
     {
@@ -4700,24 +4700,24 @@
       "branches": 38,
       "covered": 20,
       "uncovered": [
-        "884:8 true",
-        "887:8 true",
-        "890:8 true",
-        "899:8 true",
-        "903:8 true",
-        "903:40 true",
         "906:8 true",
         "909:8 true",
-        "927:12 false",
-        "931:19 false",
-        "938:12 true",
-        "938:24 true",
-        "941:12 true",
-        "946:12 true",
-        "950:8 false",
-        "950:29 true",
-        "964:8 false",
-        "964:29 true"
+        "912:8 true",
+        "921:8 true",
+        "925:8 true",
+        "925:40 true",
+        "928:8 true",
+        "931:8 true",
+        "949:12 false",
+        "953:19 false",
+        "960:12 true",
+        "960:24 true",
+        "963:12 true",
+        "968:12 true",
+        "972:8 false",
+        "972:29 true",
+        "986:8 false",
+        "986:29 true"
       ]
     },
     {
@@ -4726,9 +4726,9 @@
       "branches": 6,
       "covered": 3,
       "uncovered": [
-        "1054:8 false",
-        "1057:8 false",
-        "1057:24 false"
+        "1076:8 false",
+        "1079:8 false",
+        "1079:24 false"
       ]
     },
     {
@@ -4751,8 +4751,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1132:8 true",
-        "1132:8 false"
+        "1154:8 true",
+        "1154:8 false"
       ]
     },
     {
@@ -4932,8 +4932,8 @@
       "branches": 2,
       "covered": 0,
       "uncovered": [
-        "1115:8 true",
-        "1115:8 false"
+        "1137:8 true",
+        "1137:8 false"
       ]
     },
     {
@@ -4991,7 +4991,7 @@
       "branches": 2,
       "covered": 1,
       "uncovered": [
-        "1125:8 false"
+        "1147:8 false"
       ]
     },
     {
@@ -5047,25 +5047,46 @@
       "uncovered": []
     },
     {
+      "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::boot_image",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
       "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::copy_words",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
       "branches": 14,
       "covered": 0,
       "uncovered": [
-        "6367:12 true",
-        "6367:12 false",
-        "6367:28 true",
-        "6367:28 false",
-        "6367:44 true",
-        "6367:44 false",
-        "6370:12 true",
-        "6370:12 false",
-        "6370:36 true",
-        "6370:36 false",
-        "6377:15 true",
-        "6377:15 false",
-        "6377:26 true",
-        "6377:26 false"
+        "6765:12 true",
+        "6765:12 false",
+        "6765:28 true",
+        "6765:28 false",
+        "6765:44 true",
+        "6765:44 false",
+        "6768:12 true",
+        "6768:12 false",
+        "6768:36 true",
+        "6768:36 false",
+        "6775:15 true",
+        "6775:15 false",
+        "6775:26 true",
+        "6775:26 false"
+      ]
+    },
+    {
+      "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::fill_words",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
+      "branches": 18,
+      "covered": 12,
+      "uncovered": [
+        "6634:12 true",
+        "6634:30 true",
+        "6634:46 true",
+        "6634:71 true",
+        "6634:88 true",
+        "6642:26 false"
       ]
     },
     {
@@ -5078,19 +5099,37 @@
     {
       "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::zero_words",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
-      "branches": 10,
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::image_entry",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::reinit",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
+      "branches": 14,
       "covered": 0,
       "uncovered": [
-        "6329:12 true",
-        "6329:12 false",
-        "6329:30 true",
-        "6329:30 false",
-        "6329:46 true",
-        "6329:46 false",
-        "6337:15 true",
-        "6337:15 false",
-        "6337:26 true",
-        "6337:26 false"
+        "6585:15 true",
+        "6585:15 false",
+        "6585:35 true",
+        "6585:35 false",
+        "6585:61 true",
+        "6585:61 false",
+        "6585:73 true",
+        "6585:73 false",
+        "6600:12 true",
+        "6600:12 false",
+        "6600:35 true",
+        "6600:35 false",
+        "6600:47 true",
+        "6600:47 false"
       ]
     },
     {
@@ -5099,6 +5138,15 @@
       "branches": 0,
       "covered": 0,
       "uncovered": []
+    },
+    {
+      "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::boot_walk",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/cm4/entry.rs",
+      "branches": 6,
+      "covered": 5,
+      "uncovered": [
+        "6711:28 false"
+      ]
     },
     {
       "name": "rsk_kernel::arch::cm4::entry::Cm4Hw::ram_write",
@@ -6713,6 +6761,13 @@
     },
     {
       "name": "_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelLast>::last_resort",
+      "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/bound.rs",
+      "branches": 0,
+      "covered": 0,
+      "uncovered": []
+    },
+    {
+      "name": "_<rsk_kernel::arch::bound::Bound<_$C$_$C$_$C$_$C$_$C$_>$u20$as$u20$rsk_kernel::arch::bound::KernelLast>::last_instant",
       "file": "/Users/mars2292/repos/Kiro-experimentation/IronOxide/crates/rsk-kernel/src/arch/bound.rs",
       "branches": 0,
       "covered": 0,

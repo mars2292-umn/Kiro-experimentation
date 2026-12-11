@@ -6472,8 +6472,8 @@ prover = "lean"
 id = "lean-stale-low-stub-over-the-allowance"
 kills = "stale_low (the stale stub of a Task below the level is taken from the blocking allowance and must fit in it)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : c ≤ β)"
-replace = "    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : True)"
+find = "    {st : St NT NR NL} (w : Wf cfg P st) {t c : Nat} (ht : t < NT.val)\n    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : c ≤ β)"
+replace = "    {st : St NT NR NL} (w : Wf cfg P st) {t c : Nat} (ht : t < NT.val)\n    (hlow : prio cfg t < prio cfg i) (htk : Tk cfg (prio cfg t) st.s) (hc : True)"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -7549,8 +7549,8 @@ package = "rsk-analyzer"
 id = "analyzer-deferral-term-dropped"
 kills = "derive_all (2026-12-02, R29.3): O_i holds Δ_dispatch for each lower-Priority Task (`spec_od`)"
 file = "crates/rsk-analyzer/src/terms.rs"
-find = "        let o = match add(o0, deferred) {"
-replace = "        let o = match add(o0, 0) {"
+find = "        let below = match mul(p.dispatch, lower) {"
+replace = "        let below = match mul(p.dispatch, 0) {"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
 
@@ -7558,8 +7558,8 @@ package = "rsk-analyzer"
 id = "analyzer-interferer-deferral-dropped"
 kills = "derive_all (2026-12-02, R29.4): the O of E_j holds the Job's own deferred dispatch vector when a lower Task exists (`spec_oe`)"
 file = "crates/rsk-analyzer/src/terms.rs"
-find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
-replace = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch };"
+find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch + p.dispatch } else { o0 + p.dispatch + p.dispatch + p.dispatch };"
+replace = "        let oe: u64 = if lower == 0 { o0 + p.dispatch + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
 
@@ -7567,8 +7567,8 @@ package = "rsk-analyzer"
 id = "analyzer-interferer-deferral-without-lower"
 kills = "derive_all (2026-12-02, R29.4): the lowest Task's E_j holds no deferral"
 file = "crates/rsk-analyzer/src/terms.rs"
-find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
-replace = "        let oe: u64 = if lower == 1 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };"
+find = "        let oe: u64 = if lower == 0 { o0 + p.dispatch + p.dispatch } else { o0 + p.dispatch + p.dispatch + p.dispatch };"
+replace = "        let oe: u64 = if lower == 1 { o0 + p.dispatch + p.dispatch } else { o0 + p.dispatch + p.dispatch + p.dispatch };"
 expect = ["terms.rs"]
 package = "rsk-analyzer"
 
@@ -7612,8 +7612,8 @@ prover = "lean"
 id = "lean-rta-base-without-deferrals"
 kills = "derive_all_body_spec (2026-12-02): O_i holds Δ_dispatch for each lower-Priority Task"
 file = "proofs/aeneas/lean/Rta/Derive.lean"
-find = "  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti + 1)\n"
-replace = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti\n"
+find = "  specO ti p sites any_fpu + p.dispatch.val * (lowerTasks tasks ti + 1) + p.dispatch.val\n"
+replace = "  specO ti p sites any_fpu + p.dispatch.val * lowerTasks tasks ti + p.dispatch.val\n"
 expect = ["Rta/Derive.lean"]
 prover = "lean"
 
@@ -9178,3 +9178,144 @@ replace = "  | .Pend _ => True\n"
 expect = ["Sched/NoPend.lean"]
 prover = "lean"
 
+
+# 2026-12-10, night: the stale stub's run joined to the pending-bit machine
+# (Sched/Stale.lean `sec`, Sched/StaleLink2.lean, Sched/NvicStaleRun.lean).
+
+[[mutation]]
+id = "lean-sec-owes-without-paying"
+kills = "nreach_inv, the case `sec` (Sched/Stale.lean, 2026-12-10): the second entry of a dispatched Job's own vector is owed against one dispatch the Job gives up from its own account; with the vector owed and the account as it was, the level's window does not hold the debt"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "        ⟨⟨{ st with re := Function.update st.re t (st.re t - P.Kd) }, none⟩,\n          Function.update owe t true, bud⟩\n"
+replace = "        ⟨⟨{ st with re := Function.update st.re t (st.re t) }, none⟩,\n          Function.update owe t true, bud⟩\n"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-sec-gain-without-giving-up"
+kills = "sec_gain (Sched/Stale.lean, 2026-12-10): the window keeps `D` more back only for what the Job's allowance falls by; with the allowance allowed to stay, the work owed does not fall by `D`"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "    {st : St NT NR NL} {t v D : Nat} (ht : t < NT.val) (hv : v + D ≤ st.re t)\n"
+replace = "    {st : St NT NR NL} {t v D : Nat} (ht : t < NT.val) (hv : v ≤ st.re t + D)\n"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-runparams2-without-second-dispatch"
+kills = "rp2_Ojob, rp2_EP_ge (Sched/StaleLink2.lean, 2026-12-10): the parameters the stale stub's run is linked with hold one Δ_dispatch more in every Job's allowance, the second entry's term of `spec_od` and `spec_oe`; without it the transition `sec` has nothing to take"
+file = "proofs/aeneas/lean/Sched/StaleLink2.lean"
+find = "    EP := fun k => (runParams n tasks sites p windows L).EP k + p.dispatch.val }\n"
+replace = "    EP := fun k => (runParams n tasks sites p windows L).EP k }\n"
+expect = ["Sched/StaleLink2.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-exp-without-the-pending-bit"
+kills = "jr_sim (Sched/NvicStaleRun.lean, 2026-12-10): outside a window a vector is owed exactly when its pending bit is set and its Task has no Release pending; with the pending bit left out of `ExP`, an owed vector is not one the controller's rule speaks of and `Held` does not follow"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "    (y.owe u = true ↔ ((pv hw).pend (vector u) = true ∧ rel y.x.k.sched u ≠ 1))\n"
+replace = "    (y.owe u = true ↔ (True ∧ rel y.x.k.sched u ≠ 1))\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-gthr-any-owed-vectors"
+kills = "jr_sim, `thrG` (Sched/NvicStaleRun.lean, 2026-12-10): a Job's transition in Thread mode is admitted with the owed vectors of the boundary before it, the ones the machine's pending bits were read for; admitted with any owed vectors, `Held` is not the controller taking nothing at that boundary"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "  fun z => z.x.k.sched = s0 ∧ z.owe = owe0\n"
+replace = "  fun z => z.x.k.sched = s0 ∧ (z.owe = owe0 ∨ True)\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-charged-while-pending"
+kills = "jr_sim, the case `wcoreS` (Sched/NvicStaleRun.lean, 2026-12-10): the stale entry pays the debt only where the stub's vector is not pending when its core returns; with the vector still pending the debt would be paid and the vector taken again, and the owed vectors would not be the pending bits"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = false)\n"
+replace = "      (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = true)\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-wantp-marks-every-task"
+kills = "seg_exq (Sched/NvicStaleRun.lean, 2026-12-10): a dropped Release leaves its vector owed only where the vector is pending after the step (`wantP`); marking every Task, a Release whose vector was never pended would leave a debt no entry pays"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "  fun u => (pv hw).pend (vector u)\n"
+replace = "  fun _ => true\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-sec-when-not-pending"
+kills = "jr_sim, the case `wcoreD` (Sched/NvicStaleRun.lean, 2026-12-10): a dispatched Job's own vector is owed a second entry exactly when it is pending at the return of its stub's core; taken the other way round the owed vectors are not the pending bits"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (sec : Bool) (hsec : (pv hw').pend n = sec)\n"
+replace = "      (sec : Bool) (hsec : (pv hw').pend n = !sec)\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-nested-entry-records-any"
+kills = "dispatch_vector_core_nested_rec, irq_entry_core_nested_rec (Sched/DeferRec.lean, 2026-12-10): an interrupt entry taken from Handler mode records no vector but its own; stated without the entry's own number, the deferral's write to the record refutes it"
+file = "proofs/aeneas/lean/Sched/DeferRec.lean"
+find = "    ((∀ v, Dfd s' v → Dfd s v ∨ v = n.val) ∧ (n.val ≠ 0 → Dfd s' n.val)) := by\n"
+replace = "    ((∀ v, Dfd s' v → Dfd s v) ∧ (n.val ≠ 0 → Dfd s' n.val)) := by\n"
+expect = ["Sched/DeferRec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-epilogue-frame-without-fault-paths"
+kills = "epilogue_core_pf (Sched/NoPendLast.lean, 2026-12-10): on the unwind's fault paths a selection is pended, the Kernel takes a HardFault attributed to itself and a second `apply_core` returns the Kernel state, so the vector pended is not one of the returned state's selection (`SelH`); stated without those paths the frame does not hold of 25 of the unwind's paths"
+file = "proofs/aeneas/lean/Sched/NoPendLast.lean"
+find = "    NoPd D (SelO ki ai ti tables k' (fun v => O v ∨ SelH ki ai ti tables k' v)) pv hw' hw := by\n  unfold arch.cm4.entry.epilogue_core at h\n"
+replace = "    NoPd D (SelO ki ai ti tables k' O) pv hw' hw := by\n  unfold arch.cm4.entry.epilogue_core at h\n"
+expect = ["Sched/NoPendLast.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-loop-clear-skips-a-slot"
+kills = "irq_entry_core_loop_clear, jr_rec (Sched/DeferRec.lean, Sched/NvicStaleRun.lean, 2026-12-10): the loop of an interrupt entry taken from Thread mode clears every one of the eight slots of the record of deferred vectors; stated of seven, the record is not shown empty after the entry"
+file = "proofs/aeneas/lean/Sched/DeferRec.lean"
+find = "    ∀ j, j < 8 → (s'.deferred.val[j]!).val = 0 := by\n  unfold arch.cm4.entry.irq_entry_core_loop at h\n"
+replace = "    ∀ j, j < 7 → (s'.deferred.val[j]!).val = 0 := by\n  unfold arch.cm4.entry.irq_entry_core_loop at h\n"
+expect = ["Sched/DeferRec.lean"]
+prover = "lean"
+
+# 2026-12-10, late: the stub entry a Job-ending response owes (R29.3 amended
+# on the user's decision, form D).
+
+[[mutation]]
+id = "analyzer-response-stub-entry-dropped"
+kills = "derive_all (2026-12-10, R29.3): O_i holds one \u0394_dispatch with the Health_Monitor response, for the entry of a dispatch stub that a Job-ending response owes an unwind (`spec_od`)"
+file = "crates/rsk-analyzer/src/terms.rs"
+find = "        let entries = match add(deferred, p.dispatch) {"
+replace = "        let entries = match add(deferred, 0) {"
+expect = ["terms.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "lean-rdrop-without-paying"
+kills = "nreach_inv, the case `rdrop` (Sched/Stale.lean, 2026-12-10): the section of a stub's core that pends its own vector again over an owed unwind is paid from the pending Release's execution allowance; with the allowance as it was, the work owed on the Task's account grows by the section and the level's window does not hold"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t - P.Kd), ks := c, kp := t },\n          none⟩, owe, bud⟩\n"
+replace = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t), ks := c, kp := t },\n          none⟩, owe, bud⟩\n"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-runparams2-without-response-dispatch"
+kills = "rp2_C, coreN2 (Sched/StaleLink2.lean, 2026-12-10): the parameters hold one Δ_dispatch more in every Job's execution allowance, the Δ_dispatch that goes with Δ_hm in `spec_od` and `spec_oe` (R29.3 as amended); without it the transition `rdrop` has nothing to take"
+file = "proofs/aeneas/lean/Sched/StaleLink2.lean"
+find = "    C := fun k => (runParams n tasks sites p windows L).C k + p.dispatch.val,\n"
+replace = "    C := fun k => (runParams n tasks sites p windows L).C k,\n"
+expect = ["Sched/StaleLink2.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-wcorep-without-a-pending-release"
+kills = "jr_sim, the case `wcoreP` (Sched/NvicStaleRun.lean, 2026-12-10): the timed stub entry over an owed unwind is the entry of a stub whose Task's Release is still pending, the Release that pays; for a Task with no Release pending the step is the stale entry"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (hr : rel y1.x.k.sched t.val = 1) (hpd : P.Kd < y1.x.pend t.val)\n"
+replace = "      (hr : rel y1.x.k.sched t.val ≠ 1) (hpd : P.Kd < y1.x.pend t.val)\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"

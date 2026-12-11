@@ -24,6 +24,9 @@
 //!   which a Release meets at most that many not on a higher account;
 //!   as an interferer a Job carries one of them, its own (`spec_oe`, the
 //!   O of E_j): its vector is deferred at most once per Release;
+//!   one Δ_dispatch for the second entry of the Job's own vector
+//!   (2026-12-04) and one with the Health_Monitor response (2026-12-10:
+//!   the stub entry a Job-ending response owes), in both;
 //! - `spec_e` is E_j of R29.4: Budget_j + Δ_detect + Δ_enforce + L_j + O_j
 //!   for a Task of a Partition that stops overrunning Jobs, Budget_j + O_j
 //!   otherwise, with L_j the longest Critical_Section of the Task
@@ -248,10 +251,20 @@ pub open spec fn lower_tasks(tasks: Seq<TaskIn>, i: int, n: int) -> int
 /// stub's core dispatches the Job (or the stub re-pends it over an owed
 /// unwind), and the vector's second entry finds the Job dispatched and
 /// returns. At most one per dispatch, by the argument of the
-/// Verification_Plan (run level: `Sched/Stale.lean`, `repend`; not proven
-/// on the machine).
+/// Verification_Plan (run level: `Sched/Stale.lean`, `sec`; at the
+/// machine: `Sched/NvicStaleRun.lean`, `wcoreD`).
+///
+/// 2026-12-10 (the user's decision, form D of that day's dry run): and one
+/// Δ_dispatch more with the Health_Monitor response of R29.3 (`spec_o`
+/// counts one Δ_hm per Job): a response that ends the executing Job while
+/// a dispatch stub is at its entry instruction owes that stub an unwind;
+/// the stub's core pends its own vector again and returns, and the vector
+/// is taken once more. One such entry for each stub window in which a
+/// response ended the executing Job, however many Jobs that response
+/// ended (the unwind chains through them); a further one needs another
+/// response in the next window.
 pub open spec fn spec_od(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_fpu: bool) -> int {
-    spec_o(tasks[i], p, sites, any_fpu) + p.dispatch as int * (lower_tasks(tasks, i, tasks.len() as int) + 1)
+    spec_o(tasks[i], p, sites, any_fpu) + p.dispatch as int * (lower_tasks(tasks, i, tasks.len() as int) + 1) + p.dispatch as int
 }
 
 /// O_j as a Job of Task `j` costs the Tasks below it (the O of E_j):
@@ -262,8 +275,10 @@ pub open spec fn spec_od(tasks: Seq<TaskIn>, i: int, p: Params, sites: int, any_
 /// Task below meets them in its own window and counts them in its own.
 /// Since 2026-12-04 also the second entry of the Job's own vector
 /// (`spec_od`): one Δ_dispatch more, whether or not a lower Task exists.
+/// Since 2026-12-10 also the Δ_dispatch of the stub entry a Job-ending
+/// response owes (`spec_od`).
 pub open spec fn spec_oe(tasks: Seq<TaskIn>, j: int, p: Params, sites: int, any_fpu: bool) -> int {
-    spec_o(tasks[j], p, sites, any_fpu) + (if lower_tasks(tasks, j, tasks.len() as int) == 0 { 0 } else { p.dispatch as int }) + p.dispatch as int
+    spec_o(tasks[j], p, sites, any_fpu) + (if lower_tasks(tasks, j, tasks.len() as int) == 0 { 0 } else { p.dispatch as int }) + p.dispatch as int + p.dispatch as int
 }
 
 /// E_j of R29.4.
@@ -915,7 +930,15 @@ pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bo
         };
         assert(deferred as int == p.dispatch as int * (lower as int + 1)) by (nonlinear_arith)
             requires deferred as int == p.dispatch as int * lower as int + p.dispatch as int;
-        let o = match add(o0, deferred) {
+        // The stub entry a Job-ending response owes (2026-12-10).
+        let entries = match add(deferred, p.dispatch) {
+            Some(v) => v,
+            None => {
+                assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
+                return None;
+            }
+        };
+        let o = match add(o0, entries) {
             Some(v) => v,
             None => {
                 assert(!terms_fit(tasks@, sites@, p, any_fpu, i as int));
@@ -926,7 +949,7 @@ pub fn derive_all(tasks: &Vec<TaskIn>, sites: &Vec<Site>, p: Params, any_fpu: bo
         // which is at most `o`.
         assert(deferred as int >= (if lower == 0 { 0 } else { p.dispatch as int }) + p.dispatch as int) by (nonlinear_arith)
             requires deferred as int == p.dispatch as int * (lower as int + 1), lower >= 0, p.dispatch >= 0;
-        let oe: u64 = if lower == 0 { o0 + p.dispatch } else { o0 + p.dispatch + p.dispatch };
+        let oe: u64 = if lower == 0 { o0 + p.dispatch + p.dispatch } else { o0 + p.dispatch + p.dispatch + p.dispatch };
         let e = match interference_bound(t, p, stats.longest, oe) {
             Some(v) => v,
             None => {

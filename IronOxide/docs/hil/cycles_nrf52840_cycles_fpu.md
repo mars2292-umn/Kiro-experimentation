@@ -2,7 +2,7 @@
 
 Verdict: **pass**
 
-Target 1366:1060:001050217737; binary sha256:b4c7e84e111a62c8f35eb5bf2dc64dd3789bd96768c3ef2cd9e52351b07c5ecd (the cycle configuration `nrf52840_cycles_fpu`: control and filter (the FPU Task) execute the same 24000-iteration placement-independent spin per Job).
+Target 1366:1060:001050217737; binary sha256:e43bb2f9f2032be3c0c689f1b47deff65abf529b0869bb9056300f11b69fcc25 (the cycle configuration `nrf52840_cycles_fpu`: control and filter (the FPU Task) execute the same 24000-iteration placement-independent spin per Job).
 
 ## Steps
 
@@ -10,79 +10,79 @@ Target 1366:1060:001050217737; binary sha256:b4c7e84e111a62c8f35eb5bf2dc64dd3789
 |---|---|---|
 | target run | pass | RSK-OK after 12.7 s (operating duration 2 s) |
 | Jobs recorded | pass | control 200 Jobs, log 49 Jobs (at least 150 and 40 expected over 2 s) |
-| executions agree (R18.1: the preempted Job is charged its own cycles only) | pass | less the entries that interrupted a Job and switched nothing: control mean 75862 cycles (1.185 ms), filter mean 80668 cycles (1.260 ms): difference 4806 cycles (6.34 %) against 15 %; as charged: control 76174, filter 84673 cycles (11.16 %) |
-| attribution overhead (informative: the preempted Job's excess, the Kernel entries' cycles outside the charge points) | pass | 8499 cycles (0.133 ms) per log Job over its 49 Jobs, interrupted by 130 Kernel entries: 3204 cycles per entry, exported as Δ_entry (R13.6) |
-| executions tight (every Job of a Task within a narrow band) | pass | control min 75602 max 79694, log min 82728 max 89230 cycles |
-| log preempted (its response times exceed its executions) | pass | log's largest response 146830 ticks (587320 cycles) against its largest execution 89230 cycles; control's largest response 40976 ticks |
+| executions agree (R18.1: the preempted Job is charged its own cycles only) | pass | less the entries that interrupted a Job and switched nothing: control mean 75791 cycles (1.184 ms), filter mean 79555 cycles (1.243 ms): difference 3764 cycles (4.97 %) against 15 %; as charged: control 75821, filter 83074 cycles (9.57 %) |
+| attribution overhead (informative: the preempted Job's excess, the Kernel entries' cycles outside the charge points) | pass | 7252 cycles (0.113 ms) per log Job over its 49 Jobs, interrupted by 100 Kernel entries: 3554 cycles per entry, exported as Δ_entry (R13.6) |
+| executions tight (every Job of a Task within a narrow band) | pass | control min 75638 max 79718, log min 82903 max 86939 cycles |
+| log preempted (its response times exceed its executions) | pass | log's largest response 144667 ticks (578668 cycles) against its largest execution 86939 cycles; control's largest response 41143 ticks |
 
 ## The Kernel's record
 
 | Task | Releases | Lag max (cycles / µs) | Lag mean (cycles) | Histogram (log2 buckets, first non-empty..last) |
 |---|---|---|---|---|
-| 0 | 199 | 4584 / 71.6 | 3555 | 2^12:184 2^13:15 |
-| 2 | 99 | 3796 / 59.3 | 3508 | 2^12:99 |
-| 3 | 49 | 3876 / 60.6 | 3608 | 2^12:49 |
-| 5 | 49 | 3876 / 60.6 | 3608 | 2^12:49 |
-| 6 | 19 | 3824 / 59.8 | 3591 | 2^12:19 |
+| 0 | 199 | 4115 / 64.3 | 3636 | 2^12:198 2^13:1 |
+| 2 | 99 | 3895 / 60.9 | 3588 | 2^12:99 |
+| 3 | 49 | 3661 / 57.2 | 3658 | 2^12:49 |
+| 5 | 49 | 3661 / 57.2 | 3658 | 2^12:49 |
+| 6 | 19 | 3661 / 57.2 | 3657 | 2^12:19 |
 
 Releases recorded: 415; nominal instants not `O + k*T`: 0.
 
 | Task | Jobs completed | Response max (ms) | Intake runs | Intake max (cycles) | Intake mean (cycles) |
 |---|---|---|---|---|---|
-| 0 | 200 | 2.561 | 0 | 0 | 0 |
-| 2 | 99 | 7.692 | 0 | 0 | 0 |
-| 3 | 49 | 10.418 | 0 | 0 | 0 |
-| 4 | 109 | 6.928 | 110 | 2221 | 2042 |
-| 5 | 49 | 9.177 | 0 | 0 | 0 |
-| 6 | 20 | 1.968 | 0 | 0 | 0 |
+| 0 | 200 | 2.571 | 0 | 0 | 0 |
+| 2 | 99 | 7.705 | 0 | 0 | 0 |
+| 3 | 49 | 10.286 | 0 | 0 | 0 |
+| 4 | 2 | 0.131 | 2 | 2010 | 1996 |
+| 5 | 49 | 9.042 | 0 | 0 | 0 |
+| 6 | 20 | 1.973 | 0 | 0 | 0 |
 
 Execution from the Budget accounting (task 19.1; cycle-counter read cost 1 cycles, R34.3):
 
 | Item | Runs | Execution max (cycles / ms) | Completions above the Budget; histogram (log2 buckets) |
 |---|---|---|---|
-| Task 0 entry | 200 | 79694 / 1.245 (min 75602, mean 76174) | 0 above the Budget; 2^15:200 |
-| Task 2 entry | 99 | 406659 / 6.354 (min 402185, mean 402743) | 0 above the Budget; 2^15:99 |
-| Task 3 entry | 49 | 81273 / 1.270 (min 75692, mean 76275) | 0 above the Budget; 2^15:49 |
-| Task 4 entry | 109 | 3955 / 0.062 (min 3713, mean 3782) | 0 above the Budget; 2^12:109 |
-| Task 5 entry | 49 | 89230 / 1.394 (min 82728, mean 84673) | 0 above the Budget; 2^15:49 |
-| Task 6 entry | 20 | 9090 / 0.142 (min 7418, mean 7526) | 0 above the Budget; 2^13:19 2^14:1 |
-| Task 2 on Resource 0 | 99 | 389823 / 6.091 | |
-| Task 2 on Resource 1 | 198 | 4433 / 0.069 | |
-| Task 6 on Resource 2 | 20 | 664 / 0.010 | |
+| Task 0 entry | 200 | 79718 / 1.246 (min 75638, mean 75821) | 0 above the Budget; 2^15:200 |
+| Task 2 entry | 99 | 407206 / 6.363 (min 402561, mean 403064) | 0 above the Budget; 2^15:99 |
+| Task 3 entry | 49 | 75806 / 1.184 (min 75746, mean 75747) | 0 above the Budget; 2^15:49 |
+| Task 4 entry | 2 | 3784 / 0.059 (min 3784, mean 3784) | 0 above the Budget; 2^12:2 |
+| Task 5 entry | 49 | 86939 / 1.358 (min 82903, mean 83074) | 0 above the Budget; 2^15:49 |
+| Task 6 entry | 20 | 9128 / 0.143 (min 7552, mean 7631) | 0 above the Budget; 2^13:19 2^14:1 |
+| Task 2 on Resource 0 | 99 | 386174 / 6.034 | |
+| Task 2 on Resource 1 | 198 | 653 / 0.010 | |
+| Task 6 on Resource 2 | 20 | 659 / 0.010 | |
 
 Kernel entries by kind (task 19.3, Table 13-1; the Rust half's cycles, the stub's outside are the interrupted Job's):
 
 | Entry | Runs | Max (cycles / µs) | Mean (cycles) |
 |---|---|---|---|
-| dispatch | 526 | 3248 / 50.75 | 3064 |
-| timer | 474 | 3409 / 53.27 | 3110 |
-| intake | 110 | 2357 / 36.83 | 2186 |
-| lock | 317 | 513 / 8.02 | 512 |
-| unlock | 317 | 1839 / 28.73 | 1621 |
-| job_end | 526 | 1994 / 31.16 | 1736 |
-| now | 36583 | 294 / 4.59 | 291 |
-| dma | 1 | 780 / 12.19 | 780 |
-| epilogue | 526 | 1337 / 20.89 | 766 |
-| view | 700 | 329 / 5.14 | 296 |
+| dispatch | 419 | 3218 / 50.28 | 3063 |
+| timer | 366 | 3496 / 54.62 | 3236 |
+| intake | 2 | 2201 / 34.39 | 2188 |
+| lock | 317 | 512 / 8.00 | 511 |
+| unlock | 317 | 1842 / 28.78 | 1680 |
+| job_end | 419 | 1930 / 30.16 | 1796 |
+| now | 36812 | 290 / 4.53 | 289 |
+| dma | 1 | 779 / 12.17 | 779 |
+| epilogue | 419 | 1327 / 20.73 | 779 |
+| view | 567 | 335 / 5.23 | 295 |
 
-Entries that interrupted an executing Job: Task 0: 24, Task 2: 270, Task 3: 10, Task 5: 130
+Entries that interrupted an executing Job: Task 0: 2, Task 2: 204, Task 5: 100
 
-Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 1 (timer), 3017 cycles; Task 2: 3 (dispatch, timer), 9290 cycles; Task 3: 2 (dispatch, intake), 5461 cycles; Task 4: none; Task 5: 4 (dispatch, timer), 12826 cycles; Task 6: none
+Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 1 (timer), 2999 cycles; Task 2: 3 (dispatch, timer), 9475 cycles; Task 3: none; Task 4: none; Task 5: 3 (dispatch, timer), 9575 cycles; Task 6: none
 
 The last recorded Releases (Task, nominal instant, lag):
 
-- Task 3 at 1924.000 ms, 3572 cycles
-- Task 5 at 1924.000 ms, 3572 cycles
-- Task 2 at 1925.000 ms, 3720 cycles
-- Task 0 at 1930.000 ms, 4584 cycles
-- Task 0 at 1940.000 ms, 3272 cycles
-- Task 2 at 1945.000 ms, 3276 cycles
-- Task 0 at 1950.000 ms, 3488 cycles
-- Task 0 at 1960.000 ms, 3276 cycles
-- Task 2 at 1965.000 ms, 3308 cycles
-- Task 0 at 1970.000 ms, 3620 cycles
-- Task 0 at 1980.000 ms, 3236 cycles
-- Task 0 at 1990.000 ms, 3176 cycles
+- Task 3 at 1924.000 ms, 3661 cycles
+- Task 5 at 1924.000 ms, 3661 cycles
+- Task 2 at 1925.000 ms, 3819 cycles
+- Task 0 at 1930.000 ms, 3867 cycles
+- Task 0 at 1940.000 ms, 3369 cycles
+- Task 2 at 1945.000 ms, 3365 cycles
+- Task 0 at 1950.000 ms, 3847 cycles
+- Task 0 at 1960.000 ms, 3369 cycles
+- Task 2 at 1965.000 ms, 3317 cycles
+- Task 0 at 1970.000 ms, 3743 cycles
+- Task 0 at 1980.000 ms, 3317 cycles
+- Task 0 at 1990.000 ms, 3289 cycles
 
 
 ## Commands
@@ -97,7 +97,7 @@ RSK-SAFE-STATE
 control=200
 sensor=99
 log=49
-pulse=109
+pulse=2
 echo=0
 blocked_releases=0
 filter=49
@@ -127,5 +127,5 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.06s
+     Finished in 8.27s
 ```

@@ -387,21 +387,25 @@ fn r29_3_the_kernel_overhead_of_a_job_sums_the_table_13_1_terms() {
     // 2026-12-02 Δ_dispatch for each of the six Tasks of a lower Priority,
     // whose dispatch vector can be deferred once per Release (1,800): 8,100;
     // and since 2026-12-04 Δ_dispatch once more for the Job's own dispatch
-    // vector taken a second time with nothing to dispatch (300): 8,400.
-    assert_eq!(by("part0.control").o, 8_400);
+    // vector taken a second time with nothing to dispatch (300): 8,400;
+    // and since 2026-12-10 Δ_dispatch with the Health_Monitor response (the
+    // stub entry a Job-ending response owes, 300): 8,700.
+    assert_eq!(by("part0.control").o, 8_700);
     // echo (sporadic, deferral policy, no Critical_Section, no Endpoint):
     // five timed events (deadline, Budget, unmask, deferral, a blocking
     // Job's Budget event: 1,500), no lock and Endpoint terms, plus Δ_irq
     // and Δ_stamp: 4,500; five Tasks of a lower Priority (1,500): 6,000;
-    // its own vector's second entry (300): 6,300.
-    assert_eq!(by("part0.echo").o, 6_300);
+    // its own vector's second entry (300): 6,300; the stub entry a
+    // Job-ending response owes (300): 6,600.
+    assert_eq!(by("part0.echo").o, 6_600);
     // log (periodic, no Critical_Section): 3,600, plus its roles' declared
     // operations (`telemetry` sink `ops = 4`, `pingpong` sink `ops = 2`, a
     // receive and a reply per Job, since task 21.6 `relay` ctl, one
     // operation per Job, and since task 21.7 `triangle` mid, `ops = 2`:
     // 2,700): 6,300; one Task of a lower Priority (300): 6,600; its own
-    // vector's second entry (300): 6,900.
-    assert_eq!(by("part1.log").o, 6_900);
+    // vector's second entry (300): 6,900; the stub entry a Job-ending
+    // response owes (300): 7,200.
+    assert_eq!(by("part1.log").o, 7_200);
     // J is J_rel for every Task (Table 13-1).
     assert!(p.tasks.iter().all(|x| x.j == 500));
 }

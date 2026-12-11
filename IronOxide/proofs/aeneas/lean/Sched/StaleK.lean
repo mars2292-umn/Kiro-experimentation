@@ -47,11 +47,12 @@ late dispatch, and proves that every such run is a run of `Stale.lean`
 Still a premise of the run: the interrupt controller's rule for an owed
 vector (`Held`, the two rules of `take` and `disp`), that the stale stub's
 core runs only for an owed vector (`stale`), that at most one Budget event
-is taken ahead of one owed vector (`bev`), and the times. There is no
-statement over the pending-bit machine: a stale stub entry also happens
-with nothing owed (the vector pended again inside the entry window), an
-entry without a term (Verification_Plan, 2026-12-01). Handwritten; no
-`sorry`.
+is taken ahead of one owed vector (`bev`), and the times. Since
+2026-12-10 the run has the transition `sec` (the second entry of a
+dispatched Job's own vector, `NStep.sec`), and the statement over the
+pending-bit machine is `Sched/NvicStaleRun.lean`: there the controller's
+rule and that the stale stub's core runs only for an owed vector are
+derived for the run beside an execution. Handwritten; no `sorry`.
 -/
 
 namespace P18
@@ -766,6 +767,20 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
       KNStep cfg P ⟨x, some t, owe, bud⟩
         ⟨{ x with ks := c, kp := t }, none, Function.update owe t false,
           Function.update bud t false⟩
+  -- 2026-12-10: the stub's core that pends its own vector again over an
+  -- owed unwind, with its time (`NStep.rdrop`).
+  | rdrop (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+      (he : Elig cfg x.k.sched t) (hc : c ≤ P.Kd) (hpd : P.Kd < x.pend t) :
+      KNStep cfg P ⟨x, some t, owe, bud⟩
+        ⟨{ x with pend := Function.update x.pend t (x.pend t - P.Kd), ks := c, kp := t },
+          none, owe, bud⟩
+  -- 2026-12-10: the second entry of a dispatched Job's own vector (`NStep.sec`).
+  | sec (x : KSt NT NR NP NL NS NE) (owe bud : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hot : owe t = false) (hr : rel x.k.sched t ≠ 1) (hjob : job x.k.sched t = 1)
+      (hre : P.Kd ≤ x.re t) :
+      KNStep cfg P ⟨x, none, owe, bud⟩
+        ⟨{ x with re := Function.update x.re t (x.re t - P.Kd) }, none,
+          Function.update owe t true, bud⟩
 
 /-- The states that run reaches from boot. -/
 inductive KNReach (cfg : logic.Config NT NR NP) (P : Params) : KNSt NT NR NP NL NS NE → Prop
@@ -859,6 +874,10 @@ theorem knsim {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     | repend x t owe bud ho => exact NReach.step _ _ ih (NStep.repend x.st t owe bud ho)
     | stale x t c owe bud hk ho hc =>
       exact NReach.step _ _ ih (NStep.stale x.st t c owe bud hk ho hc)
+    | rdrop x t c owe bud hk he hc hpd =>
+      exact NReach.step _ _ ih (NStep.rdrop x.st t c owe bud hk he hc hpd)
+    | sec x owe bud t ht hot hr hjob hre =>
+      exact NReach.step _ _ ih (NStep.sec x.st owe bud t ht hot hr hjob hre)
 
 /-- The structure invariant, the owed vectors' Tasks and the allowances at
 every state of the run. -/

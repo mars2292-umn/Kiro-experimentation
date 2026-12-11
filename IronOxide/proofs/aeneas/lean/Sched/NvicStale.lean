@@ -43,8 +43,10 @@ for the run of `Sched/KRun.lean`:
 
 **What this is not.** It is not the lift of the stale stub's run to the
 machine: no theorem here says that an execution of the machine is
-followed by a run of `KNStep`. Three things are missing for that, each
-stated so that it can be taken up:
+followed by a run of `KNStep`. **That theorem is `jr_sim` of
+`Sched/NvicStaleRun.lean` (the same night), which uses the three lemmas
+of this file; of the three things listed below as missing, the first two
+are done there and the third stays assumed.** As written before it:
 
 1. The machine's step for Thread mode (`MStep.env`) carries no condition;
    a Job's instruction executes there whatever is pending. `Held` needs

@@ -4,7 +4,7 @@ Verdict: **pass**
 
 Operating duration 3660 s on the target 1366:1060:001050217737 with the stimulus board 1366:1061:001050279833; analyzer fx2lafw at 100000 Hz; J_rel bound 12500 cycles.
 
-Target binary: sha256:479bbb728cd9014991d38f19b3ec849d8f22826d68ce2b3ab78ba9dbffc1bc8d
+Target binary: sha256:1e29f1ecbe89a79c3fb2adc86cb90f272abe68ffe09183e469e64b508c731afc
 
 ## Steps
 
@@ -14,29 +14,29 @@ Target binary: sha256:479bbb728cd9014991d38f19b3ec849d8f22826d68ce2b3ab78ba9dbff
 | EasyDMA traffic (R17.4) | pass | SPIM0 of part2 chaining 64-byte transfers on both channels at 8 Mbps: a transfer ended before 36599 of 36600 sampler Jobs; transfers still running after the Kernel's stop at a restart: 0; ENABLE 7, SHORTS 0x20000, RXD.MAXCNT 64, TXD.MAXCNT 64, END 1, STOPPED 0 at the end |
 | loop iterations (R34.9, R35.4) | pass | 9 Application loops in the export, 7 observed: 0 reached the bound, 0 exceeded, 3 below the bound with the justification recorded, 0 below without one, 4 never completed in this configuration, 2 not observed |
 | target run | pass | RSK-OK after 3672 s (operating duration 3660 s) |
-| compare arms (HW-12, ASM-19) | pass | 4835219 compares left to the hardware, the closest 1 ticks ahead of the counter captured after the write (70 below 4 ticks, 175 below 8, 343 below 16); 44789 pended by software, the instant reached |
-| release timing (R9.10) | pass | 823330 periodic Releases recorded over 5 Tasks; every nominal instant O + k*T: yes; lag max 9469 cycles (148.0 µs) against J_rel 12500 cycles |
-| Kernel events | pass | 1247 events mirrored (512 held, 0 of them the post-detach reboot's): overrun of Task 2: 67, deadline_miss of Task 2: 187, release_overlap of Task 2: 188, mit_violation of Task 2: 68, operating_end of Task none: 1, safe_state of Task none: 1; the trace never froze during the run |
-| counter wraps | pass | the 32-bit time base wraps every 268 s: 13 wraps in the run; the trace's last tick carries high word 13 (instants ordered across the wrap, R9.5) |
-| Kernel trace | pass | 512 entries; no interrupt re-entered without a dispatch |
-| dispatch deferrals (5.8a) | pass | 1 entry-window occurrence(s) handled (a dispatch vector deferred, or an unwind owed to the stub, 0x1xxxx); 1 actions recorded (1 held, 1 of them deferrals: vectors 0x24) |
-| masked span (entries back to back) | pass | the longest run of Kernel entries with no return to a Job between them: 23469 cycles (366.7 µs) over 157480222 spans, closed by a dispatch entry (not L_kernel since 2026-11-21: each entry is taken at an exception return) |
-| hold (L_kernel) | pass | the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler and its unwind: 7120 cycles (111.2 µs) over 159080339 holds, closed by a timer entry; against the record's L_kernel 11000 cycles |
-| loopback over the run | pass | 203333 stimulus pulses answered (target counted 203333; 203997 rises and 203334 response edges in the capture); latency 100 to 12690 µs, median 2460 µs, 0 later than 15 ms; Δ_stamp observed 7224 cycles (112.9 µs) against the exported bound 8000 cycles; 0 unanswered inside the run |
-| dispatch timeline | pass | Tasks executing 72.9 % of the run, the Kernel 61.0 % over 51694776 entries; runs per Task [368886, 122041, 647828, 106944, 204311, 147445, 36962] |
-| agent against the trace (task 19.1) | pass | Task 0: the Budget accounting's largest Job execution 23061 cycles (0.360 ms, cycle-counter read cost 1 cycles) against the trace pin's longest run 22400 cycles (0.350 ms at 100000 samples/s; 368886 runs for 366000 Jobs) |
+| compare arms (HW-12, ASM-19) | pass | 4836660 compares left to the hardware, the closest 1 ticks ahead of the counter captured after the write (59 below 4 ticks, 159 below 8, 341 below 16); 43646 pended by software, the instant reached |
+| release timing (R9.10) | pass | 823330 periodic Releases recorded over 5 Tasks; every nominal instant O + k*T: yes; lag max 8871 cycles (138.6 µs) against J_rel 12500 cycles |
+| Kernel events | pass | 98 events mirrored (98 held, 0 of them the post-detach reboot's): overrun of Task 2: 13, deadline_miss of Task 0: 1, deadline_miss of Task 2: 35, release_overlap of Task 2: 35, mit_violation of Task 2: 13, debugger of Task none: 1; the trace froze at event 97 (deadline_miss of Task 0 at 532780.013 ms); the deliberate overload case: 1 deadline miss(es) of Task 0 (control) after the injected late Job of Task 2 (sensor), whose 12 ms Critical_Section then blocks control for nearly its 10 ms deadline; the trace and the mirror stop at the first, so the events after it are not judged by this step |
+| counter wraps | pass | the 32-bit time base wraps every 268 s: 13 wraps in the run; the trace's last tick carries high word 1 (instants ordered across the wrap, R9.5) |
+| Kernel trace | pass | 512 entries; no interrupt re-entered without a dispatch; the ring is frozen at event 97 and holds the entries leading to it |
+| dispatch deferrals (5.8a) | pass | 1 entry-window occurrence(s) handled (a dispatch vector deferred, or an unwind owed to the stub, 0x1xxxx); 1 actions recorded (1 held, 1 of them deferrals: vectors 0x28) |
+| masked span (entries back to back) | pass | the longest run of Kernel entries with no return to a Job between them: 19629 cycles (306.7 µs) over 153460178 spans, closed by a dispatch entry (not L_kernel since 2026-11-21: each entry is taken at an exception return) |
+| hold (L_kernel) | pass | the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler and its unwind: 6941 cycles (108.5 µs) over 155071697 holds, closed by a timer entry; against the record's L_kernel 11000 cycles |
+| loopback over the run | pass | 203333 stimulus pulses answered (target counted 203333; 203960 rises and 203334 response edges in the capture); latency 100 to 12630 µs, median 2450 µs, 0 later than 15 ms; Δ_stamp observed 6968 cycles (108.9 µs) against the exported bound 8000 cycles; 0 unanswered inside the run |
+| dispatch timeline | pass | Tasks executing 72.9 % of the run, the Kernel 61.3 % over 50505808 entries; runs per Task [368800, 122048, 647908, 106897, 204160, 147448, 36951] |
+| agent against the trace (task 19.1) | pass | Task 0: the Budget accounting's largest Job execution 22010 cycles (0.344 ms, cycle-counter read cost 1 cycles) against the trace pin's longest run 21120 cycles (0.330 ms at 100000 samples/s; 368800 runs for 366000 Jobs) |
 
 ## Loop iterations (R34.9, R35.4)
 
 | Loop | File:line | Bound | Observed | Verdict |
 |---|---|---|---|---|
 | `loop:part0:spin_ms:spin` | apps/p1-demo/part0/src/lib.rs:38 | 100_000_000 | 0 | not run |
-| `loop:part0:sensor:hold` | apps/p1-demo/part0/src/lib.rs:409 | 10_000_000 | 745 | unreachable: the Critical_Section's 6 or 12 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
-| `loop:part0:sensor:late` | apps/p1-demo/part0/src/lib.rs:447 | 50_000_000 | 2005 | unreachable: the injected late Job's 38 ms by the time base; the 50,000,000-iteration guard is the PR-16 backstop |
+| `loop:part0:sensor:hold` | apps/p1-demo/part0/src/lib.rs:409 | 10_000_000 | 726 | unreachable: the Critical_Section's 6 or 12 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
+| `loop:part0:sensor:late` | apps/p1-demo/part0/src/lib.rs:447 | 50_000_000 | 1951 | unreachable: the injected late Job's 38 ms by the time base; the 50,000,000-iteration guard is the PR-16 backstop |
 | `loop:part1:spin_ms:spin` | apps/p1-demo/part1/src/lib.rs:33 | 100_000_000 | 0 | not run |
 | `loop:part1:log:-` | apps/p1-demo/part1/src/lib.rs:205 | 4_000_000 | - | not observed |
 | `loop:part1:log:drain` | apps/p1-demo/part1/src/lib.rs:236 | 4 | - | not observed |
-| `loop:part1:log:busy` | apps/p1-demo/part1/src/lib.rs:444 | 10_000_000 | 187 | unreachable: 3 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
+| `loop:part1:log:busy` | apps/p1-demo/part1/src/lib.rs:444 | 10_000_000 | 182 | unreachable: 3 ms by the time base; the 10,000,000-iteration guard is the PR-16 backstop |
 | `loop:part2:spin_ms:spin` | apps/p1-demo/part2/src/lib.rs:38 | 100_000_000 | 0 | not run |
 | `loop:part2:filter:hold` | apps/p1-demo/part2/src/lib.rs:534 | 10_000_000 | 0 | not run |
 
@@ -44,140 +44,143 @@ Target binary: sha256:479bbb728cd9014991d38f19b3ec849d8f22826d68ce2b3ab78ba9dbff
 
 | Task | Releases | Lag max (cycles / µs) | Lag mean (cycles) | Histogram (log2 buckets, first non-empty..last) |
 |---|---|---|---|---|
-| 0 | 365999 | 9469 / 148.0 | 3946 | 2^12:256982 2^13:109003 2^14:14 |
-| 2 | 182834 | 8721 / 136.3 | 3875 | 2^12:144044 2^13:38778 2^14:12 |
-| 3 | 91499 | 8721 / 136.3 | 4022 | 2^12:71958 2^13:19532 2^14:9 |
-| 5 | 146399 | 8493 / 132.7 | 4039 | 2^12:69953 2^13:76438 2^14:8 |
-| 6 | 36599 | 8493 / 132.7 | 4336 | 2^12:1 2^13:36591 2^14:7 |
+| 0 | 365999 | 8871 / 138.6 | 3867 | 2^12:278577 2^13:87406 2^14:16 |
+| 2 | 182834 | 8871 / 138.6 | 3773 | 2^12:158113 2^13:24706 2^14:15 |
+| 3 | 91499 | 8871 / 138.6 | 3914 | 2^12:72037 2^13:19453 2^14:9 |
+| 5 | 146399 | 8334 / 130.2 | 3974 | 2^12:84248 2^13:62147 2^14:4 |
+| 6 | 36599 | 8334 / 130.2 | 4224 | 2^12:13923 2^13:22672 2^14:4 |
 
 Releases recorded: 823330; nominal instants not `O + k*T`: 0.
 
 | Task | Jobs completed | Response max (ms) | Intake runs | Intake max (cycles) | Intake mean (cycles) |
 |---|---|---|---|---|---|
-| 0 | 366000 | 10.010 | 0 | 0 | 0 |
-| 1 | 121999 | 0.645 | 0 | 0 | 0 |
-| 2 | 182835 | 54.725 | 0 | 0 | 0 |
-| 3 | 91500 | 7.396 | 0 | 0 | 0 |
-| 4 | 203333 | 12.722 | 203334 | 2328 | 2090 |
-| 5 | 146400 | 11.585 | 0 | 0 | 0 |
-| 6 | 36600 | 97.127 | 0 | 0 | 0 |
+| 0 | 366000 | 10.136 | 0 | 0 | 0 |
+| 1 | 121999 | 0.565 | 0 | 0 | 0 |
+| 2 | 182835 | 54.680 | 0 | 0 | 0 |
+| 3 | 91500 | 7.465 | 0 | 0 | 0 |
+| 4 | 203333 | 12.646 | 203334 | 2281 | 2043 |
+| 5 | 146400 | 11.571 | 0 | 0 | 0 |
+| 6 | 36600 | 96.999 | 0 | 0 | 0 |
 
 Execution from the Budget accounting (task 19.1; cycle-counter read cost 1 cycles, R34.3):
 
 | Item | Runs | Execution max (cycles / ms) | Completions above the Budget; histogram (log2 buckets) |
 |---|---|---|---|
-| Task 0 entry | 366000 | 23061 / 0.360 (min 11135, mean 12569) | 0 above the Budget; 2^14:361439 2^15:4561 |
-| Task 1 entry | 121999 | 12879 / 0.201 (min 3701, mean 3829) | 0 above the Budget; 2^12:121111 2^13:882 2^14:6 |
-| Task 2 entry | 182835 | 2932490 / 45.820 (min 786210, mean 792367) | 165 above the Budget; 2^15:182835 |
-| Task 3 entry | 91500 | 206887 / 3.233 (min 186475, mean 196305) | 0 above the Budget; 2^15:91500 |
-| Task 4 entry | 203333 | 17551 / 0.274 (min 3731, mean 3933) | 0 above the Budget; 2^12:202095 2^13:529 2^14:708 2^15:1 |
-| Task 5 entry | 146400 | 20012 / 0.313 (min 7450, mean 7688) | 0 above the Budget; 2^13:144111 2^14:2271 2^15:18 |
-| Task 6 entry | 36600 | 25908 / 0.405 (min 8814, mean 8938) | 0 above the Budget; 2^14:36571 2^15:29 |
-| Task 0 on Resource 0 | 366000 | 8782 / 0.137 | |
-| Task 0 on Resource 1 | 366000 | 4820 / 0.075 | |
-| Task 2 on Resource 0 | 182835 | 777775 / 12.153 | |
-| Task 2 on Resource 1 | 365670 | 7145 / 0.112 | |
-| Task 5 on Resource 2 | 146400 | 9614 / 0.150 | |
-| Task 6 on Resource 2 | 36600 | 15157 / 0.237 | |
+| Task 0 entry | 366000 | 22010 / 0.344 (min 10932, mean 12389) | 0 above the Budget; 2^14:361480 2^15:4520 |
+| Task 1 entry | 121999 | 12514 / 0.196 (min 3677, mean 3800) | 0 above the Budget; 2^12:121118 2^13:875 2^14:6 |
+| Task 2 entry | 182835 | 2934166 / 45.846 (min 786048, mean 792404) | 165 above the Budget; 2^15:182835 |
+| Task 3 entry | 91500 | 203587 / 3.181 (min 187127, mean 196270) | 0 above the Budget; 2^15:91500 |
+| Task 4 entry | 203333 | 15654 / 0.245 (min 3698, mean 3896) | 0 above the Budget; 2^12:202117 2^13:525 2^14:691 |
+| Task 5 entry | 146400 | 22075 / 0.345 (min 7362, mean 7598) | 0 above the Budget; 2^13:144227 2^14:2159 2^15:14 |
+| Task 6 entry | 36600 | 25741 / 0.402 (min 8694, mean 8848) | 0 above the Budget; 2^14:36577 2^15:23 |
+| Task 0 on Resource 0 | 366000 | 8647 / 0.135 | |
+| Task 0 on Resource 1 | 366000 | 4739 / 0.074 | |
+| Task 2 on Resource 0 | 182835 | 777127 / 12.143 | |
+| Task 2 on Resource 1 | 365670 | 8150 / 0.127 | |
+| Task 5 on Resource 2 | 146400 | 15118 / 0.236 | |
+| Task 6 on Resource 2 | 36600 | 12820 / 0.200 | |
 
 Kernel entries by kind (task 19.3, Table 13-1; the Rust half's cycles, the stub's outside are the interrupted Job's):
 
 | Entry | Runs | Max (cycles / µs) | Mean (cycles) |
 |---|---|---|---|
-| dispatch | 1148669 | 3329 / 52.02 | 3110 |
-| timer | 793834 | 4470 / 69.84 | 3183 |
-| intake | 203334 | 2456 / 38.38 | 2222 |
-| lock | 1463505 | 526 / 8.22 | 509 |
-| unlock | 1463505 | 1878 / 29.34 | 1607 |
-| job_end | 1148667 | 2203 / 34.42 | 1844 |
-| now | 152700218 | 290 / 4.53 | 288 |
-| raise | 122000 | 2067 / 32.30 | 1940 |
-| dma | 36608 | 804 / 12.56 | 581 |
-| epilogue | 1148667 | 1338 / 20.91 | 826 |
-| enforce | 165 | 3382 / 52.84 | 3212 |
-| view | 1631407 | 329 / 5.14 | 292 |
+| dispatch | 1148670 | 3313 / 51.77 | 3047 |
+| timer | 794132 | 4325 / 67.58 | 3089 |
+| intake | 203334 | 2457 / 38.39 | 2212 |
+| lock | 1463505 | 505 / 7.89 | 481 |
+| unlock | 1463505 | 1831 / 28.61 | 1549 |
+| job_end | 1148667 | 2133 / 33.33 | 1785 |
+| now | 148691277 | 298 / 4.66 | 296 |
+| raise | 122000 | 2014 / 31.47 | 1873 |
+| dma | 36608 | 792 / 12.38 | 562 |
+| epilogue | 1148667 | 1351 / 21.11 | 818 |
+| enforce | 165 | 3229 / 50.45 | 3113 |
+| view | 1631273 | 335 / 5.23 | 298 |
 
-Entries that interrupted an executing Job: Task 0: 37120, Task 1: 894, Task 2: 1006519, Task 3: 49178, Task 4: 2262, Task 5: 3310, Task 6: 992
+Entries that interrupted an executing Job: Task 0: 37673, Task 1: 887, Task 2: 1006622, Task 3: 49159, Task 4: 2088, Task 5: 3195, Task 6: 983
 
-Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 3 (timer), 9047 cycles; Task 1: 2 (dispatch, timer), 7529 cycles; Task 2: 32 (dispatch, timer, intake), 100312 cycles; Task 3: 4 (dispatch, timer, intake), 11833 cycles; Task 4: 4 (dispatch, timer), 12850 cycles; Task 5: 3 (dispatch, timer), 10230 cycles; Task 6: 5 (dispatch, timer), 16606 cycles
+Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 2 (timer), 6082 cycles; Task 1: 2 (dispatch, timer), 7306 cycles; Task 2: 32 (dispatch, timer, intake), 97204 cycles; Task 3: 4 (dispatch, timer, intake), 11577 cycles; Task 4: 3 (dispatch, timer), 9701 cycles; Task 5: 4 (dispatch, timer, intake), 12886 cycles; Task 6: 5 (dispatch, timer), 16450 cycles
 
 The last recorded Releases (Task, nominal instant, lag):
 
-- Task 0 at 3659940.000 ms, 3583 cycles
-- Task 2 at 3659940.000 ms, 3583 cycles
-- Task 0 at 3659950.000 ms, 4721 cycles
-- Task 5 at 3659950.000 ms, 4721 cycles
-- Task 0 at 3659960.000 ms, 3851 cycles
-- Task 2 at 3659960.000 ms, 3851 cycles
-- Task 3 at 3659960.000 ms, 3851 cycles
-- Task 0 at 3659970.000 ms, 3797 cycles
-- Task 5 at 3659975.000 ms, 3717 cycles
-- Task 0 at 3659980.000 ms, 3587 cycles
-- Task 2 at 3659980.000 ms, 3587 cycles
-- Task 0 at 3659990.000 ms, 3753 cycles
+- Task 0 at 3659940.000 ms, 3482 cycles
+- Task 2 at 3659940.000 ms, 3482 cycles
+- Task 0 at 3659950.000 ms, 4086 cycles
+- Task 5 at 3659950.000 ms, 4086 cycles
+- Task 0 at 3659960.000 ms, 3810 cycles
+- Task 2 at 3659960.000 ms, 3810 cycles
+- Task 3 at 3659960.000 ms, 3810 cycles
+- Task 0 at 3659970.000 ms, 3910 cycles
+- Task 5 at 3659975.000 ms, 3830 cycles
+- Task 0 at 3659980.000 ms, 3482 cycles
+- Task 2 at 3659980.000 ms, 3482 cycles
+- Task 0 at 3659990.000 ms, 3370 cycles
 
 ## The Kernel's masked spans (11.13)
 
-Every run of Kernel entries with no return to a Job between them (a pending Kernel-level interrupt is taken at each entry's return), 157480222 of them, the longest 23469 cycles (366.7 µs), closed by a dispatch entry:
+Every run of Kernel entries with no return to a Job between them (a pending Kernel-level interrupt is taken at each entry's return), 153460178 of them, the longest 19629 cycles (306.7 µs), closed by a dispatch entry:
 
 | Span (cycles) | Spans |
 |---|---|
-| 512 to 1023 (8.0 to 16.0 µs) | 153820333 |
-| 1024 to 2047 (16.0 to 32.0 µs) | 1134354 |
-| 2048 to 4095 (32.0 to 64.0 µs) | 823326 |
-| 4096 to 8191 (64.0 to 128.0 µs) | 1195493 |
-| 8192 to 16383 (128.0 to 256.0 µs) | 506326 |
-| 16384 to 32767 (256.0 to 512.0 µs) | 390 |
+| 512 to 1023 (8.0 to 16.0 µs) | 149799495 |
+| 1024 to 2047 (16.0 to 32.0 µs) | 1233332 |
+| 2048 to 4095 (32.0 to 64.0 µs) | 820102 |
+| 4096 to 8191 (64.0 to 128.0 µs) | 1113028 |
+| 8192 to 16383 (128.0 to 256.0 µs) | 493942 |
+| 16384 to 32767 (256.0 to 512.0 µs) | 279 |
 
 | Closing entry | Spans | Longest (cycles / µs) |
 |---|---|---|
-| dispatch | 1140093 | 23469 / 366.7 |
-| timer | 676724 | 22675 / 354.3 |
-| job_end | 155211239 | 6812 / 106.4 |
-| epilogue | 452166 | 8362 / 130.7 |
+| dispatch | 1140277 | 19629 / 306.7 |
+| timer | 678447 | 16094 / 251.5 |
+| job_end | 151189433 | 6608 / 103.2 |
+| epilogue | 452021 | 6875 / 107.4 |
 
-The longest one's 6 entries, in order (cycles from its start; the gap is the time since the entry before ended: stubs, unwinding, exception entry):
+The longest one's 5 entries, in order (cycles from its start; the gap is the time since the entry before ended: stubs, unwinding, exception entry):
 
 | # | Entry | Begins | Ends | Rust half (cycles / µs) | Gap before (cycles / µs) |
 |---|---|---|---|---|---|
-| 1 | job_end, an unwind follows, exception 37 pending | 0 | 2704 | 2704 / 42.2 | 0 / 0.0 |
-| 2 | epilogue, exception 24 pending | 2898 | 4438 | 1540 / 24.1 | 194 / 3.0 |
-| 3 | timer, exception 37 pending | 4723 | 8610 | 3887 / 60.7 | 285 / 4.5 |
-| 4 | dispatch, started a Job, exception 24 pending | 8903 | 12656 | 3753 / 58.6 | 293 / 4.6 |
-| 5 | timer, exception 36 pending | 12932 | 19375 | 6443 / 100.7 | 276 / 4.3 |
-| 6 | dispatch, started a Job | 19668 | 23469 | 3801 / 59.4 | 293 / 4.6 |
+| 1 | timer, exception 22 pending | 0 | 3203 | 3203 / 50.0 | 0 / 0.0 |
+| 2 | intake, exception 40 pending | 3494 | 6162 | 2668 / 41.7 | 291 / 4.5 |
+| 3 | dispatch, started a Job, exception 24 pending | 6453 | 9944 | 3491 / 54.5 | 291 / 4.5 |
+| 4 | timer, exception 36 pending | 10271 | 15571 | 5300 / 82.8 | 327 / 5.1 |
+| 5 | dispatch, started a Job | 15870 | 19629 | 3759 / 58.7 | 299 / 4.7 |
 
-Rust halves 22128 cycles (345.8 µs), between them 1341 cycles (21.0 µs).
+Rust halves 18421 cycles (287.8 µs), between them 1208 cycles (18.9 µs).
 
 ## The Kernel's holds (L_kernel)
 
-Every stretch in which a pending Kernel-level interrupt could not be taken (one handler from its Rust half's beginning to its end, with the unwind it runs before it returns), 159080339 of them, the longest 7120 cycles (111.2 µs), closed by a timer entry:
+Every stretch in which a pending Kernel-level interrupt could not be taken (one handler from its Rust half's beginning to its end, with the unwind it runs before it returns), 155071697 of them, the longest 6941 cycles (108.5 µs), closed by a timer entry:
 
 The longest was one entry: timer, exception 36 pending.
 
 | Closing entry | Longest (cycles / µs) |
 |---|---|
-| dispatch | 3957 / 61.8 |
-| timer | 7120 / 111.2 |
-| job_end | 2387 / 37.3 |
-| epilogue | 4665 / 72.9 |
+| dispatch | 3944 / 61.6 |
+| timer | 6941 / 108.5 |
+| job_end | 2343 / 36.6 |
+| epilogue | 4642 / 72.5 |
 
 ## The Kernel's events
 
-1247 events mirrored (512 held, 0 of them the post-detach reboot's): overrun of Task 2: 67, deadline_miss of Task 2: 187, release_overlap of Task 2: 188, mit_violation of Task 2: 68, operating_end of Task none: 1, safe_state of Task none: 1; the trace never froze during the run
+98 events mirrored (98 held, 0 of them the post-detach reboot's): overrun of Task 2: 13, deadline_miss of Task 0: 1, deadline_miss of Task 2: 35, release_overlap of Task 2: 35, mit_violation of Task 2: 13, debugger of Task none: 1; the trace froze at event 97 (deadline_miss of Task 0 at 532780.013 ms)
+
+| Seq | Instant (ms) | Kind | Task | Partition | Detail |
+|---|---|---|---|---|---|
+| 97 | 532780.013 | deadline_miss | 0 | 0 | 0x0 |
 
 ## Dispatch timeline (trace pins)
 
 | Task | Executing (samples) | Runs | Longest run (ms) |
 |---|---|---|---|
-| 0 | 6681584 | 368886 | 0.350 |
-| 1 | 567146 | 122041 | 0.170 |
-| 2 | 228744704 | 647828 | 12.340 |
-| 3 | 28011617 | 106944 | 3.200 |
-| 4 | 941059 | 204311 | 0.190 |
-| 5 | 1523271 | 147445 | 0.230 |
-| 6 | 450446 | 36962 | 0.300 |
-| none | 99076146 | 665922 | 7.230 |
+| 0 | 6597275 | 368800 | 0.330 |
+| 1 | 567624 | 122048 | 0.170 |
+| 2 | 228713758 | 647908 | 12.330 |
+| 3 | 28007548 | 106897 | 3.160 |
+| 4 | 936898 | 204160 | 0.180 |
+| 5 | 1506999 | 147448 | 0.230 |
+| 6 | 446319 | 36951 | 0.300 |
+| none | 99218833 | 666055 | 7.240 |
 
 ## Commands
 
@@ -196,16 +199,16 @@ sensor=182835
 log=91500
 pulse=203333
 echo=121999
-blocked_releases=182947
+blocked_releases=182939
 filter=146400
 filter_state_bits=1120403452
 sampler=36600
 dma_ok=36600
 loop:part0:spin_ms:spin=0
-loop:part0:sensor:hold=745
-loop:part0:sensor:late=2005
+loop:part0:sensor:hold=726
+loop:part0:sensor:late=1951
 loop:part1:spin_ms:spin=0
-loop:part1:log:busy=187
+loop:part1:log:busy=182
 loop:part2:filter:hold=0
 loop:part2:spin_ms:spin=0
 dma_end=36599
@@ -238,11 +241,11 @@ late_events_seen=30
 overload_misses=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.45s
+     Finished in 8.30s
 ```
 
 ## Observed response times against the measured WCRTs (task 19.4, R18.7, R29.5)
 
-The Analyzer on this run's records (docs/hil/kernel_timing_nrf52840_timing.json): exit 1. 
+The Analyzer on this run's records (docs/hil/kernel_timing_nrf52840_timing.json, with docs/hil/kernel_timing_nrf52840_response.json): exit 1. 
 
-Not judged, as the configuration intends: [R28.4] the WCET of Task `part0.sensor` (3665613 cycles) exceeds its Budget (832000 cycles) (the injected overruns of the release-timing configuration, Verification_Plan 11.6; the schedulability claim is the plain and stress configurations' of 11.14).
+Not judged, as the configuration intends: [R28.4] the WCET of Task `part0.sensor` (3667708 cycles) exceeds its Budget (832000 cycles) (the injected overruns of the release-timing configuration, Verification_Plan 11.6; the schedulability claim is the plain and stress configurations' of 11.14).

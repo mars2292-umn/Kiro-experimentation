@@ -36,7 +36,7 @@ pub fn build(
         "This analysis assumes a single core (R27.5): it is no evidence for a multi-core configuration.".to_string(),
         "Interference bounds assume the Overrun handling of R18 (R18.9): a Task of a Partition whose Overrun_Response stops overrunning Jobs is charged Budget + Δ_detect + Δ_enforce + its longest Critical_Section; other Tasks are charged their Budget.".to_string(),
         "Every offset is treated as zero (synchronous release, R29.1); release jitter J_rel applies to every Task.".to_string(),
-        "O_i holds Δ_dispatch for each Task of a lower Priority (dispatch vectors deferred while a dispatch stub is at its entry instruction, R29.3); E_j holds one, Task j's own (R29.4).".to_string(),
+        "O_i holds Δ_dispatch for each Task of a lower Priority (dispatch vectors deferred while a dispatch stub is at its entry instruction, R29.3); E_j holds one, Task j's own (R29.4). Both hold one more for the second entry of the Job's own vector and one with the Health_Monitor response (the stub entry a Job-ending response owes).".to_string(),
     ];
     if !unprotected_partitions.is_empty() {
         statements.push(format!(

@@ -358,7 +358,7 @@ theorem coreD {cfg : logic.Config NT NR NP}
     rw [hs3] at hs2
     have hOd : specOd tasks ti p (siteCount sites i sites.length) any_fpu
         = specO ti p (siteCount sites i sites.length) any_fpu
-          + (p.dispatch.val * lowerTasks tasks ti + p.dispatch.val) := by
+          + (p.dispatch.val * lowerTasks tasks ti + p.dispatch.val) + p.dispatch.val := by
       unfold specOd; rw [Nat.mul_succ]
     have hgl := gTask_low tasks p ti
     have hOge : p.timer.val ≤ specO ti p (siteCount sites i sites.length) any_fpu := by
