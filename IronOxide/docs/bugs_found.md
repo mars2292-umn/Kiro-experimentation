@@ -436,7 +436,7 @@ These are defects of the evidence, not of the flight code: a statement that was 
 
 **PF-8. The `Follows` hypotheses were unsatisfiable, so the machine-level Property 18 theorems were vacuous (2026-12-04).**
 - *Found by:* looking for a witness, after the audit of 2026-12-03 asked for one for every hypothesis structure.
-- *What:* the `lock` field cannot hold of any execution in which a Job enters a Critical_Section twice. This is proven as a theorem for all-sporadic configurations (`Sched/FollowsFinding.lean`); the periodic case is not covered by that proof.
+- *What:* the `lock` field cannot hold of any execution in which a Job enters a Critical_Section twice. This is proven as a theorem for all-sporadic configurations (`Sched/FollowsFinding.lean`); the periodic case is not covered by that proof. The lock count is not the only reason (2026-12-11): the fields are also asked of every time reading the Kernel accepts, which the run cannot follow with a Job on the stack; an argument, not a Lean proof (`docs/verification_plan.md`, the passage of that date).
 - *Corrected:* the hypotheses are restated per execution (`Along`, `property18_along` in `Sched/FollowsExec.lean`) and witnessed (`AlongWitness.lean`, `WitnessRelease.lean`). The run-level theorems over `KReach` were never affected.
 - *Assured now:* `docs/proof_witnesses.toml` and `cargo xtask witnesses`: a hypothesis structure must name a witness or be listed as open (PF-9).
 
