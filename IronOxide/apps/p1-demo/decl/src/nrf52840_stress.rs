@@ -45,7 +45,12 @@ rsk::app! {
                       priority = 7, resources = [state, in_cs], raises = [tick]);
         task echo (sporadic, signal = tick, mit = 20.ms(), mit_policy = defer, deadline = 20.ms(),
                    budget = 350.us(), priority = 6);
-        task sensor (periodic, period = 20.ms(), offset = 5.ms(), deadline = 20.ms(), budget = 7800.us(),
+        // Budget 6.5 ms since 2026-12-11 (7.8 ms until then): with the records
+        // of 2026-12-10 (the register clears of R16.11) and the Δ_dispatch
+        // that goes with Δ_hm (R29.3) the set's utilization passed 100 % and
+        // the Analyzer computed no WCRT; `sensor`'s measured WCET with its
+        // margin is 6.34 ms or less.
+        task sensor (periodic, period = 20.ms(), offset = 5.ms(), deadline = 20.ms(), budget = 6500.us(),
                      priority = 5, resources = [state, in_cs]);
     }
 

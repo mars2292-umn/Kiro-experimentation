@@ -63,7 +63,11 @@ rsk::app! {
         // 17,109 cycles (267 us) and `sampler` 1,306,517 cycles of slack, and
         // the Budget stays above the measured Job with the margin (7.9 ms,
         // the floor R28.4 allows).
-        task sensor (periodic, period = 20.ms(), offset = 5.ms(), deadline = 20.ms(), budget = 7000.us(),
+        // 2026-12-11 (the user's decision): the configuration's margin is 15 %
+        // and four Budgets are lower (sensor 6.4 ms, pulse 250 us, filter 600 us,
+        // sampler 800 us): with the records of 2026-12-10 and the Δ_dispatch that
+        // goes with Δ_hm (R29.3) the set stood at 104 %.
+        task sensor (periodic, period = 20.ms(), offset = 5.ms(), deadline = 20.ms(), budget = 6400.us(),
                      priority = 5, resources = [state, in_cs]);
     }
 
@@ -88,7 +92,7 @@ rsk::app! {
         // Budget cannot go below its measured Job with the margin (R28.4).
         task log (periodic, period = 40.ms(), deadline = 40.ms(), budget = 4500.us(), priority = 2);
         task pulse (sporadic, binds = GPIOTE, mit = 15.ms(), mit_policy = defer, deadline = 15.ms(),
-                    budget = 500.us(), priority = 4);
+                    budget = 250.us(), priority = 4);
     }
 
     partition part2 (level = B, crate = p1_demo_part2, code = 32.KiB(), ram = 32.KiB(), stack = 4.KiB(),
@@ -131,7 +135,7 @@ rsk::app! {
         state sampler.rx2_held: rsk::DmaHeld = rsk::DmaHeld::none();
         state sampler.dma_end: u32 = 0;
         state sampler.dma_after_stop: u32 = 0;
-        task filter (periodic, period = 25.ms(), deadline = 25.ms(), budget = 800.us(), priority = 3, fpu,
+        task filter (periodic, period = 25.ms(), deadline = 25.ms(), budget = 600.us(), priority = 3, fpu,
                      resources = [stats]);
         // Budget 600 µs here (500 in the plain demo): the first Job of the
         // run starts the EasyDMA traffic scenario (task 19.2; eight Kernel
@@ -144,7 +148,7 @@ rsk::app! {
         // 2026-12-02: that day's run had seven Kernel entries inside the longest
         // Job (four in the record before) and measured 53,582 cycles with the
         // margin against 44,800.
-        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 1.ms(),
+        task sampler (periodic, period = 100.ms(), deadline = 100.ms(), budget = 800.us(),
                       priority = 1, resources = [stats]);
     }
 

@@ -1,13 +1,13 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:302cb997256d0206df819e4c902b0bfbc48a5c51238e5b256e6d4b7c40ac8572",
+  "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
   "target": "nrf52840_coverage/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
   "parameters": [
     {
       "symbol": "j_rel",
-      "cycles": 7310,
+      "cycles": 6813,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -16,8 +16,8 @@
       ],
       "measured": {
         "runs": 40495,
-        "max_observed": 5848,
-        "margin_percent": 25,
+        "max_observed": 5924,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -29,18 +29,18 @@
     },
     {
       "symbol": "delta_stamp",
-      "cycles": 7553,
+      "cycles": 6917,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "from the Release_Source edge, latched by the time base through PPI (GPIOTE IN[0] to TIMER0 CAPTURE[3]), to the intake handler's timestamp of the event: the masking of any Kernel entry in progress, the exception entry, and the handler's own read (1172 ticks at 16000000 per cycle group of 4; the Kernel's record, task 19.3)",
+        "from the Release_Source edge, latched by the time base through PPI (GPIOTE IN[0] to TIMER0 CAPTURE[3]), to the intake handler's timestamp of the event: the masking of any Kernel entry in progress, the exception entry, and the handler's own read (1193 ticks at 16000000 per cycle group of 4; the Kernel's record, task 19.3)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included",
-        "the parts (2026-12-06): the longest hold of the run, 5570 cycles over 3984566 holds, plus the clear path, 472 cycles, the largest lag of the 6605 edges that arrived with no hold in progress: 6042 cycles; the run's own largest lag: 4688 cycles; the record's value is the larger, the parts' sum"
+        "the parts (2026-12-06): the longest hold of the run, 5570 cycles over 3984643 holds, plus the clear path, 444 cycles, the largest lag of the 6584 edges that arrived with no hold in progress: 6014 cycles; the run's own largest lag: 4772 cycles; the record's value is the larger, the parts' sum"
       ],
       "measured": {
-        "runs": 10000,
-        "max_observed": 6042,
-        "margin_percent": 25,
+        "runs": 9999,
+        "max_observed": 6014,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -52,18 +52,18 @@
     },
     {
       "symbol": "delta_wake",
-      "cycles": 7553,
+      "cycles": 6917,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
         "from a Release_Source edge that arrived with no Job executing (the processor in the idle activity's WFI), latched by the time base through PPI, to the intake handler's timestamp: the wake-up from sleep, with the exception entry and the handler's read of the time base after it (an upper bound of the wake-up alone)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included",
-        "the parts (2026-12-06): the longest hold of the run, 5570 cycles over 3984566 holds, plus the clear path, 472 cycles, the largest lag of the 6605 edges that arrived with no hold in progress: 6042 cycles; the run's own largest lag: 3924 cycles; the record's value is the larger, the parts' sum"
+        "the parts (2026-12-06): the longest hold of the run, 5570 cycles over 3984643 holds, plus the clear path, 444 cycles, the largest lag of the 6584 edges that arrived with no hold in progress: 6014 cycles; the run's own largest lag: 3980 cycles; the record's value is the larger, the parts' sum"
       ],
       "measured": {
-        "runs": 5798,
-        "max_observed": 6042,
-        "margin_percent": 25,
+        "runs": 5718,
+        "max_observed": 6014,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -75,17 +75,17 @@
     },
     {
       "symbol": "l_kernel",
-      "cycles": 6963,
+      "cycles": 6406,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (5570 cycles over 1 entries, closed by a timer entry; the longest single Rust half 3870; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 18758 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
+        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (5570 cycles over 1 entries, closed by a timer entry; the longest single Rust half 3870; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 15030 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 3984566,
+        "runs": 3984643,
         "max_observed": 5570,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -97,7 +97,7 @@
     },
     {
       "symbol": "delta_dispatch",
-      "cycles": 4085,
+      "cycles": 3772,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -106,8 +106,8 @@
       ],
       "measured": {
         "runs": 56497,
-        "max_observed": 3268,
-        "margin_percent": 25,
+        "max_observed": 3280,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -119,7 +119,7 @@
     },
     {
       "symbol": "delta_timer",
-      "cycles": 4838,
+      "cycles": 4451,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -127,9 +127,9 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 46220,
+        "runs": 46224,
         "max_observed": 3870,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -141,7 +141,7 @@
     },
     {
       "symbol": "delta_detect",
-      "cycles": 4838,
+      "cycles": 4451,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -149,9 +149,9 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 46220,
+        "runs": 46224,
         "max_observed": 3870,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -163,7 +163,7 @@
     },
     {
       "symbol": "delta_lock_in",
-      "cycles": 647,
+      "cycles": 595,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -173,7 +173,7 @@
       "measured": {
         "runs": 71997,
         "max_observed": 517,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -185,7 +185,7 @@
     },
     {
       "symbol": "delta_lock_out",
-      "cycles": 2313,
+      "cycles": 2128,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -195,7 +195,7 @@
       "measured": {
         "runs": 71997,
         "max_observed": 1850,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -207,7 +207,7 @@
     },
     {
       "symbol": "delta_complete",
-      "cycles": 4302,
+      "cycles": 3860,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -216,8 +216,8 @@
       ],
       "measured": {
         "runs": 56497,
-        "max_observed": 3441,
-        "margin_percent": 25,
+        "max_observed": 3356,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -229,7 +229,7 @@
     },
     {
       "symbol": "delta_svc",
-      "cycles": 379,
+      "cycles": 349,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -237,9 +237,9 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 3528276,
+        "runs": 3528350,
         "max_observed": 303,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -251,7 +251,7 @@
     },
     {
       "symbol": "delta_dma_write",
-      "cycles": 1012,
+      "cycles": 931,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -261,7 +261,7 @@
       "measured": {
         "runs": 1860,
         "max_observed": 809,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -273,7 +273,7 @@
     },
     {
       "symbol": "delta_view",
-      "cycles": 419,
+      "cycles": 386,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -281,9 +281,9 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 69186,
+        "runs": 69237,
         "max_observed": 335,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -295,7 +295,7 @@
     },
     {
       "symbol": "delta_send",
-      "cycles": 2855,
+      "cycles": 2627,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -305,7 +305,7 @@
       "measured": {
         "runs": 44552,
         "max_observed": 2284,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",
@@ -317,7 +317,7 @@
     },
     {
       "symbol": "delta_recv",
-      "cycles": 1235,
+      "cycles": 1137,
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
@@ -327,7 +327,7 @@
       "measured": {
         "runs": 90671,
         "max_observed": 988,
-        "margin_percent": 25,
+        "margin_percent": 15,
         "coverage_branch_percent": 0,
         "scenarios": [
           "nrf52840_measure (180 s)",

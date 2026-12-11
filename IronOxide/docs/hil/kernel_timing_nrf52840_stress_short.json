@@ -1,6 +1,6 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:c46f037d6850a66b0fbdb536a21611ffa7d24d416e3f631147b7a053154dd44e",
+  "binary_hash": "sha256:665e004659366e9a28cc10a21d99cc059d11907ea4036b29e9c25831e5b4212c",
   "target": "nrf52840/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
@@ -59,7 +59,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 4234720,
+        "runs": 4234722,
         "max_observed": 7469,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -213,7 +213,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 3888523,
+        "runs": 3888525,
         "max_observed": 294,
         "margin_percent": 15,
         "coverage_branch_percent": 0,

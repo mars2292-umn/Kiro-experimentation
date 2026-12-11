@@ -34,8 +34,8 @@
 //! # What the theory gives and where this checker deviates (R38.6, R61)
 //!
 //! Projection and merge are the standard ones of multiparty session types
-//! (the full merge of external choices, as Rumpsteak's checker and Scribble
-//! implement them, RN-22). The bound differs on purpose: Rumpsteak's
+//! (the full merge of external choices, as Scribble implements it). The
+//! bound differs on purpose from the theory's:
 //! k-multiparty compatibility (Lange and Yoshida) asks for a `k` under which
 //! *some* k-bounded execution fires every send, an existential bound that
 //! proves safety for unbounded channels. The Kernel's channels are finite
@@ -49,8 +49,9 @@
 //! what k-MC checks: no deadlock, no orphan message, no unspecified
 //! reception, over every interleaving within the declared capacity.
 //!
-//! Rumpsteak itself is not vendored (R58.1) and is not run here; the
-//! differential evidence for Property 20 is the agreement, over generated
+//! No comparison with another checker is made (the one the design first
+//! named is purely a research prototype; dropped 2026-12-11): the
+//! evidence for Property 20 is the agreement, over generated
 //! Protocols, between the synchronous traces of the global type and those
 //! of the product of its projections (`tests/property20.rs`).
 //!

@@ -8,10 +8,9 @@
 //! fails under R41.1 when k > 1), and (c) the projection does not depend on
 //! the order the roles are declared in.
 //!
-//! Rumpsteak's k-MC checker is not vendored (R58.1) and computes an
-//! existential bound where this checker computes the universal one (see the
-//! crate documentation), so the differential check of the design is against
-//! the global type's own semantics.
+//! The check is against the global type's own semantics. No comparison
+//! with another checker is made: the one the design first named is purely
+//! a research prototype (dropped 2026-12-11).
 
 #![forbid(unsafe_code)]
 

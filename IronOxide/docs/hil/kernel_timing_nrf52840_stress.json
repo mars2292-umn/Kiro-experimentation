@@ -1,6 +1,6 @@
 {
   "schema": "rsk-kernel-timing/1",
-  "binary_hash": "sha256:600677f96637874b6055a56d14056f97d12b160a5bc78d5550597812cd98be69",
+  "binary_hash": "sha256:2a60532f0ebd37e57441d02e3ba891e3bc0ebddc29848d2d49f6ab99fa0d257a",
   "target": "nrf52840/r0p1",
   "clock_hz": 64000000,
   "icache": "off",
@@ -55,11 +55,11 @@
       "method": "measured",
       "tool": "rsk-hil release-timing record",
       "conditions": [
-        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (7469 cycles over 2 entries, closed by a epilogue entry; the longest single Rust half 5317; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 25280 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
+        "the longest hold of the run: the longest stretch in which a pending Kernel-level interrupt could not be taken, one handler from its Rust half's beginning to its end with the unwind it runs before it returns (7469 cycles over 2 entries, closed by a epilogue entry; the longest single Rust half 5317; the longest run of entries back to back, each taken at an exception return and charged by the Analyzer as its own event's interference, 25352 cycles) (task 19.3, 11.13; a static cycle bound needs a timing model the loop-bound report of PR-16 does not give)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 86101159,
+        "runs": 86101829,
         "max_observed": 7469,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -81,7 +81,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1188350,
+        "runs": 1188349,
         "max_observed": 3282,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -103,7 +103,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1045168,
+        "runs": 1045190,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -125,7 +125,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1045168,
+        "runs": 1045190,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -213,7 +213,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 79061627,
+        "runs": 79062276,
         "max_observed": 294,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -301,7 +301,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1471046,
+        "runs": 1471078,
         "max_observed": 335,
         "margin_percent": 15,
         "coverage_branch_percent": 0,

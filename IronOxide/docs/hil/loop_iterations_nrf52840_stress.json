@@ -1,7 +1,7 @@
 {
   "schema": "rsk-loop-iterations/1",
   "configuration": "nrf52840_stress",
-  "binary_hash": "sha256:600677f96637874b6055a56d14056f97d12b160a5bc78d5550597812cd98be69",
+  "binary_hash": "sha256:2a60532f0ebd37e57441d02e3ba891e3bc0ebddc29848d2d49f6ab99fa0d257a",
   "loops": [
     {
       "key": "loop:part0:spin_ms:spin",

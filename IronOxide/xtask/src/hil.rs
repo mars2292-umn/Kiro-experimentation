@@ -107,13 +107,16 @@ pub const NO_JUMP_TABLES_FLAG: &str = "-Cjump-tables=no";
 /// 2026-12-04, Verification_Plan 11.5): at 25 % their measured terms put
 /// Σ E_j/T_j at 101 % once the second-entry term was added, so the Analyzer
 /// computed no WCRT for the rig's step to hold the observed responses
-/// against. Every other configuration keeps `MARGIN_PERCENT`.
+/// against. Since 2026-12-11 (the user's decision) the measure
+/// configuration has it too: with the records of 2026-12-10 and the
+/// Δ_dispatch that goes with Δ_hm (R29.3) it stood at 104 % at 25 %. Every
+/// other configuration keeps `MARGIN_PERCENT`.
 pub const STRESS_MARGIN_PERCENT: u64 = 15;
 
 /// The margin `m` of R34.6 for a measurement configuration.
 pub fn margin_percent(variant: &str) -> u64 {
     match variant {
-        "nrf52840_stress" | "nrf52840_stress_short" => STRESS_MARGIN_PERCENT,
+        "nrf52840_stress" | "nrf52840_stress_short" | "nrf52840_measure" => STRESS_MARGIN_PERCENT,
         _ => MARGIN_PERCENT,
     }
 }

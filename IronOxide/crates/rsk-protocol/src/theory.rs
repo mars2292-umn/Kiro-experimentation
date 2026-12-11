@@ -2079,7 +2079,7 @@ pub open spec fn wfn(g: G, n: int) -> bool {
     wfn_at(g, n, Seq::<bool>::empty())
 }
 
-/// The full merge of two local types (R38.3; Rumpsteak's and Scribble's):
+/// The full merge of two local types (R38.3; Scribble's):
 /// equal types merge to themselves; two external choices from the same
 /// role merge branch by branch, a label present in both continuing as the
 /// merge of its continuations and a label present in one alone kept;
