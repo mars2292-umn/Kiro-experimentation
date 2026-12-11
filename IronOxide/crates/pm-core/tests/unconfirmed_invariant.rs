@@ -21,10 +21,15 @@
 //! handed the driver's flags; docs/verification_plan.md, "Finding 44
 //! proven"), and is part of the declared invariant of `timing`. The search
 //! stays as a check of the stronger invariant (`holds`: a Pace the step
-//! could account has a report to come), which is not proven, with two
+//! could account has a report to come), with two
 //! checks added on that date: in a Mode that paces the ventricle an atrial
 //! Pace is pending only with a ventricular one, and an armed compare is at
 //! the instant the state has pending.
+//!
+//! 2026-12-11: the stronger invariant and the first of the two checks are
+//! proven by the App_Prover (`paces_inv` of the Therapy_Partition,
+//! `pm_core::pair_inv`); the second, about the compare's instant, is not.
+//! The search stays as a test of both against a driver's model.
 #![forbid(unsafe_code)]
 
 use pm_core::*;
@@ -183,7 +188,7 @@ fn run(mode: Mode, seed: u64, events: usize, commands: bool) {
                 next_tick += 20_000;
             }
         }
-        // 2026-12-06, two more checks, toward "pacing goes on" (not proven):
+        // 2026-12-06, two more checks, toward "pacing goes on" (proven 2026-12-11, but for the compare's instant):
         // what an induction over the Jobs would need besides `holds`, and
         // that a compare armed for a Pace the step could account is at the
         // instant the state has the Pace pending.

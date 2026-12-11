@@ -1,6 +1,7 @@
 import Sched.ResetAll
 import Sched.TablesAdapter
 import Sched.SvcFrameApart
+import Sched.WitnessesLast
 import Tab.Nrf52840.Proofs
 open Aeneas Aeneas.Std Result
 
@@ -163,5 +164,14 @@ theorem stack_apart
   obtain ⟨_, pl, hx, e1, e2⟩ := stack_region p b t hb ht h32
   have := layout_stacks_apart pl (List.mem_of_getElem? hx)
   omega
+
+/-- **The tables bind a dispatch vector to every Task of this
+configuration** (`hdvt` of `P18.jr_sim`; 2026-12-11, from `tables_facts` by
+`P18.dvt_of_facts`). -/
+theorem tables_dvt {ti : _root_.rsk_kernel.arch.cm4.entry.Tables (_root_.rsk_kernel.arch.cm4.SysTables S)}
+    {sti : _root_.rsk_kernel.arch.SystemTables S} (ha : P18.IsSysTables ti sti) (hs : IsSys sti)
+    (tables : _root_.rsk_kernel.arch.cm4.SysTables S) :
+    ∀ u, u < NT.val → P18.DV ti tables (vectorOf u) :=
+  P18.dvt_of_facts (tables_facts ha hs tables) (by rw [nt_eq]; scalar_tac)
 
 end rsk_system

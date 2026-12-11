@@ -48,6 +48,9 @@ pub use state::{Atr, AtrPhase, ChamberState, Pending, State, Therapy};
 // in a state, as the App_Prover reads it.
 #[cfg(creusot)]
 pub use state::{params_of, same_set};
+// For the Therapy_Partition's "pacing goes on" (2026-12-11).
+#[cfg(creusot)]
+pub use step::{armed_after, armed_or_live, cmd_single, lemma_named_single, lemma_params_single, lemma_por, lemma_programmable_single, pair_inv, sets_single, single_m};
 pub use step::{accounted, escape_modifiers, rearmed, step, step_armed};
 pub use time::Micros;
 pub use validate::{delivered_in_e1, delivered_in_e2, validate, validate_temporary, word, NOMINAL_WORDS, WORDS};

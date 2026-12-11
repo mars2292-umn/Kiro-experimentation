@@ -102,6 +102,9 @@ pub struct Mode {
 
 #[inline(always)]
 /// A Mode from its four properties.
+// 2026-12-11: the contract, so that the App_Prover reads the named Modes
+// below off their definitions.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result.paces == paces && result.senses == senses && result.response == response && result.adaptive == adaptive))]
 pub const fn mode(paces: Chambers, senses: Chambers, response: Response, adaptive: bool) -> Mode {
     Mode { paces, senses, response, adaptive }
 }
@@ -155,6 +158,7 @@ impl Mode {
     /// The rate-adaptive form of this Mode.
     #[inline(always)]
     #[must_use]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result.paces == self.paces && result.senses == self.senses && result.response == self.response && result.adaptive))]
     pub const fn rate_adaptive(self) -> Mode {
         Mode { adaptive: true, ..self }
     }

@@ -17,6 +17,11 @@
 # `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
 # the list of what is still assumed without an instance.
 
+# 2026-12-11: six more witnesses (Sched/WitnessesLast.lean,
+# Tab/Qemu/WitnessSame.lean, Tab/Qemu/WitnessTabT.lean,
+# Tools/WitnessFlow.lean). The eight `Follows*` structures stay open: they
+# are proven unsatisfiable where a Task locks (Sched/FollowsFinding.lean).
+#
 # 2026-12-10: twenty-one more witnesses (Tab/Qemu/WitnessMore.lean,
 # WitnessLayout.lean, WitnessBound.lean, WitnessInv.lean,
 # Sched/WitnessesMore.lean).
@@ -82,7 +87,9 @@ on = "the Kernel's wrap extension"
 [[structure]]
 name = "FlowL"
 file = "Tools/LinkFlowProofs.lean"
-open = "`flow_ok_sound` gives it for a body the Link_Checker's flow check accepts; no concrete body with an accepted certificate is evaluated in Lean."
+witness = "witness_FlowL"
+witness_file = "Tools/WitnessFlow.lean"
+on = "the two-byte body `bx lr` at address 256 with its one-instruction certificate (no `it` mark, no function that does not return, height 0, a frame of 0 bytes): the compiled `flow_v::flow_ok` evaluated to `true` on it through every function it calls, the decoder among them (`witness_flow_ok`), then `flow_ok_sound`. Not one of the Kernel's bodies"
 
 [[structure]]
 name = "Follows"
@@ -295,7 +302,9 @@ on = "the QEMU demo's generated LAYOUT, read as a value of the Kernel's type (`t
 [[structure]]
 name = "LayoutSame"
 file = "Sched/CrcJoin.lean"
-open = "As `TablesSame`, for the layout image."
+witness = "witness_LayoutSame"
+witness_file = "Tab/Qemu/WitnessSame.lean"
+on = "the QEMU demo's generated LAYOUT and the layout image of the Config_Checker's types built from it field by field (`layout_same_ex`, Sched/WitnessesLast.lean, which gives one for every layout). The image is built in Lean from the layout; it is not the image the Config_Checker decodes from a binary"
 
 [[structure]]
 name = "LeavesT"
@@ -328,7 +337,9 @@ on = "Partition 1 of the QEMU demo's generated LAYOUT (`partW` proves it of each
 [[structure]]
 name = "Popped"
 file = "Sched/ArchInv.lean"
-open = "A relation of the level records across an unwind (`Sched/ArchInv.lean`); established inside the proofs of the cores, no closed instance is stated."
+witness = "witness_Popped"
+witness_file = "Sched/WitnessesLast.lean"
+on = "a hand-built unwind: no Job on the Kernel's stack, one record active at level 3 (a Job the Kernel has ended and Kernel_Arch has not unwound), and the records after it is popped. The values are chosen by hand, not reached by a run"
 
 [[structure]]
 name = "QBound"
@@ -396,7 +407,9 @@ on = "the identity rest of the register model (restId)"
 [[structure]]
 name = "STabT"
 file = "Sched/TablesAdapter.lean"
-open = "It asks every member of a generated `SystemTables` instance to return; the translation leaves out `task_entry_address` (function-pointer casts), so no whole instance exists in Lean."
+witness = "witness_STabT"
+witness_file = "Tab/Qemu/WitnessTabT.lean"
+on = "an instance over the unit type (`stiT`) whose seven members that walk the Tasks and the Partitions are the QEMU demo's generated accessors (`binding`, `dispatch_vector`, `intake_vector`, `stack_top`, `stack_bottom`, `TIMER_VECTOR`, the line count); the other sixteen are constants filled in by hand (`task_entry_address` and `endpoint_storage` are not translated, `dma`/`signal`/`endpoint` are translated over the table translation's own copies of the record types, the eleven plain constants are fixed values). Not the crate's own `impl SystemTables`"
 
 [[structure]]
 name = "SlotsApart"
@@ -415,7 +428,9 @@ on = "the generated tables of the QEMU demo configuration"
 [[structure]]
 name = "TabT"
 file = "Sched/CoreTotal.lean"
-open = "`systables_tabt` gives it from `STabT`, which has no witness (see `STabT`)."
+witness = "witness_TabT"
+witness_file = "Tab/Qemu/WitnessTabT.lean"
+on = "the Kernel's adapter over the instance of `witness_STabT` (`systables_tabt`), with the same limits"
 
 [[structure]]
 name = "StackApart"
@@ -441,7 +456,9 @@ on = "the generated tables of the QEMU demo configuration"
 [[structure]]
 name = "TablesSame"
 file = "Sched/CrcJoin.lean"
-open = "The Config_Checker's expected tables equal the Kernel's configuration: a premise of the checksum join (`Sched/CrcJoin.lean`), reduced and not proven; no pair of concrete values is exhibited."
+witness = "witness_TablesSame"
+witness_file = "Tab/Qemu/WitnessSame.lean"
+on = "the QEMU demo's generated CONFIG and tables of the Config_Checker's types built from it field by field (`tables_same_ex`, Sched/WitnessesLast.lean, which gives them for every configuration). The tables are built in Lean from the configuration; that the Config_Checker's own expected tables of a build are these stays the premise of the checksum join"
 
 [[structure]]
 name = "TmI"

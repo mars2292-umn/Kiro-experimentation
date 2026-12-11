@@ -9388,3 +9388,44 @@ find = "      (htk : Nv.nvicTakes (group (vecOf ipsr).val) (group n))\n"
 replace = "      (htk : Nv.nvicTakes (group n) (group (vecOf ipsr).val))\n"
 expect = ["Sched/NvicStaleRun.lean"]
 prover = "lean"
+
+# 2026-12-11: "pacing goes on" (the stronger form of the audit's finding 44) and the flow witness.
+
+[[mutation]]
+id = "pm-mode-table-names-a-dual-triggered-mode"
+kills = "pm_core::step::lemma_programmable_single (2026-12-11): none of the 19 Modes a parameter set can name paces both Chambers with the triggered response, which `pair_inv` supposes of every set a state holds"
+file = "crates/pm-core/src/mode.rs"
+find = "        Mode::OFF,\n        Mode::DDD,\n        Mode::VDD,\n"
+replace = "        Mode::OFF,\n        mode(Chambers::Both, Chambers::Both, Response::Triggered, false),\n        Mode::VDD,\n"
+expect = ["proof failed", "lemma_programmable_single"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-tick-arms-nothing"
+kills = "pm_core::step, \"pacing goes on\" at a tick (2026-12-11): a Pace the step could account after the tick is to come in the driver or armed by the tick's instruction"
+file = "crates/pm-core/src/step.rs"
+find = "                tick(p, &mut st, now);\n                arm_difference(p, &before, &st, &mut out);\n"
+replace = "                tick(p, &mut st, now);\n"
+expect = ["proof failed", "vc_step"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-therapy-reports-dropped-above-the-trip-level"
+kills = "the Therapy_Partition's `on_control` keeps `paces_inv` (2026-12-11): the hardware layer's reports are read and dropped only where nothing is pending (below the trip level)"
+file = "apps/pacemaker/therapy/src/lib.rs"
+find = "                let (verdict_now, answered_now) = served(state, ring, written, drained, marks, counts, link, &mut hw, inbox, command, activity, battery);\n"
+replace = "                discard(state, &mut hw);\n                let (verdict_now, answered_now) = served(state, ring, written, drained, marks, counts, link, &mut hw, inbox, command, activity, battery);\n"
+expect = ["proof failed", "vc_on_control"]
+package = "pacemaker-therapy-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "lean-flow-witness-body-not-a-return"
+kills = "witness_flow_ok (Tools/WitnessFlow.lean, 2026-12-11): the compiled flow check is evaluated on the bytes of `bx lr`; with another second byte the halfword read is not the one the certificate's instruction was decoded from"
+file = "proofs/aeneas/lean/Tools/WitnessFlow.lean"
+find = "alloc.vec.Vec.from [112#u8, 71#u8]"
+replace = "alloc.vec.Vec.from [112#u8, 70#u8]"
+expect = ["Tools/WitnessFlow.lean"]
+prover = "lean"

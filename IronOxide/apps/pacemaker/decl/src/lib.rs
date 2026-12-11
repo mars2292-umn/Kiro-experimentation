@@ -74,8 +74,9 @@ rsk::app! {
         // about the state, kept by every Critical_Section (`kept_p8`), and,
         // since 2026-12-04, that a Chamber the state holds unconfirmed has a
         // report still to come in the driver's state (`reports_inv`, the
-        // audit's finding 44).
-        resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) && crate::reports_inv(t);
+        // audit's finding 44); and, since 2026-12-11, that every Pace the
+        // step could account has one ("pacing goes on", `paces_inv`).
+        resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) && crate::reports_inv(t) && crate::paces_inv(t);
         // QEMU only: the Release_Sources of the sense Tasks.
         signal sensed_a;
         signal sensed_v;

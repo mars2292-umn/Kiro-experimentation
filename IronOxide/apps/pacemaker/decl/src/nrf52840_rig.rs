@@ -24,7 +24,7 @@ rsk::app! {
                        fault = RESTART_PARTITION, overrun = RESTART_PARTITION, deadline_miss = RESTART_PARTITION,
                        mit_threshold = 10) {
         peripherals = [GPIOTE, P0, TIMER1, TIMER2, TIMER3];
-        resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) && crate::reports_inv(t);
+        resource timing: crate::Timing = crate::Timing::new() invariant |t: crate::Timing| !(t.state.pvarp_extended && t.state.pvarp_extended_last_cycle) && crate::reports_inv(t) && crate::paces_inv(t);
         // The record of the arming sweep (task 7.2; feature `sweep` of the
         // Partition crate), read through the debug probe in one access.
         state control.sweep: [u32; 56] = [0; 56];

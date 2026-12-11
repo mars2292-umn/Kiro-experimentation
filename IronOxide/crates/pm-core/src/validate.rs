@@ -421,6 +421,13 @@ const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
     Some(p) => crate::mode::tracks_spec(p.mode) ==> crate::step::url_floor(p),
     None => true,
 }))]
+// 2026-12-11 ("pacing goes on"): no admitted set names a Mode that paces
+// both Chambers with the triggered response (the Mode is one of the 19:
+// `lemma_programmable_single`).
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::step::single_m(p.mode),
+    None => true,
+}))]
 #[inline(always)]
 #[must_use]
 pub fn validate(words: &[u32]) -> Option<Params> {
@@ -431,6 +438,9 @@ pub fn validate(words: &[u32]) -> Option<Params> {
         return None;
     }
     let mode = Mode::PROGRAMMABLE[code as usize];
+    // "Pacing goes on" (2026-12-11): the Mode is one of the 19, none of which paces both Chambers with the triggered response.
+    #[cfg(creusot)]
+    creusot_std::macros::proof_assert!(crate::step::lemma_programmable_single(); crate::step::single_m(mode));
     let member = is_lrl(w[word::LRL])
         && stepped(w[word::URL], 50, 175, 5)
         && stepped(w[word::MSR], 50, 175, 5)
@@ -553,6 +563,12 @@ pub fn validate(words: &[u32]) -> Option<Params> {
 }))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(match result {
     Some(p) => crate::mode::tracks_spec(p.mode) ==> crate::step::url_floor(p),
+    None => true,
+}))]
+// 2026-12-11 ("pacing goes on"): no admitted set names a Mode that paces
+// both Chambers with the triggered response.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match result {
+    Some(p) => crate::step::single_m(p.mode),
     None => true,
 }))]
 #[inline(always)]
