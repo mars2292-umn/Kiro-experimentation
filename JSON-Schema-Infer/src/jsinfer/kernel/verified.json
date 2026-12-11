@@ -1,0 +1,6 @@
+{
+  "dafny": "4.11.0",
+  "digest": "16a99fbff3e467eef47d078bee9578933c141b3bfca070e46f1b885f501cd3ee",
+  "kernel_version": "0.1.0",
+  "z3": "4.12.1"
+}

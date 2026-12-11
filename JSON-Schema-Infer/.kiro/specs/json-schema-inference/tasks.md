@@ -239,7 +239,7 @@ Conventions used by every task:
     - Property 62 here covers the value and document round trips, both `KernelUnsupported` clauses, and the Kernel side of Naive_Merge. No row for 39.6 is in the matrix yet: its clause (b) needs the pipeline's `naive_merge` (16).
     - Measured on a 681-keyword Naive_Merge schema and 300 documents of 256 leaves each: the inner `Check` ran 243 documents per second and `Api.Check` 65, because each call checks the document again (well-formed and Guarded). Certification (28) checks one document against many values, so a batch entry point that admits the document once is worth adding there; it is not part of this task.
 
-- [ ] 8. The verify and trace commands, the Trusted_Assumption register, and the verified-build stamp
+- [x] 8. The verify and trace commands, the Trusted_Assumption register, and the verified-build stamp
   - [x] 8.1 Write the `verify` command: toolchain check and proofs (`scripts/verify.py`)
     - `scripts/verify.py verify` first checks the installed Dafny and Z3 against `toolchain.toml` (version and SHA-256) and stops with the mismatch when they differ.
     - It then runs `dafny verify` over the whole of `kernel/` with the options and the per-proof resource limit from `toolchain.toml` (`dafny verify` takes no seed and is deterministic for a given toolchain). It exits non-zero and names the lemma or function when a proof fails, times out, or exceeds the limit. 52 adds the seed-varied runs, which use `dafny measure-complexity --mutations`.
@@ -253,12 +253,12 @@ Conventions used by every task:
     - Also fail when a required Trusted_Assumption entry (the list of criterion 39.8) is missing from the register.
     - Tests on fixture files: one test per escape kind, a registered escape that passes, a stale register entry, and an `assume` inside a comment that is not reported.
     - _Requirements: 39.2, 39.8_
-  - [ ] 8.3 Add regeneration and comparison of the compiled Python (`scripts/verify.py`)
+  - [x] 8.3 Add regeneration and comparison of the compiled Python (`scripts/verify.py`)
     - After the proofs pass, translate `kernel/` into a temporary directory with the pinned compiler and compare the result with `src/jsinfer/kernel/_generated/` byte for byte: same file set, same bytes.
     - On any difference, fail and list the files that differ, are missing, or are extra. A `--write` flag replaces the committed directory with the fresh output; without it the command never changes the repository.
     - Tests: an edited generated file, a deleted one, and an added one are each reported.
     - _Requirements: 39.3_
-  - [ ] 8.4 Compute the verified-build stamp (`scripts/verify.py`, `src/jsinfer/kernel/verified.json`, `src/jsinfer/kernel/stamp.py`)
+  - [x] 8.4 Compute the verified-build stamp (`scripts/verify.py`, `src/jsinfer/kernel/verified.json`, `src/jsinfer/kernel/stamp.py`)
     - Define the Kernel source digest: SHA-256 over the files under `src/jsinfer/kernel/_generated/`, taken in code-point order of their relative paths, hashing each relative path and then the file's bytes. One function in `stamp.py` computes it, and it is the only definition of the digest: `verify` imports it, and the Certificate and `certify` (28) call it too, so the values cannot drift.
     - As its last step, and only when every earlier step passed, `verify` writes `src/jsinfer/kernel/verified.json` with the digest, the Kernel `Version`, and the Dafny and Z3 versions. The file holds no timestamp. It is committed and is package data of `jsinfer.kernel`, listed in `pyproject.toml`, so `stamp.py` reads it next to itself in the installed package.
     - `stamp.py` exposes `kernel_stamp()`, returning the Kernel version, the digest of the installed generated files, and `verified`, which is true exactly when that digest equals the one in the shipped `verified.json`. A missing or unreadable `verified.json` gives `verified = false`. It never raises and never stops a run; 25 records the result in the Inference_Report and 28 in the Certificate.
@@ -273,11 +273,22 @@ Conventions used by every task:
     - The matrix is incomplete until the last milestone. At this stage a criterion without a row is listed as pending, with a count per requirement, and does not fail the command. A `--strict` flag makes a missing row or a pending secondary row a failure; 63 completes the matrix and makes these failures in every run.
     - Tests on fixture requirement and matrix files: each failure cause; a row "Checked; Proof" with primary Property fails; a row "Property; Proof" with primary Checked passes; a Measured row with primary Proof fails; a secondary Proof row is pending while its theorem has no lemma row and required once it has one; a secondary Proof row naming a missing lemma fails; a pending criterion and a pending secondary row each pass without `--strict` and fail with it; the real `requirements.md` parses to the full criterion list.
     - _Requirements: 39.7_
+  - As built (2026-12-11), 8.3 and 8.4:
+    - After the proofs pass, `verify` runs `dafny translate py --no-verify --python-module-name jsinfer.kernel._generated -o <tmp>/kernel` and compares `<tmp>/kernel-py/` with `src/jsinfer/kernel/_generated/`. `--no-verify` is used because the same command has just proven the same files. Byte-code caches (`__pycache__`, `*.pyc`) are left out of the comparison and of the digest: the interpreter writes them on first import.
+    - `--generated DIR` names the compiled Kernel; the default is the committed directory for `kernel/` and none for another Kernel directory, so the fixture Kernels of the proof tests are verified without the two new steps. `--write` replaces the directory with the fresh output and then writes the stamp.
+    - The digest precedes each path and each content with its length in bytes, so two different file sets cannot give the hash the same input. `stamp.py` imports only the standard library and reads the Kernel version from the text of the compiled `Api.py`; it never imports the compiled Kernel. `verify` loads `stamp.py` by path, so the script still needs no installed package.
+    - `verified.json` holds `dafny`, `digest`, `kernel_version` and `z3`, and is rewritten only when its content changes.
+    - Not done here: the paths that trigger the CI job (`.github/workflows/jsinfer-verify.yml`, outside this directory) do not include `src/jsinfer/kernel/**`, so a hand edit of a generated file is caught by the nightly run and by `tests/unit/test_verify_generated.py`, but does not trigger the job by itself.
 
-- [ ] 9. Checkpoint (M0): the Kernel core is proven, compiled, and reachable through the adapter
+- [x] 9. Checkpoint (M0): the Kernel core is proven, compiled, and reachable through the adapter
   - All unit and property tests pass, and `scripts/verify.py verify` passes from a clean checkout: toolchain check, escape scan, proofs of K1, K2, K3, K4, and K8 under the resource limit, regenerated Python identical to the committed files, and `src/jsinfer/kernel/verified.json` written.
   - `scripts/verify.py trace` passes with every criterion of this milestone resolved and the remaining criteria listed as pending.
   - Raise with the user: the recorded feasibility decision (2.3) and its measured documents per second; the per-proof resource limit in `toolchain.toml` and the largest resource use `verify` printed; any fact of 2.1 that differed on the pinned Dafny version.
+  - Result (2026-12-11):
+    - `scripts/verify.py verify`: toolchain matches the pin; no escapes in 9 Dafny files; all 1,755 proofs pass within the limit of 10,000,000 (Api 45, Canon 489, Check 181, Guard 87, Json 65, Naive 139, Schema 48, Valid 81, Widen 620); the 12 compiled files are byte-identical to the compiler's output; `verified.json` records Kernel 0.1.0.
+    - Largest resource use: `Valid.ListUnfolds` at 58.2% of the limit, then `Widen.ZeroHolds` at 55.2% and `Check.CheckAtDecides` at 47.4%.
+    - `scripts/verify.py trace` passes. Every criterion of this milestone has a primary row (36.1 to 36.6, 36.10, 37.1 to 37.4, 37.8, 39.1 to 39.3, 39.7 to 39.9); 36.7 to 36.9, 37.5 to 37.7, 37.9, 37.10 and 39.4 to 39.6 belong to later tasks and are listed as pending.
+    - Facts that differ from what 2.1 recorded, found while building the Kernel: the compiler erases a datatype with one constructor and one field (a `Pattern` is its source string at run time); the translation record is named after the output name, so regeneration must use a fixed one; `Api.Check` checks the document on every call, which costs about three quarters of its speed on a large schema (see 7, As built).
 
 ### M1: Core
 

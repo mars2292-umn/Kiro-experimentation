@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import _dafny
@@ -368,6 +369,7 @@ def test_the_adapter_is_one_short_module_and_the_only_importer_of_the_compiled_k
     importers = [
         path.relative_to(source).as_posix()
         for path in sorted(source.rglob("*.py"))
-        if "_generated" not in path.parts and "_generated" in path.read_text(encoding="utf-8")
+        if "_generated" not in path.parts
+        and re.search(r"^\s*(?:import|from)\s+\S*_generated", path.read_text(encoding="utf-8"), re.MULTILINE)
     ]
-    assert [name for name in importers if name not in ("kernel/__init__.py", "kernel/adapter.py")] == []
+    assert importers == ["kernel/adapter.py"]

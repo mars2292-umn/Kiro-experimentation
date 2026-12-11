@@ -390,8 +390,9 @@ def test_the_command_line_takes_the_register_as_a_parameter(verify, proofs, tmp_
     seen: list[Path] = []
     real = verify.command_verify
 
-    def command_verify(kernel_dir, *, resource_limit=None, trusted_file=None):
+    def command_verify(kernel_dir, *, resource_limit=None, trusted_file=None, **rest):
         seen.append(trusted_file)
+        assert rest == {"generated_dir": None, "write": False}  # a fixture Kernel has no compiled Python
         return real(kernel_dir, resource_limit=resource_limit, trusted_file=trusted_file, check=verify.check_toolchain)
 
     monkeypatch.setattr(verify, "command_verify", command_verify)

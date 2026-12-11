@@ -206,3 +206,15 @@ criterion,method,evidence,primary
 36.5,Example,test:tests/unit/test_kernel_adapter.py::test_kernel_unsupported_names_the_pointer_and_the_construct,no
 36.5,Example,test:tests/unit/test_kernel_adapter.py::test_an_oracle_is_asked_once_per_distinct_pair_of_arguments,no
 36.5,Example,test:tests/unit/test_kernel_adapter.py::test_the_adapter_is_one_short_module_and_the_only_importer_of_the_compiled_kernel,no
+39.3,Example,test:tests/unit/test_verify_generated.py::test_the_committed_compiled_kernel_is_what_the_pinned_compiler_produces,yes
+39.3,Example,test:tests/unit/test_verify_generated.py::test_a_changed_compiled_kernel_fails_and_is_reported,no
+39.3,Example,test:tests/unit/test_verify_generated.py::test_an_edited_a_missing_and_an_extra_file_are_each_named,no
+39.3,Example,test:tests/unit/test_verify_generated.py::test_one_changed_byte_is_a_difference,no
+39.3,Example,test:tests/unit/test_verify_generated.py::test_translating_twice_gives_the_same_bytes,no
+39.3,Example,test:tests/unit/test_verify_generated.py::test_a_failing_proof_stops_before_the_compiled_kernel_and_the_stamp,no
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_a_clean_tree_is_verified,yes
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_one_changed_byte_in_a_generated_file_is_not_verified,no
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_a_missing_or_unreadable_record_is_not_verified,no
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_the_digest_does_not_depend_on_the_order_the_file_system_lists_files,no
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_the_verify_command_uses_this_definition_of_the_digest,no
+39.9,Example,test:tests/unit/test_kernel_stamp.py::test_a_built_wheel_contains_the_record_and_the_compiled_kernel,no

@@ -6,7 +6,10 @@ This file is the one entry point for everything that keeps the proofs honest:
   (``verification/toolchain.toml``, Requirement 39.1);
 - the ``verify`` command: the toolchain check, then the escape scan, then
   ``dafny verify`` over the whole Kernel directory under the per-proof
-  resource limit, with one report line per module (Requirement 39.1);
+  resource limit, with one report line per module (Requirement 39.1); then
+  the Kernel is translated again and compared byte for byte with the
+  committed compiled Python (Requirement 39.3), and last the verified-build
+  stamp is written (Requirement 39.9);
 - the escape scan: every ``assume``, ``{:axiom}``, ``{:verify false}``,
   ``{:extern}`` and bodyless declaration in the Kernel source must be named
   in the register, and every register entry must match one (Requirement 39.2);
@@ -18,7 +21,7 @@ This file is the one entry point for everything that keeps the proofs honest:
 - the ``trace`` command: every acceptance criterion of ``requirements.md``
   against the matrix, with each evidence reference resolved (Requirement 39.7).
 
-Usage: ``python scripts/verify.py toolchain | verify | trace``. Each command
+Usage: ``python scripts/verify.py toolchain | verify [--write] | trace``. Each command
 exits 0 on success, 1 when its check fails, and 2 when an input file cannot be
 read.
 """
@@ -29,6 +32,7 @@ import argparse
 import ast
 import csv
 import hashlib
+import importlib.util
 import os
 import platform
 import re
@@ -50,6 +54,12 @@ KERNEL_DIR = REPO_ROOT / "kernel"
 REQUIREMENTS_FILE = REPO_ROOT / ".kiro" / "specs" / "json-schema-inference" / "requirements.md"
 TESTS_ROOT = REPO_ROOT / "tests"
 SOURCE_ROOT = REPO_ROOT / "src" / "jsinfer"
+# The compiled Kernel, the record `verify` writes beside it, and the module that defines the digest.
+GENERATED_DIR = SOURCE_ROOT / "kernel" / "_generated"
+VERIFIED_FILE = SOURCE_ROOT / "kernel" / "verified.json"
+STAMP_MODULE = SOURCE_ROOT / "kernel" / "stamp.py"
+# The Python package the compiled Kernel is translated as, so that its files import each other unedited.
+PYTHON_MODULE = "jsinfer.kernel._generated"
 
 # Where `locate_dafny` looks, in this order.
 DAFNY_HOME_ENV = "JSINFER_DAFNY_HOME"
@@ -502,6 +512,129 @@ def failure_report(run: ProofRun) -> list[str]:
     return lines
 
 
+# ---------------------------------------------------------------------------
+# The compiled Kernel (39.3) and the verified-build stamp (39.9)
+# ---------------------------------------------------------------------------
+
+
+def load_stamp(path: Path = STAMP_MODULE):  # noqa: ANN201 - a module
+    """``src/jsinfer/kernel/stamp.py`` as a module, loaded by path: the one definition of the Kernel source digest.
+
+    Loading it by path keeps this script usable when jsinfer is not installed
+    and never imports the compiled Kernel.
+    """
+    key = "jsinfer_kernel_stamp_for_verify"
+    if key not in sys.modules:
+        spec = importlib.util.spec_from_file_location(key, path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"{path}: cannot be loaded")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[key] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules[key]
+            raise
+    return sys.modules[key]
+
+
+def translate(
+    toolchain: Toolchain,
+    home: Path,
+    kernel_dir: Path,
+    scratch: Path,
+    *,
+    execute: Callable[[Sequence[str], Path], tuple[int, str]] = _dafny,
+) -> tuple[int, str, Path]:
+    """Translate the Kernel under ``kernel_dir`` with the pinned compiler into a directory under ``scratch``.
+
+    Returns Dafny's exit status, what it printed, and the directory it wrote.
+    The proofs are not run again (``--no-verify``): ``verify`` translates only
+    after they passed. The output name is fixed, because Dafny names the
+    translation record after it.
+    """
+    files = [path.relative_to(kernel_dir).as_posix() for path in kernel_files(kernel_dir)]
+    command = [
+        str(home / "dafny"),
+        "translate",
+        toolchain.dafny_target,
+        *toolchain.dafny_options,
+        "--no-verify",
+        "--python-module-name",
+        PYTHON_MODULE,
+        "-o",
+        str(scratch / "kernel"),
+        *files,
+    ]
+    status, output = execute(command, kernel_dir)
+    return status, output, scratch / f"kernel-{toolchain.dafny_target}"
+
+
+def compare_generated(fresh: Path, committed: Path) -> list[str]:
+    """How the committed compiled Kernel differs from a fresh translation: one line per file, none when identical.
+
+    The files compared are the ones the digest covers, so byte-code caches are
+    ignored on both sides.
+    """
+    stamp = load_stamp()
+    wanted = stamp.kernel_files(fresh)
+    held = stamp.kernel_files(committed) if committed.is_dir() else []
+    problems = [f"{name}: missing from {committed}" for name in wanted if name not in held]
+    problems += [f"{name}: in {committed}, but the compiler does not produce it" for name in held if name not in wanted]
+    problems += [
+        f"{name}: differs from the compiler's output"
+        for name in wanted
+        if name in held and (fresh / name).read_bytes() != (committed / name).read_bytes()
+    ]
+    return sorted(problems)
+
+
+def replace_generated(fresh: Path, committed: Path) -> None:
+    """Make ``committed`` hold exactly the files of ``fresh`` (the ``--write`` flag)."""
+    if committed.exists():
+        shutil.rmtree(committed)
+    committed.mkdir(parents=True)
+    for name in load_stamp().kernel_files(fresh):
+        (committed / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(fresh / name, committed / name)
+
+
+def check_generated(toolchain: Toolchain, home: Path, kernel_dir: Path, generated_dir: Path, *, write: bool) -> int:
+    """Translate the Kernel and compare the result with ``generated_dir``; the exit status of that step."""
+    with tempfile.TemporaryDirectory(prefix="jsinfer-translate-") as scratch:
+        status, output, fresh = translate(toolchain, home, kernel_dir, Path(scratch))
+        if status != 0 or not fresh.is_dir():
+            if output:
+                print(output, file=sys.stderr)
+            print(f"compiled Kernel: dafny translate exited with status {status}; nothing was compared", file=sys.stderr)
+            return 1
+        problems = compare_generated(fresh, generated_dir)
+        count = len(load_stamp().kernel_files(fresh))
+        if problems and write:
+            replace_generated(fresh, generated_dir)
+            print(f"compiled Kernel: {generated_dir} replaced with the compiler's output ({count} files; {len(problems)} differed)")
+            return 0
+    if problems:
+        print(f"compiled Kernel: {generated_dir} is not what the pinned compiler produces from {kernel_dir}", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+        print("  run `scripts/verify.py verify --write` to replace it", file=sys.stderr)
+        return 1
+    print(f"compiled Kernel: the {count} files of {generated_dir} are byte-identical to the compiler's output")
+    return 0
+
+
+def write_stamp(toolchain: Toolchain, generated_dir: Path, verified_file: Path) -> None:
+    """Record the digest of the verified compiled Kernel, its version, and the toolchain. No timestamp."""
+    stamp = load_stamp()
+    digest = stamp.kernel_digest(generated_dir)
+    version = stamp.kernel_version(generated_dir)
+    record = stamp.verified_record(digest, version, toolchain.dafny_version, toolchain.z3_version)
+    if not verified_file.is_file() or verified_file.read_text(encoding="utf-8") != record:
+        verified_file.write_text(record, encoding="utf-8")
+    print(f"stamp: {verified_file.name} records Kernel {version}, digest {digest}")
+
+
 def command_verify(
     kernel_dir: Path = KERNEL_DIR,
     *,
@@ -510,16 +643,27 @@ def command_verify(
     home: Path | None = None,
     check: Callable[[Toolchain, Path | None], list[Mismatch]] = check_toolchain,
     trusted_file: Path | None = None,
+    generated_dir: Path | None = None,
+    verified_file: Path | None = None,
+    write: bool = False,
 ) -> int:
-    """The ``verify`` command: the toolchain check, the escape scan, then every proof under ``kernel_dir``.
+    """The ``verify`` command: the toolchain check, the escape scan, every proof under ``kernel_dir``, the compiled Kernel, the stamp.
 
     ``home`` is the Dafny installation (located when None) and
     ``trusted_file`` the Trusted_Assumption register (``trusted.toml`` when
-    None). Returns the exit status: 0 when everything passed; 1 on a
-    toolchain mismatch, a register that is malformed or lacks a required
-    assumption, an escape the register does not name, a register entry that
-    matches no escape, or a proof that did not pass; 2 when an input cannot
-    be read.
+    None). ``generated_dir`` is the committed compiled Kernel: after the
+    proofs pass, the Kernel is translated again and compared with it byte for
+    byte, and ``write`` replaces it with the fresh output instead of failing.
+    Only when every earlier step passed is the verified-build stamp written
+    to ``verified_file`` (``verified.json`` beside ``generated_dir`` when
+    None). With ``generated_dir`` None both steps are left out, which is how
+    a Kernel directory without compiled Python (a test fixture) is verified.
+
+    Returns the exit status: 0 when everything passed; 1 on a toolchain
+    mismatch, a register that is malformed or lacks a required assumption, an
+    escape the register does not name, a register entry that matches no
+    escape, a proof that did not pass, or compiled Python that differs from
+    the compiler's output; 2 when an input cannot be read.
     """
     trusted_file = TRUSTED_FILE if trusted_file is None else trusted_file
     try:
@@ -570,14 +714,20 @@ def command_verify(
     modules = sorted(name for name, kind in kernel_declarations(kernel_dir).items() if kind == "module")
     for line in module_report(run, modules):
         print(line)
-    if run.ok:
-        print(f"proofs: all {len(run.proofs)} pass within the resource limit {run.resource_limit} ({len(files)} Dafny files)")
+    if not run.ok:
+        if run.output:
+            print(run.output, file=sys.stderr)
+        for line in failure_report(run):
+            print(line, file=sys.stderr)
+        return 1
+    print(f"proofs: all {len(run.proofs)} pass within the resource limit {run.resource_limit} ({len(files)} Dafny files)")
+    if generated_dir is None:
         return 0
-    if run.output:
-        print(run.output, file=sys.stderr)
-    for line in failure_report(run):
-        print(line, file=sys.stderr)
-    return 1
+    status = check_generated(toolchain, home, kernel_dir, generated_dir, write=write)
+    if status != 0:
+        return status
+    write_stamp(toolchain, generated_dir, generated_dir.parent / "verified.json" if verified_file is None else verified_file)
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -1422,6 +1572,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify.add_argument("--kernel", type=Path, default=KERNEL_DIR, help="the Kernel directory (default: kernel/)")
     verify.add_argument("--resource-limit", type=int, default=None, help="per-proof resource limit (default: the one in toolchain.toml)")
     verify.add_argument("--trusted", type=Path, default=TRUSTED_FILE, help="the Trusted_Assumption register (default: verification/trusted.toml)")
+    verify.add_argument(
+        "--generated",
+        type=Path,
+        default=None,
+        help="the committed compiled Kernel to compare with a fresh translation "
+        "(default: src/jsinfer/kernel/_generated for kernel/, none for another Kernel directory)",
+    )
+    verify.add_argument("--write", action="store_true", help="replace the compiled Kernel with the fresh translation instead of failing")
     tracer = commands.add_parser("trace", help="check the traceability matrix against the requirements")
     tracer.add_argument("--requirements", type=Path, default=REQUIREMENTS_FILE, help="the requirements document")
     tracer.add_argument("--matrix", type=Path, default=TRACEABILITY_FILE, help="the traceability matrix")
@@ -1446,7 +1604,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "verify":
         if args.resource_limit is not None and args.resource_limit < 1:
             parser.error("--resource-limit must be a positive integer")
-        return command_verify(args.kernel, resource_limit=args.resource_limit, trusted_file=args.trusted)
+        generated = args.generated
+        if generated is None and args.kernel.resolve() == KERNEL_DIR.resolve():
+            generated = GENERATED_DIR
+        if args.write and generated is None:
+            parser.error("--write needs --generated for a Kernel directory other than kernel/")
+        return command_verify(
+            args.kernel, resource_limit=args.resource_limit, trusted_file=args.trusted, generated_dir=generated, write=args.write
+        )
     if args.command == "trace":
         return command_trace(
             args.requirements, args.matrix, kernel_dir=args.kernel, tests_root=args.tests, source_root=args.source, strict=args.strict
