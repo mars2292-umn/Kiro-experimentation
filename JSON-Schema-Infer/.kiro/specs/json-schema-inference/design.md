@@ -364,7 +364,7 @@ Patterns are printed from a **safe regex AST**:
 
 - Only the ASCII classes `[0-9]`, `[a-z]`, `[A-Z]`, `[A-Za-z]`, and `[0-9A-Za-z]` appear.
 - Literals are escaped only when they are ECMA syntax characters (`^$\.*+?()[]{}|/`). Other characters, including non-ASCII ones, are emitted raw.
-- Quantifiers apply only to ASCII classes or to `(?:…)` groups. A repeated astral character is written `(?:😀){2}`, which behaves the same in UTF-16 and code-point engines.
+- Quantifiers apply only to ASCII classes or to `(?:…)` groups. A group under a quantifier holds something: jsonschema-rs does not compile `(?:)*` or `(?:(?:))+`, though Python `re` and `regress` do, so the constructor and the parser both refuse a repetition whose operand is built from empty concatenations alone (found by Property 24, 2026-12-11). A group with an empty alternative, `(?:|)*`, compiles everywhere and stays in the fragment. A repeated astral character is written `(?:😀){2}`, which behaves the same in UTF-16 and code-point engines.
 - Every pattern is anchored as `^(?:alt1|…|altk)$(?!\n)`. Python's `$` also matches before a final newline, and the lookahead rules that out, so all three engines require a full-string match (14.4, 14.5). The default fancy-regex engine supports the lookahead.
 - Adjacent atoms with overlapping classes are merged, so a string's decomposition under a pattern is unique. The MDL_Scorer computes pattern data bits with its own matcher.
 

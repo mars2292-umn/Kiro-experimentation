@@ -751,7 +751,7 @@ Conventions used by every task:
 
 ### M2: Decisions
 
-- [ ] 18. Safe regex AST (the Pattern_Fragment): printer and parser
+- [x] 18. Safe regex AST (the Pattern_Fragment): printer and parser
   - [x] 18.1 Define the safe regex AST and its printer (`src/jsinfer/values/patterns.py`)
     - Define immutable AST node types for the Pattern_Fragment: literal character, character class (a set of explicit ASCII characters and ASCII ranges), concatenation, alternation, and repetition (`?`, `*`, `+`, `{m}`, `{m,n}`). The constructors refuse a repetition applied to anything but a character class or a group, a non-ASCII class member, and `m > n`.
     - Provide the five named classes that producers of Patterns use: `[0-9]`, `[a-z]`, `[A-Z]`, `[A-Za-z]`, `[0-9A-Za-z]`.
@@ -773,11 +773,15 @@ Conventions used by every task:
     - The MDL_Scorer uses the decomposition to code a string under a Pattern, and the property test of this task uses the verdict as the meaning of "the unanchored body matches the entire string".
     - Unit tests: strings with a trailing `\n`, empty strings, astral characters, and a Pattern whose alternatives overlap (the first matching alternative in printed order is reported).
     - _Requirements: 14.4, 19.1_
-  - [ ] 18.4 Write property test for pattern anchoring and dialect agreement
+  - [x] 18.4 Write property test for pattern anchoring and dialect agreement
     - Inputs: safe regex ASTs paired with adversarial strings (non-ASCII, astral, `\n`, `\r`, U+2028, trailing line terminators) from `tests/strategies.py`. In this task the three engines (Python `re.search`, the ECMA-262 engine `regress`, and the Validator's `matches_pattern`) are compared with each other and with `match` of 18.3; the comparison with the Kernel's reference matcher is added in 61.
     - Two limits on the generated ASTs, both stated in the test: no bounded repetition around a group that can match the empty string (the ECMA-262 reference engine `regress` does not terminate in reasonable time on such Patterns, for example `(?:(?:a*){2}){1,2}`; pattern induction never produces one), and repetition counts and group nesting inside the fragment's limits. The round trip `parse_pattern(print_pattern(a)) == a` is asserted on normalized ASTs only; for other ASTs the printed text denotes the same language.
     - **Property 24: Pattern anchoring and dialect agreement**
     - **Validates: Requirements 14.4, 14.5, 39.6**
+    - As built (2026-12-11): `tests/property/test_p24_pattern_anchoring.py`, with `pattern_asts()`, `member_strings(ast)` and `pattern_cases()` in `tests/strategies.py`. A case is an AST with a string in its language, such a string with a line terminator before or after it, with one character edited, doubled, or adversarial text. A group is repeated at most 4 times and a class up to 1,000, the large counts on a class at the top of the AST only. 4,000 cases beyond the profile's were run once: no difference between the three engines and `match`.
+    - A third limit on the generated cases, found by the test: a case is kept only when a plain backtracking search of the AST on the string, tried to exhaustion, takes at most 50,000 steps (`backtracking_steps` in `tests/strategies.py`; about 0.5% of cases are dropped). Python `re` and `regress` backtrack, and on a repetition nested in a repetition their time grows exponentially with the string: Python `re` did not finish in 6 minutes on `^(?:(?:(?:[\x0b-r]{0,2})*)+[A-Z]{17,300}|[\x0b-0]{0,2})$(?!\n)` with 17 letters `A`. This is a matter of time and not of verdict, but it bears on 14.5: pattern induction must emit only Patterns on which a backtracking engine is fast, which holds for a normalized AST of one level of repetition and is to be checked where Patterns are induced (the Value_Inferrer's pattern tasks).
+    - Also changed: `tests/unit/test_strategies.py::test_each_kind_of_value_is_generated_and_both_verdicts_occur` no longer requires fitted values to be accepted more often than arbitrary ones; under the `nightly` profile's random draws that comparison failed about one run in three (many generated schemas accept nearly everything). It still requires more than half of the fitted values to be accepted.
+    - Finding: jsonschema-rs does not compile a quantifier on a group that holds nothing (`(?:)*`, `(?:(?:))+`, `(?:(?:)(?:)){2}`); Python `re` and `regress` take it. Such a Pattern printed from the AST had no verdict in the Validator, against 14.5. `Repeat` now refuses an operand built from empty concatenations alone (`holds_nothing`), and `parse_pattern` returns `None` for it, so it is outside the Pattern_Fragment; the glossary entry and the design say so. `(?:|)*` compiles in all three and stays.
 
 - [ ] 19. MDL_Scorer
   - [ ] 19.1 Implement the primitive codes (`src/jsinfer/mdl/codes.py`)

@@ -92,7 +92,10 @@ def test_the_structural_spellings_of_the_printer_parse_to_their_nodes() -> None:
     assert parse_pattern("^(?:)$(?!\\n)") == Concat(())
     assert parse_pattern("^(?:|a)$(?!\\n)") == Alt((Concat(()), Lit("a")))
     assert parse_pattern("^(?:(?:c){2,3})$(?!\\n)") == Repeat(Concat((Lit("c"),)), 2, 3)
-    assert parse_pattern("^(?:(?:)*)$(?!\\n)") == Repeat(Concat(()), 0, None)
+    assert parse_pattern("^(?:(?:|)*)$(?!\\n)") == Repeat(Alt((Concat(()), Concat(()))), 0, None)
+    # A quantifier on the empty group is outside the fragment: jsonschema-rs does not compile it.
+    for body in ["(?:)*", "(?:)?", "(?:){2}", "(?:(?:))+", "a(?:(?:)(?:)){0,3}", "(?:(?:)*a)*"]:
+        assert parse_pattern(f"^(?:{body})$(?!\\n)") is None, body
     assert parse_pattern("^(?:x(?:a|b)y)$(?!\\n)") == Concat((Lit("x"), Alt((Lit("a"), Lit("b"))), Lit("y")))
     assert parse_pattern("^(?:(?:a|b)+)$(?!\\n)") == Repeat(Alt((Lit("a"), Lit("b"))), 1, None)
     assert parse_pattern("^(?:(?:(?:a|b))+)$(?!\\n)") == Repeat(Concat((Alt((Lit("a"), Lit("b"))),)), 1, None)

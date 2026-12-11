@@ -14,6 +14,8 @@ from jsinfer.core.jsonvalue import jtype
 from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import SchemaModel, node_from_document, node_to_document, walk
 from jsinfer.kernel import adapter
+from jsinfer.values import patterns
+from tests import strategies
 from tests.strategies import (
     VALUE_KINDS,
     document_collections,
@@ -94,6 +96,29 @@ def test_each_kind_of_value_is_generated_and_both_verdicts_occur() -> None:
         assert VERDICTS[(kind, True)] + VERDICTS[(kind, False)] > 20, VERDICTS
     assert VERDICTS[("rejected", False)] > 0 and VERDICTS[("mutated", False)] > 0
     accepted, total = VERDICTS[("accepted", True)], VERDICTS[("accepted", True)] + VERDICTS[("accepted", False)]
-    # "Likely": values built to fit are accepted clearly more often than arbitrary ones.
-    arbitrary = VERDICTS[("rejected", True)] / (VERDICTS[("rejected", True)] + VERDICTS[("rejected", False)])
-    assert accepted / total > arbitrary and accepted / total > 0.5, VERDICTS
+    # "Likely": most values built to fit are accepted. They are not compared with the arbitrary values:
+    # many generated schemas accept nearly everything, so on a random draw either rate can be the higher.
+    assert accepted / total > 0.5, VERDICTS
+
+
+# --- Patterns ----------------------------------------------------------------------------------
+
+
+@given(st.data())
+def test_a_member_string_is_in_the_language_of_its_ast(data: st.DataObject) -> None:
+    ast = data.draw(strategies.pattern_asts())
+    member = data.draw(strategies.member_strings(ast))
+    assert patterns.match(ast, member) is not None, (patterns.print_pattern(ast), member)
+    assert strategies.nullable(ast) == (patterns.match(ast, "") is not None)
+    assert patterns.parse_pattern(patterns.print_pattern(ast)) is not None  # inside the fragment's limits
+
+
+def test_the_backtracking_budget_refuses_what_a_backtracking_engine_cannot_finish() -> None:
+    nested = patterns.parse_pattern("^(?:(?:(?:[a-r]{0,2})*)+[A-Z]{17,300})$(?!\\n)")
+    flat = patterns.parse_pattern("^(?:[a-z]{0,1000}[0-9]{2})$(?!\\n)")
+    assert nested is not None and flat is not None
+    assert strategies.backtracking_steps(nested, "a" * 17) is None
+    assert strategies.backtracking_steps(nested, "a") is not None
+    steps = strategies.backtracking_steps(flat, "a" * 900 + "!")
+    assert steps is not None and steps < strategies.BACKTRACKING_BUDGET
+    assert strategies.backtracking_steps(flat, "a" * 900 + "!", budget=100) is None

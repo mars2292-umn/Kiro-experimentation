@@ -38,6 +38,13 @@ Schemas for the Schema_Loader
     positions, and what the loader must record for them.
     ``reordered()``: the same schema document written in another order.
 
+Patterns
+    ``pattern_asts()``: safe regex ASTs of the Pattern_Fragment, within its
+    limits and without a bounded repetition around a group that can match
+    the empty string.
+    ``pattern_cases()``: an AST with a string that is in its language, one
+    edit away from it, or adversarial text.
+
 Run_Configurations
     ``setting_values()``: valid values for a random subset of the settings, by
     setting name. ``run_configs()``: the configurations they resolve to.
@@ -46,13 +53,16 @@ Run_Configurations
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
+from hypothesis import assume
 from hypothesis import strategies as st
 
 from jsinfer.config import registry, resources
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, default_settings
 from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document
+from jsinfer.values.patterns import NAMED_CLASSES, SYNTAX_CHARACTERS, Alt, Ast, CharClass, Concat, Lit, Repeat, holds_nothing, repeat
 
 # ---------------------------------------------------------------------------
 # JSON values
@@ -875,3 +885,185 @@ def schemas_with_injections(draw: st.DrawFn) -> tuple[Any, Any, list[tuple[str, 
         if assumed:
             unsupported.append(("/$schema", "$schema"))
     return injected, expected, sorted(unsupported), sorted(ignored), assumed
+
+
+# --- Patterns (task 18) --------------------------------------------------------------------------
+
+LINE_TERMINATORS = ("\n", "\r", "\r\n", "\u2028", "\u2029", "\x85", "\x0b", "\x0c")
+"""What some engine, in some mode, takes for the end of a line."""
+
+_PATTERN_LITERALS = st.sampled_from(
+    [*SYNTAX_CHARACTERS, "-", "a", "b", "Z", "0", "9", " ", "_", "é", "ß", "\u0130", "\u212a", "€", "😀", "\U0010ffff", "\x00", "\t", *"\n\r\u2028\u2029"]
+) | st.characters(exclude_categories=["Cs"])
+"""Literal characters: every syntax character, case-folding traps, astral characters and line terminators first."""
+
+_ASCII = st.characters(max_codepoint=0x7F)
+_CLASS_MEMBERS = _ASCII | st.tuples(_ASCII, _ASCII).map(lambda pair: (min(pair), max(pair)))
+_PATTERN_CLASSES = st.sampled_from(NAMED_CLASSES) | st.lists(_CLASS_MEMBERS, min_size=1, max_size=4).map(lambda members: CharClass(*members))
+_BOUNDS = st.sampled_from([(0, 1), (0, None), (1, None)]) | st.tuples(st.integers(0, 4), st.integers(0, 4)).map(lambda pair: (min(pair), max(pair)))
+_LARGE_BOUNDS = st.sampled_from([(1000, 1000), (0, 1000), (999, 1000), (17, 300)])
+"""Counts up to the fragment's largest, for a class outside every repeated group."""
+
+
+def nullable(ast: Ast) -> bool:
+    """Whether the empty string is in the language of ``ast``."""
+    if isinstance(ast, Lit | CharClass):
+        return False
+    if isinstance(ast, Concat):
+        return all(nullable(part) for part in ast.parts)
+    if isinstance(ast, Alt):
+        return any(nullable(option) for option in ast.options)
+    return ast.min == 0 or nullable(ast.inner)
+
+
+@st.composite
+def _repetitions(draw: st.DrawFn, children: st.SearchStrategy[Ast]) -> Ast:
+    inner = draw(children)
+    if isinstance(inner, CharClass):
+        return Repeat(inner, *draw(_BOUNDS))
+    if holds_nothing(inner):
+        return inner  # the empty group takes no repetition in the fragment
+    low, high = draw(_BOUNDS)
+    if high is not None and nullable(inner):
+        # The stated limit: no bounded repetition around a group that can match the empty string.
+        low, high = draw(st.sampled_from([(0, None), (1, None)]))
+    return repeat(inner, low, high)
+
+
+def pattern_asts() -> st.SearchStrategy[Ast]:
+    """Safe regex ASTs: every node type, groups nested a few deep, counts inside the fragment's limits.
+
+    Under a repeated group every count is at most 4, and a large count sits
+    on a class at the top of the AST, at most twice, so that member strings
+    stay short enough for the backtracking engines (``backtracking_steps``).
+    """
+    leaves = _PATTERN_LITERALS.map(Lit) | _PATTERN_CLASSES
+    small = st.recursive(
+        leaves,
+        lambda children: st.lists(children, max_size=4).map(lambda parts: Concat(tuple(parts)))
+        | st.lists(children, min_size=1, max_size=3).map(lambda options: Alt(tuple(options)))
+        | _repetitions(children),
+        max_leaves=8,
+    )
+    large = st.builds(lambda members, bounds: Repeat(members, *bounds), _PATTERN_CLASSES, _LARGE_BOUNDS)
+    with_large = st.tuples(small, large, small, st.none() | large).map(lambda parts: Concat(tuple(part for part in parts if part is not None)))
+    return small | with_large | st.tuples(with_large, small).map(Alt)
+
+
+def _class_characters(node: CharClass) -> st.SearchStrategy[str]:
+    return st.one_of([st.integers(ord(low), ord(high)).map(chr) for low, high in node.ranges])
+
+
+@st.composite
+def member_strings(draw: st.DrawFn, ast: Ast) -> str:
+    """A string in the language of ``ast``."""
+    if isinstance(ast, Lit):
+        return ast.char
+    if isinstance(ast, CharClass):
+        return draw(_class_characters(ast))
+    if isinstance(ast, Concat):
+        return "".join(draw(member_strings(part)) for part in ast.parts)
+    if isinstance(ast, Alt):
+        return draw(member_strings(draw(st.sampled_from(ast.options))))
+    high = ast.min + 3 if ast.max is None else ast.max
+    count = draw(st.sampled_from([ast.min, high]) | st.integers(ast.min, high))
+    return "".join(draw(member_strings(ast.inner)) for _ in range(count))
+
+
+_ADVERSARIAL_TEXT = st.text(
+    st.sampled_from([*"".join(LINE_TERMINATORS), "a", "A", "0", "é", "😀", "\U0010ffff", "\x00", " ", *SYNTAX_CHARACTERS]) | st.characters(exclude_categories=["Cs"]),
+    max_size=6,
+)
+
+
+BACKTRACKING_BUDGET = 50_000
+"""The steps of a plain backtracking search a generated Pattern may take on its string."""
+
+
+def backtracking_steps(ast: Ast, s: str, budget: int = BACKTRACKING_BUDGET) -> int | None:
+    """The steps a backtracking search without memory takes to try every way ``ast`` matches a prefix of ``s``.
+
+    That is the work of a backtracking regex engine when the match fails at
+    the very end. ``None`` when it is more than ``budget``.
+    """
+    steps = 0
+
+    def ends(node: Ast, start: int) -> Iterator[int]:
+        nonlocal steps
+        steps += 1
+        if steps > budget:
+            raise OverflowError
+        if isinstance(node, Lit):
+            if s.startswith(node.char, start):
+                yield start + 1
+        elif isinstance(node, CharClass):
+            if start < len(s) and node.contains(s[start]):
+                yield start + 1
+        elif isinstance(node, Concat):
+            yield from sequence(node.parts, 0, start)
+        elif isinstance(node, Alt):
+            for option in node.options:
+                yield from ends(option, start)
+        elif isinstance(node.inner, CharClass):
+            limit = len(s) - start if node.max is None else min(node.max, len(s) - start)
+            run = 0
+            while run < limit and node.inner.contains(s[start + run]):
+                run += 1
+            steps += run
+            yield from range(start + run, start + node.min - 1, -1)
+        else:
+            yield from rounds(node, 0, start)
+
+    def sequence(parts: tuple[Ast, ...], index: int, start: int) -> Iterator[int]:
+        if index == len(parts):
+            yield start
+            return
+        for middle in ends(parts[index], start):
+            yield from sequence(parts, index + 1, middle)
+
+    def rounds(node: Repeat, done: int, start: int) -> Iterator[int]:
+        if node.max is None or done < node.max:
+            for middle in ends(node.inner, start):
+                if middle > start or done < node.min:  # a round that takes nothing is made only to reach the minimum
+                    yield from rounds(node, done + 1, middle)
+        if done >= node.min:
+            yield start
+
+    try:
+        for _ in ends(ast, 0):
+            pass
+    except (OverflowError, RecursionError):
+        return None
+    return steps
+
+
+@st.composite
+def pattern_cases(draw: st.DrawFn) -> tuple[Ast, str]:
+    """An AST and a string: a member of its language, a member with one edit, or adversarial text.
+
+    A case is kept only when a backtracking search finishes within
+    ``BACKTRACKING_BUDGET`` steps, so that the backtracking engines answer.
+    """
+    ast, string = draw(_pattern_cases())
+    assume(backtracking_steps(ast, string) is not None)
+    return ast, string
+
+
+@st.composite
+def _pattern_cases(draw: st.DrawFn) -> tuple[Ast, str]:
+    ast = draw(pattern_asts())
+    kind = draw(st.sampled_from(["member", "terminated", "prefixed", "edited", "doubled", "text"]))
+    if kind == "text":
+        return ast, draw(_ADVERSARIAL_TEXT)
+    member = draw(member_strings(ast))
+    if kind == "terminated":
+        return ast, member + draw(st.sampled_from(LINE_TERMINATORS))
+    if kind == "prefixed":
+        return ast, draw(st.sampled_from(LINE_TERMINATORS)) + member
+    if kind == "doubled":
+        return ast, member + draw(st.sampled_from(["", *LINE_TERMINATORS])) + member
+    if kind == "edited" and member:
+        at = draw(st.integers(0, len(member) - 1))
+        replacement = draw(st.sampled_from(["", *LINE_TERMINATORS, "a", "0", "😀"]) | st.characters(exclude_categories=["Cs"]))
+        return ast, member[:at] + replacement + member[at + 1 :]
+    return ast, member

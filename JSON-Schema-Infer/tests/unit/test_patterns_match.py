@@ -235,7 +235,7 @@ def test_nested_repetitions_with_zero_lower_bounds_terminate() -> None:
     assert match(star3, "") == Decomposition(0, (0,))
     assert match(star3, "a" * 200) == Decomposition(0, (200,))
     assert match(star3, "a" * 200 + "b") is None
-    empty_rounds = Repeat(Concat((Repeat(Concat(()), 0, None), Repeat(Alt((Concat(()), Lit("a"))), 0, None))), 1, None)
+    empty_rounds = Repeat(Concat((Repeat(Alt((Concat(()), Concat(()))), 0, None), Repeat(Alt((Concat(()), Lit("a"))), 0, None))), 1, None)
     assert match(empty_rounds, "aaa") == Decomposition(0, (3,))
     assert match(empty_rounds, "aab") is None
 

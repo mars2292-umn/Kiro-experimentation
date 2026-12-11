@@ -349,13 +349,24 @@ def test_normalize_writes_an_unbounded_run_above_one_as_exact_count_then_star() 
     assert normalize(merged) == merged
 
 
+@pytest.mark.parametrize("empty", [Concat(()), Concat((Concat(()),)), Alt((Concat(()),)), Concat((Alt((Concat((Concat(()),)),)),))], ids=repr)
+def test_a_repetition_of_the_empty_group_is_refused(empty) -> None:
+    # jsonschema-rs does not compile ``(?:)*``, so it is not in the Pattern_Fragment.
+    for low, high in [(0, None), (1, None), (0, 1), (2, 2), (0, 3)]:
+        with pytest.raises(ValueError, match="empty group"):
+            Repeat(empty, low, high)
+    # A group with an empty alternative holds something: every engine takes ``(?:|)*``.
+    assert_both(Repeat(Alt((Concat(()), Concat(()))), 0, None), "", True)
+    assert_both(Repeat(Alt((Concat(()), Lit("a"))), 0, 2), "aa", True)
+
+
 def test_normalize_unwraps_trivial_repetitions_and_groups() -> None:
     assert normalize(Repeat(DIGIT, 1, 1)) == DIGIT
     assert normalize(Repeat(DIGIT, 0, 0)) == Concat(())
     assert normalize(Repeat(Concat((DIGIT,)), 2, 3)) == Repeat(DIGIT, 2, 3)
     assert normalize(Repeat(Concat((Lit("a"),)), 2, 3)) == Repeat(Concat((Lit("a"),)), 2, 3)
     assert normalize(Repeat(Concat((Lit("a"), Concat((Lit("b"),)))), 0, 1)) == Repeat(literal("ab"), 0, 1)
-    assert normalize(Repeat(Concat(()), 0, None)) == Concat(())
+    assert normalize(Repeat(Alt((Concat(()), Concat(()))), 0, None)) == Concat(())
     assert normalize(Repeat(Concat((Repeat(DIGIT, 1, 2),)), 2, 2)) == Repeat(Concat((Repeat(DIGIT, 1, 2),)), 2, 2)
 
 

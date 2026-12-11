@@ -16,7 +16,8 @@ Nodes
 
 A group is a ``Concat`` or an ``Alt`` under a ``Repeat``; it prints as
 ``(?:…)``. A repeated literal is therefore ``Repeat(Concat((Lit(c),)), m, n)``,
-which ``repeat`` builds.
+which ``repeat`` builds. A repeated group holds something: ``(?:)*`` is not in
+the fragment, because jsonschema-rs does not compile it.
 
 ``parse_pattern`` reads a Pattern back into these nodes and so decides what
 lies in the Pattern_Fragment; ``match`` decides membership of a string on
@@ -147,6 +148,10 @@ class Repeat:
                 f"a repetition applies to a class or a group, not to a {type(self.inner).__name__}; "
                 "wrap the operand in a Concat"
             )
+        # jsonschema-rs does not compile a quantifier on a group that holds
+        # nothing, ``(?:)*`` or ``(?:(?:))*``, so the engines would not agree.
+        if holds_nothing(self.inner):
+            raise ValueError("a repetition applies to a group that holds something, not to the empty group")
         if not _is_count(self.min) or not (self.max is None or _is_count(self.max)):
             raise ValueError(f"repetition bounds are non-negative integers, got {self.min!r} and {self.max!r}")
         if self.max is None:
@@ -157,6 +162,18 @@ class Repeat:
 
 
 Ast: TypeAlias = Lit | CharClass | Concat | Alt | Repeat
+
+
+def holds_nothing(node: Ast) -> bool:
+    """Whether ``node`` is built from empty concatenations alone, with no choice anywhere.
+
+    Such a node prints as nothing or as nested empty groups. An alternation
+    of two or more options holds something even when each option is empty:
+    every engine takes a quantifier on ``(?:|)``.
+    """
+    if isinstance(node, Concat):
+        return all(holds_nothing(part) for part in node.parts)
+    return isinstance(node, Alt) and len(node.options) == 1 and holds_nothing(node.options[0])
 
 # The five named classes that producers of Patterns use.
 DIGIT = CharClass(("0", "9"))
@@ -496,6 +513,8 @@ def _parse_body(body: str) -> Ast | None:
             if quantifier is not None:
                 low, high, pos = quantifier
                 inner = Alt((*options, _sequence(items))) if options else Concat(tuple(items))
+                if holds_nothing(inner):
+                    return None  # a quantifier on the empty group, which the Validator's engine refuses
                 node = Repeat(inner, low, high)
             elif options:
                 node = Alt((*options, _sequence(items)))

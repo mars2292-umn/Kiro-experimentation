@@ -337,3 +337,7 @@ criterion,method,evidence,primary
 1.7,Example,test:tests/unit/test_ingest.py::test_a_failure_has_a_reason_and_the_place_it_was_found,no
 1.4,Example,test:tests/unit/test_ingest.py::test_a_repeated_key_keeps_its_last_value_with_both_parsers,no
 1.11,Example,test:tests/unit/test_ingest.py::test_a_failure_has_a_reason_and_the_place_it_was_found,no
+14.4,Property,test:tests/property/test_p24_pattern_anchoring.py::test_pattern_anchoring_and_dialect_agreement,yes
+14.5,Property,test:tests/property/test_p24_pattern_anchoring.py::test_pattern_anchoring_and_dialect_agreement,yes
+39.6,Property,test:tests/property/test_p24_pattern_anchoring.py::test_pattern_anchoring_and_dialect_agreement,no
+14.5,Example,test:tests/unit/test_patterns.py::test_a_repetition_of_the_empty_group_is_refused,no
