@@ -292,7 +292,7 @@ Conventions used by every task:
 
 ### M1: Core
 
-- [ ] 10. Determinism and sampling utilities and the static source rules
+- [x] 10. Determinism and sampling utilities and the static source rules
   - [x] 10.1 Implement seeded random streams, canonical ordering, and the canonical JSON encoder (`src/jsinfer/core/determinism.py`)
     - `rng(seed, purpose, *keys)` returns `np.random.default_rng(SeedSequence(seed, spawn_key=(h(purpose), *map(h, keys))))`, where `h` is a 32-bit BLAKE2b digest of the key's canonical bytes (UTF-8 for a string, decimal text for an integer, the rendered string for a Path). A stream is named by its use (Technique and Path), never by execution order.
     - `DEFAULT_SEED = 0`, a constant that is not derived from the clock or from system entropy.
@@ -313,11 +313,11 @@ Conventions used by every task:
     - `sample_size(technique_id, resources)` reads the sample-size Resource_Parameter the Technique registry names for a Technique declared super-linear, so a Technique never chooses its own sample size.
     - Constraints derived from a sample are still checked against every non-flagged Observation by their Technique, and Support always counts every Observation; state both rules in the module's docstring, since every super-linear Technique relies on them.
     - _Requirements: 29.8, 26.4_
-  - [ ] 10.4 Write property test for seeded sampling
+  - [x] 10.4 Write property test for seeded sampling
     - Inputs: row counts from 0 to a few thousand, sample sizes of at least 1, seeds, and purpose keys. The clause on Provenance_Records is tested on the `SampleInfo` the sampler returns; each super-linear Technique's task checks that its records carry it.
     - **Property 50: Seeded uniform sampling**
     - **Validates: Requirements 26.4, 29.8**
-  - [ ] 10.5 Write the static source rules (`tests/unit/test_source_lint.py`)
+  - [x] 10.5 Write the static source rules (`tests/unit/test_source_lint.py`)
     - Walk the AST of every module under `src/jsinfer/` except `src/jsinfer/kernel/_generated/`, which is compiler output and is not scanned: its determinism follows from the Dafny functions being pure, and 7 has its own static test of that directory.
     - Fail on iteration over a `set` or `frozenset` expression (a `for` loop, a comprehension, `list()`, `tuple()`, `enumerate()`, `join`) that is not wrapped in `sorted`.
     - Fail on any call of the builtin `hash()`.
@@ -330,6 +330,12 @@ Conventions used by every task:
     - A test checks that the supported CPython minor versions declared in the project metadata start at 3.11.
     - The CI matrix installs from the lock file and runs the test suite on every declared CPython minor version, on macOS and on Linux. The integration tests of 27, which run the tool end to end through the API and the command line, run on every cell of this matrix.
     - _Requirements: 29.1, 29.5_
+  - As built (2026-12-11), 10.4 and 10.5:
+    - The lint and its tests are one file, `tests/unit/test_source_lint.py`; the fixtures are source strings in that file. The rule that fails the build is `test_the_source_does_not_iterate_a_set_call_hash_or_read_the_clock_or_entropy`.
+    - The set rule is syntactic. It knows an expression is a set when it is a set display or comprehension, a call of `set` or `frozenset`, a set operator or set method applied to one, or a name, parameter, `self` attribute or class field that the same module assigns such an expression or annotates as a set. It cannot see that a call returns a set, so a module that receives a set from elsewhere must still iterate it through `sorted` or the helpers of `core.determinism`; the lint does not catch a miss there.
+    - Beyond the list in 10.5, the set rule also reports `iter`, `zip`, `map`, `filter`, `reversed` and a starred argument, and the clock rule also reports `date.today` and `datetime.today`.
+    - `numpy.random.default_rng` is allowed only in `core/determinism.py`; the generator and bit-generator types of `numpy.random` are allowed everywhere, since naming a type draws nothing.
+    - Property 50 also checks that no number is drawn from the stream when no sample is taken, and that a numpy integer count gives the same sample.
 
 - [ ] 11. Core data models (Path, JSON value model, ObservationStore and views, Schema_Model, Provenance_Record, Inference_Report)
   - [x] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
