@@ -9429,3 +9429,12 @@ find = "alloc.vec.Vec.from [112#u8, 71#u8]"
 replace = "alloc.vec.Vec.from [112#u8, 70#u8]"
 expect = ["Tools/WitnessFlow.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-follows-time-bound-past-the-period"
+kills = "reach_no_overlap (Sched/FollowsTime.lean, 2026-12-11): the time obstruction of `Follows*` rests on a schedulable Task's Job being complete strictly before the Task's next arrival; with the bound one unit past the period an arrival may come while the Job is pending or in progress, and the arrival's case of the induction has no contradiction"
+file = "proofs/aeneas/lean/Sched/FollowsTime.lean"
+find = "∃ a, st.jl i = some a ∧ st.now < a + P.T i"
+replace = "∃ a, st.jl i = some a ∧ st.now < a + P.T i + 1"
+expect = ["Sched/FollowsTime.lean"]
+prover = "lean"
