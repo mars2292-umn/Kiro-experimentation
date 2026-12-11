@@ -18,7 +18,8 @@ in (Requirement 2.3):
   string, array, object, and a single name is written as a string;
 - ``enum`` is in ``value_order``;
 - a member that occurs twice in one of those four lists is written once;
-- a number with a zero fraction is written as an integer, everywhere.
+- a number with a zero fraction is written as an integer, everywhere;
+- an empty ``$defs`` is not written: it is equal to none.
 
 ``$schema`` names draft 2020-12 in the root schema object and appears in no
 subschema. A keyword the draft does not define must start with ``x-``; a
@@ -128,8 +129,8 @@ class SchemaEmitter:
             return node.boolean
         document: dict[str, Any] = {"$schema": SCHEMA_URI} if top else {}
         for keyword in sorted(node.kw, key=_order):
-            if keyword == "$schema":
-                continue  # written for the root above, and for no subschema
+            if keyword == "$schema" or (keyword == "$defs" and node.kw[keyword] == {}):
+                continue  # `$schema` is written for the root above and for no subschema; an empty `$defs` says nothing
             if not isinstance(keyword, str) or (keyword not in VOCABULARY and not keyword.startswith("x-")):
                 raise EmitError(pointer, str(keyword), "draft 2020-12 does not define this keyword, and it does not start with x-")
             document[keyword] = self._keyword(keyword, node.kw[keyword], pointer, pointers)

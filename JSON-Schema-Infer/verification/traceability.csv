@@ -322,3 +322,6 @@ criterion,method,evidence,primary
 2.2,Example,test:tests/unit/test_emit.py::test_a_keyword_the_draft_does_not_define_must_start_with_x,no
 36.5,Example,test:tests/unit/test_load.py::test_a_model_and_its_emitted_document_convert_to_equal_roots,no
 2.13,Example,test:tests/unit/test_load.py::test_a_model_the_kernel_cannot_hold_is_refused_with_a_pointer_into_the_emitted_document,no
+2.5,Example,test:tests/unit/test_load.py::test_a_keyword_or_format_newer_than_the_declared_draft_is_discarded_and_recorded,no
+2.5,Example,test:tests/unit/test_load.py::test_definitions_is_taken_as_defs_under_every_dialect,no
+2.7,Example,test:tests/unit/test_emit.py::test_an_empty_defs_is_not_written_so_equal_models_give_identical_bytes,no

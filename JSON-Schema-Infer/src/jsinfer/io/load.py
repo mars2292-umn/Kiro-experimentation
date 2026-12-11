@@ -11,11 +11,19 @@ Loading has four steps.
    without a trailing ``#``. With no ``$schema``, or another URI, the schema
    is read as draft 2020-12 and the model says the dialect was assumed
    (2.11).
-3. Draft translation, for the four older drafts: the draft's own keywords
-   are rewritten as their draft 2020-12 equivalents, every local ``$ref`` is
-   rewritten to follow, and what the declared draft ignores is discarded and
-   recorded (2.5). The Validator gives the result the same verdicts as it
-   gives the original under its declared draft.
+3. Draft translation. For the four older drafts the draft's own keywords
+   are rewritten as their draft 2020-12 equivalents, and what the declared
+   draft ignores is discarded and recorded: ``additionalItems`` without
+   array-form ``items``, every keyword beside a ``$ref`` in draft-04 to
+   draft-07, and every keyword or Format that a later draft introduced
+   (``const`` in a draft-04 schema), which the declared draft does not know.
+   Annotations are kept, since they assert nothing. For every dialect,
+   ``definitions`` becomes ``$defs``: a reference into it resolves under any
+   draft. Every local ``$ref`` is rewritten to follow (2.5). The Validator
+   gives the result the same verdicts as it gives the original under its
+   declared draft, with one exception that has no draft 2020-12 form and is
+   recorded on the model as approximated: ``integer`` in draft-04 does not
+   include a number written with a zero fraction (``1.0``).
 4. Keyword parsing. Supported keywords become the model. A keyword no draft
    in play defines is left out and recorded as ignored. A construct that is
    defined but not supported is left out and recorded as unsupported, which
@@ -24,9 +32,6 @@ Loading has four steps.
 The walk knows keyword positions from name positions: a property called
 ``multipleOf`` under ``properties`` is a name, not a keyword.
 
-A keyword newer than the declared draft (``const`` in a draft-04 schema) is
-read with its draft 2020-12 meaning. The declared draft would ignore it; the
-requirements list what translation discards, and this is not on the list.
 """
 
 from __future__ import annotations
@@ -65,6 +70,31 @@ _OLDER_KEYWORDS: Final = {
 # In draft-04 to draft-07 every keyword beside `$ref` is ignored. These stay: they assert nothing, and a
 # reference may point into them.
 _KEPT_BESIDE_REF: Final = ("$ref", "$schema", "id", "$id", "definitions", "$defs", "$comment")
+_REF_ALONE: Final = ("draft-04", "draft-06", "draft-07")
+# The keywords each draft introduced. A schema of an earlier draft that holds one is not constrained by it: the
+# declared draft ignores a keyword it does not know.
+_ADDED: Final = {
+    "draft-06": ("const", "contains", "propertyNames", "examples", "$id"),
+    "draft-07": ("if", "then", "else", "$comment", "readOnly", "writeOnly", "contentEncoding", "contentMediaType"),
+    "2019-09": ("$defs", "dependentRequired", "dependentSchemas", "unevaluatedItems", "unevaluatedProperties", "minContains", "maxContains",
+                "$anchor", "deprecated", "contentSchema", "$recursiveRef", "$recursiveAnchor"),
+    "2020-12": ("prefixItems", "$dynamicRef", "$dynamicAnchor"),
+}  # fmt: skip
+# The Formats the Validator asserts from each draft on; under an earlier draft it accepts every string for them.
+_FORMATS_ADDED: Final = {
+    "draft-06": ("uri-reference", "uri-template", "json-pointer"),
+    "draft-07": ("idn-hostname", "iri", "iri-reference", "relative-json-pointer"),
+    "2019-09": ("duration", "uuid"),
+    "2020-12": (),
+}
+# Kept although newer than the declared draft: annotations assert nothing, and a reference may point into `$defs`.
+_KEPT_THOUGH_NEWER: Final = ("examples", "$comment", "readOnly", "writeOnly", "deprecated", "$defs")
+_DRAFT_ORDER: Final = ("draft-04", "draft-06", "draft-07", "2019-09", "2020-12")
+
+
+def _later(table: dict[str, tuple[str, ...]], draft: str) -> frozenset[str]:
+    """What the drafts after ``draft`` introduced, by ``table``."""
+    return frozenset(name for later in _DRAFT_ORDER[_DRAFT_ORDER.index(draft) + 1 :] for name in table[later])
 _URI_SAFE: Final = "/~!$&'()*+,;=:@"
 
 
@@ -85,10 +115,14 @@ def _is_local_pointer(reference: Any) -> bool:
 
 
 class _Translation:
-    """Rewrites a document of an older draft as a draft 2020-12 document."""
+    """Rewrites a document of its declared draft as a draft 2020-12 document."""
 
     def __init__(self, draft: str) -> None:
         self.draft = draft
+        self.older = draft in OLDER_DRAFTS
+        self.newer_keywords = _later(_ADDED, draft).difference(_KEPT_THOUGH_NEWER)
+        self.newer_formats = _later(_FORMATS_ADDED, draft)
+        self.approximated: list[tuple[str, str]] = []
         self.locations: dict[str, str] = {}  # pointer of a subschema in the source -> its pointer in the result
         self.sources: dict[str, str] = {}  # the reverse
         self.renamed: dict[str, dict[str, str]] = {}  # pointer in the result -> {keyword there: keyword in the source}
@@ -120,11 +154,21 @@ class _Translation:
         self.locations[old_pointer], self.sources[new_pointer] = new_pointer, old_pointer
         entries: dict[str, tuple[str, Any]] = {key: (key, value) for key, value in old.items()}  # keyword -> (keyword in the source, value)
 
-        if self.draft != "2019-09" and isinstance(old.get("$ref"), str):
+        if self.draft in _REF_ALONE and isinstance(old.get("$ref"), str):
             for key in [key for key in entries if key not in _KEPT_BESIDE_REF]:
                 self.ignored.append((join_pointer(old_pointer, key), key))
                 del entries[key]
+        # What a later draft introduced: the declared draft does not know it and gives it no effect.
+        newer = [key for key in entries if key in self.newer_keywords]
+        if "format" in entries and entries["format"][1] in self.newer_formats:
+            newer.append("format")
+        for key in newer:
+            self.ignored.append((join_pointer(old_pointer, key), key))
+            del entries[key]
         if self.draft == "draft-04":
+            held = entries.get("type", (None, None))[1]
+            if held == "integer" or (isinstance(held, list) and "integer" in held):
+                self.approximated.append((join_pointer(old_pointer, "type"), "type"))  # see the module docstring
             if "id" in entries:
                 self._rename(entries, "id", "$id", old_pointer, new_pointer)
             for flag, bound in (("exclusiveMinimum", "minimum"), ("exclusiveMaximum", "maximum")):
@@ -134,14 +178,14 @@ class _Translation:
                         self._rename(entries, bound, flag, old_pointer, new_pointer)  # the bound becomes the exclusive bound
                     elif exclusive:
                         self.ignored.append((join_pointer(old_pointer, flag), flag))
-        if isinstance(entries.get("items", (None, None))[1], list):
+        if self.older and isinstance(entries.get("items", (None, None))[1], list):
             self._rename(entries, "items", "prefixItems", old_pointer, new_pointer)
             if "additionalItems" in entries:
                 self._rename(entries, "additionalItems", "items", old_pointer, new_pointer)
-        elif "additionalItems" in entries:
+        elif self.older and "additionalItems" in entries:
             self.ignored.append((join_pointer(old_pointer, "additionalItems"), "additionalItems"))
             del entries["additionalItems"]
-        if isinstance(entries.get("dependencies", (None, None))[1], dict):
+        if self.older and isinstance(entries.get("dependencies", (None, None))[1], dict):
             given = entries.pop("dependencies")[1]
             lists = {name: needed for name, needed in given.items() if isinstance(needed, list)}
             schemas = {name: needed for name, needed in given.items() if not isinstance(needed, list)}
@@ -153,8 +197,20 @@ class _Translation:
                 ]
             if schemas:
                 entries["dependencies"] = ("dependencies", schemas)  # schema-valued entries: left for parsing to record
-        if "definitions" in entries:
-            self._rename(entries, "definitions", "$defs", old_pointer, new_pointer)
+        # `definitions` is `$defs` under its older name. A reference into it resolves under every draft, so it is
+        # taken over for every dialect; an entry whose name `$defs` already holds is ignored.
+        if isinstance(entries.get("definitions", (None, None))[1], dict) and isinstance(entries.get("$defs", ("", {}))[1], dict):
+            older, merged = entries.pop("definitions")[1], dict(entries.get("$defs", ("", {}))[1])
+            origin: dict[str, str] = dict.fromkeys(merged, "$defs")
+            for name in older:
+                if name in merged:
+                    self.ignored.append((join_pointer(old_pointer, "definitions", name), "definitions"))
+                else:
+                    merged[name], origin[name] = older[name], "definitions"
+            entries["$defs"] = ("$defs", merged)
+            self.log.append(("definitions", join_pointer(old_pointer, "definitions"), join_pointer(new_pointer, "$defs")))
+        else:
+            origin = {}
 
         result: dict[str, Any] = {}
         names = {new: source for new, (source, _) in entries.items() if new != source}
@@ -166,6 +222,11 @@ class _Translation:
                 result[new] = self._node(value, before, after)
             elif new in SUBSCHEMA_LIST_KEYWORDS and isinstance(value, list):
                 result[new] = [self._node(member, join_pointer(before, i), join_pointer(after, i)) for i, member in enumerate(value)]
+            elif new == "$defs" and isinstance(value, dict):
+                result[new] = {
+                    name: self._node(member, join_pointer(old_pointer, origin.get(name, source), name), join_pointer(after, name))
+                    for name, member in value.items()
+                }
             elif new in SUBSCHEMA_DICT_KEYWORDS and isinstance(value, dict):
                 result[new] = {name: self._node(member, join_pointer(before, name), join_pointer(after, name)) for name, member in value.items()}
             else:
@@ -200,9 +261,11 @@ class SchemaLoader:
             raise SchemaLoadError("meta", f"not a valid {draft} schema: {problems[0]}")
 
         translation = _Translation(draft)
-        if draft in OLDER_DRAFTS:
-            document = translation.run(document)
-        model = SchemaModel(SchemaNode(), dialect_assumed=declared is None, ignored=list(translation.ignored), translations=list(translation.log))
+        document = translation.run(document)
+        model = SchemaModel(
+            SchemaNode(), dialect_assumed=declared is None, ignored=list(translation.ignored), translations=list(translation.log),
+            approximated=sorted(translation.approximated),
+        )  # fmt: skip
         if isinstance(document, dict) and declared is None and "$schema" in document:
             model.unsupported.append(("/$schema", "$schema"))  # a URI that names no supported draft
         model.root = self._parse(document, "", model, translation, draft, top=True)

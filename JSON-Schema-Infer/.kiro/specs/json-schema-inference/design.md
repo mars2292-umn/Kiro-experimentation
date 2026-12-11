@@ -529,6 +529,9 @@ class SchemaLoader:
 
 Draft translation (2.5) is a rewrite pass that records a pointer-rewrite map: `definitions`→`$defs`, array-form `items`→`prefixItems`, and so on. Every local `$ref` is rewritten through this map, so refs into renamed locations still resolve. Keywords adjacent to `$ref` in drafts 04–07 are dropped and recorded as ignored. Unsupported constructs are recorded with their pointers, and the model is marked partially supported (2.6). Annotations and `x-*` keywords are kept (2.10).
 
+**Decisions of 2026-12-11 (2.5, 2.7, 2.9).** Four points the first implementation raised were decided as follows. (1) Draft-04 `integer` excludes a number written with a zero fraction and draft 2020-12 has no keyword for that meaning, so the emitted form of a draft-04 schema accepts `1.0` where the original rejects it; the loader lists each such `type` keyword in `SchemaModel.approximated`, and 2.9 excludes those documents. (2) In a schema of an older draft, a keyword or a Format that a later draft introduced is discarded and recorded as ignored, because the declared draft gives it no effect; annotation keywords and `$defs` are kept. The table of Formats per draft follows what the Validator asserts under each draft. (3) `definitions` becomes `$defs` under every dialect, the assumed one included, and references into it are rewritten; an entry whose name `$defs` already holds is ignored. (4) An empty `$defs` equals an absent one in Schema_Model equality, and the emitter does not write it.
+
+
 ### Validator (Requirements 29.3, 29.10)
 
 ```python

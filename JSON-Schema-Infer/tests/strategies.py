@@ -714,12 +714,22 @@ def _older_schema(draw: st.DrawFn, draft: str, definitions: list[str], depth: in
             schema[key] = draw(sub())
         elif key == "if" and draft in ("draft-07", "2019-09"):
             schema.update({"if": draw(sub()), "then": draw(sub()), "else": draw(sub())})
+    # Now and then a keyword or a Format that a later draft introduced: the declared draft ignores it.
+    if draw(st.integers(0, 3)) == 0:
+        keyword, value = draw(st.sampled_from(_NEWER_THAN[draft]))
+        if keyword not in schema:
+            schema[keyword] = value
     if reference:
         # In draft-04 to draft-07 everything beside `$ref` is ignored; in 2019-09 it applies.
         schema["$ref"] = "#/definitions/" + draw(st.sampled_from(definitions))
     return schema
 
 
+_SINCE_2020 = [("prefixItems", [False]), ("prefixItems", [{"type": "null"}])]
+_SINCE_2019 = [("dependentRequired", {"a": ["b"]}), ("format", "uuid"), ("format", "duration"), ("$defs", {"unused": False}), ("deprecated", True), *_SINCE_2020]
+_SINCE_07 = [("if", {"type": "string"}), ("then", False), ("else", False), ("format", "iri"), ("$comment", "c"), ("readOnly", True), *_SINCE_2019]
+_SINCE_06 = [("const", 1), ("contains", {"type": "string"}), ("propertyNames", {"maxLength": 0}), ("format", "json-pointer"), ("examples", [1]), *_SINCE_07]
+_NEWER_THAN = {"draft-04": _SINCE_06, "draft-06": _SINCE_07, "draft-07": _SINCE_2019, "2019-09": _SINCE_2020}
 _OLDER_KEYS = [
     "type", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "format",
     "uniqueItems", "required", "properties", "additionalProperties", "not", "items", "items", "additionalItems", "allOf", "anyOf", "oneOf",
@@ -735,7 +745,8 @@ def older_draft_schemas(draw: st.DrawFn) -> tuple[str, dict[str, Any]]:
     every construct translation rewrites (`definitions`, array-form `items`,
     `additionalItems`, array-valued `dependencies`, draft-04 `id` and boolean
     exclusive bounds) or discards (`additionalItems` without array-form
-    `items`, keywords beside `$ref`).
+    `items`, keywords beside `$ref`, and keywords and Formats that a later
+    draft introduced).
     """
     draft = draw(st.sampled_from(sorted(OLDER_DRAFT_URIS)))
     names = draw(st.lists(st.sampled_from(["x", "y", "p/q"]), max_size=2, unique=True))
@@ -782,7 +793,7 @@ UNSUPPORTED_CONSTRUCTS = [
     ("minContains", 2), ("maxContains", 3), ("contentEncoding", "base64"), ("contentMediaType", "text/plain"), ("contentSchema", {}),
     ("$dynamicRef", "#node"), ("$dynamicAnchor", "node"), ("$anchor", "here"),
 ]  # fmt: skip
-UNKNOWN_KEYWORDS = [("markdownDescription", "m"), ("foo", 1), ("definitions", {"k": {}}), ("additionalItems", False), ("X-upper", 1), ("id", "x")]
+UNKNOWN_KEYWORDS = [("markdownDescription", "m"), ("foo", 1), ("dependencies", {"k": ["j"]}), ("additionalItems", False), ("X-upper", 1), ("id", "x")]
 RETAINED_KEYWORDS = [("title", "t"), ("description", "d"), ("default", {"k": 1}), ("examples", [1]), ("deprecated", True), ("readOnly", True),
                      ("writeOnly", False), ("$comment", "c"), ("x-note", {"a": [1]}), ("x-", None)]  # fmt: skip
 _BAD_REFERENCES_FOR_LOADER = ["https://example.test/other.json", "other.json#/$defs/a", "#anchor", "#/$defs/no-such-entry", "#/type/0"]

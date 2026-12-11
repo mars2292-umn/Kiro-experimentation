@@ -148,8 +148,8 @@ def test_an_unsupported_construct_is_omitted_recorded_and_the_rest_is_loaded(con
 
 
 def test_an_unknown_keyword_is_omitted_recorded_as_ignored_and_the_model_stays_fully_supported() -> None:
-    model = LOADER.load({"markdownDescription": "m", "type": "string", "properties": {"a": {"foo": 1, "x-foo": 2, "$unknown": 3}}, "definitions": {"a": {}}, "X-upper": 1})
-    assert model.ignored == [("/X-upper", "X-upper"), ("/definitions", "definitions"), ("/markdownDescription", "markdownDescription"),
+    model = LOADER.load({"markdownDescription": "m", "type": "string", "properties": {"a": {"foo": 1, "x-foo": 2, "$unknown": 3}}, "dependencies": {"a": ["b"]}, "X-upper": 1})
+    assert model.ignored == [("/X-upper", "X-upper"), ("/dependencies", "dependencies"), ("/markdownDescription", "markdownDescription"),
                              ("/properties/a/$unknown", "$unknown"), ("/properties/a/foo", "foo")]  # fmt: skip
     assert model.fully_supported and model.unsupported == []
     assert document_of(model) == {"type": "string", "properties": {"a": {"x-foo": 2}}}
@@ -185,9 +185,9 @@ def test_local_references_resolve_within_the_document_recursive_ones_included() 
     assert model.fully_supported and document_of(model) == schema
     assert model.resolve("/properties/self/$ref") == "#"
     # A reference into a part that was left out no longer resolves.
-    partial = LOADER.load({"$ref": "#/dependentSchemas/a", "dependentSchemas": {"a": {}}, "items": {"$ref": "#/definitions/x"}, "definitions": {"x": {}}})
+    partial = LOADER.load({"$ref": "#/dependentSchemas/a", "dependentSchemas": {"a": {}}, "items": {"$ref": "#/foo/x"}, "foo": {"x": {}}})
     assert partial.unsupported == [("/$ref", "$ref"), ("/dependentSchemas", "dependentSchemas"), ("/items/$ref", "$ref")]
-    assert partial.ignored == [("/definitions", "definitions")] and document_of(partial) == {"items": {}}
+    assert partial.ignored == [("/foo", "foo")] and document_of(partial) == {"items": {}}
 
 
 # --- 15.6 draft translation ------------------------------------------------------------------
@@ -262,10 +262,69 @@ def test_what_the_declared_draft_ignores_is_discarded_and_recorded() -> None:
     assert rooted.ignored == [("/type", "type")] and document_of(rooted) == {"$ref": "#/$defs/n", "$defs": {"n": {"type": "null"}}, "$comment": "c"}
 
 
-def test_a_2020_12_schema_is_not_translated() -> None:
+def test_in_a_2020_12_schema_only_definitions_is_taken_over() -> None:
     model = LOADER.load({"$schema": SCHEMA_URI, "definitions": {"a": {}}, "dependencies": {"a": ["b"]}, "additionalItems": False, "id": "x"})
-    assert translation_log(model) == [] and document_of(model) == {}
-    assert sorted(keyword for _, keyword in model.ignored) == ["additionalItems", "definitions", "dependencies", "id"]
+    assert translation_log(model) == [("definitions", "/definitions", "/$defs")] and document_of(model) == {"$defs": {"a": {}}}
+    assert sorted(keyword for _, keyword in model.ignored) == ["additionalItems", "dependencies", "id"] and model.fully_supported
+
+
+@pytest.mark.parametrize("uri", [None, SCHEMA_URI, "https://example.test/dialect"], ids=["absent", "2020-12", "unknown"])
+def test_definitions_is_taken_as_defs_under_every_dialect(uri: str | None) -> None:
+    schema: dict[str, Any] = {
+        "properties": {"a": {"$ref": "#/definitions/text"}, "b": {"$ref": "#/definitions/list"}, "c": {"$ref": "#/$defs/own"}},
+        "definitions": {"text": {"type": "string"}, "list": {"items": {"$ref": "#/definitions/text"}}, "own": {"type": "null"}},
+        "$defs": {"own": {"type": "integer"}},
+    }
+    if uri is not None:
+        schema["$schema"] = uri
+    model = LOADER.load(schema)
+    assert document_of(model) == {
+        "properties": {"a": {"$ref": "#/$defs/text"}, "b": {"$ref": "#/$defs/list"}, "c": {"$ref": "#/$defs/own"}},
+        "$defs": {"own": {"type": "integer"}, "text": {"type": "string"}, "list": {"items": {"$ref": "#/$defs/text"}}},
+    }
+    # The entry `$defs` already holds under the same name is the one a `#/$defs/own` reference means; the other is ignored.
+    assert model.ignored == [("/definitions/own", "definitions")]
+    assert model.unsupported == ([("/$schema", "$schema")] if uri and "example" in uri else [])
+    assert translation_log(model) == [("definitions", "/definitions", "/$defs")]
+    if uri != "https://example.test/dialect":
+        original, emitted = VALIDATOR.compile(schema), VALIDATOR.compile(json.loads(EMITTER.emit(model)))
+        for instance in ({"a": "s"}, {"a": 1}, {"b": ["s"]}, {"b": [1]}, {"c": 1}, {"c": None}, {}):
+            assert VALIDATOR.is_valid(emitted, instance) is VALIDATOR.is_valid(original, instance)
+
+
+NEWER = {
+    "draft-04": {"const": 1, "contains": {"type": "string"}, "propertyNames": {"maxLength": 1}, "if": True, "then": False, "else": False,
+                 "dependentRequired": {"a": ["b"]}, "prefixItems": [False], "format": "uuid", "$id": "https://example.test/new"},
+    "draft-06": {"if": True, "then": False, "else": False, "dependentRequired": {"a": ["b"]}, "prefixItems": [False], "format": "iri"},
+    "draft-07": {"dependentRequired": {"a": ["b"]}, "prefixItems": [False], "format": "duration"},
+    "2019-09": {"prefixItems": [False]},
+}
+INSTANCES: list[Any] = [1, 2, "s", "", [1], ["s"], {"a": 1}, {"ab": 1}, {"a": 1, "b": 2}, {}, None, "not a uuid, an iri or a duration \x00 {{"]
+
+
+@pytest.mark.parametrize("draft", sorted(NEWER))
+def test_a_keyword_or_format_newer_than_the_declared_draft_is_discarded_and_recorded(draft: str) -> None:
+    newer = NEWER[draft]
+    schema = {"$schema": META_SCHEMAS[draft], "type": ["integer", "string", "array", "object", "null"], "maxLength": 40, **newer}
+    model = LOADER.load(schema)
+    assert model.ignored == sorted((f"/{keyword}", keyword) for keyword in newer)
+    assert document_of(model) == {"type": ["integer", "string", "array", "object", "null"], "maxLength": 40} and model.fully_supported
+    original, emitted = VALIDATOR.compile(schema), VALIDATOR.compile(json.loads(EMITTER.emit(model)))
+    for instance in INSTANCES:
+        assert VALIDATOR.is_valid(emitted, instance) is VALIDATOR.is_valid(original, instance), instance
+    # The same keywords in a draft 2020-12 schema are constraints.
+    assert LOADER.load({key: value for key, value in schema.items() if key not in ("$schema", "$id")}).ignored == []
+
+
+def test_annotations_and_defs_are_kept_though_newer_than_the_draft() -> None:
+    schema = {"$schema": D4, "examples": [1], "$comment": "c", "readOnly": True, "writeOnly": False, "deprecated": True, "title": "t",
+              "properties": {"a": {"$ref": "#/$defs/n"}}, "$defs": {"n": {"type": "null", "const": 5}}}  # fmt: skip
+    model = LOADER.load(schema)
+    assert model.ignored == [("/$defs/n/const", "const")]
+    assert document_of(model) == {**{k: v for k, v in schema.items() if k != "$schema"}, "$defs": {"n": {"type": "null"}}}
+    original, emitted = VALIDATOR.compile(schema), VALIDATOR.compile(json.loads(EMITTER.emit(model)))
+    for instance in ({"a": None}, {"a": 5}, {}):
+        assert VALIDATOR.is_valid(emitted, instance) is VALIDATOR.is_valid(original, instance)
 
 
 def test_the_loaded_model_is_a_2020_12_model_with_the_original_verdicts() -> None:
@@ -292,6 +351,10 @@ def test_draft_04_integer_is_the_one_verdict_translation_cannot_preserve() -> No
     assert VALIDATOR.is_valid(original, 1.0) is False and VALIDATOR.is_valid(emitted, 1.0) is True
     for instance in (1, 0, -3, 2**70, 1.5, "1", None):
         assert VALIDATOR.is_valid(original, instance) is VALIDATOR.is_valid(emitted, instance)
+    # The loader says where it could only approximate, and nowhere else.
+    noted = LOADER.load({"$schema": D4, "type": "integer", "properties": {"a": {"type": ["null", "integer"]}, "b": {"type": "number"}, "integer": {}}, "enum": ["integer"]})
+    assert noted.approximated == [("/properties/a/type", "type"), ("/type", "type")] and noted.fully_supported
+    assert LOADER.load({"$schema": D6, "type": "integer"}).approximated == [] and LOADER.load({"type": "integer"}).approximated == []
     for draft in (D6, D7, D19):
         assert VALIDATOR.is_valid(VALIDATOR.compile({"$schema": draft, "type": "integer"}), 1.0) is True
 

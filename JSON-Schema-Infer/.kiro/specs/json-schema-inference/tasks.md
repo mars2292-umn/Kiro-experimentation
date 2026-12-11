@@ -691,6 +691,11 @@ Conventions used by every task:
     - Fixtures: 13 schemas in `tests/fixtures/schemas/`, each `{schema, positives, negatives}`. A test takes the parameter `corpus_schema` and runs once per entry of `tests.conftest.corpus_schemas()`; Properties 3 and 5 call that function for their corpus leg, once per run.
     - The adapter's `to_root` takes a Schema_Model through `SchemaEmitter.layout`, and `model_from_root` is `SchemaLoader().load(from_root(root))`. The adapter is at 299 lines; the next addition to it needs room made first.
     - `tests.conformance.canonical_root(model)` is the stand-in for `Canon` in Property 62.
+  - Changed after the user's decisions (2026-12-11); the four open points of the note above are closed, and criteria 2.5, 2.7 and 2.9 and the design are amended to match:
+    - Draft-04 `integer`: the loader records each `type` keyword of a draft-04 schema that names `integer` in `SchemaModel.approximated` (pointer in the source, keyword). Such a schema stays fully supported. Criterion 2.9 excludes documents holding a number written with a zero fraction for these schemas, as Property 5 does.
+    - Newer keywords: in a schema of an older draft, a keyword or a Format that a later draft introduced is discarded and recorded as ignored. Annotation keywords and `$defs` are kept. The tables are `_ADDED` and `_FORMATS_ADDED` in `io/load.py`; the Format table is what jsonschema-rs 0.61.2 asserts under each draft, which differs from the specifications for `date`, `time`, `regex` and `idn-email` (asserted under every draft). Property 5's strategy now writes such keywords and Formats.
+    - `definitions`: taken over as `$defs` under every dialect, with references rewritten. When both are present, the entries are merged, and an entry whose name `$defs` already holds is ignored and recorded; a reference to that entry through `#/definitions/` then does not resolve and is unsupported. The other older constructs are still translated for the four older drafts only.
+    - Empty `$defs`: equal to none (as before), and the emitter no longer writes it, so equal models give identical bytes again.
 
 - [ ] 16. Naive_Merge, conforming to the Kernel's join
   - [ ] 16.1 Implement Naive_Merge as a join over documents (`src/jsinfer/pipeline/naive_merge.py`)

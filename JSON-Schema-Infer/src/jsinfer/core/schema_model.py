@@ -259,6 +259,9 @@ class SchemaModel:
     provenance: dict[ConstraintId, Any] = field(default_factory=dict)  # ConstraintId -> ProvenanceRecord
     # What draft translation rewrote, as (keyword, pointer in the source, pointer in this model); not compared.
     translations: list[tuple[str, str, str]] = field(default_factory=list)
+    # Keywords whose meaning in the declared draft has no exact draft 2020-12 form, as (pointer in the source,
+    # keyword); not compared. Today: `type` naming `integer` in a draft-04 schema.
+    approximated: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def fully_supported(self) -> bool:

@@ -95,6 +95,13 @@ def test_schema_is_named_in_the_root_object_and_nowhere_else() -> None:
     assert EMITTER.layout(model({"items": False, "not": True}))[0] == {"$schema": SCHEMA_URI, "items": False, "not": True}
 
 
+def test_an_empty_defs_is_not_written_so_equal_models_give_identical_bytes() -> None:
+    with_empty, without = model({"type": "null", "$defs": {}, "items": {"$defs": {}}}), model({"type": "null", "items": {}})
+    assert with_empty == without and EMITTER.emit(with_empty) == EMITTER.emit(without)
+    assert EMITTER.layout(with_empty)[0] == {"$schema": SCHEMA_URI, "type": "null", "items": {}}
+    assert EMITTER.layout(model({"$defs": {"a": True}}))[0] == {"$schema": SCHEMA_URI, "$defs": {"a": True}}
+
+
 def test_a_keyword_the_draft_does_not_define_must_start_with_x() -> None:
     for keyword, pointer in (("markdownDescription", ""), ("definitions", ""), ("X-upper", ""), ("id", "")):
         with pytest.raises(EmitError) as raised:
