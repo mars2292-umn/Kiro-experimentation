@@ -133,7 +133,10 @@ _ALL_KEYWORDS = st.sampled_from([*_VALUE_KEYWORDS, *_SCHEMA_KEYWORDS])
 
 def reference(name: str) -> str:
     """The `$ref` to the `$defs` entry `name`."""
-    return "#/$defs/" + name.replace("~", "~0").replace("/", "~1")
+    from urllib.parse import quote
+
+    # A JSON Pointer in a URI fragment: `~` and `/` escaped as pointer tokens, then what a URI cannot hold percent-encoded.
+    return "#/$defs/" + quote(name.replace("~", "~0").replace("/", "~1"), safe="~!$&'()*+,;=:@")
 
 
 @st.composite
@@ -319,7 +322,9 @@ def _resolve(schema: Any, defs: dict[str, Any]) -> Any:
     for _ in range(4):
         if not (isinstance(schema, dict) and isinstance(schema.get("$ref"), str)):
             break
-        name = schema["$ref"].removeprefix("#/$defs/").replace("~1", "/").replace("~0", "~")
+        from urllib.parse import unquote
+
+        name = unquote(schema["$ref"].removeprefix("#/$defs/")).replace("~1", "/").replace("~0", "~")
         schema = defs.get(name, True)
     return schema
 

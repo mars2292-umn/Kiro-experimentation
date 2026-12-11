@@ -219,6 +219,19 @@ def test_kernel_unsupported_names_the_pointer_and_the_construct(schema: Any, poi
     assert construct in str(raised.value)
 
 
+def test_a_reference_is_a_uri_reference_with_its_fragment_percent_encoded() -> None:
+    schema = {"$ref": "#/$defs/%C3%A9%20x~1y%22", "$defs": {'é x/y"': {"type": "null"}}}
+    root = adapter.to_root(schema)
+    assert adapter.from_root(root) == schema
+    assert adapter.check(root, adapter.to_json(1), adapter.oracles(Recorder())) == ("/$defs/é x~1y\"/type", "")
+    # An unusual but valid encoding is read; it is written back in the usual one.
+    assert adapter.from_root(adapter.to_root({"$ref": "#/$defs/%61", "$defs": {"a": True}})) == {"$ref": "#/$defs/a", "$defs": {"a": True}}
+    for bad in ("#/$defs/é x~1y", "#/$defs/a b", "#/$defs/%C3", "#/$defs/%ZZ", "#/$defs/a%2Fb", "#/$defs/%FF", '#/$defs/"'):
+        with pytest.raises(KernelUnsupported) as raised:
+            adapter.to_root({"$ref": bad, "$defs": {"é x/y": True, "a b": True, "a/b": True, '"': True}})
+        assert (raised.value.pointer, raised.value.construct) == ("/$ref", "$ref")
+
+
 def test_a_guarded_cycle_is_supported() -> None:
     schema = {"$ref": "#/$defs/tree", "$defs": {"tree": {"properties": {"kids": {"items": {"$ref": "#/$defs/tree"}}}}}}
     assert adapter.from_root(adapter.to_root(schema)) == schema

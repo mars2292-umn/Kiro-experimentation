@@ -555,8 +555,8 @@ Conventions used by every task:
     - Repeated keys keep the last value with both parsers (checked). The requirements do not say what a repeated key means; this is still to be raised at 17.
     - Property 1 compares a skipped `.jsonl` line by file and line, and a skipped `.json` file by its path only: the line inside a multi-line document is the parser's and the reference has none to compare it with.
 
-- [ ] 14. Validator wrapper, the Kernel's oracles, and Validator/Kernel conformance
-  - [ ] 14.1 Implement the Validator (`src/jsinfer/io/validator.py`)
+- [x] 14. Validator wrapper, the Kernel's oracles, and Validator/Kernel conformance
+  - [x] 14.1 Implement the Validator (`src/jsinfer/io/validator.py`)
     - `Validator.compile(schema, draft=None) -> Compiled` builds a jsonschema-rs validator with `validate_formats=True` and the default regex engine, choosing the draft class from the declared dialect or the one passed in. Compiled validators are cached by the digest of the schema's canonical bytes and rebuilt in each worker process.
     - When jsonschema-rs cannot compile a schema (for example an unsupported `pattern`), `compile` raises `CompileError` identifying the schema and the compilation failure; no accept or reject result is returned for any document.
     - `is_valid(compiled, instance) -> bool` is the only source of accept and reject results in the package, for the pipeline, the Synthetic_Generator, and the Evaluation_Harness alike.
@@ -564,33 +564,44 @@ Conventions used by every task:
     - `satisfies_format(fmt, s)` and `matches_pattern(pattern, s)` answer through cached validators for `{"format": fmt}` and `{"pattern": pattern}`, memoized per distinct string.
     - Unit tests: `format` is asserted under every draft; a schema with an uncompilable `pattern` raises `CompileError`; meta-validation of a valid and an invalid schema per draft.
     - _Requirements: 29.3, 29.10_
-  - [ ] 14.2 Implement error reporting with absolute keyword locations (`src/jsinfer/io/validator.py`)
+  - [x] 14.2 Implement error reporting with absolute keyword locations (`src/jsinfer/io/validator.py`)
     - `errors(compiled, instance) -> list[ErrorInfo]`, each with the JSON Pointer of the failing keyword in the schema document and the JSON Pointer of the failing value in the instance.
     - jsonschema-rs reports `schema_path` as an evaluation path; convert it to an absolute keyword location by following each `$ref` hop to the `$defs` entry it names.
     - Errors are returned in a canonical order (keyword location, then instance location, by code point), so callers do not depend on the library's order.
     - Unit tests: a failure under `properties`, under `items`, inside an `anyOf` branch, and behind one and two `$ref` hops, each checked against the expected pointers.
     - _Requirements: 29.3, 3.3_
-  - [ ] 14.3 Add the validator import lint and the number and string smoke tests (`tests/unit/test_validator_lint.py`, `tests/unit/test_validator_smoke.py`)
+  - [x] 14.3 Add the validator import lint and the number and string smoke tests (`tests/unit/test_validator_lint.py`, `tests/unit/test_validator_smoke.py`)
     - A lint walks the imports of every module under `src/jsinfer/` and fails when any validator library other than jsonschema-rs is imported (`jsonschema`, `fastjsonschema`, `jsonsubschema`, and similar), so the Validator stays the only producer of verdicts.
     - Smoke tests confirm that jsonschema-rs accepts Python integers beyond 64 bits as instances and compares them exactly against `minimum`, `maximum`, `enum`, and `const`.
     - Smoke tests record how jsonschema-rs treats a float that came from an overflowing literal and a string with an unpaired surrogate; the Ingestor treats both as parse failures, and the outcome of these tests is reported at 17.
     - _Requirements: 29.3, 1.6_
-  - [ ] 14.4 Wire the Kernel's oracles to the Validator (`src/jsinfer/kernel/adapter.py`)
+  - [x] 14.4 Wire the Kernel's oracles to the Validator (`src/jsinfer/kernel/adapter.py`)
     - The adapter's `oracles(source)` of 7 already wraps any object with `satisfies_format` and `matches_pattern` and memoizes per distinct pair of arguments. Pass it the `Validator`; write no second implementation and no second cache. The Format_Oracle is then `Validator.satisfies_format`, and the pattern oracle is `Validator.matches_pattern`.
     - The pattern oracle decides every `pattern` until the Kernel contains the reference matcher of the Pattern_Fragment (61); from then on it decides only the Patterns outside the fragment.
     - The oracle answers exactly what the Validator answers and decides nothing itself: for a Format jsonschema-rs does not know, the answer is the one `Validator.satisfies_format` gives. A `pattern` jsonschema-rs cannot compile has no verdict (29.10), so add the one rule that is new here: a `CompileError` from `matches_pattern` passes through `oracles` unchanged and is never stored in the memo as an accept or a reject.
     - Unit tests: the oracle's answers equal the Validator's on a table of Format and string pairs and of Pattern and string pairs; an uncompilable `pattern` raises `CompileError` on the first call and on a repeated call.
     - _Requirements: 36.2, 36.5, 29.10_
-  - [ ] 14.5 Build the Validator/Kernel conformance check (`tests/conformance.py`)
+  - [x] 14.5 Build the Validator/Kernel conformance check (`tests/conformance.py`)
     - `assert_verdicts_agree(schema, values, validator)` converts the schema with the adapter's `to_root` and each value with `to_json`, runs the Kernel's `Check` with `oracles(validator)`, runs the Validator with `format` asserted, and fails when the two verdicts differ for any value, printing the schema, the value, and both verdicts. A difference is a defect in the Kernel, the Validator, or the adapter and is never resolved in favor of either.
     - On a `Reject`, it also checks that the keyword location the Kernel names is among the locations `Validator.errors` returns.
     - A schema the adapter refuses (outside the Kernel_Fragment, not Guarded, or with a `$ref` that is not `#/$defs/<name>`) is counted and skipped, and the count is reported, when the schema is generated or comes from a corpus. A schema the Inferrer emitted is never skipped: the pipeline treats a refusal of a covering schema as an internal error, so the helper takes a flag `emitted=True` under which a refusal fails the test.
     - The helper is importable by every property test, so each later test that makes the Inferrer emit a schema calls it on that schema and the documents it was inferred from, until 52 makes the call automatic for every pipeline run inside a property test. The leg over fully supported SchemaStore schemas with their test files needs the corpus loader of 35 and is completed in 52.
     - _Requirements: 39.6 (a), 29.3_
-  - [ ] 14.6 Write property test for Validator and Kernel agreement
+  - [x] 14.6 Write property test for Validator and Kernel agreement
     - Inputs: the Guarded Kernel_Fragment schema strategy of 11.9 with generated values, likely-accepted values, and one-step mutations of accepted values. Every generated `pattern` is decided by the pattern oracle until the Kernel contains the reference matcher (18 writes the safe regex parser; 61 adds the matcher to the Kernel and the adapter's conversion of Pattern_Fragment patterns, which uses that parser). The legs over schemas the Inferrer emits and over corpus schemas are the ones 14.5 describes.
     - **Property 61: The Validator and the Kernel's checker agree**
     - **Validates: Requirements 29.3, 36.3, 38.4, 39.6**
+  - As built (2026-12-11):
+    - Result of the conformance check: on 3,961 generated Guarded Kernel_Fragment schemas and about 45,000 values (34,000 accepted, 11,000 rejected), the Kernel's `Check` and the Validator returned the same verdict every time. Property 61 passes at 500 examples.
+    - Finding 1, fixed in the adapter of 7: a `$ref` is a URI reference, so the JSON Pointer in its fragment is percent-encoded. `#/$defs/é` is not a valid reference and jsonschema-rs refuses the schema. `to_root` now reads the fragment percent-decoded and refuses one that is not a valid URI fragment (`KernelUnsupported`, construct `$ref`); `from_root` writes it percent-encoded. A name with a space, a quote or a non-ASCII character is therefore written `%20`, `%22`, `%C3%A9`.
+    - Finding 2, a defect of jsonschema-rs 0.61.2, not fixed and to be reported at 17: every path the library reports (`schema_path`, `evaluation_path`, `instance_path`) leaves out empty reference tokens. A failure under a property named `""` is reported at `/properties/type` and instance `""`, where it is at `/properties//type` and instance `/`. Verdicts are not affected. `Validator.errors` returns what the library reports; `tests/unit/test_validator.py::test_an_empty_property_name_is_missing_from_the_reported_paths` records it, and the conformance check compares keyword locations with empty tokens removed from both sides.
+    - The one place the Kernel and the Validator name different keywords by design: for a failing `propertyNames` the Kernel names `/propertyNames` and the Validator the keyword inside it. The conformance check accepts a Validator location under the Kernel's there, and nowhere else.
+    - On the pinned jsonschema-rs, `schema_path` already is the absolute keyword location and `evaluation_path` is separate. `Validator.errors` converts the evaluation path itself, following each `$ref`, as the task describes; a test checks that the two agree.
+    - `Validator.compile` raises `CompileError` for anything jsonschema-rs refuses at construction: an uncompilable `pattern`, a reference that does not resolve, and a schema its meta-schema refuses (the library validates the schema when it compiles it). A schema that cannot be compiled is skipped and counted by the conformance check, like one the adapter refuses, unless `emitted=True`.
+    - `meta_errors` returns at most one message: `jsonschema_rs.meta.validate` raises on the first failure.
+    - 14.4 needed no change to `adapter.oracles`: an exception already passes through and is not stored. The tests are in `tests/unit/test_validator.py`.
+    - Recorded by the smoke tests, for 17: to jsonschema-rs an infinity or NaN is of no JSON type (`type: number` rejects it) and no numeric bound applies to it; a top-level string with an unpaired surrogate raises `UnicodeEncodeError`, and one inside an array or object is taken as a string. The Ingestor lets neither through.
+    - The matrix gives 39.6 a Property primary row for Property 61. Its clauses (b), (c) and (d), and the corpus and emitted-schema legs of (a), are added by 16, 15, 61 and 52.
 
 - [ ] 15. Schema_Emitter and Schema_Loader
   - [ ] 15.1 Implement the Schema_Emitter layout and pointer map (`src/jsinfer/io/emit.py`)

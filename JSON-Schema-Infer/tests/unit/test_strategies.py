@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from typing import Any
+from urllib.parse import unquote
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -62,7 +63,7 @@ def test_schema_models_are_fully_supported_and_their_references_resolve(model: S
     for held in (model, SchemaModel(node_from_document(document))):
         for reference in _references(held):
             assert reference == "#" or reference.startswith("#/")
-            held.resolve(reference[1:])  # raises KeyError when it does not resolve within the document
+            held.resolve(unquote(reference[1:]))  # raises KeyError when it does not resolve within the document
             FORMS["#" if reference == "#" else reference.split("/")[1]] += 1
         FORMS["boolean" if held.root.boolean is not None else "object"] += 1
 

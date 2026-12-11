@@ -285,3 +285,16 @@ criterion,method,evidence,primary
 1.5,Example,test:tests/unit/test_ingest.py::test_indices_do_not_depend_on_the_worker_count_or_the_chunk_size,no
 27.5,Example,test:tests/unit/test_ingest.py::test_indices_do_not_depend_on_the_worker_count_or_the_chunk_size,no
 27.9,Example,test:tests/unit/test_ingest.py::test_a_run_on_values_equals_a_run_on_a_file_holding_the_same_documents,no
+29.3,Static,static:test_no_module_imports_another_validator_library,yes
+29.3,Static,static:test_jsonschema_rs_is_imported_by_the_validator_module_only,no
+29.3,Property,test:tests/property/test_p61_validator_kernel_agreement.py::test_the_validator_and_the_kernels_checker_agree,no
+36.3,Property,test:tests/property/test_p61_validator_kernel_agreement.py::test_the_validator_and_the_kernels_checker_agree,no
+39.6,Property,test:tests/property/test_p61_validator_kernel_agreement.py::test_the_validator_and_the_kernels_checker_agree,yes
+38.4,Property,test:tests/property/test_p61_validator_kernel_agreement.py::test_the_validator_and_the_kernels_checker_agree,no
+29.10,Example,test:tests/unit/test_validator.py::test_a_schema_that_cannot_be_compiled_raises_compile_error,yes
+29.10,Example,test:tests/unit/test_validator.py::test_an_uncompilable_pattern_raises_compile_error_on_every_call,no
+29.3,Example,test:tests/unit/test_validator.py::test_format_is_asserted_under_every_draft,no
+3.3,Example,test:tests/unit/test_validator.py::test_errors_name_absolute_keyword_locations_in_canonical_order,no
+36.2,Example,test:tests/unit/test_validator.py::test_the_oracles_answer_what_the_validator_answers,no
+36.5,Example,test:tests/unit/test_kernel_adapter.py::test_a_reference_is_a_uri_reference_with_its_fragment_percent_encoded,no
+1.6,Example,test:tests/unit/test_validator_smoke.py::test_big_integers_are_compared_exactly,no

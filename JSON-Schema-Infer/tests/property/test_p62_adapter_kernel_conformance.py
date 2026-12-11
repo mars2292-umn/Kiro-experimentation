@@ -34,7 +34,6 @@ from jsinfer.kernel.adapter import KernelUnsupported
 from tests.strategies import (
     json_values,
     kernel_schema_documents,
-    reference,
     unguarded_schema_documents,
     unsupported_schema_documents,
 )
@@ -165,7 +164,7 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     unguarded, entry, target = cyclic
     with pytest.raises(KernelUnsupported) as raised:
         adapter.to_root(unguarded)
-    assert raised.value.pointer == reference(entry)[1:]
+    assert raised.value.pointer == "/$defs/" + entry.replace("~", "~0").replace("/", "~1")  # a pointer, not a URI fragment
     assert raised.value.construct == f"$ref to #/$defs/{target} on an unguarded cycle"
 
     # The Kernel side of Naive_Merge: one schema for every order and chunking.

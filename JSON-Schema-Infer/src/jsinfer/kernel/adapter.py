@@ -9,8 +9,9 @@ the Kernel's ``Json`` objects and keyed keywords use.
 
 from __future__ import annotations
 
-import math
+import re
 from typing import Any
+from urllib.parse import quote, unquote
 
 import _dafny
 
@@ -20,6 +21,7 @@ import jsinfer.kernel._generated.Schema as _Schema
 import jsinfer.kernel._generated.Valid as _Valid
 
 _K = _Api.default__
+VERSION = "".join(_K.Version.Elements)
 _EMPTY = _Schema.default__.EmptyKeywords
 _SOME = _Schema.Option_Some
 _seq = _dafny.SeqWithoutIsStrInference
@@ -57,7 +59,7 @@ def _str(text: Any) -> str:
 
 
 def _real(value: Any) -> Any:
-    if isinstance(_is(value, (int, float)), float) and not math.isfinite(value):
+    if isinstance(_is(value, (int, float)), float) and not abs(value) < float("inf"):  # NaN or an infinity
         raise TypeError("NaN and the infinities are not JSON numbers")
     return _dafny.BigRational(*value.as_integer_ratio())
 
@@ -115,8 +117,9 @@ def _names(value: Any) -> Any:
 
 
 def _ref(value: Any, defs: set[str]) -> Any:
-    name = _is(value, str)[8:].replace("~1", "/").replace("~0", "~")
-    if not value.startswith("#/$defs/") or "/" in value[8:] or name not in defs:
+    token = unquote(_is(value, str)[8:], errors="strict")  # a `$ref` is a URI reference: its fragment is percent-encoded
+    uri = re.fullmatch(r"#/\$defs/(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*", value)
+    if uri is None or "/" in token or (name := token.replace("~1", "/").replace("~0", "~")) not in defs:
         raise TypeError("not a reference to a $defs entry of the document")
     return _text(name)
 
@@ -162,7 +165,7 @@ _CONVERT: dict[str, tuple[Any, Any]] = {
         lambda v, h, d: _SOME(_seq([(_text(k), _names(v[k])) for k in sorted(_is(v, dict))])),
         lambda x: {_str(k): _strs(needed) for k, needed in x.Elements},
     ),
-    "$ref": (lambda v, h, d: _SOME(_ref(v, d)), lambda x: "#/$defs" + _pointer([_str(x)])),
+    "$ref": (lambda v, h, d: _SOME(_ref(v, d)), lambda x: "#/$defs" + quote(_pointer([_str(x)]), safe="/~!$&'()*+,;=:@")),
 }
 
 
@@ -182,7 +185,7 @@ def _schema(doc: Any, at: list[str], defs: set[str], top: bool = False) -> Any:
                 _names(list(_is(doc[key], dict)))
             else:
                 notes[_text(key)] = to_json(doc[key])
-        except TypeError:
+        except (TypeError, ValueError):
             raise KernelUnsupported(_pointer([*at, key]), key) from None
     for key in sorted(doc):  # name the keyword a malformed schema object fails by
         field = _FIELD.get(key, key)
@@ -294,6 +297,3 @@ def join(a: Any, b: Any) -> Any:
     if len(a.defs) or len(b.defs):
         raise KernelRefused("NotNaive")
     return _Schema.Root_Root(_ok(_K.Join(a.schema, b.schema)), _dafny.Map({}))
-
-
-VERSION = _str(_K.Version)
