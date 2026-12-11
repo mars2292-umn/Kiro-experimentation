@@ -22,8 +22,13 @@ This test covers the clauses that need only the adapter and the Kernel:
   the model's canonical form (``tests.conformance.canonical_root``, a
   stand-in until the Kernel holds ``Canon``).
 
-Later tasks add the remaining clauses to this same test: the comparison with
-the pipeline's ``naive_merge`` (16) and the Pattern clause (61).
+- the pipeline's ``naive_merge`` of a collection, converted with the adapter,
+  is the Kernel's fold of ``Join`` over ``NaiveOf`` of the same values, for a
+  permutation of the documents and for a split into chunks, and
+  ``naive_node`` over the collection's root view gives the same schema
+  (conformance check (b)).
+
+A later task adds the Pattern clause to this same test (61).
 """
 
 from __future__ import annotations
@@ -36,12 +41,15 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import SchemaModel, node_from_document
+from jsinfer.core.views import FlagSet, root_view
 from jsinfer.io.emit import SchemaEmitter
 from jsinfer.io.load import SchemaLoader
 from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.kernel.adapter import KernelUnsupported
+from jsinfer.pipeline.naive_merge import naive_merge, naive_node
 from tests.conformance import canonical_root
 from tests.strategies import (
     json_values,
@@ -219,3 +227,12 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     for doc in collection:
         assert adapter.check(merged, adapter.to_json(doc), oracle) is None
     assert adapter.to_root(adapter.from_root(merged)) == merged
+
+    # The pipeline's Naive_Merge is the Kernel's: over the documents, in another order, in chunks, and over a view.
+    chunk_size = data.draw(st.integers(1, len(collection)), label="chunk size")
+    ours = naive_merge(collection, chunk_size)
+    assert adapter.strip(adapter.to_root(ours)) == merged  # `strip` takes off the `$schema` the emitted form names
+    reordered = data.draw(st.permutations(collection), label="document order")
+    assert naive_merge(reordered, data.draw(st.integers(1, len(collection)), label="other chunk size")) == ours
+    over_view = SchemaModel(naive_node(root_view(build_store(collection, chunk_size), FlagSet())))
+    assert over_view == ours and adapter.strip(adapter.to_root(over_view)) == merged

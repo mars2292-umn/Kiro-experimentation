@@ -697,8 +697,8 @@ Conventions used by every task:
     - `definitions`: taken over as `$defs` under every dialect, with references rewritten. When both are present, the entries are merged, and an entry whose name `$defs` already holds is ignored and recorded; a reference to that entry through `#/definitions/` then does not resolve and is unsupported. The other older constructs are still translated for the four older drafts only.
     - Empty `$defs`: equal to none (as before), and the emitter no longer writes it, so equal models give identical bytes again.
 
-- [ ] 16. Naive_Merge, conforming to the Kernel's join
-  - [ ] 16.1 Implement Naive_Merge as a join over documents (`src/jsinfer/pipeline/naive_merge.py`)
+- [x] 16. Naive_Merge, conforming to the Kernel's join
+  - [x] 16.1 Implement Naive_Merge as a join over documents (`src/jsinfer/pipeline/naive_merge.py`)
     - `naive_of(value) -> SchemaNode` gives the Naive_Merge schema of one JSON value, and `join(a, b) -> SchemaNode` merges two Naive_Merge schemas; `naive_merge(documents) -> SchemaModel` is the fold of `join` over `naive_of`, and `naive_merge_bytes(documents)` emits it with the Schema_Emitter.
     - The output uses no keywords other than `$schema`, `type`, `properties`, `items`, and `required`. `type` lists the union of the JSON types observed at each Path, with `integer` in place of `number` when every observed number at the Path has a zero fractional part, never both. `properties` lists the union of the keys observed at an object Path. `items` merges every element observed at an array Path into one subschema. `required` lists the keys present in every object observed at the Path, a key with value `null` counting as present.
     - When several types occur at one Path, the type-specific keywords stand side by side in one schema object.
@@ -706,15 +706,21 @@ Conventions used by every task:
     - The layout of the edge cases (an object with no keys, an array with no elements, a Path seen only as `null`) follows the Kernel's `NaiveOf` and `Join` exactly. Conformance check (b), the extension of Property 62 in 16.3, compares the two on every generated collection.
     - Unit tests: integers with `1.0` and `1e3`; a field absent from one object; a field present with `null`; mixed scalar, array, and object values at one Path; only empty arrays; a single document.
     - _Requirements: 34.4, 39.6 (b)_
-  - [ ] 16.2 Implement Naive_Merge over a view (`src/jsinfer/pipeline/naive_merge.py`)
+  - [x] 16.2 Implement Naive_Merge over a view (`src/jsinfer/pipeline/naive_merge.py`)
     - `naive_node(view) -> SchemaNode` computes the same schema from an ObservationStore view, recursively through `child_key` and `elements`, using `ViewStats` (type counts and key presence bitsets) instead of walking documents. Later components use it for the subschemas of descendants and for subschemas built from failing values.
     - It reads `type` through `type_names` and marks a key required when its presence count equals the number of objects in the view. Flagged rows are not in a view, so they do not count, and an empty view gives the schema `{}`.
     - A differential unit test checks that `naive_node(root_view(store))` equals `naive_merge(documents)` for hand-built collections, for a store built with different chunk sizes, and with a flagged document left out of both sides.
     - _Requirements: 34.4, 13.2_
-  - [ ] 16.3 Extend the property test for adapter and Kernel conformance
+  - [x] 16.3 Extend the property test for adapter and Kernel conformance
     - Add the Naive_Merge leg: for any generated collection of JSON values (the strategy of 11.9), `naive_merge` of the collection, converted with the adapter's `to_root`, equals the Kernel's fold of `Join` over `NaiveOf` of the same values converted with `to_json`. The comparison is repeated for a random permutation of the documents and for random splits into chunks, and `naive_node` over the collection's root view must give the same schema.
     - **Property 62: The adapter and the pipeline conform to the Kernel**
     - **Validates: Requirements 36.4, 36.5, 39.6**
+  - As built (2026-12-11):
+    - Result of conformance check (b): on every generated collection Property 62 tried (500 examples), `naive_merge` converted through the adapter equals the Kernel's fold of `Join` over `NaiveOf`, also after a permutation of the documents and under another chunk size, and `naive_node` over the root view gives the same schema. No difference was found, so nothing in the Kernel or the adapter changed.
+    - The comparison strips annotations from the pipeline's side (`adapter.strip`), because a Schema_Model converts through its emitted document, which names the draft in `$schema`, and the Kernel's Naive_Merge schema holds no annotation.
+    - A node holds `type` as a list of names in the fixed order; the emitter writes a single name as a string. `join` returns new nodes and shares none with its arguments.
+    - `naive_merge(documents, chunk_size=2000, workers=1)` raises `ValueError` for an empty collection, as the Kernel's `MergeAll` is defined for a non-empty one. A worker returns its chunk's schema as a document and the parent builds the nodes, because node ids belong to one process.
+    - `naive_node` marks a key required when the number of objects in the view that hold it equals the number of objects in the view; a member whose own row is flagged does not count as held.
 
 - [ ] 17. Checkpoint (M1): the core reads documents, writes and loads schemas, and agrees with the Kernel
   - All unit, property, and integration tests of 10 to 16 pass under the `ci` profile on every cell of the interpreter matrix, and the static source rules and the validator import lint pass.

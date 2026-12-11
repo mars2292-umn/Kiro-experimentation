@@ -325,3 +325,12 @@ criterion,method,evidence,primary
 2.5,Example,test:tests/unit/test_load.py::test_a_keyword_or_format_newer_than_the_declared_draft_is_discarded_and_recorded,no
 2.5,Example,test:tests/unit/test_load.py::test_definitions_is_taken_as_defs_under_every_dialect,no
 2.7,Example,test:tests/unit/test_emit.py::test_an_empty_defs_is_not_written_so_equal_models_give_identical_bytes,no
+34.4,Property,test:tests/property/test_p62_adapter_kernel_conformance.py::test_the_adapter_and_the_pipeline_conform_to_the_kernel,yes
+36.4,Property,test:tests/property/test_p62_adapter_kernel_conformance.py::test_the_adapter_and_the_pipeline_conform_to_the_kernel,no
+39.6,Property,test:tests/property/test_p62_adapter_kernel_conformance.py::test_the_adapter_and_the_pipeline_conform_to_the_kernel,no
+34.4,Example,test:tests/unit/test_naive_merge.py::test_only_the_four_keywords_are_used_and_the_bytes_name_the_draft,no
+34.4,Example,test:tests/unit/test_naive_merge.py::test_a_field_absent_from_one_object_is_not_required_and_null_counts_as_present,no
+34.4,Example,test:tests/unit/test_naive_merge.py::test_the_view_gives_the_schema_of_the_documents,no
+13.2,Example,test:tests/unit/test_naive_merge.py::test_integers_with_a_zero_fraction_and_never_both_number_types,no
+27.6,Example,test:tests/unit/test_naive_merge.py::test_the_result_does_not_depend_on_the_chunking_the_workers_or_the_order,no
+39.6,Example,test:tests/unit/test_naive_merge.py::test_the_layout_is_the_kernels,no
