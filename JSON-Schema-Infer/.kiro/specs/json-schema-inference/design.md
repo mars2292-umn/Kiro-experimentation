@@ -412,6 +412,8 @@ class MDLScorer:
     def data_bits(self, node: SchemaNode, view: View) -> tuple[float, float, int]: ...  # data, exceptions, n_rejected
 ```
 
+As built (task 19), `score` and `data_bits` also take `root=` and `assignments=`, `presence_bits` takes `properties=`, and an empty schema object `{}` at a child position of a candidate stands for the Naive_Merge schema of the Observations there (local scoring); the fixed numbers of the encoding are listed in `mdl.scorer.ENCODING_CONSTANTS` with their source.
+
 The scorer works on per-view statistics such as type counts, value-id histograms, length histograms, and presence bitsets. Per-distinct-value costs are multiplied by counts and summed with `math.fsum`, so results are bit-identical for any multiset order. The encoding is specified in Key Algorithms.
 
 ### DecisionEngine

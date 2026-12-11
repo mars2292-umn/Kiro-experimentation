@@ -38,6 +38,11 @@ Schemas for the Schema_Loader
     positions, and what the loader must record for them.
     ``reordered()``: the same schema document written in another order.
 
+Candidates for the MDL_Scorer
+    ``scorer_cases()``: a Document_Collection with a schema document to score
+    it under: one fitted to some of the documents and then changed, or an
+    arbitrary one.
+
 Patterns
     ``pattern_asts()``: safe regex ASTs of the Pattern_Fragment, within its
     limits and without a bounded repetition around a group that can match
@@ -61,7 +66,8 @@ from hypothesis import strategies as st
 
 from jsinfer.config import registry, resources
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, default_settings
-from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document
+from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document, node_to_document
+from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.values.patterns import NAMED_CLASSES, SYNTAX_CHARACTERS, Alt, Ast, CharClass, Concat, Lit, Repeat, holds_nothing, repeat
 
 # ---------------------------------------------------------------------------
@@ -885,6 +891,90 @@ def schemas_with_injections(draw: st.DrawFn) -> tuple[Any, Any, list[tuple[str, 
         if assumed:
             unsupported.append(("/$schema", "$schema"))
     return injected, expected, sorted(unsupported), sorted(ignored), assumed
+
+
+# --- Candidates for the MDL_Scorer (task 19) ------------------------------------------------------
+
+
+def _schema_objects(schema: Any) -> list[dict[str, Any]]:
+    """Every schema object of a Naive_Merge document, the document first."""
+    if not isinstance(schema, dict):
+        return []
+    found = [schema]
+    for child in schema.get("properties", {}).values():
+        found.extend(_schema_objects(child))
+    found.extend(_schema_objects(schema.get("items")))
+    return found
+
+
+@st.composite
+def _fitted_schema(draw: st.DrawFn, documents: list[Any]) -> Any:
+    """The Naive_Merge schema of some of the documents, with a few of its nodes changed into other candidates."""
+    chosen = [document for document in documents if draw(st.booleans())] or documents[:1]
+    schema = node_to_document(naive_merge(chosen).root)
+    schema.pop("$schema", None)
+    for _ in range(draw(st.integers(0, 4))):
+        target = draw(st.sampled_from(_schema_objects(schema)))
+        change = draw(st.sampled_from(["close", "map", "tuple", "implied", "bounds", "enum", "branches", "optional", "names", "rule", "format"]))
+        properties = sorted(target.get("properties", {}))
+        if change == "close":
+            target["additionalProperties"] = False
+            if properties and draw(st.booleans()):
+                del target["properties"][properties[0]]
+        elif change == "map" and "properties" in target:
+            del target["properties"]
+            target.pop("required", None)
+            target["additionalProperties"] = draw(st.sampled_from([{}, True, {"type": ["integer", "string"]}]))
+            target.update(draw(st.sampled_from([{}, {"maxProperties": 2}, {"minProperties": 1, "maxProperties": 6}])))
+        elif change == "tuple" and "items" in target:
+            target["prefixItems"] = [target["items"], {}][: draw(st.integers(1, 2))]
+            target["items"] = draw(st.sampled_from([False, {}, {"type": "integer"}]))
+        elif change == "implied":
+            for name in properties:
+                target["properties"][name] = {}
+            if "items" in target:
+                target["items"] = {}
+        elif change == "bounds":
+            target.update(draw(st.fixed_dictionaries({}, optional={
+                "minimum": st.sampled_from([0, -5, 0.5, 2**64]), "maximum": st.sampled_from([3, 255, 1e22, 2.5]), "exclusiveMinimum": st.sampled_from([0, -1]),
+                "minLength": st.integers(0, 2), "maxLength": st.integers(1, 5), "minItems": st.integers(0, 2), "maxItems": st.integers(1, 3),
+                "uniqueItems": st.booleans(), "contains": st.sampled_from([{"type": "integer"}, {"minimum": 1}]),
+            })))  # fmt: skip
+        elif change == "enum":
+            target[draw(st.sampled_from(["enum", "const"]))] = draw(st.sampled_from([["a", "b", 1, None], [0, 1.0, 2, True], [[], {}, "c"]]))
+            if "const" in target:
+                target["const"] = target["const"][0]
+        elif change == "branches":
+            copy = {key: value for key, value in target.items()}
+            target.clear()
+            target["anyOf"] = [copy, draw(st.sampled_from([{"type": "string"}, {"type": ["integer", "null"]}, {}, False]))]
+        elif change == "optional" and target.get("required"):
+            target["required"] = target["required"][1:]
+        elif change == "names":
+            target["propertyNames"] = draw(st.sampled_from([{"maxLength": 1}, {"pattern": "^(?:[a-z]+)$(?!\\n)"}, {"enum": ["a", "b"]}, {"not": {"const": "a"}}]))
+        elif change == "rule" and len(properties) >= 2:
+            first, second = properties[0], properties[1]
+            target["dependentRequired"] = draw(st.sampled_from([{first: [second]}, {first: [second], second: [first]}]))
+        elif change == "format":
+            target.update(draw(st.sampled_from([{"format": "date"}, {"format": "uuid"}, {"pattern": "^(?:[a-c]{0,3}|[0-9]+)$(?!\\n)"}, {"pattern": "^a"}])))
+    return schema
+
+
+@st.composite
+def scorer_cases(draw: st.DrawFn) -> tuple[list[Any], Any]:
+    """A Document_Collection and a schema document for the MDL_Scorer.
+
+    Three times in four the schema is the Naive_Merge schema of some of the
+    documents with a few nodes changed into the candidates the scorer
+    compares (a closed Record, a Map, a Tuple, implied children, bounds, an
+    enum, branches, rules), so that it accepts some rows and rejects others
+    at every level. Otherwise it is an arbitrary document of the Kernel's
+    fragment, which rejects most of them.
+    """
+    documents = draw(document_collections(max_size=8))
+    if draw(st.integers(0, 3)) == 0:
+        return documents, draw(kernel_schema_documents())
+    return documents, draw(_fitted_schema(documents))
 
 
 # --- Patterns (task 18) --------------------------------------------------------------------------

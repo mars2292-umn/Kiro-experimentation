@@ -341,3 +341,13 @@ criterion,method,evidence,primary
 14.5,Property,test:tests/property/test_p24_pattern_anchoring.py::test_pattern_anchoring_and_dialect_agreement,yes
 39.6,Property,test:tests/property/test_p24_pattern_anchoring.py::test_pattern_anchoring_and_dialect_agreement,no
 14.5,Example,test:tests/unit/test_patterns.py::test_a_repetition_of_the_empty_group_is_refused,no
+19.1,Property,test:tests/property/test_p29_mdl_scorer.py::test_the_mdl_scorer_is_well_formed_and_invariant,yes
+19.2,Property,test:tests/property/test_p29_mdl_scorer.py::test_the_mdl_scorer_is_well_formed_and_invariant,yes
+19.6,Property,test:tests/property/test_p29_mdl_scorer.py::test_the_mdl_scorer_is_well_formed_and_invariant,yes
+19.1,Example,test:tests/unit/test_mdl_codes.py::test_the_universal_value_code,no
+19.1,Example,test:tests/unit/test_mdl_scorer.py::test_model_bits_of_a_nested_record,no
+19.1,Example,test:tests/unit/test_mdl_scorer.py::test_score_adds_model_and_data_bits,no
+19.2,Example,test:tests/unit/test_mdl_scorer.py::test_a_candidate_that_rejects_two_values,no
+19.2,Example,test:tests/unit/test_mdl_scorer.py::test_a_closed_record_with_one_unknown_key,no
+19.6,Example,test:tests/unit/test_mdl_scorer.py::test_scores_do_not_depend_on_document_order_or_chunking,no
+19.6,Example,test:tests/unit/test_mdl_codes.py::test_cat_does_not_depend_on_the_order_of_its_counts,no

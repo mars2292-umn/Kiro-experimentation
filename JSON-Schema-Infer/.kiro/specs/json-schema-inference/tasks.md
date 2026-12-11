@@ -783,20 +783,20 @@ Conventions used by every task:
     - Also changed: `tests/unit/test_strategies.py::test_each_kind_of_value_is_generated_and_both_verdicts_occur` no longer requires fitted values to be accepted more often than arbitrary ones; under the `nightly` profile's random draws that comparison failed about one run in three (many generated schemas accept nearly everything). It still requires more than half of the fitted values to be accepted.
     - Finding: jsonschema-rs does not compile a quantifier on a group that holds nothing (`(?:)*`, `(?:(?:))+`, `(?:(?:)(?:)){2}`); Python `re` and `regress` take it. Such a Pattern printed from the AST had no verdict in the Validator, against 14.5. `Repeat` now refuses an operand built from empty concatenations alone (`holds_nothing`), and `parse_pattern` returns `None` for it, so it is outside the Pattern_Fragment; the glossary entry and the design say so. `(?:|)*` compiles in all three and stays.
 
-- [ ] 19. MDL_Scorer
-  - [ ] 19.1 Implement the primitive codes (`src/jsinfer/mdl/codes.py`)
+- [x] 19. MDL_Scorer
+  - [x] 19.1 Implement the primitive codes (`src/jsinfer/mdl/codes.py`)
     - Implement, in bits: `LN(n)` (Rissanen's universal integer code, positive terms only), `LN0(n) = LN(n + 1)`, `LZ(z) = 1 + LN0(|z|)`, `UNI(k) = log2 k` (0 when k ≤ 1), `SUB(r, p) = LN0(r) + log2 C(p, r)`, and `CAT(c₁…c_k)`, the Krichevsky–Trofimov sequence code computed with `math.lgamma` from the counts alone.
     - Implement the value codes: `STR(s) = LN0(b) + 8b` for b UTF-8 bytes; `NUM(x)` (`LZ(x)` for an integer, otherwise the shortest decimal `m·10^e` coded as `LZ(m) + LZ(e)`); `BOUND(v)` (a `UNI(3)` family flag plus the family part: `LZ(m) + LZ(e)` for the minimal decimal `m·10^e`, 0 bits for zero, or `UNI(16)` for an integer limit, so that round numbers and 0 are cheap); and the universal value code `U(v)`, a `UNI(7)` type tag plus: null 0; boolean 1; number `NUM`; string `STR`; array `LN0(len) + Σ U(e)`; object `LN0(#k) + Σ (STR(k) + U(val))`.
     - Every code takes Number_Values as exact integers or `Fraction`s where it reads a number, and returns a finite, non-negative float. Sums of several terms use `math.fsum`.
     - Unit tests: each code against hand-computed values, `CAT` invariance under permutation of its counts, and `U` on nested arrays and objects.
     - _Requirements: 19.1_
-  - [ ] 19.2 Compute model bits for a schema node (`src/jsinfer/mdl/scorer.py`)
+  - [x] 19.2 Compute model bits for a schema node (`src/jsinfer/mdl/scorer.py`)
     - `MDLScorer.model_bits(node)` returns `LN0(#kw) + Σ_kw [UNI(|KW|) + M_kw]`, with |KW| the size of the supported keyword vocabulary and `M_kw` taken from the design's model-bits table for every keyword of that table (`type`, `properties`, `required`, `additionalProperties`, `patternProperties`, `propertyNames`, `contains`, `not`, `items`, `prefixItems`, `enum`, `const`, `format`, `pattern`, the bounds, `uniqueItems`, `anyOf`/`oneOf`, `dependentRequired`, `$ref`, `$defs`, `x-latent-type`, `x-array-pattern`, other `x-` annotations).
     - `M_re` for a safe regex AST is `LN0(#alternatives)` plus, per alternative, `LN0(#tokens)` and per token `UNI(#token kinds)`, `8·bytes` for a literal or `UNI(5)` for a class, and the quantifier `LN0(min) + LN0(max − min)` or a 1-bit unbounded flag. A `pattern` that does not parse in the AST costs `STR(source)`.
     - `additionalProperties` and `items` cost `1 + [M(sub) if schema]`, which covers their boolean forms; a boolean schema in any other subschema position costs 1 bit (which of `true` and `false`). The design gives no value for this case, so record the 1 bit in the scorer's encoding-constants table, marked there as a value this plan chose where the design is silent, to be confirmed with the user at the milestone checkpoint. Provenance_Records never enter the cost.
     - Unit tests: one node per keyword, a nested Record, and equality of model bits for two nodes that differ only in the order their keywords were added.
     - _Requirements: 19.1_
-  - [ ] 19.3 Compute data bits for scalar rows (`src/jsinfer/mdl/scorer.py`)
+  - [x] 19.3 Compute data bits for scalar rows (`src/jsinfer/mdl/scorer.py`)
     - Work from per-view statistics only (type counts, value-id counts, length histograms): compute each cost once per distinct value, multiply by its count, and add the terms with `math.fsum`.
     - Split the rows into accepted and rejected under the node. A rejected Observation is one the node's `type`, `enum`/`const`, `format`, `pattern`, or bounds exclude; Format verdicts come from the Validator and Pattern verdicts from `match` (the Validator for a Pattern outside the fragment), once per distinct value.
     - Charge exceptions as `EXC = 1 + [CAT(|A|, |R|) + Σ_{r∈R} U(v_r) if R ≠ ∅]`, so every rejected Observation pays a positive, finite cost; report the total as `exception_bits` and the count as `n_rejected`.
@@ -804,7 +804,7 @@ Conventions used by every task:
     - Code strings as length plus characters: length by the bounded uniform, one-sided `LN0`, or `LN0(len)`; characters by the Pattern decomposition (alternative index, `log2|class|` per class character, 0 for literals, repetition counts), by `len · log2|Σ_f|` with the documented alphabet size of the Format, or by `8 · utf8len`. The alphabet sizes are encoding constants kept in one table.
     - Unit tests: each scalar family with and without bounds, a candidate that rejects two values, and a `const` node.
     - _Requirements: 19.1, 19.2, 19.6_
-  - [ ] 19.4 Compute data bits for arrays, Records, Maps, and branches (`src/jsinfer/mdl/scorer.py`)
+  - [x] 19.4 Compute data bits for arrays, Records, Maps, and branches (`src/jsinfer/mdl/scorer.py`)
     - Arrays: code the length like an integer under `minItems`/`maxItems`; code a List's elements under `items`; code a Tuple's position i under `prefixItems[i]`, and positions past the prefix under `items` or as exceptions under `items: false`. `contains` and `uniqueItems` act only as rejection checks.
     - Records: each optional property costs `CAT(present, absent)` over the objects and a required property 0. For a `dependentRequired` antecedent → consequent, code the consequent's presence only on objects without the antecedent; code the presence of a Field_Group (a complete `dependentRequired` clique) once per object, not once per member. Unknown keys are exceptions when the Record is closed; when it is open, charge `CAT(no extras, extras)` over the objects plus `LN0(#extra) + Σ (STR(k) + U(v))` for each object with extras. Child values are coded under their subschemas.
     - Maps: per object, the key count (bounded uniform or `LN0`), each key under `propertyNames` as a string or by `STR`, and each value under the value schema.
@@ -812,7 +812,7 @@ Conventions used by every task:
     - `MDLScorer.presence_bits(view, required, rules)` returns the Record presence terms alone, so that a caller can exchange them when only `required` or `dependentRequired` changes.
     - Unit tests: a closed Record with one unknown key, an open Record with extras, a Map with and without `maxProperties`, a Tuple with a longer array, and `presence_bits` against full scoring.
     - _Requirements: 19.1, 19.2, 19.6_
-  - [ ] 19.5 Assemble `MDLScorer.score` with local scoring and the expected-exception charge (`src/jsinfer/mdl/scorer.py`)
+  - [x] 19.5 Assemble `MDLScorer.score` with local scoring and the expected-exception charge (`src/jsinfer/mdl/scorer.py`)
     - `score(node, view) -> Score(model_bits, data_bits, exception_bits, n_rejected, n_scored)` with `total = fsum((model_bits, data_bits))`; `data_bits` includes the exception bits. Every field is finite and non-negative.
     - Score only non-flagged rows: the view passed in never contains a row of a Flagged_Item, and `n_scored` is the view's row count.
     - Local scoring: descendants that a candidate implies but does not spell out are represented by their Naive_Merge subschemas (types and keys, recursively) built from the candidate's child views, so scoring stays linear in the rows and still rewards homogeneous children.
@@ -820,10 +820,25 @@ Conventions used by every task:
     - Results are bit-identical for the same node and the same multiset of rows, whatever the row order, the chunking of the store, or the worker count, because every term is a function of counts and multisets and every sum is an `fsum`.
     - Unit tests: the five Judgment_Call comparisons of the design (Record against Map, closed against open Record, Tuple against List, closed against open enum, merged against split) on small hand-built views, each with the expected winner.
     - _Requirements: 19.1, 19.2, 19.6_
-  - [ ] 19.6 Write property test for the MDL_Scorer
+  - [x] 19.6 Write property test for the MDL_Scorer
     - Inputs: generated schema nodes paired with views from `tests/strategies.py`; the view is rebuilt from every permutation of its documents and from stores flattened with different chunk sizes.
     - **Property 29: MDL_Scorer is well-formed and invariant**
     - **Validates: Requirements 19.1, 19.2, 19.6**
+  - As built (2026-12-11):
+    - `src/jsinfer/mdl/codes.py` and `src/jsinfer/mdl/scorer.py`; `tests/unit/test_mdl_codes.py`, `tests/unit/test_mdl_scorer.py`, `tests/property/test_p29_mdl_scorer.py`, and `scorer_cases()` in `tests/strategies.py`. Property 29 also checks, for a schema with no `oneOf`, `patternProperties` or `$ref`, that the scorer rejects no Observation exactly when the Validator accepts every document.
+    - Numbers. A comparison (a bound, an `enum` member) uses the exact value of the double, as the Kernel and jsonschema-rs do; a code (`NUM`, `BOUND`, the decimal places) uses the shortest decimal form of a float, so `0.1` is `1·10^-1`.
+    - Surface beyond the design's sketch: `score` and `data_bits` take `root=` (where a local `$ref` resolves) and `assignments=` (per `anyOf`/`oneOf` node, by `nid`, the branch index of each row that reaches it); `presence_bits` takes `properties=` (default: the keys that occur), since a property that never occurs still costs `CAT(0, n)`; `universal_bits(view)` and `values_of(view)` are public helpers.
+    - Local scoring convention: an empty schema object `{}` at a child position (a property, `additionalProperties`, `items`, an entry of `prefixItems`) means "not spelled out" and `score` replaces it with the Naive_Merge schema of the Observations there, in the model bits and the data bits. `true` means anything. `model_bits` and `data_bits` take the node as it is.
+    - Where a row is rejected. A row a node's own keywords exclude is coded whole as an exception at that node. A member under an unknown key of a closed Record and an element past the prefix under `items: false` are exceptions one level down (coded under `false`, the member with its key), and their object or array is still coded. `contains`, `uniqueItems`, `not`, `allOf`, `if`/`then`/`else`, a `$ref` beside other keywords, and the structural keywords of a node that has branches or an `enum` are checks decided by the Validator on the reconstructed value.
+    - Choices made where the design is silent, listed in `ENCODING_CONSTANTS` with source `plan` or stated here, to confirm with the user at the M2 checkpoint:
+      - a boolean schema outside `additionalProperties` and `items` costs 1 bit; other `x-` annotations cost 0 bits beyond naming the keyword; `x-array-pattern` costs `U` of its value until its grammar is defined; a class that is not one of the five named ones costs `LN0(#ranges)` plus 16 bits a range; the token kinds of `M_re` are four (literal, class, repetition, group); the alphabets of `ipv4` (11) and `ipv6` (24);
+      - `exception_bits` includes the 1-bit flag of `EXC` of every node that has rows, so it is positive even when nothing is rejected;
+      - with `enum` or `const` the type choice is not coded (the member gives the type); with a Pattern of the fragment the length is not coded apart (the repetition counts give it); the part of a string under a repeated group or an alternation is coded as `LN0(len)` plus 8 bits a byte, because the decomposition does not reach inside;
+      - `p` in `SUB(r, p)` of `required` and in `dependentRequired` is the number of names the node mentions (properties, required, rule names);
+      - `expected_exception_bits(f1, rows)` is `f1` times the mean `U(v)` of the singleton rows (the `CAT` share of `EXC` is left out);
+      - without an assignment, a row goes to the branch that accepts it and codes it alone in the fewest bits, which costs one scoring per row and branch (per distinct scalar); `oneOf` is scored as `anyOf`; a member is governed by the first matching `patternProperties` entry;
+      - an object node without `properties` is coded as a Map (key count, keys, values), one with `properties` as a Record whose other members are extras.
+    - To raise with the user: the design's Judgment-call table gives the closed Record "+1 model bit", while the model-bits table charges `additionalProperties: false` as a keyword, `UNI(|KW|) + 1` (about 6 bits with 33 keywords), which is more than the open Record's `CAT(n, 0)` for any realistic n. The unit test builds the closed candidate's description length as that table states it (the open model bits plus 1), which is what 20's Closed-or-Open-Record step must do, or the two tables must be reconciled.
 
 - [ ] 20. DecisionEngine, including withheld candidates (Document_Support)
   - [ ] 20.1 Define the decision data types, the inference context, and the mandated tie rules (`src/jsinfer/decide/engine.py`, `src/jsinfer/decide/context.py`, `src/jsinfer/core/provenance.py`, `src/jsinfer/config/registry.py`)
