@@ -84,8 +84,10 @@ pending Release's execution allowance, which holds one `Kd` for it in
 **Not charged in this run:** such a core where the Release's allowance
 cannot pay (a second one for the same Release, `wcoreR` with `drop`), and
 the core of a stub taken for an owed vector that returns with the vector
-pending again (`repend`: pended again inside the window before the
-Release was dropped) take no time, as in `Sched/Late.lean`; a deferred dispatch vector's entry takes none here
+pending again where the dropped Release's Budget-event allowance is spent
+or `Kd > Kt` (`repend`; with the allowance unused and `Kd ≤ Kt` it is the
+timed step `wcoreQ`, `rept`, since 2026-12-11) take no time, as in
+`Sched/Late.lean`; a deferred dispatch vector's entry takes none here
 (the run of `Sched/Defer.lean` charges it; the two runs are not joined).
 
 Handwritten; no `sorry`.
@@ -562,6 +564,33 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
 
+  /-- The core of a stub taken for an owed vector returns with the vector
+  pending again, with its time (`KNStep.rept`): the dropped Release's
+  allowance for one Budget event is unused and `Kd ≤ Kt`. -/
+  | wcoreQ (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
+      (y y1 y' : KNSt NT NR NP NL NS NE)
+      (h : JR ki ai ti tables hv pv vector group P σ1 ⟨σ, some n, a⟩ y) (hs : σ.safe = false)
+      (hw1 : A) (ipsr psp control er : U32)
+      (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
+      (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
+      (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
+      (hip : (vecOf ipsr).val = n) (her : (er &&& 8#u32) ≠ 0#u32)
+      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
+        = ok ((plan, safe), b', hw', a'))
+      (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
+        (pv σ.hw).pend (vector u) = true)
+      (hrest : Seg σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y y1)
+      (hks : y1.x.ks = 0)
+      (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
+      (c : Nat) (hc : c ≤ P.Kd)
+      (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = true)
+      (hbd : y1.bud t.val = true) (hkt : P.Kd ≤ P.Kt)
+      (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+        ⟨{ y1.x with ks := c, kp := t.val }, none, y1.owe,
+          Function.update y1.bud t.val false⟩ y')
+      (hk : y'.x.k = b'.kernel) :
+      JR ki ai ti tables hv pv vector group P σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
+
 /-! ## The simulation -/
 
 /-- What `jr_sim` proves of a state of a joint run. -/
@@ -842,6 +871,10 @@ theorem jr_rec {P : Params} {σ1 : MS NT NR NP NL NS NE A} {τ : MSL NT NR NP NL
     exact irq_entry_core_thread_clear her he
   | wcoreP σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
       hrest hks t hbt' c hc0 hr hpd hpost hk ih =>
+    intro _
+    exact irq_entry_core_thread_clear her he
+  | wcoreQ σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
+      hrest hks t hbt' c hc0 hr hp hbd hkt hpost hk ih =>
     intro _
     exact irq_entry_core_thread_clear her he
 
@@ -1332,6 +1365,34 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
       · exact Or.inl h0
       · right; rw [hk]; exact h0
 
+  | wcoreQ σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
+      hrest hks t hbt' c hc0 hr hp hbd hkt hpost hk ih =>
+    obtain ⟨hcf, hy, hkk, _, hsome⟩ := ih
+    obtain ⟨m, t0, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+    obtain ⟨hWi, hexw⟩ := hW hs
+    obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
+      wcore_pre (pv := pv) hb hNT hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
+        her he hpe hrest hbt'
+    obtain ⟨x1, l1, o1, b1⟩ := y1
+    dsimp only at hl1 hks hex1 hr1 hr hbd hpost
+    subst hl1
+    have hot : o1 t.val = true := (hex1 t.val htn).mpr ⟨Or.inr (Or.inr hvt), hr⟩
+    have hrE := KNReach.step _ _ hr1 (KNStep.rept x1 t.val c o1 b1 hks hot hbd hkt hc0)
+    suffices hq : KNReach σ1.b.cfg P y' ∧ (safe = false → ExP pv vector hw' y') by
+      obtain ⟨hr', hexf⟩ := hq
+      exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,
+        fun n hn => by cases hn⟩
+    refine seg_exh (pv := pv) (vector := vector) hNT hrE (fun z hz => hz) hpost
+      (Pd := PdW pv vector σ.hw a n) hex1 ?_ ?_
+    · intro u hu ho
+      have ho0 : o1 u = true := ho
+      by_cases e : u = t.val
+      · rw [e, hvt]; exact hp
+      · exact hkp u hu ((hex1 u hu).mp ho0).1 e
+    · intro hs' u hu hp0
+      rcases hfr hs' u hu hp0 with h0 | h0
+      · exact Or.inl h0
+      · right; rw [hk]; exact h0
 end sim
 
 /-! ## Property 18 -/

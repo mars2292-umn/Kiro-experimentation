@@ -59,6 +59,8 @@ theorem knstep_rel {cfg : logic.Config NT NR NP} {P : Params}
   | drop x t owe bud he => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
   | repend x t owe bud ho => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
   | stale x t c owe bud hk ho hc => exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | rept x t c owe bud hk ho hb hkt hc =>
+    exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
   | rdrop x t c owe bud hk he hc hpd =>
     exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
   | sec x owe bud t ht hot hr hjob hre =>

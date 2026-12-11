@@ -9319,3 +9319,23 @@ find = "      (hr : rel y1.x.k.sched t.val = 1) (hpd : P.Kd < y1.x.pend t.val)\n
 replace = "      (hr : rel y1.x.k.sched t.val ≠ 1) (hpd : P.Kd < y1.x.pend t.val)\n"
 expect = ["Sched/NvicStaleRun.lean"]
 prover = "lean"
+
+# 2026-12-11: the timed core of an owed stub that pends itself again (`rept`).
+
+[[mutation]]
+id = "lean-rept-keeps-the-allowance"
+kills = "nreach_inv, the case `rept` (Sched/Stale.lean, 2026-12-11): the timed core of an owed stub that returns with its vector pending again is paid from the dropped Release's allowance for one Budget event, which is then spent; with the allowance kept, the section has no payer and the level's window does not hold the debt"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, Function.update bud t false⟩\n"
+replace = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, bud⟩\n"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rept-dispatch-above-timer"
+kills = "nreach_inv, the case `rept` (Sched/Stale.lean, 2026-12-11): the Budget-event allowance pays the section only where a dispatch entry is no longer than a timer entry (`Kd ≤ Kt`); without that premise the allowance may be smaller than the section"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (ho : owe t = true) (hb : bud t = true) (hkt : P.Kd ≤ P.Kt) (hc : c ≤ P.Kd) :\n      NStep cfg P"
+replace = "      (ho : owe t = true) (hb : bud t = true) (hkt : True) (hc : c ≤ P.Kd) :\n      NStep cfg P"
+expect = ["Sched/Stale.lean"]
+prover = "lean"

@@ -769,6 +769,12 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
           Function.update bud t false⟩
   -- 2026-12-10: the stub's core that pends its own vector again over an
   -- owed unwind, with its time (`NStep.rdrop`).
+  -- 2026-12-11: an owed stub's core that returns with its vector pending
+  -- again, with its time (`NStep.rept`).
+  | rept (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+      (ho : owe t = true) (hb : bud t = true) (hkt : P.Kd ≤ P.Kt) (hc : c ≤ P.Kd) :
+      KNStep cfg P ⟨x, some t, owe, bud⟩
+        ⟨{ x with ks := c, kp := t }, none, owe, Function.update bud t false⟩
   | rdrop (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
       (he : Elig cfg x.k.sched t) (hc : c ≤ P.Kd) (hpd : P.Kd < x.pend t) :
       KNStep cfg P ⟨x, some t, owe, bud⟩
@@ -874,6 +880,8 @@ theorem knsim {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     | repend x t owe bud ho => exact NReach.step _ _ ih (NStep.repend x.st t owe bud ho)
     | stale x t c owe bud hk ho hc =>
       exact NReach.step _ _ ih (NStep.stale x.st t c owe bud hk ho hc)
+    | rept x t c owe bud hk ho hb hkt hc =>
+      exact NReach.step _ _ ih (NStep.rept x.st t c owe bud hk ho hb hkt hc)
     | rdrop x t c owe bud hk he hc hpd =>
       exact NReach.step _ _ ih (NStep.rdrop x.st t c owe bud hk he hc hpd)
     | sec x owe bud t ht hot hr hjob hre =>
