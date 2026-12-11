@@ -102,6 +102,8 @@ def KeepsSp : Instr → Prop
   | .strdpre _ _ _ => False
   | .poppc _ => False
   | .ldrpc _ => False
+  | .vmovd _ _ _ => True
+  | .vmsr _ => True
 
 theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
     (hk : KeepsSp i) : t.sp = s.sp := by
@@ -182,6 +184,18 @@ theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
   | strdpre rt rt2 imm => exact False.elim hk
   | poppc regs => exact False.elim hk
   | ldrpc imm => exact False.elim hk
+  | vmovd dm rt rt2 =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, hu, e⟩ := bind_some' h
+    rw [← Option.some.inj e]
+    show u.sp = s.sp
+    exact fpCheck_sp hu
+  | vmsr rt =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, hu, e⟩ := bind_some' h
+    rw [← Option.some.inj e]
+    show u.sp = s.sp
+    exact fpCheck_sp hu
 
 theorem eff_push_sp (regs : Nat) (len : W) (s t : St) (h : eff (.push regs) len s = some t) :
     t.sp = s.sp - BitVec.ofNat 32 (4 * (maskRegs regs).length) := by
@@ -990,6 +1004,34 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
     refine ⟨_, hD, ?_, rfl⟩
     intro len s t ht
     exact eff_poppc_sp _ len s t ht
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- vmov to a doubleword register (2026-12-10): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- vmsr (2026-12-10): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
   exact absurd hd (by simp)
 
 end LinkThumb

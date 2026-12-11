@@ -391,10 +391,10 @@ theorem irq_stub_world [KSpecD ki kv okK] {k k' : K} {hwd hwd' : A} {tables : T}
     okK k' ∧ AI kv k' s1 plan.hop.val ∧
     (plan.psp ≠ 0#u32 → ∃ level,
       World s1.levels
-        (irq_dispatch (irq_called s h plan.psp.val plan.control.val plan.exc_return.val
-          plan.hop.val)).mem
-        (irq_dispatch (irq_called s h plan.psp.val plan.control.val plan.exc_return.val
-          plan.hop.val)).sp ((level, entryFrame s g) :: ws) true) ∧
+        (irq_dispatch (irq_clear (irq_called s h plan.psp.val plan.control.val plan.exc_return.val
+          plan.hop.val))).mem
+        (irq_dispatch (irq_clear (irq_called s h plan.psp.val plan.control.val plan.exc_return.val
+          plan.hop.val))).sp ((level, entryFrame s g) :: ws) true) ∧
     (plan.psp = 0#u32 →
       World s1.levels
         (irq_restore (irq_called s h plan.psp.val plan.control.val plan.exc_return.val
@@ -409,7 +409,7 @@ theorem irq_stub_world [KSpecD ki kv okK] {k k' : K} {hwd hwd' : A} {tables : T}
   have hg := he.1
   refine ⟨hok', hai', fun hne => ?_, fun hz => ?_⟩
   · obtain ⟨level, l8, hsame, hex, hact, hlow⟩ := hir.2 hne
-    obtain ⟨_, _, _, _, _, d6, d7, d8⟩ :=
+    obtain ⟨_, _, _, _, _, d6, d7, d8, _⟩ :=
       irq_dispatch_spec s h plan.psp.val plan.control.val plan.exc_return.val plan.hop.val g hg
     have h8 : hasBit s.lr 8 = true := by rw [hlr]; exact hasBit8 (hb8 hne)
     refine ⟨level, hw.push l8 hsame hex hact hlow d7 ?_ (fun x hx => d8 x (by omega)) ?_ ?_ ?_⟩
@@ -482,7 +482,7 @@ theorem unwind_round_world [KSpec ki kv okK] {k k' : K} {hwd hwd' : A} {tables :
     simp only [excOf]; rw [hrce]
   have hft : frameTop m.mem m.sp f := hw.frames.1
   have hz : f.hasFp = !hasBit (rc.exc_return.val : Int) 16 := by rw [← hexc]; exact hfo.1
-  obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12⟩ :=
+  obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, _⟩ :=
     unwind_round_spec m h rc.psp.val rc.control.val rc.exc_return.val nx.val f hft hz
   refine ⟨hok', hai', level'.val, f, rest, rfl, u1, u2, u3, u5, u6, u7, u9, u10, u11, u12,
     fun hne => (hup hne).1, by rw [← hexc]; exact hfo.2, ?_⟩

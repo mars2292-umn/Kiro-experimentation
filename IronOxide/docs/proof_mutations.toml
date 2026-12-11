@@ -686,8 +686,11 @@ expect = ["entry.rs"]
 id = "stub-unwind-pops-before-fp"
 kills = "lemma_unwind_round: rsk_unwind pops S16-S31 before R3-R11 and LR, the reverse of the dispatch stub's pushes; in the other order the registers are restored from the floating-point words"
 file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
-find = "    let s = i_vpop_eq(s);\n    let s = i_pop_r3_r11_lr(s);\n    let s = i_msr_psp(s, 0);"
-replace = "    let s = i_pop_r3_r11_lr(s);\n    let s = i_vpop_eq(s);\n    let s = i_msr_psp(s, 0);"
+# Retargeted on 2026-12-10: the clears of R16.11 lie between the two pops
+# now (the `vpopeq` ends `unwind_after_call`, the `pop` begins
+# `unwind_rest`), so the mutant puts the `pop` before the `vpopeq`.
+find = "    let s = i_vpop_eq(s);\n    // ctl: beq 3f"
+replace = "    let s = i_pop_r3_r11_lr(s);\n    let s = i_vpop_eq(s);\n    // ctl: beq 3f"
 expect = ["stub_model.rs"]
 
 [[mutation]]
@@ -7199,7 +7202,9 @@ prover = "lean"
 id = "lean-tailchain-ext-keeps-s"
 kills = "tailchain_thread_ext (S0 to S15 are UNKNOWN after the entry stacks them again)"
 file = "proofs/aeneas/lean/Sched/ArmThreadExt.lean"
-find = "    excEntry x b = { tailChain x a with s := fun i => if i < 16 then x.unk.s i else a.s i } := by"
+# The statement's text changed on 2026-12-10 (FPSCR joined the state and is
+# UNKNOWN after the entry, as S0 to S15 are); the mutant is the same one.
+find = "    excEntry x b = { tailChain x a with\n      s := fun i => if i < 16 then x.unk.s i else a.s i, fpscr := x.unk.fpscr } := by"
 replace = "    excEntry x b = tailChain x a := by"
 expect = ["Sched/ArmThreadExt.lean"]
 prover = "lean"
@@ -9067,4 +9072,97 @@ file = "proofs/aeneas/lean/Tab/Qemu/Join.lean"
 find = "    LAYOUT.kernel_ram.base.val + 2 ^ LAYOUT.kernel_ram.size_log2.val ≤ pl.ram.base.val := by"
 replace = "    LAYOUT.kernel_ram.base.val + 2 * 2 ^ LAYOUT.kernel_ram.size_log2.val ≤ pl.ram.base.val := by"
 expect = ["Tab/Qemu/Join.lean"]
+prover = "lean"
+
+# 2026-12-10: the register clears of R16.11 (a Job starts with R4 to R11,
+# S0 to S31 and FPSCR zero; a Job with no floating-point context resumes
+# with S0 to S31 and FPSCR zero), in the two stub models and on the machine.
+
+[[mutation]]
+id = "stub-irq-clear-leaves-r11"
+kills = "lemma_irq_clear, theorem_irq_stub (R16.11): the dispatch path zeroes R4 to R11; without the last move R11 is the preempted Job's when the new Job starts"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "    let s = i_mov(s, 11, 4);\n"
+replace = ""
+expect = ["stub_model.rs"]
+
+[[mutation]]
+id = "stub-irq-clear-leaves-d15"
+kills = "lemma_irq_clear (R16.11): the dispatch path zeroes S0 to S31; without the last move S30 and S31 are the preempted Job's"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "    let s = i_vmov_d(s, 15, 4, 4);\n"
+replace = ""
+expect = ["stub_model.rs"]
+
+[[mutation]]
+id = "stub-unwind-clear-leaves-fpscr"
+kills = "lemma_unwind_clear, lemma_unwind_round (R16.11): a Job with no floating-point context resumes with FPSCR zero; without the write it finds the flags of the Jobs that preempted it"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "    let s = i_vmsr(s, 3);\n"
+replace = ""
+expect = ["stub_model.rs"]
+
+[[mutation]]
+id = "stub-unwind-clears-on-the-other-branch"
+kills = "lemma_unwind_round (R16.11, R11.1): the clears run when the resumed context has no floating-point context and are skipped when it has one; on the other branch a Job with a floating-point context loses S16 to S31 and one without keeps the ended Job's values"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+find = "    unwind_rest(if b.z { b } else { unwind_clear(b) })"
+replace = "    unwind_rest(if b.z { unwind_clear(b) } else { b })"
+expect = ["stub_model.rs"]
+
+[[mutation]]
+id = "lean-arm-vmov-writes-one-register"
+kills = "sim_vmov_d (Sched/StubRefine.lean, 2026-12-10; A7.7.243, R16.11): `vmov dN, rt, rt2` writes S(2N) and S(2N+1); with a machine that writes only the first, half of the floating-point registers keep their values through the clears and the model is not the machine"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "        s := fun k => if k = 2 * m then getR t rt else if k = 2 * m + 1 then getR t rt2 else t.s k,\n"
+replace = "        s := fun k => if k = 2 * m then getR t rt else t.s k,\n"
+expect = ["Sched/StubRefine.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-arm-vmsr-leaves-fpscr"
+kills = "sim_vmsr (Sched/StubRefine.lean, 2026-12-10; A7.7.247, R16.11): `vmsr fpscr, rt` writes FPSCR; with a machine that leaves it the clears do not zero it"
+file = "proofs/aeneas/lean/Sched/Arm.lean"
+find = "    (fpCheck s).bind fun t => some { t with fpscr := getR t rt, pc := next }\n"
+replace = "    (fpCheck s).bind fun t => some { t with pc := next }\n"
+expect = ["Sched/StubRefine.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stub-model-unwind-clear-skips-d8"
+kills = "unwind_clear_eq, clr16_spec (Sched/StubModel.lean, 2026-12-10; R16.11): the unwind's clears write every doubleword register; without D8, S16 and S17 keep the ended Job's values"
+file = "proofs/aeneas/lean/Sched/StubModel.lean"
+find = "  let s := i_vmov_d s 8 3 3\n"
+replace = ""
+expect = ["Sched/StubModel.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stub-code-clear-halfword-changed"
+kills = "irq_f134 (Sched/StubCode.lean, 2026-12-10): the dispatch path's write of FPSCR is what the decoder reads from the stub's halfwords; with the halfword of another register (r5 for r4, which the clears leave zero too, but which is not the instruction the path is proven of) the code is not the instructions"
+file = "proofs/aeneas/lean/Sched/StubCode.lean"
+find = "0xEEE1, 0x4A10, 0xF380"
+replace = "0xEEE1, 0x5A10, 0xF380"
+expect = ["Sched/StubCode.lean"]
+prover = "lean"
+
+# 2026-12-10: the controller's rule for an owed vector at the pending-bit
+# machine (Sched/NvicStale.lean).
+
+[[mutation]]
+id = "lean-owedm-without-the-pending-bit"
+kills = "held_of_quiet, take_owed_of_inv (Sched/NvicStale.lean, 2026-12-10): a vector the machine owes is pending and enabled, which is what makes the controller's rule speak of it; with `OwedM` asking only that the Task has no Release pending, `Held` does not follow from the controller taking nothing"
+file = "proofs/aeneas/lean/Sched/NvicStale.lean"
+find = "  u < NT.val ∧ PE pv σ.hw (vector u) ∧ rel σ.b.kernel.sched u ≠ 1\n"
+replace = "  u < NT.val ∧ rel σ.b.kernel.sched u ≠ 1\n"
+expect = ["Sched/NvicStale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-tk-iff-takes-ceiling-not-strict"
+kills = "tk_iff_takes (Sched/NvicStale.lean, 2026-12-10; HW-03, HW-05): the controller takes a vector only strictly above the System_Ceiling; with `Tk` allowing a Priority equal to the ceiling it is not the controller's rule"
+file = "proofs/aeneas/lean/Sched/Late.lean"
+find = "  s.ceiling.val < p ∧ (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.val - 1)) < p)\n"
+replace = "  s.ceiling.val ≤ p ∧ (s.depth.val = 0 ∨ prio cfg (stk s (s.depth.val - 1)) < p)\n"
+expect = ["Sched/"]
 prover = "lean"

@@ -57,6 +57,7 @@ def mOf (a : Arm.St) : M :=
     psp := (a.psp.toNat : Int), control := (a.control.toNat : Int),
     ipsr := (a.ipsr.toNat : Int), primask := a.primask, faultmask := a.faultmask, z := a.z,
     fp := fun i => ((a.s (16 + i)).toNat : Int),
+    fplo := fun i => ((a.s i).toNat : Int), fpscr := (a.fpscr.toNat : Int),
     mem := fun x => ((wv a.mem (x.toNat / 4)).toNat : Int) }
 
 /-- The refinement relation holds between a machine state in Handler mode
@@ -65,7 +66,7 @@ theorem r_mOf (a : Arm.St) (hal : a.sp.toNat % 4 = 0) (hf : a.hfnmi = false)
     (hl : a.lspact = false) (ha : a.aspen = true)
     (hc : a.control.toNat < 8 ∧ a.control.toNat / 2 % 2 = 0) : R 0 (fun _ => 0) a (mOf a) := by
   refine ⟨fun i _ => by simp [mOf], rfl, rfl, rfl, by simp [mOf], rfl, rfl, rfl, rfl,
-    fun i _ => rfl, fun k _ => ?_, hal, hf, hl, ha, hc⟩
+    fun i _ => rfl, fun i _ => rfl, rfl, fun k _ => ?_, hal, hf, hl, ha, hc⟩
   show ((wv a.mem ((4 * (k : Int)).toNat / 4)).toNat : Int) = _
   have : (4 * (k : Int)).toNat / 4 = k := by omega
   rw [this]

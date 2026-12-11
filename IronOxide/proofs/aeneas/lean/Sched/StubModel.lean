@@ -60,6 +60,10 @@ structure M where
   faultmask : Bool
   z : Bool
   fp : Nat → Int
+  /-- S0 to S15 (2026-12-10, with the clears of R16.11). -/
+  fplo : Nat → Int
+  /-- FPSCR (2026-12-10). -/
+  fpscr : Int
   mem : Int → Int
 
 /-- Bit test on a 32-bit register value. -/
@@ -178,17 +182,29 @@ def i_msr_psp (s : M) (rs : Nat) : M := { s with psp := s.r rs }
 def i_msr_control (s : M) (rs : Nat) : M := { s with control := s.r rs }
 /-- `cmp rn, #v`. -/
 def i_cmp_imm (s : M) (rn : Nat) (v : Int) : M := { s with z := decide (s.r rn = v) }
+/-- `movs rd, #v` outside an `it` block (encoding T1: Z from the value). -/
+def i_movs (s : M) (rd : Nat) (v : Int) : M := { setr s rd v with z := decide (v = 0) }
+/-- `vmov dN, rt, rt2`: S(2N) takes `rt` and S(2N+1) takes `rt2`. A
+floating-point instruction: CONTROL.FPCA is set (`fpca`). -/
+def i_vmov_d (s : M) (d rt rt2 : Nat) : M :=
+  { s with
+    control := fpca s.control,
+    fplo := fun i => if i = 2 * d then s.r rt else if i = 2 * d + 1 then s.r rt2 else s.fplo i,
+    fp := fun i => if i + 16 = 2 * d then s.r rt else if i + 16 = 2 * d + 1 then s.r rt2 else s.fp i }
+/-- `vmsr fpscr, rt`: the one write of FPSCR that R6.6 leaves to the
+Kernel, the zero of R16.11. -/
+def i_vmsr (s : M) (rt : Nat) : M := { s with control := fpca s.control, fpscr := s.r rt }
 
 /-! ## A call of a Rust half (`bl`) -/
 
 /-- AAPCS: the callee returns with R4 to R11, SP, S16 to S31 and the memory
-at and above SP as they were; R0 to R3, R12, LR, the flags and the memory
-below SP are arbitrary (`h`). The Rust halves write neither mask, PSP nor
-CONTROL. -/
+at and above SP as they were; R0 to R3, R12, LR, the flags, S0 to S15,
+FPSCR and the memory below SP are arbitrary (`h`). The Rust halves write
+neither mask, PSP nor CONTROL. -/
 def call (s h : M) : M :=
   { s with
     r := fun i => if 4 ≤ i ∧ i ≤ 11 then s.r i else h.r i,
-    lr := h.lr, z := h.z,
+    lr := h.lr, z := h.z, fplo := h.fplo, fpscr := h.fpscr,
     mem := fun x => if s.sp ≤ x then s.mem x else h.mem x }
 
 /-- A call whose callee writes four result words through the pointer `out`. -/
@@ -245,6 +261,35 @@ def irq_after_call (s : M) : M :=
   -- ctl: cbz r0, 1f
   s
 
+/-- The dispatch path's clears (R16.11): R4 to R11, S0 to S31 and FPSCR. -/
+def irq_clear (s : M) : M :=
+  let s := i_movs s 4 0
+  let s := i_movs s 5 0
+  let s := i_movs s 6 0
+  let s := i_movs s 7 0
+  let s := i_mov s 8 4
+  let s := i_mov s 9 4
+  let s := i_mov s 10 4
+  let s := i_mov s 11 4
+  let s := i_vmov_d s 0 4 4
+  let s := i_vmov_d s 1 4 4
+  let s := i_vmov_d s 2 4 4
+  let s := i_vmov_d s 3 4 4
+  let s := i_vmov_d s 4 4 4
+  let s := i_vmov_d s 5 4 4
+  let s := i_vmov_d s 6 4 4
+  let s := i_vmov_d s 7 4 4
+  let s := i_vmov_d s 8 4 4
+  let s := i_vmov_d s 9 4 4
+  let s := i_vmov_d s 10 4 4
+  let s := i_vmov_d s 11 4 4
+  let s := i_vmov_d s 12 4 4
+  let s := i_vmov_d s 13 4 4
+  let s := i_vmov_d s 14 4 4
+  let s := i_vmov_d s 15 4 4
+  let s := i_vmsr s 4
+  s
+
 /-- The dispatch path, to its exception return with R2. -/
 def irq_dispatch (s : M) : M :=
   let s := i_msr_psp s 0
@@ -295,7 +340,8 @@ def unwind_to_call (s : M) : M :=
   -- ctl: bl {epilogue}
   s
 
-/-- One round, from the return of the Rust half to the test of the next plan. -/
+/-- One round, from the return of the Rust half to the test of the resumed
+context's floating-point context (Z set: it has one). -/
 def unwind_after_call (s : M) : M :=
   let s := i_ldr_sp s 0 0
   let s := i_ldr_sp s 1 4
@@ -304,6 +350,35 @@ def unwind_after_call (s : M) : M :=
   let s := i_add_sp s 16
   let s := i_tst_r s 2 0x10
   let s := i_vpop_eq s
+  -- ctl: beq 3f
+  s
+
+/-- The clears of a round whose resumed context has no floating-point
+context (R16.11): S0 to S31 and FPSCR. R3 is free until the pop. -/
+def unwind_clear (s : M) : M :=
+  let s := i_movs s 3 0
+  let s := i_vmov_d s 0 3 3
+  let s := i_vmov_d s 1 3 3
+  let s := i_vmov_d s 2 3 3
+  let s := i_vmov_d s 3 3 3
+  let s := i_vmov_d s 4 3 3
+  let s := i_vmov_d s 5 3 3
+  let s := i_vmov_d s 6 3 3
+  let s := i_vmov_d s 7 3 3
+  let s := i_vmov_d s 8 3 3
+  let s := i_vmov_d s 9 3 3
+  let s := i_vmov_d s 10 3 3
+  let s := i_vmov_d s 11 3 3
+  let s := i_vmov_d s 12 3 3
+  let s := i_vmov_d s 13 3 3
+  let s := i_vmov_d s 14 3 3
+  let s := i_vmov_d s 15 3 3
+  let s := i_vmsr s 3
+  s
+
+/-- One round, from the pop of the record to the test of the next plan. -/
+def unwind_rest (s : M) : M :=
+  -- ctl: 3:
   let s := i_pop_r3_r11_lr s
   let s := i_msr_psp s 0
   let s := i_msr_control s 1
@@ -670,6 +745,125 @@ theorem irq_called_spec (s h : M) (p0 p1 p2 p3 g : Int) (hg : 0 ≤ g) :
   · intro x hx
     rw [b7 x (by omega), a3 x hx]
 
+/-! ## The clears of R16.11 -/
+
+/-- The sixteen moves from R`r` to D0 to D15 and the write of FPSCR from
+it: the tail of both clears. -/
+def clr16 (s : M) (r : Nat) : M :=
+  i_vmsr (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d (i_vmov_d s 0 r r) 1 r r) 2 r r) 3 r r) 4 r r) 5 r r) 6 r r) 7 r r) 8 r r) 9 r r) 10 r r) 11 r r) 12 r r) 13 r r) 14 r r) 15 r r) r
+
+theorem vmov_r (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).r = s.r := rfl
+theorem vmsr_r (s : M) (rt : Nat) : (i_vmsr s rt).r = s.r := rfl
+theorem vmov_mem (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).mem = s.mem := rfl
+theorem vmsr_mem (s : M) (rt : Nat) : (i_vmsr s rt).mem = s.mem := rfl
+theorem vmov_sp (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).sp = s.sp := rfl
+theorem vmsr_sp (s : M) (rt : Nat) : (i_vmsr s rt).sp = s.sp := rfl
+theorem vmov_lr (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).lr = s.lr := rfl
+theorem vmsr_lr (s : M) (rt : Nat) : (i_vmsr s rt).lr = s.lr := rfl
+theorem vmov_psp (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).psp = s.psp := rfl
+theorem vmsr_psp (s : M) (rt : Nat) : (i_vmsr s rt).psp = s.psp := rfl
+theorem vmov_primask (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).primask = s.primask := rfl
+theorem vmsr_primask (s : M) (rt : Nat) : (i_vmsr s rt).primask = s.primask := rfl
+theorem vmov_faultmask (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).faultmask = s.faultmask := rfl
+theorem vmsr_faultmask (s : M) (rt : Nat) : (i_vmsr s rt).faultmask = s.faultmask := rfl
+theorem vmov_ipsr (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).ipsr = s.ipsr := rfl
+theorem vmsr_ipsr (s : M) (rt : Nat) : (i_vmsr s rt).ipsr = s.ipsr := rfl
+theorem vmov_z (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).z = s.z := rfl
+theorem vmsr_z (s : M) (rt : Nat) : (i_vmsr s rt).z = s.z := rfl
+theorem vmov_control (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).control = fpca s.control := rfl
+theorem vmsr_control (s : M) (rt : Nat) : (i_vmsr s rt).control = fpca s.control := rfl
+theorem vmov_fpscr (s : M) (d rt rt2 : Nat) : (i_vmov_d s d rt rt2).fpscr = s.fpscr := rfl
+theorem vmsr_fpscr (s : M) (rt : Nat) : (i_vmsr s rt).fpscr = s.r rt := rfl
+theorem vmsr_fp (s : M) (rt : Nat) : (i_vmsr s rt).fp = s.fp := rfl
+theorem vmsr_fplo (s : M) (rt : Nat) : (i_vmsr s rt).fplo = s.fplo := rfl
+theorem vmov_fp (s : M) (d rt rt2 i : Nat) : (i_vmov_d s d rt rt2).fp i =
+    if i + 16 = 2 * d then s.r rt else if i + 16 = 2 * d + 1 then s.r rt2 else s.fp i := rfl
+theorem vmov_fplo (s : M) (d rt rt2 i : Nat) : (i_vmov_d s d rt rt2).fplo i =
+    if i = 2 * d then s.r rt else if i = 2 * d + 1 then s.r rt2 else s.fplo i := rfl
+
+/-- From a register that holds zero they leave S0 to S31 and FPSCR zero,
+and touch nothing else but CONTROL.FPCA. -/
+theorem clr16_spec (s : M) (r : Nat) (h0 : s.r r = 0) :
+    (∀ i, i < 16 → (clr16 s r).fp i = 0) ∧ (∀ i, i < 16 → (clr16 s r).fplo i = 0) ∧
+    (clr16 s r).fpscr = 0 ∧ (clr16 s r).r = s.r ∧ (clr16 s r).mem = s.mem ∧
+    (clr16 s r).sp = s.sp ∧ (clr16 s r).lr = s.lr ∧ (clr16 s r).psp = s.psp ∧
+    (clr16 s r).primask = s.primask ∧ (clr16 s r).faultmask = s.faultmask ∧
+    (clr16 s r).ipsr = s.ipsr ∧ (clr16 s r).z = s.z ∧ (clr16 s r).control = fpca s.control := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    interval_cases i <;> simp [clr16, vmov_fp, vmov_r, vmsr_fp, h0]
+  · intro i hi
+    interval_cases i <;> simp [clr16, vmov_fplo, vmov_r, vmsr_fplo, h0]
+  · simp [clr16, vmsr_fpscr, vmov_r, h0]
+  · simp only [clr16, vmsr_r, vmov_r]
+  · simp only [clr16, vmsr_mem, vmov_mem]
+  · simp only [clr16, vmsr_sp, vmov_sp]
+  · simp only [clr16, vmsr_lr, vmov_lr]
+  · simp only [clr16, vmsr_psp, vmov_psp]
+  · simp only [clr16, vmsr_primask, vmov_primask]
+  · simp only [clr16, vmsr_faultmask, vmov_faultmask]
+  · simp only [clr16, vmsr_ipsr, vmov_ipsr]
+  · simp only [clr16, vmsr_z, vmov_z]
+  · simp only [clr16, vmsr_control, vmov_control, fpca_idem]
+
+theorem unwind_clear_eq (t : M) : unwind_clear t = clr16 (i_movs t 3 0) 3 := rfl
+
+/-- The unwind's clears: S0 to S31 and FPSCR zero, R3 zero, every other
+register, the stack pointers, the masks and memory as they were. -/
+theorem unwind_clear_spec (t : M) :
+    (∀ i, i < 16 → (unwind_clear t).fp i = 0) ∧ (∀ i, i < 16 → (unwind_clear t).fplo i = 0) ∧
+    (unwind_clear t).fpscr = 0 ∧ (∀ i, i ≠ 3 → (unwind_clear t).r i = t.r i) ∧
+    (unwind_clear t).mem = t.mem ∧ (unwind_clear t).sp = t.sp ∧ (unwind_clear t).lr = t.lr ∧
+    (unwind_clear t).psp = t.psp ∧ (unwind_clear t).primask = t.primask ∧
+    (unwind_clear t).faultmask = t.faultmask ∧ (unwind_clear t).ipsr = t.ipsr ∧
+    (unwind_clear t).control = fpca t.control := by
+  have h0 : (i_movs t 3 0).r 3 = 0 := by simp [i_movs, setr]
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := clr16_spec (i_movs t 3 0) 3 h0
+  rw [unwind_clear_eq]
+  refine ⟨c1, c2, c3, ?_, c5, c6, c7, c8, c9, c10, c11, c13⟩
+  intro i hi
+  rw [c4]
+  simp [i_movs, setr, hi]
+
+/-- The four `movs` and the four `mov` of the dispatch path's clears. -/
+def clr8 (s : M) : M :=
+  i_mov (i_mov (i_mov (i_mov (i_movs (i_movs (i_movs (i_movs s 4 0) 5 0) 6 0) 7 0) 8 4) 9 4) 10 4) 11 4
+
+theorem irq_clear_eq (t : M) : irq_clear t = clr16 (clr8 t) 4 := rfl
+
+theorem clr8_r (t : M) (i : Nat) : (clr8 t).r i = if 4 ≤ i ∧ i ≤ 11 then 0 else t.r i := by
+  by_cases h : 4 ≤ i ∧ i ≤ 11
+  · obtain ⟨h1, h2⟩ := h
+    interval_cases i <;> simp [clr8, i_mov, i_movs, setr]
+  · rw [if_neg h]
+    have e4 : i ≠ 4 := by omega
+    have e5 : i ≠ 5 := by omega
+    have e6 : i ≠ 6 := by omega
+    have e7 : i ≠ 7 := by omega
+    have e8 : i ≠ 8 := by omega
+    have e9 : i ≠ 9 := by omega
+    have e10 : i ≠ 10 := by omega
+    have e11 : i ≠ 11 := by omega
+    simp [clr8, i_mov, i_movs, setr, e4, e5, e6, e7, e8, e9, e10, e11]
+
+/-- The dispatch path's clears (R16.11): R4 to R11, S0 to S31 and FPSCR
+zero; R0 to R3 and R12, the stack pointers, LR, the masks and memory as
+they were. -/
+theorem irq_clear_spec (t : M) :
+    (∀ i, (irq_clear t).r i = if 4 ≤ i ∧ i ≤ 11 then 0 else t.r i) ∧
+    (∀ i, i < 16 → (irq_clear t).fp i = 0) ∧ (∀ i, i < 16 → (irq_clear t).fplo i = 0) ∧
+    (irq_clear t).fpscr = 0 ∧ (irq_clear t).mem = t.mem ∧ (irq_clear t).sp = t.sp ∧
+    (irq_clear t).lr = t.lr ∧ (irq_clear t).psp = t.psp ∧
+    (irq_clear t).primask = t.primask ∧ (irq_clear t).faultmask = t.faultmask ∧
+    (irq_clear t).ipsr = t.ipsr := by
+  have h0 : (clr8 t).r 4 = 0 := by rw [clr8_r]; simp
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := clr16_spec (clr8 t) 4 h0
+  rw [irq_clear_eq]
+  refine ⟨?_, c1, c2, c3, c5, c6, c7, c8, c9, c10, c11⟩
+  intro i
+  rw [c4]
+  exact clr8_r t i
+
 /-- `tst rz, #0x10` / `vpopeq {s16-s31}` / `pop {r3-r11, lr}`: the three
 instructions that take a register record off the main stack. -/
 def pops (t : M) (rz : Nat) : M := i_pop_r3_r11_lr (i_vpop_eq (i_tst_r t rz 0x10))
@@ -750,6 +944,89 @@ theorem pops_spec (t : M) (rz : Nat) (f : Frame) (hft : frameTop t.mem t.sp f)
         exact hfv i hi
       · rw [if_neg hi, if_neg (by omega)]
 
+/-- `pops` with the clears of `rsk_unwind` between the `vpopeq` and the
+`pop`, skipped when the tested value names a floating-point context. -/
+def popsC (t : M) (rz : Nat) : M :=
+  i_pop_r3_r11_lr (if (i_vpop_eq (i_tst_r t rz 0x10)).z then i_vpop_eq (i_tst_r t rz 0x10)
+    else unwind_clear (i_vpop_eq (i_tst_r t rz 0x10)))
+
+/-- They pop exactly the record at the top of the main stack; and a record
+with no floating-point context leaves S0 to S31 and FPSCR zero (R16.11),
+whatever the state held in them. -/
+theorem popsC_spec (t : M) (rz : Nat) (f : Frame) (hft : frameTop t.mem t.sp f)
+    (hz : f.hasFp = !hasBit (t.r rz) 16) :
+    (popsC t rz).sp = t.sp + frameSize f ∧
+    (∀ i, 3 ≤ i → i ≤ 11 → (popsC t rz).r i = f.regs (i - 3)) ∧
+    (∀ i, (i < 3 ∨ 11 < i) → (popsC t rz).r i = t.r i) ∧
+    (popsC t rz).lr = f.regs 9 ∧
+    (∀ i, i < 16 → (popsC t rz).fp i = if f.hasFp = true then f.fpv i else 0) ∧
+    (popsC t rz).mem = t.mem ∧ (popsC t rz).psp = t.psp ∧
+    (popsC t rz).control = fpca t.control ∧
+    (popsC t rz).primask = t.primask ∧ (popsC t rz).faultmask = t.faultmask ∧
+    (popsC t rz).ipsr = t.ipsr ∧
+    (f.hasFp = false → (∀ i, i < 16 → (popsC t rz).fplo i = 0) ∧ (popsC t rz).fpscr = 0) := by
+  cases hf : f.hasFp
+  · -- no floating-point context: the clears run
+    obtain ⟨hr, _, _⟩ := hft
+    rw [hf] at hz hr
+    have hbit : hasBit (t.r rz) 16 = true := by
+      cases hh : hasBit (t.r rz) 16
+      · rw [hh] at hz; cases hz
+      · rfl
+    have hq : popsC t rz = i_pop_r3_r11_lr (unwind_clear (i_tst_r t rz 0x10)) := by
+      simp only [popsC, i_vpop_eq, i_tst_r, hbit, Bool.not_true, Bool.false_eq_true, ite_false]
+    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12⟩ :=
+      unwind_clear_spec (i_tst_r t rz 0x10)
+    rw [hq]
+    generalize unwind_clear (i_tst_r t rz 0x10) = c at *
+    have c5' : c.mem = t.mem := c5
+    have c6' : c.sp = t.sp := c6
+    simp only [Bool.false_eq_true, ite_false] at hr
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · show c.sp + 40 = t.sp + frameSize f
+      rw [c6']; simp [frameSize, hf]
+    · intro i h3 h11
+      show (if 3 ≤ i ∧ i ≤ 11 then c.mem (c.sp + 4 * ((i : Int) - 3)) else c.r i) = _
+      rw [if_pos ⟨h3, h11⟩, c5', c6']
+      have := hr (i - 3) (by omega)
+      rw [← this]
+      congr 1
+      omega
+    · intro i hi
+      show (if 3 ≤ i ∧ i ≤ 11 then c.mem (c.sp + 4 * ((i : Int) - 3)) else c.r i) = _
+      rw [if_neg (by omega)]
+      exact c4 i (by omega)
+    · show c.mem (c.sp + 36) = f.regs 9
+      rw [c5', c6']
+      have := hr 9 (by omega)
+      rw [← this]
+      congr 1
+    · intro i hi
+      show c.fp i = _
+      rw [c1 i hi]; simp
+    · exact c5'
+    · exact c8
+    · exact c12
+    · exact c9
+    · exact c10
+    · exact c11
+    · intro _
+      exact ⟨fun i hi => c2 i hi, c3⟩
+  · have hbit : hasBit (t.r rz) 16 = false := by
+      rw [hf] at hz
+      cases hh : hasBit (t.r rz) 16
+      · rfl
+      · rw [hh] at hz; cases hz
+    have hq : popsC t rz = pops t rz := by
+      simp only [popsC, pops, i_vpop_eq, i_tst_r, hbit, Bool.not_false, ite_true, vpop]
+    obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11⟩ := pops_spec t rz f hft hz
+    rw [hq]
+    refine ⟨q1, q2, q3, q4, ?_, q6, q7, ?_, q9, q10, q11, ?_⟩
+    · intro i hi
+      rw [q5, if_pos ⟨hf, hi⟩, if_pos rfl]
+    · rw [q8, if_pos hf]
+    · intro h; cases h
+
 /-! ## `rsk_irq_entry` -/
 
 theorem irq_restore_eq (t : M) : irq_restore t = i_cmp_imm (pops (i_mov t 12 3) 8) 12 0 := rfl
@@ -819,28 +1096,63 @@ theorem irq_restore_spec (s h : M) (p0 p1 p2 p3 : Int) :
 
 /-- The dispatch path: the plan's PSP and CONTROL are installed, the
 exception return is made with the plan's EXC_RETURN under FAULTMASK with
-PRIMASK clear, and the level's register record stays at the top of the main
-stack. -/
+PRIMASK clear, the level's register record stays at the top of the main
+stack, and the Job starts with R4 to R11, S0 to S31 and FPSCR zero
+(R16.11). -/
 theorem irq_dispatch_spec (s h : M) (p0 p1 p2 p3 g : Int) (hg : 0 ≤ g) :
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).psp = p0 ∧
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).control = p1 ∧
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).r 2 = p2 ∧
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).primask = false ∧
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).faultmask = true ∧
-    (irq_dispatch (irq_called s h p0 p1 p2 p3)).sp = s.sp - frameSize (entryFrame s g) ∧
-    frameTop (irq_dispatch (irq_called s h p0 p1 p2 p3)).mem
-      (irq_dispatch (irq_called s h p0 p1 p2 p3)).sp (entryFrame s g) ∧
-    (∀ x, s.sp ≤ x → (irq_dispatch (irq_called s h p0 p1 p2 p3)).mem x = s.mem x) := by
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).psp = p0 ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).control = p1 ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).r 2 = p2 ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).primask = false ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).faultmask = true ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).sp = s.sp - frameSize (entryFrame s g) ∧
+    frameTop (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).mem
+      (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).sp (entryFrame s g) ∧
+    (∀ x, s.sp ≤ x → (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).mem x = s.mem x) ∧
+    (∀ i, 4 ≤ i → i ≤ 11 → (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).r i = 0) ∧
+    (∀ i, i < 16 → (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).fp i = 0) ∧
+    (∀ i, i < 16 → (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).fplo i = 0) ∧
+    (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).fpscr = 0 := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ :=
     irq_called_spec s h p0 p1 p2 p3 g hg
-  exact ⟨c1, c2, c3, rfl, rfl, c6, c7, c8⟩
+  obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11⟩ :=
+    irq_clear_spec (irq_called s h p0 p1 p2 p3)
+  generalize irq_called s h p0 p1 p2 p3 = t at *
+  generalize irq_clear t = c at *
+  refine ⟨?_, ?_, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · show c.r 0 = p0
+    rw [k1]; simpa using c1
+  · show c.r 1 = p1
+    rw [k1]; simpa using c2
+  · show c.r 2 = p2
+    rw [k1]; simpa using c3
+  · show c.sp = _
+    rw [k6]; exact c6
+  · show frameTop c.mem c.sp _
+    rw [k5, k6]; exact c7
+  · intro x hx
+    show c.mem x = _
+    rw [k5]; exact c8 x hx
+  · intro i h4 h11
+    show c.r i = 0
+    rw [k1, if_pos ⟨h4, h11⟩]
+  · intro i hi
+    exact k2 i hi
+  · intro i hi
+    exact k3 i hi
+  · exact k4
 
 /-! ## `rsk_unwind` -/
 
 /-- One round of the loop with the Rust half answering `e` (PSP, CONTROL,
 EXC_RETURN, next plan). -/
 def unwind_round (m h : M) (e0 e1 e2 e3 : Int) : M :=
-  unwind_after_call (call_out4 (unwind_to_call m) h ((unwind_to_call m).r 1) e0 e1 e2 e3)
+  unwind_rest
+    (if (unwind_after_call
+        (call_out4 (unwind_to_call m) h ((unwind_to_call m).r 1) e0 e1 e2 e3)).z
+      then unwind_after_call (call_out4 (unwind_to_call m) h ((unwind_to_call m).r 1) e0 e1 e2 e3)
+      else unwind_clear
+        (unwind_after_call (call_out4 (unwind_to_call m) h ((unwind_to_call m).r 1) e0 e1 e2 e3)))
 
 /-- The round up to the reload of the answer. -/
 def unwind_loaded (m h : M) (e0 e1 e2 e3 : Int) : M :=
@@ -849,7 +1161,7 @@ def unwind_loaded (m h : M) (e0 e1 e2 e3 : Int) : M :=
 
 theorem unwind_round_eq (m h : M) (e0 e1 e2 e3 : Int) :
     unwind_round m h e0 e1 e2 e3 =
-      i_cmp_imm (i_isb (i_msr_control (i_msr_psp (pops (unwind_loaded m h e0 e1 e2 e3) 2) 0) 1))
+      i_cmp_imm (i_isb (i_msr_control (i_msr_psp (popsC (unwind_loaded m h e0 e1 e2 e3) 2) 0) 1))
         12 0 := rfl
 
 /-- The stub's call of `epilogue_core`: the plan it holds in R0, the
@@ -889,44 +1201,45 @@ theorem unwind_round_spec (m h : M) (e0 e1 e2 e3 : Int) (f : Frame)
     (unwind_round m h e0 e1 e2 e3).sp = m.sp + frameSize f ∧
     (∀ i, 3 ≤ i → i ≤ 11 → (unwind_round m h e0 e1 e2 e3).r i = f.regs (i - 3)) ∧
     (unwind_round m h e0 e1 e2 e3).lr = f.regs 9 ∧
-    (∀ i, (unwind_round m h e0 e1 e2 e3).fp i
-      = if f.hasFp = true ∧ i < 16 then f.fpv i else m.fp i) ∧
+    (∀ i, i < 16 → (unwind_round m h e0 e1 e2 e3).fp i
+      = if f.hasFp = true then f.fpv i else 0) ∧
     (unwind_round m h e0 e1 e2 e3).psp = e0 ∧ (unwind_round m h e0 e1 e2 e3).control = e1 ∧
     (unwind_round m h e0 e1 e2 e3).r 2 = e2 ∧ (unwind_round m h e0 e1 e2 e3).r 12 = e3 ∧
     (unwind_round m h e0 e1 e2 e3).z = decide (e3 = 0) ∧
     (unwind_round m h e0 e1 e2 e3).primask = m.primask ∧
     (unwind_round m h e0 e1 e2 e3).faultmask = m.faultmask ∧
-    (∀ x, m.sp ≤ x → (unwind_round m h e0 e1 e2 e3).mem x = m.mem x) := by
+    (∀ x, m.sp ≤ x → (unwind_round m h e0 e1 e2 e3).mem x = m.mem x) ∧
+    (f.hasFp = false → (∀ i, i < 16 → (unwind_round m h e0 e1 e2 e3).fplo i = 0) ∧
+      (unwind_round m h e0 e1 e2 e3).fpscr = 0) := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := unwind_loaded_spec m h e0 e1 e2 e3
   rw [unwind_round_eq]
   generalize unwind_loaded m h e0 e1 e2 e3 = a at *
   have hft' : frameTop a.mem a.sp f := by rw [a1]; exact frameTop_ext a6 hft
   have hz' : f.hasFp = !hasBit (a.r 2) 16 := by rw [a4]; exact hz
-  obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11⟩ := pops_spec a 2 f hft' hz'
-  have h12 : (pops a 2).r 12 = e3 := by rw [q3 12 (Or.inr (by omega)), a5]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, h12, ?_, ?_, ?_, ?_⟩
-  · show (pops a 2).sp = m.sp + frameSize f
+  obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12⟩ := popsC_spec a 2 f hft' hz'
+  have h12 : (popsC a 2).r 12 = e3 := by rw [q3 12 (Or.inr (by omega)), a5]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, h12, ?_, ?_, ?_, ?_, q12⟩
+  · show (popsC a 2).sp = m.sp + frameSize f
     rw [q1, a1]
   · intro i h3 h11
     exact q2 i h3 h11
   · exact q4
-  · intro i
-    show (pops a 2).fp i = _
-    rw [q5, a7]
-  · show (pops a 2).r 0 = e0
+  · intro i hi
+    exact q5 i hi
+  · show (popsC a 2).r 0 = e0
     rw [q3 0 (Or.inl (by omega)), a2]
-  · show (pops a 2).r 1 = e1
+  · show (popsC a 2).r 1 = e1
     rw [q3 1 (Or.inl (by omega)), a3]
-  · show (pops a 2).r 2 = e2
+  · show (popsC a 2).r 2 = e2
     rw [q3 2 (Or.inl (by omega)), a4]
-  · show decide ((pops a 2).r 12 = 0) = decide (e3 = 0)
+  · show decide ((popsC a 2).r 12 = 0) = decide (e3 = 0)
     rw [h12]
-  · show (pops a 2).primask = m.primask
+  · show (popsC a 2).primask = m.primask
     rw [q9, a8]
-  · show (pops a 2).faultmask = m.faultmask
+  · show (popsC a 2).faultmask = m.faultmask
     rw [q10, a9]
   · intro x hx
-    show (pops a 2).mem x = m.mem x
+    show (popsC a 2).mem x = m.mem x
     rw [q6]; exact a6 x hx
 
 /-- **Property 2, the registers.** A dispatch stub entered in state `s`
@@ -935,28 +1248,30 @@ whose main stack is where the dispatch left it (`m.sp = d.sp`, the memory
 at and above it unchanged: every record pushed since has been popped), and
 the Rust half answers with the EXC_RETURN value the level's record keeps,
 which is the LR the stub was entered with. Then the round leaves the
-preempted context's R3 to R11 and S16 to S31 as `s` had them, the main
+preempted context's R3 to R11 and S16 to S31 as `s` had them (S16 to S31
+zero when that context had no floating-point context: until 2026-12-10
+they were what the unwinding state held, the ended Job's values), the main
 stack pointer and the memory above it as at the entry, LR and R2 the
 EXC_RETURN of that context, and PSP and CONTROL the record's. -/
 theorem dispatch_unwind_restores (s h m h' : M) (p0 p1 p2 p3 g e0 e1 e3 : Int) (hg : 0 ≤ g)
-    (hsp : m.sp = (irq_dispatch (irq_called s h p0 p1 p2 p3)).sp)
-    (hmem : ∀ x, m.sp ≤ x → m.mem x = (irq_dispatch (irq_called s h p0 p1 p2 p3)).mem x) :
+    (hsp : m.sp = (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).sp)
+    (hmem : ∀ x, m.sp ≤ x → m.mem x = (irq_dispatch (irq_clear (irq_called s h p0 p1 p2 p3))).mem x) :
     (unwind_round m h' e0 e1 s.lr e3).sp = s.sp ∧
     (∀ i, 3 ≤ i → i ≤ 11 → (unwind_round m h' e0 e1 s.lr e3).r i = s.r i) ∧
     (unwind_round m h' e0 e1 s.lr e3).lr = s.lr ∧
     (unwind_round m h' e0 e1 s.lr e3).r 2 = s.lr ∧
     (hasBit s.lr 16 = false → ∀ i, i < 16 → (unwind_round m h' e0 e1 s.lr e3).fp i = s.fp i) ∧
-    (hasBit s.lr 16 = true → ∀ i, (unwind_round m h' e0 e1 s.lr e3).fp i = m.fp i) ∧
+    (hasBit s.lr 16 = true → ∀ i, i < 16 → (unwind_round m h' e0 e1 s.lr e3).fp i = 0) ∧
     (unwind_round m h' e0 e1 s.lr e3).psp = e0 ∧
     (unwind_round m h' e0 e1 s.lr e3).control = e1 ∧
     (∀ x, s.sp ≤ x → (unwind_round m h' e0 e1 s.lr e3).mem x = s.mem x) := by
-  obtain ⟨_, _, _, _, _, d6, d7, d8⟩ := irq_dispatch_spec s h p0 p1 p2 p3 g hg
+  obtain ⟨_, _, _, _, _, d6, d7, d8, _⟩ := irq_dispatch_spec s h p0 p1 p2 p3 g hg
   have hfs := frameSize_pos (entryFrame s g)
   have hft : frameTop m.mem m.sp (entryFrame s g) := by
     rw [hsp]
     exact frameTop_ext (fun x hx => hmem x (by rw [hsp]; exact hx)) d7
   have hz : (entryFrame s g).hasFp = !hasBit s.lr 16 := rfl
-  obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12⟩ :=
+  obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, _⟩ :=
     unwind_round_spec m h' e0 e1 s.lr e3 _ hft hz
   refine ⟨by rw [u1, hsp, d6]; omega, ?_, ?_, u7, ?_, ?_, u5, u6, ?_⟩
   · intro i h3 h11
@@ -967,10 +1282,10 @@ theorem dispatch_unwind_restores (s h m h' : M) (p0 p1 p2 p3 g e0 e1 e3 : Int) (
     omega
   · rw [u3]; simp [entryFrame]
   · intro hb i hi
-    rw [u4]
-    simp [entryFrame, hb, hi]
-  · intro hb i
-    rw [u4]
+    rw [u4 i hi]
+    simp [entryFrame, hb]
+  · intro hb i hi
+    rw [u4 i hi]
     simp [entryFrame, hb]
   · intro x hx
     rw [u12 x (by rw [hsp, d6]; omega), hmem x (by rw [hsp, d6]; omega), d8 x hx]
@@ -1018,7 +1333,7 @@ theorem unwind_loop_frames :
     cases xs with
     | nil =>
       obtain ⟨hz, he3⟩ := hok
-      obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12⟩ :=
+      obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, _⟩ :=
         unwind_round_spec m h e0 e1 e2 e3 f hft hz
       have hzt : (unwind_round m h e0 e1 e2 e3).z = true := by rw [u9]; simp [he3]
       have hl : unwind_loop m [(f, h, e0, e1, e2, e3)] = unwind_exit (unwind_round m h e0 e1 e2 e3) := by
@@ -1032,7 +1347,7 @@ theorem unwind_loop_frames :
       exact framesAt_ext rest _ (fun x hx => u12 x (by omega)) hfr'
     | cons y ys =>
       obtain ⟨hz, he3, hgap, hrest⟩ := hok
-      obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12⟩ :=
+      obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, _⟩ :=
         unwind_round_spec m h e0 e1 e2 e3 f hft hz
       have hzt : (unwind_round m h e0 e1 e2 e3).z = false := by rw [u9]; simp [he3]
       have hl : unwind_loop m ((f, h, e0, e1, e2, e3) :: y :: ys)

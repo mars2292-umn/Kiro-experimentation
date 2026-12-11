@@ -211,9 +211,9 @@ expect = ["RSK_KERNEL_VERSION (R6.7; Task_Model `kernel`): expected 9.9.9, found
 id = "profile-version-differs"
 class = "kernel-version"
 kind = "model"
-find = "\"version\": \"0.6\""
+find = "\"version\": \"0.7\""
 replace = "\"version\": \"0.5\""
-expect = ["RSK_PROFILE_VERSION (R6.7; Task_Model `profile.version`): expected 0.5, found 0.6"]
+expect = ["RSK_PROFILE_VERSION (R6.7; Task_Model `profile.version`): expected 0.5, found 0.7"]
 
 [[mutation]]
 id = "profile-variant-differs"

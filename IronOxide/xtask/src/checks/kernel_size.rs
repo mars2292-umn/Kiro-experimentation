@@ -8,8 +8,10 @@
 //!
 //! - A line counts when at least one token on it belongs to executable code.
 //!   A line that mixes executable and spec tokens counts.
-//! - Comments and blank lines carry no tokens. Attributes (including doc
-//!   comments) are not executable.
+//! - Comments and blank lines carry no tokens, inside a macro invocation's
+//!   brackets as anywhere else (the counter marks the lines of tokens, not
+//!   the span of a bracketed group; corrected 2026-12-10). Attributes
+//!   (including doc comments) are not executable.
 //! - Inside `verus! { ... }`: `spec fn`, `proof fn`, `broadcast`, `axiom`,
 //!   `assume_specification`, `global`, and `ghost`/`tracked` items are spec
 //!   or proof code; so are the `requires`, `ensures`, `recommends`,
@@ -104,10 +106,41 @@ impl<'a> Counter<'a> {
         }
     }
 
-    /// Marks every line that the token tree spans.
+    /// Marks every line on which a token of the tree lies: for a group, the
+    /// lines of its delimiters and of the tokens inside it, not every line
+    /// between the delimiters, and not the lines of an attribute or a doc
+    /// comment inside it. Until 2026-12-10 a group marked its whole span, so
+    /// a comment, a blank line or a doc comment inside a bracketed group (an
+    /// assembly block, a `macro_rules!` body, a structure's fields) counted
+    /// as executable, against the first two rules of this file's header.
     fn mark_tree(&mut self, tt: &TokenTree, class: Class) {
-        let span = tt.span();
-        self.mark_lines(span.start().line, span.end().line, class);
+        match tt {
+            TokenTree::Group(g) => {
+                self.mark_delims(g, class);
+                let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                let mut i = 0;
+                while i < inner.len() {
+                    // An attribute inside the group (`#[...]`, `#![...]`, and
+                    // a doc comment, which the lexer gives as `#[doc = ..]`)
+                    // is not executable, as at the level of items.
+                    if let TokenTree::Punct(p) = &inner[i] {
+                        if p.as_char() == '#' {
+                            let bang = matches!(inner.get(i + 1), Some(TokenTree::Punct(q)) if q.as_char() == '!') as usize;
+                            if matches!(inner.get(i + 1 + bang), Some(TokenTree::Group(a)) if a.delimiter() == Delimiter::Bracket) {
+                                i += 2 + bang;
+                                continue;
+                            }
+                        }
+                    }
+                    self.mark_tree(&inner[i], class);
+                    i += 1;
+                }
+            }
+            _ => {
+                let span = tt.span();
+                self.mark_lines(span.start().line, span.end().line, class);
+            }
+        }
     }
 
     /// Marks only the lines of a group's delimiters.
@@ -633,6 +666,48 @@ mod harness { fn h() { let _ = 1; } }       // not built for the Target
         // use, verus!, struct, impl, fn bump, self.n = +1, while, self.n = -1
         assert_eq!(count.exec, 8, "{count:?}");
         assert_eq!(count.spec, 9, "{count:?}");
+    }
+
+    /// R6.2, PAR-01: a comment or a blank line inside a macro invocation's
+    /// brackets carries no token and does not count; a line of the block
+    /// with a token on it does (2026-12-10: until then the whole span of the
+    /// brackets counted).
+    #[test]
+    fn comment_and_blank_lines_inside_a_macro_invocation_do_not_count() {
+        let src = "\
+pub unsafe extern \"C\" fn stub() {      // exec
+    naked_asm!(                         // exec
+        // a comment between two instructions
+
+        \"cpsid i\",                      // exec
+        // another comment
+        \"bx lr\",                        // exec
+        sym = sym target,               // exec
+    )
+}
+macro_rules! m {                        // exec
+    ($a:literal) => {                   // exec
+        // a comment in a macro body
+        f($a);                          // exec
+    };
+}
+pub struct S {                          // exec
+    /// a doc comment on a field
+    pub n: u8,                          // exec
+    #[allow(dead_code)]
+    m: u8,                              // exec
+}
+";
+        let count = count_text(src, &cfg()).expect("lexes");
+        assert_eq!(count.exec, 11, "{count:?}");
+        let classes0 = line_classes(src, &cfg(), false).unwrap();
+        assert_eq!(classes0[17], Class::None, "the doc comment on a field");
+        assert_eq!(classes0[19], Class::None, "the attribute on a field");
+        let classes = line_classes(src, &cfg(), false).unwrap();
+        assert_eq!(classes[2], Class::None, "the comment line");
+        assert_eq!(classes[3], Class::None, "the blank line");
+        assert_eq!(classes[5], Class::None, "the second comment line");
+        assert_eq!(classes[12], Class::None, "the comment in the macro body");
     }
 
     /// R6.2: code outside `verus!` counts as executable except attributes and layout-only lines (PAR-01).

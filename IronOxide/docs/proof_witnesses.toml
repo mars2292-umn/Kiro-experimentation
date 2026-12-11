@@ -17,17 +17,20 @@
 # `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
 # the list of what is still assumed without an instance.
 
+# 2026-12-10: fourteen more witnesses (Tab/Qemu/WitnessMore.lean,
+# Tab/Qemu/WitnessLayout.lean, Sched/WitnessesMore.lean).
+
 schema = 1
 
 [[structure]]
 name = "BT"
 file = "Sched/TotalBound.lean"
-open = "An invariant of states the Kernel reaches, established by `bound_init_bt` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+open = "An invariant of states the Kernel reaches, established by `bound_init_bt` from a `Bound` whose `validate` passed. `Config::validate` is evaluated on a generated configuration (`CfgW`, `KT`); `Bound::validate` also runs `Layout::validate`, which is not evaluated on a generated LAYOUT in Lean (its power-of-two and modulo loops need lemmas per value)."
 
 [[structure]]
 name = "BX"
 file = "Sched/BoundAll.lean"
-open = "An invariant of states the Kernel reaches, established by `bound_init_bx` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+open = "As `BT`: established by `bound_init_bx`; a closed witness needs `Layout::validate` evaluated on a generated LAYOUT."
 
 [[structure]]
 name = "CI"
@@ -60,7 +63,9 @@ on = "leavesLV and restId"
 [[structure]]
 name = "DBasic"
 file = "Sched/Defer.lean"
-open = "An invariant of states the Kernel reaches, established by `dreach_basic` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+witness = "witness_DBasic"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the first state of the run with deferred dispatch vectors on the QEMU demo's generated CONFIG (the boot state; later states are `dreach_basic`'s)"
 
 [[structure]]
 name = "ExtendT"
@@ -138,7 +143,9 @@ on = "the register-model machine archP over leavesLV and restId"
 [[structure]]
 name = "HwDiscardT"
 file = "Sched/ArchHwSvcCheck.lean"
-open = "No instance: the totality of the stacking-fault discard is not stated on the register model."
+witness = "witness_HwDiscardT"
+witness_file = "Sched/WitnessesMore.lean"
+on = "the register model's machine over `leavesLV` and `restId` (`HwT` lists the discard since 2026-12-03)"
 
 [[structure]]
 name = "HwT"
@@ -150,12 +157,12 @@ on = "the register-model machine archM over leavesLV and restId"
 [[structure]]
 name = "Inv"
 file = "Sched/NvicPending.lean"
-open = "An invariant of states the Kernel reaches, established by `start_inv` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+open = "An invariant of states the Kernel reaches, established by `start_inv` from a return of `start_core`; a closed witness needs the boot and the start run on the register model from a validated `Bound` (see `BT`)."
 
 [[structure]]
 name = "InvW"
 file = "Sched/NvicLate.lean"
-open = "An invariant of states the Kernel reaches, established by `invw_take` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+open = "Established by `invw_take` from `Inv` and a taken exception; a closed witness needs one of `Inv` first."
 
 [[structure]]
 name = "IsBound"
@@ -209,12 +216,16 @@ on = "the linked Kernel"
 [[structure]]
 name = "KI"
 file = "Sched/TotalResp.lean"
-open = "An invariant of states the Kernel reaches, established by `new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+witness = "witness_KI"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the Kernel state `Kernel::init` returns on the QEMU demo's generated CONFIG"
 
 [[structure]]
 name = "KInitT"
 file = "Sched/CoreTotal.lean"
-open = "`bound_kinit_nh` gives it for the linked Kernel under `NoHist` (the ghost history constructor returns), which has no closed proof in this library."
+witness = "witness_KInitT"
+witness_file = "Sched/WitnessesMore.lean"
+on = "the linked Kernel (`linked`), with the ghost history's constructor proven to return (`nohist`)"
 
 [[structure]]
 name = "KOpsT"
@@ -245,7 +256,9 @@ on = "the linked Kernel"
 [[structure]]
 name = "KT"
 file = "Sched/TotalTime.lean"
-open = "An invariant of states the Kernel reaches, established by `new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+witness = "witness_KT"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the Kernel state `Kernel::init` returns on the QEMU demo's generated CONFIG (validated in Lean), with the demo's lock capacity, timer slots and log capacity"
 
 [[structure]]
 name = "Keeps"
@@ -264,7 +277,9 @@ on = "the leaves of the register model (leavesLV)"
 [[structure]]
 name = "LayoutOk"
 file = "Sched/Isolation.lean"
-open = "It holds of a configuration the validation accepts (`validate_layoutok`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_LayoutOk"
+witness_file = "Tab/Qemu/WitnessLayout.lean"
+on = "the QEMU demo's generated LAYOUT, read as a value of the Kernel's type (`toKL`); each clause proven of its literal intervals, without evaluating `Layout::validate`"
 
 [[structure]]
 name = "LayoutSame"
@@ -288,12 +303,16 @@ on = "the register-model machine archP over leavesLV and restId"
 [[structure]]
 name = "PairOk"
 file = "Sched/Isolation.lean"
-open = "It holds of a configuration the validation accepts (`pairok_of_wf`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_PairOk"
+witness_file = "Tab/Qemu/WitnessLayout.lean"
+on = "Partitions 1 and 2 of the QEMU demo's generated LAYOUT (`pairW` proves it of every two different ones)"
 
 [[structure]]
 name = "PartOk"
 file = "Sched/Isolation.lean"
-open = "It holds of a configuration the validation accepts (`partok_of_wf`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_PartOk"
+witness_file = "Tab/Qemu/WitnessLayout.lean"
+on = "Partition 1 of the QEMU demo's generated LAYOUT (`partW` proves it of each of the three)"
 
 [[structure]]
 name = "Popped"
@@ -310,7 +329,9 @@ on = "the linked Kernel"
 [[structure]]
 name = "R"
 file = "Sched/StubRefine.lean"
-open = "The refinement relation between the Armv7-M machine and the stub model (`Sched/StubRefine.lean`); established along the stubs' simulations, no closed initial pair is stated."
+witness = "witness_R"
+witness_file = "Sched/WitnessesMore.lean"
+on = "a machine state in Handler mode with every register zero and FPCCR.ASPEN set, and its reading (`mOf`)"
 
 [[structure]]
 name = "RSpec"
@@ -369,7 +390,9 @@ open = "It asks every member of a generated `SystemTables` instance to return; t
 [[structure]]
 name = "SlotsApart"
 file = "Sched/SlotsApart.lean"
-open = "It holds of a configuration the validation accepts (`validate_slots_apart`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_SlotsApart"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated to `true`"
 
 [[structure]]
 name = "TabOk"
@@ -412,7 +435,9 @@ open = "The Config_Checker's expected tables equal the Kernel's configuration: a
 [[structure]]
 name = "TmI"
 file = "Sched/TotalTime.lean"
-open = "An invariant of states the Kernel reaches, established by `timing_new_ok` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+witness = "witness_TmI"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the timing state of the Kernel state `Kernel::init` returns on the QEMU demo's generated CONFIG"
 
 [[structure]]
 name = "Tr"
@@ -422,17 +447,23 @@ open = "A relation between two states of the linked Kernel (`Tr.rfl'`, `coreret_
 [[structure]]
 name = "Wf"
 file = "Sched/Run.lean"
-open = "An invariant of states the Kernel reaches, established by `Wf.boot` from a boot whose validation passed; a closed witness needs the validation evaluated on a generated configuration first (see `CfgW`)."
+witness = "witness_Wf"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the scheduler state `Sched::new` returns on the QEMU demo's generated CONFIG, for every parameter set (the boot state; later states are `Wf.step`'s)"
 
 [[structure]]
 name = "World"
 file = "Sched/World.lean"
-open = "The stub model's relation to the Kernel's state (`kentry_world`); established along entries, no closed initial instance is stated."
+witness = "witness_World"
+witness_file = "Sched/WitnessesMore.lean"
+on = "a level table with no active level and a main stack with no register record: the state the boot leaves"
 
 [[definition]]
 name = "LevelsOk"
 file = "Sched/Nvic.lean"
-open = "It holds of a configuration the validation accepts (`levels_of_validate`). A closed witness needs the validation evaluated on a generated configuration in Lean; its loops are fixpoints the kernel does not reduce, so that is an unrolling proof per configuration, not written."
+witness = "witness_LevelsOk"
+witness_file = "Tab/Qemu/WitnessMore.lean"
+on = "the QEMU demo's generated CONFIG, on which `Config::validate` is evaluated to `true`"
 
 [[definition]]
 name = "VectorsOk"

@@ -28,9 +28,9 @@ pub const LEAN_MODEL: &str = "proofs/aeneas/lean/Sched/StubModel.lean";
 /// Each modelled stub and the model functions that state it, in the order
 /// of the assembly.
 pub const STUB_MODELS: [(&str, &[&str]); 6] = [
-    ("rsk_irq_entry", &["irq_to_call", "irq_after_call", "irq_dispatch", "irq_restore", "irq_return", "irq_to_unwind"]),
+    ("rsk_irq_entry", &["irq_to_call", "irq_after_call", "irq_clear", "irq_dispatch", "irq_restore", "irq_return", "irq_to_unwind"]),
     ("rsk_svc_entry", &["svc_to_call", "kentry_after_call", "kentry_return"]),
-    ("rsk_unwind", &["unwind_entry", "unwind_to_call", "unwind_after_call", "unwind_exit", "unwind_again"]),
+    ("rsk_unwind", &["unwind_entry", "unwind_to_call", "unwind_after_call", "unwind_clear", "unwind_rest", "unwind_exit", "unwind_again"]),
     ("rsk_memmanage_entry", &["mm_to_call", "kentry_after_call", "kentry_return"]),
     ("rsk_busfault_entry", &["fault_to_call", "kentry_after_call", "kentry_return"]),
     ("rsk_usagefault_entry", &["fault_to_call", "kentry_after_call", "kentry_return"]),
@@ -136,6 +136,12 @@ fn reg(t: &str) -> Option<String> {
     (n <= 12).then(|| n.to_string())
 }
 
+/// `dN` as `N` (D0 to D15).
+fn dreg(t: &str) -> Option<String> {
+    let n: u32 = t.trim().strip_prefix('d')?.parse().ok()?;
+    (n <= 15).then(|| n.to_string())
+}
+
 /// `#N` as decimal text.
 fn imm(t: &str) -> Option<String> {
     number(t.trim().strip_prefix('#')?)
@@ -157,7 +163,7 @@ pub fn asm_to_model(line: &str) -> Result<Option<String>, String> {
     if l.starts_with('.') || l == "it eq" || l == "ite eq" || l == "ite ne" {
         return Ok(None);
     }
-    let control = l.ends_with(':') || l.starts_with("bl ") || l.starts_with("bx ") || l.starts_with("cbz ") || l.starts_with("bne ") || l.starts_with("b ");
+    let control = l.ends_with(':') || l.starts_with("bl ") || l.starts_with("bx ") || l.starts_with("cbz ") || l.starts_with("bne ") || l.starts_with("beq ") || l.starts_with("b ");
     if control {
         return Ok(Some(format!("ctl: {l}")));
     }
@@ -188,6 +194,9 @@ pub fn asm_to_model(line: &str) -> Result<Option<String>, String> {
         ("mrs", [d, "primask"]) => reg(d).map(|d| format!("i_mrs_primask(s, {d})")),
         ("mrseq", [d, "msp"]) => reg(d).map(|d| format!("i_mrs_msp_eq(s, {d})")),
         ("mrsne", [d, "psp"]) => reg(d).map(|d| format!("i_mrs_psp_ne(s, {d})")),
+        ("movs", [d, v]) => reg(d).zip(imm(v)).map(|(d, v)| format!("i_movs(s, {d}, {v})")),
+        ("vmov", [d, r, r2]) => dreg(d).zip(reg(r)).zip(reg(r2)).map(|((d, r), r2)| format!("i_vmov_d(s, {d}, {r}, {r2})")),
+        ("vmsr", ["fpscr", r]) => reg(r).map(|r| format!("i_vmsr(s, {r})")),
         ("moveq", [d, v]) => reg(d).zip(imm(v)).map(|(d, v)| format!("i_mov_imm_eq(s, {d}, {v})")),
         ("addeq", [d, "sp", o]) => reg(d).zip(imm(o)).map(|(d, o)| format!("i_add_r_sp_eq(s, {d}, {o})")),
         ("mov", [d, "lr"]) => reg(d).map(|d| format!("i_mov_r_lr(s, {d})")),
@@ -459,7 +468,8 @@ mod tests {
         let (stubs, model) = tree();
         let removed = stubs.replace("        \"cpsid f\",\n        \"cpsie i\",\n        \"bx r2\",", "        \"cpsie i\",\n        \"bx r2\",");
         assert!(compare(&removed, &model).iter().any(|d| d.contains("rsk_unwind")));
-        let swapped = stubs.replace("        \"vpopeq {{s16-s31}}\",\n        \"pop {{r3-r11, lr}}\",\n        \"msr psp, r0\",", "        \"pop {{r3-r11, lr}}\",\n        \"vpopeq {{s16-s31}}\",\n        \"msr psp, r0\",");
+        let swapped = stubs.replace("        \"3:\",\n        \"pop {{r3-r11, lr}}\",\n        \"msr psp, r0\",", "        \"3:\",\n        \"msr psp, r0\",\n        \"pop {{r3-r11, lr}}\",");
+        assert_ne!(swapped, stubs);
         assert!(compare(&swapped, &model).iter().any(|d| d.contains("rsk_unwind")));
         let unknown = stubs.replace("        \"mov r1, sp\",", "        \"mov r1, sp\",\n        \"nop\",");
         assert!(compare(&unknown, &model).iter().any(|d| d.contains("`nop` has no instruction function")));
@@ -497,6 +507,12 @@ mod tests {
     #[test]
     fn operands_are_compared_by_value_and_it_blocks_by_condition() {
         assert_eq!(asm_to_model("tst lr, #0x10").unwrap().unwrap(), "i_tst_lr(s, 16)");
+        // The forms of the clears of R16.11 (2026-12-10).
+        assert_eq!(asm_to_model("movs r4, #0").unwrap().unwrap(), "i_movs(s, 4, 0)");
+        assert_eq!(asm_to_model("vmov d15, r3, r3").unwrap().unwrap(), "i_vmov_d(s, 15, 3, 3)");
+        assert_eq!(asm_to_model("vmsr fpscr, r4").unwrap().unwrap(), "i_vmsr(s, 4)");
+        assert_eq!(asm_to_model("beq 3f").unwrap().unwrap(), "ctl: beq 3f");
+        assert!(asm_to_model("vmov d16, r3, r3").is_err() && asm_to_model("vmsr fpexc, r4").is_err());
         assert_eq!(normalize_call("i_tst_lr(s, 0x10)"), "i_tst_lr(s, 16)");
         assert_eq!(asm_to_model("str r4, [sp, #0]").unwrap().unwrap(), "i_str_sp(s, 4, 0)");
         assert_eq!(asm_to_model("it eq").unwrap(), None);

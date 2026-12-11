@@ -27,7 +27,7 @@
 
 [profile]
 name = "rsk"
-version = "0.6"
+version = "0.7"
 default_variant = "Ravenscar"
 variants = ["Ravenscar", "Jorvik"]
 requirements_draft = "0.2"
@@ -478,7 +478,7 @@ evidence = { MC = ["conf-PR-30-mc"] }
 
 [[restriction]]
 id = "PR-31"
-rule = "Each Task declares whether its Jobs use the FPU; code of FPU-free Tasks executes no floating-point instructions; Kernel code executes no floating-point arithmetic, comparison, or conversion instruction and never writes FPSCR, executes the context-preservation instructions of the R11 policy only in the Kernel_Unsafe_Module, and may execute the floating-point data-movement instructions (register moves, loads, and stores) that the compiler emits for memory copies."
+rule = "Each Task declares whether its Jobs use the FPU; code of FPU-free Tasks executes no floating-point instructions; Kernel code executes no floating-point arithmetic, comparison, or conversion instruction and writes FPSCR only with the zero of R16.11, once in the stub that starts a Job and once in the stub that resumes one, executes the context-preservation instructions of the R11 policy and the register clears of R16.11 only in the Kernel_Unsafe_Module, and may execute the floating-point data-movement instructions (register moves, loads, and stores) that the compiler emits for memory copies."
 guarantee = "Correct FP context handling; FP costs included in WCET and stack bounds"
 enforcement = [
   { category = "MC", mechanism = "Generator: FPU flag per Task" },
@@ -830,6 +830,14 @@ jorvik = "Same"
 # ---------------------------------------------------------------------------
 # Change log (R1.6), cumulative, newest first
 # ---------------------------------------------------------------------------
+
+[[change]]
+version = "0.7"
+date = "2026-12-10"
+content_hash = "sha256:494ba3175afb60cdb2f78c133eb37efff9efe67ee2f00d3562defab8e770bad3"
+changes = [
+  { subject = "PR-31", change = "Kernel code writes FPSCR in two places, each with zero: the stub that starts a Job and the stub that resumes one, where they clear the registers the Job could otherwise read another Job's values from (R4 to R11, S0 to S31 and FPSCR at a start; S0 to S31 and FPSCR at the resumption of a Job with no floating-point context). Every other FPSCR write in Kernel code stays a violation.", rationale = "R16.11 (added 2026-12-10 on the user's decision): a started Job found the preempted Job's register values, possibly another Partition's. The Link_Checker's scan allows one FPSCR write in each of `rsk_irq_entry` and `rsk_unwind`; the stubs' proofs state the value and the paths.", requirements = ["R6.6", "R16.11"] },
+]
 
 [[change]]
 version = "0.6"

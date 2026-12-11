@@ -1,5 +1,5 @@
 rsk analysis report (rsk-analysis-report/1) — result: PASS
-Analyzer 0.0.0; Profile 0.6 Ravenscar
+Analyzer 0.0.0; Profile 0.7 Ravenscar
 Inputs:
   Task_Model              task_model.json (fnv:0001)
   WCET_Records            wcet.json (fnv:0002)

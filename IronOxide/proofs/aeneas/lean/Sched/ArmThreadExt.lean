@@ -485,7 +485,8 @@ theorem tailchain_thread_ext (x : ExcIn) (a b : Arm.St) (stk : Bool)
     (hroom : a.psp.toNat + 108 < 4294967296)
     (hev : (rdw a.mem (a.psp + BitVec.ofNat 32 (4 * 6))).toNat % 2 = 0)
     (hfr : a.psp.toNat % 8 = 0) :
-    excEntry x b = { tailChain x a with s := fun i => if i < 16 then x.unk.s i else a.s i } := by
+    excEntry x b = { tailChain x a with
+      s := fun i => if i < 16 then x.unk.s i else a.s i, fpscr := x.unk.fpscr } := by
   have hpcn : a.pc.toNat = 0xFFFFFFED := by rw [hpc]; rfl
   unfold excReturnThread at h
   simp only [hpcn] at h

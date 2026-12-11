@@ -121,3 +121,26 @@ state inside the model's premises agrees, and what differs is the
 emulators' own: Unicorn's three behaviours and its SP bits (counted as
 the note `uc-sp-bits-1-0-kept` since the model clears them), QEMU's
 `cpsid f` in the NMI and its two alignment rules.
+
+## The registers a Job finds (R16.11; 2026-12-10)
+
+`startclean.py` is a separate check, of the Kernel's image and not of the
+Lean semantics: it runs a QEMU Flight_Build of the demo under the debug
+stub, stops at the exception return of the dispatch path of
+`rsk_irq_entry` and at the one of `rsk_unwind`, and reads R0 to R12, D0 to
+D15 and FPSCR. At a start R4 to R11, S0 to S31 and FPSCR must be zero; at
+the resumption of a context with no floating-point context S0 to S31 and
+FPSCR must be. It needs only `qemu-system-arm` and the toolchain's
+`llvm-nm` (no Unicorn, no Lean build):
+
+```
+python3 startclean.py ../../../target/qemu/thumbv7em-none-eabihf/release/p1-demo
+python3 startclean.py <an image built before 2026-12-10> --old    # expected to fail
+```
+
+On 2026-12-10: the image of that day, 30 starts and 29 resumptions, every
+register judged zero; the image the verification job built on 2026-12-06,
+a register not zero at each of its 30 starts. The two new instruction
+forms of `Sched/Arm.lean` (`vmov` to a doubleword register, `vmsr`) are
+not in `armdiff.py`'s or `armqemu.py`'s lists: their semantics is not
+compared with the emulators.

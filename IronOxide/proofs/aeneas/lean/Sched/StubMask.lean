@@ -143,6 +143,20 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
     split at h
     · simp at h
     · simp only [Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+  | vmovd dm rt rt2 =>
+    simp only [eff, fpCheck] at h
+    by_cases hl : a.lspact = true
+    · simp [hl] at h
+    · simp only [hl, Bool.false_eq_true, if_false, Option.bind_some, Option.some.injEq] at h
+      subst h
+      split <;> exact ⟨rfl, rfl⟩
+  | vmsr rt =>
+    simp only [eff, fpCheck] at h
+    by_cases hl : a.lspact = true
+    · simp [hl] at h
+    · simp only [hl, Bool.false_eq_true, if_false, Option.bind_some, Option.some.injEq] at h
+      subst h
+      split <;> exact ⟨rfl, rfl⟩
 
 /-- **An instruction other than `cps` leaves both masks**, executed or
 skipped by its condition. -/

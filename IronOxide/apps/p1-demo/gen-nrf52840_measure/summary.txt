@@ -1,6 +1,6 @@
 rsk Generated_Config summary (R24.3)
 Target: nrf52840_coverage (r0p1), CPU 64000000 Hz, time base 16000000 Hz, 3 priority bits, 8 MPU regions
-Profile: 0.6 Ravenscar
+Profile: 0.7 Ravenscar
 Operating duration: 2880000000 ticks
 Safe state: crate::report_and_exit
 Config checksum (CRC-32): 0x76e0b1c1

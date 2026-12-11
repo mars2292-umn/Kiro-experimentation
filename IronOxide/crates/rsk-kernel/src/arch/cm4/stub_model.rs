@@ -6,7 +6,7 @@
 //!
 //! - A model of the processor state a stub touches (`M`): R0-R12, the main
 //!   stack pointer, LR, PSP, CONTROL, IPSR, PRIMASK, FAULTMASK, the Z flag,
-//!   S16-S31, and memory as a function of the address; and one function per
+//!   S0-S31, FPSCR, and memory as a function of the address; and one function per
 //!   instruction form the stubs use (`i_*`), which is that instruction's
 //!   effect on the state.
 //! - Each stub of `unsafe_module/stubs.rs` as the sequence of those
@@ -76,12 +76,18 @@ pub ghost struct M {
     pub z: bool,
     /// S16 to S31.
     pub fp: Seq<int>,
+    /// S0 to S15 (2026-12-10, with the clears of R16.11). An exception
+    /// entry stacks them with a floating-point context, and a Rust half may
+    /// use them (AAPCS: the caller's to save).
+    pub fplo: Seq<int>,
+    /// FPSCR (2026-12-10).
+    pub fpscr: int,
     /// Memory, by byte address of a word.
     pub mem: spec_fn(int) -> int,
 }
 
 pub open spec fn wf(s: M) -> bool {
-    s.r.len() == 13 && s.fp.len() == 16
+    s.r.len() == 13 && s.fp.len() == 16 && s.fplo.len() == 16
 }
 
 /// Bit test on a 32-bit register value.
@@ -215,12 +221,41 @@ pub open spec fn i_msr_psp(s: M, rs: int) -> M { M { psp: s.r[rs], ..s } }
 pub open spec fn i_msr_control(s: M, rs: int) -> M { M { control: s.r[rs], ..s } }
 /// `cmp rn, #v`.
 pub open spec fn i_cmp_imm(s: M, rn: int, v: int) -> M { M { z: s.r[rn] == v, ..s } }
+/// `movs rd, #v` outside an `it` block (encoding T1: Z from the value).
+pub open spec fn i_movs(s: M, rd: int, v: int) -> M { M { z: v == 0, ..setr(s, rd, v) } }
+/// `vmov dN, rt, rt2`: S(2N) takes `rt` and S(2N+1) takes `rt2` (Armv7-M
+/// ARM A7.7.243, to the extension register). A floating-point instruction:
+/// CONTROL.FPCA is set (`fpca`).
+pub open spec fn i_vmov_d(s: M, d: int, rt: int, rt2: int) -> M {
+    M {
+        control: fpca(s.control),
+        fplo: if d < 8 { s.fplo.update(2 * d, s.r[rt]).update(2 * d + 1, s.r[rt2]) } else { s.fplo },
+        fp: if d >= 8 { s.fp.update(2 * d - 16, s.r[rt]).update(2 * d - 15, s.r[rt2]) } else { s.fp },
+        ..s
+    }
+}
+/// `vmsr fpscr, rt` (A7.7.247). The one write of FPSCR that R6.6 leaves to
+/// the Kernel: the zero of R16.11, in the two stubs that start or resume a
+/// Job.
+pub open spec fn i_vmsr(s: M, rt: int) -> M { M { control: fpca(s.control), fpscr: s.r[rt], ..s } }
+
+/// R16.11: no floating-point register and no flag of FPSCR holds a value.
+pub open spec fn fp_cleared(s: M) -> bool {
+    &&& forall|i: int| 0 <= i < 16 ==> s.fplo[i] == 0 && s.fp[i] == 0
+    &&& s.fpscr == 0
+}
+
+/// R16.11 at the start of a Job: R4 to R11, S0 to S31 and FPSCR are zero.
+pub open spec fn regs_cleared(s: M) -> bool {
+    &&& forall|i: int| 4 <= i <= 11 ==> s.r[i] == 0
+    &&& fp_cleared(s)
+}
 
 // ---- A call of a Rust half (`bl`).
 
 /// AAPCS: the callee returns with R4 to R11, SP, S16 to S31 and the memory
-/// at and above SP as they were; R0 to R3, R12, LR, the flags and the memory
-/// below SP are arbitrary (`h`). The Rust halves write neither PRIMASK,
+/// at and above SP as they were; R0 to R3, R12, LR, the flags, S0 to S15,
+/// FPSCR and the memory below SP are arbitrary (`h`). The Rust halves write neither PRIMASK,
 /// FAULTMASK, PSP nor CONTROL; BASEPRI is what the half's core left in it
 /// (`h`: the cores write it, `Action::SetBasepri`).
 pub open spec fn call(s: M, h: M) -> M {
@@ -229,6 +264,8 @@ pub open spec fn call(s: M, h: M) -> M {
         lr: h.lr,
         z: h.z,
         basepri: h.basepri,
+        fplo: Seq::new(16, |i: int| h.fplo[i]),
+        fpscr: h.fpscr,
         mem: |x: int| if x >= s.sp { (s.mem)(x) } else { (h.mem)(x) },
         ..s
     }
@@ -286,6 +323,36 @@ pub open spec fn irq_after_call(s: M) -> M {
     let s = i_ldr_sp(s, 3, 20);
     let s = i_add_sp(s, 24);
     // ctl: cbz r0, 1f
+    s
+}
+
+/// The dispatch path's clears (R16.11): R4 to R11, S0 to S31 and FPSCR.
+pub open spec fn irq_clear(s: M) -> M {
+    let s = i_movs(s, 4, 0);
+    let s = i_movs(s, 5, 0);
+    let s = i_movs(s, 6, 0);
+    let s = i_movs(s, 7, 0);
+    let s = i_mov(s, 8, 4);
+    let s = i_mov(s, 9, 4);
+    let s = i_mov(s, 10, 4);
+    let s = i_mov(s, 11, 4);
+    let s = i_vmov_d(s, 0, 4, 4);
+    let s = i_vmov_d(s, 1, 4, 4);
+    let s = i_vmov_d(s, 2, 4, 4);
+    let s = i_vmov_d(s, 3, 4, 4);
+    let s = i_vmov_d(s, 4, 4, 4);
+    let s = i_vmov_d(s, 5, 4, 4);
+    let s = i_vmov_d(s, 6, 4, 4);
+    let s = i_vmov_d(s, 7, 4, 4);
+    let s = i_vmov_d(s, 8, 4, 4);
+    let s = i_vmov_d(s, 9, 4, 4);
+    let s = i_vmov_d(s, 10, 4, 4);
+    let s = i_vmov_d(s, 11, 4, 4);
+    let s = i_vmov_d(s, 12, 4, 4);
+    let s = i_vmov_d(s, 13, 4, 4);
+    let s = i_vmov_d(s, 14, 4, 4);
+    let s = i_vmov_d(s, 15, 4, 4);
+    let s = i_vmsr(s, 4);
     s
 }
 
@@ -347,7 +414,8 @@ pub open spec fn unwind_to_call(s: M) -> M {
     s
 }
 
-/// One round, from the return of the Rust half to the test of the next plan.
+/// One round, from the return of the Rust half to the test of the resumed
+/// context's floating-point context (Z set: it has one).
 pub open spec fn unwind_after_call(s: M) -> M {
     let s = i_ldr_sp(s, 0, 0);
     let s = i_ldr_sp(s, 1, 4);
@@ -356,6 +424,37 @@ pub open spec fn unwind_after_call(s: M) -> M {
     let s = i_add_sp(s, 16);
     let s = i_tst_r(s, 2, 0x10);
     let s = i_vpop_eq(s);
+    // ctl: beq 3f
+    s
+}
+
+/// The clears of a round whose resumed context has no floating-point
+/// context (R16.11): S0 to S31 and FPSCR. R3 is free until the pop.
+pub open spec fn unwind_clear(s: M) -> M {
+    let s = i_movs(s, 3, 0);
+    let s = i_vmov_d(s, 0, 3, 3);
+    let s = i_vmov_d(s, 1, 3, 3);
+    let s = i_vmov_d(s, 2, 3, 3);
+    let s = i_vmov_d(s, 3, 3, 3);
+    let s = i_vmov_d(s, 4, 3, 3);
+    let s = i_vmov_d(s, 5, 3, 3);
+    let s = i_vmov_d(s, 6, 3, 3);
+    let s = i_vmov_d(s, 7, 3, 3);
+    let s = i_vmov_d(s, 8, 3, 3);
+    let s = i_vmov_d(s, 9, 3, 3);
+    let s = i_vmov_d(s, 10, 3, 3);
+    let s = i_vmov_d(s, 11, 3, 3);
+    let s = i_vmov_d(s, 12, 3, 3);
+    let s = i_vmov_d(s, 13, 3, 3);
+    let s = i_vmov_d(s, 14, 3, 3);
+    let s = i_vmov_d(s, 15, 3, 3);
+    let s = i_vmsr(s, 3);
+    s
+}
+
+/// One round, from the pop of the record to the test of the next plan.
+pub open spec fn unwind_rest(s: M) -> M {
+    // ctl: 3:
     let s = i_pop_r3_r11_lr(s);
     let s = i_msr_psp(s, 0);
     let s = i_msr_control(s, 1);
@@ -609,6 +708,37 @@ pub proof fn lemma_match_same(s0: ArchState, s1: ArchState, fs: Seq<Frame>)
     }
 }
 
+// ---- The clears of R16.11.
+
+/// The dispatch path's clears leave R4 to R11, S0 to S31 and FPSCR zero and
+/// touch nothing else the theorems read: R0 to R3 and R12, the stack
+/// pointers, LR, the masks and memory.
+pub proof fn lemma_irq_clear(s: M)
+    requires wf(s),
+    ensures ({
+        let c = irq_clear(s);
+        &&& wf(c) && regs_cleared(c)
+        &&& forall|i: int| 0 <= i < 4 || i == 12 ==> c.r[i] == s.r[i]
+        &&& c.mem == s.mem && c.sp == s.sp && c.lr == s.lr && c.psp == s.psp && c.ipsr == s.ipsr
+        &&& c.primask == s.primask && c.faultmask == s.faultmask && c.basepri == s.basepri
+    }),
+{
+}
+
+/// The unwind's clears leave S0 to S31 and FPSCR zero and touch no core
+/// register but R3, which the pop that follows loads.
+pub proof fn lemma_unwind_clear(s: M)
+    requires wf(s),
+    ensures ({
+        let c = unwind_clear(s);
+        &&& wf(c) && fp_cleared(c)
+        &&& forall|i: int| 0 <= i < 13 && i != 3 ==> c.r[i] == s.r[i]
+        &&& c.mem == s.mem && c.sp == s.sp && c.lr == s.lr && c.psp == s.psp && c.ipsr == s.ipsr
+        &&& c.primask == s.primask && c.faultmask == s.faultmask && c.basepri == s.basepri
+    }),
+{
+}
+
 // ---- rsk_irq_entry: the machine.
 
 /// The state after the Rust half returned `p` (frame address, CONTROL,
@@ -700,7 +830,8 @@ pub proof fn lemma_irq_restore(s: M, h: M, p: (int, int, int, int))
 /// return): the stub calls with IPSR, PSP, CONTROL and its LR under
 /// PRIMASK; on a dispatch it installs the plan's PSP and CONTROL and
 /// returns to unprivileged Thread mode on the process stack with the
-/// level's register record left on the main stack; without one it restores
+/// level's register record left on the main stack and with R4 to R11, S0
+/// to S31 and FPSCR zero (R16.11); without one it restores
 /// every register it pushed and either returns as entered or reaches
 /// `rsk_unwind` with the plan in R0 and the topmost record at the stack's
 /// top; and the agreement (`world`) holds again in each case.
@@ -719,9 +850,11 @@ pub proof fn theorem_irq_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
         &&& c.primask && c.r[0] == s.ipsr && c.r[1] == s.psp && c.r[2] == entry_control(s) && c.r[3] == s.lr
         &&& (t.r[0] == 0) == (plan.psp == 0)
         &&& plan.psp != 0 ==> ({
-            let d = irq_dispatch(t);
+            let d = irq_dispatch(irq_clear(t));
             &&& d.psp == plan.psp && d.control == CONTROL_JOB && d.r[2] == EXC_RETURN_THREAD_PSP
             &&& !d.primask && d.faultmask
+            // R16.11: the Job starts with R4 to R11, S0 to S31 and FPSCR zero.
+            &&& regs_cleared(d)
             &&& world(s1, d.mem, d.sp, fs.push(entry_frame(s, g)), true)
             &&& super::entry::arch_inv(k1, s1, 0)
         })
@@ -752,7 +885,8 @@ pub proof fn theorem_irq_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
     let u = irq_restore(t);
     k1.lemma_stack_rising();
     if plan.psp != 0 {
-        let d = irq_dispatch(t);
+        lemma_irq_clear(t);
+        let d = irq_dispatch(irq_clear(t));
         let f = entry_frame(s, g);
         let fs1 = fs.push(f);
         let m = fs.len() as int;
@@ -807,10 +941,12 @@ pub proof fn theorem_irq_stub<K: KernelOps>(s: M, h: M, k1: &K, s0: ArchState, s
 pub proof fn lemma_stubs_keep_basepri(s: M, h: M, out: int, v: (int, int, int, int), frame: int, n: int, g: int)
     ensures
         irq_to_call(s).basepri == s.basepri, irq_after_call(s).basepri == s.basepri,
+        irq_clear(s).basepri == s.basepri,
         irq_dispatch(s).basepri == s.basepri, irq_restore(s).basepri == s.basepri,
         irq_return(s).basepri == s.basepri, irq_to_unwind(s).basepri == s.basepri,
         unwind_entry(s).basepri == s.basepri, unwind_to_call(s).basepri == s.basepri,
-        unwind_after_call(s).basepri == s.basepri, unwind_exit(s).basepri == s.basepri,
+        unwind_after_call(s).basepri == s.basepri, unwind_clear(s).basepri == s.basepri,
+        unwind_rest(s).basepri == s.basepri, unwind_exit(s).basepri == s.basepri,
         unwind_again(s).basepri == s.basepri,
         svc_to_call(s).basepri == s.basepri, kentry_after_call(s).basepri == s.basepri,
         kentry_return(s).basepri == s.basepri,
@@ -828,7 +964,7 @@ pub proof fn lemma_stubs_keep_basepri(s: M, h: M, out: int, v: (int, int, int, i
 /// `irq_entry_core` left.
 pub proof fn lemma_irq_stub_basepri(s: M, h: M, p: (int, int, int, int))
     ensures
-        irq_dispatch(irq_called(s, h, p)).basepri == h.basepri,
+        irq_dispatch(irq_clear(irq_called(s, h, p))).basepri == h.basepri,
         irq_return(irq_restore(irq_called(s, h, p))).basepri == h.basepri,
         unwind_entry(irq_to_unwind(irq_restore(irq_called(s, h, p)))).basepri == h.basepri,
 {
@@ -865,7 +1001,11 @@ proof fn lemma_unwind_round_plan(m: M, h: M, e: (u32, u32, u32, u32))
     assert(s1.r[12] == e.3 as int);
     let s2 = i_vpop_eq(i_tst_r(i_add_sp(s1, 16), 2, 0x10));
     assert(s2.r[12] == e.3 as int);
-    let s3 = i_pop_r3_r11_lr(s2);
+    assert(wf(s2));
+    lemma_unwind_clear(s2);
+    let s2c = if s2.z { s2 } else { unwind_clear(s2) };
+    assert(s2c.r[12] == e.3 as int);
+    let s3 = i_pop_r3_r11_lr(s2c);
     assert(s3.r[12] == e.3 as int);
 }
 
@@ -900,7 +1040,10 @@ pub proof fn lemma_unwind_basepri(m: M, hs: Seq<M>, es: Seq<(u32, u32, u32, u32)
 /// EXC_RETURN, next plan).
 pub open spec fn unwind_round(m: M, h: M, e: (u32, u32, u32, u32)) -> M {
     let a = unwind_to_call(m);
-    unwind_after_call(call_out4(a, h, a.r[1], e.0 as int, e.1 as int, e.2 as int, e.3 as int))
+    let b = unwind_after_call(call_out4(a, h, a.r[1], e.0 as int, e.1 as int, e.2 as int, e.3 as int));
+    // `beq 3f`: the clears are skipped when the resumed context has a
+    // floating-point context.
+    unwind_rest(if b.z { b } else { unwind_clear(b) })
 }
 
 /// The loop: a round per answer, until a round's next plan is 0.
@@ -929,6 +1072,7 @@ pub proof fn lemma_unwind_round(m: M, h: M, e: (u32, u32, u32, u32), f: Frame)
         &&& forall|i: int| 3 <= i <= 11 ==> t.r[i] == f.regs[i - 3]
         &&& t.lr == f.regs[9]
         &&& f.has_fp ==> t.fp =~= f.fpv
+        &&& !f.has_fp ==> fp_cleared(t)
         &&& t.psp == e.0 && t.control == e.1 && t.r[2] == e.2 && t.r[12] == e.3
         &&& t.z == (e.3 == 0)
         &&& t.primask == m.primask && t.faultmask == m.faultmask
@@ -937,6 +1081,14 @@ pub proof fn lemma_unwind_round(m: M, h: M, e: (u32, u32, u32, u32), f: Frame)
 {
     let t = unwind_round(m, h, e);
     let b = if f.has_fp { m.sp + 64 } else { m.sp };
+    let a = unwind_to_call(m);
+    let q = unwind_after_call(call_out4(a, h, a.r[1], e.0 as int, e.1 as int, e.2 as int, e.3 as int));
+    assert(wf(q));
+    assert(q.z == f.has_fp);
+    lemma_unwind_clear(q);
+    let qc = if q.z { q } else { unwind_clear(q) };
+    assert(t == unwind_rest(qc));
+    assert(qc.sp == q.sp && qc.mem == q.mem);
     assert forall|i: int| 3 <= i <= 11 implies t.r[i] == f.regs[i - 3] by {
         assert((m.mem)(b + 4 * (i - 3)) == f.regs[i - 3]);
     }
@@ -990,6 +1142,9 @@ pub proof fn theorem_unwind<K: KernelOps>(m: M, n: int, ks: Seq<K>, ss: Seq<Arch
         &&& f.r[2] == fs[fs.len() - j].regs[9] && f.lr == fs[fs.len() - j].regs[9]
         &&& forall|i: int| 3 <= i <= 11 ==> f.r[i] == fs[fs.len() - j].regs[i - 3]
         &&& fs[fs.len() - j].has_fp ==> f.fp =~= fs[fs.len() - j].fpv
+        // R16.11: a resumed context with no floating-point context finds
+        // S0 to S31 and FPSCR zero, whatever the ended Jobs left in them.
+        &&& !fs[fs.len() - j].has_fp ==> fp_cleared(f)
         &&& world(ss[j], f.mem, f.sp + fs[fs.len() - j].gap, fs.subrange(0, fs.len() - j),
                 has_bit(es.last().2 as int, 0x8) && has_bit(es.last().2 as int, 0x4))
         &&& super::entry::arch_inv(&ks[j], ss[j], 0) && ss[j].pending_unwind == 0

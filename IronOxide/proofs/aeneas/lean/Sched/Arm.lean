@@ -26,7 +26,16 @@ What is modelled, and how far:
 - The floating-point extension is present and enabled. An FP instruction
   runs `ExecuteFPCheck` (A2.5, B1.5.7): with lazy state preservation
   active (`lspact`) it has no result here; with FPCCR.ASPEN set (`aspen`)
-  it sets CONTROL.FPCA. FPSCR is not in the state.
+  it sets CONTROL.FPCA. FPSCR is in the state since 2026-12-10, for the
+  one instruction that writes it (`vmsr`, with `vmov` to a doubleword
+  register: the clears of the two stubs that start or resume a Job,
+  requirement R16.11). Not modelled: when `ExecuteFPCheck` sets
+  CONTROL.FPCA it also loads FPSCR's control bits (AHP, DN, FZ, RMode)
+  from FPDSCR (B1.5.7); `fpCheck` leaves FPSCR. So what this file says of
+  FPSCR after a floating-point instruction other than `vmsr` is not the
+  processor's when that instruction was the first of its context. The
+  statements that use FPSCR (`Sched/StartClean.lean`) are of the state
+  after a `vmsr` that follows sixteen floating-point instructions.
 - `cpsid f` sets FAULTMASK only when the execution priority is above -1
   (B5.2.1): `hfnmi` says a HardFault or an NMI is active.
 - Code is read from a memory of its own (`code`), which no store changes:
@@ -105,6 +114,8 @@ structure St where
   ipsr : W
   /-- S0 to S31. -/
   s : Nat → W
+  /-- FPSCR. -/
+  fpscr : W
   mem : W → BitVec 8
   /-- A HardFault or an NMI is active: the execution priority is -1 or below. -/
   hfnmi : Bool
@@ -198,6 +209,12 @@ inductive Instr where
   | poppc (regs : Nat)
   /-- `ldr pc, [sp], #imm`: a return. -/
   | ldrpc (imm : W)
+  /-- `vmov dm, rt, rt2`: the doubleword register D`m` from two core
+  registers (A7.7.243, to the extension register). This form and the next
+  were added on 2026-12-10 for the clears of the stubs (R16.11). -/
+  | vmovd (m rt rt2 : Nat)
+  /-- `vmsr fpscr, rt` (A7.7.247). -/
+  | vmsr (rt : Nat)
   deriving DecidableEq, Repr
 
 /-! ## The decoders (chapter A7, by encoding) -/
@@ -386,6 +403,16 @@ def decode32 (h1 h2 : Nat) : Option Instr :=
   else if h1 = 0xE8BD ∧ h2 / 32768 = 1 ∧ h2 / 16384 % 2 = 0 ∧ h2 / 8192 % 2 = 0 ∧
       1 ≤ (maskRegs (h2 % 8192)).length then
     some (.poppc (h2 % 8192))
+  -- The two forms below were added on 2026-12-10 for the stubs' clears.
+  -- VMOV (two core registers to a doubleword register) T1, op = 0:
+  -- 1110 1100 0100 Rt2 | Rt 1011 00 M 1 Vm (A7.7.243; neither register SP or
+  -- PC; M is 0, the Cortex-M4's sixteen doubleword registers)
+  else if h1 / 16 = 0xEC4 ∧ h2 / 256 % 16 = 11 ∧ h2 / 16 % 16 = 1 then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 ∨ h1 % 16 = 13 then none
+    else some (.vmovd (h2 % 16) (h2 / 4096) (h1 % 16))
+  -- VMSR T1: 1110 1110 1110 0001 | Rt 1010 0001 0000 (A7.7.247; Rt not SP or PC)
+  else if h1 = 0xEEE1 ∧ h2 % 4096 = 0xA10 then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 then none else some (.vmsr (h2 / 4096))
   else none
 
 /-! ## Conditions and the IT block (A7.3) -/
@@ -570,6 +597,15 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
     -- A7.7.43, post-indexed, Rt the PC
     if s.sp.toNat % 4 ≠ 0 then none
     else some { s with sp := spWr s.sp (s.sp + imm), pc := rdw s.mem s.sp }
+  | .vmovd m rt rt2 =>
+    -- A7.7.243: `D[m] = R[t2]:R[t]`, so S(2m) is R[t] and S(2m+1) is R[t2]
+    (fpCheck s).bind fun t =>
+      some { t with
+        s := fun k => if k = 2 * m then getR t rt else if k = 2 * m + 1 then getR t rt2 else t.s k,
+        pc := next }
+  | .vmsr rt =>
+    -- A7.7.247: `FPSCR = R[t]`
+    (fpCheck s).bind fun t => some { t with fpscr := getR t rt, pc := next }
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own
 condition; any other instruction is executed when the current condition

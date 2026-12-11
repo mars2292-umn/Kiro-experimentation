@@ -137,8 +137,17 @@ theorem excEntry_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (x : ExcIn)
       mem := fun y => (((wv (excEntry x a).mem (y / 4).toNat).toNat : Nat) : Int) },
     ((a.sp.toNat : Nat) : Int) - (((framePtr x a).toNat : Nat) : Int), by omega, ?_⟩
   have hsp := h.sp
-  refine ⟨?r, ?sp, ?lr, ?psp, ?control, ?ipsr, ?primask, ?faultmask, ?z, ?fp, ?mem, ?spal, ?hf,
-    ?lsp, ?asp, ?cb⟩
+  refine ⟨?r, ?sp, ?lr, ?psp, ?control, ?ipsr, ?primask, ?faultmask, ?z, ?fp, ?fplo, ?fpscr, ?mem,
+    ?spal, ?hf, ?lsp, ?asp, ?cb⟩
+  case fplo =>
+    intro i hi
+    show m.fplo i = (((if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i).toNat : Nat) : Int)
+    rw [if_neg (by rw [hfs]; simp)]
+    exact h.fplo i hi
+  case fpscr =>
+    show m.fpscr = (((if fpcaSet a then x.unk.fpscr else a.fpscr).toNat : Nat) : Int)
+    simp only [hfs, Bool.false_eq_true, if_false]
+    exact h.fpscr
   case r =>
     intro i hi
     show (if i ≤ 3 ∨ i = 12 then (((x.unk.r i).toNat : Nat) : Int) else m.r i) + 0 =
@@ -293,7 +302,9 @@ theorem excReturn_sim {a : Arm.St} {m : M} (h : R 0 (fun _ => 0) a m) (stkalign 
       · exact ⟨0, Or.inl rfl, by omega⟩
   refine ⟨_, (32 + adj : Nat), rfl, by omega, ?_⟩
   refine ⟨?g_r, ?g_sp, ?g_lr, ?g_psp, ?g_control, ?g_ipsr, ?g_primask, ?g_faultmask, ?g_z, ?g_fp,
-    ?g_mem, ?g_spal, ?g_hf, ?g_lsp, ?g_asp, ?g_cb⟩
+    ?g_fplo, ?g_fpscr, ?g_mem, ?g_spal, ?g_hf, ?g_lsp, ?g_asp, ?g_cb⟩
+  case g_fplo => exact h.fplo
+  case g_fpscr => exact h.fpscr
   case g_r =>
     intro i hi
     show (if i = 0 then m.mem m.sp else if i = 1 then m.mem (m.sp + 4)

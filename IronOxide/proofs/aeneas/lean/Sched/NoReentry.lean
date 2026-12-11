@@ -178,7 +178,7 @@ theorem irq_after_call_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : I
     AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 6 a :=
   along_msk_noconf act (irq_after_call_run base c1 c2 u1 u2 hR hit hpc hhi hm).2
 
-theorem irq_return_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 98#32) (hm : a.primask = true) :
+theorem irq_return_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 182#32) (hm : a.primask = true) :
     AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 4 a :=
   along_msk_noconf act (irq_return_run base c1 c2 u1 u2 hR hit hpc hm).2
 
@@ -187,15 +187,19 @@ theorem irq_to_call_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.S
   obtain ⟨_, a1, hs, hr⟩ := irq_to_call_run base c1 c2 u1 u2 hR hit hpc hsp
   exact ⟨a1, hs, along_msk_noconf act hr⟩
 
-theorem irq_dispatch_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {a : Arm.St} {m : M} (hR : R kc (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 54#32) (h4 : (a.r 0).toNat % 4 = 0) (hv : (a.r 1).toNat < 8 ∧ (a.r 1).toNat / 2 % 2 = 0) (hm : a.primask = true) :
+theorem irq_clear_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 54#32) (hm : a.primask = true) :
+    AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 25 a :=
+  along_msk_noconf act (irq_clear_run base c1 c2 u1 u2 hR hit hpc hm).2
+
+theorem irq_dispatch_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {a : Arm.St} {m : M} (hR : R kc (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 138#32) (h4 : (a.r 0).toNat % 4 = 0) (hv : (a.r 1).toNat < 8 ∧ (a.r 1).toNat / 2 % 2 = 0) (hm : a.primask = true) :
     AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 7 a :=
   along_msk_noconf act (irq_dispatch_run base c1 c2 u1 u2 hR hit hpc h4 hv hm).2
 
-theorem irq_restore_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 76#32) (hhi : a.sp.toNat + 104 < 4294967296) (hm : a.primask = true) :
+theorem irq_restore_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 160#32) (hhi : a.sp.toNat + 104 < 4294967296) (hm : a.primask = true) :
     AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 7 a :=
   along_msk_noconf act (irq_restore_run base c1 c2 u1 u2 hR hit hpc hhi hm).2
 
-theorem irq_to_unwind_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 108#32) (hu : IsBw u1 u2) (hm : a.primask = true) :
+theorem irq_to_unwind_noconf (act : Int) (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 192#32) (hu : IsBw u1 u2) (hm : a.primask = true) :
     AlongRun (codeAt base (irqCode c1 c2 u1 u2)) (NoConf act) 2 a :=
   along_msk_noconf act (irq_to_unwind_run base c1 c2 u1 u2 hR hit hpc hu hm).2
 
@@ -208,15 +212,23 @@ theorem unwind_to_call_noconf (act : Int) (base : W) (c1 c2 : Nat) {kc : Int} {k
     AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 2 a :=
   along_msk_noconf act (unwind_to_call_run base c1 c2 hR hit hpc hsp hm).2
 
-theorem unwind_after_call_noconf (act : Int) (base : W) (c1 c2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 10#32) (hhi : a.sp.toNat + 120 < 4294967296) (h4 : m.mem (m.sp + 0) % 4 = 0) (hv : 0 ≤ m.mem (m.sp + 4) ∧ m.mem (m.sp + 4) < 8 ∧ m.mem (m.sp + 4) / 2 % 2 = 0) (hm : a.primask = true) :
-    AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 14 a :=
-  along_msk_noconf act (unwind_after_call_run base c1 c2 hR hit hpc hhi h4 hv hm).2
+theorem unwind_after_call_noconf (act : Int) (base : W) (c1 c2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 10#32) (hhi : a.sp.toNat + 120 < 4294967296) (hm : a.primask = true) :
+    AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 9 a :=
+  along_msk_noconf act (unwind_after_call_run base c1 c2 hR hit hpc hhi hm).2
 
-theorem unwind_exit_noconf (act : Int) (base : W) (c1 c2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 54#32) (hm : a.primask = true) :
+theorem unwind_clear_noconf (act : Int) (base : W) (c1 c2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 34#32) (hm : a.primask = true) :
+    AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 18 a :=
+  along_msk_noconf act (unwind_clear_run base c1 c2 hR hit hpc hm).2
+
+theorem unwind_rest_noconf (act : Int) (base : W) (c1 c2 : Nat) {a : Arm.St} {m : M} (hR : R 0 (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 104#32) (hhi : a.sp.toNat + 40 < 4294967296) (h4 : (a.r 0).toNat % 4 = 0) (hv : (a.r 1).toNat < 8 ∧ (a.r 1).toNat / 2 % 2 = 0) (hm : a.primask = true) :
+    AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 6 a :=
+  along_msk_noconf act (unwind_rest_run base c1 c2 hR hit hpc hhi h4 hv hm).2
+
+theorem unwind_exit_noconf (act : Int) (base : W) (c1 c2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 126#32) (hm : a.primask = true) :
     AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 4 a :=
   along_msk_noconf act (unwind_exit_run base c1 c2 hR hit hpc hm).2
 
-theorem unwind_again_noconf (act : Int) (base : W) (c1 c2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 64#32) (hm : a.primask = true) :
+theorem unwind_again_noconf (act : Int) (base : W) (c1 c2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 136#32) (hm : a.primask = true) :
     AlongRun (codeAt base (unwindCode c1 c2)) (NoConf act) 2 a :=
   along_msk_noconf act (unwind_again_run base c1 c2 hR hit hpc hm).2
 
@@ -289,7 +301,7 @@ theorem irq_call_masked (base : W) (c1 c2 u1 u2 : Nat) {a : Arm.St} {m : M}
 /-- **The dispatch stub's return as entered**: at the `bx lr` FAULTMASK is
 set and PRIMASK is clear. -/
 theorem irq_return_window (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat → Int}
-    {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 98#32)
+    {a : Arm.St} {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 182#32)
     (hm : a.primask = true) :
     ∃ a', run (codeAt base (irqCode c1 c2 u1 u2)) 4 a = some a' ∧ a'.faultmask = true ∧
       a'.primask = false := by
@@ -300,7 +312,7 @@ theorem irq_return_window (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {kr : Nat �
 
 /-- **The dispatch stub's return into a Job**: the same at the `bx r2`. -/
 theorem irq_dispatch_window (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {a : Arm.St} {m : M}
-    (hR : R kc (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 54#32)
+    (hR : R kc (fun _ => 0) a m) (hit : a.it = 0#8) (hpc : a.pc = base + 138#32)
     (h4 : (a.r 0).toNat % 4 = 0) (hv : (a.r 1).toNat < 8 ∧ (a.r 1).toNat / 2 % 2 = 0)
     (hm : a.primask = true) :
     ∃ a', run (codeAt base (irqCode c1 c2 u1 u2)) 7 a = some a' ∧ a'.faultmask = true ∧
@@ -312,7 +324,7 @@ theorem irq_dispatch_window (base : W) (c1 c2 u1 u2 : Nat) {kc : Int} {a : Arm.S
 
 /-- **`rsk_unwind`'s return**: the same at its `bx r2`. -/
 theorem unwind_exit_window (base : W) (c1 c2 : Nat) {kc : Int} {kr : Nat → Int} {a : Arm.St}
-    {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 54#32)
+    {m : M} (hR : R kc kr a m) (hit : a.it = 0#8) (hpc : a.pc = base + 126#32)
     (hm : a.primask = true) :
     ∃ a', run (codeAt base (unwindCode c1 c2)) 4 a = some a' ∧ a'.faultmask = true ∧
       a'.primask = false := by

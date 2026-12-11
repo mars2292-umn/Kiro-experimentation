@@ -731,3 +731,11 @@ kind = "inspection"
 file = "crates/rsk-model/src/wcet.rs"
 anchor = "KERNEL_TIMING_SYMBOLS"
 note = "The record schemas are the serde types of rsk-model, which reject unknown fields, and the rig writes and the Analyzer reads records through them; no test states the schema's required fields one by one."
+
+[[criterion]]
+id = "R16.11"
+kind = "proof"
+file = "crates/rsk-kernel/src/arch/cm4/stub_model.rs"
+anchor = "pub open spec fn regs_cleared"
+note = "Added 2026-12-10 with the criterion. `theorem_irq_stub` states `regs_cleared` (R4 to R11, S0 to S31 and FPSCR zero) at the dispatch's exception return and `theorem_unwind` states `fp_cleared` when the resumed context has no floating-point context, of the stub model the static check ties to the assembly; the stubs' machine code is proven to do the same on the Armv7-M model in Lean (`proofs/aeneas/lean/Sched/StartClean.lean`). No Evidence_Item of the store names the criterion: the proofs run in the Kernel_Proofs and Aeneas steps. Not covered: the board (no rig step reads a Job's registers at its start; an emulator run by hand, `proofs/aeneas/diff/startclean.py`, shows it on QEMU), and the return of a Kernel entry to the Job it interrupted (the criterion's note)."
+

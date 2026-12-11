@@ -104,7 +104,39 @@ macro_rules! irq_entry_stub {
                 "ldr r3, [sp, #20]",
                 "add sp, sp, #24",
                 "cbz r0, 1f",
-                // Dispatch: install the Job's PSP and CONTROL, return to Thread mode.
+                // Dispatch. The Job starts with no register holding what
+                // another context left (R16.11): R4 to R11, S0 to S31 and
+                // FPSCR are zeroed here; R0 to R3, R12, LR, the PC and xPSR
+                // come from the frame the Kernel wrote. The preempted
+                // context's own values are in its exception frame and in the
+                // level's record pushed above. The floating-point moves set
+                // CONTROL.FPCA, which `msr control` below writes again.
+                "movs r4, #0",
+                "movs r5, #0",
+                "movs r6, #0",
+                "movs r7, #0",
+                "mov r8, r4",
+                "mov r9, r4",
+                "mov r10, r4",
+                "mov r11, r4",
+                "vmov d0, r4, r4",
+                "vmov d1, r4, r4",
+                "vmov d2, r4, r4",
+                "vmov d3, r4, r4",
+                "vmov d4, r4, r4",
+                "vmov d5, r4, r4",
+                "vmov d6, r4, r4",
+                "vmov d7, r4, r4",
+                "vmov d8, r4, r4",
+                "vmov d9, r4, r4",
+                "vmov d10, r4, r4",
+                "vmov d11, r4, r4",
+                "vmov d12, r4, r4",
+                "vmov d13, r4, r4",
+                "vmov d14, r4, r4",
+                "vmov d15, r4, r4",
+                "vmsr fpscr, r4",
+                // Install the Job's PSP and CONTROL, return to Thread mode.
                 "msr psp, r0",
                 "msr control, r1",
                 "isb",
@@ -208,6 +240,32 @@ pub unsafe extern "C" fn rsk_unwind() {
         "tst r2, #0x10",
         "it eq",
         "vpopeq {{s16-s31}}",
+        // A resumed context with no floating-point context (EXC_RETURN bit 4
+        // set: Z clear) gets back nothing of S0 to S31 or FPSCR from its
+        // frame or its record, so what the ended Job left in them is zeroed
+        // (R16.11). With a floating-point context the pop above restored
+        // S16 to S31 and the exception return restores S0 to S15 and FPSCR.
+        // r3 is free until the pop below.
+        "beq 3f",
+        "movs r3, #0",
+        "vmov d0, r3, r3",
+        "vmov d1, r3, r3",
+        "vmov d2, r3, r3",
+        "vmov d3, r3, r3",
+        "vmov d4, r3, r3",
+        "vmov d5, r3, r3",
+        "vmov d6, r3, r3",
+        "vmov d7, r3, r3",
+        "vmov d8, r3, r3",
+        "vmov d9, r3, r3",
+        "vmov d10, r3, r3",
+        "vmov d11, r3, r3",
+        "vmov d12, r3, r3",
+        "vmov d13, r3, r3",
+        "vmov d14, r3, r3",
+        "vmov d15, r3, r3",
+        "vmsr fpscr, r3",
+        "3:",
         "pop {{r3-r11, lr}}",
         "msr psp, r0",
         "msr control, r1",

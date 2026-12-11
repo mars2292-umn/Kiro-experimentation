@@ -77,6 +77,9 @@ def excReturnThread (stkalign : Bool) (a : St) : Option St :=
         sp := if onp then a.sp else nsp,
         psp := if onp then nsp else a.psp,
         s := fun i => if ext ∧ a.lspact = false ∧ i < 16 then w (8 + i) else a.s i,
+        -- `PopStack` (B1.5.8): FPSCR comes back with S0 to S15 (2026-12-10,
+        -- when `St` got the register)
+        fpscr := if ext ∧ a.lspact = false then w 24 else a.fpscr,
         lspact := if ext then false else a.lspact,
         n := decide (xpsr / 2147483648 % 2 = 1), z := decide (xpsr / 1073741824 % 2 = 1),
         c := decide (xpsr / 536870912 % 2 = 1), v := decide (xpsr / 268435456 % 2 = 1),
@@ -293,7 +296,7 @@ theorem st_eq (p q : Arm.St) (h1 : p.r = q.r) (h2 : p.sp = q.sp) (h3 : p.lr = q.
     (h9 : p.v = q.v) (h10 : p.it = q.it) (h11 : p.primask = q.primask)
     (h12 : p.faultmask = q.faultmask) (h13 : p.control = q.control) (h14 : p.ipsr = q.ipsr)
     (h15 : p.s = q.s) (h16 : p.mem = q.mem) (h17 : p.hfnmi = q.hfnmi)
-    (h18 : p.lspact = q.lspact) (h19 : p.aspen = q.aspen) : p = q := by
+    (h18 : p.lspact = q.lspact) (h19 : p.aspen = q.aspen) (h20 : p.fpscr = q.fpscr) : p = q := by
   cases p; cases q; simp_all
 
 /-- Tail-chaining (B1.5.12) at an exception return made from the state `a`

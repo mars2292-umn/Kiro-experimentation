@@ -178,6 +178,8 @@ structure R (kc : Int) (kr : Nat → Int) (a : Arm.St) (m : M) : Prop where
   faultmask : m.faultmask = a.faultmask
   z : m.z = a.z
   fp : ∀ i, i < 16 → m.fp i = (((a.s (16 + i)).toNat : Nat) : Int)
+  fplo : ∀ i, i < 16 → m.fplo i = (((a.s i).toNat : Nat) : Int)
+  fpscr : m.fpscr = ((a.fpscr.toNat : Nat) : Int)
   mem : ∀ k : Nat, k < 1073741824 → m.mem (4 * (k : Int)) = (((wv a.mem k).toNat : Nat) : Int)
   spal : a.sp.toNat % 4 = 0
   hf : a.hfnmi = false
@@ -187,11 +189,12 @@ structure R (kc : Int) (kr : Nat → Int) (a : Arm.St) (m : M) : Prop where
 
 /-- Splits `R` into its fields and closes those `h` already gives. -/
 macro "rkeep " h:ident : tactic =>
-  `(tactic| (refine ⟨?r, ?sp, ?lr, ?psp, ?control, ?ipsr, ?primask, ?faultmask, ?z, ?fp, ?mem, ?spal,
-      ?hf, ?lsp, ?asp, ?cb⟩ <;>
+  `(tactic| (refine ⟨?r, ?sp, ?lr, ?psp, ?control, ?ipsr, ?primask, ?faultmask, ?z, ?fp, ?fplo,
+      ?fpscr, ?mem, ?spal, ?hf, ?lsp, ?asp, ?cb⟩ <;>
     first
       | exact ($h).r | exact ($h).sp | exact ($h).lr | exact ($h).psp | exact ($h).control
       | exact ($h).ipsr | exact ($h).primask | exact ($h).faultmask | exact ($h).z | exact ($h).fp
+      | exact ($h).fplo | exact ($h).fpscr
       | exact ($h).mem | exact ($h).spal | exact ($h).hf | exact ($h).lsp | exact ($h).asp
       | exact ($h).cb | skip))
 
@@ -857,6 +860,104 @@ theorem range_map_get (n : Nat) (f : Nat → W) (j : Nat) (hj : j < n) :
     ((List.range n).map f)[j]! = f j := by
   simp [hj]
 
+/-- `movs rd, #0` outside an IT block: the register and the Z flag. -/
+theorem sim_movs_zero (h : R kc kr a m) (hit : a.it = 0#8) {rd : Nat} (hrd : rd ≤ 12) :
+    ∃ a', execI (.movi rd 0#32) 2#32 a = some a' ∧ a'.pc = a.pc + 2#32 ∧ a'.it = 0#8 ∧
+      a'.sp = a.sp ∧ R kc (kset kr rd 0) a' (i_movs m rd 0) := by
+  rw [execI_al hit (by simp) (by simp)]
+  have hin : a.it.toNat % 16 = 0 := by rw [hit]; decide
+  simp only [eff, if_pos hin, Option.map_some, setR_low hrd]
+  refine ⟨_, rfl, rfl, rfl, rfl, ?_⟩
+  have h1 := (h.setr (rd := rd) hrd (v := 0#32) (x := 0) (k := 0) (by simp)).pcit (a.pc + 2#32) 0#8
+  rkeep h1
+  case z => simp [i_movs]
+
+/-- `vmov dN, rt, rt2` outside an IT block: S(2N) and S(2N+1) from two
+registers the machine and the model agree on exactly, and CONTROL.FPCA. -/
+theorem sim_vmov_d (h : R 0 kr a m) (hit : a.it = 0#8) {d rt rt2 : Nat} (hrt : rt ≤ 12)
+    (hrt2 : rt2 ≤ 12) (k1 : kr rt = 0) (k2 : kr rt2 = 0) :
+    ∃ a', execI (.vmovd d rt rt2) 4#32 a = some a' ∧ a'.pc = a.pc + 4#32 ∧ a'.it = 0#8 ∧
+      a'.sp = a.sp ∧ R 0 kr a' (i_vmov_d m d rt rt2) := by
+  rw [execI_al hit (by simp) (by simp)]
+  have hfp : fpCheck a = some { a with control := a.control ||| 4#32 } := by
+    simp [fpCheck, h.lsp, h.asp]
+  simp only [eff, hfp, Option.bind_some, Option.map_some]
+  refine ⟨_, rfl, rfl, rfl, rfl, ?_⟩
+  have o4 := or4_toNat a.control h.cb
+  have e1 := h.r rt hrt
+  have e2 := h.r rt2 hrt2
+  rw [k1] at e1
+  rw [k2] at e2
+  have g1 : Arm.getR { a with control := a.control ||| 4#32 } rt = a.r rt := getR_low hrt
+  have g2 : Arm.getR { a with control := a.control ||| 4#32 } rt2 = a.r rt2 := getR_low hrt2
+  rkeep h
+  case control =>
+    show fpca m.control + 0 = (((a.control ||| 4#32).toNat : Nat) : Int)
+    have hc := h.control
+    have hb := h.cb
+    rw [o4.1]
+    unfold fpca
+    split_ifs <;> omega
+  case cb => exact o4.2
+  case fp =>
+    intro i hi
+    show (if i + 16 = 2 * d then m.r rt else if i + 16 = 2 * d + 1 then m.r rt2 else m.fp i) =
+      (((if 16 + i = 2 * d then Arm.getR { a with control := a.control ||| 4#32 } rt
+        else if 16 + i = 2 * d + 1 then Arm.getR { a with control := a.control ||| 4#32 } rt2
+        else a.s (16 + i)).toNat : Nat) : Int)
+    rw [g1, g2]
+    by_cases c1 : i + 16 = 2 * d
+    · rw [if_pos c1, if_pos (show 16 + i = 2 * d by omega)]; omega
+    · rw [if_neg c1, if_neg (show ¬ (16 + i = 2 * d) by omega)]
+      by_cases c2 : i + 16 = 2 * d + 1
+      · rw [if_pos c2, if_pos (show 16 + i = 2 * d + 1 by omega)]; omega
+      · rw [if_neg c2, if_neg (show ¬ (16 + i = 2 * d + 1) by omega)]; exact h.fp i hi
+  case fplo =>
+    intro i hi
+    show (if i = 2 * d then m.r rt else if i = 2 * d + 1 then m.r rt2 else m.fplo i) =
+      (((if i = 2 * d then Arm.getR { a with control := a.control ||| 4#32 } rt
+        else if i = 2 * d + 1 then Arm.getR { a with control := a.control ||| 4#32 } rt2
+        else a.s i).toNat : Nat) : Int)
+    rw [g1, g2]
+    by_cases c1 : i = 2 * d
+    · rw [if_pos c1, if_pos c1]; omega
+    · rw [if_neg c1, if_neg c1]
+      by_cases c2 : i = 2 * d + 1
+      · rw [if_pos c2, if_pos c2]; omega
+      · rw [if_neg c2, if_neg c2]; exact h.fplo i hi
+
+/-- `vmsr fpscr, rt` outside an IT block. -/
+theorem sim_vmsr (h : R 0 kr a m) (hit : a.it = 0#8) {rt : Nat} (hrt : rt ≤ 12) (k1 : kr rt = 0) :
+    ∃ a', execI (.vmsr rt) 4#32 a = some a' ∧ a'.pc = a.pc + 4#32 ∧ a'.it = 0#8 ∧
+      a'.sp = a.sp ∧ R 0 kr a' (i_vmsr m rt) := by
+  rw [execI_al hit (by simp) (by simp)]
+  have hfp : fpCheck a = some { a with control := a.control ||| 4#32 } := by
+    simp [fpCheck, h.lsp, h.asp]
+  simp only [eff, hfp, Option.bind_some, Option.map_some]
+  refine ⟨_, rfl, rfl, rfl, rfl, ?_⟩
+  have o4 := or4_toNat a.control h.cb
+  have e1 := h.r rt hrt
+  rw [k1] at e1
+  have g1 : Arm.getR { a with control := a.control ||| 4#32 } rt = a.r rt := getR_low hrt
+  rkeep h
+  case control =>
+    show fpca m.control + 0 = (((a.control ||| 4#32).toNat : Nat) : Int)
+    have hc := h.control
+    have hb := h.cb
+    rw [o4.1]
+    unfold fpca
+    split_ifs <;> omega
+  case cb => exact o4.2
+  case fpscr =>
+    show m.r rt = (((Arm.getR { a with control := a.control ||| 4#32 } rt).toNat : Nat) : Int)
+    rw [g1]; omega
+
+/-- `beq` outside an IT block. -/
+theorem exec_beq (hit : a.it = 0#8) (off : W) :
+    execI (.bcond 0 off) 2#32 a =
+      some { a with pc := if a.z then a.pc + 4#32 + off else a.pc + 2#32 } := by
+  simp [execI, hit, condHolds]
+
 /-- A skipped instruction of an IT block. -/
 theorem R.skip (h : R kc kr a m) (p : W) (t : BitVec 8) : R kc kr { a with pc := p, it := t } m :=
   h.pcit p t
@@ -965,6 +1066,12 @@ theorem sim_vpop_eq (h : R 0 kr a m) (hit : a.it = 8#8) (hsp : a.sp.toNat + 64 <
       split_ifs <;> omega
     case spal => show (a.sp + BitVec.ofNat 32 64).toNat % 4 = 0; rw [e]; omega
     case cb => exact o4.2
+    case fplo =>
+      intro i hi
+      show m.fplo i = (((if 16 ≤ i ∧ i < 16 + 16 then
+        rdw a.mem (a.sp + BitVec.ofNat 32 (4 * (i - 16))) else a.s i).toNat : Nat) : Int)
+      rw [if_neg (by omega)]
+      exact h.fplo i hi
     case fp =>
       intro i hi
       show (vpop m).fp i = (((if 16 ≤ 16 + i ∧ 16 + i < 16 + 16 then

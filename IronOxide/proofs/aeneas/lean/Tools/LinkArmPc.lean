@@ -68,6 +68,16 @@ theorem eff_pc (i : Instr) (len : W) (s t : St) (h : eff i len s = some t) :
     unfold eff at h; (try dsimp only at h)
     show t.pc = s.pc + 4#32 + off
     rw [← Option.some.inj h]
+  | vmovd dm rt rt2 =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, _, h⟩ := bind_some' h
+    show t.pc = s.pc + len
+    rw [← Option.some.inj h]
+  | vmsr rt =>
+    unfold eff at h; (try dsimp only at h)
+    obtain ⟨u, _, h⟩ := bind_some' h
+    show t.pc = s.pc + len
+    rw [← Option.some.inj h]
   | _ =>
     unfold eff at h; (try dsimp only at h)
     show t.pc = s.pc + len

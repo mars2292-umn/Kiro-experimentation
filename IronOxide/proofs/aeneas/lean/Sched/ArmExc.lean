@@ -54,7 +54,9 @@ structure ExcIn where
   num : W
   /-- The exception is the NMI or the HardFault. -/
   fatal : Bool
-  /-- FPSCR, which `St` does not hold. -/
+  /-- The FPSCR an extended frame stacks. `St` holds FPSCR since
+  2026-12-10 (`vmsr`); the entry's frame still takes the stacked value from
+  here, and an entry that stacks it leaves the register UNKNOWN. -/
   fpscr : W
   /-- The values of what the entry leaves UNKNOWN: R0 to R3, R12, the flags. -/
   unk : St
@@ -109,6 +111,8 @@ def excEntry (x : ExcIn) (a : St) : St :=
     r := fun i => if i ≤ 3 ∨ i = 12 then x.unk.r i else a.r i,
     -- `PushStack` (B1.5.6): S0 to S15 are UNKNOWN once they are stacked (2026-11-30)
     s := fun i => if fpcaSet a ∧ i < 16 then x.unk.s i else a.s i,
+    -- and so is FPSCR (2026-12-10)
+    fpscr := if fpcaSet a then x.unk.fpscr else a.fpscr,
     sp := if onPsp x a then a.sp else framePtr x a,
     psp := if onPsp x a then framePtr x a else a.psp,
     lr := excReturn x a,

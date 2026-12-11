@@ -244,6 +244,11 @@ pub fn run(elf: &rsk_elf::Elf, g: &CallGraph, inputs: &ScanInputs, violations: &
     Ok(())
 }
 
+/// The stubs that make the one write of FPSCR that R6.6 leaves to the
+/// Kernel: the zero of R16.11 where a Job is started (`rsk_irq_entry`) and
+/// where one with no floating-point context is resumed (`rsk_unwind`).
+pub const FPSCR_CLEAR_STUBS: [&str; 2] = ["rsk_irq_entry", "rsk_unwind"];
+
 /// The checks themselves.
 pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut Vec<Violation>, notes: &mut Vec<String>) {
     let n = g.functions.len();
@@ -278,6 +283,7 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
     // --- PR-31 / R6.6: floating-point instruction classes.
     let kernel_set: BTreeSet<usize> = (0..n).filter(|&i| realm[i] == Realm::Kernel).chain(kernel_entries.iter().flat_map(|&e| reach(e, true))).collect();
     let mut fp_moves_in_kernel = 0usize;
+    let mut fpscr_clears = 0usize;
     for &i in &kernel_set {
         let f = &g.functions[i];
         if CallGraph::is_panic_path(&f.name) || CallGraph::is_core_fmt(&f.name) {
@@ -288,11 +294,17 @@ pub fn scan(g: &CallGraph, facts: &Facts, inputs: &ScanInputs, violations: &mut 
                 FpClass::Move => fp_moves_in_kernel += 1,
                 FpClass::FpscrRead => {}
                 FpClass::Arith => violations.push(Violation { rule: "R6.6", message: format!("Kernel code `{}` executes a floating-point arithmetic, comparison, or conversion instruction at 0x{addr:08x} (PR-31; reachable from {})", f.name, origin(i, &reaches)) }),
-                FpClass::FpscrWrite => violations.push(Violation { rule: "R6.6", message: format!("Kernel code `{}` writes FPSCR at 0x{addr:08x} (PR-31; reachable from {})", f.name, origin(i, &reaches)) }),
+                // R6.6 as amended on 2026-12-10: the one write of FPSCR the
+                // Kernel makes is the zero of R16.11, once in each of the
+                // two stubs that start or resume a Job. That the value
+                // written is zero, and on which path, is the stubs' proof
+                // (`cargo xtask stubs` ties the binary's words to it).
+                FpClass::FpscrWrite if FPSCR_CLEAR_STUBS.contains(&f.name.as_str()) && f.fp.iter().filter(|(_, c)| *c == FpClass::FpscrWrite).count() == 1 => fpscr_clears += 1,
+                FpClass::FpscrWrite => violations.push(Violation { rule: "R6.6", message: format!("Kernel code `{}` writes FPSCR at 0x{addr:08x} (PR-31; reachable from {}); the only writes allowed are the one clear of R16.11 in each of {}", f.name, origin(i, &reaches), FPSCR_CLEAR_STUBS.join(" and ")) }),
             }
         }
     }
-    notes.push(format!("R6.6: {} Kernel functions scanned, {fp_moves_in_kernel} floating-point data-movement instructions, no arithmetic, comparison, conversion, or FPSCR write (the context-preservation vpush/vpop of the stubs are stack effects, PR-31)", kernel_set.len()));
+    notes.push(format!("R6.6: {} Kernel functions scanned, {fp_moves_in_kernel} floating-point data-movement instructions, no arithmetic, comparison or conversion, {fpscr_clears} FPSCR write(s), each the one clear of R16.11 in a stub that starts or resumes a Job (the context-preservation vpush/vpop of the stubs are stack effects, PR-31)", kernel_set.len()));
     for (id, i, fpu) in task_entries.iter() {
         if *fpu {
             continue;
@@ -615,6 +627,27 @@ mod tests {
         // A vector table entry in Partition code.
         let v = scan_fixture(f, r, vec![("control".into(), 2, false)], vec![0, 2], &[HANDLER], &[], CORE);
         assert!(v.iter().any(|x| x.rule == "DD-11" && x.message.contains("vector table entry")), "{v:?}");
+    }
+
+    /// R6.6 as amended (2026-12-10): one FPSCR write in `rsk_irq_entry` and
+    /// one in `rsk_unwind` are the clears of R16.11 and are not reported; a
+    /// second write in either, and a write in any other Kernel function, are.
+    #[test]
+    fn the_fpscr_clear_is_allowed_once_in_each_of_the_two_stubs_and_nowhere_else() {
+        let names = |a: &'static str, b: &'static str| vec![("Reset", Realm::Kernel, vec![0x200, 0x300]), (a, Realm::Kernel, vec![]), (b, Realm::Kernel, vec![]), ("_ZN13p1_demo_part08rsk_jobs7control17h0000000000000000E", Realm::Partition, vec![])];
+        let run = |a: &'static str, b: &'static str, fa: Vec<(u32, FpClass)>, fb: Vec<(u32, FpClass)>| {
+            let (_, mut f, r) = fixture(names(a, b));
+            f[1].fp = fa;
+            f[2].fp = fb;
+            scan_fixture(f, r, vec![("control".into(), 3, true)], vec![0], &[HANDLER], &[], CORE).into_iter().filter(|x| x.rule == "R6.6").collect::<Vec<_>>()
+        };
+        let one = |at: u32| vec![(at, FpClass::Move), (at + 4, FpClass::FpscrWrite)];
+        assert!(run("rsk_irq_entry", "rsk_unwind", one(0x200), one(0x300)).is_empty());
+        let twice = run("rsk_irq_entry", "rsk_unwind", vec![(0x200, FpClass::FpscrWrite), (0x204, FpClass::FpscrWrite)], one(0x300));
+        assert_eq!(twice.len(), 2, "{twice:?}");
+        let elsewhere = run("rsk_svc_entry", "rsk_unwind", one(0x200), one(0x300));
+        assert_eq!(elsewhere.len(), 1, "{elsewhere:?}");
+        assert!(elsewhere[0].message.contains("rsk_svc_entry") && elsewhere[0].message.contains("R16.11"), "{elsewhere:?}");
     }
 
     /// R6.6, PR-31: a floating-point arithmetic instruction or an FPSCR write
