@@ -9339,3 +9339,52 @@ find = "      (ho : owe t = true) (hb : bud t = true) (hkt : P.Kd ≤ P.Kt) (hc 
 replace = "      (ho : owe t = true) (hb : bud t = true) (hkt : True) (hc : c ≤ P.Kd) :\n      NStep cfg P"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
+
+# 2026-12-11, evening: the deferred dispatch vectors joined to the stale stub's run.
+
+[[mutation]]
+id = "lean-defer-without-an-allowance"
+kills = "xreach_inv, the case `defer` (Sched/StaleDefer.lean, 2026-12-11): a deferred entry of a Task of the level is paid from its pending Release's execution allowance, which must hold the section; without that premise the entry has no payer"
+file = "proofs/aeneas/lean/Sched/StaleDefer.lean"
+find = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) (hpd : c < st.pend u) :\n      XStep cfg P q0"
+replace = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) (hpd : True) :\n      XStep cfg P q0"
+expect = ["Sched/StaleDefer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-xdefer-twice-in-a-window"
+kills = "xreach_inv, the case `defer` (Sched/StaleDefer.lean, 2026-12-11): a vector is deferred at most once since the waiting stub was taken, which is what bounds the entries a level above pays from its blocking allowance by the Tasks below it; without it the count does not hold"
+file = "proofs/aeneas/lean/Sched/StaleDefer.lean"
+find = "      (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) (hpd : c < st.pend u) :\n      XStep cfg P q0"
+replace = "      (hrel : rel st.s u = 1) (hnd : True) (hc : c ≤ P.Kd) (hpd : c < st.pend u) :\n      XStep cfg P q0"
+expect = ["Sched/StaleDefer.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-runparams3-without-own-deferral"
+kills = "rp3_C, coreX (Sched/StaleDeferLink.lean, 2026-12-11): the parameters hold one Δ_dispatch in the execution allowance of every Job of a Task above another, the deferral's Δ_dispatch of `spec_oe`; without it the transition `defer` has nothing to take"
+file = "proofs/aeneas/lean/Sched/StaleDeferLink.lean"
+find = "    C := fun k => (runParams2 n tasks sites p windows L).C k + gOf tasks p k }\n"
+replace = "    C := fun k => (runParams2 n tasks sites p windows L).C k }\n"
+expect = ["Sched/StaleDeferLink.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-wdefer-not-enabled"
+kills = "jr_sim, the case `wdefer` (Sched/NvicStaleRun.lean, 2026-12-11): a vector is deferred once in a window because a deferred vector is disabled and the controller takes a vector only while it is enabled; with the vector taken while disabled the deferral's condition is not derived"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (hen : (pv σ.hw).en (vecOf ipsr).val = true)\n"
+replace = "      (hen : (pv σ.hw).en (vecOf ipsr).val = false)\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"
+
+# 2026-12-11, night: the Priority premise of a timed deferral, derived.
+
+[[mutation]]
+id = "lean-wdefer-controller-rule-reversed"
+kills = "jr_sim, the case `wdefer` (Sched/NvicStaleRun.lean, 2026-12-11): that the deferred vector's Task has a Priority above the waiting stub's Task's follows from the controller taking the vector over the active stub (its group priority the more urgent); with the rule the other way round the order of the Priorities is not derived"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (htk : Nv.nvicTakes (group (vecOf ipsr).val) (group n))\n"
+replace = "      (htk : Nv.nvicTakes (group n) (group (vecOf ipsr).val))\n"
+expect = ["Sched/NvicStaleRun.lean"]
+prover = "lean"

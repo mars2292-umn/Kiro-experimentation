@@ -113,6 +113,29 @@ theorem vec_eq (t : Nat) (ht : t < 7) : vectorOf t = 36 + t := by
       t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨ t = 5 ∨ t = 6 := by omega
   all_goals simp [vectorOf, DISPATCH_IRQ, Array.make]
 
+/-- **The tables bind a dispatch vector to every Task of this
+configuration** (`hdvt` of `P18.jr_sim`, 2026-12-11). -/
+theorem witness_hdvt (tables : _root_.rsk_kernel.arch.cm4.SysTables Unit) :
+    ∀ u, u < NT.val → P18.DV tiW tables (vectorOf u) := by
+  intro u hu
+  have hf := witness_TablesFacts tables
+  have hu7 : u < 7 := by simpa [NT] using hu
+  obtain ⟨t, ht⟩ : ∃ t : U8, t.val = u := by
+    obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl :
+        u = 0 ∨ u = 1 ∨ u = 2 ∨ u = 3 ∨ u = 4 ∨ u = 5 ∨ u = 6 := by omega
+    · exact ⟨0#u8, rfl⟩
+    · exact ⟨1#u8, rfl⟩
+    · exact ⟨2#u8, rfl⟩
+    · exact ⟨3#u8, rfl⟩
+    · exact ⟨4#u8, rfl⟩
+    · exact ⟨5#u8, rfl⟩
+    · exact ⟨6#u8, rfl⟩
+  have htl : t.val < NT.val := by rw [ht]; exact hu
+  obtain ⟨v, hv⟩ := hf.dvt t htl
+  have hb := hf.tab.vec_bind t v htl hv
+  have hvv := hf.tab.bind_vec v t hb
+  exact ⟨v, t, by rw [← hvv, ht], hb⟩
+
 /-- The group priority of exception `n` after this configuration's boot:
 the encoding of the Priority of the Task whose dispatch vector it is. -/
 def groupW (g : rsk_logic.logic.Config 7#usize 3#usize 3#usize) (n : Nat) : Nat :=

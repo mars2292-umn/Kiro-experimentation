@@ -2406,6 +2406,143 @@ def NRch (cfg : logic.Config NT NR NP) (P : Params) (st : St NT NR NL) : Prop :=
 /-- The structure invariant, the owed vectors' Tasks (in range, with no
 Release pending), an unused allowance only of an owed vector, and the
 waiting stub's vector still takeable. -/
+theorem nstep_wf {cfg : logic.Config NT NR NP} {P : Params} {n n' : NSt NT NR NL}
+    (ih : Wf cfg P n.x.st ∧ (∀ u, n.owe u = true → u < NT.val ∧ rel n.x.st.s u ≠ 1) ∧
+      (∀ u, n.bud u = true → n.owe u = true) ∧
+      (∀ t, n.x.late = some t → Tk cfg (prio cfg t) n.x.st.s))
+    (hs : NStep cfg P n n') :
+    Wf cfg P n'.x.st ∧ (∀ u, n'.owe u = true → u < NT.val ∧ rel n'.x.st.s u ≠ 1) ∧
+    (∀ u, n'.bud u = true → n'.owe u = true) ∧
+    (∀ t, n'.x.late = some t → Tk cfg (prio cfg t) n'.x.st.s) := by
+  obtain ⟨w, ho, hbo, htk⟩ := ih
+  have hclip : ∀ (owe : Nat → Bool) (st st' : St NT NR NL),
+      (∀ u, owe u = true → u < NT.val ∧ rel st.s u ≠ 1) →
+      ∀ u, clip owe st'.s u = true → u < NT.val ∧ rel st'.s u ≠ 1 := by
+    intro owe st st' h u hu
+    unfold clip at hu
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hu
+    exact ⟨(h u hu.1).1, hu.2⟩
+  have hclb : ∀ (owe bud : Nat → Bool) (s : logic.sched.Sched NT NR NL),
+      (∀ u, bud u = true → owe u = true) →
+      ∀ u, clip bud s u = true → clip owe s u = true := by
+    intro owe bud s h u hu
+    unfold clip at hu ⊢
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hu ⊢
+    exact ⟨h u hu.1, hu.2⟩
+  cases hs with
+  | evt st st' owe bud h =>
+    exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo, fun t ht => by cases ht⟩
+  | job st st' owe bud h hg =>
+    exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo, fun t ht => by cases ht⟩
+  | dsp st st' t owe bud h hmax hg =>
+    exact ⟨w.step (h.step hmax), hclip owe st st' ho, hclb owe bud st'.s hbo,
+      fun t ht => by cases ht⟩
+  | clr st l owe bud t s' hs hr =>
+    obtain ⟨ht, hrl, _⟩ := clear_release_views hs
+    refine ⟨w.step (Step.kclear st t s' hs), ?_, ?_, ?_⟩
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t.val
+      · subst hut; exact ⟨ht, by rw [hrl]; simp⟩
+      · rw [Function.update_of_ne hut] at hu
+        exact ⟨(ho u hu).1, by rw [hrl]; simp only [hut, ite_false]; exact (ho u hu).2⟩
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t.val
+      · subst hut; simp
+      · rw [Function.update_of_ne hut] at hu ⊢
+        exact hbo u hu
+    · intro t' ht'
+      exact (WStep.kclear st t s' hs).tk w (htk t' ht')
+  | take st t owe bud hk htk0 hmax hown =>
+    exact ⟨w, ho, hbo, fun t' ht' => by cases ht'; exact htk0⟩
+  | wevt st st' t owe bud h =>
+    exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo,
+      fun t' ht' => h.wstep.tk w (htk t' ht')⟩
+  | wjob st st' t owe bud h hw hg =>
+    exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo,
+      fun t' ht' => hw.tk w (htk t' ht')⟩
+  | bev st l owe bud u c hne hk hd hrun hrb hc hb htku hmx =>
+    refine ⟨w.step (Step.bevent st hne hk c hd hrun hrb hc), ho, ?_, fun t' ht' => htk t' ht'⟩
+    intro v hv
+    dsimp only at hv ⊢
+    by_cases hvu : v = u
+    · subst hvu; simp at hv
+    · rw [Function.update_of_ne hvu] at hv
+      exact hbo v hv
+  | ldisp st t c s' owe bud hk he hc hs =>
+    obtain ⟨_, _, hrl, _⟩ := start_views hs
+    refine ⟨Wf.ldisp w t c hk he hs, ?_, hbo, fun t' ht' => by cases ht'⟩
+    intro u hu
+    refine ⟨(ho u hu).1, ?_⟩
+    dsimp only
+    rw [hrl]
+    split
+    · exact Nat.zero_ne_one
+    · exact (ho u hu).2
+  | drop st t owe bud he => exact ⟨w, ho, hbo, fun t' ht' => by cases ht'⟩
+  | repend st t owe bud hot => exact ⟨w, ho, hbo, fun t' ht' => by cases ht'⟩
+  | stale st t c owe bud hk hot hc =>
+    refine ⟨?_, ?_, ?_, fun t' ht' => by cases ht'⟩
+    · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
+        w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
+        fun _ => by have := (ho t hot).1; dsimp only; omega⟩
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; simp at hu
+      · rw [Function.update_of_ne hut] at hu
+        exact ho u hu
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; simp at hu
+      · rw [Function.update_of_ne hut] at hu ⊢
+        exact hbo u hu
+  | rept st t c owe bud hk hot hb hkt hc =>
+    refine ⟨?_, ho, ?_, fun t' ht' => by cases ht'⟩
+    · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
+        w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
+        fun _ => by have := (ho t hot).1; dsimp only; omega⟩
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; simp at hu
+      · rw [Function.update_of_ne hut] at hu
+        exact hbo u hu
+  | rdrop st t c owe bud hk he hc hpd =>
+    obtain ⟨htn, hrel, _⟩ := elig_views.mp he
+    refine ⟨?_, ho, hbo, fun t' ht' => by cases ht'⟩
+    refine ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, ?_, w.ceil_is,
+      w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
+      fun _ => by dsimp only; omega⟩
+    intro k hkn
+    dsimp only
+    by_cases e : k = t
+    · rw [e, Function.update_self]
+      exact ⟨fun _ => hrel, fun _ => by omega⟩
+    · rw [Function.update_of_ne e]
+      exact w.pend_iff k hkn
+  | sec st owe bud t ht hot hr hjob hre =>
+    refine ⟨?_, ?_, ?_, fun t' ht' => by cases ht'⟩
+    · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
+        w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le, w.kp_lt⟩
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; exact ⟨ht, hr⟩
+      · rw [Function.update_of_ne hut] at hu
+        exact ho u hu
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; simp
+      · rw [Function.update_of_ne hut]
+        exact hbo u hu
+
+/-- The structure invariant, the owed vectors' Tasks (in range, with no
+Release pending), an unused allowance only of an owed vector, and the
+waiting stub's vector still takeable (`nstep_wf` along the run). -/
 theorem nreach_wf {cfg : logic.Config NT NR NP} {P : Params} {n : NSt NT NR NL}
     (hreach : NReach cfg P n) :
     Wf cfg P n.x.st ∧ (∀ u, n.owe u = true → u < NT.val ∧ rel n.x.st.s u ≠ 1) ∧
@@ -2417,138 +2554,435 @@ theorem nreach_wf {cfg : logic.Config NT NR NP} {P : Params} {n : NSt NT NR NL}
     · intro u hu; simp at hu
     · intro u hu; simp at hu
     · intro t ht; cases ht
-  | step n n' hr hs ih =>
-    obtain ⟨w, ho, hbo, htk⟩ := ih
-    have hclip : ∀ (owe : Nat → Bool) (st st' : St NT NR NL),
-        (∀ u, owe u = true → u < NT.val ∧ rel st.s u ≠ 1) →
-        ∀ u, clip owe st'.s u = true → u < NT.val ∧ rel st'.s u ≠ 1 := by
-      intro owe st st' h u hu
-      unfold clip at hu
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hu
-      exact ⟨(h u hu.1).1, hu.2⟩
-    have hclb : ∀ (owe bud : Nat → Bool) (s : logic.sched.Sched NT NR NL),
-        (∀ u, bud u = true → owe u = true) →
-        ∀ u, clip bud s u = true → clip owe s u = true := by
-      intro owe bud s h u hu
-      unfold clip at hu ⊢
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hu ⊢
-      exact ⟨h u hu.1, hu.2⟩
-    cases hs with
-    | evt st st' owe bud h =>
-      exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo, fun t ht => by cases ht⟩
-    | job st st' owe bud h hg =>
-      exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo, fun t ht => by cases ht⟩
-    | dsp st st' t owe bud h hmax hg =>
-      exact ⟨w.step (h.step hmax), hclip owe st st' ho, hclb owe bud st'.s hbo,
-        fun t ht => by cases ht⟩
-    | clr st l owe bud t s' hs hr =>
-      obtain ⟨ht, hrl, _⟩ := clear_release_views hs
-      refine ⟨w.step (Step.kclear st t s' hs), ?_, ?_, ?_⟩
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t.val
-        · subst hut; exact ⟨ht, by rw [hrl]; simp⟩
-        · rw [Function.update_of_ne hut] at hu
-          exact ⟨(ho u hu).1, by rw [hrl]; simp only [hut, ite_false]; exact (ho u hu).2⟩
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t.val
-        · subst hut; simp
-        · rw [Function.update_of_ne hut] at hu ⊢
-          exact hbo u hu
-      · intro t' ht'
-        exact (WStep.kclear st t s' hs).tk w (htk t' ht')
-    | take st t owe bud hk htk0 hmax hown =>
-      exact ⟨w, ho, hbo, fun t' ht' => by cases ht'; exact htk0⟩
-    | wevt st st' t owe bud h =>
-      exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo,
-        fun t' ht' => h.wstep.tk w (htk t' ht')⟩
-    | wjob st st' t owe bud h hw hg =>
-      exact ⟨w.step h.step, hclip owe st st' ho, hclb owe bud st'.s hbo,
-        fun t' ht' => hw.tk w (htk t' ht')⟩
-    | bev st l owe bud u c hne hk hd hrun hrb hc hb htku hmx =>
-      refine ⟨w.step (Step.bevent st hne hk c hd hrun hrb hc), ho, ?_, fun t' ht' => htk t' ht'⟩
-      intro v hv
-      dsimp only at hv ⊢
-      by_cases hvu : v = u
-      · subst hvu; simp at hv
-      · rw [Function.update_of_ne hvu] at hv
-        exact hbo v hv
-    | ldisp st t c s' owe bud hk he hc hs =>
-      obtain ⟨_, _, hrl, _⟩ := start_views hs
-      refine ⟨Wf.ldisp w t c hk he hs, ?_, hbo, fun t' ht' => by cases ht'⟩
-      intro u hu
-      refine ⟨(ho u hu).1, ?_⟩
-      dsimp only
-      rw [hrl]
-      split
-      · exact Nat.zero_ne_one
-      · exact (ho u hu).2
-    | drop st t owe bud he => exact ⟨w, ho, hbo, fun t' ht' => by cases ht'⟩
-    | repend st t owe bud hot => exact ⟨w, ho, hbo, fun t' ht' => by cases ht'⟩
-    | stale st t c owe bud hk hot hc =>
-      refine ⟨?_, ?_, ?_, fun t' ht' => by cases ht'⟩
-      · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
-          w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
-          fun _ => by have := (ho t hot).1; dsimp only; omega⟩
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t
-        · subst hut; simp at hu
-        · rw [Function.update_of_ne hut] at hu
-          exact ho u hu
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t
-        · subst hut; simp at hu
-        · rw [Function.update_of_ne hut] at hu ⊢
-          exact hbo u hu
-    | rept st t c owe bud hk hot hb hkt hc =>
-      refine ⟨?_, ho, ?_, fun t' ht' => by cases ht'⟩
-      · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
-          w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
-          fun _ => by have := (ho t hot).1; dsimp only; omega⟩
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t
-        · subst hut; simp at hu
-        · rw [Function.update_of_ne hut] at hu
-          exact hbo u hu
-    | rdrop st t c owe bud hk he hc hpd =>
-      obtain ⟨htn, hrel, _⟩ := elig_views.mp he
-      refine ⟨?_, ho, hbo, fun t' ht' => by cases ht'⟩
-      refine ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, ?_, w.ceil_is,
-        w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le,
-        fun _ => by dsimp only; omega⟩
-      intro k hkn
-      dsimp only
-      by_cases e : k = t
-      · rw [e, Function.update_self]
-        exact ⟨fun _ => hrel, fun _ => by omega⟩
-      · rw [Function.update_of_ne e]
-        exact w.pend_iff k hkn
-    | sec st owe bud t ht hot hr hjob hre =>
-      refine ⟨?_, ?_, ?_, fun t' ht' => by cases ht'⟩
-      · exact ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, w.run_iff, w.pend_iff, w.ceil_is,
-          w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le, w.kp_lt⟩
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t
-        · subst hut; exact ⟨ht, hr⟩
-        · rw [Function.update_of_ne hut] at hu
-          exact ho u hu
-      · intro u hu
-        dsimp only at hu ⊢
-        by_cases hut : u = t
-        · subst hut; simp
-        · rw [Function.update_of_ne hut]
-          exact hbo u hu
+  | step n n' hr hs ih => exact nstep_wf ih hs
 
 set_option maxHeartbeats 1600000 in
-/-- **The invariants in every state the run reaches**: no Kernel section
-on the account of a deadline event that never fires, the level's window
-with its debt, and, while a stub waits, the window of every level above
-the stub's Task (`WD`). -/
+/-- **One transition keeps the invariants**: no Kernel section on the
+account of a deadline event that never fires, the level's window with its
+debt, and, while a stub waits, the window of every level above the stub's
+Task (`WD`). For any set of states `Rch` that holds the transition's first
+state and in which the dead deadline events never fire; `B` is any
+blocking allowance the fixed point holds. -/
+theorem nstep_inv {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dead : Nat → Bool}
+    {Rch : St NT NR NL → Prop}
+    (hNT : NT.val ≤ 256) (hprio : ∀ k, k < NT.val → 0 < prio cfg k)
+    (hi : i < NT.val) (hR : 0 < R)
+    (hT : ∀ x, x < NT.val + P.NQ → 0 < perOf cfg P x)
+    (hB : ∀ k r, k < NT.val → prio cfg k < prio cfg i → prio cfg i ≤ ceil cfg r → P.L k r ≤ B)
+    (hFix : B + P.Kt + ∑ x ∈ Finset.range (NT.val + P.NQ),
+      costOf cfg P i dead x * ceilDiv (R + jitOf cfg P x) (perOf cfg P x) ≤ R)
+    (hKd : P.Kd ≤ B)
+    (hdead : ∀ q, dead q = true → P.relOf q = none ∧ ∃ t, P.dlOf q = some t ∧
+      ∀ st : St NT NR NL, Rch st → ∀ a, st.jl t = some a →
+        (0 < st.pend t + st.run t ∨ st.jwait t = true) → st.now < a + P.D t)
+    {n n' : NSt NT NR NL} (hrch : Rch n.x.st)
+    (hwf : Wf cfg P n.x.st ∧ (∀ u, n.owe u = true → u < NT.val ∧ rel n.x.st.s u ≠ 1) ∧
+      (∀ u, n.bud u = true → n.owe u = true) ∧
+      (∀ t, n.x.late = some t → Tk cfg (prio cfg t) n.x.st.s))
+    (ih : ND dead n.x.st ∧ LD cfg P R i dead (dbt cfg P i n.owe n.bud) n.x.st ∧
+      (∀ t, n.x.late = some t → prio cfg t < prio cfg i →
+        WD cfg P R i dead B (dbt cfg P i n.owe n.bud) n.x.st))
+    (hs : NStep cfg P n n') :
+    ND dead n'.x.st ∧ LD cfg P R i dead (dbt cfg P i n'.owe n'.bud) n'.x.st ∧
+    (∀ t, n'.x.late = some t → prio cfg t < prio cfg i →
+      WD cfg P R i dead B (dbt cfg P i n'.owe n'.bud) n'.x.st) := by
+  have hil : i ∈ lvl cfg i := mem_lvl.mpr ⟨hi, Nat.le_refl _⟩
+  obtain ⟨hnd, hl, hf⟩ := ih
+  obtain ⟨w, ho, hbo, htk⟩ := hwf
+  -- A transition of `Step` outside a window, the debt no larger after it.
+  have plain : ∀ {st st' : St NT NR NL} {d d' : Nat}, Rch st → Wf cfg P st → ND dead st →
+      Step cfg P st st' → d' ≤ d → LD cfg P R i dead d st →
+      (0 < d → ∀ β, SD cfg P R i dead d β st → ∃ β', SD cfg P R i dead d β' st') →
+      LD cfg P R i dead d' st' := by
+    intro st st' d d' hrc w hnd hstep hle hl hsl
+    by_cases hd0 : d = 0
+    · exact LD.of_linv (level_step hNT hprio hi hR hT hB hFix hdead hrc w hnd hstep (hl.1 hd0))
+        (by omega)
+    · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+      obtain ⟨β', hsd'⟩ := hsl (by omega) β hsd
+      exact LD.of_sd hsd' hle
+  cases hs with
+  | evt st st' owe bud h =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨ND.step hdead hrch w hnd h.step, ?_, fun t ht => by cases ht⟩
+    refine plain hrch w hnd h.step (dbt_clip owe bud st'.s) hl ?_
+    intro hd β hsd
+    obtain ⟨β', hsd', _⟩ :=
+      slack_evt hNT hi hT hdead (Rch := Rch) hrch w hnd hd h hsd
+    exact ⟨β', hsd'⟩
+  | job st st' owe bud h hg =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨ND.step hdead hrch w hnd h.step, ?_, fun t ht => by cases ht⟩
+    refine plain hrch w hnd h.step (dbt_clip owe bud st'.s) hl ?_
+    intro hd β hsd
+    obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
+    obtain ⟨β', hsd', _⟩ := slack_job hprio hi w hd h ⟨u, hu, hg u hou⟩ hsd
+    exact ⟨β', hsd'⟩
+  | dsp st st' t owe bud h hmax hg =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨ND.step hdead hrch w hnd (h.step hmax), ?_, fun t ht => by cases ht⟩
+    refine plain hrch w hnd (h.step hmax) (dbt_clip owe bud st'.s) hl ?_
+    intro hd β hsd
+    obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
+    have hlv : prio cfg i ≤ prio cfg t := by
+      have hui := (mem_lvl.mp hu).2
+      by_cases htu : Tk cfg (prio cfg u) st.s
+      · have := hg u hou htu; omega
+      · by_contra hc
+        apply htu
+        obtain ⟨_, _, _, hcl, htop⟩ := elig_views.mp h.elig
+        exact Tk.mono ⟨hcl, htop⟩ (by omega)
+    obtain ⟨β', hsd', _⟩ := slack_dsp hi w hd h hlv hsd
+    exact ⟨β', hsd'⟩
+  | clr st l owe bud t s' hs hrl1 =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    obtain ⟨htn, hrl, _⟩ := clear_release_views hs
+    have hot : owe t.val = false := by
+      cases hb : owe t.val with
+      | false => rfl
+      | true => exact absurd hrl1 (ho t.val hb).2
+    have hbt : bud t.val = false := by
+      cases hb : bud t.val with
+      | false => rfl
+      | true => rw [hbo t.val hb] at hot; cases hot
+    have hpend : 0 < st.pend t.val := (w.pend_iff t.val htn).mpr hrl1
+    have hstep : Step cfg P st { st with s := s', pend := Function.update st.pend t.val 0 } :=
+      Step.kclear st t s' hs
+    have hin : t.val ∈ lvl cfg i →
+        dbt cfg P i (Function.update owe t.val true) (Function.update bud t.val true)
+          = dbt cfg P i owe bud + (P.Kd + P.Kt) := by
+      intro hlv
+      unfold dbt
+      rw [debt_set hlv hot, budg_set hlv hbt]
+      omega
+    have hout : t.val ∉ lvl cfg i →
+        dbt cfg P i (Function.update owe t.val true) (Function.update bud t.val true)
+          = dbt cfg P i owe bud := by
+      intro hlv
+      unfold dbt
+      rw [debt_out true hlv, budg_out true hlv]
+    refine ⟨ND.step hdead hrch w hnd hstep, ?_, ?_⟩
+    · by_cases hlv : t.val ∈ lvl cfg i
+      · have hnq : ¬ Quiet cfg i st := by
+          intro hQ; have := hQ.1 t.val hlv; omega
+        rw [hin hlv]
+        by_cases hd0 : dbt cfg P i owe bud = 0
+        · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
+          exact LD.of_sd (clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd) (by omega)
+        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+          exact LD.of_sd (clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd) (Nat.le_refl _)
+      · rw [hout hlv]
+        refine plain hrch w hnd hstep (Nat.le_refl _) hl ?_
+        intro hd β hsd
+        obtain ⟨β', hsd', _⟩ := slack_evt hNT hi hT hdead (Rch := Rch) hrch w hnd hd
+          (EvTr.kclear st t s' hs) hsd
+        exact ⟨β', hsd'⟩
+    · intro t0 ht0 hlow
+      have hw0 := hf t0 ht0 hlow
+      have htk0 : Tk cfg (prio cfg i) st.s := (htk t0 ht0).mono (Nat.le_of_lt hlow)
+      by_cases hlv : t.val ∈ lvl cfg i
+      · have hnq : ¬ Quiet cfg i st := by
+          intro hQ; have := hQ.1 t.val hlv; omega
+        rw [hin hlv]
+        rcases hw0 with ⟨hd0, hwin, hsrc⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · by_cases hz : P.Kd + P.Kt = 0
+          · rw [hz, hd0]
+            exact Or.inl ⟨rfl, full_step rfl hi hR hT hB hFix hdead (Rch := Rch)
+              hrch w hnd htk0 hsrc (WStep.kclear st t s' hs) hwin,
+              (WStep.kclear st t s' hs).src w htk0 hsrc⟩
+          · have hl0 : lowk st = 0 := by
+              unfold lowk
+              split
+              · rename_i hkp
+                by_contra hne0
+                exact hnq (hsrc (Nat.pos_of_ne_zero hne0) hkp)
+              · rfl
+            refine Or.inr ⟨0 + (P.Kd + P.Kt), B + P.Kt, by omega, by omega,
+              clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) (hwin.sd hnq), ?_⟩
+            show B + lowk st ≤ B + P.Kt
+            omega
+        · exact Or.inr ⟨e1 + (P.Kd + P.Kt), β, by omega, by omega,
+            clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd, hlb⟩
+      · rw [hout hlv]
+        exact wd_evt hNT hi hR hT hB hFix hdead (Rch := Rch) hrch w hnd htk0
+          (EvTr.kclear st t s' hs) (Nat.le_refl _) hw0
+  | take st t owe bud hk htk0 hmax hown =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨hnd, hl, ?_⟩
+    intro t' ht' hlow
+    cases ht'
+    have hd0 : dbt cfg P i owe bud = 0 := by
+      by_contra hc
+      obtain ⟨u, hu, hou⟩ := dbt_pos hbo (Nat.pos_of_ne_zero hc)
+      have := hown u hou
+      have := (mem_lvl.mp hu).2
+      omega
+    rw [hd0]
+    exact Or.inl ⟨rfl, Or.inl ⟨level_empty w (htk0.mono (Nat.le_of_lt hlow))
+      (fun k hk => Nat.lt_of_le_of_lt (hmax k hk) hlow), Or.inl hk⟩, fun h0 => by omega⟩
+  | wevt st st' t owe bud h =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨ND.step hdead hrch w hnd h.step, ?_, ?_⟩
+    · refine plain hrch w hnd h.step (dbt_clip owe bud st'.s) hl ?_
+      intro hd β hsd
+      obtain ⟨β', hsd', _⟩ :=
+        slack_evt hNT hi hT hdead (Rch := Rch) hrch w hnd hd h hsd
+      exact ⟨β', hsd'⟩
+    · intro t' ht' hlow
+      cases ht'
+      have htk0 : Tk cfg (prio cfg i) st.s := (htk t rfl).mono (Nat.le_of_lt hlow)
+      exact wd_evt hNT hi hR hT hB hFix hdead (Rch := Rch) hrch w hnd htk0 h
+        (dbt_clip owe bud st'.s) (hf t rfl hlow)
+  | wjob st st' t owe bud h hw hg =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    have hle := dbt_clip (cfg := cfg) (P := P) (i := i) owe bud st'.s
+    refine ⟨ND.step hdead hrch w hnd h.step, ?_, ?_⟩
+    · refine plain hrch w hnd h.step hle hl ?_
+      intro hd β hsd
+      obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
+      obtain ⟨β', hsd', _⟩ := slack_job hprio hi w hd h ⟨u, hu, hg u hou⟩ hsd
+      exact ⟨β', hsd'⟩
+    · intro t' ht' hlow
+      cases ht'
+      have htk0 : Tk cfg (prio cfg i) st.s := (htk t rfl).mono (Nat.le_of_lt hlow)
+      by_cases hd0 : dbt cfg P i owe bud = 0
+      · have hsrcwin : LWin cfg P R i dead (B + P.Kt) st ∧
+            (0 < st.ks → st.kp < NT.val → Quiet cfg i st) := by
+          rcases hf t rfl hlow with ⟨_, hwin, hsrc⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+          · exact ⟨hwin, hsrc⟩
+          · have hQ : Quiet cfg i st := quiet_tk w htk0 h.pre.2 h.pre.1
+            exact ⟨Or.inl hQ, fun _ _ => hQ⟩
+        exact Or.inl ⟨by omega,
+          full_step rfl hi hR hT hB hFix hdead (Rch := Rch) hrch w hnd htk0
+            hsrcwin.2 hw hsrcwin.1, hw.src w htk0 hsrcwin.2⟩
+      · exfalso
+        obtain ⟨u, hu, hou⟩ := dbt_pos hbo (Nat.pos_of_ne_zero hd0)
+        exact hg u hou (htk0.mono (mem_lvl.mp hu).2)
+  | bev st l owe bud u c hne hk hd hrun hrb hc hb htku hmx =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    have hstep := Step.bevent (cfg := cfg) (P := P) st hne hk c hd hrun hrb hc
+    have hou : owe u = true := hbo u hb
+    have hun : u < NT.val := (ho u hou).1
+    have hle : dbt cfg P i owe (Function.update bud u false) ≤ dbt cfg P i owe bud := by
+      unfold dbt
+      refine Nat.add_le_add_left (budg_mono fun v hv => ?_) _
+      by_cases hvu : v = u
+      · subst hvu; simp at hv
+      · rw [Function.update_of_ne hvu] at hv; exact hv
+    -- where every vector of the level could be taken and the level owes, the payer is of it
+    have payer : Tk cfg (prio cfg i) st.s → 0 < dbt cfg P i owe bud →
+        dbt cfg P i owe (Function.update bud u false) + P.Kt = dbt cfg P i owe bud := by
+      intro htki hpos
+      obtain ⟨v, hv, hov⟩ := dbt_pos hbo hpos
+      have hvt : Tk cfg (prio cfg v) st.s := htki.mono (mem_lvl.mp hv).2
+      have hul : u ∈ lvl cfg i := by
+        have := hmx v hov hvt
+        have := (mem_lvl.mp hv).2
+        exact mem_lvl.mpr ⟨hun, by omega⟩
+      unfold dbt
+      have := budg_unset (cfg := cfg) (P := P) hul hb
+      omega
+    refine ⟨ND.step hdead hrch w hnd hstep, ?_, ?_⟩
+    · by_cases hA : ∃ k ∈ lvl cfg i, ¬ Tk cfg (prio cfg k) st.s
+      · refine plain hrch w hnd hstep hle hl ?_
+        intro hd0 β hsd
+        obtain ⟨β', hsd', _⟩ :=
+          slack_job hprio hi w hd0 (JTr.bevent st hne hk c hd hrun hrb hc) hA hsd
+        exact ⟨β', hsd'⟩
+      · have htki : Tk cfg (prio cfg i) st.s := by
+          by_contra hn; exact hA ⟨i, hil, hn⟩
+        by_cases hd0 : dbt cfg P i owe bud = 0
+        · exact LD.of_linv (level_step hNT hprio hi hR hT hB hFix hdead hrch w hnd hstep
+            (hl.1 hd0)) (by omega)
+        · have e := payer htki (Nat.pos_of_ne_zero hd0)
+          obtain ⟨β, hsd⟩ := hl.2 (Nat.pos_of_ne_zero hd0)
+          rw [← e] at hsd
+          exact LD.of_sd (bev_low w hd htki (by omega) hsd.shift) (Nat.le_refl _)
+    · intro t0 ht0 hlow
+      have htk0 : Tk cfg (prio cfg i) st.s := (htk t0 ht0).mono (Nat.le_of_lt hlow)
+      have htn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by dsimp only; omega)
+      have hQ' : Quiet cfg i { st with
+          ks := c, kp := stk st.s (st.s.depth.val - 1),
+          rb := Function.update st.rb (stk st.s (st.s.depth.val - 1))
+            (st.rb (stk st.s (st.s.depth.val - 1)) - 1) } := by
+        refine ⟨level_empty w htk0 (fun k hk' => absurd hk' (hne k)), Or.inr ⟨htn, ?_⟩⟩
+        rcases htk0.2 with h0 | h1
+        · omega
+        · exact h1
+      by_cases hd0 : dbt cfg P i owe (Function.update bud u false) = 0
+      · rw [hd0]
+        exact Or.inl ⟨rfl, Or.inl hQ', fun _ _ => hQ'⟩
+      · have hpos : 0 < dbt cfg P i owe bud := by omega
+        have e := payer htk0 hpos
+        rcases hf t0 ht0 hlow with ⟨hz, _, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · omega
+        · have hsd1 : SD cfg P R i dead (e1 - P.Kt + P.Kt) β st := by
+            rw [Nat.sub_add_cancel (by omega)]; exact hsd
+          refine Or.inr ⟨e1 - P.Kt, β + P.Kt, by omega, by omega,
+            bev_low w hd htk0 (by omega) hsd1.shift, ?_⟩
+          unfold lowk
+          dsimp only
+          rw [if_pos htn]
+          omega
+  | ldisp st t c s' owe bud hk he hc hs =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    refine ⟨?_, ?_, fun t ht => by cases ht⟩
+    · intro _ q hq
+      exfalso
+      have := (start_views hs).1
+      try dsimp only at hq
+      omega
+    · by_cases hlv : prio cfg i ≤ prio cfg t.val
+      · by_cases hd0 : dbt cfg P i owe bud = 0
+        · exact LD.of_linv (level_ldisp hi hR hT hB hFix w hnd t c hk he hc hs hlv (hl.1 hd0)) hd0
+        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+          obtain ⟨β', hsd', _⟩ := slack_dsp hi w (by omega) (DTr.dispatch st t c s' hk he hc hs)
+            hlv hsd
+          exact LD.of_sd hsd' (Nat.le_refl _)
+      · rcases hf t.val rfl (by omega) with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · exact LD.of_linv (level_ldisp_low w t c hk he hc hs (by omega) (by omega) hwin) hd0
+        · exact LD.of_sd (sd_ldisp_low w t c hk he hc hs (by omega) (by omega) hsd) hde
+  | drop st t owe bud he => exact ⟨hnd, hl, fun t ht => by cases ht⟩
+  | repend st t owe bud hot => exact ⟨hnd, hl, fun t ht => by cases ht⟩
+  | stale st t c owe bud hk hot hc =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    have htn : t < NT.val := (ho t hot).1
+    have hbm : budg cfg P i (Function.update bud t false) ≤ budg cfg P i bud := by
+      refine budg_mono fun v hv => ?_
+      by_cases hvt : v = t
+      · subst hvt; simp at hv
+      · rw [Function.update_of_ne hvt] at hv; exact hv
+    refine ⟨?_, ?_, fun t ht => by cases ht⟩
+    · intro _ q hq
+      try dsimp only at hq
+      omega
+    · by_cases hlv : t ∈ lvl cfg i
+      · have hdu := debt_unset (cfg := cfg) (P := P) hlv hot
+        have hdd : dbt cfg P i (Function.update owe t false) (Function.update bud t false) + P.Kd
+            ≤ dbt cfg P i owe bud := by
+          unfold dbt; omega
+        by_cases hd0 : dbt cfg P i owe bud = 0
+        · have hK : P.Kd = 0 := by omega
+          have hc0 : c = 0 := by omega
+          refine LD.of_linv ?_ (by omega)
+          by_cases hQ : Quiet cfg i st
+          · exact Or.inl (stale_quiet hQ (Or.inl hc0))
+          · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
+            exact (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd).linv
+        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+          exact LD.of_sd (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd) (by omega)
+      · have hlow : prio cfg t < prio cfg i := by
+          by_contra hc'
+          exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
+        have e : dbt cfg P i (Function.update owe t false) (Function.update bud t false)
+            = dbt cfg P i owe bud := by
+          unfold dbt
+          rw [debt_out false hlv, budg_out false hlv]
+        rw [e]
+        rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · refine LD.of_linv ?_ hd0
+          by_cases hQ : Quiet cfg i st
+          · exact Or.inl (stale_quiet hQ (Or.inr ⟨htn, hlow⟩))
+          · exact (stale_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
+        · exact LD.of_sd (stale_low w htn hlow (htk t rfl) (by omega) hsd) hde
+  | rept st t c owe bud hk hot hb hkt hc =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    have htn : t < NT.val := (ho t hot).1
+    refine ⟨?_, ?_, fun t ht => by cases ht⟩
+    · intro _ q hq
+      try dsimp only at hq
+      omega
+    · by_cases hlv : t ∈ lvl cfg i
+      · have hbu := budg_unset (cfg := cfg) (P := P) hlv hb
+        have hdd : dbt cfg P i owe (Function.update bud t false) + P.Kt
+            = dbt cfg P i owe bud := by
+          unfold dbt; omega
+        by_cases hd0 : dbt cfg P i owe bud = 0
+        · have hK : P.Kd = 0 := by omega
+          have hc0 : c = 0 := by omega
+          refine LD.of_linv ?_ (by omega)
+          by_cases hQ : Quiet cfg i st
+          · exact Or.inl (stale_quiet hQ (Or.inl hc0))
+          · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
+            exact (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd).linv
+        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+          exact LD.of_sd (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd) (by omega)
+      · have hlow : prio cfg t < prio cfg i := by
+          by_contra hc'
+          exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
+        have e : dbt cfg P i owe (Function.update bud t false) = dbt cfg P i owe bud := by
+          unfold dbt
+          rw [budg_out false hlv]
+        rw [e]
+        rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · refine LD.of_linv ?_ hd0
+          by_cases hQ : Quiet cfg i st
+          · exact Or.inl (stale_quiet hQ (Or.inr ⟨htn, hlow⟩))
+          · exact (stale_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
+        · exact LD.of_sd (stale_low w htn hlow (htk t rfl) (by omega) hsd) hde
+  | rdrop st t c owe bud hk he hc hpd =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    obtain ⟨htn, hrel, _⟩ := elig_views.mp he
+    refine ⟨?_, ?_, fun t ht => by cases ht⟩
+    · intro _ q hq
+      try dsimp only at hq
+      omega
+    · by_cases hlv : t ∈ lvl cfg i
+      · have hnq : ¬ Quiet cfg i st := by
+          intro hQ
+          have h1 : st.pend t + st.run t = 0 := hQ.1 t hlv
+          omega
+        by_cases hd0 : dbt cfg P i owe bud = 0
+        · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
+          exact LD.of_linv
+            (rdrop_lvl hk htn (mem_lvl.mp hlv).2 hc (Nat.le_of_lt hpd) hsd).linv hd0
+        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+          exact LD.of_sd (rdrop_lvl hk htn (mem_lvl.mp hlv).2 hc (Nat.le_of_lt hpd) hsd)
+            (Nat.le_refl _)
+      · have hlow : prio cfg t < prio cfg i := by
+          by_contra hc'
+          exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
+        rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
+        · refine LD.of_linv ?_ hd0
+          by_cases hQ : Quiet cfg i st
+          · exact Or.inl (rdrop_quiet hQ (Nat.sub_le _ _) ⟨htn, hlow⟩)
+          · exact (rdrop_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
+        · exact LD.of_sd (rdrop_low w htn hlow (htk t rfl) (by omega) hsd) hde
+  | sec st owe bud t ht hot hr hjob hre =>
+    try dsimp only at hl hf ho hbo htk ⊢
+    have hv : st.re t - P.Kd + P.Kd ≤ st.re t := by omega
+    refine ⟨hnd, ?_, fun t ht => by cases ht⟩
+    by_cases hlv : t ∈ lvl cfg i
+    · have e : dbt cfg P i (Function.update owe t true) bud = dbt cfg P i owe bud + P.Kd := by
+        unfold dbt
+        rw [debt_set hlv hot]
+        omega
+      rw [e]
+      have hnq : ¬ Quiet cfg i st := by
+        intro hQ
+        have h1 : st.pend t + st.run t = 0 := hQ.1 t hlv
+        have h2 : 0 < st.run t := (w.run_iff t ht).mpr hjob
+        omega
+      by_cases hd0 : dbt cfg P i owe bud = 0
+      · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
+        exact LD.of_sd (sec_gain ht hv (Or.inr ⟨hjob, (mem_lvl.mp hlv).2⟩) hsd) (by omega)
+      · obtain ⟨β, hsd⟩ := hl.2 (by omega)
+        exact LD.of_sd (sec_gain ht hv (Or.inr ⟨hjob, (mem_lvl.mp hlv).2⟩) hsd) (Nat.le_refl _)
+    · have e : dbt cfg P i (Function.update owe t true) bud = dbt cfg P i owe bud := by
+        unfold dbt
+        rw [debt_out true hlv]
+      rw [e]
+      have hv0 : st.re t - P.Kd + 0 ≤ st.re t := by omega
+      refine ⟨fun hd0 => ?_, fun hd => ?_⟩
+      · by_cases hQ : Quiet cfg i st
+        · exact Or.inl hQ
+        · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
+          exact (sec_gain (D := 0) ht hv0 (Or.inl rfl) hsd).linv
+      · obtain ⟨β, hsd⟩ := hl.2 hd
+        exact ⟨β, sec_gain (δ := dbt cfg P i owe bud) (D := 0) ht hv0 (Or.inl rfl) hsd⟩
+
+/-- **The invariants in every state the run reaches** (`nstep_inv` along
+the run). -/
 theorem nreach_inv {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dead : Nat → Bool}
     (hNT : NT.val ≤ 256) (hprio : ∀ k, k < NT.val → 0 < prio cfg k)
     (hi : i < NT.val) (hR : 0 < R)
@@ -2564,405 +2998,13 @@ theorem nreach_inv {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     ND dead n.x.st ∧ LD cfg P R i dead (dbt cfg P i n.owe n.bud) n.x.st ∧
     (∀ t, n.x.late = some t → prio cfg t < prio cfg i →
       WD cfg P R i dead B (dbt cfg P i n.owe n.bud) n.x.st) := by
-  have hil : i ∈ lvl cfg i := mem_lvl.mpr ⟨hi, Nat.le_refl _⟩
   induction hreach with
   | boot s0 h =>
     refine ⟨fun hx => absurd hx (Nat.lt_irrefl 0), ?_, fun t ht => by cases ht⟩
     exact LD.of_linv (Or.inl ⟨fun _ _ => rfl, Or.inl rfl⟩) (by unfold dbt debt budg; simp)
   | step n n' hr hs ih =>
-    obtain ⟨hnd, hl, hf⟩ := ih
-    obtain ⟨w, ho, hbo, htk⟩ := nreach_wf hr
-    -- A transition of `Step` outside a window, the debt no larger after it.
-    have plain : ∀ {st st' : St NT NR NL} {d d' : Nat}, NRch cfg P st → Wf cfg P st → ND dead st →
-        Step cfg P st st' → d' ≤ d → LD cfg P R i dead d st →
-        (0 < d → ∀ β, SD cfg P R i dead d β st → ∃ β', SD cfg P R i dead d β' st') →
-        LD cfg P R i dead d' st' := by
-      intro st st' d d' hrc w hnd hstep hle hl hsl
-      by_cases hd0 : d = 0
-      · exact LD.of_linv (level_step hNT hprio hi hR hT hB hFix hdead hrc w hnd hstep (hl.1 hd0))
-          (by omega)
-      · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-        obtain ⟨β', hsd'⟩ := hsl (by omega) β hsd
-        exact LD.of_sd hsd' hle
-    cases hs with
-    | evt st st' owe bud h =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd h.step, ?_, fun t ht => by cases ht⟩
-      refine plain ⟨_, _, _, hr⟩ w hnd h.step (dbt_clip owe bud st'.s) hl ?_
-      intro hd β hsd
-      obtain ⟨β', hsd', _⟩ :=
-        slack_evt hNT hi hT hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd hd h hsd
-      exact ⟨β', hsd'⟩
-    | job st st' owe bud h hg =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd h.step, ?_, fun t ht => by cases ht⟩
-      refine plain ⟨_, _, _, hr⟩ w hnd h.step (dbt_clip owe bud st'.s) hl ?_
-      intro hd β hsd
-      obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
-      obtain ⟨β', hsd', _⟩ := slack_job hprio hi w hd h ⟨u, hu, hg u hou⟩ hsd
-      exact ⟨β', hsd'⟩
-    | dsp st st' t owe bud h hmax hg =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd (h.step hmax), ?_, fun t ht => by cases ht⟩
-      refine plain ⟨_, _, _, hr⟩ w hnd (h.step hmax) (dbt_clip owe bud st'.s) hl ?_
-      intro hd β hsd
-      obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
-      have hlv : prio cfg i ≤ prio cfg t := by
-        have hui := (mem_lvl.mp hu).2
-        by_cases htu : Tk cfg (prio cfg u) st.s
-        · have := hg u hou htu; omega
-        · by_contra hc
-          apply htu
-          obtain ⟨_, _, _, hcl, htop⟩ := elig_views.mp h.elig
-          exact Tk.mono ⟨hcl, htop⟩ (by omega)
-      obtain ⟨β', hsd', _⟩ := slack_dsp hi w hd h hlv hsd
-      exact ⟨β', hsd'⟩
-    | clr st l owe bud t s' hs hrl1 =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      obtain ⟨htn, hrl, _⟩ := clear_release_views hs
-      have hot : owe t.val = false := by
-        cases hb : owe t.val with
-        | false => rfl
-        | true => exact absurd hrl1 (ho t.val hb).2
-      have hbt : bud t.val = false := by
-        cases hb : bud t.val with
-        | false => rfl
-        | true => rw [hbo t.val hb] at hot; cases hot
-      have hpend : 0 < st.pend t.val := (w.pend_iff t.val htn).mpr hrl1
-      have hstep : Step cfg P st { st with s := s', pend := Function.update st.pend t.val 0 } :=
-        Step.kclear st t s' hs
-      have hin : t.val ∈ lvl cfg i →
-          dbt cfg P i (Function.update owe t.val true) (Function.update bud t.val true)
-            = dbt cfg P i owe bud + (P.Kd + P.Kt) := by
-        intro hlv
-        unfold dbt
-        rw [debt_set hlv hot, budg_set hlv hbt]
-        omega
-      have hout : t.val ∉ lvl cfg i →
-          dbt cfg P i (Function.update owe t.val true) (Function.update bud t.val true)
-            = dbt cfg P i owe bud := by
-        intro hlv
-        unfold dbt
-        rw [debt_out true hlv, budg_out true hlv]
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd hstep, ?_, ?_⟩
-      · by_cases hlv : t.val ∈ lvl cfg i
-        · have hnq : ¬ Quiet cfg i st := by
-            intro hQ; have := hQ.1 t.val hlv; omega
-          rw [hin hlv]
-          by_cases hd0 : dbt cfg P i owe bud = 0
-          · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
-            exact LD.of_sd (clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd) (by omega)
-          · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-            exact LD.of_sd (clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd) (Nat.le_refl _)
-        · rw [hout hlv]
-          refine plain ⟨_, _, _, hr⟩ w hnd hstep (Nat.le_refl _) hl ?_
-          intro hd β hsd
-          obtain ⟨β', hsd', _⟩ := slack_evt hNT hi hT hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd hd
-            (EvTr.kclear st t s' hs) hsd
-          exact ⟨β', hsd'⟩
-      · intro t0 ht0 hlow
-        have hw0 := hf t0 ht0 hlow
-        have htk0 : Tk cfg (prio cfg i) st.s := (htk t0 ht0).mono (Nat.le_of_lt hlow)
-        by_cases hlv : t.val ∈ lvl cfg i
-        · have hnq : ¬ Quiet cfg i st := by
-            intro hQ; have := hQ.1 t.val hlv; omega
-          rw [hin hlv]
-          rcases hw0 with ⟨hd0, hwin, hsrc⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · by_cases hz : P.Kd + P.Kt = 0
-            · rw [hz, hd0]
-              exact Or.inl ⟨rfl, full_step rfl hi hR hT hB hFix hdead (Rch := NRch cfg P)
-                ⟨_, _, _, hr⟩ w hnd htk0 hsrc (WStep.kclear st t s' hs) hwin,
-                (WStep.kclear st t s' hs).src w htk0 hsrc⟩
-            · have hl0 : lowk st = 0 := by
-                unfold lowk
-                split
-                · rename_i hkp
-                  by_contra hne0
-                  exact hnq (hsrc (Nat.pos_of_ne_zero hne0) hkp)
-                · rfl
-              refine Or.inr ⟨0 + (P.Kd + P.Kt), B + P.Kt, by omega, by omega,
-                clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) (hwin.sd hnq), ?_⟩
-              show B + lowk st ≤ B + P.Kt
-              omega
-          · exact Or.inr ⟨e1 + (P.Kd + P.Kt), β, by omega, by omega,
-              clr_gain hs hrl1 (mem_lvl.mp hlv).2 (Nat.le_refl _) hsd, hlb⟩
-        · rw [hout hlv]
-          exact wd_evt hNT hi hR hT hB hFix hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd htk0
-            (EvTr.kclear st t s' hs) (Nat.le_refl _) hw0
-    | take st t owe bud hk htk0 hmax hown =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨hnd, hl, ?_⟩
-      intro t' ht' hlow
-      cases ht'
-      have hd0 : dbt cfg P i owe bud = 0 := by
-        by_contra hc
-        obtain ⟨u, hu, hou⟩ := dbt_pos hbo (Nat.pos_of_ne_zero hc)
-        have := hown u hou
-        have := (mem_lvl.mp hu).2
-        omega
-      rw [hd0]
-      exact Or.inl ⟨rfl, Or.inl ⟨level_empty w (htk0.mono (Nat.le_of_lt hlow))
-        (fun k hk => Nat.lt_of_le_of_lt (hmax k hk) hlow), Or.inl hk⟩, fun h0 => by omega⟩
-    | wevt st st' t owe bud h =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd h.step, ?_, ?_⟩
-      · refine plain ⟨_, _, _, hr⟩ w hnd h.step (dbt_clip owe bud st'.s) hl ?_
-        intro hd β hsd
-        obtain ⟨β', hsd', _⟩ :=
-          slack_evt hNT hi hT hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd hd h hsd
-        exact ⟨β', hsd'⟩
-      · intro t' ht' hlow
-        cases ht'
-        have htk0 : Tk cfg (prio cfg i) st.s := (htk t rfl).mono (Nat.le_of_lt hlow)
-        exact wd_evt hNT hi hR hT hB hFix hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd htk0 h
-          (dbt_clip owe bud st'.s) (hf t rfl hlow)
-    | wjob st st' t owe bud h hw hg =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      have hle := dbt_clip (cfg := cfg) (P := P) (i := i) owe bud st'.s
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd h.step, ?_, ?_⟩
-      · refine plain ⟨_, _, _, hr⟩ w hnd h.step hle hl ?_
-        intro hd β hsd
-        obtain ⟨u, hu, hou⟩ := dbt_pos hbo hd
-        obtain ⟨β', hsd', _⟩ := slack_job hprio hi w hd h ⟨u, hu, hg u hou⟩ hsd
-        exact ⟨β', hsd'⟩
-      · intro t' ht' hlow
-        cases ht'
-        have htk0 : Tk cfg (prio cfg i) st.s := (htk t rfl).mono (Nat.le_of_lt hlow)
-        by_cases hd0 : dbt cfg P i owe bud = 0
-        · have hsrcwin : LWin cfg P R i dead (B + P.Kt) st ∧
-              (0 < st.ks → st.kp < NT.val → Quiet cfg i st) := by
-            rcases hf t rfl hlow with ⟨_, hwin, hsrc⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-            · exact ⟨hwin, hsrc⟩
-            · have hQ : Quiet cfg i st := quiet_tk w htk0 h.pre.2 h.pre.1
-              exact ⟨Or.inl hQ, fun _ _ => hQ⟩
-          exact Or.inl ⟨by omega,
-            full_step rfl hi hR hT hB hFix hdead (Rch := NRch cfg P) ⟨_, _, _, hr⟩ w hnd htk0
-              hsrcwin.2 hw hsrcwin.1, hw.src w htk0 hsrcwin.2⟩
-        · exfalso
-          obtain ⟨u, hu, hou⟩ := dbt_pos hbo (Nat.pos_of_ne_zero hd0)
-          exact hg u hou (htk0.mono (mem_lvl.mp hu).2)
-    | bev st l owe bud u c hne hk hd hrun hrb hc hb htku hmx =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      have hstep := Step.bevent (cfg := cfg) (P := P) st hne hk c hd hrun hrb hc
-      have hou : owe u = true := hbo u hb
-      have hun : u < NT.val := (ho u hou).1
-      have hle : dbt cfg P i owe (Function.update bud u false) ≤ dbt cfg P i owe bud := by
-        unfold dbt
-        refine Nat.add_le_add_left (budg_mono fun v hv => ?_) _
-        by_cases hvu : v = u
-        · subst hvu; simp at hv
-        · rw [Function.update_of_ne hvu] at hv; exact hv
-      -- where every vector of the level could be taken and the level owes, the payer is of it
-      have payer : Tk cfg (prio cfg i) st.s → 0 < dbt cfg P i owe bud →
-          dbt cfg P i owe (Function.update bud u false) + P.Kt = dbt cfg P i owe bud := by
-        intro htki hpos
-        obtain ⟨v, hv, hov⟩ := dbt_pos hbo hpos
-        have hvt : Tk cfg (prio cfg v) st.s := htki.mono (mem_lvl.mp hv).2
-        have hul : u ∈ lvl cfg i := by
-          have := hmx v hov hvt
-          have := (mem_lvl.mp hv).2
-          exact mem_lvl.mpr ⟨hun, by omega⟩
-        unfold dbt
-        have := budg_unset (cfg := cfg) (P := P) hul hb
-        omega
-      refine ⟨ND.step hdead ⟨_, _, _, hr⟩ w hnd hstep, ?_, ?_⟩
-      · by_cases hA : ∃ k ∈ lvl cfg i, ¬ Tk cfg (prio cfg k) st.s
-        · refine plain ⟨_, _, _, hr⟩ w hnd hstep hle hl ?_
-          intro hd0 β hsd
-          obtain ⟨β', hsd', _⟩ :=
-            slack_job hprio hi w hd0 (JTr.bevent st hne hk c hd hrun hrb hc) hA hsd
-          exact ⟨β', hsd'⟩
-        · have htki : Tk cfg (prio cfg i) st.s := by
-            by_contra hn; exact hA ⟨i, hil, hn⟩
-          by_cases hd0 : dbt cfg P i owe bud = 0
-          · exact LD.of_linv (level_step hNT hprio hi hR hT hB hFix hdead ⟨_, _, _, hr⟩ w hnd hstep
-              (hl.1 hd0)) (by omega)
-          · have e := payer htki (Nat.pos_of_ne_zero hd0)
-            obtain ⟨β, hsd⟩ := hl.2 (Nat.pos_of_ne_zero hd0)
-            rw [← e] at hsd
-            exact LD.of_sd (bev_low w hd htki (by omega) hsd.shift) (Nat.le_refl _)
-      · intro t0 ht0 hlow
-        have htk0 : Tk cfg (prio cfg i) st.s := (htk t0 ht0).mono (Nat.le_of_lt hlow)
-        have htn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by dsimp only; omega)
-        have hQ' : Quiet cfg i { st with
-            ks := c, kp := stk st.s (st.s.depth.val - 1),
-            rb := Function.update st.rb (stk st.s (st.s.depth.val - 1))
-              (st.rb (stk st.s (st.s.depth.val - 1)) - 1) } := by
-          refine ⟨level_empty w htk0 (fun k hk' => absurd hk' (hne k)), Or.inr ⟨htn, ?_⟩⟩
-          rcases htk0.2 with h0 | h1
-          · omega
-          · exact h1
-        by_cases hd0 : dbt cfg P i owe (Function.update bud u false) = 0
-        · rw [hd0]
-          exact Or.inl ⟨rfl, Or.inl hQ', fun _ _ => hQ'⟩
-        · have hpos : 0 < dbt cfg P i owe bud := by omega
-          have e := payer htk0 hpos
-          rcases hf t0 ht0 hlow with ⟨hz, _, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · omega
-          · have hsd1 : SD cfg P R i dead (e1 - P.Kt + P.Kt) β st := by
-              rw [Nat.sub_add_cancel (by omega)]; exact hsd
-            refine Or.inr ⟨e1 - P.Kt, β + P.Kt, by omega, by omega,
-              bev_low w hd htk0 (by omega) hsd1.shift, ?_⟩
-            unfold lowk
-            dsimp only
-            rw [if_pos htn]
-            omega
-    | ldisp st t c s' owe bud hk he hc hs =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      refine ⟨?_, ?_, fun t ht => by cases ht⟩
-      · intro _ q hq
-        exfalso
-        have := (start_views hs).1
-        try dsimp only at hq
-        omega
-      · by_cases hlv : prio cfg i ≤ prio cfg t.val
-        · by_cases hd0 : dbt cfg P i owe bud = 0
-          · exact LD.of_linv (level_ldisp hi hR hT hB hFix w hnd t c hk he hc hs hlv (hl.1 hd0)) hd0
-          · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-            obtain ⟨β', hsd', _⟩ := slack_dsp hi w (by omega) (DTr.dispatch st t c s' hk he hc hs)
-              hlv hsd
-            exact LD.of_sd hsd' (Nat.le_refl _)
-        · rcases hf t.val rfl (by omega) with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · exact LD.of_linv (level_ldisp_low w t c hk he hc hs (by omega) (by omega) hwin) hd0
-          · exact LD.of_sd (sd_ldisp_low w t c hk he hc hs (by omega) (by omega) hsd) hde
-    | drop st t owe bud he => exact ⟨hnd, hl, fun t ht => by cases ht⟩
-    | repend st t owe bud hot => exact ⟨hnd, hl, fun t ht => by cases ht⟩
-    | stale st t c owe bud hk hot hc =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      have htn : t < NT.val := (ho t hot).1
-      have hbm : budg cfg P i (Function.update bud t false) ≤ budg cfg P i bud := by
-        refine budg_mono fun v hv => ?_
-        by_cases hvt : v = t
-        · subst hvt; simp at hv
-        · rw [Function.update_of_ne hvt] at hv; exact hv
-      refine ⟨?_, ?_, fun t ht => by cases ht⟩
-      · intro _ q hq
-        try dsimp only at hq
-        omega
-      · by_cases hlv : t ∈ lvl cfg i
-        · have hdu := debt_unset (cfg := cfg) (P := P) hlv hot
-          have hdd : dbt cfg P i (Function.update owe t false) (Function.update bud t false) + P.Kd
-              ≤ dbt cfg P i owe bud := by
-            unfold dbt; omega
-          by_cases hd0 : dbt cfg P i owe bud = 0
-          · have hK : P.Kd = 0 := by omega
-            have hc0 : c = 0 := by omega
-            refine LD.of_linv ?_ (by omega)
-            by_cases hQ : Quiet cfg i st
-            · exact Or.inl (stale_quiet hQ (Or.inl hc0))
-            · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
-              exact (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd).linv
-          · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-            exact LD.of_sd (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd) (by omega)
-        · have hlow : prio cfg t < prio cfg i := by
-            by_contra hc'
-            exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
-          have e : dbt cfg P i (Function.update owe t false) (Function.update bud t false)
-              = dbt cfg P i owe bud := by
-            unfold dbt
-            rw [debt_out false hlv, budg_out false hlv]
-          rw [e]
-          rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · refine LD.of_linv ?_ hd0
-            by_cases hQ : Quiet cfg i st
-            · exact Or.inl (stale_quiet hQ (Or.inr ⟨htn, hlow⟩))
-            · exact (stale_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
-          · exact LD.of_sd (stale_low w htn hlow (htk t rfl) (by omega) hsd) hde
-    | rept st t c owe bud hk hot hb hkt hc =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      have htn : t < NT.val := (ho t hot).1
-      refine ⟨?_, ?_, fun t ht => by cases ht⟩
-      · intro _ q hq
-        try dsimp only at hq
-        omega
-      · by_cases hlv : t ∈ lvl cfg i
-        · have hbu := budg_unset (cfg := cfg) (P := P) hlv hb
-          have hdd : dbt cfg P i owe (Function.update bud t false) + P.Kt
-              = dbt cfg P i owe bud := by
-            unfold dbt; omega
-          by_cases hd0 : dbt cfg P i owe bud = 0
-          · have hK : P.Kd = 0 := by omega
-            have hc0 : c = 0 := by omega
-            refine LD.of_linv ?_ (by omega)
-            by_cases hQ : Quiet cfg i st
-            · exact Or.inl (stale_quiet hQ (Or.inl hc0))
-            · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
-              exact (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd).linv
-          · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-            exact LD.of_sd (stale_lvl hk htn (mem_lvl.mp hlv).2 hc (by omega) hsd) (by omega)
-        · have hlow : prio cfg t < prio cfg i := by
-            by_contra hc'
-            exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
-          have e : dbt cfg P i owe (Function.update bud t false) = dbt cfg P i owe bud := by
-            unfold dbt
-            rw [budg_out false hlv]
-          rw [e]
-          rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · refine LD.of_linv ?_ hd0
-            by_cases hQ : Quiet cfg i st
-            · exact Or.inl (stale_quiet hQ (Or.inr ⟨htn, hlow⟩))
-            · exact (stale_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
-          · exact LD.of_sd (stale_low w htn hlow (htk t rfl) (by omega) hsd) hde
-    | rdrop st t c owe bud hk he hc hpd =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      obtain ⟨htn, hrel, _⟩ := elig_views.mp he
-      refine ⟨?_, ?_, fun t ht => by cases ht⟩
-      · intro _ q hq
-        try dsimp only at hq
-        omega
-      · by_cases hlv : t ∈ lvl cfg i
-        · have hnq : ¬ Quiet cfg i st := by
-            intro hQ
-            have h1 : st.pend t + st.run t = 0 := hQ.1 t hlv
-            omega
-          by_cases hd0 : dbt cfg P i owe bud = 0
-          · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
-            exact LD.of_linv
-              (rdrop_lvl hk htn (mem_lvl.mp hlv).2 hc (Nat.le_of_lt hpd) hsd).linv hd0
-          · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-            exact LD.of_sd (rdrop_lvl hk htn (mem_lvl.mp hlv).2 hc (Nat.le_of_lt hpd) hsd)
-              (Nat.le_refl _)
-        · have hlow : prio cfg t < prio cfg i := by
-            by_contra hc'
-            exact hlv (mem_lvl.mpr ⟨htn, by omega⟩)
-          rcases hf t rfl hlow with ⟨hd0, hwin, _⟩ | ⟨e1, β, he1, hde, hsd, hlb⟩
-          · refine LD.of_linv ?_ hd0
-            by_cases hQ : Quiet cfg i st
-            · exact Or.inl (rdrop_quiet hQ (Nat.sub_le _ _) ⟨htn, hlow⟩)
-            · exact (rdrop_low w htn hlow (htk t rfl) (by omega) (hwin.sd hQ)).linv
-          · exact LD.of_sd (rdrop_low w htn hlow (htk t rfl) (by omega) hsd) hde
-    | sec st owe bud t ht hot hr hjob hre =>
-      try dsimp only at hl hf ho hbo htk ⊢
-      have hv : st.re t - P.Kd + P.Kd ≤ st.re t := by omega
-      refine ⟨hnd, ?_, fun t ht => by cases ht⟩
-      by_cases hlv : t ∈ lvl cfg i
-      · have e : dbt cfg P i (Function.update owe t true) bud = dbt cfg P i owe bud + P.Kd := by
-          unfold dbt
-          rw [debt_set hlv hot]
-          omega
-        rw [e]
-        have hnq : ¬ Quiet cfg i st := by
-          intro hQ
-          have h1 : st.pend t + st.run t = 0 := hQ.1 t hlv
-          have h2 : 0 < st.run t := (w.run_iff t ht).mpr hjob
-          omega
-        by_cases hd0 : dbt cfg P i owe bud = 0
-        · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hnq
-          exact LD.of_sd (sec_gain ht hv (Or.inr ⟨hjob, (mem_lvl.mp hlv).2⟩) hsd) (by omega)
-        · obtain ⟨β, hsd⟩ := hl.2 (by omega)
-          exact LD.of_sd (sec_gain ht hv (Or.inr ⟨hjob, (mem_lvl.mp hlv).2⟩) hsd) (Nat.le_refl _)
-      · have e : dbt cfg P i (Function.update owe t true) bud = dbt cfg P i owe bud := by
-          unfold dbt
-          rw [debt_out true hlv]
-        rw [e]
-        have hv0 : st.re t - P.Kd + 0 ≤ st.re t := by omega
-        refine ⟨fun hd0 => ?_, fun hd => ?_⟩
-        · by_cases hQ : Quiet cfg i st
-          · exact Or.inl hQ
-          · obtain ⟨β, hsd⟩ := (hl.1 hd0).sd hQ
-            exact (sec_gain (D := 0) ht hv0 (Or.inl rfl) hsd).linv
-        · obtain ⟨β, hsd⟩ := hl.2 hd
-          exact ⟨β, sec_gain (δ := dbt cfg P i owe bud) (D := 0) ht hv0 (Or.inl rfl) hsd⟩
+    exact nstep_inv (Rch := NRch cfg P) hNT hprio hi hR hT hB hFix hKd hdead
+      ⟨n.x.late, n.owe, n.bud, hr⟩ (nreach_wf hr) ih hs
 
 /-- The structure invariant in every state of `NRch`. -/
 theorem nrch_wf {cfg : logic.Config NT NR NP} {P : Params} {st : St NT NR NL}
