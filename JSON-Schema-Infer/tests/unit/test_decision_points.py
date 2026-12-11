@@ -270,7 +270,8 @@ def test_describe_follows_the_default_state_of_an_entry(monkeypatch: pytest.Monk
     monkeypatch.setattr(registry, "TECHNIQUES", changed)
     by_id = {entry.id: entry for entry in registry.describe()}
     assert by_id["values.bounds"].default_enabled is True
-    assert by_id["decide.mdl"].default_enabled is False
+    assert by_id["decide.mdl"].default_enabled is True  # implemented since the DecisionEngine
+    assert by_id["values.format"].default_enabled is False
 
 
 def test_an_unregistered_serving_id_is_refused() -> None:

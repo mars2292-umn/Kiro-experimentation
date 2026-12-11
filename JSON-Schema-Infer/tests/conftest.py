@@ -77,6 +77,36 @@ def empty_bundle(tmp_path: Path) -> Path:
     return write_bundle(tmp_path / "empty-bundle", bundle_id="empty")
 
 
+@pytest.fixture
+def all_techniques(monkeypatch: pytest.MonkeyPatch) -> dict:
+    """A registry in which every Technique is implemented and on by default, as it will be when the tool is complete."""
+    import dataclasses
+
+    from jsinfer.config import registry
+
+    specs = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
+    monkeypatch.setattr(registry, "TECHNIQUES", specs)
+    return specs
+
+
+@pytest.fixture
+def make_ctx(empty_bundle: Path):  # noqa: ANN201
+    """``make_ctx(config=None, bundle=None, models=None)``: an inference context.
+
+    The Run_Configuration is the defaults when none is given, and the
+    Model_Bundle the ``empty_bundle`` fixture (a bundle or its directory may
+    be given). ``models`` maps a Decision_Model artifact name to a stub.
+    """
+    from jsinfer.decide.context import make_context
+    from jsinfer.learn.bundle import ModelBundle
+
+    def build(config=None, bundle=None, models=None):  # noqa: ANN001, ANN202
+        held = bundle if isinstance(bundle, ModelBundle) else ModelBundle.open(bundle if bundle is not None else empty_bundle)
+        return make_context(config, held, models=models)
+
+    return build
+
+
 SCHEMA_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "schemas"
 
 

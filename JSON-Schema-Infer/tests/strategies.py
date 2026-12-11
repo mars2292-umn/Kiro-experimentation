@@ -1157,3 +1157,66 @@ def _pattern_cases(draw: st.DrawFn) -> tuple[Ast, str]:
         replacement = draw(st.sampled_from(["", *LINE_TERMINATORS, "a", "0", "😀"]) | st.characters(exclude_categories=["Cs"]))
         return ast, member[:at] + replacement + member[at + 1 :]
     return ast, member
+
+
+# --- Decision_Points for the DecisionEngine (Property 30) ---------------------------------------------------------
+
+EXCEPTION_ENCODING = "robust.mdl_exceptions"
+DECISION_PATTERNS = (None, "^(?:[0-9]+)$(?!\\n)", "^(?:[0-9]+|[a-z]+)$(?!\\n)", "^(?:a|b|c)$(?!\\n)")
+"""What a `string_constraint` candidate may hold: no Pattern, or one of one, two or three alternatives."""
+
+
+@st.composite
+def decision_cases(draw: st.DrawFn) -> dict[str, Any]:
+    """A Decision_Point for the engine, described in plain values.
+
+    ``kind``; ``off``, the Techniques switched off; ``models``, the
+    calibrated probabilities of the stub Decision_Models the bundle holds
+    (``synthetic`` and ``weak``, each present or not); ``extreme``, what a
+    bound's tie rule reads; and ``candidates``, each a dict with
+    ``technique`` (or ``None``), ``outcome``, ``order``, the stub ``bits``
+    (model, data, exception), the rows it ``rejects``, whether it is
+    ``withheld``, and a ``pattern`` for a string candidate.
+
+    Bits and order keys come from small ranges, so that equal description
+    lengths, equal model bits and equal order keys are all common. At a
+    Judgment_Call kind the widening candidates are the kind's two classes.
+    """
+    from jsinfer.decide.engine import JUDGMENT_CLASSES
+
+    # Half of the cases are Judgment_Calls, the five kinds with a Decision_Model step.
+    kind = draw(st.sampled_from(registry.decision_point_kinds()) | st.sampled_from(sorted(JUDGMENT_CLASSES)))
+    serving = registry.decision_point(kind).serving
+    gates = [gate for _, gate in registry.decision_point(kind).gates]
+    switches = sorted({*serving, *gates, "decide.mdl", "decide.weak_supervision", EXCEPTION_ENCODING})
+    off = draw(st.lists(st.sampled_from(switches), unique=True, max_size=len(switches)))
+    if "decide.mdl" in off:
+        off.append("structure.hybrid_record_map")  # it requires `decide.mdl`
+    probability = st.sampled_from([(0.2, 0.8), (0.5, 0.5), (0.8, 0.2), (0.5, 0.5)])
+    models = {trained: draw(st.none() | probability) for trained in ("synthetic", "weak")}
+
+    def bits(bearing: bool) -> tuple[int, int, int]:
+        return (draw(st.integers(0, 3)), draw(st.integers(0, 3)), draw(st.integers(0, 2)) if bearing else 0)
+
+    def candidate(technique: str | None, outcome: Any, bearing: bool) -> dict[str, Any]:
+        return {
+            "technique": technique, "outcome": outcome, "order": (draw(st.integers(0, 1)), draw(st.integers(0, 1))), "bits": bits(bearing),
+            "rejects": tuple(sorted(draw(st.sets(st.integers(0, 3), min_size=1, max_size=2)))) if bearing else (),
+            "withheld": not bearing and draw(st.integers(0, 9)) == 0,
+            "pattern": draw(st.sampled_from(DECISION_PATTERNS)) if kind == "string_constraint" else None,
+        }  # fmt: skip
+
+    producers = [technique for technique in serving if not technique.startswith("decide.dm_")]
+    candidates: list[dict[str, Any]] = []
+    if kind in JUDGMENT_CLASSES:
+        candidates += [candidate(None, name, False) for name in JUDGMENT_CLASSES[kind]]
+    else:
+        fallback = {"array_pattern": "plain_array", "bound": "omit", "value_exception": "widen"}.get(kind)
+        if fallback is not None and draw(st.booleans()):
+            candidates.append(candidate(None, fallback, False))
+        for index in range(draw(st.integers(0, 4))):
+            outcome: Any = index * 2 if kind == "bound" else f"c{index}"
+            candidates.append(candidate(draw(st.sampled_from([*producers, None])), outcome, False))
+    for index in range(draw(st.integers(0, 2))):
+        candidates.append(candidate(draw(st.sampled_from([EXCEPTION_ENCODING, *producers, None])), f"e{index}", True))
+    return {"kind": kind, "off": off, "models": models, "extreme": draw(st.integers(0, 9)), "candidates": draw(st.permutations(candidates))}

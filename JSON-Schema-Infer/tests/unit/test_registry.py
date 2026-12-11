@@ -162,13 +162,13 @@ def test_a_duplicate_id_in_the_table_fails_at_import(monkeypatch: pytest.MonkeyP
     assert source is not None
     with open(source, encoding="utf-8") as handle:
         text = handle.read()
-    line = '    technique("decide.mdl", "must"),\n'
+    line = '    technique("values.bounds", "must"),\n'
     assert text.count(line) == 1
     namespace = {"__name__": "jsinfer.config._registry_with_duplicate"}
     # dataclasses resolves the annotations of a class through sys.modules[cls.__module__].
     monkeypatch.setitem(sys.modules, namespace["__name__"], registry)
     # The re-run module defines its own RegistryError class, so match on the base class and the message.
-    with pytest.raises(ValueError, match="'decide.mdl' is registered twice"):
+    with pytest.raises(ValueError, match="'values.bounds' is registered twice"):
         exec(compile(text.replace(line, line + line), source, "exec"), namespace)
 
 

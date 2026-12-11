@@ -440,7 +440,7 @@ The resolution order is:
 3. If enabled techniques produced candidates, use registry priority (19.7, 28.7).
 4. Otherwise apply the Decision_Point's Fallback_Behavior (28.4).
 
-A winner chosen by step 1 or step 3 then goes through the exception check described below (17.2, 17.3).
+A winner chosen by step 1 or step 3 then goes through the exception check described below (17.2, 17.3). This includes a step 1 winner chosen in bits between the two classes after equal probabilities. Step 3 selects a widening candidate when one is offered (a Technique's before one the analyzer offers itself, which has no Technique and ranks last), so the check always has a widening winner to compare with.
 
 A `DecisionPointSpec` can declare a tie rule that a requirement mandates, and the engine applies it before the generic 19.4 chain:
 

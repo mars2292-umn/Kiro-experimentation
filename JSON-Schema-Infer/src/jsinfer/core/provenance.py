@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from jsinfer.config import registry
+from jsinfer.config import registry, thresholds
 from jsinfer.core.sampling import SampleInfo
 
 FALLBACK_PREFIX: Final = "fallback:"
@@ -36,6 +36,7 @@ FALLBACK_REASONS: Final = ("disabled", "missing-threshold", "missing-model", "wi
 RESOLUTION_METHODS: Final = ("decision_model", "mdl", "priority", "fallback")
 MDL_COMPARISON: Final = "MDL comparison"
 DECISION_MODEL_COMPARISON: Final = "Decision_Model comparison"
+MODEL_SELECTION_CRITERIA: Final = ("BIC",)
 # How a relaxation was shown to accept every document accepted before it (Requirement 3 criterion 5).
 MONOTONICITY: Final = ("widening-check", "next-pass")
 
@@ -159,8 +160,8 @@ class Cutoff:
     ``source`` is "MDL comparison", "Decision_Model comparison", the name of a
     model-selection criterion, or the name of a registered Learned_Threshold.
     A threshold has a ``value``; a comparison has the compared ``scores``.
-    The source is stored as given: the check against the registry of
-    Learned_Thresholds is added with that registry.
+    Any other source is refused, so every recorded cut-off has one of the
+    four sources.
     """
 
     source: str
@@ -170,6 +171,11 @@ class Cutoff:
     def __post_init__(self) -> None:
         if not isinstance(self.source, str) or not self.source:
             raise ValueError("a cut-off names its source")
+        if self.source not in (MDL_COMPARISON, DECISION_MODEL_COMPARISON, *MODEL_SELECTION_CRITERIA) and self.source not in thresholds.THRESHOLDS:
+            raise ValueError(
+                f"the source of a cut-off is {MDL_COMPARISON!r}, {DECISION_MODEL_COMPARISON!r}, a model-selection criterion "
+                f"({', '.join(MODEL_SELECTION_CRITERIA)}) or a registered Learned_Threshold, not {self.source!r}"
+            )
         if (self.value is None) == (self.scores is None):
             raise ValueError("a cut-off holds a value or the compared scores, one of the two")
         if self.value is not None and not _is_number(self.value):

@@ -168,7 +168,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("robust.mdl_exceptions", "should"),
     technique("robust.change_point", "could", sample_param="sample.changepoint"),
     # Decisions
-    technique("decide.mdl", "must"),
+    technique("decide.mdl", "must", implemented=True),
     technique("decide.dm_record_map", "must"),
     technique("decide.dm_closed_record", "must"),
     technique("decide.dm_tuple_list", "must"),
@@ -233,7 +233,9 @@ class DecisionPointSpec:
     it in words. ``tie_rule`` names the description-length tie rule a
     requirement mandates for the kind, if any. ``gates`` holds pairs
     ``(technique, gate)``: the serving Technique serves the kind only while
-    the gate Technique is enabled as well.
+    the gate Technique is enabled as well. ``always_mdl`` marks a kind whose
+    requirement selects by description length whatever the state of
+    ``decide.mdl``: the DecisionEngine's MDL step always runs for it.
     """
 
     kind: str
@@ -242,8 +244,11 @@ class DecisionPointSpec:
     fallback: Callable[..., Outcome]
     tie_rule: str | None = None
     gates: tuple[tuple[str, str], ...] = ()
+    always_mdl: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.always_mdl, bool):
+            raise RegistryError(f"Decision_Point {self.kind!r}: always_mdl must be a bool")
         if not isinstance(self.kind, str) or _KIND.fullmatch(self.kind) is None:
             raise RegistryError(f"Decision_Point kind {self.kind!r} is not a lower-case name")
         # A bare string here would be read character by character.
@@ -416,6 +421,7 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         fallback_doc="none (no Format or Pattern)",
         fallback=constant("none"),
         tie_rule="no_pattern_then_fewer_subpatterns",
+        always_mdl=True,
     ),
     DecisionPointSpec(
         kind="closed_or_open_enum",
@@ -423,6 +429,7 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         fallback_doc="open",
         fallback=constant("open"),
         tie_rule="open",
+        always_mdl=True,
         # The Decision_Model judges the estimate's candidates, so it has nothing to judge without it (15.7).
         gates=(("decide.dm_closed_enum", "values.enum_estimation"),),
     ),
@@ -432,6 +439,7 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         fallback_doc="omit",
         fallback=constant("omit"),
         tie_rule="nearest_observed_extreme",
+        always_mdl=True,
     ),
     DecisionPointSpec(
         kind="document_outlier",
