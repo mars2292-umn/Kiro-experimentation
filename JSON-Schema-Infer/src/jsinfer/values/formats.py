@@ -5,10 +5,12 @@ accepts it under ``{"format": f}``. Each distinct string is checked once
 per Format, and its verdicts are one bit mask: bit i for ``FORMATS[i]``.
 
 One more bit, ``DOTTED_HOSTNAME``, is set when the string satisfies
-``hostname`` and contains a ``.``. Every short word of letters, digits and
-hyphens is a single-label hostname, so such words alone are no evidence of
-the Format: ``hostname`` is a candidate only when some string has that bit.
-The rule does not change which strings satisfy the Format.
+``hostname``, has two or more labels, and its last label holds a letter.
+Every short word of letters, digits and hyphens is a single-label hostname,
+and a top-level domain is never all digits, so words, decimal numbers
+(``1.5``), version numbers and IPv4 addresses are no evidence of the
+Format: ``hostname`` is a candidate only when some string has that bit. The
+rule does not change which strings satisfy the Format.
 
 The functions take any strings, so the keys of a Map Path are served by the
 same code as string values.
@@ -33,9 +35,15 @@ def format_mask(text: str, validator: Validator) -> int:
     for index, name in enumerate(FORMATS):
         if validator.satisfies_format(name, text):
             mask |= 1 << index
-    if mask & _HOSTNAME and "." in text:
+    if mask & _HOSTNAME and names_a_host(text):
         mask |= DOTTED_HOSTNAME
     return mask
+
+
+def names_a_host(text: str) -> bool:
+    """Whether a hostname is evidence of the Format: two or more labels, the last of them holding a letter."""
+    labels = text.rstrip(".").split(".")
+    return len(labels) > 1 and any(char.isalpha() for char in labels[-1])
 
 
 def format_masks(strings: Iterable[str], validator: Validator) -> dict[str, int]:

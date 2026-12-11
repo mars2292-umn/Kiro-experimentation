@@ -49,9 +49,13 @@ def select(ctx: Any, documents: list[str], sources: Any = None) -> Any:
 
 
 def test_two_satisfying_candidates_one_emitted_the_other_an_alternative(make_ctx) -> None:
+    def hostname(strings: Any, ctx: Any) -> list[StringCandidate]:
+        return [StringCandidate("values.format", "format", "hostname")]
+
     ctx = make_ctx()
-    documents = ["12.5", "7.25", "0.5", "300.125"] * 30  # decimal strings, and every one a dotted hostname
-    candidate, record = select(ctx, documents)
+    documents = ["12.5", "7.25", "0.5", "300.125"] * 30  # decimal strings, and every one satisfies `hostname`
+    assert [c.value for c in inferrer.format_source(dict.fromkeys(documents, 1), ctx)] == []  # which they are no evidence of
+    candidate, record = select(ctx, documents, [("values.latent_type", inferrer.latent_source), ("values.format", hostname)])
     assert (candidate.technique, candidate.keyword, candidate.value) == (latent.TECHNIQUE, "pattern", latent.PATTERNS[latent.DECIMAL])
     assert record.technique == latent.TECHNIQUE and record.support == Support(120, 120) and record.resolution.method == "mdl"
     assert record.details == {"latent_type": "decimal"}  # a Pattern of the fragment carries no mark
@@ -116,9 +120,9 @@ def test_the_two_sources_are_registered_in_priority_order() -> None:
 
 def test_a_closed_enum_path_has_no_bounds(make_ctx) -> None:
     ctx = make_ctx()
-    found = infer(ctx, [3, 4, "ab", "abc"] * 5)
-    assert found.closed_enum and node_to_document(found.node) == {"type": ["integer", "string"], "enum": [3, 4, "ab", "abc"]}
-    assert set(found.records) == {"type", "enum"} and decisions(ctx, "bound") == []
+    found = infer(ctx, [1000003, 99, "red", "green"] * 5)
+    assert found.closed_enum and node_to_document(found.node) == {"type": ["integer", "string"], "enum": [99, 1000003, "green", "red"]}
+    assert set(found.records) == {"type", "enum"} and decisions(ctx, "bound") == []  # the bounds tried for the open candidate are not recorded
     assert found.records["type"].technique == "baseline:type" and found.records["type"].support == Support(20, 20)
 
 
@@ -196,3 +200,39 @@ def test_array_and_map_bounds(make_ctx) -> None:
     assert {entry["details"]["quantities"] for entry in decisions(ctx, "bound")} == {160}
     none = ValueInferrer().decide_array_bounds(view(["x", "y"]), make_ctx())
     assert none[0].limit is None and none[1].limit is None
+
+
+# --- the open enum candidate is the Path as it would be emitted open -----------------------------
+
+
+def test_values_under_a_format_or_bounds_stay_open_though_each_is_seen_twice(make_ctx) -> None:
+    ctx = make_ctx()
+    dates = infer(ctx, [f"2024-01-{day:02d}" for day in range(1, 29)] * 2)
+    assert not dates.closed_enum and node_to_document(dates.node) == {"type": ["string"], "x-latent-type": "date", "format": "date"}
+    (entry,) = decisions(ctx, "closed_or_open_enum")
+    scores = {c["outcome"]: c["score"] for c in entry["candidates"]}
+    assert entry["method"] == "mdl" and scores["open"] < scores["closed"]  # coded as dates, the strings are short
+    ctx = make_ctx()
+    integers = infer(ctx, list(range(100)) * 2)
+    assert not integers.closed_enum and node_to_document(integers.node) == {"type": ["integer"], "minimum": 0, "maximum": 100}
+    # The bounds were tried once for the open candidate and decided once for the Path: each is recorded once.
+    assert sorted(entry["details"]["keyword"] for entry in decisions(ctx, "bound")) == ["maximum", "minimum"]
+
+
+def test_a_few_values_seen_often_still_close(make_ctx) -> None:
+    assert infer(make_ctx(), ["red", "green", "blue"] * 10).closed_enum
+    hosts = infer(make_ctx(), ["www.example.org", "example.com", "a.b.c"] * 4)
+    assert node_to_document(hosts.node) == {"type": ["string"], "format": "hostname", "enum": ["a.b.c", "example.com", "www.example.org"]}
+
+
+def test_non_integral_numbers_get_bounds(make_ctx) -> None:
+    ctx = make_ctx()
+    found = infer(ctx, [value / 100 for value in range(1, 100)])  # each seen once: open
+    assert node_to_document(found.node) == {"type": ["number"], "minimum": 0, "maximum": 1}
+    selected = {entry["details"]["keyword"]: entry["selected"] for entry in decisions(ctx, "bound")}
+    assert selected == {"minimum": "0", "maximum": "1"}
+
+
+def test_decimal_strings_are_not_hostnames(make_ctx) -> None:
+    found = infer(make_ctx(), ["1.5", "2.25", "0.5", "1.5"])
+    assert node_to_document(found.node)["pattern"] == latent.PATTERNS["decimal"] and "format" not in node_to_document(found.node)

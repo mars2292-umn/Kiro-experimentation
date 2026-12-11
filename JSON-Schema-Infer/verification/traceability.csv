@@ -461,3 +461,7 @@ criterion,method,evidence,primary
 16.9,Example,test:tests/unit/test_values_bounds.py::test_a_lone_extreme_keeps_a_candidate_one_of_its_rungs_still_gives,no
 16.10,Example,test:tests/unit/test_values_bounds.py::test_the_sum_of_a_tenth_and_two_tenths_as_parsed,no
 16.10,Example,test:tests/unit/test_values_bounds.py::test_outward_rounding_is_exact,no
+13.10,Example,test:tests/unit/test_values_latent_formats.py::test_a_dotted_name_whose_last_label_has_no_letter_is_no_evidence_of_hostname,no
+15.6,Example,test:tests/unit/test_values_inferrer.py::test_values_under_a_format_or_bounds_stay_open_though_each_is_seen_twice,no
+16.1,Example,test:tests/unit/test_values_inferrer.py::test_non_integral_numbers_get_bounds,no
+19.1,Example,test:tests/unit/test_mdl_scorer.py::test_a_quantity_score_codes_non_integral_numbers_and_counts,no

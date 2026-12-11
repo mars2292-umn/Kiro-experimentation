@@ -14,7 +14,8 @@ Technique on.
   strings have no common one.
 * The Format candidates must be the Formats at least one string satisfies
   under the Validator; ``hostname`` among them exactly when a satisfying
-  string has a ``.`` (Requirement 13.10).
+  string has two or more labels, the last holding a letter (Requirement
+  13.10).
 """
 
 from __future__ import annotations
@@ -69,6 +70,11 @@ def reference_common(strings: list[str]) -> str | None:
     return kinds.pop() if len(kinds) == 1 else None
 
 
+def reference_host(text: str) -> bool:
+    """Two or more labels, the last holding a letter."""
+    return re.fullmatch(r"(?s).*\.[^.]*[^\W\d_][^.]*\.*", text) is not None
+
+
 # Feature: json-schema-inference, Property 22: Scalar typing
 @given(scalar_documents())
 def test_scalar_typing(bundle: ModelBundle, documents: list[list[Any]]) -> None:
@@ -103,6 +109,6 @@ def test_scalar_typing(bundle: ModelBundle, documents: list[list[Any]]) -> None:
 
     # The Format candidates.
     satisfied = {name for name in FORMATS if any(VALIDATOR.is_valid(VALIDATOR.compile({"format": name}), text) for text in strings)}
-    dotted = any("." in text and VALIDATOR.is_valid(VALIDATOR.compile({"format": "hostname"}), text) for text in strings)
+    dotted = any(reference_host(text) and VALIDATOR.is_valid(VALIDATOR.compile({"format": "hostname"}), text) for text in strings)
     offered = {candidate.value for candidate in format_source(dict.fromkeys(strings, 1), ctx)}
     assert offered == satisfied - (set() if dotted else {"hostname"})

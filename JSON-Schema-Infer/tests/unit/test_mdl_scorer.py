@@ -535,7 +535,14 @@ def test_a_quantity_score_codes_integers_as_the_node_would() -> None:
 def test_a_quantity_score_codes_non_integral_numbers_and_counts() -> None:
     numbers = [(0.5, 3), (0.25, 1)]
     assert close(SCORER.quantity_score("number", numbers, 0, 1).data_bits, SCORER._number_bits(N({"minimum": 0, "maximum": 1}), numbers))
-    assert SCORER.quantity_score("number", numbers, 0).data_bits == SCORER.quantity_score("number", numbers).data_bits  # one side alone saves nothing
+    # One limit alone: the distance from it in units of the value's last decimal place.
+    assert close(SCORER.quantity_score("number", numbers, 0).data_bits, 3 * (LN0(1) + LN0(5)) + LN0(2) + LN0(25))
+    assert close(SCORER.quantity_score("number", numbers, 0.25).data_bits, 3 * (LN0(1) + LN0(2)) + LN0(2) + LN0(0))
+    assert close(SCORER.quantity_score("number", numbers, None, 1).data_bits, 3 * (LN0(1) + LN0(5)) + LN0(2) + LN0(75))
+    assert close(SCORER.quantity_score("number", numbers).data_bits, 3 * (LN0(1) + LZ(5)) + LN0(2) + LZ(25))
+    assert SCORER.quantity_score("number", numbers, 0).data_bits < SCORER.quantity_score("number", numbers).data_bits
+    # The double 0.1 is a little above 1/10: the value 0.1 is at distance 0 from it, never a negative one.
+    assert close(SCORER.quantity_score("number", [(0.1, 1), (0.7, 1)], 0.1).data_bits, 2 * LN0(1) + LN0(0) + LN0(5))
     sizes = [(2, 5), (4, 1)]
     for family, (low_keyword, high_keyword) in (("length", ("minLength", "maxLength")), ("items", ("minItems", "maxItems")), ("properties", ("minProperties", "maxProperties"))):
         score = SCORER.quantity_score(family, sizes, 2, 4)

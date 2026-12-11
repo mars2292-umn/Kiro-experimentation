@@ -344,14 +344,16 @@ class ValueInferrer:
 Order at a scalar view:
 
 1. `type` (13.1, 13.2), from the `type` Baseline_Rule, so its record names `baseline:type` (26.13).
-2. Closed-or-Open-Enum (15), scored with an open candidate that uses type-only coding.
-3. String candidates from latent type (13.3), Format detection (13.4), the Semantic_Type_Classifier (13.5, 13.7), and Corpus_Advisor suggestions (24).
-4. Withhold any candidate that rejects a non-flagged string (13.6).
-5. MDL selection among the survivors (13.8, 24.7).
+2. String candidates from latent type (13.3), Format detection (13.4), the Semantic_Type_Classifier (13.5, 13.7), and Corpus_Advisor suggestions (24).
+3. Withhold any candidate that rejects a non-flagged string (13.6).
+4. MDL selection among the survivors (13.8, 24.7).
+5. Closed-or-Open-Enum (15). The open candidate is the Path as it would be emitted open: the type, the selected Format or Pattern, and the bounds of step 7, which are found for it without being recorded (15.6). Both candidates carry the selected Format or Pattern.
 6. Pattern induction, if there is no Format and the view is not a Closed_Enum (14).
-7. Bounds (16).
+7. Bounds, if the view is not a Closed_Enum (16).
 
-Format checks run once per distinct value through cached validators `{"format": f}` with `validate_formats=True`. A `hostname` candidate also needs one satisfying string with a `.` (13.10): single-label hostnames are ordinary words, so they alone are no evidence of the Format. The rule rides in a spare bit of the cached verdict mask, so it costs nothing extra.
+The enum is decided after the string Constraint so that the open candidate is coded as in the Judgment-call table below. Coded by type alone, it lost to the closed candidate on every Path of long values each seen in two documents, dates and bounded numbers included (found in 21, decided 2026-12-11). Free text of that kind still closes: listing a literal once is shorter than coding it twice, and the Good–Turing charge is zero without singletons. Whether the MDL path needs a further charge is left to the M2 evaluation; the Decision_Model is the primary resolver.
+
+Format checks run once per distinct value through cached validators `{"format": f}` with `validate_formats=True`. A `hostname` candidate also needs one satisfying string with two or more labels and a letter in the last one (13.10): single-label hostnames are ordinary words, and `1.5`, `1.2.3` and `192.168.0.1` satisfy the Format without being domain names, so they are no evidence of it. The rule rides in a spare bit of the cached verdict mask, so it costs nothing extra.
 
 **Pattern induction** (`values/patterns.py`) is FlashProfile-style:
 
@@ -1130,7 +1132,7 @@ All lengths are in bits. `DL(candidate) = M(node) + D(node, view)`, where D incl
 - **Type choice.** `CAT(type counts)` over the listed types, or over all 7 when `type` is absent.
 - **enum / const.** `CAT(member counts)` replaces the type-specific value code for those rows. `const` costs 0.
 - **integer.** With both bounds, `UNI(max − min + 1)` per value. With only a minimum, `LN0(v − min)`; with only a maximum, `LN0(max − v)`. Unbounded, `LZ(v)`. Exclusive bounds shift the range by 1.
-- **number (non-integral).** Per value `LN0(d)` for d decimal places, plus `UNI((max − min)·10^d + 1)` with both bounds, else `LZ(m)`.
+- **number (non-integral).** Per value `LN0(d)` for d decimal places, plus `UNI((max − min)·10^d + 1)` with both bounds; with only a minimum, `LN0(⌊(v − min)·10^d⌋)`, and with only a maximum, `LN0(⌊(max − v)·10^d⌋)`, as for an integer; unbounded, `LZ(m)`. Without the one-sided code a minimum alone saved nothing, and since the minimum is decided first with the maximum omitted, no non-integral Path ever got a bound (found in 21, decided 2026-12-11).
 - **string.**
   - Length: `UNI(maxLength − minLength + 1)`, one-sided `LN0`, or `LN0(len)` when unbounded.
   - Characters with a `pattern`: the alternative index `UNI(b)` plus, per token, `log2|class|` per character, 0 for literals, and the repetition count as `UNI(max − min + 1)` or `LN0`.

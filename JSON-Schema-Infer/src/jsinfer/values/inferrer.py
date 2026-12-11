@@ -3,20 +3,22 @@
 ``ValueInferrer.infer_scalar`` runs, in this order:
 
 1. the ``type`` Baseline_Rule;
-2. the Closed-or-Open-Enum Judgment_Call;
-3. the sources of string candidates (Latent_Types and Format detection
-   here; the Semantic_Type_Classifier, corpus suggestions and pattern
-   induction register as further sources in their own tasks);
-4. withholding: a candidate Format or Pattern that rejects a non-flagged
+2. the sources of string candidates (Latent_Types and Format detection
+   here; the Semantic_Type_Classifier and corpus suggestions register as
+   further sources in their own tasks);
+3. withholding: a candidate Format or Pattern that rejects a non-flagged
    string under the Validator is left out, and recorded in the report;
-5. selection: the surviving candidate with the lowest description length is
+4. selection: the surviving candidate with the lowest description length is
    the only Format or Pattern of the Path, the others are the alternatives
    listed in its record;
-6. the induction sources, when the Path has no selected Format and is not a
-   Closed_Enum (none in this module yet);
-7. bounds: ``minimum`` and ``maximum`` over the numbers, ``minLength`` and
-   ``maxLength`` over the code-point lengths of the strings when no Format
-   was selected; none of them for a Closed_Enum.
+5. the Closed-or-Open-Enum Judgment_Call. Its open candidate is the Path as
+   it would be emitted open: the type, the selected Format or Pattern, and
+   the bounds of step 7, which are found for it without being recorded;
+6. the induction sources, when the Path has no selected Format or Pattern
+   and is not a Closed_Enum (none in this module yet);
+7. bounds, when the Path is not a Closed_Enum: ``minimum`` and ``maximum``
+   over the numbers, ``minLength`` and ``maxLength`` over the code-point
+   lengths of the strings when no Format was selected.
 
 A string-candidate source is a function ``source(strings, ctx)`` from the
 distinct strings of the Path, with their counts, to the candidates it
@@ -29,16 +31,17 @@ arrays and Maps for the Structure_Analyzer.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
 from jsinfer.core.jsonvalue import JType
 from jsinfer.core.provenance import ProvenanceRecord, Support, laplace
+from jsinfer.core.report import ReportBuilder
 from jsinfer.core.schema_model import SchemaNode
 from jsinfer.core.views import View
-from jsinfer.decide.engine import Candidate, DecisionPoint
+from jsinfer.decide.engine import Candidate, DecisionEngine, DecisionPoint
 from jsinfer.io.validator import CompileError
 from jsinfer.values import formats, latent
 from jsinfer.values.bounds import BoundDecision, decide_bounds
@@ -164,6 +167,13 @@ def _apply(bound: BoundDecision, kw: dict[str, Any], records: dict[str, Provenan
         kw[bound.keyword], records[bound.keyword] = bound.limit, bound.record
 
 
+def _unrecorded(ctx: InferenceContext) -> InferenceContext:
+    """The same context writing to a report of its own, for a decision that is tried and not kept."""
+    shadow = replace(ctx, report=ReportBuilder())
+    shadow.engine = DecisionEngine(shadow)
+    return shadow
+
+
 def _strings(view: View) -> dict[str, int]:
     ids, counts = np.unique(view.array("value"), return_counts=True)
     return {view.store.values[value_id]: count for value_id, count in zip(ids.tolist(), counts.tolist(), strict=True)}
@@ -180,14 +190,12 @@ class ValueInferrer:
             return ScalarNode(SchemaNode(), {})
         kw: dict[str, Any] = {"type": typed[0]}
         records: dict[str, ProvenanceRecord] = {"type": typed[1]}
-        enum: EnumDecision = decide_enum(scalars, typed[0], ctx)
-        if enum.closed and enum.keyword is not None and enum.record is not None:
-            kw[enum.keyword], records[enum.keyword] = enum.value, enum.record
 
         string_rows = scalars.of_type(JType.STRING)
         strings = _strings(string_rows)
         latent_type: str | None = None
         selected: StringCandidate | None = None
+        shared: dict[str, Any] = {}
         if strings:
             n = len(string_rows)
             if ctx.in_effect(latent.TECHNIQUE, KIND)[0]:  # type: ignore[misc]
@@ -196,24 +204,41 @@ class ValueInferrer:
                 kw[latent.ANNOTATION] = latent_type
                 records[latent.ANNOTATION] = ProvenanceRecord(latent.TECHNIQUE, Support(n, n), laplace(n, n))
             chosen = select_string_constraint(string_rows, strings, ctx)
-            if chosen is None and not enum.closed and INDUCTION_SOURCES:
-                chosen = select_string_constraint(string_rows, strings, ctx, INDUCTION_SOURCES)
             if chosen is not None:
                 selected = chosen[0]
                 kw[selected.keyword], records[selected.keyword] = selected.value, chosen[1]
+                shared[selected.keyword] = selected.value
 
-        if not enum.closed:
-            numbers = scalars.subset(np.isin(scalars.array("jtype"), (int(JType.INTEGER), int(JType.NUMBER))))
+        numbers = scalars.subset(np.isin(scalars.array("jtype"), (int(JType.INTEGER), int(JType.NUMBER))))
+
+        def bounds(within: InferenceContext) -> list[BoundDecision]:
+            """The bounds of the Path when it is not a Closed_Enum, decided and recorded in ``within``."""
+            found: list[BoundDecision] = []
             if len(numbers):
                 quantities = [view.store.values[value_id] for value_id in numbers.array("value").tolist()]
-                for bound in decide_bounds(quantities, numbers.array("doc").tolist(), "number", ctx, path=view.path):
-                    _apply(bound, kw, records)
+                found += decide_bounds(quantities, numbers.array("doc").tolist(), "number", within, path=view.path)
             if strings and not (selected is not None and selected.keyword == "format"):
                 # Under a Pattern of the fragment the strings are coded by their decomposition, not by their length.
                 coded = not (selected is not None and in_fragment(selected.value))
                 lengths = string_rows.array("size").tolist()
-                for bound in decide_bounds(lengths, string_rows.array("doc").tolist(), "length", ctx, path=view.path, coded=coded):
-                    _apply(bound, kw, records)
+                found += decide_bounds(lengths, string_rows.array("doc").tolist(), "length", within, path=view.path, coded=coded)
+            return found
+
+        def open_bounds() -> dict[str, Any]:
+            # What the open Path would hold, found without recording: a Closed_Enum decides no bound.
+            return {bound.keyword: bound.limit for bound in bounds(_unrecorded(ctx)) if bound.limit is not None}
+
+        enum: EnumDecision = decide_enum(scalars, typed[0], ctx, shared=shared, open_bounds=open_bounds)
+        if enum.closed and enum.keyword is not None and enum.record is not None:
+            kw[enum.keyword], records[enum.keyword] = enum.value, enum.record
+        else:
+            if strings and selected is None and INDUCTION_SOURCES:
+                chosen = select_string_constraint(string_rows, strings, ctx, INDUCTION_SOURCES)
+                if chosen is not None:
+                    selected = chosen[0]
+                    kw[selected.keyword], records[selected.keyword] = selected.value, chosen[1]
+            for bound in bounds(ctx):
+                _apply(bound, kw, records)
         return ScalarNode(SchemaNode(kw=kw), records, enum.closed, latent_type)
 
     @staticmethod

@@ -13,7 +13,9 @@ is never a number.
   open, with no resolution among candidates;
 * otherwise the DecisionEngine resolves between the closed candidate
   (``const`` for one value, else ``enum`` of the distinct values in canonical
-  order) and the open one (the ``type`` alone). The closed candidate is
+  order) and the open one. Both hold the ``type`` and the Path's selected
+  Format or Pattern; the open one also holds the bounds the Path would get,
+  so it is coded as the open Path would be emitted. The closed candidate is
   withheld when Document_Support fails. Its description length is its score
   on the view, the ``enum`` literals plus ``CAT(value counts)``, plus the
   Good-Turing charge ``expected_exception_bits`` for f1.
@@ -25,6 +27,7 @@ judged open has them in the report, as a rejected enum candidate.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Final
@@ -100,8 +103,16 @@ def _open(view: View, ctx: InferenceContext, statistics: EnumStatistics, techniq
     return EnumDecision(False, statistics=statistics)
 
 
-def decide_enum(view: View, type_names: list[str], ctx: InferenceContext) -> EnumDecision:
-    """Judge the scalars of ``view`` (a view of scalar rows) a Closed_Enum or open. ``type_names`` is their ``type``."""
+def decide_enum(
+    view: View, type_names: list[str], ctx: InferenceContext, *, shared: Mapping[str, Any] | None = None,
+    open_bounds: Callable[[], Mapping[str, Any]] | None = None,
+) -> EnumDecision:  # fmt: skip
+    """Judge the scalars of ``view`` (a view of scalar rows) a Closed_Enum or open. ``type_names`` is their ``type``.
+
+    ``shared`` holds the Path's other keywords that both candidates carry
+    (the selected Format or Pattern). ``open_bounds`` gives the bounds the
+    Path gets when it is open; it is called only when the engine is asked.
+    """
     if len(view) == 0:
         return EnumDecision(False)
     if not ctx.in_effect(TECHNIQUE, KIND)[0]:  # type: ignore[misc]
@@ -113,7 +124,9 @@ def decide_enum(view: View, type_names: list[str], ctx: InferenceContext) -> Enu
         return _open(view, ctx, statistics, TECHNIQUE, ALL_SINGLETONS)
     values = distinct_values(view)
     keyword, value = ("const", values[0]) if len(values) == 1 else ("enum", values)
-    closed_node, open_node = SchemaNode(kw={"type": list(type_names), keyword: value}), SchemaNode(kw={"type": list(type_names)})
+    common = {"type": list(type_names), **(shared or {})}
+    closed_node = SchemaNode(kw={**common, keyword: value})
+    open_node = SchemaNode(kw={**common, **(open_bounds() if open_bounds is not None else {})})
     scorer = ctx.scorer
     assert scorer is not None and ctx.engine is not None
     score = scorer.score(closed_node, view)

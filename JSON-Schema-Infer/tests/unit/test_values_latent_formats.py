@@ -94,6 +94,18 @@ def test_one_dotted_hostname_among_the_words_gives_the_candidate() -> None:
     assert formats.format_candidates(formats.format_masks(["alpha", "not a host. at all"], V)) == []
 
 
+@pytest.mark.parametrize("text", ["1.5", "12.250", "1.2.3", "192.168.0.1", "v1.2", "a.1", "rc.3-14"])
+def test_a_dotted_name_whose_last_label_has_no_letter_is_no_evidence_of_hostname(text: str) -> None:
+    masks = formats.format_masks([text, "alpha"], V)
+    assert V.satisfies_format("hostname", text) == bool(masks[text] & 1 << formats.FORMATS.index("hostname"))  # the verdict is unchanged
+    assert not masks[text] & formats.DOTTED_HOSTNAME and "hostname" not in formats.format_candidates(masks)
+
+
+@pytest.mark.parametrize("text", ["example.org", "a.b", "1.2.x3", "x.y-1"])
+def test_a_dotted_name_whose_last_label_has_a_letter_is_evidence(text: str) -> None:
+    assert formats.names_a_host(text) and formats.format_candidates(formats.format_masks([text, "1.5"], V)) == ["hostname"]
+
+
 def test_each_distinct_string_is_checked_once(monkeypatch: pytest.MonkeyPatch) -> None:
     validator, asked = Validator(), []
     real = validator.satisfies_format

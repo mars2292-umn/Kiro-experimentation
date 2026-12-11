@@ -790,8 +790,15 @@ class MDLScorer:
         for value, count in values:
             mantissa, exponent = decimal_parts(value)
             places = max(0, -exponent)
+            scale = 10**places
+            decimal = Fraction(mantissa) * Fraction(10) ** exponent  # the value as its shortest decimal says it
             if low is not None and high is not None:
-                body = UNI(math.floor((high - low) * 10**places) + 1)
+                body = UNI(math.floor((high - low) * scale) + 1)
+            elif low is not None:
+                # One limit alone: the distance from it in units of the last decimal place, as for an integer.
+                body = LN0(max(0, math.floor((decimal - low) * scale)))
+            elif high is not None:
+                body = LN0(max(0, math.floor((high - decimal) * scale)))
             else:
                 body = LZ(mantissa * 10 ** (exponent + places))
             terms.append(count * (LN0(places) + body))
