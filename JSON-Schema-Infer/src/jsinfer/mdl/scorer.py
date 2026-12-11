@@ -95,6 +95,7 @@ ENCODING_CONSTANTS: Final[dict[str, tuple[Any, str]]] = {
     "format_alphabets.email,hostname,uri": (64, "design"),
     "format_alphabets.ipv4": (11, "plan: the design gives no size; ten digits and the dot"),
     "format_alphabets.ipv6": (24, "plan: the design gives no size; hex digits in both cases, the colon and the dot"),
+    "closed_record": (1.0, "design: `additionalProperties: false` is one model bit, with no keyword cost (decided 2026-12-11)"),
     "boolean_schema": (1.0, "plan: the design gives no cost for `true`/`false` outside `additionalProperties` and `items`"),
     "other_class_range": (16.0, "plan: a class that is not one of the five named ones costs LN0(#ranges) + 16 bits a range"),
     "x_annotation": (0.0, "plan: the design says `constant` for other `x-` annotations"),
@@ -354,7 +355,8 @@ class MDLScorer:
     # --- model bits ----------------------------------------------------------------------------
 
     def model_bits(self, node: SchemaNode, *, root: SchemaNode | None = None) -> float:
-        """The bits to write the node: ``LN0(#kw) + sum [UNI(|KW|) + M_kw]``. A boolean schema costs 1 bit."""
+        """The bits to write the node: ``LN0(#kw) + sum [UNI(|KW|) + M_kw]``. A boolean schema costs 1 bit, and
+        ``additionalProperties: false`` costs 1 bit and is not one of the counted keywords."""
         root = root if root is not None else node
         defs = root.kw.get("$defs") if root.boolean is None else None
         return self._model(node, len(defs) if isinstance(defs, dict) else 0)
@@ -362,9 +364,11 @@ class MDLScorer:
     def _model(self, node: SchemaNode, n_defs: int) -> float:
         if node.boolean is not None:
             return _BOOLEAN_SCHEMA_BITS
-        keywords = sorted(keyword for keyword in node.kw if keyword not in UNCOSTED_KEYWORDS)
+        closed = isinstance(node.kw.get("additionalProperties"), SchemaNode) and node.kw["additionalProperties"].boolean is False
+        keywords = sorted(keyword for keyword in node.kw if keyword not in UNCOSTED_KEYWORDS and not (closed and keyword == "additionalProperties"))
         names = self._property_universe(node)
-        terms = [LN0(len(keywords))]
+        # Closing a Record is a yes-or-no property of the node, not a keyword chosen from the vocabulary: one bit.
+        terms = [LN0(len(keywords)), float(ENCODING_CONSTANTS["closed_record"][0]) if closed else 0.0]
         for keyword in keywords:
             terms.append(UNI(len(KEYWORDS)))
             terms.append(self._keyword_model(keyword, node.kw[keyword], names, n_defs))

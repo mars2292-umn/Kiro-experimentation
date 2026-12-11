@@ -1103,7 +1103,7 @@ All lengths are in bits. `DL(candidate) = M(node) + D(node, view)`, where D incl
 | `type` | `SUB(k, 7)` |
 | `properties` | `LN0(p) + Σ (STR(name) + M(sub))` |
 | `required` | `SUB(r, p)` |
-| `additionalProperties` | `1 + [M(sub) if schema]` |
+| `additionalProperties` | `1 + [M(sub) if schema]`. The value `false` (a closed Record) costs exactly 1 bit: it pays no `UNI(\|KW\|)` and is not counted in `#kw`, so that a closed Record costs one model bit more than the open one, as the Judgment-call table states |
 | `patternProperties` | `LN0(q) + Σ (M_re + M(sub))` |
 | `propertyNames`, `contains`, `not` | `M(sub)` |
 | `items` | `1 + [M(sub) if schema]` |

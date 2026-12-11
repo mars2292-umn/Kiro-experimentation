@@ -71,7 +71,9 @@ M_RE = math.fsum([
         ({"type": ["integer", "null"]}, node_bits(SUB(2, 7))),
         ({"properties": {"ab": {}, "é": True}}, node_bits(LN0(2) + STR("ab") + STR("é") + LN0(0) + 1)),
         ({"properties": {"a": {}, "b": {}, "c": {}}, "required": ["a", "c"]}, node_bits(LN0(3) + 3 * (STR("a") + LN0(0)), SUB(2, 3))),
-        ({"additionalProperties": False}, node_bits(1.0)),
+        ({"additionalProperties": False}, LN0(0) + 1),  # closing is one bit, and no keyword
+        ({"type": "object", "additionalProperties": False}, node_bits(SUB(1, 7)) + 1),
+        ({"additionalProperties": True}, node_bits(1.0)),
         ({"additionalProperties": {"type": "null"}}, node_bits(1 + node_bits(SUB(1, 7)))),
         ({"items": True}, node_bits(1.0)),
         ({"items": {}}, node_bits(1 + LN0(0))),
@@ -434,7 +436,7 @@ def test_record_or_map() -> None:
 
 
 def closed_and_open(documents: list[Any]) -> tuple[float, float]:
-    """The two description lengths as the Closed-or-Open-Record decision builds them (design, Judgment-call table)."""
+    """The two description lengths of the Closed-or-Open-Record decision (design, Judgment-call table)."""
     root = view(documents)
     counts: dict[str, int] = {}
     for document in documents:
@@ -447,8 +449,9 @@ def closed_and_open(documents: list[Any]) -> tuple[float, float]:
     singles = [key for key in keys if counts[key] == 1]
     members = root.child_map()
     singleton_rows = members.subset(np.isin(members.array("key"), [root.store.key_id(key) for key in singles]))
-    closed_data = SCORER.score(closed_node, root).data_bits + SCORER.expected_exception_bits(len(singles), singleton_rows)
-    return open_score.model_bits + 1 + closed_data, open_score.total
+    closed_score = SCORER.score(closed_node, root)
+    assert closed_score.model_bits == pytest.approx(open_score.model_bits + 1)  # the closed candidate's one extra model bit
+    return closed_score.total + SCORER.expected_exception_bits(len(singles), singleton_rows), open_score.total
 
 
 def test_closed_or_open_record() -> None:
