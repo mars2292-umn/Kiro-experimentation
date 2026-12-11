@@ -1,0 +1,177 @@
+"""Learned_Thresholds: the one registry of fitted cut-offs, and the reader that takes them from a Model_Bundle.
+
+A Learned_Threshold is a number a Technique compares a statistic with, fitted
+by the Trainer on validation data and stored in the Model_Bundle. No
+Technique holds such a number in its code: each one is registered here with
+the Technique and Decision_Point kind that use it, the objective it is fitted
+to, and its admissible range, and a Technique gets the value only through a
+``ThresholdReader`` (Requirement 20.2).
+
+The registry starts empty. Each Technique's task registers the
+Learned_Thresholds the Technique reads and names them in its
+``TechniqueSpec.thresholds``.
+
+A value is valid when the bundle holds it and it is a finite number inside
+the admissible range, and integral for an integer threshold. A Technique that
+reads a threshold with no valid value is not in effect: the Decision_Point's
+Fallback_Behavior applies, one ``Substitution`` is recorded, and the run
+completes (20.5, 20.6).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Final, Protocol
+
+from jsinfer.config import registry
+from jsinfer.core.report import Substitution
+
+MISSING, INVALID = "missing", "invalid"
+
+
+@dataclass(frozen=True)
+class ThresholdSpec:
+    """One Learned_Threshold."""
+
+    name: str
+    technique: str  # the Technique that reads it
+    decision_point: str  # the Decision_Point kind it is read at
+    objective: str  # the name of the validation objective it is fitted to
+    admissible: tuple[float, float]  # inclusive range of valid values
+    integer: bool = False
+    grid: Callable[[Any], Any] | None = None  # candidate values for the fit, from the validation examples
+
+    def __post_init__(self) -> None:
+        if self.technique not in registry.TECHNIQUES:
+            raise ValueError(f"Learned_Threshold {self.name!r}: {self.technique!r} is not a registered Technique")
+        if self.decision_point not in registry.decision_point_kinds():
+            raise ValueError(f"Learned_Threshold {self.name!r}: {self.decision_point!r} is not a Decision_Point kind")
+        low, high = self.admissible
+        if not (math.isfinite(low) and math.isfinite(high) and low <= high):
+            raise ValueError(f"Learned_Threshold {self.name!r}: the admissible range is two finite numbers, low <= high")
+
+    def problem(self, value: Any) -> str | None:
+        """``missing`` or ``invalid`` when ``value`` is not a valid value of this threshold, else None."""
+        if value is None or (hasattr(value, "cause") and not value):
+            return MISSING
+        number = isinstance(value, int | float) and not isinstance(value, bool)
+        if not number or not math.isfinite(value) or not self.admissible[0] <= value <= self.admissible[1]:
+            return INVALID
+        if self.integer and float(value) != math.floor(value):
+            return INVALID
+        return None
+
+
+THRESHOLDS: dict[str, ThresholdSpec] = {}
+"""Every registered Learned_Threshold by name: the only place one is read from."""
+
+
+def register(spec: ThresholdSpec) -> ThresholdSpec:
+    """Add a Learned_Threshold to the registry."""
+    if spec.name in THRESHOLDS:
+        raise ValueError(f"Learned_Threshold {spec.name!r} is registered twice")
+    THRESHOLDS[spec.name] = spec
+    return spec
+
+
+def spec(name: str) -> ThresholdSpec:
+    """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""
+    if name not in THRESHOLDS:
+        raise KeyError(f"{name!r} is not a registered Learned_Threshold")
+    return THRESHOLDS[name]
+
+
+def read_by(technique_id: str, kind: str) -> list[str]:
+    """The Learned_Thresholds a Technique reads at a Decision_Point kind, in code-point order."""
+    return sorted(name for name, held in THRESHOLDS.items() if held.technique == technique_id and held.decision_point == kind)
+
+
+class _Bundle(Protocol):
+    bundle_id: str
+
+    def threshold(self, name: str) -> Any: ...
+
+
+class _Report(Protocol):
+    def threshold_read(self, name: str, value: Any, bundle_id: str) -> None: ...
+
+    def substitution(self, substitution: Substitution) -> bool: ...
+
+
+class _Config(Protocol):
+    techniques: Any
+
+
+class ThresholdReader:
+    """Gives a run's Techniques their Learned_Thresholds from the Model_Bundle and lists the ones that were read."""
+
+    def __init__(self, bundle: _Bundle, report: _Report, config: _Config) -> None:
+        self._bundle = bundle
+        self._report = report
+        self._config = config
+
+    def check(self, name: str) -> str | None:
+        """None when the bundle holds a valid value, else ``missing`` or ``invalid``. Nothing is listed."""
+        return spec(name).problem(self._bundle.threshold(name))
+
+    def read(self, name: str) -> int | float:
+        """The value of a Learned_Threshold; the read is listed in the Inference_Report, once per run.
+
+        ``ValueError`` when the bundle holds no valid value: a Technique reads
+        a threshold only while it is in effect.
+        """
+        problem = self.check(name)
+        if problem is not None:
+            raise ValueError(f"Learned_Threshold {name!r} has no valid value in Model_Bundle {self._bundle.bundle_id} ({problem})")
+        value = self._bundle.threshold(name)
+        value = int(value) if spec(name).integer else value
+        self._report.threshold_read(name, value, self._bundle.bundle_id)
+        return value
+
+    def in_effect(self, technique_id: str, kind: str) -> bool:
+        """Whether the Technique is enabled and every Learned_Threshold it reads at ``kind`` has a valid value.
+
+        For an enabled Technique that a threshold keeps out of effect, one
+        ``Substitution`` per such threshold is recorded, naming the threshold,
+        the Technique, whether the value is missing or invalid, and the
+        Fallback_Behavior applied.
+        """
+        registry.rank(technique_id, kind)  # KeyError unless the Technique serves the kind
+        if not self._config.techniques[technique_id]:
+            return False
+        usable = True
+        for name in read_by(technique_id, kind):
+            problem = self.check(name)
+            if problem is not None:
+                usable = False
+                fallback = registry.decision_point(kind).fallback_doc
+                self._report.substitution(Substitution(name, technique_id, kind, problem, fallback))
+        return usable
+
+
+@dataclass(frozen=True)
+class ThresholdListing:
+    """One line of the enumeration of Learned_Thresholds."""
+
+    name: str
+    technique: str
+    decision_point: str
+    value: int | float | None  # None: the bundle holds no valid value
+    state: str  # "valid", "missing" or "invalid"
+
+
+VALID: Final = "valid"
+
+
+def list_thresholds(bundle: _Bundle) -> list[ThresholdListing]:
+    """Every registered Learned_Threshold with the Technique and Decision_Point kind that use it and its value in
+    the bundle, in code-point order of the names."""
+    listed = []
+    for name in sorted(THRESHOLDS):
+        held = THRESHOLDS[name]
+        value = bundle.threshold(name)
+        problem = held.problem(value)
+        listed.append(ThresholdListing(name, held.technique, held.decision_point, value if problem is None else None, problem or VALID))
+    return listed

@@ -24,6 +24,11 @@ Collections and Schema_Models
     ``kernel_models_with_values()``: a Guarded Kernel_Fragment document as a
     Schema_Model, with its document and a value that is likely accepted,
     likely rejected, or one step away from a likely accepted one.
+
+Run_Configurations
+    ``setting_values()``: valid values for a random subset of the settings, by
+    setting name. ``run_configs()``: the configurations they resolve to.
+    ``invalid_settings()``: a setting and a value it does not accept.
 """
 
 from __future__ import annotations
@@ -32,6 +37,8 @@ from typing import Any
 
 from hypothesis import strategies as st
 
+from jsinfer.config import registry, resources
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, default_settings
 from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document
 
 # ---------------------------------------------------------------------------
@@ -410,3 +417,112 @@ def kernel_models_with_values(draw: st.DrawFn, depth: int = 3) -> tuple[SchemaMo
         if kind == "mutated":
             value = draw(_one_step_away(value))
     return SchemaModel(node_from_document(document)), document, value, kind
+
+
+# ---------------------------------------------------------------------------
+# Run_Configurations
+# ---------------------------------------------------------------------------
+
+_ORDERING_KEYS = ["", "$.created", "$.meta.ts", '$["a b"]', "$.events[*].at"]
+_BUNDLES = ["bundles/default", "bundles/other", "b-123", "/abs/path/bundle", 'odd "name" é']
+_PLAIN_VALUES: dict[str, st.SearchStrategy[Any]] = {
+    "seed": st.integers(0, 2**63 - 1),
+    "model_bundle": st.sampled_from(_BUNDLES),
+    "input.unwrap_arrays": st.booleans(),
+    "input.ordering_key": st.sampled_from(_ORDERING_KEYS),
+    "output.inline_provenance": st.booleans(),
+    # `output.certify` stays false while a true value is refused as not implemented.
+    "output.certify": st.just(False),
+    "corpus.exclude_ids": st.lists(st.sampled_from(["s1", "s2", "x/y", "é"]), max_size=3, unique=True),
+}
+
+
+def _resource_values(name: str) -> st.SearchStrategy[Any]:
+    spec = resources.RESOURCES[name]
+    low = 1 if spec.range[0] is None else spec.range[0]
+    high = low + 10**6 if spec.range[1] is None else spec.range[1]
+    return st.integers(int(low), int(high)) if spec.type is int else st.floats(low, high, allow_nan=False)
+
+
+@st.composite
+def setting_values(draw: st.DrawFn) -> dict[str, Any]:
+    """Valid values for a random subset of the settings, by setting name.
+
+    A Technique is switched on only when it is implemented and every
+    prerequisite of it is on, so the values resolve without a problem in any
+    combination with the defaults of the settings left out.
+    """
+    values: dict[str, Any] = {}
+    for name in sorted(_PLAIN_VALUES):
+        if draw(st.booleans()):
+            values[name] = draw(_PLAIN_VALUES[name])
+    for name in sorted(resources.RESOURCES):
+        if draw(st.booleans()):
+            values[name] = draw(_resource_values(name))
+    state = {spec.id: spec.default_enabled for spec in registry.TECHNIQUES.values()}
+    for technique in registry.technique_ids():  # registration order: a prerequisite is drawn before what needs it
+        spec = registry.TECHNIQUES[technique]
+        allowed = spec.implemented and all(state[needed] for needed in spec.prerequisites)
+        needed_by_enabled = any(technique in other.prerequisites and state[other.id] for other in registry.TECHNIQUES.values())
+        if draw(st.booleans()):
+            state[technique] = draw(st.booleans()) if allowed and not needed_by_enabled else (state[technique] and needed_by_enabled)
+            values[TECHNIQUES_PREFIX + technique] = state[technique]
+    # A prerequisite switched off after its dependent was left on by default would be refused: switch the dependent off too.
+    for technique in registry.technique_ids():
+        if state[technique] and not all(state[needed] for needed in registry.TECHNIQUES[technique].prerequisites):
+            state[technique] = False
+            values[TECHNIQUES_PREFIX + technique] = False
+    return values
+
+
+def run_configs() -> st.SearchStrategy[RunConfiguration]:
+    """Valid Run_Configurations: random toggles, in-range Resource_Parameters, seeds, options and bundle identifiers."""
+    return setting_values().map(lambda values: RunConfiguration.resolve(values))
+
+
+def as_config_file(values: dict[str, Any]) -> dict[str, Any]:
+    """Settings by name as the parsed configuration file that gives them.
+
+    A name that is no setting is put where a file would hold it, so that an
+    unknown setting can be injected through the file as well as through a flag.
+    """
+    file: dict[str, dict[str, Any]] = {}
+    for name, value in values.items():
+        if name in ("seed", "model_bundle", "workers"):
+            file.setdefault("run", {})[name] = value
+        elif name.startswith(TECHNIQUES_PREFIX):
+            file.setdefault("techniques", {})[name[len(TECHNIQUES_PREFIX) :]] = value
+        elif name.split(".")[0] in ("input", "output", "corpus"):
+            table, key = name.split(".", 1)
+            file.setdefault(table, {})[key] = value
+        elif "." in name:  # a Resource_Parameter, or an unknown name that looks like one
+            file.setdefault("resources", {})[name] = value
+        else:  # an unknown name with no section: the `[run]` table holds the settings without one
+            file.setdefault("run", {})[name] = value
+    return file
+
+
+_WRONG_TYPES = [None, "text", 1.5, [1], {"a": 1}]
+
+
+@st.composite
+def invalid_settings(draw: st.DrawFn) -> tuple[str, Any, str]:
+    """A fault to inject into a configuration: a setting name, a value, and which kind of fault it is.
+
+    ``unknown``: a setting that does not exist. ``type``: a known setting
+    with a value of the wrong type. ``range``: a value of the right type
+    outside the accepted range (a worker count or a sample size below 1
+    among them). ``technique``: a Technique id that is not registered.
+    """
+    kind = draw(st.sampled_from(["unknown", "type", "range", "technique"]))
+    if kind == "unknown":
+        return draw(st.sampled_from(["sped", "sample.nope", "input.depth", "output.format", "minhash.perm2", "worker"])), 1, kind
+    if kind == "technique":
+        return TECHNIQUES_PREFIX + draw(st.sampled_from(["nope.x", "values.typo", "decide", "structure.records"])), draw(st.booleans()), kind
+    if kind == "range":
+        name = draw(st.sampled_from(["seed", *sorted(resources.RESOURCES)]))
+        return name, draw(st.integers(-(10**6), -1 if name == "seed" else 0)), kind
+    name = draw(st.sampled_from(sorted(default_settings())))
+    # None and a dict are of no setting's type; text is the type of two settings and a list that of one.
+    wrong = [None, {"a": 1}, 1.5] if name in ("model_bundle", "input.ordering_key", "corpus.exclude_ids") else _WRONG_TYPES
+    return name, draw(st.sampled_from(wrong)), kind

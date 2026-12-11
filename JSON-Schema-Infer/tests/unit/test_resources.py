@@ -1,0 +1,92 @@
+"""The Resource_Parameter registry and reader (task 12.3)."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+from jsinfer.config import registry, resources
+from jsinfer.config.resources import RESOURCES, ResourceReader, SettingSpec
+from jsinfer.config.run_config import RunConfiguration
+from jsinfer.core.report import ReportBuilder
+
+
+def test_the_registered_parameters_and_their_defaults() -> None:
+    assert resources.defaults() == {
+        "ingest.chunk_size": 2000, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
+        "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
+        "workers": os.cpu_count() or 1,
+    }  # fmt: skip
+    assert set(registry.sample_params()) <= set(RESOURCES)
+    for spec in RESOURCES.values():
+        assert spec.type is int and spec.range == (1, None) and spec.problem(spec.default) is None
+
+
+def test_a_setting_spec_says_why_a_value_is_refused() -> None:
+    count = SettingSpec("x.count", int, (1, None), 5)
+    assert count.problem(1) is None and count.problem(10**9) is None
+    assert count.problem(0) == "is 0, outside the accepted range: an integer >= 1"
+    assert count.problem(1.5) == "is 1.5, not an integer >= 1" and count.problem(2.0) == "is 2.0, not an integer >= 1"
+    assert count.problem(True) == "is True, not an integer >= 1" and count.problem("3") == "is '3', not an integer >= 1"
+    ratio = SettingSpec("x.ratio", float, (0.0, 1.0), 0.5)
+    assert ratio.problem(0) is None and ratio.problem(1.0) is None and ratio.problem(0.25) is None
+    assert ratio.problem(1.5) == "is 1.5, outside the accepted range: a number from 0.0 to 1.0"
+    assert ratio.problem(float("nan")) is not None and ratio.problem(None) is not None
+    assert SettingSpec("x.cap", int, (None, 9), 3).accepted() == "an integer <= 9"
+    assert SettingSpec("x.any", float, (None, None), 3.0).accepted() == "a number"
+    for bad in (("x", str, (None, None), "a"), ("x", int, (1, None), 0), ("x", int, (1, None), 1.5)):
+        with pytest.raises(ValueError):
+            SettingSpec(*bad)  # type: ignore[arg-type]
+
+
+def test_registration_refuses_a_duplicate_and_another_settings_name(monkeypatch) -> None:
+    monkeypatch.setattr(resources, "RESOURCES", dict(RESOURCES))
+    added = resources.register(SettingSpec("minhash.perm", int, (1, None), 128))
+    assert resources.spec("minhash.perm") is added and resources.defaults()["minhash.perm"] == 128
+    with pytest.raises(ValueError, match="registered twice"):
+        resources.register(SettingSpec("minhash.perm", int, (1, None), 64))
+    for name in ("seed", "model_bundle", "input.depth", "techniques.x", "output.x", "corpus.x", "run.x", "resources.x"):
+        with pytest.raises(ValueError, match="another setting"):
+            resources.register(SettingSpec(name, int, (1, None), 1))
+
+
+def reader(flags: dict | None = None, file: dict | None = None) -> tuple[ResourceReader, ReportBuilder]:
+    report = ReportBuilder()
+    return ResourceReader(RunConfiguration.resolve(flags or {}, file), report), report
+
+
+def test_a_read_returns_the_value_and_lists_it_with_its_origin() -> None:
+    held, report = reader({"sample.fd": 10}, {"run": {"workers": 3}, "resources": {"sample.lof": 7, "sample.fd": 8}})
+    assert held.read("ingest.chunk_size") == 2000 and held.read("sample.fd") == 10
+    assert held.read("sample.lof") == 7 and held.read("workers") == 3
+    assert report.build()["resources"] == [
+        {"name": "ingest.chunk_size", "value": 2000, "origin": "default"},
+        {"name": "sample.fd", "value": 10, "origin": "flag"},
+        {"name": "sample.lof", "value": 7, "origin": "file"},
+        {"name": "workers", "value": 3, "origin": "file"},
+    ]
+    assert held.origin("sample.dbscan") == "default"
+
+
+def test_a_parameter_is_listed_once_however_often_it_is_read() -> None:
+    held, report = reader()
+    assert [held.read("sample.dbscan") for _ in range(5)] == [5000] * 5
+    assert report.build()["resources"] == [{"name": "sample.dbscan", "value": 5000, "origin": "default"}]
+
+
+def test_value_returns_without_listing_and_only_what_was_read_is_listed() -> None:
+    held, report = reader({"workers": 2})
+    assert held.value("workers") == 2 and held.value("sample.trees") == 50000
+    assert report.build()["resources"] == []
+
+
+def test_an_unregistered_name_raises_key_error() -> None:
+    held, report = reader()
+    for method in (held.read, held.value, held.origin):
+        for name in ("sample.nope", "soundness.max_passes", "seed", ""):
+            with pytest.raises(KeyError):
+                method(name)
+    with pytest.raises(KeyError):
+        resources.spec("sample.nope")
+    assert report.build()["resources"] == []

@@ -17,7 +17,11 @@ dependencies = [
     "numpy==2.4.6",
     "joblib==1.6.0",
     "threadpoolctl==3.8.0",
+    "tomli-w==1.2.0",
 ]
+
+[project.scripts]
+jsinfer = "jsinfer.cli:main"
 
 [dependency-groups]
 dev = [
@@ -33,8 +37,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/jsinfer"]
 # Package data of jsinfer.kernel: the compiled Kernel (its translation record
-# included) and the verified-build stamp that `scripts/verify.py verify` writes.
-artifacts = ["src/jsinfer/kernel/_generated/*", "src/jsinfer/kernel/verified.json"]
+# included), the verified-build stamp that `scripts/verify.py verify` writes, and the
+# default Model_Bundle.
+artifacts = ["src/jsinfer/kernel/_generated/*", "src/jsinfer/kernel/verified.json", "src/jsinfer/bundles/default/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

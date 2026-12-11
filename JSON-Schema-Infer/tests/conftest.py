@@ -46,3 +46,32 @@ def load_script(name: str) -> ModuleType:
 def verify() -> ModuleType:
     """``scripts/verify.py``."""
     return load_script("verify")
+
+
+def write_bundle(directory: Path, *, thresholds: dict | None = None, feature_spec: dict | None = None, files: dict[str, bytes] | None = None,
+                 artifacts: dict[str, str] | None = None, bundle_id: str = "test-bundle") -> Path:  # fmt: skip
+    """Write a Model_Bundle directory by hand.
+
+    ``files`` maps a path inside the bundle to its bytes; ``artifacts`` maps
+    an artifact name to one of those paths, and the manifest records the
+    SHA-256 of that file.
+    """
+    import hashlib
+    import json
+
+    files = files or {}
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_bytes(content)
+    listed = {name: {"path": path, "sha256": hashlib.sha256(files[path]).hexdigest()} for name, path in (artifacts or {}).items()}
+    (directory / "manifest.json").write_text(json.dumps({"bundle_id": bundle_id, "artifacts": listed}), encoding="utf-8")
+    (directory / "thresholds.json").write_text(json.dumps(thresholds or {}), encoding="utf-8")
+    (directory / "feature_spec.json").write_text(json.dumps(feature_spec or {"entries": {}}), encoding="utf-8")
+    return directory
+
+
+@pytest.fixture
+def empty_bundle(tmp_path: Path) -> Path:
+    """A valid Model_Bundle with no artifacts and no Learned_Thresholds: every run on it uses the Fallback_Behaviors."""
+    return write_bundle(tmp_path / "empty-bundle", bundle_id="empty")

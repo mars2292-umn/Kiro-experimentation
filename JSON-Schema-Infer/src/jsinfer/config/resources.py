@@ -1,0 +1,151 @@
+"""Resource_Parameters: the one table of numeric settings that bound cost, and the reader that lists what a run used.
+
+A Resource_Parameter bounds how much work a component does (a chunk size, a
+sample size, an iteration cap). It is never learned and never decides what a
+schema says beyond what its bound implies. Every such number is registered
+here with its type, its range and its default, and a component gets a value
+only through a ``ResourceReader``; reading a name that is not registered
+raises ``KeyError``, so no component can use an unregistered numeric setting
+(Requirement 29.11).
+
+``ResourceReader.read`` also lists the read in the Inference_Report, with the
+value and where it came from (the default, the configuration file, or a
+flag), once per run however often it is read (20.5). A component calls
+``read`` only when the Technique or stage that needs the parameter runs, so
+the report lists what the run used.
+
+A ``SettingSpec`` describes one parameter on its own. A rule that relates two
+parameters is a cross-setting check of the Run_Configuration.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass
+from typing import Any, Final, Protocol
+
+from jsinfer.config import registry
+
+WORKERS: Final = "workers"
+CHUNK_SIZE: Final = "ingest.chunk_size"
+
+
+@dataclass(frozen=True)
+class SettingSpec:
+    """One numeric setting: its name, its type (``int`` or ``float``), its inclusive range, and its default.
+
+    A bound of the range that is ``None`` is open.
+    """
+
+    name: str
+    type: type
+    range: tuple[float | None, float | None]
+    default: int | float
+
+    def __post_init__(self) -> None:
+        if self.type not in (int, float):
+            raise ValueError(f"Resource_Parameter {self.name!r}: the type is int or float")
+        problem = self.problem(self.default)
+        if problem is not None:
+            raise ValueError(f"Resource_Parameter {self.name!r}: the default {problem}")
+
+    def accepted(self) -> str:
+        """The accepted values in words, for an error message."""
+        kind = "an integer" if self.type is int else "a number"
+        low, high = self.range
+        if low is not None and high is not None:
+            return f"{kind} from {low} to {high}"
+        if low is not None:
+            return f"{kind} >= {low}"
+        return f"{kind} <= {high}" if high is not None else kind
+
+    def problem(self, value: Any) -> str | None:
+        """Why ``value`` is not a value of this setting, or None when it is one."""
+        number = isinstance(value, int | float) and not isinstance(value, bool)
+        if not number or (self.type is int and not isinstance(value, int)) or not math.isfinite(value):
+            return f"is {value!r}, not {self.accepted()}"
+        low, high = self.range
+        if (low is not None and value < low) or (high is not None and value > high):
+            return f"is {value!r}, outside the accepted range: {self.accepted()}"
+        return None
+
+
+RESOURCES: dict[str, SettingSpec] = {}
+"""Every registered Resource_Parameter by name."""
+
+# A setting name a Resource_Parameter may not take: these prefixes and names belong to the other settings.
+_RESERVED_PREFIXES: Final = ("input.", "output.", "corpus.", "techniques.", "run.", "resources.")
+_RESERVED_NAMES: Final = ("seed", "model_bundle")
+
+
+def register(spec: SettingSpec) -> SettingSpec:
+    """Add a Resource_Parameter to the table. A component's task registers the parameters the component reads."""
+    if spec.name in RESOURCES:
+        raise ValueError(f"Resource_Parameter {spec.name!r} is registered twice")
+    if spec.name in _RESERVED_NAMES or spec.name.startswith(_RESERVED_PREFIXES):
+        raise ValueError(f"{spec.name!r} is the name of another setting, not of a Resource_Parameter")
+    RESOURCES[spec.name] = spec
+    return spec
+
+
+def _count(name: str, default: int) -> SettingSpec:
+    return register(SettingSpec(name, int, (1, None), default))
+
+
+_count(WORKERS, os.cpu_count() or 1)
+_count(CHUNK_SIZE, 2_000)
+# The sample sizes of the super-linear Techniques. The unit is the Technique's own: signatures for DBSCAN and
+# HDBSCAN, documents for LOF, objects for FP-growth, distinct values for pattern induction.
+_SAMPLE_DEFAULTS: Final = {
+    "sample.dbscan": 5_000, "sample.hdbscan": 5_000, "sample.lof": 20_000, "sample.fpgrowth": 50_000, "sample.bmf": 20_000,
+    "sample.trees": 50_000, "sample.fd": 100_000, "sample.patterns": 20_000, "sample.changepoint": 20_000,
+}  # fmt: skip
+for _name in registry.sample_params():
+    _count(_name, _SAMPLE_DEFAULTS[_name])
+
+
+def spec(name: str) -> SettingSpec:
+    """The registered Resource_Parameter ``name``; ``KeyError`` when there is none."""
+    if name not in RESOURCES:
+        raise KeyError(f"{name!r} is not a registered Resource_Parameter")
+    return RESOURCES[name]
+
+
+def defaults() -> dict[str, int | float]:
+    """The default of every registered Resource_Parameter, by name in code-point order."""
+    return {name: RESOURCES[name].default for name in sorted(RESOURCES)}
+
+
+class _Config(Protocol):
+    workers: int
+    resources: Any
+    provenance_of: Any
+
+
+class _Report(Protocol):
+    def resource_read(self, name: str, value: Any, origin: str) -> None: ...
+
+
+class ResourceReader:
+    """Gives a run's components their Resource_Parameters and lists the ones that were read."""
+
+    def __init__(self, config: _Config, report: _Report) -> None:
+        self._config = config
+        self._report = report
+
+    def value(self, name: str) -> int | float:
+        """The value of a Resource_Parameter, without listing the read."""
+        spec(name)
+        return self._config.workers if name == WORKERS else self._config.resources[name]
+
+    def origin(self, name: str) -> str:
+        """Where the value came from: ``default``, ``file`` or ``flag``."""
+        spec(name)
+        return self._config.provenance_of.get(name, "default")
+
+    def read(self, name: str) -> int | float:
+        """The value of a Resource_Parameter; the read is listed in the Inference_Report, once per run."""
+        value = self.value(name)
+        self._report.resource_read(name, value, self.origin(name))
+        return value

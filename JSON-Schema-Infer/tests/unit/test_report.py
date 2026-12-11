@@ -38,7 +38,7 @@ ENTRIES: list[tuple[str, tuple, dict[str, Any]]] = [
     ("threshold_read", ("bounds.margin", 3, "b-1"), {}),
     ("threshold_read", ("enum.max_ratio", 0.2, "b-1"), {}),
     ("resource_read", ("sample.fd", 5000, "default"), {}),
-    ("resource_read", ("ingest.chunk_size", 100, "user"), {}),
+    ("resource_read", ("ingest.chunk_size", 100, "file"), {}),
     ("resource_read", ("sample.fd", 5000, "default"), {}),
     ("substitution", (Substitution("dm.record_or_map.weak", TECHNIQUE, KIND, "missing", "synthetic-only model"),), {}),
     ("substitution", (Substitution("enum.max_ratio", OTHER, OTHER_KIND, "invalid", "Fallback_Behavior"),), {}),
@@ -104,7 +104,7 @@ def test_the_sections_hold_what_was_recorded() -> None:
         {"name": "enum.max_ratio", "value": 0.2, "bundle": "b-1"},
     ]
     assert report["resources"] == [
-        {"name": "ingest.chunk_size", "value": 100, "origin": "user"},
+        {"name": "ingest.chunk_size", "value": 100, "origin": "file"},
         {"name": "sample.fd", "value": 5000, "origin": "default"},
     ]
     assert [(d["path"], d["kind"]) for d in report["decisions"]] == sorted(
@@ -192,7 +192,7 @@ def test_reads_are_listed_once_and_a_conflicting_read_is_an_error() -> None:
     with pytest.raises(ValueError, match="read as"):
         builder.threshold_read("t", 2, "b")
     with pytest.raises(ValueError, match="read as"):
-        builder.resource_read("r", 2, "user")
+        builder.resource_read("r", 2, "flag")
     with pytest.raises(ValueError):
         builder.resource_read("q", 2, "guessed")
     report = builder.build()

@@ -38,8 +38,8 @@ SECTIONS: Final = (
 # The contents of a report that are exempt from the reproducibility comparison.
 TIMESTAMPS: Final = ("started_at", "finished_at")
 WORKERS: Final = "workers"
-ORIGINS: Final = ("default", "user")
-SUBSTITUTION_REASONS: Final = ("missing", "invalid")
+ORIGINS: Final = ("default", "file", "flag")
+SUBSTITUTION_REASONS: Final = ("missing", "invalid", "checksum", "feature-spec")
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ class Substitution:
     name: str  # the Model_Bundle artifact or the Learned_Threshold
     technique: str  # the Technique that asked for it
     kind: str  # the Decision_Point kind it was asked for
-    reason: str  # "missing" or "invalid"
+    reason: str  # "missing", "invalid" (a Learned_Threshold), "checksum" or "feature-spec" (an artifact)
     fallback: str  # the fallback applied
 
     def __post_init__(self) -> None:
@@ -164,7 +164,8 @@ class ReportBuilder:
         self._read(self._thresholds, "Learned_Threshold", name, {"name": name, "value": value, "bundle": bundle_id})
 
     def resource_read(self, name: str, value: Any, origin: str) -> None:
-        """A Resource_Parameter that was read, with its value and whether it is the default or the user's. Listed once."""
+        """A Resource_Parameter that was read, with its value and where the value came from (the default, the
+        configuration file, or a flag). Listed once."""
         if origin not in ORIGINS:
             raise ValueError(f"the origin of a Resource_Parameter is one of {', '.join(ORIGINS)}, not {origin!r}")
         self._read(self._resources, "Resource_Parameter", name, {"name": name, "value": value, "origin": origin})

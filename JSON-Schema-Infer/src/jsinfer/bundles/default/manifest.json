@@ -1,0 +1,5 @@
+{
+  "artifacts": {},
+  "bundle_id": "default-empty",
+  "note": "No trained artifact and no Learned_Threshold: every run on this bundle uses the Fallback_Behaviors."
+}

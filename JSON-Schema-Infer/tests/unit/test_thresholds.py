@@ -1,0 +1,143 @@
+"""The Learned_Threshold registry and reader (task 12.9)."""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from jsinfer.config import registry, thresholds
+from jsinfer.config.run_config import RunConfiguration
+from jsinfer.config.thresholds import ThresholdListing, ThresholdReader, ThresholdSpec, list_thresholds
+from jsinfer.core.report import ReportBuilder
+from jsinfer.learn.bundle import ModelBundle
+from tests.conftest import write_bundle
+
+KIND = registry.decision_point_kinds()[0]
+TECHNIQUE = registry.DECISION_POINTS[KIND].serving[0]
+RATIO, COUNT = "test.ratio", "test.count"
+FALLBACK = registry.decision_point(KIND).fallback_doc
+
+
+@pytest.fixture
+def registered(monkeypatch) -> None:
+    """Two test-only Learned_Thresholds, and the Technique that reads them implemented and enabled."""
+    monkeypatch.setattr(thresholds, "THRESHOLDS", {})
+    thresholds.register(ThresholdSpec(RATIO, TECHNIQUE, KIND, "f1", (0.0, 1.0)))
+    thresholds.register(ThresholdSpec(COUNT, TECHNIQUE, KIND, "ari", (1, 50), integer=True))
+    spec = dataclasses.replace(registry.TECHNIQUES[TECHNIQUE], implemented=True, default_enabled=True, prerequisites=())
+    monkeypatch.setattr(registry, "TECHNIQUES", {**registry.TECHNIQUES, TECHNIQUE: spec})
+
+
+def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> tuple[ThresholdReader, ReportBuilder, ModelBundle]:
+    directory = write_bundle(tmp_path / f"bundle-{len(list(tmp_path.iterdir()))}", bundle_id="b-7",
+                             thresholds={name: {"value": value} for name, value in values.items()})  # fmt: skip
+    bundle, report = ModelBundle.open(directory), ReportBuilder()
+    config = RunConfiguration.resolve({f"techniques.{TECHNIQUE}": enabled})
+    return ThresholdReader(bundle, report, config), report, bundle
+
+
+def test_the_registry_starts_empty() -> None:
+    assert thresholds.THRESHOLDS == {}
+    assert all(spec.thresholds == () for spec in registry.TECHNIQUES.values())
+
+
+def test_registration_checks_the_spec(registered) -> None:
+    assert thresholds.spec(RATIO).admissible == (0.0, 1.0) and thresholds.read_by(TECHNIQUE, KIND) == [COUNT, RATIO]
+    with pytest.raises(ValueError, match="registered twice"):
+        thresholds.register(ThresholdSpec(RATIO, TECHNIQUE, KIND, "f1", (0.0, 1.0)))
+    for bad in ({"technique": "nope.x"}, {"decision_point": "no_such_kind"}, {"admissible": (1.0, 0.0)}, {"admissible": (0.0, math.inf)},
+                {"technique": "baseline:type"}):  # fmt: skip
+        with pytest.raises(ValueError):
+            ThresholdSpec(**{"name": "t", "technique": TECHNIQUE, "decision_point": KIND, "objective": "f1", "admissible": (0.0, 1.0), **bad})
+    with pytest.raises(KeyError):
+        thresholds.spec("unregistered")
+
+
+def test_a_valid_value_is_read_and_listed_once_with_its_bundle(registered, tmp_path: Path) -> None:
+    held, report, _ = reader(tmp_path, {RATIO: 0.25, COUNT: 5.0})
+    assert held.check(RATIO) is None and held.check(COUNT) is None
+    assert report.build()["thresholds"] == []  # a check lists nothing
+    assert held.read(RATIO) == 0.25 and held.read(RATIO) == 0.25
+    count = held.read(COUNT)
+    assert count == 5 and type(count) is int
+    assert report.build()["thresholds"] == [
+        {"name": COUNT, "value": 5, "bundle": "b-7"},
+        {"name": RATIO, "value": 0.25, "bundle": "b-7"},
+    ]
+    assert held.in_effect(TECHNIQUE, KIND) is True and report.build()["substitutions"] == []
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [(None, "missing"), (math.nan, "invalid"), (math.inf, "invalid"), (1.5, "invalid"), (-0.1, "invalid"), ("0.5", "invalid"),
+     (True, "invalid"), ([0.5], "invalid")],  # fmt: skip
+    ids=["missing", "NaN", "infinite", "above the range", "below the range", "a string", "a boolean", "a list"],
+)
+def test_a_missing_or_invalid_value_keeps_the_technique_out_of_effect(registered, tmp_path: Path, value: Any, problem: str) -> None:
+    values = {COUNT: 3} if value is None else {COUNT: 3, RATIO: value}
+    held, report, _ = reader(tmp_path, values)
+    assert held.check(RATIO) == problem and held.check(COUNT) is None
+    with pytest.raises(ValueError, match="no valid value"):
+        held.read(RATIO)
+    assert held.in_effect(TECHNIQUE, KIND) is False and held.in_effect(TECHNIQUE, KIND) is False
+    built = report.build()
+    assert built["substitutions"] == [{"name": RATIO, "technique": TECHNIQUE, "kind": KIND, "reason": problem, "fallback": FALLBACK}]
+    assert built["thresholds"] == []
+    report.status_ok()
+    assert report.build()["status"] == {"state": "ok"}  # the run completes
+
+
+def test_a_non_integral_value_of_an_integer_threshold_is_invalid(registered, tmp_path: Path) -> None:
+    held, report, _ = reader(tmp_path, {RATIO: 0.5, COUNT: 2.5})
+    assert held.check(COUNT) == "invalid" and held.in_effect(TECHNIQUE, KIND) is False
+    assert [entry["name"] for entry in report.build()["substitutions"]] == [COUNT]
+    held, _, _ = reader(tmp_path, {RATIO: 0.5, COUNT: 0})
+    assert held.check(COUNT) == "invalid"
+    held, _, _ = reader(tmp_path, {RATIO: 1.0, COUNT: 50})
+    assert held.check(COUNT) is None and held.check(RATIO) is None and held.in_effect(TECHNIQUE, KIND) is True
+
+
+def test_each_unusable_threshold_is_its_own_substitution(registered, tmp_path: Path) -> None:
+    held, report, _ = reader(tmp_path, {COUNT: -1})
+    assert held.in_effect(TECHNIQUE, KIND) is False
+    assert [(entry["name"], entry["reason"]) for entry in report.build()["substitutions"]] == [(COUNT, "invalid"), (RATIO, "missing")]
+
+
+def test_a_disabled_technique_is_not_in_effect_and_records_nothing(registered, tmp_path: Path) -> None:
+    held, report, _ = reader(tmp_path, {}, enabled=False)
+    assert held.in_effect(TECHNIQUE, KIND) is False and report.build()["substitutions"] == []
+
+
+def test_in_effect_is_asked_of_a_technique_at_a_kind_it_serves(registered, tmp_path: Path) -> None:
+    held, _, _ = reader(tmp_path, {RATIO: 0.5, COUNT: 5})
+    other = next(kind for kind in registry.decision_point_kinds() if TECHNIQUE not in registry.DECISION_POINTS[kind].serving)
+    with pytest.raises(KeyError):
+        held.in_effect(TECHNIQUE, other)
+    with pytest.raises(KeyError):
+        held.check("unregistered")
+    with pytest.raises(KeyError):
+        held.read("unregistered")
+
+
+def test_a_technique_that_reads_no_threshold_at_a_kind_is_in_effect_when_enabled(registered, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(thresholds, "THRESHOLDS", {})
+    held, report, _ = reader(tmp_path, {})
+    assert held.in_effect(TECHNIQUE, KIND) is True and report.build()["substitutions"] == []
+
+
+def test_list_thresholds_enumerates_every_registered_threshold(registered, tmp_path: Path) -> None:
+    _, _, bundle = reader(tmp_path, {RATIO: 0.25})
+    assert list_thresholds(bundle) == [
+        ThresholdListing(COUNT, TECHNIQUE, KIND, None, "missing"),
+        ThresholdListing(RATIO, TECHNIQUE, KIND, 0.25, "valid"),
+    ]
+    _, _, bundle = reader(tmp_path, {RATIO: 7, COUNT: 4})
+    assert [(listed.name, listed.value, listed.state) for listed in list_thresholds(bundle)] == [(COUNT, 4, "valid"), (RATIO, None, "invalid")]
+
+
+def test_list_thresholds_of_the_real_registry_is_empty(empty_bundle: Path) -> None:
+    assert list_thresholds(ModelBundle.open(empty_bundle)) == []
