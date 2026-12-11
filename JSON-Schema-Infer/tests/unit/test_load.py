@@ -36,7 +36,7 @@ def test_a_schema_is_loaded_from_bytes_text_or_a_parsed_document() -> None:
 
 @pytest.mark.parametrize(
     ("source", "line", "col"),
-    [(b'{"type": }', 1, 10), ('{\n  "type": "string",\n  "minLength": 1,\n}', 4, 1), (b"", 1, 1), ("{'a': 1}", 1, 2), (b'{"a": NaN}', 1, 7), (b"\xff", 1, 1), ("1 2", 1, 3)],
+    [(b'{"type": }', 1, 10), ('{\n  "type": "string",\n  "minLength": 1,\n}', 3, 17), (b"", 1, 1), ("{'a': 1}", 1, 2), (b'{"a": NaN}', 1, 7), (b"\xff", 1, 1), ("1 2", 1, 3)],
 )
 def test_input_that_is_not_json_fails_the_json_check_with_line_and_column(source: Any, line: int, col: int) -> None:
     with pytest.raises(SchemaLoadError) as raised:

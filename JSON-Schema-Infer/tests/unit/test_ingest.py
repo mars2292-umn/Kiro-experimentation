@@ -102,7 +102,11 @@ def test_what_rfc_8259_forbids_fails_with_both_parsers(text: bytes) -> None:
         (b"[1,\nNaN]", "NaN and Infinity are not JSON", 2, 1),
         (b'["Infinity", -Infinity]', "NaN and Infinity are not JSON", 1, 14),
         (b"[1,\n\xff]", "invalid UTF-8", 2, 1),
-        (b'[1,\n 2,\n 3,]', "Expecting value", 3, 4),
+        (b'[1,\n 2,\n 3,]', "Illegal trailing comma before end of array", 3, 3),
+        (b'{\n "a": 1,\n}', "Illegal trailing comma before end of object", 2, 8),
+        (b"[1, ]", "Illegal trailing comma before end of array", 1, 3),
+        (b"[1,,2]", "Expecting value", 1, 4),
+        (b"[,]", "Expecting value", 1, 2),
         (b"1 2", "Extra data", 1, 3),
     ],
 )
@@ -325,7 +329,7 @@ def test_an_invalid_line_between_valid_ones_is_skipped_and_recorded_at_its_line(
     assert list(result.store) == [{"a": 1}, {"a": 2}, 3] and [origin.line for origin in result.origins] == [1, 5, 8]
     assert result.errors == [
         ParseError("a.jsonl", 2, "NaN and Infinity are not JSON"),
-        ParseError("a.jsonl", 4, "Expecting value"),
+        ParseError("a.jsonl", 4, "Illegal trailing comma before end of array"),
         ParseError("a.jsonl", 6, "Expecting value"),
         ParseError("a.jsonl", 7, "an integer longer than the interpreter's integer conversion limit"),
     ]

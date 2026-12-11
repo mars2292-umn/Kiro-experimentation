@@ -334,3 +334,4 @@ criterion,method,evidence,primary
 13.2,Example,test:tests/unit/test_naive_merge.py::test_integers_with_a_zero_fraction_and_never_both_number_types,no
 27.6,Example,test:tests/unit/test_naive_merge.py::test_the_result_does_not_depend_on_the_chunking_the_workers_or_the_order,no
 39.6,Example,test:tests/unit/test_naive_merge.py::test_the_layout_is_the_kernels,no
+1.7,Example,test:tests/unit/test_ingest.py::test_a_failure_has_a_reason_and_the_place_it_was_found,no

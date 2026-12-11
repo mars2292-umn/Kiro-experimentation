@@ -151,6 +151,22 @@ def _inspect(value: Any) -> tuple[bool, int, bool]:
     return inexact, deepest, surrogate
 
 
+def _syntax_failure(text: str, error: json.JSONDecodeError) -> ParseFailure:
+    """The failure of a syntax error, worded and placed the same way under every interpreter version.
+
+    The standard parser names a trailing comma, at the comma, from Python
+    3.13 on; before that it reports the closing bracket after it as a missing
+    value or property name. A recorded parse error must not depend on the
+    interpreter, so the older report is turned into the newer one.
+    """
+    closing = text[error.pos : error.pos + 1]
+    before = text[: error.pos].rstrip(" \t\n\r")
+    if closing in ("]", "}") and before.endswith(",") and error.msg.startswith("Expecting"):
+        kind = "array" if closing == "]" else "object"
+        return ParseFailure(f"Illegal trailing comma before end of {kind}", *_position(text, len(before) - 1))
+    return ParseFailure(error.msg, error.lineno, error.colno)
+
+
 def _parse_with_stdlib(data: bytes) -> Any:
     try:
         text = data.decode("utf-8")
@@ -160,7 +176,7 @@ def _parse_with_stdlib(data: bytes) -> Any:
     try:
         value = json.loads(text, parse_constant=_reject_constant, parse_float=_finite_float)
     except json.JSONDecodeError as error:
-        raise ParseFailure(error.msg, error.lineno, error.colno) from None
+        raise _syntax_failure(text, error) from None
     except _Refused as error:
         if str(error) == "constant":
             raise ParseFailure("NaN and Infinity are not JSON", *_locate(text, lambda t: t in ("NaN", "Infinity", "-Infinity"))) from None
