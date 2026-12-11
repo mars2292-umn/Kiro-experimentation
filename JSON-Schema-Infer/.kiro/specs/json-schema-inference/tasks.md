@@ -337,7 +337,7 @@ Conventions used by every task:
     - `numpy.random.default_rng` is allowed only in `core/determinism.py`; the generator and bit-generator types of `numpy.random` are allowed everywhere, since naming a type draws nothing.
     - Property 50 also checks that no number is drawn from the stream when no sample is taken, and that a numpy integer count gives the same sample.
 
-- [ ] 11. Core data models (Path, JSON value model, ObservationStore and views, Schema_Model, Provenance_Record, Inference_Report)
+- [x] 11. Core data models (Path, JSON value model, ObservationStore and views, Schema_Model, Provenance_Record, Inference_Report)
   - [x] 11.1 Implement Paths (`src/jsinfer/core/paths.py`)
     - `Step(kind, key)` is a frozen, ordered dataclass with kind 0 = Key (carries the key), 1 = Elem (`[*]`), 2 = MapVal (`{*}`), so steps order Key < Elem < MapVal and keys order by code point. `Path = tuple[Step, ...]`, and `()` is the root.
     - `render(path)` writes `$`, `.name` (or `["name"]` when the name is not an identifier), `[*]`, and `{*}`, for example `$.users[*].tags{*}`; `parse(text)` is its inverse and raises `ValueError` on malformed text.
@@ -353,14 +353,14 @@ Conventions used by every task:
     - `code_points(s)` counts string length in Unicode code points.
     - Unit tests: `1.0`, `1e3`, `-0.0`, 2^70, and `0.1` classify and compare as stated; `type_names` over mixed integers and non-integral numbers lists `number` only.
     - _Requirements: 13.2, 2.7_
-  - [ ] 11.3 Implement flattening and the ObservationStore (`src/jsinfer/core/observations.py`)
+  - [x] 11.3 Implement flattening and the ObservationStore (`src/jsinfer/core/observations.py`)
     - A `Column` per shape path holds numpy arrays: `parent` (int64 row in the parent column, -1 at the root), `doc` (int32 document index), `jtype` (uint8), `key` (int32 interned key id, or -1), `pos` (int32 array position, or -1), `value` (int32 interned scalar id, or -1), and `size` (int32: code points of a string, elements of an array, keys of an object), plus `by_key`, the sorted rows per key id, built on first use.
     - `flatten_chunk(docs, first_index) -> PartialStore` walks each document once and appends one row per value to the column of its shape path.
     - `merge_partials(parts) -> ObservationStore` merges the partial stores in chunk order and re-interns keys and scalar values with ids assigned in canonical sort order (code point for keys, `value_order` for scalars), so ids do not depend on chunking or on document order. Each scalar id maps to one canonical representative.
     - `build_store(documents, chunk_size, workers)` flattens fixed-size chunks through `run_chunks`; the chunk size is the Resource_Parameter `ingest.chunk_size`.
     - Unit tests: a store built with chunk sizes 1, 3, and 1,000 and with 1 and 2 workers has identical columns; permuting the documents permutes the `doc` field and changes no key id or value id; a Map-like object with thousands of distinct keys creates one column, not one per key.
     - _Requirements: 27.5, 27.6, 29.4_
-  - [ ] 11.4 Implement views and the FlagSet (`src/jsinfer/core/views.py`)
+  - [x] 11.4 Implement views and the FlagSet (`src/jsinfer/core/views.py`)
     - `ViewPart(column, rows)` holds sorted int64 rows of one column; `View(path, parts)` is a logical Path with one part, or several parts for a union of Paths.
     - `child_key(k)` returns the rows with key `k` whose parent is in the view; `child_map()` returns all object children (the Map wildcard step); `elements(pos=None)` returns the array children, filtered to one position when `pos` is given; `subset(mask)` returns a filtered view. Children are found with `np.searchsorted` membership of `parent` in the parent rows.
     - `FlagSet` holds flagged documents and flagged `(column, row)` items and carries an epoch that increases with every change. A row is left out of every view when it is flagged, belongs to a flagged document, or has a flagged ancestor.
@@ -368,13 +368,13 @@ Conventions used by every task:
     - `sample_rows(view, k, rng)` applies `sample_indices` to the view's rows and returns the subset with its `SampleInfo`.
     - Unit tests: child views of nested Records, Maps, and arrays hold exactly the expected rows; flagging a document, a row, or an ancestor removes the right rows.
     - _Requirements: 17.4, 29.8_
-  - [ ] 11.5 Implement view statistics (`src/jsinfer/core/stats.py`)
+  - [x] 11.5 Implement view statistics (`src/jsinfer/core/stats.py`)
     - `ViewStats` is computed with vectorized numpy from a view: counts per JType, counts per scalar value id, histograms of string lengths and of array and object sizes, the number of documents the rows come from, and, for object rows, one packed presence bitset per key over the objects.
     - Results are cached by `(view digest, flag epoch)`.
     - Every statistic is a count or a multiset, so it is the same for every order of the rows.
     - Unit tests: statistics of small hand-built views; equal statistics after permuting documents; the cache returns a new result after a flag is added.
     - _Requirements: 27.5, 27.6_
-  - [ ] 11.6 Implement the Schema_Model (`src/jsinfer/core/schema_model.py`)
+  - [x] 11.6 Implement the Schema_Model (`src/jsinfer/core/schema_model.py`)
     - `SchemaNode(boolean, kw, nid)`: `boolean` is set for the boolean schemas `true` and `false`; `kw` maps a keyword to its value, where a subschema-valued keyword holds a `SchemaNode`, a list of nodes, or a dict of nodes; `nid` is an id assigned at creation and never reused.
     - `SchemaModel(root, dialect_assumed, ignored, unsupported, provenance)`: `ignored` and `unsupported` are lists of `(pointer, keyword)`; a model with an empty `unsupported` list is fully supported, any other is partially supported.
     - `ConstraintId(nid, keyword, item)` is frozen and ordered, for example `(17, "required", "email")`. `constraints_of(node)` lists a node's Constraints with this granularity: `type`; each `required` entry; `properties`, `patternProperties`, and `additionalProperties`; `propertyNames`; `items` and `prefixItems`; `contains`; `enum`, `const`, `format`, `pattern`; each of the 12 bound keywords; `uniqueItems`; each `anyOf` or `oneOf` element; `allOf`; each `dependentRequired` entry; `not`; `$ref`; and the annotations `x-array-pattern`, `x-latent-type`, `x-key`, `x-references`, and `x-functional-dependency`. `$defs`, `$schema`, the annotation keywords of the draft, and container entries such as `properties/<name>` are not Constraints. A `format` or `pattern` inside a `propertyNames` subschema has its own pointer and shares the one record of the `propertyNames` Constraint.
@@ -382,7 +382,7 @@ Conventions used by every task:
     - JSON Pointer helpers: escape and unescape tokens (`~0`, `~1`), join, and resolve a pointer in a model.
     - Unit tests: equality under reordered and duplicated set-like lists, `1` versus `1.0` in `enum`, a differing keyword at one pointer, and a differing `x-provenance` only.
     - _Requirements: 2.7_
-  - [ ] 11.7 Implement the Provenance_Record (`src/jsinfer/core/provenance.py`)
+  - [x] 11.7 Implement the Provenance_Record (`src/jsinfer/core/provenance.py`)
     - Frozen dataclasses: `Support(consistent, total, ratio)` with `ratio = consistent / total` and 1.0 when `total` is 0, rejecting `consistent > total`; `CandidateScore(technique, outcome, score, model_bits, data_bits, exception_bits, n_rejected, n_scored)`; `FallbackInfo(technique, reason)` with the reasons `disabled`, `missing-threshold`, `missing-model`, and `withheld`; `Resolution(method, selected, candidates)`; `Cutoff(source, value or scores)`; `RelaxationRecord`; and `ProvenanceRecord(technique, support, confidence, fallback, resolution, cutoff, sample, changes, details)`.
     - `Cutoff.source` is one of "MDL comparison", "Decision_Model comparison", the name of a model-selection criterion, or the name of a registered Learned_Threshold. Here the class stores the source as given, because the Learned_Threshold registry does not exist yet; 20 adds the check of the four sources to this class, so construct every `Cutoff` in this task's tests with one of the two fixed strings. `Resolution(method, selected, candidates)` stays as defined here; the `Decision` the DecisionEngine returns (20) wraps it.
     - `technique` is a registered Technique id, `fallback:<decision point>`, or `baseline:<rule>`. `BASELINE_RULES` holds `type` and `required`, and `ProvenanceRecord.baseline(rule, support)` builds a record with no `fallback` and no `resolution`. A baseline or fallback marker is not a Technique id, so it never appears in a `FallbackInfo`, a `CandidateScore`, the Techniques of a Learned_Threshold, or an Inference_Report entry that names a Technique.
@@ -390,7 +390,7 @@ Conventions used by every task:
     - `to_json(record)` and `from_json(obj)` are inverse and write fields in one fixed order, leaving out the fields a record does not hold, so that writing a loaded record gives the same bytes.
     - Unit tests: JSON round trip of records with every optional field present and absent; rejected invalid Support and Confidence.
     - _Requirements: 26.2, 26.4, 26.13_
-  - [ ] 11.8 Implement the Inference_Report and the run errors (`src/jsinfer/core/report.py`)
+  - [x] 11.8 Implement the Inference_Report and the run errors (`src/jsinfer/core/report.py`)
     - `InferenceReport` has the top-level sections `run`, `ingestion`, `thresholds`, `resources`, `substitutions`, `outliers`, `versions`, `decisions`, `rejected`, `soundness`, `kernel`, `nearest`, `timings`, and `status`, and a `ReportBuilder` with one typed method per kind of entry (a parse error, a Learned_Threshold read, a Resource_Parameter read, a `Substitution`, a decision, a rejected candidate, a stage timing, the final status).
     - The `substitutions` section keeps one entry per (artifact or Learned_Threshold name, Technique, Decision_Point kind); recording the same triple again is a no-op, so a missing artifact or threshold yields one entry however often and from wherever it is asked for.
     - Entries that are collected from parallel or per-Path work are sorted into a canonical order (Path, then kind, then a per-kind key) when the report is written, so the report does not depend on execution order. `to_bytes()` writes it with `canonical_dumps`.
@@ -398,12 +398,21 @@ Conventions used by every task:
     - `InferenceError(stage, partial_report)` and its subclass `NoDocumentsError` are defined here; both carry the partial Inference_Report.
     - Unit tests: two builders fed the same entries in different orders write identical bytes; a `Substitution` recorded twice for one triple is listed once, and the same artifact recorded for a second Technique or kind is a second entry; `comparable_json` removes the three exempt items and nothing else.
     - _Requirements: 1.7, 20.5, 27.12_
-  - [ ] 11.9 Extend the shared Hypothesis strategies with Schema_Models (`tests/strategies.py`)
+  - [x] 11.9 Extend the shared Hypothesis strategies with Schema_Models (`tests/strategies.py`)
     - `tests/strategies.py` is started by the adapter property test of 7 with the strategies for JSON values (big integers, `1.0`, `1e3`, `-0.0`, Unicode and astral characters, line terminators, deep nesting) and for Guarded schema documents of the Kernel_Fragment. Reuse both and define neither again. Add to the JSON value strategy only what it lacks: objects always have distinct keys, and a size parameter lets a test ask for small collections of documents.
     - Schema_Models in the supported keyword grammar (every keyword the Schema_Loader parses, boolean schemas at every subschema position, annotations, `x-` keywords, local `$ref` including recursive ones).
     - A wrapper that yields the Guarded Kernel_Fragment schema documents of 7 as Schema_Models (every `$ref` targets `#/$defs/<name>`, and no schema is `{"$ref": "#"}`), paired with a strategy for values that are likely to be accepted, likely to be rejected, or a one-step mutation of an accepted value.
     - The Hypothesis profiles (`ci` with 100 examples and derandomized, `nightly` with 500) come from the project setup of 1; every property test in this section runs under them and carries the tag comment `# Feature: json-schema-inference, Property N: <title>`.
     - _Requirements: 2.4, 2.7_
+  - As built (2026-12-11), 11.3 to 11.9:
+    - Store: every scalar is interned, `null` and the booleans included. `size` is -1 for a value that is not a string, an array or an object. A missing column reads as an empty one (`store.column(shape)`). `same_as` compares two stores field for field; the tests of chunking and worker count use it.
+    - Views: a `View` also holds its store, its `FlagSet` and the epoch it was taken at, since the child steps need all three. A view is a snapshot: after a flag is added, views are derived again from `root_view`, and `StatsCache.get` refuses a view taken before the last flag. Added beyond the list: `of_type`, `union` (for the several-part views of Shared_Definitions), `array(name)` for a field of the rows, and `FlagSet.flag_items`.
+    - Statistics: the presence bitset of a key is built on request (`presence_bits(key_id)`, `key_presence(key_id)`), not for every key at once, so a Map with thousands of keys does not allocate thousands of bitsets; `key_counts` is always available. A member whose own row is flagged does not count as present. The cache is a `StatsCache` object the run holds, not a module-level table.
+    - Schema_Model: `BOUND_KEYWORDS` holds the 10 bound keywords of criterion 2.4 (`minimum`, `maximum`, the two exclusive bounds, and the min/max of length, items and properties). The task text and the design say 12; no other bound keyword is in the supported set, so the two documents should be corrected to 10 or name the two that are missing. `if`, `then` and `else` are not Constraints. Equality also compares the `unsupported` records (as a set), which the list of what is ignored does not exempt. `node_from_document` and `node_to_document` map a parsed document to a tree and back by structure alone; the Schema_Loader of 15 adds the checking and the draft translation on top.
+    - Provenance: `Resolution.method` is one of `decision_model`, `mdl`, `priority`, `fallback`. `RelaxationRecord(kind, before, after, documents, monotonicity, candidates, removed)`, where `monotonicity` is `widening-check` or `next-pass` (criterion 3.5). `Cutoff` holds a `value` or the compared `scores`, never both. `with_change` appends a relaxation and takes the recomputed Support.
+    - Report: path entries are sorted by Path order, not by the text of the Path. A Learned_Threshold or Resource_Parameter read twice is listed once, and a second read with another value is an error. `run_exempt` records the two timestamps and the worker count, the only parts of `run` that `comparable_json` removes. Sections without a typed method yet (`versions`, `kernel`, and the bodies of `outliers`, `soundness`, `nearest`) take a kind, an optional Path and a body; their tasks give them their final shape.
+    - Strategies: `document_collections(min_size, max_size)`, `supported_schema_documents` and `schema_models` (which add `#` and `#/properties/<name>` references to the documents of 7), and `kernel_models_with_values`, which returns the model, its document, a value, and which of `accepted`, `rejected`, `mutated` the value is. In a 400-example run values built to fit were accepted more than half the time and clearly more often than arbitrary ones.
+    - The matrix gets secondary Example rows only; the primary rows of 2.7, 27.5, 27.6 and the others come with their property tests.
 
 - [ ] 12. Configuration, the Technique registry, the threshold and resource registries, and the Model_Bundle reader
   - [x] 12.1 Implement the Technique registry (`src/jsinfer/config/registry.py`)

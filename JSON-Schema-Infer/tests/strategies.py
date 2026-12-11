@@ -14,6 +14,16 @@ Schema documents of the Kernel_Fragment
     name.
     ``unguarded_schema_documents()``: a document whose unguarded references
     form a cycle, with the entry and the reference the adapter must name.
+
+Collections and Schema_Models
+    ``document_collections()``: small lists of documents, of one shape family
+    so that inference has something to find.
+    ``schema_models()``: Schema_Models in the supported keyword grammar, with
+    every form of local ``$ref`` (``#``, a pointer into the document, a
+    ``$defs`` entry), recursive ones included.
+    ``kernel_models_with_values()``: a Guarded Kernel_Fragment document as a
+    Schema_Model, with its document and a value that is likely accepted,
+    likely rejected, or one step away from a likely accepted one.
 """
 
 from __future__ import annotations
@@ -21,6 +31,8 @@ from __future__ import annotations
 from typing import Any
 
 from hypothesis import strategies as st
+
+from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document
 
 # ---------------------------------------------------------------------------
 # JSON values
@@ -224,3 +236,177 @@ def unguarded_schema_documents(draw: st.DrawFn) -> tuple[Any, str, str]:
     first = min(cycle)
     doc = {**draw(st.sampled_from([{}, {"items": {"$ref": reference(first)}}])), "$defs": defs}
     return doc, first, cycle[(cycle.index(first) + 1) % len(cycle)]
+
+
+# ---------------------------------------------------------------------------
+# Collections of documents
+# ---------------------------------------------------------------------------
+
+
+def _record(draw: st.DrawFn, keys: list[str], shapes: list[st.SearchStrategy[Any]]) -> dict[str, Any]:
+    return {key: draw(shape) for key, shape in zip(keys, shapes, strict=True) if draw(st.integers(0, 4)) > 0}
+
+
+@st.composite
+def document_collections(draw: st.DrawFn, min_size: int = 1, max_size: int = 8, max_leaves: int = 6) -> list[Any]:
+    """A small Document_Collection: between ``min_size`` and ``max_size`` documents.
+
+    About half the collections are records over a few shared keys, each key
+    with one family of values and present in most documents; the rest are
+    arbitrary JSON values. An object never has two members with one key,
+    because a document is a parsed value.
+    """
+    size = st.integers(min_size, max_size)
+    if draw(st.booleans()):
+        return draw(st.lists(json_values(max_leaves=max_leaves, max_depth=3), min_size=min_size, max_size=max_size))
+    keys = draw(st.lists(_KEYS, min_size=1, max_size=4, unique=True))
+    families = [st.integers(-5, 5), st.sampled_from(["a", "b", "c"]), json_numbers, json_strings, st.none() | st.booleans(),
+                st.lists(st.integers(0, 3), max_size=3), st.dictionaries(_KEYS, st.integers(0, 3), max_size=2)]  # fmt: skip
+    shapes = [draw(st.sampled_from(families)) for _ in keys]
+    return [_record(draw, keys, shapes) for _ in range(draw(size))]
+
+
+# ---------------------------------------------------------------------------
+# Schema_Models
+# ---------------------------------------------------------------------------
+
+
+def _first_properties_key(document: dict[str, Any]) -> str | None:
+    properties = document.get("properties")
+    return sorted(properties)[0] if isinstance(properties, dict) and properties else None
+
+
+@st.composite
+def supported_schema_documents(draw: st.DrawFn, depth: int = 3) -> Any:
+    """A schema document in the supported keyword grammar of the Schema_Loader.
+
+    It is a document of ``kernel_schema_documents`` (every keyword, boolean
+    schemas at every subschema position, annotations and ``x-`` keywords,
+    references to ``$defs`` entries), to which the other local references are
+    added: ``#``, the whole document, and ``#/properties/<name>``, a pointer
+    into it. Each resolves within the document and may make it recursive.
+    """
+    document = draw(kernel_schema_documents(depth))
+    if not isinstance(document, dict):
+        return document
+    if draw(st.booleans()):
+        document.setdefault("properties", {})["self"] = {"$ref": "#"}
+    name = _first_properties_key(document)
+    if name is not None and "items" not in document and draw(st.booleans()):
+        document["items"] = {"$ref": "#/properties/" + escape_token(name)}
+    return document
+
+
+def schema_models(depth: int = 3) -> st.SearchStrategy[SchemaModel]:
+    """Fully supported Schema_Models in the supported keyword grammar."""
+    return supported_schema_documents(depth).map(lambda document: SchemaModel(node_from_document(document)))
+
+
+def _resolve(schema: Any, defs: dict[str, Any]) -> Any:
+    """The schema a `$ref` to a `$defs` entry stands for, followed at most a few times."""
+    for _ in range(4):
+        if not (isinstance(schema, dict) and isinstance(schema.get("$ref"), str)):
+            break
+        name = schema["$ref"].removeprefix("#/$defs/").replace("~1", "/").replace("~0", "~")
+        schema = defs.get(name, True)
+    return schema
+
+
+def _a_number(schema: dict[str, Any], integer: bool) -> int | float:
+    low = schema.get("minimum", schema.get("exclusiveMinimum"))
+    high = schema.get("maximum", schema.get("exclusiveMaximum"))
+    value = low if low is not None else (high if high is not None else 0)
+    if "exclusiveMinimum" in schema and value == schema["exclusiveMinimum"]:
+        value += 1
+    if "exclusiveMaximum" in schema and value == schema["exclusiveMaximum"]:
+        value -= 1
+    return int(value) if integer else value
+
+
+@st.composite
+def _likely_accepted(draw: st.DrawFn, schema: Any, defs: dict[str, Any], depth: int = 3) -> Any:
+    """A value built to satisfy the keywords of ``schema`` that say what a value is; it need not be accepted."""
+    schema = _resolve(schema, defs)
+    if not isinstance(schema, dict) or depth == 0:
+        return draw(st.none() | st.integers(0, 3) | st.sampled_from(["a", "ok"]))
+    if "const" in schema:
+        return schema["const"]
+    if schema.get("enum"):
+        return draw(st.sampled_from(schema["enum"]))
+    for keyword in ("allOf", "anyOf", "oneOf"):
+        if keyword in schema:
+            return draw(_likely_accepted({**{k: v for k, v in schema.items() if k != keyword}, **_as_object(schema[keyword][0])}, defs, depth - 1))
+    names = schema.get("type")
+    names = [names] if isinstance(names, str) else names
+    if not names:
+        names = [name for name, keys in _TYPE_HINTS.items() if any(key in schema for key in keys)] or ["null"]
+    kind = draw(st.sampled_from(names))
+    if kind == "object":
+        properties = schema.get("properties", {})
+        wanted = list(dict.fromkeys([*schema.get("required", []), *sorted(properties)[: draw(st.integers(0, 2))]]))
+        fill = schema.get("additionalProperties", True)
+        return {key: draw(_likely_accepted(properties.get(key, fill), defs, depth - 1)) for key in wanted}
+    if kind == "array":
+        prefix = [draw(_likely_accepted(item, defs, depth - 1)) for item in schema.get("prefixItems", [])]
+        more = max(schema.get("minItems", 0) - len(prefix), draw(st.integers(0, 1)))
+        return prefix + [draw(_likely_accepted(schema.get("items", True), defs, depth - 1)) for _ in range(more)]
+    if kind == "string":
+        return "a" * max(schema.get("minLength", 1), 0)
+    if kind in ("integer", "number"):
+        return _a_number(schema, kind == "integer")
+    return draw(st.booleans()) if kind == "boolean" else None
+
+
+_TYPE_HINTS = {
+    "object": ("properties", "required", "additionalProperties", "patternProperties", "minProperties", "dependentRequired"),
+    "array": ("items", "prefixItems", "contains", "minItems", "uniqueItems"),
+    "string": ("minLength", "maxLength", "pattern", "format"),
+    "number": ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"),
+}
+
+
+def _as_object(schema: Any) -> dict[str, Any]:
+    return schema if isinstance(schema, dict) else {}
+
+
+@st.composite
+def _one_step_away(draw: st.DrawFn, value: Any) -> Any:
+    """``value`` changed in one place: a member removed or added, an element appended, or a scalar replaced."""
+    replacement = draw(st.none() | st.booleans() | st.integers(-3, 3) | st.sampled_from(["", "zz", 0.5]))
+    if isinstance(value, dict) and value and draw(st.booleans()):
+        key = draw(st.sampled_from(sorted(value)))
+        if draw(st.booleans()):
+            return {k: v for k, v in value.items() if k != key}
+        return {**value, key: draw(_one_step_away(value[key]))}
+    if isinstance(value, dict):
+        return {**value, "unexpected": replacement}
+    if isinstance(value, list) and value and draw(st.booleans()):
+        index = draw(st.integers(0, len(value) - 1))
+        return [*value[:index], draw(_one_step_away(value[index])), *value[index + 1 :]]
+    if isinstance(value, list):
+        return [*value, replacement]
+    return replacement
+
+
+VALUE_KINDS = ("accepted", "rejected", "mutated")
+
+
+@st.composite
+def kernel_models_with_values(draw: st.DrawFn, depth: int = 3) -> tuple[SchemaModel, Any, Any, str]:
+    """A Guarded Kernel_Fragment schema as a Schema_Model, its document, a value to check, and how the value was made.
+
+    Every ``$ref`` of the document targets ``#/$defs/<name>`` and no schema is
+    ``{"$ref": "#"}``. The value is ``accepted`` (built to fit the schema),
+    ``rejected`` (any JSON value), or ``mutated`` (one step away from a value
+    built to fit); the names say what is likely, not what the schema decides.
+    """
+    document = draw(kernel_schema_documents(depth))
+    defs = document.get("$defs", {}) if isinstance(document, dict) else {}
+    kind = draw(st.sampled_from(VALUE_KINDS))
+    if kind == "rejected":
+        value = draw(json_values(max_leaves=4, max_depth=3))
+    else:
+        value = draw(_likely_accepted(document, defs))
+        if kind == "mutated":
+            value = draw(_one_step_away(value))
+    return SchemaModel(node_from_document(document)), document, value, kind
