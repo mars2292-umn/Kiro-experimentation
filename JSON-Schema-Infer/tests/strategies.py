@@ -30,6 +30,14 @@ Input trees
     path to bytes, a symbolic link to a file, or a symbolic link to a
     directory; ``write_tree`` creates it on disk.
 
+Schemas for the Schema_Loader
+    ``older_draft_schemas()``: a schema of draft-04, draft-06, draft-07 or
+    draft 2019-09 that uses what draft translation rewrites or discards.
+    ``schemas_with_injections()``: a supported schema with unsupported
+    constructs, unknown keywords and annotations injected at keyword
+    positions, and what the loader must record for them.
+    ``reordered()``: the same schema document written in another order.
+
 Run_Configurations
     ``setting_values()``: valid values for a random subset of the settings, by
     setting name. ``run_configs()``: the configurations they resolve to.
@@ -308,7 +316,9 @@ def supported_schema_documents(draw: st.DrawFn, depth: int = 3) -> Any:
         document.setdefault("properties", {})["self"] = {"$ref": "#"}
     name = _first_properties_key(document)
     if name is not None and "items" not in document and draw(st.booleans()):
-        document["items"] = {"$ref": "#/properties/" + escape_token(name)}
+        from urllib.parse import quote
+
+        document["items"] = {"$ref": "#/properties/" + quote(escape_token(name), safe="~!$&'()*+,;=:@")}
     return document
 
 
@@ -634,3 +644,223 @@ def write_tree(root: Any, tree: dict[str, Any]) -> None:
             with contextlib.suppress(OSError):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).symlink_to(root / target, target_is_directory=kind == "dir")
+
+
+# ---------------------------------------------------------------------------
+# Schemas for the Schema_Loader
+# ---------------------------------------------------------------------------
+
+OLDER_DRAFT_URIS = {
+    "draft-04": "http://json-schema.org/draft-04/schema#",
+    "draft-06": "http://json-schema.org/draft-06/schema#",
+    "draft-07": "http://json-schema.org/draft-07/schema#",
+    "2019-09": "https://json-schema.org/draft/2019-09/schema",
+}
+_OLD_NAMES = st.sampled_from(["a", "b", "c"])
+_OLD_FORMATS = ["email", "ipv4", "ipv6", "date-time", "hostname", "uri"]  # defined by every draft
+
+
+@st.composite
+def _older_schema(draw: st.DrawFn, draft: str, definitions: list[str], depth: int) -> Any:
+    """A schema object of an older draft, written with that draft's own keywords only."""
+    schema: dict[str, Any] = {}
+    sub = lambda: _older_schema(draft, definitions, depth - 1) if depth > 0 else st.just({})  # noqa: E731
+    reference = definitions and depth > 0 and draw(st.integers(0, 4)) == 0
+    for key in draw(st.lists(st.sampled_from(_OLDER_KEYS), max_size=4, unique=True)):
+        if key == "type":
+            schema[key] = draw(st.sampled_from(TYPE_NAMES) | st.lists(st.sampled_from(TYPE_NAMES), min_size=1, max_size=3, unique=True))
+        elif key == "enum":
+            schema[key] = draw(st.lists(st.none() | st.booleans() | st.integers(-2, 2) | st.sampled_from(["a", "b"]), min_size=1, max_size=3, unique_by=repr))
+        elif key in ("minimum", "maximum"):
+            schema[key] = draw(st.integers(-3, 3) | st.sampled_from([0.5, -1.5]))
+            flag = "exclusiveMinimum" if key == "minimum" else "exclusiveMaximum"
+            if draft == "draft-04" and draw(st.booleans()):
+                schema[flag] = draw(st.booleans())  # the draft-04 boolean flag beside its bound
+            elif draft != "draft-04" and draw(st.integers(0, 3)) == 0:
+                schema[flag] = draw(st.integers(-3, 3))
+        elif key in ("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"):
+            schema[key] = draw(st.integers(0, 3))
+        elif key == "pattern":
+            schema[key] = draw(st.sampled_from(["^a", "b$", "[0-9]"]))
+        elif key == "format":
+            schema[key] = draw(st.sampled_from(_OLD_FORMATS))
+        elif key == "uniqueItems":
+            schema[key] = draw(st.booleans())
+        elif key == "required":
+            schema[key] = draw(st.lists(_OLD_NAMES, min_size=1, max_size=2, unique=True))  # draft-04 forbids an empty list
+        elif key == "properties":
+            schema[key] = draw(st.dictionaries(_OLD_NAMES, sub(), max_size=2))
+        elif key in ("additionalProperties", "not"):
+            schema[key] = draw(sub())
+        elif key == "items":  # a schema, or the array form with or without `additionalItems`
+            if draw(st.booleans()):
+                schema[key] = draw(st.lists(sub(), min_size=1, max_size=2))
+                if draw(st.booleans()):
+                    schema["additionalItems"] = draw(sub() | st.booleans())
+            else:
+                schema[key] = draw(sub())
+                if draw(st.integers(0, 2)) == 0:
+                    schema["additionalItems"] = draw(st.booleans())  # ignored: `items` is not in array form
+        elif key == "additionalItems":
+            if "items" not in schema:
+                schema[key] = draw(st.booleans())  # ignored: there is no array-form `items`
+        elif key in ("allOf", "anyOf", "oneOf"):
+            schema[key] = draw(st.lists(sub(), min_size=1, max_size=2))
+        elif key == "dependencies":
+            schema[key] = draw(st.dictionaries(_OLD_NAMES, st.lists(_OLD_NAMES, min_size=1, max_size=2, unique=True), min_size=1, max_size=2))
+        elif key == "const" and draft != "draft-04":
+            schema[key] = draw(st.none() | st.integers(0, 2) | st.sampled_from(["a"]))
+        elif key in ("contains", "propertyNames") and draft != "draft-04":
+            schema[key] = draw(sub())
+        elif key == "if" and draft in ("draft-07", "2019-09"):
+            schema.update({"if": draw(sub()), "then": draw(sub()), "else": draw(sub())})
+    if reference:
+        # In draft-04 to draft-07 everything beside `$ref` is ignored; in 2019-09 it applies.
+        schema["$ref"] = "#/definitions/" + draw(st.sampled_from(definitions))
+    return schema
+
+
+_OLDER_KEYS = [
+    "type", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "format",
+    "uniqueItems", "required", "properties", "additionalProperties", "not", "items", "items", "additionalItems", "allOf", "anyOf", "oneOf",
+    "dependencies", "dependencies", "const", "contains", "propertyNames", "if",
+]  # fmt: skip
+
+
+@st.composite
+def older_draft_schemas(draw: st.DrawFn) -> tuple[str, dict[str, Any]]:
+    """A draft name and a schema that declares it, in the grammar draft translation handles.
+
+    It uses, among the keywords the draft defines and the loader supports,
+    every construct translation rewrites (`definitions`, array-form `items`,
+    `additionalItems`, array-valued `dependencies`, draft-04 `id` and boolean
+    exclusive bounds) or discards (`additionalItems` without array-form
+    `items`, keywords beside `$ref`).
+    """
+    draft = draw(st.sampled_from(sorted(OLDER_DRAFT_URIS)))
+    names = draw(st.lists(st.sampled_from(["x", "y", "p/q"]), max_size=2, unique=True))
+    definitions = [name.replace("~", "~0").replace("/", "~1") for name in names]
+    schema = draw(_older_schema(draft, definitions, 2))
+    schema["$schema"] = OLDER_DRAFT_URIS[draft]
+    if names:
+        # A definition refers only to definitions drawn before it, so no reference cycle is unguarded.
+        schema["definitions"] = {name: draw(_older_schema(draft, definitions[:i], 1)) for i, name in enumerate(names)}
+    if draft == "draft-04" and draw(st.booleans()):
+        schema["id"] = "https://example.test/older"
+    return draft, schema
+
+
+def reordered(value: Any, draw: Any, keyword: str | None = None) -> Any:
+    """The same schema document written in another order: the keys of every object shuffled, and the members of
+    `required`, `enum`, a `type` list and each `dependentRequired` list shuffled with one of them repeated.
+
+    ``draw`` is ``data.draw`` of a Hypothesis ``data()`` object. ``keyword`` is the keyword whose value this is.
+    """
+    if isinstance(value, dict):
+        named = keyword in ("properties", "patternProperties", "$defs")
+        keys = draw(st.permutations(sorted(value)))
+        if keyword == "dependentRequired":
+            return {key: _reordered_set(value[key], draw) for key in keys}
+        if keyword in ("const", "default", "enum", "examples") or (keyword or "").startswith("x-"):
+            return {key: value[key] for key in keys}  # a JSON value, not a schema: only its key order may change
+        return {key: reordered(value[key], draw, None if named else key) for key in keys}
+    if isinstance(value, list) and keyword in ("required", "enum", "type"):
+        return _reordered_set(value, draw)
+    if isinstance(value, list) and keyword in ("anyOf", "oneOf", "allOf", "prefixItems"):
+        return [reordered(member, draw, None) for member in value]
+    return value
+
+
+def _reordered_set(members: list[Any], draw: Any) -> list[Any]:
+    repeated = [*members, *members[:1]] if draw(st.booleans()) else list(members)
+    return draw(st.permutations(repeated)) if repeated else []
+
+
+# Constructs the loader supports nowhere, as (keyword, value); each is valid under the 2020-12 meta-schema.
+UNSUPPORTED_CONSTRUCTS = [
+    ("multipleOf", 2), ("dependentSchemas", {"a": {"required": ["b"]}}), ("unevaluatedProperties", False), ("unevaluatedItems", True),
+    ("minContains", 2), ("maxContains", 3), ("contentEncoding", "base64"), ("contentMediaType", "text/plain"), ("contentSchema", {}),
+    ("$dynamicRef", "#node"), ("$dynamicAnchor", "node"), ("$anchor", "here"),
+]  # fmt: skip
+UNKNOWN_KEYWORDS = [("markdownDescription", "m"), ("foo", 1), ("definitions", {"k": {}}), ("additionalItems", False), ("X-upper", 1), ("id", "x")]
+RETAINED_KEYWORDS = [("title", "t"), ("description", "d"), ("default", {"k": 1}), ("examples", [1]), ("deprecated", True), ("readOnly", True),
+                     ("writeOnly", False), ("$comment", "c"), ("x-note", {"a": [1]}), ("x-", None)]  # fmt: skip
+_BAD_REFERENCES_FOR_LOADER = ["https://example.test/other.json", "other.json#/$defs/a", "#anchor", "#/$defs/no-such-entry", "#/type/0"]
+SCHEMA_URIS = [None, "https://json-schema.org/draft/2020-12/schema", "http://json-schema.org/draft/2020-12/schema#", "https://example.test/dialect", "urn:x"]
+
+
+def schema_object_pointers(document: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Every schema object of a draft 2020-12 document with its JSON Pointer: the keyword positions, not the names."""
+    found: list[tuple[str, dict[str, Any]]] = []
+    stack: list[tuple[str, Any]] = [("", document)]
+    while stack:
+        pointer, node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        found.append((pointer, node))
+        for keyword, value in node.items():
+            here = f"{pointer}/{escape_token(keyword)}"
+            if keyword in _GUARDS_ONE + _SAME_ONE:
+                stack.append((here, value))
+            elif keyword in [*_SAME_MANY, "prefixItems"] and isinstance(value, list):
+                stack.extend((f"{here}/{index}", member) for index, member in enumerate(value))
+            elif keyword in ("properties", "patternProperties", "$defs") and isinstance(value, dict):
+                stack.extend((f"{here}/{escape_token(name)}", member) for name, member in value.items())
+    return sorted(found, key=lambda entry: entry[0])
+
+
+@st.composite
+def schemas_with_injections(draw: st.DrawFn) -> tuple[Any, Any, list[tuple[str, str]], list[tuple[str, str]], bool]:
+    """A schema with faults injected, the schema the loader must still load, and what it must record.
+
+    Returns ``(injected, expected, unsupported, ignored, assumed)``: the
+    document to load; the document of what must be loaded (the base schema
+    plus the retained annotations); the sorted ``(pointer, keyword)`` records
+    of unsupported constructs and of ignored keywords; and whether the
+    dialect must be recorded as assumed.
+    """
+    import copy
+
+    base = draw(kernel_schema_documents(2))
+    if not isinstance(base, dict):
+        base = {"not": base}
+    base.pop("$schema", None)
+    injected, expected = copy.deepcopy(base), copy.deepcopy(base)
+    unsupported: list[tuple[str, str]] = []
+    ignored: list[tuple[str, str]] = []
+    positions = [pointer for pointer, _ in schema_object_pointers(base)]
+
+    def at(document: Any, pointer: str) -> dict[str, Any]:
+        node = document
+        for token in pointer.split("/")[1:]:
+            token = token.replace("~1", "/").replace("~0", "~")
+            node = node[int(token)] if isinstance(node, list) else node[token]
+        return node
+
+    for _ in range(draw(st.integers(0, 5))):
+        pointer = draw(st.sampled_from(positions))
+        kind = draw(st.sampled_from(["unsupported", "unknown", "retained", "reference", "identifier"]))
+        target = at(injected, pointer)
+        if kind == "reference":
+            keyword, value = "$ref", draw(st.sampled_from(_BAD_REFERENCES_FOR_LOADER))
+        elif kind == "identifier":
+            keyword, value = "$id", "sub/schema"
+        else:
+            keyword, value = draw(st.sampled_from({"unsupported": UNSUPPORTED_CONSTRUCTS, "unknown": UNKNOWN_KEYWORDS, "retained": RETAINED_KEYWORDS}[kind]))
+        if keyword in target or (kind == "identifier" and pointer == ""):
+            continue  # the position already holds this keyword, or `$id` at the root, which is retained
+        target[keyword] = value
+        record = (f"{pointer}/{escape_token(keyword)}", keyword)
+        if kind == "retained":
+            at(expected, pointer)[keyword] = value
+        elif kind == "unknown":
+            ignored.append(record)
+        else:
+            unsupported.append(record)
+    uri = draw(st.sampled_from(SCHEMA_URIS))
+    assumed = uri is None or "2020-12" not in uri
+    if uri is not None:
+        injected["$schema"] = uri
+        if assumed:
+            unsupported.append(("/$schema", "$schema"))
+    return injected, expected, sorted(unsupported), sorted(ignored), assumed

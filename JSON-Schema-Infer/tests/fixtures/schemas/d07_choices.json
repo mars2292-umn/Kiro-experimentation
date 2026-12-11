@@ -1,0 +1,53 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "anyOf": [
+      {
+        "type": "string",
+        "maxLength": 3
+      },
+      {
+        "type": "number",
+        "multipleOfIgnored": 2
+      }
+    ],
+    "oneOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "number",
+        "maximum": 10
+      },
+      {
+        "type": "number",
+        "minimum": 10
+      }
+    ],
+    "patternProperties": {
+      "^x": true
+    },
+    "items": [
+      true,
+      false
+    ],
+    "x-note": {
+      "written": "for this project"
+    }
+  },
+  "positives": [
+    "abc",
+    "",
+    5,
+    11,
+    -3.5
+  ],
+  "negatives": [
+    "abcd",
+    10,
+    null,
+    [],
+    {},
+    true
+  ]
+}

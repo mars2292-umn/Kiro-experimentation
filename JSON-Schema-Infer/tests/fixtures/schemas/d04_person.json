@@ -1,0 +1,127 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "id": "https://example.test/person",
+    "title": "Person",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "age": {
+        "type": "integer",
+        "minimum": 0,
+        "exclusiveMinimum": false,
+        "maximum": 150
+      },
+      "score": {
+        "type": "number",
+        "minimum": 0,
+        "exclusiveMinimum": true,
+        "maximum": 1,
+        "exclusiveMaximum": true
+      },
+      "email": {
+        "type": "string",
+        "format": "email"
+      },
+      "address": {
+        "$ref": "#/definitions/address"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "additionalProperties": false,
+    "dependencies": {
+      "email": [
+        "name"
+      ],
+      "age": [
+        "name"
+      ]
+    },
+    "definitions": {
+      "address": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string",
+            "pattern": "^[0-9]{5}$"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      }
+    }
+  },
+  "positives": [
+    {
+      "name": "Ada"
+    },
+    {
+      "name": "Ada",
+      "age": 0,
+      "score": 0.5,
+      "email": "ada@example.test",
+      "address": {
+        "city": "X",
+        "zip": "12345"
+      }
+    },
+    {
+      "name": "B",
+      "age": 150
+    }
+  ],
+  "negatives": [
+    {},
+    {
+      "name": ""
+    },
+    {
+      "name": "A",
+      "age": -1
+    },
+    {
+      "name": "A",
+      "score": 0
+    },
+    {
+      "name": "A",
+      "score": 1
+    },
+    {
+      "name": "A",
+      "email": "nope"
+    },
+    {
+      "name": "A",
+      "extra": 1
+    },
+    {
+      "name": "A",
+      "address": {
+        "zip": "12345"
+      }
+    },
+    {
+      "name": "A",
+      "address": {
+        "city": "X",
+        "zip": "1234"
+      }
+    },
+    {
+      "age": 3
+    },
+    [],
+    "Ada"
+  ]
+}

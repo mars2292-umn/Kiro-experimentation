@@ -1,0 +1,94 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$comment": "if/then/else and dependencies",
+    "type": "object",
+    "properties": {
+      "country": {
+        "type": "string"
+      },
+      "postal": {
+        "type": "string"
+      },
+      "card": {
+        "type": "string"
+      },
+      "billing": {
+        "type": "string"
+      }
+    },
+    "if": {
+      "properties": {
+        "country": {
+          "const": "US"
+        }
+      },
+      "required": [
+        "country"
+      ]
+    },
+    "then": {
+      "properties": {
+        "postal": {
+          "pattern": "^[0-9]{5}$"
+        }
+      }
+    },
+    "else": {
+      "properties": {
+        "postal": {
+          "minLength": 3
+        }
+      }
+    },
+    "dependencies": {
+      "card": [
+        "billing"
+      ]
+    },
+    "not": {
+      "required": [
+        "forbidden"
+      ]
+    },
+    "readOnly": false,
+    "writeOnly": false,
+    "default": {},
+    "deprecated": false
+  },
+  "positives": [
+    {
+      "country": "US",
+      "postal": "12345"
+    },
+    {
+      "country": "DE",
+      "postal": "abc"
+    },
+    {
+      "postal": "xyz"
+    },
+    {},
+    {
+      "card": "1",
+      "billing": "2"
+    }
+  ],
+  "negatives": [
+    {
+      "country": "US",
+      "postal": "1234"
+    },
+    {
+      "country": "DE",
+      "postal": "ab"
+    },
+    {
+      "card": "1"
+    },
+    {
+      "forbidden": 1
+    },
+    7
+  ]
+}

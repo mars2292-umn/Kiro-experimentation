@@ -47,7 +47,14 @@ META_SCHEMAS: Final = {
     "2019-09": "https://json-schema.org/draft/2019-09/schema",
     "2020-12": "https://json-schema.org/draft/2020-12/schema",
 }
-_BY_URI: Final = {uri.rstrip("#"): draft for draft, uri in META_SCHEMAS.items()}
+
+
+def _bare(uri: str) -> str:
+    """A meta-schema URI without its scheme and without a trailing ``#``: the `http` and `https` forms name one draft."""
+    return uri.removeprefix("https://").removeprefix("http://").rstrip("#")
+
+
+_BY_URI: Final = {_bare(uri): draft for draft, uri in META_SCHEMAS.items()}
 
 
 class CompileError(ValueError):
@@ -63,7 +70,7 @@ class CompileError(ValueError):
 def declared_draft(schema: Any) -> str | None:
     """The draft a schema declares with ``$schema``, or None when it declares none or one that is not supported."""
     uri = schema.get("$schema") if isinstance(schema, dict) else None
-    return _BY_URI.get(uri.rstrip("#")) if isinstance(uri, str) else None
+    return _BY_URI.get(_bare(uri)) if isinstance(uri, str) and uri.startswith(("http://", "https://")) else None
 
 
 def _draft(draft: str | None, schema: Any) -> str:

@@ -1,0 +1,145 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-06/schema#",
+    "$id": "https://example.test/catalog",
+    "description": "A catalog of items",
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/item"
+        },
+        "contains": {
+          "required": [
+            "featured"
+          ]
+        }
+      },
+      "kind": {
+        "const": "catalog"
+      }
+    },
+    "propertyNames": {
+      "pattern": "^[a-z]+$"
+    },
+    "required": [
+      "items"
+    ],
+    "minProperties": 1,
+    "maxProperties": 3,
+    "definitions": {
+      "item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "new",
+                "sale",
+                1,
+                null
+              ]
+            }
+          },
+          "featured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "examples": [
+          {
+            "id": 1
+          }
+        ]
+      }
+    }
+  },
+  "positives": [
+    {
+      "items": [
+        {
+          "id": 1,
+          "featured": true
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": 2
+        },
+        {
+          "id": 3,
+          "featured": false,
+          "tags": [
+            "new",
+            1,
+            null
+          ]
+        }
+      ],
+      "kind": "catalog"
+    }
+  ],
+  "negatives": [
+    {
+      "items": []
+    },
+    {
+      "items": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": 0,
+          "featured": true
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": 1,
+          "featured": true,
+          "tags": [
+            "old"
+          ]
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": 1,
+          "featured": true
+        }
+      ],
+      "kind": "other"
+    },
+    {
+      "items": [
+        {
+          "id": 1,
+          "featured": true
+        }
+      ],
+      "Kind": "catalog"
+    },
+    {},
+    {
+      "kind": "catalog"
+    }
+  ]
+}

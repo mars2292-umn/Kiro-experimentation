@@ -1,0 +1,227 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://example.test/everything",
+    "title": "t",
+    "description": "d",
+    "default": null,
+    "examples": [
+      1
+    ],
+    "deprecated": false,
+    "readOnly": false,
+    "writeOnly": false,
+    "$comment": "c",
+    "x-origin": "hand-written",
+    "type": [
+      "object",
+      "array",
+      "string",
+      "number",
+      "integer",
+      "boolean",
+      "null"
+    ],
+    "properties": {
+      "a": {
+        "enum": [
+          1,
+          "x",
+          null,
+          [
+            1
+          ],
+          {
+            "k": 1
+          }
+        ]
+      },
+      "b": {
+        "const": {
+          "k": [
+            1,
+            2
+          ]
+        }
+      },
+      "c": {
+        "format": "date"
+      },
+      "d": {
+        "pattern": "^d+$"
+      }
+    },
+    "required": [],
+    "additionalProperties": {
+      "$ref": "#/$defs/any"
+    },
+    "patternProperties": {
+      "^n_": {
+        "type": "number"
+      }
+    },
+    "propertyNames": {
+      "maxLength": 8
+    },
+    "prefixItems": [
+      {
+        "type": "integer"
+      }
+    ],
+    "items": {
+      "type": "string"
+    },
+    "contains": {
+      "const": "must"
+    },
+    "minItems": 2,
+    "maxItems": 4,
+    "uniqueItems": true,
+    "minLength": 2,
+    "maxLength": 5,
+    "minimum": -5,
+    "maximum": 5,
+    "exclusiveMinimum": -5,
+    "exclusiveMaximum": 5,
+    "minProperties": 0,
+    "maxProperties": 6,
+    "anyOf": [
+      true
+    ],
+    "oneOf": [
+      true,
+      false
+    ],
+    "allOf": [
+      {}
+    ],
+    "not": false,
+    "if": {
+      "type": "boolean"
+    },
+    "then": {
+      "const": true
+    },
+    "else": true,
+    "dependentRequired": {
+      "c": [
+        "d"
+      ]
+    },
+    "$defs": {
+      "any": true
+    }
+  },
+  "positives": [
+    {},
+    {
+      "a": 1,
+      "b": {
+        "k": [
+          1,
+          2
+        ]
+      },
+      "c": "2024-01-01",
+      "d": "ddd"
+    },
+    {
+      "a": [
+        1
+      ]
+    },
+    {
+      "n_x": 1.5,
+      "other": "anything"
+    },
+    [
+      1,
+      "must"
+    ],
+    [
+      1,
+      "must",
+      "x",
+      "y"
+    ],
+    "ab",
+    "abcde",
+    0,
+    4.5,
+    -4,
+    true,
+    null
+  ],
+  "negatives": [
+    {
+      "a": 2
+    },
+    {
+      "b": {
+        "k": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "c": "nope",
+      "d": "d"
+    },
+    {
+      "c": "2024-01-01"
+    },
+    {
+      "d": "x"
+    },
+    {
+      "n_x": "s"
+    },
+    {
+      "muchtoolong": 1
+    },
+    [
+      1
+    ],
+    [
+      "must",
+      "x"
+    ],
+    [
+      1,
+      "x"
+    ],
+    [
+      1,
+      "must",
+      "must"
+    ],
+    [
+      1,
+      "must",
+      "a",
+      "b",
+      "c"
+    ],
+    "a",
+    "abcdef",
+    5,
+    -5,
+    6,
+    false,
+    {
+      "a": 1,
+      "b": {
+        "k": [
+          1,
+          2
+        ]
+      },
+      "c": "2024-01-01",
+      "d": "d",
+      "e": 1,
+      "f": 1,
+      "g": 1
+    }
+  ]
+}

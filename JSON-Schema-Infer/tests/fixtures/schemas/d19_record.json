@@ -1,0 +1,107 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2019-09/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "$ref": "#/$defs/id",
+        "description": "applies beside $ref in 2019-09",
+        "maxLength": 4
+      },
+      "pair": {
+        "items": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "additionalItems": false
+      }
+    },
+    "patternProperties": {
+      "^meta_": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": {
+      "type": "number"
+    },
+    "dependentRequired": {
+      "pair": [
+        "id"
+      ]
+    },
+    "required": [
+      "id"
+    ],
+    "$defs": {
+      "id": {
+        "type": "string",
+        "minLength": 2
+      }
+    }
+  },
+  "positives": [
+    {
+      "id": "ab"
+    },
+    {
+      "id": "abcd",
+      "pair": [
+        1,
+        "x"
+      ],
+      "meta_a": "s",
+      "n": 1.5
+    },
+    {
+      "id": "ab",
+      "pair": [
+        1
+      ]
+    },
+    {
+      "id": "ab",
+      "pair": "not an array"
+    }
+  ],
+  "negatives": [
+    {
+      "id": "a"
+    },
+    {
+      "id": "abcde"
+    },
+    {
+      "pair": [
+        1,
+        "x"
+      ]
+    },
+    {
+      "id": "ab",
+      "pair": [
+        1,
+        "x",
+        2
+      ]
+    },
+    {
+      "id": "ab",
+      "pair": [
+        "x"
+      ]
+    },
+    {
+      "id": "ab",
+      "meta_a": 1
+    },
+    {
+      "id": "ab",
+      "n": "s"
+    },
+    {}
+  ]
+}

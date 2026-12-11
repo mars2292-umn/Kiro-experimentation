@@ -1,0 +1,112 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "next": {
+        "$ref": "#"
+      },
+      "first": {
+        "$ref": "#/properties/name"
+      },
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/entry"
+        }
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "$defs": {
+      "entry": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "$ref": "#/$defs/entry/anyOf/2"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/entry"
+            },
+            "maxItems": 2
+          }
+        ]
+      }
+    }
+  },
+  "positives": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "a",
+      "next": {
+        "name": "b",
+        "next": {
+          "name": "c"
+        }
+      }
+    },
+    {
+      "name": "a",
+      "first": "f",
+      "list": [
+        1,
+        [
+          2,
+          [
+            3
+          ]
+        ],
+        []
+      ]
+    }
+  ],
+  "negatives": [
+    {},
+    {
+      "name": 1
+    },
+    {
+      "name": "a",
+      "next": {}
+    },
+    {
+      "name": "a",
+      "next": {
+        "name": "b",
+        "next": {
+          "name": 3
+        }
+      }
+    },
+    {
+      "name": "a",
+      "first": 1
+    },
+    {
+      "name": "a",
+      "list": [
+        "x"
+      ]
+    },
+    {
+      "name": "a",
+      "list": [
+        [
+          1,
+          2,
+          3
+        ]
+      ]
+    }
+  ]
+}

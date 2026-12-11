@@ -1,0 +1,55 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2019-09/schema",
+    "definitions": {
+      "flag": {
+        "type": "boolean"
+      }
+    },
+    "properties": {
+      "on": {
+        "$ref": "#/definitions/flag"
+      },
+      "level": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3
+      }
+    },
+    "dependencies": {
+      "level": [
+        "on"
+      ]
+    },
+    "minProperties": 1
+  },
+  "positives": [
+    {
+      "on": true
+    },
+    {
+      "on": false,
+      "level": 2
+    },
+    {
+      "other": 1
+    }
+  ],
+  "negatives": [
+    {},
+    {
+      "level": 2
+    },
+    {
+      "on": 1
+    },
+    {
+      "on": true,
+      "level": 4
+    },
+    {
+      "on": true,
+      "level": 0
+    }
+  ]
+}

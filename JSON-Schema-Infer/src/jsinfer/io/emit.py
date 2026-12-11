@@ -1,0 +1,173 @@
+"""The Schema_Emitter: a Schema_Model as one canonical draft 2020-12 document.
+
+``layout`` turns a model into a JSON document and tells where each Constraint
+ended up: a map from ``ConstraintId`` to the JSON Pointer of the keyword, or
+of the element of a keyword, that expresses it. The explanation file and
+inline provenance are written on top of that map.
+
+The document has one form for each model, whatever order the model was built
+in (Requirement 2.3):
+
+- keywords come in one fixed rank order, ``KEYWORD_ORDER``, then any other
+  keyword of the draft in code-point order, then ``$defs``, then the ``x-``
+  keywords in code-point order, with ``x-provenance`` last;
+- the keys of ``properties``, ``patternProperties``, ``$defs`` and
+  ``dependentRequired`` are in code-point order, and so are the members of
+  ``required`` and of each ``dependentRequired`` list;
+- ``type`` lists its names in the order null, boolean, integer, number,
+  string, array, object, and a single name is written as a string;
+- ``enum`` is in ``value_order``;
+- a member that occurs twice in one of those four lists is written once;
+- a number with a zero fraction is written as an integer, everywhere.
+
+``$schema`` names draft 2020-12 in the root schema object and appears in no
+subschema. A keyword the draft does not define must start with ``x-``; a
+model that holds any other is refused (2.2).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final
+
+from jsinfer.core.determinism import canonical_dumps
+from jsinfer.core.jsonvalue import canonical_value, value_order
+from jsinfer.core.schema_model import (
+    ANNOTATION_KEYWORDS,
+    SUBSCHEMA_DICT_KEYWORDS,
+    SUBSCHEMA_KEYWORDS,
+    SUBSCHEMA_LIST_KEYWORDS,
+    ConstraintId,
+    SchemaModel,
+    SchemaNode,
+    constraints_of,
+    join_pointer,
+)
+
+SCHEMA_URI: Final = "https://json-schema.org/draft/2020-12/schema"
+PROVENANCE_KEYWORD: Final = "x-provenance"
+TYPE_ORDER: Final = ("null", "boolean", "integer", "number", "string", "array", "object")
+
+KEYWORD_ORDER: Final = (
+    "$schema", "$id", "$ref", *ANNOTATION_KEYWORDS,
+    "type", "enum", "const", "format", "pattern", "minLength", "maxLength",
+    "minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum",
+    "properties", "patternProperties", "additionalProperties", "propertyNames", "required", "dependentRequired",
+    "minProperties", "maxProperties",
+    "prefixItems", "items", "contains", "minItems", "maxItems", "uniqueItems",
+    "anyOf", "oneOf", "allOf", "not", "if", "then", "else",
+)  # fmt: skip
+"""The rank order of the keywords the Inferrer writes. ``$defs`` and the ``x-`` keywords follow."""
+
+# Every keyword the vocabularies of draft 2020-12 define.
+VOCABULARY: Final = frozenset(
+    {
+        *KEYWORD_ORDER, "$defs", "$anchor", "$dynamicRef", "$dynamicAnchor", "$vocabulary", "$comment",
+        "dependentSchemas", "unevaluatedItems", "unevaluatedProperties", "multipleOf", "minContains", "maxContains",
+        "contentEncoding", "contentMediaType", "contentSchema",
+    }
+)  # fmt: skip
+_RANK: Final = {keyword: rank for rank, keyword in enumerate(KEYWORD_ORDER)}
+
+
+class EmitError(ValueError):
+    """A Schema_Model that cannot be written as a schema: an internal error, naming the keyword and its pointer."""
+
+    def __init__(self, pointer: str, keyword: str, problem: str) -> None:
+        super().__init__(f"{join_pointer(pointer, keyword)}: {problem}")
+        self.pointer = pointer
+        self.keyword = keyword
+
+
+def _order(keyword: str) -> tuple[int, int, str]:
+    if keyword in _RANK:
+        return (0, _RANK[keyword], "")
+    if keyword == "$defs":
+        return (2, 0, "")
+    if keyword == PROVENANCE_KEYWORD:
+        return (4, 0, "")
+    return (3, 0, keyword) if keyword.startswith("x-") else (1, 0, keyword)
+
+
+def _distinct_sorted(values: Any) -> list[Any]:
+    """The members of a set-like list, each once, in ``value_order``; integral floats as integers."""
+    by_key = {value_order(value): canonical_value(value) for value in values}
+    return [by_key[key] for key in sorted(by_key)]
+
+
+def _type(value: Any, pointer: str) -> Any:
+    names = [value] if isinstance(value, str) else list(value)
+    unknown = [name for name in names if name not in TYPE_ORDER]
+    if unknown:
+        raise EmitError(pointer, "type", f"{unknown[0]!r} is not a JSON type name")
+    ordered = [name for name in TYPE_ORDER if name in names]
+    return ordered[0] if len(ordered) == 1 else ordered
+
+
+class SchemaEmitter:
+    """Writes Schema_Models. It holds no state."""
+
+    def layout(self, model: SchemaModel | SchemaNode) -> tuple[Any, dict[ConstraintId, str]]:
+        """The schema document of a model, and the JSON Pointer in it of every Constraint."""
+        root = model.root if isinstance(model, SchemaModel) else model
+        pointers: dict[ConstraintId, str] = {}
+        document = self._node(root, "", pointers, top=True)
+        return document, pointers
+
+    def dumps(self, document: Any) -> bytes:
+        """The bytes of a schema document: UTF-8, two-space indentation, one trailing newline, non-ASCII written raw."""
+        return canonical_dumps(document)
+
+    def emit(self, model: SchemaModel | SchemaNode) -> bytes:
+        """The bytes of ``schema.json`` for a model. Equal models with equal ``x-provenance`` give identical bytes."""
+        return self.dumps(self.layout(model)[0])
+
+    def _node(self, node: SchemaNode, pointer: str, pointers: dict[ConstraintId, str], *, top: bool = False) -> Any:
+        if not isinstance(node, SchemaNode):
+            raise EmitError(pointer.rsplit("/", 1)[0], pointer.rsplit("/", 1)[-1], f"holds {type(node).__name__} where a schema is expected")
+        if node.boolean is not None:
+            return node.boolean
+        document: dict[str, Any] = {"$schema": SCHEMA_URI} if top else {}
+        for keyword in sorted(node.kw, key=_order):
+            if keyword == "$schema":
+                continue  # written for the root above, and for no subschema
+            if not isinstance(keyword, str) or (keyword not in VOCABULARY and not keyword.startswith("x-")):
+                raise EmitError(pointer, str(keyword), "draft 2020-12 does not define this keyword, and it does not start with x-")
+            document[keyword] = self._keyword(keyword, node.kw[keyword], pointer, pointers)
+        for constraint in constraints_of(node):
+            pointers[constraint] = self._constraint_pointer(constraint, document, pointer)
+        return document
+
+    def _keyword(self, keyword: str, value: Any, pointer: str, pointers: dict[ConstraintId, str]) -> Any:
+        here = join_pointer(pointer, keyword)
+        if keyword in SUBSCHEMA_KEYWORDS:
+            return self._node(value, here, pointers)
+        if keyword in SUBSCHEMA_LIST_KEYWORDS:
+            if not isinstance(value, list):
+                raise EmitError(pointer, keyword, "is not a list of schemas")
+            return [self._node(member, join_pointer(here, index), pointers) for index, member in enumerate(value)]
+        if keyword in SUBSCHEMA_DICT_KEYWORDS:
+            if not isinstance(value, dict):
+                raise EmitError(pointer, keyword, "is not a mapping of schemas")
+            return {name: self._node(value[name], join_pointer(here, name), pointers) for name in sorted(value)}
+        if keyword == "type":
+            return _type(value, pointer)
+        if keyword in ("required", "enum"):
+            if not isinstance(value, list):
+                raise EmitError(pointer, keyword, "is not a list")
+            return _distinct_sorted(value)
+        if keyword == "dependentRequired":
+            if not isinstance(value, dict):
+                raise EmitError(pointer, keyword, "is not a mapping of lists")
+            return {name: _distinct_sorted(value[name]) for name in sorted(value)}
+        try:
+            return canonical_value(value)
+        except (TypeError, ValueError) as error:
+            raise EmitError(pointer, keyword, f"is not JSON: {error}") from None
+
+    def _constraint_pointer(self, constraint: ConstraintId, document: dict[str, Any], pointer: str) -> str:
+        here = join_pointer(pointer, constraint.keyword)
+        if constraint.item is None:
+            return here
+        if constraint.keyword == "required":
+            return join_pointer(here, document["required"].index(constraint.item))
+        return join_pointer(here, constraint.item)  # an `anyOf` or `oneOf` index, or a `dependentRequired` key

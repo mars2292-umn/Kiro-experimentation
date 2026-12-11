@@ -1,9 +1,8 @@
 """Conversion between Python values and the Kernel's values, and nothing else.
 
-The only module that imports the compiled Kernel. It converts parsed documents
-and schema documents to Kernel values and back, wraps the oracles, and exposes
-each entry point of ``kernel/Api.dfy`` as one call. It does not default or
-repair, and reorders nothing beyond sorting object members by key, the order
+The only module that imports the compiled Kernel. It converts parsed documents, schema documents and
+Schema_Models to Kernel values and back, wraps the oracles, and exposes each entry point of ``kernel/Api.dfy`` as
+one call. It does not default or repair, and reorders nothing beyond sorting object members by key, the order
 the Kernel's ``Json`` objects and keyed keywords use.
 """
 
@@ -19,6 +18,8 @@ import jsinfer.kernel._generated.Api as _Api
 import jsinfer.kernel._generated.Json as _Json
 import jsinfer.kernel._generated.Schema as _Schema
 import jsinfer.kernel._generated.Valid as _Valid
+from jsinfer.io.emit import SchemaEmitter
+from jsinfer.io.load import SchemaLoader
 
 _K = _Api.default__
 VERSION = "".join(_K.Version.Elements)
@@ -205,10 +206,10 @@ def _cycle(root: Any, names: list[str]) -> KernelUnsupported:  # names a referen
     return KernelUnsupported(_pointer(["$defs", entry]), f"$ref to #/$defs/{ref} on an unguarded cycle")
 
 
-def to_root(schema: dict | bool) -> Any:
-    """The Kernel's ``Root`` of a schema document, well-formed and Guarded."""
-    held = schema.get("$defs") if isinstance(schema, dict) else None
-    defs = held if isinstance(held, dict) else {}
+def to_root(schema: Any) -> Any:
+    """The Kernel's ``Root`` of a schema document, or of a Schema_Model through its emitted document: well-formed, Guarded."""
+    schema = SchemaEmitter().layout(schema)[0] if hasattr(schema, "root") else schema
+    defs = schema.get("$defs") if isinstance(schema, dict) and isinstance(schema.get("$defs"), dict) else {}
     main = _schema(schema, [], set(defs), top=True)
     entries = {_text(name): _schema(defs[name], ["$defs", name], set(defs)) for name in sorted(defs)}
     root = _Schema.Root_Root(main, _dafny.Map(entries))
@@ -216,6 +217,10 @@ def to_root(schema: dict | bool) -> Any:
     if result.is_Err:
         raise _cycle(root, sorted(defs)) if result.error.is_NotGuarded else KernelUnsupported("", "schema")
     return root
+
+
+def model_from_root(root: Any) -> Any:  # the Schema_Model of a ``Root``: its document, loaded
+    return SchemaLoader().load(from_root(root))
 
 
 def _document(schema: Any) -> dict | bool:
@@ -240,8 +245,7 @@ def from_root(root: Any) -> dict | bool:
 
 
 def oracles(source: Any) -> Any:
-    """``source.satisfies_format`` and ``source.matches_pattern`` as the Kernel's ``Oracles``. A verdict is kept per
-    distinct pair of arguments, so each oracle is one fixed function; an exception passes through and is not kept."""
+    """The Kernel's ``Oracles`` over ``source.satisfies_format`` and ``matches_pattern``, memoized; an exception is not kept."""
     memo: dict[tuple[str, str, str], bool] = {}
 
     def answer(name: str, first: Any, second: Any) -> bool:
@@ -250,8 +254,7 @@ def oracles(source: Any) -> Any:
             memo[key] = _is(getattr(source, name)(*key[1:]), bool)
         return memo[key]
 
-    formats, patterns = (lambda f, s: answer("satisfies_format", f, s)), (lambda p, s: answer("matches_pattern", p, s))
-    return _Valid.Oracles_Oracles(formats, patterns)
+    return _Valid.Oracles_Oracles(lambda f, s: answer("satisfies_format", f, s), lambda p, s: answer("matches_pattern", p, s))
 
 
 def _ok(result: Any) -> Any:
@@ -263,9 +266,7 @@ def _ok(result: Any) -> Any:
 def check(root: Any, value: Any, oracle: Any) -> tuple[str, ...] | None:
     """``None`` for accept, else the pointers of a failing keyword and of the failing value."""
     verdict = _ok(_K.Check(root, value, oracle))
-    if verdict.is_Accept:
-        return None
-    return tuple(_pointer([_str(t) for t in p.Elements]) for p in (verdict.keyword, verdict.instance))
+    return None if verdict.is_Accept else tuple(_pointer(list(map(_str, p.Elements))) for p in verdict)
 
 
 def widens(old: Any, new: Any) -> bool:
@@ -288,8 +289,7 @@ def strip(root: Any) -> Any:
     return _ok(_K.Strip(root))
 
 
-def naive_of(value: Any) -> Any:
-    """The Naive_Merge schema of one Kernel value, as a ``Root`` without ``$defs``."""
+def naive_of(value: Any) -> Any:  # the Naive_Merge schema of one value, as a ``Root`` without ``$defs``
     return _Schema.Root_Root(_ok(_K.NaiveOf(value)), _dafny.Map({}))
 
 

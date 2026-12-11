@@ -1,0 +1,56 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "never": false,
+      "always": true,
+      "x/y~z": {
+        "type": "null"
+      },
+      "é": {
+        "$ref": "#/$defs/%C3%A9%20name"
+      }
+    },
+    "additionalProperties": false,
+    "$defs": {
+      "é name": {
+        "type": "string",
+        "x-latent-type": "name"
+      }
+    }
+  },
+  "positives": [
+    {},
+    {
+      "always": [
+        1,
+        {
+          "a": null
+        }
+      ]
+    },
+    {
+      "x/y~z": null,
+      "é": "s"
+    },
+    1,
+    "s"
+  ],
+  "negatives": [
+    {
+      "never": 1
+    },
+    {
+      "never": null
+    },
+    {
+      "x/y~z": 0
+    },
+    {
+      "é": 1
+    },
+    {
+      "other": 1
+    }
+  ]
+}

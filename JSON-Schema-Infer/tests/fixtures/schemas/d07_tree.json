@@ -1,0 +1,77 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$ref": "#/definitions/node",
+    "title": "ignored beside $ref",
+    "definitions": {
+      "node": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/node"
+            }
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "positives": [
+    {
+      "value": 1
+    },
+    {
+      "value": null,
+      "children": []
+    },
+    {
+      "value": 1,
+      "children": [
+        {
+          "value": 2,
+          "children": [
+            {
+              "value": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "negatives": [
+    {},
+    {
+      "value": "x"
+    },
+    {
+      "value": 1,
+      "children": [
+        {}
+      ]
+    },
+    {
+      "value": 1,
+      "children": [
+        {
+          "value": 2,
+          "extra": 1
+        }
+      ]
+    },
+    {
+      "value": 1.5
+    },
+    []
+  ]
+}

@@ -126,3 +126,50 @@ def assert_verdicts_agree(schema: Any, values: Iterable[Any], validator: Validat
                     f"Kernel:    {verdict[0]!r}\nValidator: {reported}"
                 )
     return True
+
+
+_TYPE_ORDER = ("null", "boolean", "integer", "number", "string", "array", "object")
+
+
+def _canonical_document(document: Any) -> Any:
+    """A schema document with its four set-like lists sorted and without repeats, and nothing else changed."""
+    from jsinfer.core.jsonvalue import value_order
+
+    if not isinstance(document, dict):
+        return document
+    out: dict[str, Any] = {}
+    for keyword, value in document.items():
+        if keyword in ("additionalProperties", "propertyNames", "items", "contains", "not", "if", "then", "else"):
+            out[keyword] = _canonical_document(value)
+        elif keyword in ("prefixItems", "anyOf", "oneOf", "allOf"):
+            out[keyword] = [_canonical_document(member) for member in value]
+        elif keyword in ("properties", "patternProperties", "$defs"):
+            out[keyword] = {name: _canonical_document(member) for name, member in value.items()}
+        elif keyword == "type" and isinstance(value, list):
+            out[keyword] = [name for name in _TYPE_ORDER if name in value]
+        elif keyword == "required":
+            out[keyword] = sorted(set(value))
+        elif keyword == "enum":
+            by_key = {value_order(member): member for member in value}
+            out[keyword] = [by_key[key] for key in sorted(by_key)]
+        elif keyword == "dependentRequired":
+            out[keyword] = {name: sorted(set(needed)) for name, needed in value.items()}
+        else:
+            out[keyword] = value
+    return out
+
+
+def canonical_root(model: Any) -> Any:
+    """The Kernel ``Root`` of the canonical form of a Schema_Model: the target of conformance check (c).
+
+    Until the Kernel holds ``Canon``, this stand-in sorts and deduplicates the
+    four set-like lists (``required``, ``enum``, ``type``, each
+    ``dependentRequired`` list) of the model's document and changes nothing
+    else. The draft is named in the root object, as in every emitted schema.
+    """
+    from jsinfer.core.schema_model import node_to_document
+
+    document = _canonical_document(node_to_document(model.root))
+    if isinstance(document, dict):
+        document = {**document, "$schema": "https://json-schema.org/draft/2020-12/schema"}
+    return adapter.to_root(document)

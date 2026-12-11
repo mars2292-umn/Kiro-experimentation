@@ -603,8 +603,8 @@ Conventions used by every task:
     - Recorded by the smoke tests, for 17: to jsonschema-rs an infinity or NaN is of no JSON type (`type: number` rejects it) and no numeric bound applies to it; a top-level string with an unpaired surrogate raises `UnicodeEncodeError`, and one inside an array or object is taken as a string. The Ingestor lets neither through.
     - The matrix gives 39.6 a Property primary row for Property 61. Its clauses (b), (c) and (d), and the corpus and emitted-schema legs of (a), are added by 16, 15, 61 and 52.
 
-- [ ] 15. Schema_Emitter and Schema_Loader
-  - [ ] 15.1 Implement the Schema_Emitter layout and pointer map (`src/jsinfer/io/emit.py`)
+- [x] 15. Schema_Emitter and Schema_Loader
+  - [x] 15.1 Implement the Schema_Emitter layout and pointer map (`src/jsinfer/io/emit.py`)
     - `SchemaEmitter.layout(model) -> (document, pointers)` turns a Schema_Model into a JSON document and maps every `ConstraintId` to the JSON Pointer of the keyword, or of the array element within a keyword, that expresses it (`…/type`, `…/required/<i>` with the index after canonical sorting, `…/anyOf/<i>`, `…/dependentRequired/<k>`, and so on).
     - Keywords are written in one fixed rank order: `$schema`, `$id`, `$ref`, annotations, `type`, `enum`, `const`, `format`, `pattern`, numeric bounds, `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `required`, `dependentRequired`, object bounds, `prefixItems`, `items`, `contains`, array bounds, `uniqueItems`, `anyOf`, `oneOf`, `allOf`, `not`, `if`/`then`/`else`, `$defs`, `x-*` keywords in code-point order, and `x-provenance` last.
     - The keys of `properties`, `patternProperties`, `$defs`, and `dependentRequired` are in code-point order, and so are the members of `required` and of each `dependentRequired` list. `type` follows the order null, boolean, integer, number, string, array, object (a single type is written as a string). `enum` follows `value_order`. Members of these four lists that are equal are written once.
@@ -613,25 +613,25 @@ Conventions used by every task:
     - Integral floats are turned into integers before layout.
     - The order of the output depends only on the model's content, never on the order in which Constraints were added to it.
     - _Requirements: 2.1, 2.2, 2.3_
-  - [ ] 15.2 Implement canonical schema bytes (`src/jsinfer/io/emit.py`)
+  - [x] 15.2 Implement canonical schema bytes (`src/jsinfer/io/emit.py`)
     - `SchemaEmitter.dumps(document) -> bytes` writes the document with `canonical_dumps`: UTF-8, two-space indentation, one trailing newline, non-ASCII characters written raw, and no NaN or infinity.
     - `emit(model) -> bytes` is `dumps(layout(model)[0])`. Two Schema_Models that are equal and have equal Provenance_Records give identical bytes.
     - The explanation file and inline `x-provenance` are written by 26 on top of `layout`; the pointer map is the interface they use.
     - Conformance check (c): the emitted bytes, loaded back, must have the canonical form the Kernel computes for the model. `Canon` arrives in 51; until then the extension of Property 62 in 15.12 checks the leg against a stand-in, and 52 switches it to `Canon`.
     - Unit tests: a model built twice with its Constraints added in different orders gives the same bytes; a 30-digit integer bound and a non-ASCII property name are written exactly.
     - _Requirements: 2.3, 39.6 (c)_
-  - [ ] 15.3 Write property test for well-formed and canonical emission
+  - [x] 15.3 Write property test for well-formed and canonical emission
     - Inputs: the Schema_Model strategy of 11.9, with each model built in several random orders of adding its keywords and list members, and with `x-` annotations. The meta-schema check uses `Validator.meta_errors` for draft 2020-12.
     - **Property 4: Emitted schemas are well-formed and canonical**
     - **Validates: Requirements 2.1, 2.2, 2.3**
-  - [ ] 15.4 Implement the Schema_Loader entry checks and dialect detection (`src/jsinfer/io/load.py`)
+  - [x] 15.4 Implement the Schema_Loader entry checks and dialect detection (`src/jsinfer/io/load.py`)
     - `SchemaLoader.load(source)` accepts bytes, a string, a parsed dict, or a boolean. Bytes and strings are parsed with `parse_document`.
     - Three checks run in order, and a failure raises `SchemaLoadError(check, line, col)` and returns no Schema_Model: `json` (the input is not valid JSON; the error carries the line and column of the `ParseFailure`), `root` (the root is neither an object nor a boolean), and `meta` (the document fails the meta-schema of its declared or assumed draft under the Validator).
     - The dialect comes from the root `$schema`, after normalizing `http`/`https` and a trailing `#`, and is one of draft-04, draft-06, draft-07, draft 2019-09, or draft 2020-12.
     - When the root has no `$schema`, or declares any other URI, the schema is read as draft 2020-12 and the model records `dialect_assumed = True`. An unrecognized `$schema` URI is also recorded as an unsupported construct.
     - Unit tests: each of the three failures, with line and column for a syntax error; `http` and `https` forms of every draft URI; an absent and an unknown `$schema`.
     - _Requirements: 2.6, 2.11, 2.12_
-  - [ ] 15.5 Implement keyword parsing and loader accounting (`src/jsinfer/io/load.py`)
+  - [x] 15.5 Implement keyword parsing and loader accounting (`src/jsinfer/io/load.py`)
     - Parse into `SchemaNode`s the keywords `type`, `properties`, `required`, `additionalProperties`, `patternProperties`, `propertyNames`, `items`, `prefixItems`, `contains`, `enum`, `const`, `format`, `pattern`, the 12 bound keywords, `uniqueItems`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else`, `dependentRequired`, `$defs`, and local `$ref`, with the boolean schemas `true` and `false` at every subschema position.
     - A local `$ref` is `#` or `#` followed by a JSON Pointer that resolves within the same document, recursive references included.
     - Retain the annotation keywords `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly`, and `$comment`, the root `$id`, and every `x-` keyword.
@@ -640,7 +640,7 @@ Conventions used by every task:
     - The walk distinguishes keyword positions from name positions, so a property called `multipleOf` under `properties` is a name, not a keyword.
     - Unit tests: one schema per unsupported construct, one with an unknown keyword, and one with every annotation; a recursive `$ref` to `#`.
     - _Requirements: 2.4, 2.6, 2.10_
-  - [ ] 15.6 Implement draft translation (`src/jsinfer/io/load.py`)
+  - [x] 15.6 Implement draft translation (`src/jsinfer/io/load.py`)
     - For a schema that declares draft-04, draft-06, draft-07, or draft 2019-09, a rewrite pass runs after meta-validation and before keyword parsing and records a pointer-rewrite map from old locations to new ones.
     - Rewrites: `definitions` → `$defs`; array-form `items` → `prefixItems`; `additionalItems` beside array-form `items` → `items`; array-valued `dependencies` entries → `dependentRequired`; draft-04 `id` → `$id`; draft-04 boolean `exclusiveMinimum` or `exclusiveMaximum` together with `minimum` or `maximum` → numeric `exclusiveMinimum` or `exclusiveMaximum` (a `false` flag leaves the plain bound).
     - Every local `$ref` is rewritten through the map, so `#/definitions/x` targets `#/$defs/x` and a reference into any other renamed location still resolves.
@@ -649,34 +649,48 @@ Conventions used by every task:
     - `translation_log(model)` lists each translated keyword with its old and new pointer, for the Evaluation_Harness to record with Baseline results.
     - Unit tests: one schema per rewrite; a `$ref` into `#/definitions/a/items/0`; draft-07 siblings of `$ref`; draft-04 `exclusiveMinimum: true` and `false`.
     - _Requirements: 2.5, 2.9, 34.5_
-  - [ ] 15.7 Add hand-written schema fixtures with test documents and the corpus hook (`tests/fixtures/schemas/`, `tests/conftest.py`)
+  - [x] 15.7 Add hand-written schema fixtures with test documents and the corpus hook (`tests/fixtures/schemas/`, `tests/conftest.py`)
     - Write about a dozen small schemas, at least two per draft (draft-04, draft-06, draft-07, 2019-09, 2020-12), that together use every supported keyword and every translated construct, each with a few positive and negative test documents. They are written for this project and copy nothing from SchemaStore or JSONSchemaBench.
     - A pytest fixture `corpus_schemas` yields `(schema, positives, negatives)` triples from this directory, and at this point nothing else. The corpus loader of 35 extends this fixture to yield each fully supported pinned-corpus schema with its SchemaStore positive and negative test files (a seeded subset under `ci`, all under `nightly`). Every test that uses the fixture is parametrized over what it yields and names no schema and no count, so it needs no change when the fixture is extended.
     - A data-driven test, parametrized over the fixture, loads each fully supported schema, emits it, loads the emitted document again, and checks that the two loaded models are equal; and checks, for each test document, that the Validator's verdict against the original schema under its declared draft equals its verdict against the emitted form.
     - _Requirements: 2.8, 2.9_
-  - [ ] 15.8 Write property test for the schema emit/load round trip
+  - [x] 15.8 Write property test for the schema emit/load round trip
     - Inputs at this point: the Schema_Model strategy of 11.9, and every schema the `corpus_schemas` fixture of 15.7 yields (the corpus schemas join through the fixture once 35 extends it, with no change here). The leg over Schema_Models the Inferrer produces is added when the pipeline exists (25), and the leg over each Schema_Version in 60; both reuse this test's check.
     - **Property 3: Schema emit/load round trip**
     - **Validates: Requirements 2.4, 2.7, 2.8**
-  - [ ] 15.9 Write property test for draft translation
+  - [x] 15.9 Write property test for draft translation
     - Add a strategy for older-draft schemas in the translatable grammar (every construct 15.6 rewrites or discards, under each of the four older drafts) with generated instances. The test is also parametrized over the `corpus_schemas` fixture and runs over every test document it yields; the SchemaStore test files join through that fixture once the corpus loader of 35 extends it, with no change here.
     - **Property 5: Draft translation preserves verdicts**
     - **Validates: Requirements 2.5, 2.9, 34.5**
-  - [ ] 15.10 Write property test for loader accounting
+  - [x] 15.10 Write property test for loader accounting
     - Inputs: a supported schema from the strategy of 11.9, into which unsupported constructs, unknown non-vocabulary keywords, annotations, and `x-` keywords are injected at random keyword positions, and whose `$schema` is a recognized URI, an unrecognized URI, or absent.
     - **Property 6: Loader accounting**
     - **Validates: Requirements 2.6, 2.10, 2.11**
-  - [ ] 15.11 Add the Schema_Model entry of the adapter (`src/jsinfer/kernel/adapter.py`)
+  - [x] 15.11 Add the Schema_Model entry of the adapter (`src/jsinfer/kernel/adapter.py`)
     - `to_root` of 7 accepts a schema document. Extend it to accept a `SchemaModel` as well, by converting `SchemaEmitter.layout(model)[0]`; nothing else is added to the conversion, so a model and its emitted document always give the same `Root`.
     - A model outside the Kernel_Fragment, with a `$ref` that is not `#/$defs/<name>`, or not Guarded raises the same `KernelUnsupported(pointer, construct)` as its document, and no Kernel value is returned. The pointer is a pointer into the emitted document, so it also locates the keyword in `schema.json`.
     - `model_from_root(root) -> SchemaModel` is `SchemaLoader.load(from_root(root))`, the way back that the round trip of criterion 36.5 uses.
     - Unit tests: a model and its emitted document convert to equal `Root` values; a model holding an `x-` annotation keeps it through the round trip; a model with an unguarded reference cycle is refused with the pointer of a reference on the cycle.
     - _Requirements: 36.5, 2.13_
-  - [ ] 15.12 Extend the property test for adapter and Kernel conformance
+  - [x] 15.12 Extend the property test for adapter and Kernel conformance
     - Add the Schema_Model clauses, with the Guarded Kernel_Fragment model strategy of 11.9: `model_from_root(to_root(model))` equals the model under the equality of criterion 2.7; and a model from the full-grammar strategy that is outside the fragment or not Guarded raises `KernelUnsupported` naming the construct and its pointer.
     - Add the Schema_Emitter leg: for any Schema_Model of the Kernel_Fragment, emit it, load the bytes back, convert the result through the adapter's `to_root`, and compare it with the canonical form of the model. The comparison target sits behind one test helper `canonical_root(model)`, which here sorts and deduplicates the four set-like lists (`required`, `enum`, `type`, each `dependentRequired` list) and changes nothing else. The Kernel's `Canon` function arrives in 51; 52 replaces the body of `canonical_root(model)` with a call to it, and from then on the leg is conformance check (c).
     - **Property 62: The adapter and the pipeline conform to the Kernel**
     - **Validates: Requirements 36.4, 36.5, 39.6**
+  - As built (2026-12-11):
+    - Finding, to be raised with the user: draft translation cannot preserve one verdict. Under draft-04 jsonschema-rs does not accept a float with a zero fraction (`1.0`) as an `integer`; from draft-06 on it does, and draft 2020-12 has no keyword for the draft-04 meaning. The emitted form of a draft-04 schema with `type: integer` therefore accepts `1.0` where the original rejects it. Property 5 leaves such instances out for draft-04 schemas and passes for everything else; `tests/unit/test_load.py::test_draft_04_integer_is_the_one_verdict_translation_cannot_preserve` records the difference. Criterion 2.9 as written does not hold for that case.
+    - A keyword newer than the declared draft (`const` in a draft-04 schema) is loaded with its draft 2020-12 meaning, although the declared draft ignores it. Criterion 2.5 lists what translation discards and this is not on the list; Property 5's strategy writes each draft with its own keywords only. To be raised with the user together with the finding above.
+    - Keyword order: `minLength` and `maxLength` come after `pattern`, before the numeric bounds, which the task's list does not place. A keyword of the draft that is not in the list (for example `multipleOf` in a hand-built model) is written after the listed ones, in code-point order, before `$defs`.
+    - `$defs` that is empty is the same as no `$defs` in Schema_Model equality (11.6), because the Kernel's `Root` cannot tell them apart and an empty `$defs` says nothing. The emitter still writes what the model holds.
+    - `SchemaLoadError(check, message, line, col)`. Bytes and text go through `parse_document`, so a schema file obeys the Ingestor's rules. The `meta` check uses the Validator; it does not judge regular expressions, so a schema with a `pattern` the Validator cannot compile loads and fails later at `compile`.
+    - Translation runs for the four older drafts only. A schema with no `$schema` is read as draft 2020-12, so its `definitions` is an unknown keyword (ignored) and a `$ref` into it is an unresolved reference (unsupported). This follows criteria 2.5 and 2.11 as written; it will make many schemas in the wild partially supported, and is worth a decision before the corpus loader (35).
+    - Beside a `$ref` in draft-04 to draft-07, `definitions`, `$defs`, `id`, `$id`, `$schema` and `$comment` are kept, because a reference may point into the definitions and none of them asserts anything; every other keyword there is discarded and recorded.
+    - The records of ignored and unsupported keywords use pointers into the source document, also after translation. A local `$ref` must name a schema of the loaded model; one that names anything else, or something that was left out, is recorded as unsupported and dropped.
+    - `SchemaModel.translations` holds what translation rewrote; `translation_log(model)` returns it sorted.
+    - `declared_draft` (in the Validator) now treats the `http` and `https` forms of a draft URI alike.
+    - Fixtures: 13 schemas in `tests/fixtures/schemas/`, each `{schema, positives, negatives}`. A test takes the parameter `corpus_schema` and runs once per entry of `tests.conftest.corpus_schemas()`; Properties 3 and 5 call that function for their corpus leg, once per run.
+    - The adapter's `to_root` takes a Schema_Model through `SchemaEmitter.layout`, and `model_from_root` is `SchemaLoader().load(from_root(root))`. The adapter is at 299 lines; the next addition to it needs room made first.
+    - `tests.conformance.canonical_root(model)` is the stand-in for `Canon` in Property 62.
 
 - [ ] 16. Naive_Merge, conforming to the Kernel's join
   - [ ] 16.1 Implement Naive_Merge as a join over documents (`src/jsinfer/pipeline/naive_merge.py`)

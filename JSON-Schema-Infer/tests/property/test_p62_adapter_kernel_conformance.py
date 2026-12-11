@@ -14,9 +14,16 @@ This test covers the clauses that need only the adapter and the Kernel:
 - the fold of ``Join`` over ``NaiveOf`` is the same schema for every order
   and every chunking of a collection, and it accepts every document of it.
 
+- a Schema_Model of the Kernel_Fragment converted to the Kernel and back is
+  an equal model, and a model in the full grammar that is outside the
+  fragment raises ``KernelUnsupported`` naming the construct and its pointer
+  in the emitted document;
+- the Schema_Emitter's output, loaded back and converted, is the ``Root`` of
+  the model's canonical form (``tests.conformance.canonical_root``, a
+  stand-in until the Kernel holds ``Canon``).
+
 Later tasks add the remaining clauses to this same test: the comparison with
-the pipeline's ``naive_merge`` (16), the Schema_Model round trip and the
-Schema_Emitter's canonical form (15), and the Pattern clause (61).
+the pipeline's ``naive_merge`` (16) and the Pattern clause (61).
 """
 
 from __future__ import annotations
@@ -29,11 +36,17 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from jsinfer.core.schema_model import SchemaModel, node_from_document
+from jsinfer.io.emit import SchemaEmitter
+from jsinfer.io.load import SchemaLoader
+from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter
 from jsinfer.kernel.adapter import KernelUnsupported
+from tests.conformance import canonical_root
 from tests.strategies import (
     json_values,
     kernel_schema_documents,
+    supported_schema_documents,
     unguarded_schema_documents,
     unsupported_schema_documents,
 )
@@ -117,6 +130,11 @@ class AnyOracle:
     matches_pattern = satisfies_format
 
 
+VALIDATOR = Validator()
+LOADER = SchemaLoader(VALIDATOR)
+EMITTER = SchemaEmitter()
+
+
 def fold(schemas: list[Any]) -> Any:
     return reduce(adapter.join, schemas)
 
@@ -128,6 +146,7 @@ def fold(schemas: list[Any]) -> Any:
     outside=unsupported_schema_documents(),
     cyclic=unguarded_schema_documents(),
     collection=st.lists(json_values(max_leaves=6, max_depth=4), min_size=1, max_size=6),
+    full=supported_schema_documents(),
     data=st.data(),
 )
 def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
@@ -136,6 +155,7 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     outside: tuple[Any, str, str],
     cyclic: tuple[Any, str, str],
     collection: list[Any],
+    full: Any,
     data: st.DataObject,
 ) -> None:
     # A value converted to the Kernel and back.
@@ -154,6 +174,27 @@ def test_the_adapter_and_the_pipeline_conform_to_the_kernel(
     assert adapter.widens(root, root) is True
     verdict = adapter.check(root, held, adapter.oracles(AnyOracle()))
     assert verdict is None or (len(verdict) == 2 and all(isinstance(pointer, str) for pointer in verdict))
+
+    # A Schema_Model of the Kernel_Fragment converted to the Kernel and back, and the Schema_Emitter's output.
+    if VALIDATOR.meta_errors(document, "2020-12") == []:  # the strategy writes a few values no schema may hold
+        model = SchemaModel(node_from_document(document))
+        assert adapter.to_root(model) == adapter.to_root(EMITTER.layout(model)[0])
+        assert adapter.model_from_root(adapter.to_root(model)) == model
+        loaded = LOADER.load(EMITTER.emit(model))
+        assert adapter.to_root(loaded) == canonical_root(model)
+
+    # A model in the full grammar: inside the fragment it converts, outside it is refused at the reference.
+    full_model = SchemaModel(node_from_document(full))
+    self_reference = isinstance(full, dict) and full.get("properties", {}).get("self") == {"$ref": "#"}
+    pointer_reference = isinstance(full, dict) and str(full.get("items", {}).get("$ref", "") if isinstance(full.get("items"), dict) else "").startswith("#/properties/")
+    if self_reference or pointer_reference:
+        with pytest.raises(KernelUnsupported) as raised:
+            adapter.to_root(full_model)
+        # The adapter reads the keywords of a schema object in code-point order: `items` before `properties`.
+        assert raised.value.construct == "$ref"
+        assert raised.value.pointer == ("/items/$ref" if pointer_reference else "/properties/self/$ref")
+    else:
+        assert adapter.to_root(full_model) == adapter.to_root(EMITTER.layout(full_model)[0])
 
     # A document the Kernel cannot hold.
     unsupported, pointer, construct = outside

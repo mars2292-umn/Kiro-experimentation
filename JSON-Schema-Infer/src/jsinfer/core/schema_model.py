@@ -13,7 +13,7 @@ keywords with equal values at the same JSON Pointer locations, with
 ``required``, ``enum``, ``type`` and each ``dependentRequired`` list read as
 sets, numbers compared by Number_Value, and ``$schema``, Provenance_Records,
 ``x-provenance``, the record of ignored keywords and the assumed dialect
-left out.
+left out. An empty ``$defs`` is the same as none.
 
 ``node_from_document`` and ``node_to_document`` map between this tree and a
 parsed schema document by structure alone. They check nothing and translate
@@ -243,7 +243,9 @@ def node_form(node: SchemaNode) -> Any:
     """A node in a hashable form that is equal exactly for nodes equal under Requirement 2 criterion 7."""
     if node.boolean is not None:
         return node.boolean
-    return tuple(sorted((keyword, _keyword_form(keyword, value)) for keyword, value in node.kw.items() if keyword not in UNCOMPARED_KEYWORDS))
+    # An empty `$defs` holds no schema and says nothing: a document with one and a document without are one schema.
+    kept = [(keyword, value) for keyword, value in node.kw.items() if keyword not in UNCOMPARED_KEYWORDS and not (keyword == "$defs" and value == {})]
+    return tuple(sorted((keyword, _keyword_form(keyword, value)) for keyword, value in kept))
 
 
 @dataclass(eq=False)
@@ -255,6 +257,8 @@ class SchemaModel:
     ignored: list[tuple[str, str]] = field(default_factory=list)  # (pointer, keyword)
     unsupported: list[tuple[str, str]] = field(default_factory=list)  # (pointer, keyword)
     provenance: dict[ConstraintId, Any] = field(default_factory=dict)  # ConstraintId -> ProvenanceRecord
+    # What draft translation rewrote, as (keyword, pointer in the source, pointer in this model); not compared.
+    translations: list[tuple[str, str, str]] = field(default_factory=list)
 
     @property
     def fully_supported(self) -> bool:

@@ -219,6 +219,9 @@ def test_what_equality_leaves_out() -> None:
     # The record of unsupported constructs is part of the model.
     assert model(DOCUMENT, unsupported=[("/x", "multipleOf")]) != reference
     assert model({}, unsupported=[("/a", "x"), ("/b", "y")]) == model({}, unsupported=[("/b", "y"), ("/a", "x")])
+    # An empty `$defs` is no `$defs`; a `$defs` with an entry is compared.
+    assert model({"$defs": {}, "type": "null"}) == model({"type": "null"}) and model({"$defs": {"a": True}}) != model({})
+    assert model({"properties": {"a": {"$defs": {}}}}) == model({"properties": {"a": {}}})
     # Other `x-` keywords and annotations are compared.
     assert model({**DOCUMENT, "x-key": ["email"]}) != reference and model({**DOCUMENT, "title": "u"}) != reference
     with pytest.raises(TypeError):

@@ -75,3 +75,28 @@ def write_bundle(directory: Path, *, thresholds: dict | None = None, feature_spe
 def empty_bundle(tmp_path: Path) -> Path:
     """A valid Model_Bundle with no artifacts and no Learned_Thresholds: every run on it uses the Fallback_Behaviors."""
     return write_bundle(tmp_path / "empty-bundle", bundle_id="empty")
+
+
+SCHEMA_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "schemas"
+
+
+def corpus_schemas() -> list[tuple[str, object, list, list]]:
+    """Every schema with test documents the tests run over: ``(name, schema, positives, negatives)``.
+
+    At this point these are the hand-written fixtures of ``tests/fixtures/schemas``. The corpus loader extends
+    this function to add each fully supported pinned-corpus schema with its SchemaStore test files.
+    """
+    import json
+
+    found = []
+    for path in sorted(SCHEMA_FIXTURES.glob("*.json")):
+        body = json.loads(path.read_text(encoding="utf-8"))
+        found.append((path.stem, body["schema"], body["positives"], body["negatives"]))
+    return found
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """A test that takes ``corpus_schema`` runs once per entry of ``corpus_schemas()`` and names none of them."""
+    if "corpus_schema" in metafunc.fixturenames:
+        entries = corpus_schemas()
+        metafunc.parametrize("corpus_schema", entries, ids=[entry[0] for entry in entries])

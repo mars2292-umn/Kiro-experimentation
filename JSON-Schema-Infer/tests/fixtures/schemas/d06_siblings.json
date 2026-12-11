@@ -1,0 +1,59 @@
+{
+  "schema": {
+    "$schema": "http://json-schema.org/draft-06/schema#",
+    "definitions": {
+      "positive": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      }
+    },
+    "properties": {
+      "a": {
+        "$ref": "#/definitions/positive",
+        "maximum": 1,
+        "description": "the maximum beside $ref is ignored in draft-06"
+      },
+      "b": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/positive"
+          },
+          {
+            "maximum": 1
+          }
+        ]
+      }
+    },
+    "additionalItems": false
+  },
+  "positives": [
+    {
+      "a": 5,
+      "b": 1
+    },
+    {
+      "a": 0.5
+    },
+    {},
+    [
+      1,
+      2,
+      3
+    ],
+    "anything"
+  ],
+  "negatives": [
+    {
+      "a": 0
+    },
+    {
+      "a": "x"
+    },
+    {
+      "b": 5
+    },
+    {
+      "b": 0
+    }
+  ]
+}
