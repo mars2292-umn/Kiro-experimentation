@@ -741,6 +741,13 @@ Conventions used by every task:
     - The default Model_Bundle ships with no artifact and no Learned_Threshold (`src/jsinfer/bundles/default/`, id `default-empty`), so a run uses the Fallback_Behaviors until a trained bundle is installed there (62).
     - Schemas the conformance check skipped: of 4,000 generated Guarded Kernel_Fragment schemas, none was refused by the adapter, and 39 were skipped because jsonschema-rs could not compile a generated `pattern`, which leaves no verdict to compare. The corpus leg, where the adapter will refuse schemas, runs once the corpus loader exists (35, 52).
     - Also open from this milestone: jsonschema-rs leaves empty reference tokens out of its error paths (14); `Api.Check` checks the schema document on every call, which a batch entry point for certification would avoid (7, 28); the adapter is at 299 of its 300 lines.
+  - Decided (2026-12-11, the user took the recommendation on each point):
+    - An overflowing number literal and an unpaired surrogate stay parse failures, with the over-long integer literal and nesting deeper than 200 levels. Criterion 1.11 now says so, and the design's Ingestor section gives the reasons.
+    - A repeated key keeps its last value. Criterion 1.4 now says so.
+    - The defaults of `ingest.chunk_size` and the `sample.*` parameters stay as the design gives them until the benchmarks can inform them (the performance tests of 62 for `ingest.chunk_size`; each `sample.*` default is looked at when the Technique that reads it is built).
+    - The default Model_Bundle stays empty until 62.3 installs a trained one.
+    - The skipped schemas need no action now; the corpus leg reports its own counts (35, 52).
+    - The empty reference tokens stay recorded and compared around (14). The batch entry point is noted under 28.3. The adapter keeps its limit of 300 lines: the next task that adds to it (61) moves the keyword table `_CONVERT` to a module of its own beside it.
 
 ### M2: Decisions
 
@@ -1358,6 +1365,7 @@ Conventions used by every task:
   - [ ] 28.3 Check the Certificate's claim with the Kernel's checker in parallel (`src/jsinfer/kernel/certify.py`)
     - For each schema, run the Kernel's `Check` on every covered document that is not a Flagged_Document, with the adapter's oracles (`satisfies_format` as the Format_Oracle, `matches_pattern` for an `Opaque` Pattern, memoized per distinct string). When a combined schema is listed, check every such document against it too.
     - Distribute the per-document checks over worker processes in fixed-size chunks through the worker-pool helpers of 10, with `workers` defaulting to the number of logical CPU cores.
+    - `Api.Check` admits the schema document (well-formed, then Guarded) on every call, which measured 65 documents per second against 243 for the inner `Check` on a schema of 681 keywords (17). Before distributing, add an entry point to `Api.dfy` that admits the root once and checks a sequence of values, with a lemma that its verdict per value equals `Api.Check`'s, and have the adapter and `certify` use it per chunk. That changes the Kernel, so the proof gate, the compiled files and the stamp are redone with it.
     - A rejected document is cause `rejected-document`: report its index, the JSON Pointer of the failing keyword, and the location of the failing value, for at most `certify.max_rejections` rejections (register this Resource_Parameter in the registry of 12, an integer of at least 1, default 20).
     - `CertifyResult` holds the number of documents and schemas checked, the wall-clock runtime in seconds, the documents checked per second, the Kernel's verified flag, and `verdict_differences` (`None` until 52). Measure the runtime with `core.workers.stopwatch()` of 25.1: `kernel/certify.py` is not on the clock allow-list of the static source rules and may not import `pipeline`. The runtime goes to the command's own output and never into the Certificate. The command has no time limit.
     - Unit tests: a schema with one tightened bound rejects the right document with the right pointer; the rejection list stops at `certify.max_rejections`; the `CertifyError` of a rejected document has the cause `rejected-document` and a `result` with the counts and the runtime; 1 and 4 workers give the same result.
