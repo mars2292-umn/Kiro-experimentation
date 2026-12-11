@@ -57,7 +57,7 @@ from jsinfer.core.schema_model import BOUND_KEYWORDS, SchemaNode, node_to_docume
 from jsinfer.core.stats import view_stats
 from jsinfer.core.views import View
 from jsinfer.io.validator import CompileError, Validator
-from jsinfer.mdl.codes import BOUND, CAT, LN0, LZ, N_JSON_TYPES, NUM, STR, SUB, UNI, U, decimal_parts, exact
+from jsinfer.mdl.codes import BOUND, CAT, LN0, LZ, N_JSON_TYPES, NUM, STR, SUB, UNI, U, decimal_parts, exact, is_integral
 from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.values import patterns
 
@@ -112,6 +112,15 @@ _KEY_KEYWORDS: Final = frozenset({"type", "enum", "const", "minLength", "maxLeng
 _TRUE: Final = SchemaNode(boolean=True)
 _FALSE: Final = SchemaNode(boolean=False)
 _NAMED: Final = frozenset(patterns.NAMED_CLASSES)
+
+
+QUANTITY_KEYWORDS: Final = {
+    "number": ("minimum", "maximum"),
+    "length": ("minLength", "maxLength"),
+    "items": ("minItems", "maxItems"),
+    "properties": ("minProperties", "maxProperties"),
+}
+"""The families of quantities a bound is decided over, each with its two keywords."""
 
 
 @dataclass(frozen=True)
@@ -351,6 +360,35 @@ class MDLScorer:
         if f1 == 0 or len(singleton_rows) == 0:
             return 0.0
         return f1 * (universal_bits(singleton_rows) / len(singleton_rows))
+
+    def quantity_score(self, family: str | None, quantities: Sequence[tuple[Any, int]], low: Any = None, high: Any = None) -> Score:
+        """What a bound candidate costs on the quantities it is decided over.
+
+        ``quantities`` are the distinct quantities with their counts, and
+        ``low`` and ``high`` the limits in force (``None`` for a side with no
+        bound). ``family`` says how a quantity is coded: ``"number"`` for the
+        numbers of a Path (as integers when every one is integral), and
+        ``"length"``, ``"items"`` or ``"properties"`` for counts. ``None``
+        means the bounds change nothing in the code of the values (the
+        lengths of strings decomposed under a Pattern), so the data cost 0.
+        The model bits are those of a node holding the bound keywords alone:
+        what the rest of the node costs is the same for every candidate.
+        """
+        if family not in QUANTITY_KEYWORDS and family is not None:
+            raise ValueError(f"a quantity family is one of {', '.join(QUANTITY_KEYWORDS)}, not {family!r}")
+        low_keyword, high_keyword = QUANTITY_KEYWORDS[family or "length"]
+        node = SchemaNode(kw={keyword: limit for keyword, limit in ((low_keyword, low), (high_keyword, high)) if limit is not None})
+        n = sum(count for _, count in quantities)
+        if family is None:
+            data = 0.0
+        elif family != "number":
+            least, greatest = _count_bounds(node, low_keyword, high_keyword)
+            data = math.fsum(count * _count_bits(size, least, greatest) for size, count in quantities)
+        elif all(is_integral(value) for value, _ in quantities):
+            data = self._integer_bits(node, [(exact(value).numerator, count) for value, count in quantities])
+        else:
+            data = self._number_bits(node, list(quantities))
+        return Score(self.model_bits(node), data, 0.0, 0, n)
 
     # --- model bits ----------------------------------------------------------------------------
 

@@ -915,20 +915,20 @@ Conventions used by every task:
     - `bound_support` takes the observed quantities with their documents, the side, and the recomputation; it returns the recomputed limit under `leave_one_out_value` (`None` with one document or when the recomputation gives no bound). Container values of an enum are compared by their canonical bytes.
     - Property 30 (`tests/property/test_p30_decision_engine.py`, `decision_cases()` in `tests/strategies.py`) compares the engine with a restatement of the resolution order over all 24 kinds, half of the cases Judgment_Calls. Finding: when equal probabilities were broken in bits between the two classes, the winner was not compared with the exception-bearing candidates, because the check was skipped for every `mdl` result. Fixed: the check is skipped only after the MDL step itself, where they have competed already.
 
-- [ ] 21. Value_Inferrer core: types, latent types, Formats, Closed_Enums, bounds
-  - [ ] 21.1 Apply the `type` Baseline_Rule to scalar views (`src/jsinfer/values/types.py`)
+- [x] 21. Value_Inferrer core: types, latent types, Formats, Closed_Enums, bounds
+  - [x] 21.1 Apply the `type` Baseline_Rule to scalar views (`src/jsinfer/values/types.py`)
     - Emit a `type` Constraint listing exactly the JSON types of the non-flagged values in the view, drawn from `string`, `number`, `integer`, `boolean`, and `null`.
     - List `integer` when every non-flagged number has a zero fractional part by Number_Value (`1.0` and `1e3` included) and `number` otherwise, never both.
     - Attach a Provenance_Record whose producer is `baseline:type`, with the Laplace Confidence, no fallback indicator, and no resolution. The rule runs in every run and has no registry entry.
     - Unit tests: integers written as `1.0`, a mix of integral and non-integral numbers, `null` with strings, and a view of one value.
     - _Requirements: 13.1, 13.2_
-  - [ ] 21.2 Compute the enum statistics (`src/jsinfer/values/enums.py`)
+  - [x] 21.2 Compute the enum statistics (`src/jsinfer/values/enums.py`)
     - `enum_statistics(view)` returns, over the non-flagged scalar Observations: n, S_obs, f1 (values observed exactly once), f2 (values observed exactly twice), the Good–Turing unseen mass `f1/n`, and Chao1 as `S_obs + f1²/(2·f2)`, or `S_obs + f1·(f1 − 1)/2` when f2 is 0.
     - Count distinct values by `enum` equality: use the interned value ids of the ObservationStore, under which `1` and `1.0` are one value and booleans stay apart from numbers.
     - Return no statistics for a view with no non-flagged scalar Observation.
     - Unit tests: the two Chao1 branches, all-singleton input, and numeric values that differ only in spelling.
     - _Requirements: 15.1_
-  - [ ] 21.3 Resolve the Closed-or-Open-Enum Judgment_Call (`src/jsinfer/values/enums.py`)
+  - [x] 21.3 Resolve the Closed-or-Open-Enum Judgment_Call (`src/jsinfer/values/enums.py`)
     - Build two candidates at the `closed_or_open_enum` Decision_Point: closed (`const` when S_obs is 1, otherwise `enum` of the distinct values, in canonical value order with no value listed twice) and open (type-only coding). The closed candidate's description length is its `enum` literals plus `CAT(value counts)` plus `expected_exception_bits` for f1, so unseen values are charged at the Good–Turing rate.
     - Judge the Path open without a resolution among candidates when f1 equals S_obs or the Path has no non-flagged scalar Observation; this overrides the Decision_Model and the MDL outcome.
     - Mark the closed candidate withheld when Document_Support fails (the Observations come from a single document, or a distinct value occurs in exactly one document); the Path is then judged open without consulting the Decision_Model, and the decision entry records the withheld candidate, the document count, and the number of single-document values.
@@ -937,18 +937,18 @@ Conventions used by every task:
     - Record the six statistics, the outcome, and the resolving Technique: in the Provenance_Record of the emitted `enum` or `const` for a Closed_Enum, and as a rejected enum candidate in the Inference_Report for a Path judged open.
     - Set the `values.enum_estimation` registry entry to implemented. Unit tests: each override, the tie, the fallback, and both record destinations.
     - _Requirements: 15.2, 15.3, 15.5, 15.6, 15.7, 15.8, 15.9_
-  - [ ] 21.4 Write property test for enum statistics and closure rules
+  - [x] 21.4 Write property test for enum statistics and closure rules
     - Inputs: generated multisets of scalar values that include `1`/`1.0` pairs and all-singleton multisets; the statistics are compared with reference formulas written independently in the test.
     - **Property 25: Enum statistics and closure rules**
     - **Validates: Requirements 15.1, 15.3, 15.5**
-  - [ ] 21.5 Detect Latent_Types (`src/jsinfer/values/latent.py`)
+  - [x] 21.5 Detect Latent_Types (`src/jsinfer/values/latent.py`)
     - Classify each distinct non-flagged string as encoding integer, decimal number, boolean, date, date-time, time, or none, from one documented recognizer table: fixed grammars for integer, decimal number, and boolean, and the Validator's `date`, `date-time`, and `time` Formats for the other three.
     - When the view has at least one non-flagged string and every one encodes the same Latent_Type, record it in an `x-latent-type` annotation and leave `string` as the JSON type. A mix of integer and decimal-number strings is the Latent_Type decimal number.
     - Produce one `string_constraint` candidate for the Latent_Type: the `date`, `date-time`, or `time` Format when every string satisfies it, otherwise a Pattern that matches every such string, built as a safe regex AST and printed with `print_pattern`.
     - When `values.latent_type` is disabled, produce no annotation and no candidate.
     - Set the `values.latent_type` registry entry to implemented. Unit tests: each Latent_Type, the integer and decimal mix, one stray string, and the disabled state.
     - _Requirements: 13.3, 13.9, 14.5_
-  - [ ] 21.6 Detect Formats (`src/jsinfer/values/formats.py`)
+  - [x] 21.6 Detect Formats (`src/jsinfer/values/formats.py`)
     - For each of `date-time`, `date`, `time`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`, `uri`, and `uuid`, produce a `string_constraint` candidate when at least one non-flagged string satisfies the Format. A string satisfies a Format iff the Validator accepts it with format assertion enabled.
     - Check each distinct string once, through cached `{"format": f}` validators, and store the verdicts as one bit mask per distinct string.
     - Produce no `hostname` candidate unless at least one satisfying string contains a `.`; a spare bit of the verdict mask carries this fact. The rule does not change which strings satisfy the Format.
@@ -956,7 +956,7 @@ Conventions used by every task:
     - When `values.format` is disabled, produce no candidate. Set the `values.format` registry entry to implemented.
     - Unit tests: a Path of single-label words (no `hostname` candidate), one dotted hostname among them (candidate produced), and each Format with one satisfying string.
     - _Requirements: 13.4, 13.9, 13.10_
-  - [ ] 21.7 Withhold and select string Constraint candidates (`src/jsinfer/values/inferrer.py`)
+  - [x] 21.7 Withhold and select string Constraint candidates (`src/jsinfer/values/inferrer.py`)
     - Collect the `string_constraint` candidates of the enabled Techniques through one candidate-source interface (latent type and Format detection in this task; the Semantic_Type_Classifier, corpus suggestions, and pattern induction register as further sources in their own tasks).
     - Withhold every candidate Format or Pattern that rejects one or more non-flagged strings under the Validator with format assertion enabled; leave the Path's other Constraints untouched and record in the Inference_Report the Path, the candidate, the producing Technique, and the count of rejected strings.
     - When one or more candidates satisfy every non-flagged string, resolve the `string_constraint` Decision_Point through the engine: emit the candidate with the lowest description length as the only Format or Pattern at the Path and list each other satisfying candidate as an alternative in its Provenance_Record.
@@ -964,13 +964,13 @@ Conventions used by every task:
     - Mark a Pattern that does not parse in the safe regex AST with `details.pattern_fragment = false` in its Provenance_Record.
     - Unit tests: a Path where a latent-type candidate and a Format candidate both satisfy every string (one emitted, the other listed as an alternative), one rejected candidate with its report record, and no survivor.
     - _Requirements: 13.6, 13.8, 13.9, 14.5_
-  - [ ] 21.8 Build the bound candidate ladder with exact arithmetic (`src/jsinfer/values/bounds.py`)
+  - [x] 21.8 Build the bound candidate ladder with exact arithmetic (`src/jsinfer/values/bounds.py`)
     - For one side (minimum or maximum) of a set of observed quantities, build exactly these candidates: omit; the observed extreme; zero; the extreme rounded outward to one and to two significant digits (a minimum toward negative infinity, a maximum toward positive infinity, so a maximum of 137 gives 200 and 140); and, when every quantity is an integer, each lower limit (for a minimum) or upper limit (for a maximum) of the signed and unsigned 8-, 16-, 32-, and 64-bit ranges.
     - Remove every candidate that an observed quantity violates and, for string lengths, array lengths, and Map key counts, every negative candidate.
     - Compute every candidate, the outward rounding, and every comparison with an observed quantity on Number_Values as `int` or `Fraction`; no binary floating-point operation appears in this module. Return an integral candidate as an `int`, so the emitted literal denotes exactly the selected candidate.
     - Unit tests: 137, −137, 0.1 + 0.2 as parsed, 2^63, a quantity exactly at an integer limit, and lengths (no negative candidate).
     - _Requirements: 16.2, 16.10_
-  - [ ] 21.9 Decide a bound with the MDL_Scorer and Document_Support (`src/jsinfer/values/bounds.py`)
+  - [x] 21.9 Decide a bound with the MDL_Scorer and Document_Support (`src/jsinfer/values/bounds.py`)
     - `decide_bound(quantities, docs, keyword, ctx) -> BoundDecision` resolves the `bound` Decision_Point for one keyword through the engine: the candidate with the lowest description length wins, and a tie goes to the candidate nearest the observed extreme, with omission treated as the farthest.
     - Decide the minimum first with the maximum omitted, then the maximum given the chosen minimum, because the uniform value code couples the two sides.
     - Apply Document_Support when the documents of the quantities are known: with a single document, withhold every candidate other than omission; otherwise, when exactly one document attains the observed extreme, withhold each candidate whose value, recomputed from the extreme over the other documents, does not cover the observed extreme. Record the withheld candidates, the document count, and the recomputed value in the decision's report entry.
@@ -978,7 +978,7 @@ Conventions used by every task:
     - When `values.bounds` is disabled, emit none of `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`, or `maxProperties`; the Fallback_Behavior of the Decision_Point is omission.
     - Set the `values.bounds` registry entry to implemented. Unit tests: the tie rule with a stub scorer, the single-document case, a lone extreme document, and the disabled state.
     - _Requirements: 16.2, 16.6, 16.7, 16.8, 16.9_
-  - [ ] 21.10 Assemble `ValueInferrer.infer_scalar` and the bound entry points (`src/jsinfer/values/inferrer.py`)
+  - [x] 21.10 Assemble `ValueInferrer.infer_scalar` and the bound entry points (`src/jsinfer/values/inferrer.py`)
     - `infer_scalar(view, ctx) -> ScalarNode` runs, in this order: the `type` Baseline_Rule; Closed-or-Open-Enum; the string candidate sources; withholding; selection of the string Constraint; pattern induction when the Path has no selected Format and is not a Closed_Enum (an empty source in this task); bounds.
     - For a Path judged open, emit no `enum` or `const` and still emit the type, Format, Pattern, and bound Constraints. For a Closed_Enum, emit `const` or `enum` and decide no numeric or length bound.
     - Decide `minimum` and `maximum` separately over the non-flagged JSON numbers of a Path that is not a Closed_Enum; decide `minLength` and `maxLength` separately over the lengths, in Unicode code points, of the non-flagged strings of a Path that has no selected Format and is not a Closed_Enum.
@@ -986,18 +986,30 @@ Conventions used by every task:
     - `ScalarNode` states whether the Path is a Closed_Enum, so that the walk can place the scalar part in an `anyOf` branch of its own when arrays or objects share the Path.
     - Unit tests: a Closed_Enum Path (no bounds), a Path with a selected Format (no length bounds), and a mixed string-and-number Path with both bound families.
     - _Requirements: 15.4, 16.1, 16.3, 16.4, 16.5_
-  - [ ] 21.11 Write property test for scalar typing
+  - [x] 21.11 Write property test for scalar typing
     - Inputs: generated scalar views; the Latent_Type is compared with a reference classifier written in the test, and the Format candidate set with direct calls to the Validator.
     - **Property 22: Scalar typing**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.4**
-  - [ ] 21.12 Write property test for the soundness of value Constraints
+  - [x] 21.12 Write property test for the soundness of value Constraints
     - Inputs: generated scalar views with random states of the value Techniques; `infer_scalar` is called on the view and every emitted `format`, `pattern`, `enum`/`const`, and bound is checked against every non-flagged value with the Validator. The clauses on induced Patterns, on `propertyNames` and `patternProperties` keys, and on accepted corpus suggestions have no producer in this task and are exercised when 42 (induced Patterns, and `ValueInferrer.key_constraint` for `propertyNames`), 47 (`patternProperties`), and 50 (corpus suggestions) add theirs.
     - **Property 23: Value Constraints are sound**
     - **Validates: Requirements 13.6, 13.8, 14.1, 14.3, 14.7, 15.3, 16.6, 24.5**
-  - [ ] 21.13 Write property test for bounds
+  - [x] 21.13 Write property test for bounds
     - Inputs: generated sets of numbers, string lengths, item counts, and key counts, each with its document indices; one leg replaces the scorer with a stub that returns equal scores to exercise the tie rule.
     - **Property 26: Bounds come from the candidate ladder**
     - **Validates: Requirements 16.2, 16.3, 16.4, 16.5, 16.7**
+  - As built (2026-12-11):
+    - `src/jsinfer/values/types.py` (`scalars_of`, `type_constraint`), `enums.py` (`enum_statistics`, `distinct_values`, `decide_enum`), `latent.py` (`classify`, `latent_type`, `PATTERNS`, `constraint_of`), `formats.py` (`format_masks`, `format_candidates`, the `DOTTED_HOSTNAME` bit), `bounds.py` (`ladder`, `round_outward`, `decide_bound`, `decide_bounds`), `inferrer.py` (`StringCandidate`, `SOURCES`, `INDUCTION_SOURCES`, `select_string_constraint`, `ScalarNode`, `ValueInferrer`). `values.latent_type`, `values.format`, `values.enum_estimation` and `values.bounds` are implemented and on by default.
+    - `ScalarNode` holds the node, the record of each of its keywords by keyword, `closed_enum` and `latent_type`. A view with no scalar gives the node `{}` and records nothing.
+    - Latent_Types: the recognizer table is in the module docstring. A number string has no `+`, no exponent and no leading zero (`007` encodes nothing), a decimal has digits on both sides of the point. The annotation values are `integer`, `decimal`, `boolean`, `date`, `date-time`, `time`. The three Patterns are written as top-level alternatives of literals, classes and repeated classes (`(?:-)?0|(?:-)?[1-9][0-9]*|...`): with a group inside, the MDL_Scorer codes the part under the group at 8 bits a byte, and `hostname` then beat the decimal Pattern on every Path of decimal strings.
+    - String candidates: a Constraint two sources offer (the `date` Format from the Latent_Type and from Format detection) is one candidate, of the first source in priority order. No "none" candidate competes with the candidates of 13.3 to 13.5 (13.8 emits the shortest survivor); the engine is not called when sources in effect offer nothing or every candidate was withheld, and is called with no candidate, to record the Fallback_Behavior, when no source is in effect. A Pattern the Validator cannot compile counts as rejecting every string. Format, Pattern and `x-latent-type` are inferred on a Closed_Enum Path as on an open one.
+    - Enums: the open override (f1 = S_obs) and a Path judged open by the engine are recorded as a rejected `enum` candidate holding the keyword and the number of distinct values, not the values. With `values.enum_estimation` off the engine records the Fallback_Behavior and no statistics are computed.
+    - Bounds: `MDLScorer.quantity_score(family, quantities, low, high)` is what a candidate costs (the bound keywords' model bits and the code of the quantities under the limits in force), so a test can replace it; `family=None` is for lengths that are not coded under the bounds (strings decomposed under a Pattern of the fragment), where a bound only costs and omission wins. An integral candidate is an `int`; a non-integral one is the float read from the candidate's decimal literal, and that float's exact value is what is compared with the quantities. A limit that several rungs give (200 as the extreme and as its one-digit rounding) is one candidate, supported under Document_Support when any of its rungs is. `decide_bound` takes `path`, `other` (the minimum already chosen) and `coded` beside the arguments of the design, and `docs=None` applies no Document_Support. With `values.bounds` off, each keyword that had quantities records the Fallback_Behavior.
+    - Properties 22, 23, 25 and 26 use `scalar_documents()`, `value_technique_states()` and `bound_cases()` of `tests/strategies.py`; each passed at 500 examples under three or four seeds. The clauses of Property 23 on induced Patterns, `propertyNames`, `patternProperties` and corpus suggestions (14.1, 14.3, 14.7, 24.5) have no producer yet and no matrix row; 42, 47 and 50 add them.
+    - To raise with the user at the M2 checkpoint:
+      - a non-integral number Path never gets a bound: the design codes such a number as `LZ(m)` unless both bounds are present, the minimum is decided first with the maximum omitted, so a minimum alone saves nothing and is never chosen, and the maximum is then decided without one;
+      - the closed enum candidate wins whenever the values are long and each is seen in two documents (listing a literal once costs less than coding it twice), because the open candidate is coded by type alone at this step; small integers stay open;
+      - `hostname` is selected for short dotted strings that are something else (the decimal strings `1.5`, `2.25` on a Path with few values), since every such string satisfies the Format and the Format costs fewer model bits than the Pattern.
 
 - [ ] 22. Structure_Analyzer components: Record or Map, closed or open Record, Variants and Merge-or-Split, Lists and Tuples
   - [ ] 22.1 Resolve the Record-or-Map Judgment_Call and build the node (`src/jsinfer/structure/record_map.py`)

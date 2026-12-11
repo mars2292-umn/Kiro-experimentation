@@ -516,3 +516,33 @@ def test_scores_do_not_depend_on_document_order_or_chunking() -> None:
     assert first.n_rejected > 0
     assert SCORER.score(node, view(documents[::-1], chunk=7)) == first
     assert SCORER.score(node, view(documents[5:] + documents[:5], chunk=100)) == first
+
+
+# --- the score of a bound candidate on its quantities (task 21.9) --------------------------------
+
+
+def test_a_quantity_score_codes_integers_as_the_node_would() -> None:
+    quantities = [(3, 2), (7, 1), (120, 1)]
+    for low, high in ((None, None), (0, None), (3, 120), (None, 127)):
+        kw = {keyword: limit for keyword, limit in (("minimum", low), ("maximum", high)) if limit is not None}
+        score = SCORER.quantity_score("number", quantities, low, high)
+        assert close(score.model_bits, SCORER.model_bits(N(kw))) and score.n_scored == 4 and score.exception_bits == 0.0
+        assert close(score.data_bits, SCORER._integer_bits(N(kw), quantities))
+    assert close(SCORER.quantity_score("number", quantities, 3, 120).data_bits, 4 * UNI(118))
+    assert close(SCORER.quantity_score("number", [(1.0, 2), (4, 1)], 0).data_bits, 2 * LN0(1) + LN0(4))  # integral floats are integers
+
+
+def test_a_quantity_score_codes_non_integral_numbers_and_counts() -> None:
+    numbers = [(0.5, 3), (0.25, 1)]
+    assert close(SCORER.quantity_score("number", numbers, 0, 1).data_bits, SCORER._number_bits(N({"minimum": 0, "maximum": 1}), numbers))
+    assert SCORER.quantity_score("number", numbers, 0).data_bits == SCORER.quantity_score("number", numbers).data_bits  # one side alone saves nothing
+    sizes = [(2, 5), (4, 1)]
+    for family, (low_keyword, high_keyword) in (("length", ("minLength", "maxLength")), ("items", ("minItems", "maxItems")), ("properties", ("minProperties", "maxProperties"))):
+        score = SCORER.quantity_score(family, sizes, 2, 4)
+        assert close(score.data_bits, 6 * UNI(3)) and close(score.model_bits, SCORER.model_bits(N({low_keyword: 2, high_keyword: 4})))
+        assert close(SCORER.quantity_score(family, sizes, 2).data_bits, 5 * LN0(0) + LN0(2))
+        assert close(SCORER.quantity_score(family, sizes).data_bits, 5 * LN0(2) + LN0(4))
+    uncoded = SCORER.quantity_score(None, sizes, 2, 4)
+    assert uncoded.data_bits == 0.0 and close(uncoded.model_bits, SCORER.model_bits(N({"minLength": 2, "maxLength": 4})))
+    with pytest.raises(ValueError, match="a quantity family is one of"):
+        SCORER.quantity_score("size", sizes)

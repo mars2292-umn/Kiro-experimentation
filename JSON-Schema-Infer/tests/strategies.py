@@ -58,7 +58,7 @@ Run_Configurations
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from hypothesis import assume
@@ -1220,3 +1220,72 @@ def decision_cases(draw: st.DrawFn) -> dict[str, Any]:
     for index in range(draw(st.integers(0, 2))):
         candidates.append(candidate(draw(st.sampled_from([EXCEPTION_ENCODING, *producers, None])), f"e{index}", True))
     return {"kind": kind, "off": off, "models": models, "extreme": draw(st.integers(0, 9)), "candidates": draw(st.permutations(candidates))}
+
+
+# --- scalar Paths for the Value_Inferrer (Properties 22, 23, 25 and 26) --------------------------------------------
+
+_SCALAR_FAMILIES: dict[str, st.SearchStrategy[Any]] = {
+    "small integers": st.integers(-3, 12),
+    "integers": st.integers(-(2**70), 2**70) | st.sampled_from([127, 128, 255, 256, -128, -129, 2**63, 2**64 - 1, 137, -137, 0]),
+    "integral floats": st.sampled_from([1.0, 2.0, 1e3, -0.0, 12.0, 1e22]),
+    "decimals": st.sampled_from([0.1, 0.5, 0.25, 0.1 + 0.2, -1.5, 2.75, 137.5, 1e-7, 5e-324, 1.7976931348623157e308]) | st.floats(-1e6, 1e6, allow_nan=False),
+    "booleans": st.booleans(),
+    "null": st.none(),
+    "integer strings": st.integers(-50, 5000).map(str) | st.sampled_from(["0", "-0", "007", "+1", "1e3"]),
+    "decimal strings": st.sampled_from(["0.5", "-12.250", "3.0", "1.", ".5", "10.75", "1.2.3"]),
+    "boolean strings": st.sampled_from(["true", "false", "True"]),
+    "dates": st.dates().map(str) | st.sampled_from(["2024-02-30", "2024-2-3"]),
+    "date-times": st.sampled_from(["2024-02-29T23:59:59Z", "1999-12-31T00:00:00.5+01:00", "2024-02-29 23:59:59", "2024-02-29T23:59:59"]),
+    "times": st.sampled_from(["23:59:59Z", "00:00:00.25-08:00", "24:00:00Z", "12:30"]),
+    "hosts": st.sampled_from(["example.org", "www.example.org", "a.b", "alpha", "beta-2", "x", "-bad-", "a..b"]),
+    "formatted": st.sampled_from(
+        ["ada@example.org", "192.168.0.1", "2001:db8::1", "::1", "https://example.org/a?b=c", "urn:isbn:0451450523",
+         "123e4567-e89b-12d3-a456-426614174000", "P3DT4H", "PT0S", "256.1.1.1"]
+    ),  # fmt: skip
+    "text": json_strings,
+}
+
+
+@st.composite
+def scalar_documents(draw: st.DrawFn, families: Sequence[str] | None = None) -> list[list[Any]]:
+    """Documents that are arrays of scalars: the elements are the Observations of one scalar Path.
+
+    The values come from a small pool drawn from one to three families
+    (numbers of each kind, booleans, null, strings that encode a Latent_Type
+    or satisfy a Format, near misses of both, and arbitrary text), so that
+    one Path often holds a single kind of value, values repeat within and
+    across documents, and ``1`` meets ``1.0``. One collection in a few has a
+    single document, and one in a few holds every value once.
+    """
+    names = draw(st.lists(st.sampled_from(sorted(families or _SCALAR_FAMILIES)), min_size=1, max_size=3, unique=True))
+    pool = draw(st.lists(st.one_of([_SCALAR_FAMILIES[name] for name in names]), min_size=1, max_size=6))
+    if draw(st.integers(0, 4)) == 0:
+        pool += [1, 1.0, 2.0, 2]
+    if draw(st.integers(0, 5)) == 0:  # every value once
+        return [[value] for value in pool] if draw(st.booleans()) else [list(pool)]
+    n_documents = draw(st.integers(1, 6))
+    return [draw(st.lists(st.sampled_from(pool), max_size=5)) for _ in range(n_documents)]
+
+
+VALUE_TECHNIQUES = ("values.latent_type", "values.format", "values.enum_estimation", "values.bounds")
+
+
+@st.composite
+def value_technique_states(draw: st.DrawFn) -> dict[str, bool]:
+    """A state of the four value Techniques, as settings."""
+    return {f"techniques.{technique}": draw(st.booleans()) for technique in VALUE_TECHNIQUES}
+
+
+@st.composite
+def bound_cases(draw: st.DrawFn) -> tuple[str, list[Any], list[int]]:
+    """A family of quantities (``number``, ``length``, ``items``, ``properties``), the quantities, and the document of each."""
+    family = draw(st.sampled_from(["number", "length", "items", "properties"]))
+    if family == "number":
+        kinds = draw(st.lists(st.sampled_from(["small integers", "integers", "integral floats", "decimals"]), min_size=1, max_size=2, unique=True))
+        values = st.one_of([_SCALAR_FAMILIES[kind] for kind in kinds])
+    else:
+        values = st.integers(0, 12) | st.sampled_from([0, 127, 128, 255, 256, 1000])
+    pool = draw(st.lists(values, min_size=1, max_size=5))
+    quantities = draw(st.lists(st.sampled_from(pool), min_size=1, max_size=12))
+    n_documents = draw(st.integers(1, 5))
+    return family, quantities, [draw(st.integers(0, n_documents - 1)) for _ in quantities]

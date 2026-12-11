@@ -156,12 +156,12 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("rules.keys", "could"),
     technique("rules.fd_ind", "could", sample_param="sample.fd"),
     # Values
-    technique("values.latent_type", "must"),
-    technique("values.format", "must"),
+    technique("values.latent_type", "must", implemented=True),
+    technique("values.format", "must", implemented=True),
     technique("values.semantic_type", "could"),
     technique("values.pattern", "should", sample_param="sample.patterns"),
-    technique("values.enum_estimation", "must"),
-    technique("values.bounds", "must"),
+    technique("values.enum_estimation", "must", implemented=True),
+    technique("values.bounds", "must", implemented=True),
     # Robustness
     technique("robust.isolation_forest", "should"),
     technique("robust.lof", "should", sample_param="sample.lof"),
