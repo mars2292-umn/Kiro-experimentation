@@ -497,8 +497,8 @@ Conventions used by every task:
     - `jsinfer list-thresholds` prints nothing to standard output while no Learned_Threshold is registered, and says so on standard error. The `jsinfer` script is declared in `pyproject.toml`.
     - Property 45 spies on file opening with an audit hook and found none during a refused resolve.
 
-- [ ] 13. Ingestor
-  - [ ] 13.1 Implement document parsing (`src/jsinfer/io/ingest.py`)
+- [x] 13. Ingestor
+  - [x] 13.1 Implement document parsing (`src/jsinfer/io/ingest.py`)
     - `parse_document(data: bytes) -> (value, parser)` strips one leading UTF-8 byte order mark, then tries orjson first. The stdlib `json` parser runs only when orjson raises, or when orjson's result contains an integral float with magnitude ≥ 2^63, which marks an integer orjson could not hold exactly; the stdlib result preserves every integer exactly.
     - The stdlib path decodes strict UTF-8 and uses `parse_constant` to reject `NaN`, `Infinity`, and `-Infinity`. Comments, trailing commas, single-quoted strings, more than one top-level value, a second byte order mark, and invalid UTF-8 fail with both parsers.
     - These are parse failures with an explicit reason, although the literal is well-formed: a number that overflows an IEEE double, a string with an unpaired surrogate escape, an integer longer than the interpreter's integer conversion limit, and nesting deeper than `MAX_NESTING_DEPTH = 200`, a module constant: the compiled Kernel and the recursive stages recurse once or a few times per nesting level, and 200 levels stay well inside Python's default recursion limit.
@@ -506,20 +506,20 @@ Conventions used by every task:
     - A failure raises `ParseFailure(reason, line, column)`: the line and column come from the stdlib parser's `JSONDecodeError` (`lineno`, `colno`), or the line from the count of newlines before the offending byte for invalid UTF-8. The Ingestor adds the record's starting line, so a reported line is a line of the file.
     - Unit tests: each forbidden construct; 2^64, 2^200, and `-2^63 - 1` preserved exactly; `1e30` (a legitimate large float) parses to the same float; a document with a byte order mark.
     - _Requirements: 1.4, 1.6, 1.11, 29.2_
-  - [ ] 13.2 Implement input enumeration and path rejection (`src/jsinfer/io/ingest.py`)
+  - [x] 13.2 Implement input enumeration and path rejection (`src/jsinfer/io/ingest.py`)
     - Supplied inputs are processed in argument order. A supplied path that does not exist, cannot be read, or is a file whose extension is not `.json`, `.jsonl`, or `.ndjson` raises `ConfigError` naming the path and the reason, for every rejected path at once, before any document is ingested.
     - A directory is walked with `os.walk(followlinks=False)` to any depth. Every regular file with a supported extension is taken, dotfiles included; symbolic links to files are skipped; files with any other extension are ignored. Extensions are compared after `casefold()`.
     - The files of a directory are ordered by their path relative to the supplied directory, compared by Unicode code point. `DocOrigin.source` is that relative path, or the supplied file path for a supplied file.
     - A file or subdirectory under a supplied directory that cannot be read is skipped and recorded with its path and a description of the error, with no line number.
     - Unit tests: a tree with mixed-case extensions, dotfiles, a symlinked file and a symlinked directory, an unreadable file, and files of other types; three kinds of rejected supplied path reported in one error.
     - _Requirements: 1.2, 1.5, 1.10_
-  - [ ] 13.3 Implement the DocumentStore (`src/jsinfer/io/ingest.py`)
+  - [x] 13.3 Implement the DocumentStore (`src/jsinfer/io/ingest.py`)
     - `DocumentStore` is one `bytes` buffer holding the `canonical_bytes` of every parsed document, plus a numpy array of offsets. `store[i]` re-parses document `i` with `parse_document` and returns a value equal to the one that was stored, big integers and floats included.
     - The buffer and the offsets can be written to a file and memory-mapped by worker processes, so flattening and validation read documents without copying them per worker.
     - `iter_chunks(chunk_size)` yields index ranges of fixed size for `run_chunks`.
     - Unit tests: the round trip of values with big integers, non-ASCII strings, and deep nesting; reading from a memory-mapped store in a worker.
     - _Requirements: 1.6, 27.5_
-  - [ ] 13.4 Implement ingestion (`src/jsinfer/io/ingest.py`)
+  - [x] 13.4 Implement ingestion (`src/jsinfer/io/ingest.py`)
     - `Ingestor(opts, workers, chunk_size).ingest(inputs) -> IngestResult(store, origins, errors, skipped, files)`, where `files` lists the files read in ingestion order, each by its source form (the path relative to a supplied directory, or the supplied file path as given). This is the form the Certificate's `inputs` use, so `certify`, given the same input arguments, enumerates the same names.
     - A `.jsonl` or `.ndjson` file is split on `\n` with a trailing `\r` removed from each line. Lines are numbered from 1. A line that is empty or holds only spaces and tabs is blank and is skipped without consuming an index. Each other line is one document.
     - A `.json` file is one document parsed from its entire content. With `input.unwrap_arrays` on, a top-level array contributes one document per element in element order (`DocOrigin.element` holds the position), a top-level empty array contributes none, and any other top-level value is one document. Unwrapping never applies to nested arrays or to lines of `.jsonl` and `.ndjson` files.
@@ -528,21 +528,32 @@ Conventions used by every task:
     - When no document was parsed (no file with a supported extension, every line blank, or every document invalid), `ingest` raises `NoDocumentsError` stating that no valid documents were found, carrying the recorded errors.
     - Unit tests: CRLF and LF files, a last line without a terminator, whitespace-only lines, an invalid line between valid ones, unwrapping on and off, and each empty-input case.
     - _Requirements: 1.1, 1.3, 1.5, 1.7, 1.8, 1.9_
-  - [ ] 13.5 Implement in-memory document ingestion (`src/jsinfer/io/ingest.py`)
+  - [x] 13.5 Implement in-memory document ingestion (`src/jsinfer/io/ingest.py`)
     - `documents_to_jsonl(documents) -> bytes` writes value `k` as line `k + 1` of a virtual `.jsonl` file named `<documents>`, exactly as `json.dumps(value, ensure_ascii=True, separators=(",", ":"))` writes it; `Ingestor.ingest_bytes` then ingests that file like any other, so a run on Python values equals a run on a file holding the same documents. The source form of this one virtual input is `<documents>`, and the JSONL bytes stay available on the `IngestResult`, because the Certificate lists the input by the SHA-256 of exactly these bytes.
     - Before anything is written, every value at any depth must be a `dict` with `str` keys, a `list`, `str`, `int`, `float`, `bool`, or `None` (subclasses are written as their base type). Anything else (a tuple, a set, bytes, `Decimal`, a non-`str` key) raises `TypeError`, and a container that contains itself raises `ValueError`, each naming the document's position and the JSON Pointer. No conversion is applied.
     - Values inside that domain which a file could not carry as accepted JSON (NaN and infinities, unpaired surrogates, integers past the conversion limit, nesting past `MAX_NESTING_DEPTH`) are written as they are and then fail at parsing like such a line in a file: skipped and recorded at their line.
     - An iterable that yields no documents raises `NoDocumentsError`.
     - Unit tests: each rejected type with its pointer; a NaN document skipped at its line; equality of the store with the one built from the same documents written to a `.jsonl` file.
     - _Requirements: 1.7, 1.8, 1.11, 27.9_
-  - [ ] 13.6 Write property test for ingestion against a reference enumerator
+  - [x] 13.6 Write property test for ingestion against a reference enumerator
     - Add a file-tree strategy to `tests/strategies.py`: nested directories; `.json`, `.jsonl`, `.ndjson`, and other files; mixed-case extensions; dotfiles; symlinks; LF and CRLF; blank and whitespace-only lines; invalid documents and each construct RFC 8259 forbids; top-level arrays, empty ones included. The reference enumerator is a short, single-process implementation written in the test from the requirement text, using only stdlib `json`.
     - **Property 1: Ingestion matches the reference model**
     - **Validates: Requirements 1.1, 1.2, 1.3, 1.5, 1.7, 1.9, 1.11**
-  - [ ] 13.7 Write property test for parsing fidelity
+  - [x] 13.7 Write property test for parsing fidelity
     - Inputs: the JSON value strategy of 11.9, serialized as UTF-8 with and without one leading byte order mark, as a `.json` file and as a `.jsonl` line. Values the Ingestor declares parse failures (doubles that overflow, unpaired surrogates) are outside the strategy.
     - **Property 2: Parsing fidelity**
     - **Validates: Requirements 1.4, 1.6**
+  - As built (2026-12-11):
+    - What the pinned orjson does with the edge cases, measured: an integer from 2^64 up, or below -2^63, comes back as a float, and so does a number with a fraction of 19 or more digits; an integer of about 30 digits or more and `1e999` raise ("number is infinity"); an unpaired surrogate escape raises; nesting past 1,024 raises. Every one of these reaches the standard parser, which keeps integers exact.
+    - The parsed value is walked only when the bytes show that a number could be inexact (19 digits in a row, or an exponent) or the nesting could be deep (more than 200 brackets). A document with neither returns straight from orjson. `1e30` therefore reports the parser `stdlib`, with the same float.
+    - Failure reasons are the standard parser's own message for a syntax error, and these fixed texts otherwise: `invalid UTF-8`, `NaN and Infinity are not JSON`, `a number overflows an IEEE double`, `a string with an unpaired surrogate`, `an integer longer than the interpreter's integer conversion limit`, `nesting deeper than 200 levels`. The last has no position and reports line 1, column 1.
+    - A byte order mark is removed per document, so a line of a `.jsonl` file may start with one. A line holding only a carriage return, or any whitespace other than spaces and tabs, is not blank: it is a document that fails to parse, as criterion 1.1 defines a blank line.
+    - A subdirectory that cannot be listed counts as one skipped entry, recorded under its relative path. `IngestResult.files` lists the files that were read, so a file that could not be read is in `errors` and not in `files`.
+    - `NoDocumentsError` carries the partial report and, as attributes, the `errors` and the `skipped` count. `IngestResult.record(report)` writes both to a `ReportBuilder`.
+    - `DocumentStore.save(directory)` and `DocumentStore.open(directory)` write and memory-map the buffer; `Ingestor.ingest_documents(values)` is `ingest_bytes(documents_to_jsonl(values))`.
+    - `documents_to_jsonl` writes a value `json.dumps` cannot (nesting past the recursion limit, an integer past the conversion limit) with its own non-recursive writer, so that the line exists and fails at parsing as the task requires.
+    - Repeated keys keep the last value with both parsers (checked). The requirements do not say what a repeated key means; this is still to be raised at 17.
+    - Property 1 compares a skipped `.jsonl` line by file and line, and a skipped `.json` file by its path only: the line inside a multi-line document is the parser's and the reference has none to compare it with.
 
 - [ ] 14. Validator wrapper, the Kernel's oracles, and Validator/Kernel conformance
   - [ ] 14.1 Implement the Validator (`src/jsinfer/io/validator.py`)

@@ -25,6 +25,11 @@ Collections and Schema_Models
     Schema_Model, with its document and a value that is likely accepted,
     likely rejected, or one step away from a likely accepted one.
 
+Input trees
+    ``input_trees()``: a tree of files to ingest, as a mapping from relative
+    path to bytes, a symbolic link to a file, or a symbolic link to a
+    directory; ``write_tree`` creates it on disk.
+
 Run_Configurations
     ``setting_values()``: valid values for a random subset of the settings, by
     setting name. ``run_configs()``: the configurations they resolve to.
@@ -526,3 +531,101 @@ def invalid_settings(draw: st.DrawFn) -> tuple[str, Any, str]:
     # None and a dict are of no setting's type; text is the type of two settings and a list that of one.
     wrong = [None, {"a": 1}, 1.5] if name in ("model_bundle", "input.ordering_key", "corpus.exclude_ids") else _WRONG_TYPES
     return name, draw(st.sampled_from(wrong)), kind
+
+
+# ---------------------------------------------------------------------------
+# Input trees for the Ingestor
+# ---------------------------------------------------------------------------
+
+BOM = b"\xef\xbb\xbf"
+# Texts that are not accepted JSON, each on one line, so that they can also be a line of a newline-delimited file.
+INVALID_DOCUMENTS = [
+    b"NaN", b"[Infinity]", b"-Infinity", b'{"a": NaN}', b"/* c */ 1", b"[1,]", b'{"a": 1,}', b"'a'", b"{'a': 1}", b"1 2", b"{} {}",
+    b"\xff", b'"\xc3"', b"{", b"[1", b"tru", b"01", b'{"a" 1}', b"\xef\xbb\xbf\xef\xbb\xbf1", b"x", b"\r", b"\x0c",
+]  # fmt: skip
+_DIRECTORIES = ["", "", "sub", "sub/deep", "Sub", ".hidden", "a b", "é"]
+_STEMS = ["a", "b", "data", "Z", ".dot", "é", "a b", "x.y"]
+_EXTENSIONS = [".json", ".JSON", ".Json", ".jsonl", ".JSONL", ".JsonL", ".ndjson", ".NDJSON", ".txt", ".json5", ".jsonl.bak", "", ".yaml"]
+SymlinkToFile = tuple[str, str]  # ("file", relative path of the target)
+
+
+def _document_text(value: Any, ensure_ascii: bool, indent: int | None) -> bytes:
+    import json
+
+    return json.dumps(value, ensure_ascii=ensure_ascii, indent=indent).encode("utf-8")
+
+
+@st.composite
+def _json_file(draw: st.DrawFn) -> bytes:
+    """The content of a `.json` file: one document on one or several lines, sometimes invalid, sometimes an array."""
+    if draw(st.integers(0, 5)) == 0:
+        return draw(st.sampled_from([*INVALID_DOCUMENTS, b"", b"  \n", b"// c\n1", b"[1,\n 2,\n]", b"1\n2\n"]))
+    value = draw(st.lists(json_values(max_leaves=4, max_depth=3), max_size=4) | json_values(max_leaves=6, max_depth=4))
+    text = _document_text(value, draw(st.booleans()), draw(st.sampled_from([None, None, 1, 2])))
+    return (BOM if draw(st.integers(0, 4)) == 0 else b"") + text + draw(st.sampled_from([b"", b"\n", b"\r\n", b"  "]))
+
+
+@st.composite
+def _lines_file(draw: st.DrawFn) -> bytes:
+    """The content of a `.jsonl` or `.ndjson` file: documents, blank lines and invalid lines, ended by LF or CRLF."""
+    lines: list[bytes] = []
+    for _ in range(draw(st.integers(0, 6))):
+        kind = draw(st.integers(0, 9))
+        if kind <= 5:
+            line = _document_text(draw(json_values(max_leaves=4, max_depth=3)), draw(st.booleans()), None)
+            lines.append((BOM if draw(st.integers(0, 6)) == 0 else b"") + line)
+        elif kind <= 7:
+            lines.append(draw(st.sampled_from([b"", b" ", b"\t", b" \t  ", b""])))
+        else:
+            lines.append(draw(st.sampled_from(INVALID_DOCUMENTS)))
+    out = b"".join(line + draw(st.sampled_from([b"\n", b"\r\n"])) for line in lines)
+    # The last line may lack its terminator.
+    return out[: -len(b"\n")] if out.endswith(b"\n") and not out.endswith(b"\r\n") and draw(st.booleans()) else out
+
+
+@st.composite
+def input_trees(draw: st.DrawFn) -> dict[str, Any]:
+    """A tree to ingest: relative POSIX path -> bytes of a file, ("file", target) for a symbolic link to a file of
+    the tree, or ("dir", target) for a symbolic link to a directory of the tree."""
+    tree: dict[str, Any] = {}
+    for _ in range(draw(st.integers(0, 7))):
+        directory = draw(st.sampled_from(_DIRECTORIES))
+        name = draw(st.sampled_from(_STEMS)) + draw(st.sampled_from(_EXTENSIONS))
+        path = f"{directory}/{name}" if directory else name
+        lower = name.lower()
+        content = draw(_json_file()) if lower.endswith(".json") else draw(_lines_file()) if lower.endswith((".jsonl", ".ndjson")) else b"1\n"
+        tree[path] = content
+    kept = dict(tree)
+    files = sorted(kept)
+    if files and draw(st.booleans()):
+        target = draw(st.sampled_from(files))
+        kept[draw(st.sampled_from(["link.json", "sub/link.jsonl", "LINK.NDJSON"]))] = ("file", target)
+    directories = sorted({path.rsplit("/", 1)[0] for path in files if "/" in path})
+    if directories and draw(st.booleans()):
+        kept[draw(st.sampled_from(["linked_dir", "sub2/linked"]))] = ("dir", draw(st.sampled_from(directories)))
+    return kept
+
+
+def write_tree(root: Any, tree: dict[str, Any]) -> None:
+    """Create ``tree`` under the directory ``root``: the files first, then the symbolic links.
+
+    An entry the file system cannot hold beside the others is left out: a
+    file where a directory of the same name is needed, or the reverse. What
+    is compared is always what is on disk.
+    """
+    import contextlib
+    from pathlib import Path
+
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    for path in sorted(tree):
+        if isinstance(tree[path], bytes):
+            with contextlib.suppress(OSError):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_bytes(tree[path])
+    for path in sorted(tree):
+        if isinstance(tree[path], tuple):
+            kind, target = tree[path]
+            with contextlib.suppress(OSError):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).symlink_to(root / target, target_is_directory=kind == "dir")
