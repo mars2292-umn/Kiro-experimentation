@@ -9438,3 +9438,30 @@ find = "∃ a, st.jl i = some a ∧ st.now < a + P.T i"
 replace = "∃ a, st.jl i = some a ∧ st.now < a + P.T i + 1"
 expect = ["Sched/FollowsTime.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-lock-round-ceiling-of-fewer-entries"
+kills = "isceil_unique (Sched/LockRound.lean, 2026-12-11): the System_Ceiling after the unlock is the one before the lock because the two lock stacks agree on every entry below the length; agreeing on one entry fewer leaves the top entry's Ceiling free and the two ceilings need not be equal"
+file = "proofs/aeneas/lean/Sched/LockRound.lean"
+find = "{n c c' : Nat} (hl : ∀ p, p < n → lres s' p = lres s p)"
+replace = "{n c c' : Nat} (hl : ∀ p, p < n - 1 → lres s' p = lres s p)"
+expect = ["Sched/LockRound.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-follows-periodic-count-at-its-maximum"
+kills = "periodic_release_adv (Sched/FollowsPeriodic.lean, 2026-12-11): `NotLast` is the condition under which `Timing::advance_periodic` moves the nominal instant; with the count allowed at its maximum the function returns no instant there and the periodic Release moves no rank"
+file = "proofs/aeneas/lean/Sched/FollowsPeriodic.lean"
+find = "nomOf k u + cfgPeriod cfg u ≤ cfg.operating_duration.val ∧ cntOf k u < U64.max"
+replace = "nomOf k u + cfgPeriod cfg u ≤ cfg.operating_duration.val ∧ cntOf k u ≤ U64.max"
+expect = ["Sched/FollowsPeriodic.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-follows-periodic-zero-period"
+kills = "kstep_fall2 (Sched/FollowsPeriodic.lean, 2026-12-11): a Release made pending raises the Task's rank only if its period or MIT is positive; with a period of zero the nominal instant and the last due instant stay where they were"
+file = "proofs/aeneas/lean/Sched/FollowsPeriodic.lean"
+find = "  ∀ u, u < NT.val → 0 < cfgPeriod cfg u\n\n/-- The ranks of `k`"
+replace = "  ∀ u, u < NT.val → 0 ≤ cfgPeriod cfg u\n\n/-- The ranks of `k`"
+expect = ["Sched/FollowsPeriodic.lean"]
+prover = "lean"

@@ -32,6 +32,10 @@ same Resource by a Job return the Kernel state they started from (the
 first round leaves the stale entry of the lock stack in place, and a
 granted lock and unlock change the scheduler state alone) is read from
 `Sched::lock` and `Sched::unlock`, not proven in this file.
+(Since 2026-12-11 it is proven, in `Sched/LockRound.lean`:
+`follows_none_unsat_round` and `follows_hw_unsat_round` need one granted
+lock and unlock. Configurations with Periodic_Tasks:
+`Sched/FollowsPeriodic.lean`.)
 
 How. `allowance` is the number of locks the run can still take without a
 Release being made: the `rl` of every Task with execution left, and `P.S`
@@ -47,8 +51,8 @@ number.
 
 What is not here: the same for a configuration with a Periodic_Task (a
 Periodic_Task's Release moves its nominal instant, `kstep_nomrel`, except
-its last one; the argument needs that case), and the Kernel-side
-hypotheses exhibited on a generated configuration.
+its last one; `Sched/FollowsPeriodic.lean` has every case but that one),
+and the Kernel-side hypotheses exhibited on a generated configuration.
 
 Handwritten; no `sorry`. -/
 
