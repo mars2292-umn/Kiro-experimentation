@@ -61,8 +61,9 @@ def test_list_techniques_opens_no_collection_and_no_bundle(tmp_path: Path) -> No
 
 def test_list_thresholds_of_the_default_bundle_exits_zero(tmp_path: Path) -> None:
     result = run("list-thresholds", cwd=tmp_path, audit=True)
-    assert result.returncode == 0 and result.stdout == ""  # no Learned_Threshold is registered yet
-    assert "nothing to list for list-thresholds" in result.stderr
+    names = [line.split("\t")[0] for line in result.stdout.splitlines()]
+    assert result.returncode == 0 and names == ["dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard"]
+    assert all("bundle=" in line for line in result.stdout.splitlines())
     files = opened(result)
     assert any(name.endswith("bundles/default/manifest.json") for name in files)
     assert not [name for name in files if name.endswith((".jsonl", ".ndjson", ".joblib", ".sqlite"))], files
@@ -83,6 +84,7 @@ def test_list_thresholds_prints_one_line_per_registered_threshold(tmp_path: Path
 import sys
 from jsinfer.config import thresholds
 from jsinfer.config.thresholds import ThresholdSpec
+thresholds.THRESHOLDS.clear()
 thresholds.register(ThresholdSpec("test.ratio", {technique!r}, {kind!r}, "f1", (0.0, 1.0)))
 thresholds.register(ThresholdSpec("test.count", {technique!r}, {kind!r}, "ari", (1, 9), integer=True))
 from jsinfer.cli import main

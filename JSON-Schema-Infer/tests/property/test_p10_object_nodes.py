@@ -1,0 +1,163 @@
+"""Property 10: Object nodes match their classification (Requirements 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 4.9).
+
+Collections are generated with planted Records and Maps, and the
+Record-or-Map and Closed-or-Open-Record components are called directly on
+the object view, under random states of the two Decision_Models (stubs that
+sometimes say Map and sometimes close a Record) and of the MDL selection
+Technique. Each child position is filled with the Naive_Merge subschema of
+its view, as the walk fills it with an inferred one.
+
+The classification itself is compared with a reference: the Decision_Model's
+class where it decides, the lower recorded description length otherwise
+(Record on a tie; open unless closed is strictly lower), the
+Fallback_Behavior when neither is in effect, and open whenever
+Document_Support, computed here from the documents, withholds the closed
+candidate.
+
+The hybrid clause and the ``propertyNames`` clause have no producer yet: the
+test checks that neither keyword is emitted, and tasks 47 and 42 extend it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import numpy as np
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from jsinfer.config import registry
+from jsinfer.config.run_config import RunConfiguration
+from jsinfer.core.observations import build_store
+from jsinfer.core.schema_model import node_to_document
+from jsinfer.core.views import FlagSet, root_view
+from jsinfer.decide.context import make_context
+from jsinfer.learn.bundle import ModelBundle
+from jsinfer.pipeline.naive_merge import naive_node
+from jsinfer.structure.record_map import closed_or_open, map_node, record_node, record_or_map
+from tests.conftest import write_bundle
+from tests.strategies import object_collections
+
+EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
+PROBABILITIES = st.sampled_from([None, (0.9, 0.1), (0.2, 0.8)])  # no model in effect, the first class, the second class
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory: pytest.TempPathFactory) -> ModelBundle:
+    return ModelBundle.open(write_bundle(Path(tmp_path_factory.mktemp("p10")) / "bundle"))
+
+
+class Model:
+    def __init__(self, probabilities: tuple[float, float]) -> None:
+        self.probabilities = probabilities
+
+    def predict_proba(self, features: Any) -> np.ndarray:
+        return np.array([self.probabilities])
+
+
+def entry_of(ctx: Any, kind: str) -> dict[str, Any] | None:
+    found = [entry for entry in ctx.report.build()["decisions"] if entry["kind"] == kind]
+    assert len(found) <= 1
+    return found[0] if found else None
+
+
+def by_length(entry: dict[str, Any], preferred: str, other: str) -> str:
+    """The reference of an MDL resolution between two outcomes: ``other`` only when strictly shorter."""
+    scores = {candidate["outcome"]: candidate["score"] for candidate in entry["candidates"]}
+    return other if other in scores and scores[other] < scores[preferred] else preferred
+
+
+# Feature: json-schema-inference, Property 10: Object nodes match their classification
+@given(object_collections(), PROBABILITIES, PROBABILITIES, st.booleans())
+def test_object_nodes_match_their_classification(
+    bundle: ModelBundle, case: tuple[str, list[list[Any]]], map_model: tuple[float, float] | None, close_model: tuple[float, float] | None, mdl: bool
+) -> None:  # fmt: skip
+    planted, documents = case
+    objects = [value for document in documents for value in document if isinstance(value, dict)]
+    keys = sorted({key for value in objects for key in value})
+    off = [technique for technique, held in (("decide.dm_record_map", map_model), ("decide.dm_closed_record", close_model)) if held is None]
+    off += [] if mdl else ["decide.mdl", "structure.hybrid_record_map"]
+    models = {f"dm.{kind}.synthetic": Model(held) for kind, held in (("record_or_map", map_model), ("closed_or_open_record", close_model)) if held}
+    with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE):
+        ctx = make_context(RunConfiguration.resolve({f"techniques.{technique}": False for technique in off}), bundle, models=models)
+        view = root_view(build_store(documents, 3), FlagSet()).elements()
+        outcome = record_or_map(view, ctx)
+        if outcome.is_record:
+            closed = closed_or_open(view, outcome, ctx)
+            built = record_node(view, outcome)
+        else:
+            closed, built = False, map_node(view, outcome, ctx)
+
+    # The classification, against the reference.
+    entry = entry_of(ctx, "record_or_map")
+    assert outcome.keys == tuple(keys) and (keys or planted != "record")  # a planted Record holds a key
+    if not keys:
+        expected = "record"
+        assert entry is None and outcome.decision is None
+    elif map_model is not None:
+        expected = "record" if map_model[0] > map_model[1] else "map"
+        assert entry["method"] == "decision_model"
+    elif mdl:
+        expected = by_length(entry, "record", "map")
+        assert entry["method"] == "mdl"
+    else:
+        expected = "record"
+        assert entry["method"] == "fallback"
+    assert outcome.kind == expected
+
+    for slot in built.slots:
+        slot.fill(naive_node(slot.view))
+    node, document = built.node, node_to_document(built.node)
+    compiled = ctx.validator.compile(document)
+    assert all(ctx.validator.is_valid(compiled, value) for value in objects)
+    assert "patternProperties" not in document and "propertyNames" not in document and "required" not in document
+
+    if outcome.is_record:
+        # `properties` lists exactly the observed keys, each inferred from the values of that key.
+        assert sorted(document["properties"]) == keys
+        for key in keys:
+            held = [value[key] for value in objects if key in value]
+            assert len(next(slot for slot in built.slots if slot.item == key).view) == len(held)
+        # Closed or open, against the reference.
+        entry = entry_of(ctx, "closed_or_open_record")
+        in_documents = {key: sum(1 for document in documents if any(isinstance(value, dict) and key in value for value in document)) for key in keys}
+        n_documents = sum(1 for document in documents if any(isinstance(value, dict) for value in document))
+        withheld = n_documents < 2 or any(count < 2 for count in in_documents.values())  # noqa: PLR2004
+        assert ("withheld" in entry["details"]) == withheld
+        if withheld:
+            expected_closed = False
+            facts = entry["details"]["withheld"][0]["facts"]
+            assert facts == {"documents": n_documents, "single_document_keys": [key for key in keys if in_documents[key] < 2]}  # noqa: PLR2004
+            assert entry["method"] in ("mdl", "fallback") and (entry["method"] == "mdl") == mdl
+        elif close_model is not None:
+            expected_closed = close_model[1] > close_model[0]
+            assert entry["method"] == "decision_model"
+        elif mdl:
+            expected_closed = by_length(entry, "open", "closed") == "closed"
+        else:
+            expected_closed = False
+            assert entry["method"] == "fallback"
+        assert closed is expected_closed is outcome.closed
+        # A closed Record rejects an otherwise valid object with an added unknown key; an open one accepts it.
+        unknown = "not-observed"
+        assert unknown not in keys
+        assert ("additionalProperties" in node.kw) == closed
+        for value in objects[:3]:
+            assert ctx.validator.is_valid(compiled, {**value, unknown: 0}) == (not closed)
+        if closed:
+            assert node.kw["additionalProperties"].boolean is False
+    else:
+        # A Map: one value schema for the values of all keys, and no `properties` or `required`.
+        assert "properties" not in document and isinstance(document["additionalProperties"], dict)
+        (slot,) = built.slots
+        members = [member for value in objects for member in value.values()]
+        assert slot.keyword == "additionalProperties" and len(slot.view) == len(members)
+        assert entry_of(ctx, "closed_or_open_record") is None
+        sizes = [len(value) for value in objects]
+        assert document.get("minProperties", 0) <= min(sizes) and document.get("maxProperties", max(sizes)) >= max(sizes)
+    # Every Constraint of the node has its record.
+    assert {constraint.keyword for constraint in built.records} == set(node.kw)

@@ -136,10 +136,10 @@ def build_registry(specs: Iterable[TechniqueSpec]) -> Mapping[str, TechniqueSpec
 # The 35 Techniques of Table 1, in the table's area order.
 _ENTRIES: tuple[TechniqueSpec, ...] = (
     # Variant discovery
-    technique("variants.minhash_lsh", "must"),
-    technique("variants.dbscan", "must", sample_param="sample.dbscan"),
-    technique("variants.hdbscan", "must", sample_param="sample.hdbscan"),
-    technique("variants.bernoulli_mixture", "must"),
+    technique("variants.minhash_lsh", "must", implemented=True, thresholds=("lsh.keyset_jaccard",)),
+    technique("variants.dbscan", "must", implemented=True, sample_param="sample.dbscan", thresholds=("dbscan.eps", "dbscan.min_samples")),
+    technique("variants.hdbscan", "must", implemented=True, sample_param="sample.hdbscan", thresholds=("hdbscan.min_cluster_size",)),
+    technique("variants.bernoulli_mixture", "must", implemented=True),
     # Field groups
     technique("groups.fpgrowth_slim", "should", sample_param="sample.fpgrowth"),
     technique("groups.bmf", "could", sample_param="sample.bmf"),

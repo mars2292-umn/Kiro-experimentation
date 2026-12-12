@@ -167,11 +167,11 @@ def test_a_cutoff_has_one_of_the_four_sources(monkeypatch: pytest.MonkeyPatch) -
     from jsinfer.config.thresholds import ThresholdSpec
 
     assert Cutoff("BIC", scores={"k=1": 10.0, "k=2": 8.5}).source == "BIC"
+    monkeypatch.setattr(thresholds, "THRESHOLDS", {})
     for source in ("AIC", "bic", "mdl comparison", "MDL comparison ", "lsh.keyset_jaccard", "values.bounds", "fallback:bound"):
         with pytest.raises(ValueError, match="the source of a cut-off is"):
             Cutoff(source, value=0.5)
     kind = registry.decision_point_kinds()[0]
-    monkeypatch.setattr(thresholds, "THRESHOLDS", {})
     thresholds.register(ThresholdSpec("lsh.keyset_jaccard", registry.decision_point(kind).serving[0], kind, "f1", (0.0, 1.0)))
     held = Cutoff("lsh.keyset_jaccard", value=0.5)
     assert from_json(to_json(ProvenanceRecord(TECHNIQUE, Support(2, 3), 0.6, cutoff=held))).cutoff == held

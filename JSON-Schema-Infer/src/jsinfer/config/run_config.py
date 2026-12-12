@@ -205,7 +205,16 @@ def check_prerequisites(settings: Mapping[str, Any], sources: Mapping[str, str])
     return problems
 
 
-CROSS_CHECKS: list[Callable[[Mapping[str, Any], Mapping[str, str]], list[Problem]]] = [check_prerequisites]
+def check_lsh_bands(settings: Mapping[str, Any], sources: Mapping[str, str]) -> list[Problem]:
+    """The LSH bands divide the MinHash permutations: each band holds the same whole number of them (5.7)."""
+    perm, bands = settings.get(resources.MINHASH_PERM), settings.get(resources.LSH_BANDS)
+    if not (_is_int(perm) and _is_int(bands)) or perm < 1 or bands < 1 or perm % bands == 0:
+        return []  # a value that is no count is reported on its own
+    names = (resources.LSH_BANDS, resources.MINHASH_PERM)
+    return [Problem(names, tuple(sources.get(name, DEFAULT) for name in names), f"{bands} bands do not divide {perm} permutations")]
+
+
+CROSS_CHECKS: list[Callable[[Mapping[str, Any], Mapping[str, str]], list[Problem]]] = [check_prerequisites, check_lsh_bands]
 """Checks that relate settings to each other. Each takes the resolved settings and their sources and returns
 problems. A task whose parameters constrain each other appends its check here."""
 

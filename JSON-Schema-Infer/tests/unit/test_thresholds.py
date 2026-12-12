@@ -40,9 +40,15 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
     return ThresholdReader(bundle, report, config), report, bundle
 
 
-def test_the_registry_starts_empty() -> None:
-    assert thresholds.THRESHOLDS == {}
-    assert all(spec.thresholds == () for spec in registry.TECHNIQUES.values())
+def test_the_registry_holds_what_the_techniques_name() -> None:
+    assert sorted(thresholds.THRESHOLDS) == ["dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard"]
+    named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
+    assert named == sorted(thresholds.THRESHOLDS)
+    for name, held in thresholds.THRESHOLDS.items():
+        assert name in registry.TECHNIQUES[held.technique].thresholds and held.decision_point == "variant_grouping"
+        assert held.objective == "adjusted Rand index of the grouping against the ground-truth branches"
+    assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
+    assert thresholds.spec("dbscan.min_samples").problem(2.5) == "invalid" and thresholds.spec("hdbscan.min_cluster_size").problem(1) == "invalid"
 
 
 def test_registration_checks_the_spec(registered) -> None:
@@ -139,5 +145,9 @@ def test_list_thresholds_enumerates_every_registered_threshold(registered, tmp_p
     assert [(listed.name, listed.value, listed.state) for listed in list_thresholds(bundle)] == [(COUNT, 4, "valid"), (RATIO, None, "invalid")]
 
 
-def test_list_thresholds_of_the_real_registry_is_empty(empty_bundle: Path) -> None:
-    assert list_thresholds(ModelBundle.open(empty_bundle)) == []
+def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: Path) -> None:
+    listed = list_thresholds(ModelBundle.open(empty_bundle))
+    assert [(held.name, held.technique, held.value, held.state) for held in listed] == [
+        ("dbscan.eps", "variants.dbscan", None, "missing"), ("dbscan.min_samples", "variants.dbscan", None, "missing"),
+        ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
+    ]  # fmt: skip

@@ -495,6 +495,11 @@ def setting_values(draw: st.DrawFn) -> dict[str, Any]:
     for name in sorted(resources.RESOURCES):
         if draw(st.booleans()):
             values[name] = draw(_resource_values(name))
+    # The LSH bands divide the MinHash permutations (a cross-setting check): draw the bands among the divisors.
+    perm = values.get(resources.MINHASH_PERM, resources.RESOURCES[resources.MINHASH_PERM].default)
+    bands = values.get(resources.LSH_BANDS, resources.RESOURCES[resources.LSH_BANDS].default)
+    if perm % bands:
+        values[resources.LSH_BANDS] = draw(st.sampled_from([d for d in range(1, min(perm, 4096) + 1) if perm % d == 0]))
     state = {spec.id: spec.default_enabled for spec in registry.TECHNIQUES.values()}
     for technique in registry.technique_ids():  # registration order: a prerequisite is drawn before what needs it
         spec = registry.TECHNIQUES[technique]
@@ -1289,3 +1294,118 @@ def bound_cases(draw: st.DrawFn) -> tuple[str, list[Any], list[int]]:
     quantities = draw(st.lists(st.sampled_from(pool), min_size=1, max_size=12))
     n_documents = draw(st.integers(1, 5))
     return family, quantities, [draw(st.integers(0, n_documents - 1)) for _ in quantities]
+
+
+# --- structure: objects, Variants and arrays (task 22) -------------------------------------------
+
+_TYPED: dict[str, st.SearchStrategy[Any]] = {
+    "integer": st.integers(-5, 50),
+    "number": st.sampled_from([0.5, 1.25, -3.5, 2.0]),
+    "string": st.sampled_from(["a", "b", "text", "2020-01-01", ""]),
+    "boolean": st.booleans(),
+    "null": st.none(),
+    "array": st.lists(st.integers(0, 3), max_size=2),
+    "object": st.fixed_dictionaries({}, optional={"k": st.integers(0, 3)}),
+}
+_FIELD_NAMES = ["id", "name", "kind", "tags", "meta", "a/b", "é", "", "x", "y"]
+_MAP_KEYS = [f"k{number}" for number in range(24)] + ["2020-01-01", "ü", "a b"]
+
+
+@st.composite
+def _family(draw: st.DrawFn, names: list[str]) -> tuple[dict[str, str], list[str]]:
+    """A planted Variant: its fields with the type of each, and which of them every object holds."""
+    fields = draw(st.lists(st.sampled_from(names), min_size=1, max_size=4, unique=True))
+    types = {field: draw(st.sampled_from(sorted(_TYPED))) for field in fields}
+    base = [field for field in fields if draw(st.integers(0, 2)) > 0] or fields[:1]
+    return types, base
+
+
+@st.composite
+def _family_object(draw: st.DrawFn, family: tuple[dict[str, str], list[str]]) -> dict[str, Any]:
+    types, base = family
+    return {field: draw(_TYPED[kind]) for field, kind in types.items() if field in base or draw(st.booleans())}
+
+
+@st.composite
+def variant_collections(draw: st.DrawFn, max_families: int = 3, max_objects: int = 8) -> tuple[list[dict[str, Any]], list[int]]:
+    """Objects with planted Variants, each a document: the objects, and the planted family of each.
+
+    A family has one to four fields, each of one JSON type, some of them
+    optional. Families may share field names, with the same or another
+    type, so signatures differ by keys, by types, or by both, and one
+    collection in a few has a single signature.
+    """
+    families = draw(st.lists(_family(_FIELD_NAMES[: draw(st.integers(3, len(_FIELD_NAMES)))]), min_size=1, max_size=max_families))
+    objects, planted = [], []
+    for index, family in enumerate(families):
+        for _ in range(draw(st.integers(1, max_objects))):
+            objects.append(draw(_family_object(family)))
+            planted.append(index)
+    order = draw(st.permutations(range(len(objects))))
+    return [objects[at] for at in order], [planted[at] for at in order]
+
+
+@st.composite
+def object_collections(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
+    """Documents that are arrays of values, the objects among them planted as a Record or as a Map.
+
+    Returns the planted kind (``record``, ``map`` or ``empty``, whose
+    objects hold no key) and the documents; the elements are the
+    Observations of one Path. A few elements are not objects, and one
+    collection in a few has a single document.
+    """
+    kind = draw(st.sampled_from(["record", "record", "map", "map", "empty"]))
+    if kind == "record":
+        family = draw(_family(_FIELD_NAMES))
+        one: st.SearchStrategy[Any] = _family_object(family)
+    elif kind == "map":
+        values = _TYPED[draw(st.sampled_from(sorted(_TYPED)))]
+        one = st.dictionaries(st.sampled_from(_MAP_KEYS[: draw(st.integers(2, len(_MAP_KEYS)))]), values, max_size=4)
+    else:
+        one = st.just({})
+    other = st.sampled_from([1, "text", None, [1, 2], [], True])
+    element = st.one_of(one, one, one, one, other) if draw(st.booleans()) else one
+    n_documents = draw(st.sampled_from([1, 2, 2, 3, 4, 6]))
+    documents = [draw(st.lists(element, max_size=5)) for _ in range(n_documents)]
+    if not any(isinstance(value, dict) for document in documents for value in document):
+        documents[0] = [draw(one), *documents[0]]
+    if draw(st.integers(0, 3)) == 0:  # the same objects again in another document: every key is then in two documents
+        documents.append([value for document in documents for value in document if isinstance(value, dict)])
+    return kind, documents
+
+
+@st.composite
+def array_collections(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
+    """Documents that are arrays of arrays, planted as Tuples, as Lists, or all empty.
+
+    Returns the planted kind (``tuple``, ``list`` or ``empty``) and the
+    documents; the inner arrays are the Observations of one Path. A Tuple
+    has one type per position and a few shorter arrays; a List has one
+    element type and any length. A few elements of a document are not
+    arrays.
+    """
+    kind = draw(st.sampled_from(["tuple", "tuple", "list", "list", "empty"]))
+    if kind == "tuple":
+        positions = draw(st.lists(st.sampled_from(sorted(_TYPED)), min_size=1, max_size=4))
+        whole = st.tuples(*(_TYPED[name] for name in positions)).map(list)
+        one: st.SearchStrategy[Any] = whole if draw(st.booleans()) else st.one_of(whole, whole, whole, whole.flatmap(lambda held: st.integers(0, len(held)).map(lambda n: held[:n])))
+    elif kind == "list":
+        one = st.lists(_TYPED[draw(st.sampled_from(sorted(_TYPED)))], max_size=5)
+    else:
+        one = st.just([])
+    other = st.sampled_from([1, "text", None, {"a": 1}, {}, True])
+    element = st.one_of(one, one, one, one, other) if draw(st.booleans()) else one
+    n_documents = draw(st.sampled_from([1, 2, 3, 3, 4, 6]))
+    documents = [draw(st.lists(element, min_size=1 if kind != "empty" else 0, max_size=4)) for _ in range(n_documents)]
+    if not any(isinstance(value, list) for document in documents for value in document):
+        documents[0] = [draw(one), *documents[0]]
+    if draw(st.integers(0, 2)) == 0:  # the same arrays again in another document: every position is then reached by two documents
+        documents.append([value for document in documents for value in document if isinstance(value, list)])
+    return kind, documents
+
+
+@st.composite
+def key_set_collections(draw: st.DrawFn, pool: Sequence[str] = ("a", "é", "k/1")) -> list[frozenset[str]]:
+    """Key sets over a small pool, repeats and the empty set included: the key sets of the signatures of one Path."""
+    subsets = st.frozensets(st.sampled_from(list(pool)))
+    return draw(st.lists(subsets, min_size=2, max_size=7))

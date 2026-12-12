@@ -29,6 +29,11 @@ from jsinfer.config import registry
 
 WORKERS: Final = "workers"
 CHUNK_SIZE: Final = "ingest.chunk_size"
+MINHASH_PERM: Final = "minhash.perm"
+LSH_BANDS: Final = "lsh.bands"
+MAX_COMPONENTS: Final = "variants.max_components"
+EM_MAX_ITER: Final = "variants.em_max_iter"
+EM_TOL: Final = "variants.em_tol"
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,15 @@ _SAMPLE_DEFAULTS: Final = {
 }  # fmt: skip
 for _name in registry.sample_params():
     _count(_name, _SAMPLE_DEFAULTS[_name])
+# Variant grouping. The bands of the LSH index divide the MinHash permutations: a cross-setting check of the
+# Run_Configuration. The Bernoulli mixture tries 1 to `variants.max_components` components, each fitted by at
+# most `variants.em_max_iter` EM iterations, stopped when the log-likelihood gains less than `variants.em_tol`.
+_count(MINHASH_PERM, 128)
+_count(LSH_BANDS, 32)
+_count(MAX_COMPONENTS, 10)
+_count(EM_MAX_ITER, 100)
+# A positive number: the range is inclusive, so its lower end is the smallest tolerance accepted.
+register(SettingSpec(EM_TOL, float, (1e-12, None), 1e-6))
 
 
 def spec(name: str) -> SettingSpec:

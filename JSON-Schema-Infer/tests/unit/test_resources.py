@@ -14,13 +14,18 @@ from jsinfer.core.report import ReportBuilder
 
 def test_the_registered_parameters_and_their_defaults() -> None:
     assert resources.defaults() == {
-        "ingest.chunk_size": 2000, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
+        "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
+        "variants.max_components": 10, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
         "workers": os.cpu_count() or 1,
     }  # fmt: skip
     assert set(registry.sample_params()) <= set(RESOURCES)
     for spec in RESOURCES.values():
-        assert spec.type is int and spec.range == (1, None) and spec.problem(spec.default) is None
+        assert spec.problem(spec.default) is None
+        if spec.name != "variants.em_tol":
+            assert spec.type is int and spec.range == (1, None)
+    tolerance = RESOURCES["variants.em_tol"]
+    assert tolerance.type is float and tolerance.problem(0) is not None and tolerance.problem(-1e-3) is not None and tolerance.problem(0.5) is None
 
 
 def test_a_setting_spec_says_why_a_value_is_refused() -> None:
@@ -42,8 +47,10 @@ def test_a_setting_spec_says_why_a_value_is_refused() -> None:
 
 def test_registration_refuses_a_duplicate_and_another_settings_name(monkeypatch) -> None:
     monkeypatch.setattr(resources, "RESOURCES", dict(RESOURCES))
-    added = resources.register(SettingSpec("minhash.perm", int, (1, None), 128))
-    assert resources.spec("minhash.perm") is added and resources.defaults()["minhash.perm"] == 128
+    added = resources.register(SettingSpec("x.perm", int, (1, None), 128))
+    assert resources.spec("x.perm") is added and resources.defaults()["x.perm"] == 128
+    with pytest.raises(ValueError, match="registered twice"):
+        resources.register(SettingSpec("x.perm", int, (1, None), 64))
     with pytest.raises(ValueError, match="registered twice"):
         resources.register(SettingSpec("minhash.perm", int, (1, None), 64))
     for name in ("seed", "model_bundle", "input.depth", "techniques.x", "output.x", "corpus.x", "run.x", "resources.x"):

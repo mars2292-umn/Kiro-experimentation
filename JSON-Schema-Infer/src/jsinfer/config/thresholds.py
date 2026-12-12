@@ -76,6 +76,21 @@ def register(spec: ThresholdSpec) -> ThresholdSpec:
     return spec
 
 
+# --- the registered Learned_Thresholds ------------------------------------------------------------
+# Registered here, where the reader is, so that what a Technique reads does not depend on which modules a run
+# has imported.
+
+VARIANT_ARI: Final = "adjusted Rand index of the grouping against the ground-truth branches"
+
+# Variant grouping (Requirement 5 criteria 7 and 8).
+register(ThresholdSpec("lsh.keyset_jaccard", "variants.minhash_lsh", "variant_grouping", VARIANT_ARI, (0.0, 1.0)))
+# scikit-learn takes a radius above 0; a Jaccard distance is at most 1.
+register(ThresholdSpec("dbscan.eps", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1e-9, 1.0)))
+register(ThresholdSpec("dbscan.min_samples", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1, 1_000_000), integer=True))
+# scikit-learn takes a cluster size of at least 2.
+register(ThresholdSpec("hdbscan.min_cluster_size", "variants.hdbscan", "variant_grouping", VARIANT_ARI, (2, 1_000_000), integer=True))
+
+
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""
     if name not in THRESHOLDS:

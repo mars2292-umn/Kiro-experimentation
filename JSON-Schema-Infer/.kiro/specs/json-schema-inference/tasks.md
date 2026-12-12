@@ -1011,8 +1011,8 @@ Conventions used by every task:
       - The closed enum candidate won on every Path of long values each seen in two documents, because the open candidate was coded by type alone. Now `infer_scalar` selects the string Constraint first, and the open candidate holds the type, the selected Format or Pattern and the bounds the Path would get; those bounds are found in a context with a report of its own, so nothing is recorded for a Path that closes. This replaces the order of 21.10 and the "type-only coding" of 21.3. Free text seen twice still closes; whether the MDL path needs a further charge is left to the M2 evaluation.
       - `hostname` was selected for decimal strings such as `1.5`. Now a string is evidence of the Format only when it has two or more labels and a letter in the last one (`formats.names_a_host`); which strings satisfy the Format is unchanged.
 
-- [ ] 22. Structure_Analyzer components: Record or Map, closed or open Record, Variants and Merge-or-Split, Lists and Tuples
-  - [ ] 22.1 Resolve the Record-or-Map Judgment_Call and build the node (`src/jsinfer/structure/record_map.py`)
+- [x] 22. Structure_Analyzer components: Record or Map, closed or open Record, Variants and Merge-or-Split, Lists and Tuples
+  - [x] 22.1 Resolve the Record-or-Map Judgment_Call and build the node (`src/jsinfer/structure/record_map.py`)
     - `record_or_map(view, ctx) -> RecordMapOutcome`: when no non-flagged object in the view holds a key, classify the Path as Record with no `properties` entries without resolving the Judgment_Call, and record on the `type` Constraint's Provenance_Record that no keys were available.
     - Otherwise build two candidates at `record_or_map` and resolve them through the engine. Record: key literals in the model bits and presence bits per optional key. Map: one value schema, with key literals in the data bits. Children are represented by their Naive_Merge subschemas. The order is: the Record-or-Map Decision_Model; the lower description length, Record on a tie; Record when the MDL selection Technique is also disabled.
     - Record node: `properties` lists exactly the keys that occur in at least one non-flagged object, each with a child view (`child_key`) from that key's non-flagged values.
@@ -1020,25 +1020,25 @@ Conventions used by every task:
     - Attach to the resulting `properties` or `additionalProperties` Constraint a Provenance_Record naming the producing Technique, the Confidence, and the rejected alternative with its score.
     - Unit tests: identifier-keyed objects, a fixed-field Record, the tie, both toggles off, and the no-keys case.
     - _Requirements: 4.1, 4.2, 4.3, 4.10, 4.11, 16.5_
-  - [ ] 22.2 Resolve the Closed-or-Open-Record Judgment_Call (`src/jsinfer/structure/record_map.py`)
+  - [x] 22.2 Resolve the Closed-or-Open-Record Judgment_Call (`src/jsinfer/structure/record_map.py`)
     - `closed_or_open(view, outcome, ctx) -> bool` runs for every Path classified as Record.
     - Build two candidates at `closed_or_open_record`. Closed: one extra model bit plus `expected_exception_bits` over the singleton keys (the Good–Turing charge for unseen keys). Open: the `CAT(n, 0)` extras flag. The order is: the Closed-or-Open-Record Decision_Model; the lower description length; and open as the Fallback_Behavior, which matches Naive_Merge.
     - Mark the closed candidate withheld when Document_Support fails (the objects come from a single document, or a key under `properties` is held by the objects of exactly one document). The Judgment_Call is then resolved among the remaining candidates without consulting the Decision_Model, and the decision entry records the withheld candidate, the document count, and the number of single-document keys.
     - Closed: emit `additionalProperties: false`, so the schema rejects any key not listed under `properties`. Open: omit `additionalProperties`.
     - Unit tests: a withheld closed candidate with `decide.mdl` on and off (fallback reason `withheld`), a stub Decision_Model that closes, and the all-off fallback.
     - _Requirements: 4.7, 4.8, 4.9, 4.12_
-  - [ ] 22.3 Write property test for object node classification
+  - [x] 22.3 Write property test for object node classification
     - Inputs: generated collections with planted Records and Maps; the component is called directly on the object view, with a stub Decision_Model that sometimes closes a Record. The hybrid clause and the `propertyNames` clause have no producer in this task and are exercised when 47 and 42 (`ValueInferrer.key_constraint`, `propertyNames`) add theirs. The same test is pointed at whole runs once 25 provides the walk.
     - **Property 10: Object nodes match their classification**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 4.9**
-  - [ ] 22.4 Compute Object_Signatures and define the grouping interface (`src/jsinfer/structure/variants.py`)
+  - [x] 22.4 Compute Object_Signatures and define the grouping interface (`src/jsinfer/structure/variants.py`)
     - Compute, for an object view, its distinct Object_Signatures (the key set with the JSON type under each key, one of object, array, string, number, boolean, or null, so integers count as number) with their object counts, sorted canonically so that no later step depends on document order.
     - Define `Grouping`: an assignment of every distinct signature to exactly one candidate Variant, with the producing Technique, the cut-off it applied, and details. By construction every non-flagged object belongs to exactly one candidate Variant and objects with identical signatures share one.
     - `variant_groupings(view, ctx) -> list[Grouping]` runs only when the view has two or more distinct signatures and returns one grouping per grouping Technique in effect, in registry priority order (`variants.minhash_lsh`, `variants.dbscan`, `variants.hdbscan`, `variants.bernoulli_mixture`).
     - While all four grouping Techniques are disabled, place all non-flagged objects of the Path in one Variant (the Fallback_Behavior of `variant_grouping`).
     - Unit tests: signatures that differ only in a value's type, the single-signature case, and the all-off fallback.
     - _Requirements: 5.1, 5.10_
-  - [ ] 22.5 Implement MinHash/LSH candidate grouping (`src/jsinfer/structure/variants.py`, `src/jsinfer/config/resources.py`, `src/jsinfer/config/run_config.py`)
+  - [x] 22.5 Implement MinHash/LSH candidate grouping (`src/jsinfer/structure/variants.py`, `src/jsinfer/config/resources.py`, `src/jsinfer/config/run_config.py`)
     - Register the Resource_Parameters `minhash.perm` (integer ≥ 1, default 128) and `lsh.bands` (integer ≥ 1 that divides `minhash.perm`, default 32) in the table of `config/resources.py`; add to the Run_Configuration validation of 12 (`config/run_config.py`) the check that rejects, as a configuration error before any document is ingested, a pair in which the bands do not divide the permutations.
     - Compute a seeded MinHash of each signature's key set and retrieve candidate pairs with LSH, with `minhash.perm` permutations and `lsh.bands` bands read as Resource_Parameters (`params=(bands, perm // bands)`; with one band, the candidate pairs are those with equal sketches).
     - Link the retrieved pairs whose estimated Jaccard similarity is at or above the Learned_Threshold `lsh.keyset_jaccard`; the connected components are the initial groups.
@@ -1047,11 +1047,11 @@ Conventions used by every task:
     - Register `lsh.keyset_jaccard` with the objective "adjusted Rand index of the grouping against the ground-truth branches" and set the `variants.minhash_lsh` registry entry to implemented.
     - Unit tests: two key-set families under a strict and a loose threshold, a greedy merge that lowers the description length and one that does not, one band, a Model_Bundle without the threshold, and a rejected `lsh.bands` that does not divide `minhash.perm`.
     - _Requirements: 5.2, 5.7, 29.11_
-  - [ ] 22.6 Write property test for mining primitives
+  - [x] 22.6 Write property test for mining primitives
     - Inputs: small generated object sets, with the permutation count at its maximum so that exact Jaccard stands in for MinHash. This task writes the test with the LSH candidate-group leg, compared against an exhaustive reference; the legs for Co_Occurrence_Rule candidates (23), FP-growth itemsets (43), Exclusion_Rule candidates (45), and Key_Constraint, Reference_Constraint, and Functional_Dependency candidates (56) are added by those tasks.
     - **Property 17: Mining primitives equal brute-force references**
     - **Validates: Requirements 5.7, 6.3, 9.3, 11.1, 12.1, 12.2, 12.3, 12.4**
-  - [ ] 22.7 Implement DBSCAN and HDBSCAN groupings with noise assignment (`src/jsinfer/structure/variants.py`)
+  - [x] 22.7 Implement DBSCAN and HDBSCAN groupings with noise assignment (`src/jsinfer/structure/variants.py`)
     - Build the Jaccard distance matrix over the distinct signatures, each read as a set of `(key, type)` entries.
     - DBSCAN: `DBSCAN(metric="precomputed")` with `sample_weight` set to the signature counts, the radius from `dbscan.eps` and the neighbor count from `dbscan.min_samples` (which therefore counts objects). Record `dbscan.eps` as the cut-off and `dbscan.min_samples` in the grouping's details.
     - HDBSCAN: `HDBSCAN(metric="precomputed")` on the same matrix, unweighted, with `hdbscan.min_cluster_size` counted in signatures.
@@ -1060,14 +1060,14 @@ Conventions used by every task:
     - Register `dbscan.eps`, `dbscan.min_samples`, and `hdbscan.min_cluster_size` with the adjusted-Rand-index objective and set the `variants.dbscan` and `variants.hdbscan` registry entries to implemented. A Technique whose Learned_Threshold is missing from the Model_Bundle offers no grouping.
     - Unit tests: a noise signature joining a clustered group, a noise signature forming a new group, and the sampled path with a small `sample.dbscan`.
     - _Requirements: 5.8, 5.9, 26.4, 29.8_
-  - [ ] 22.8 Implement the Bernoulli-mixture grouping with BIC (`src/jsinfer/structure/variants.py`, `src/jsinfer/config/resources.py`)
+  - [x] 22.8 Implement the Bernoulli-mixture grouping with BIC (`src/jsinfer/structure/variants.py`, `src/jsinfer/config/resources.py`)
     - Register the Resource_Parameters `variants.max_components` (integer ≥ 1, default 10), `variants.em_max_iter` (integer ≥ 1, default 100), and `variants.em_tol` (number > 0, default 1e-6) in the table of `config/resources.py`.
     - Fit a weighted EM for a Bernoulli mixture over the key-presence bits of the distinct signatures, with counts as weights, for each component count k from 1 up to the smaller of the number of distinct signatures and `variants.max_components`; the iteration cap and tolerance are the Resource_Parameters `variants.em_max_iter` and `variants.em_tol`.
     - Select k by minimum BIC and assign each signature to its most probable component; initialization uses the seeded stream `rng(technique, path)`, so the result does not depend on document order.
     - Record "BIC" as the cut-off source with the BIC value of each k. No Variant count is read from the Run_Configuration.
     - Set the `variants.bernoulli_mixture` registry entry to implemented. Unit tests: two well-separated signature families give k = 2, one family gives k = 1, and the cap at `variants.max_components`.
     - _Requirements: 5.2, 5.8, 29.11_
-  - [ ] 22.9 Select a grouping and resolve Merge-or-Split (`src/jsinfer/structure/variants.py`)
+  - [x] 22.9 Select a grouping and resolve Merge-or-Split (`src/jsinfer/structure/variants.py`)
     - Resolve `variant_grouping` through the engine over the groupings offered: the lowest description length when `decide.mdl` is in effect, otherwise the grouping of the Technique first in the registry priority order. The number of Variants therefore lies between 1 and the number of distinct signatures and is never read from the Run_Configuration.
     - Every grouping offered is passed to the MDL_Scorer and listed among the decision's candidates. A priority selection carries the selected grouping's own cut-off (its Technique's Learned_Threshold, or "BIC" for the Bernoulli mixture); a selection by description length records "MDL comparison".
     - `merge_or_split(view, grouping, ctx) -> list[View]`: when the selected grouping has two or more candidate Variants, resolve the binary Merge-or-Split Judgment_Call. Either every candidate Variant merges into one Variant, or all stay separate; partial merges are left to the grouping step.
@@ -1075,11 +1075,11 @@ Conventions used by every task:
     - Return one sub-view per final Variant (`view.subset`), in canonical order of their smallest signature.
     - Unit tests: two disjoint key families (split), near-identical signatures (merge), `decide.mdl` off with two groupings, and all decision Techniques off.
     - _Requirements: 5.2, 5.3, 5.8, 5.11_
-  - [ ] 22.10 Write property test for the Variant partition invariant
+  - [x] 22.10 Write property test for the Variant partition invariant
     - Inputs: generated object sets with two or more Object_Signatures; each grouping Technique is run on its own and all together, with hand-set Learned_Thresholds from a fixture Model_Bundle and small sample sizes so that the sampled paths run too.
     - **Property 11: Variant partition invariant**
     - **Validates: Requirements 5.1, 5.2, 5.9**
-  - [ ] 22.11 Build the schema nodes for split and merged Variants (`src/jsinfer/structure/variants.py`)
+  - [x] 22.11 Build the schema nodes for split and merged Variants (`src/jsinfer/structure/variants.py`)
     - Split: emit exactly one object-schema branch per Variant under `anyOf`, each branch declaring under `properties` only the fields observed in the non-flagged objects of that Variant. Each branch is one Constraint (`…/anyOf/<i>`) carrying the Merge-or-Split record with `details.variant`.
     - Until the Kernel's disjointness check exists, Variant branches are always emitted under `anyOf`, which is always sound; no code in this task emits `oneOf`. 51 adds the check and switches a Path to `oneOf` when the check accepts every pair of its branches.
     - Merged: emit one object schema whose `properties` hold the union of the fields of the merged candidate Variants, whose `required` list omits every field absent from at least one of them, and in which each field's child view is the union of that field's values, so each field accepts every JSON type observed for it.
@@ -1087,11 +1087,11 @@ Conventions used by every task:
     - Record `Support(n_variant, n_variant)` on Constraints inside a Variant branch, counted over the Variant's own non-flagged objects.
     - Unit tests: three Variants (three branches, each with its own fields), a merge of two candidate Variants with a field of two types, and a closed split Record.
     - _Requirements: 5.4, 5.5, 5.6_
-  - [ ] 22.12 Write property test for Variant branch emission
+  - [x] 22.12 Write property test for Variant branch emission
     - Inputs: generated object sets with planted Variants, run through grouping, Merge-or-Split, and node construction. In this task the `oneOf` clause is checked in the form "no `oneOf` is emitted and every branch set is under `anyOf`"; 51 replaces that with the if-and-only-if clause once the Kernel's disjointness check decides it.
     - **Property 12: Variant branch emission**
     - **Validates: Requirements 5.4, 5.5, 5.6**
-  - [ ] 22.13 Resolve the Tuple-or-List Judgment_Call (`src/jsinfer/structure/arrays.py`)
+  - [x] 22.13 Resolve the Tuple-or-List Judgment_Call (`src/jsinfer/structure/arrays.py`)
     - `tuple_or_list(view, ctx) -> ArrayOutcome` runs when at least one non-flagged array at the Path has a non-flagged element, and uses only the non-flagged arrays. A Path whose arrays are all empty, or hold only flagged elements, resolves no Judgment_Call.
     - Build two candidates at `tuple_or_list`. Tuple: `prefixItems` up to the maximum array length plus `items: false`. List: a single `items`. Children are represented by their Naive_Merge subschemas, per position for the Tuple.
     - The order is: the Tuple-or-List Decision_Model; Tuple if the MDL selection Technique is enabled and the Tuple schema has the strictly lower description length; List otherwise (List on a tie, and List as the Fallback_Behavior).
@@ -1099,7 +1099,7 @@ Conventions used by every task:
     - Record the outcome and its Confidence for the Provenance_Record of the `items` or `prefixItems` Constraint.
     - Unit tests: fixed-length heterogeneous arrays from several documents (Tuple), the same arrays from one document (withheld, List), variable-length homogeneous arrays (List), and the tie.
     - _Requirements: 7.1, 7.10, 7.11_
-  - [ ] 22.14 Build List, Tuple, and empty-array nodes (`src/jsinfer/structure/arrays.py`)
+  - [x] 22.14 Build List, Tuple, and empty-array nodes (`src/jsinfer/structure/arrays.py`)
     - List: one element schema under `items`, from the element view over every non-flagged element of every non-flagged array, and no `prefixItems`.
     - Tuple: under `prefixItems`, one schema for each position from 0 to one less than the maximum array length, each from the element view filtered to that position (`view.elements(pos)`); emit `items: false` when no non-flagged array is longer than the `prefixItems` list. `prefixItems` and `items: false` are separate Constraints, and both carry the Tuple-or-List record.
     - Array lengths count every element, flagged ones included, so the prefix spans the longest array and `items: false` never rejects a non-flagged array; a position whose elements are all flagged gets the subschema of an empty view.
@@ -1107,10 +1107,30 @@ Conventions used by every task:
     - Call `decide_array_bounds` for `minItems` and `maxItems`.
     - Unit tests: a Tuple with one shorter array, a List, an empty-only Path, and a Tuple position with only flagged elements.
     - _Requirements: 7.2, 7.3, 7.4, 7.9, 16.4_
-  - [ ] 22.15 Write property test for array node classification
+  - [x] 22.15 Write property test for array node classification
     - Inputs: generated array collections with planted Tuples, Lists, and empty-only Paths, spread over several documents so that Document_Support does not withhold every Tuple; a stub Decision_Model forces each outcome in turn.
     - **Property 14: Array nodes match their classification**
     - **Validates: Requirements 7.2, 7.3, 7.4, 7.9**
+  - As built (2026-12-11):
+    - `src/jsinfer/structure/nodes.py` (`Built`, `Slot`, `type_record`), `record_map.py` (`record_or_map`, `closed_or_open`, `record_node`, `map_node`, `RecordMapOutcome`), `variants.py` (`object_signatures`, `Grouping`, `GroupingLengths`, `variant_groupings`, `select_grouping`, `judge_merge_or_split`, `merge_or_split`, `find_variants`, `variant_nodes`, and the primitives `lsh_pairs`, `lsh_groups`, `spanning_links`, `greedy_merges`, `jaccard_distances`, `assign_noise`, `fit_mixture`, `mixture_bic`), `arrays.py` (`tuple_or_list`, `array_node`, `ArrayOutcome`). The components are functions; the `StructureAnalyzer` class and the walk that calls them are 25's.
+    - What a component returns: a `Built` holds the node, the Provenance_Record of each of its Constraints by `ConstraintId`, and one `Slot` per child position (a property, the Map's value schema, `items`, an entry of `prefixItems`) with the view the child is inferred from. A slot starts as the empty schema object, which accepts everything and which local scoring reads as the Naive_Merge subschema; the walk fills it. Every built object or array node carries `type` (`["object"]` or `["array"]`) with the `baseline:type` record over its own rows, so a Variant branch is an object schema on its own; the walk merges the types of a mixed node (25.4).
+    - The components take the view of a Path and use its object rows (or array rows) only. The candidates that are scored are the Naive_Merge forms (the Record candidate lists the always-present keys under `required`); the nodes that are built emit no `required`, which is the Baseline_Rule of 23.
+    - No keys (4.11): the node is `{"type": ["object"], "properties": {}}`, as Naive_Merge lays it out. Its `type` record notes `record_or_map: no keys were available to evaluate`; its `properties` record has the producer `fallback:record_or_map` with no resolution, since nothing was resolved. Closed-or-Open-Record still runs for such a Path (it is a Record), and a Path whose objects are all empty, seen in two or more documents, closes under MDL.
+    - Closed-or-Open-Record has no mandated tie rule: equal description lengths go to open through the engine's "fewer model bits" step. The Good-Turing charge is `expected_exception_bits(#keys held by one object, the members under those keys)`. `closed_or_open` returns the boolean and keeps the decision on the outcome (`closure`, `closed`), which `record_node` reads.
+    - Signatures are computed per object from the member rows and sorted as tuples of `(key, type)` pairs. The description length of a grouping is that of the schema it stands for: one Naive_Merge branch per group under `anyOf` with the objects assigned to their group's branch, or the Naive_Merge schema of all objects for one group. `GroupingLengths` computes it from one scoring per distinct group plus `LN0(b) + CAT(sizes)` and the `anyOf` overhead, which equals the scorer's total (a unit test compares them); the candidates given to the engine carry the scorer's own `Score`.
+    - `variant_grouping` candidates are named by their Technique; the decision's details list every grouping offered with its Variant count, its description length and its own details, so the lengths are recorded under a priority selection too. With no grouping offered the engine records the Fallback_Behavior and all objects are one Variant. With one signature nothing is resolved.
+    - MinHash/LSH: datasketch `MinHash(num_perm, seed)` over the UTF-8 bytes of the keys, the seed drawn from `rng("variants.minhash_lsh")`, so one run uses one family of permutations at every Path. The estimate is the fraction of equal sketch entries. The greedy merges walk the links of the maximum spanning forest of all retrieved pairs, linked or not.
+    - DBSCAN and HDBSCAN: HDBSCAN is not run on fewer sampled signatures than `hdbscan.min_cluster_size` (scikit-learn refuses it); every signature is then noise. Noise assignment starts with each noise signature as a Variant of its own and moves each, in canonical order, to the Variant among those the clustering formed and its own that gives the lowest description length; a tie goes to a Variant the clustering formed. An unsampled signature whose nearest sampled signature is noise is noise too, and is assigned the same way. Admissible ranges: `lsh.keyset_jaccard` [0, 1], `dbscan.eps` [1e-9, 1], `dbscan.min_samples` an integer in [1, 10^6], `hdbscan.min_cluster_size` an integer in [2, 10^6].
+    - Bernoulli mixture: the components start at k distinct signatures drawn from `rng(technique, path)`, with probabilities 0.75 for a held key and 0.25 otherwise; each M step is the mean under a Dirichlet(½) prior, so no probability reaches 0 or 1 and no clipping constant is needed. BIC is `-2 ln L + (k·#keys + k − 1) ln(#objects)`; the smaller k wins a tie; the cut-off records the BIC of every k as `k=<k>`.
+    - The Learned_Thresholds are registered in `config/thresholds.py` itself, not in the modules that read them, so that "in effect" does not depend on which modules a run has imported. The default bundle holds none of the four, so by default only the Bernoulli mixture offers a grouping, and the three substitutions are recorded.
+    - `variants.em_tol` is registered with the inclusive range [1e-12, ∞): `SettingSpec` ranges are inclusive, so "a number > 0" is expressed by its smallest accepted value.
+    - Tuple-or-List: the candidates are `prefixItems` of the maximum length with `items: false`, and one `items`. `ArrayOutcome.kind` is `list`, `tuple`, or `empty` when no non-flagged element was observed. A Tuple's `prefixItems` and `items` Constraints share one record.
+    - The `features` callables passed to the engine are small count vectors (4, 5, 3 and 5 numbers); 32 replaces them with `featurize` at the same call sites.
+    - Dependencies added to `pyproject.toml` and `uv.lock`: `scikit-learn==1.9.1`, `scipy==1.17.1`, `datasketch==2.0.0` (the design lists all three).
+    - Property 10 covers the Record, Map and closed-Record clauses; the hybrid and `propertyNames` clauses (4.4, 4.5, 4.6) have no producer and no matrix row. Property 12's `required` clause is checked as "any `required` entry is held by every object of the Variant", which the nodes meet by emitting none; 23 emits the list and makes the clause an equality. Property 17's LSH leg uses 1,024 permutations with one per band (the Resource_Parameter has no upper end, so "its maximum" is the test's), key sets over three keys, and thresholds halfway between attainable Jaccard values, so that the exact similarity stands in for the estimate. Properties 10, 11, 12, 14 and 17 each passed at 500 examples under three seeds.
+    - Existing tests changed: the engine's unit tests and Property 30 use the grouping Techniques as stand-ins and now run with an empty threshold registry; the tests that asserted an empty threshold registry and the old list of Resource_Parameters name the registered ones; `setting_values()` draws `lsh.bands` among the divisors of `minhash.perm`. Property 44 takes `minhash.perm` and `lsh.bands` from one draw, as it does the Technique states, since the flag's bands against the file's permutations is a refused configuration (the whole-suite run found this).
+    - One defect found by a unit test while building: integers and non-integral numbers gave two signatures for one key. Signatures now use one type class for both.
+    - For the M2 evaluation, not changed here: on small collections MDL closes Records readily (three documents with the same two keys close), Document_Support being the only brake; a Tuple of three typed positions needs about eight arrays before it beats a List; two disjoint key families of three objects each merge; and a lone noise signature with unrelated keys joins a clustered Variant rather than forming its own, because a branch costs more model bits than a few optional properties.
 
 - [ ] 23. Dependency_Miner core: required and optional fields, co-occurrence
   - [ ] 23.1 Compute field presence and apply the `required` Baseline_Rule (`src/jsinfer/deps/presence.py`)

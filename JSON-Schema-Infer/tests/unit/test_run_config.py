@@ -74,13 +74,28 @@ def test_equality_compares_every_setting_and_not_where_it_came_from() -> None:
 
 
 def test_building_one_directly_validates_it() -> None:
-    assert RunConfiguration(seed=5, techniques={IDS[0]: False}).techniques[IDS[1]] is False
+    held = RunConfiguration(seed=5, techniques={IDS[0]: False}).techniques
+    assert held[IDS[0]] is False and held[IDS[1]] is registry.TECHNIQUES[IDS[1]].default_enabled
     for bad in ({"seed": -1}, {"seed": True}, {"workers": 0}, {"model_bundle": ""}, {"techniques": {"nope.x": True}},
                 {"techniques": {IDS[0]: 1}}, {"resources": {"sample.fd": 0}}, {"resources": {"nope": 1}},
                 {"input": InputOptions(ordering_key="not a path")}, {"output": OutputOptions(certify=True)},
                 {"provenance_of": {"seed": "guess"}}, {"corpus": CorpusOptions(exclude_ids=(1,))}):  # fmt: skip
         with pytest.raises(ConfigError):
             RunConfiguration(**bad)  # type: ignore[arg-type]
+
+
+def test_bands_that_do_not_divide_the_permutations_are_refused() -> None:
+    assert RunConfiguration.resolve({"minhash.perm": 96, "lsh.bands": 32}).resources["lsh.bands"] == 32
+    assert RunConfiguration.resolve({"minhash.perm": 7, "lsh.bands": 1}).resources["minhash.perm"] == 7
+    with pytest.raises(ConfigError) as refused:
+        RunConfiguration.resolve({"lsh.bands": 5}, {"resources": {"minhash.perm": 128}})
+    assert [str(problem) for problem in refused.value.problems] == ["lsh.bands (flag), minhash.perm (configuration file): 5 bands do not divide 128 permutations"]
+    with pytest.raises(ConfigError, match="32 bands do not divide 100 permutations"):
+        RunConfiguration.resolve({"minhash.perm": 100})
+    # A value that is no count is reported on its own, once.
+    with pytest.raises(ConfigError) as refused:
+        RunConfiguration.resolve({"lsh.bands": 0})
+    assert len(refused.value.problems) == 1
 
 
 # --- TOML ------------------------------------------------------------------------------------

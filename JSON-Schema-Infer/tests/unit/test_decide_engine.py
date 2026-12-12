@@ -37,6 +37,14 @@ LSH, DBSCAN, HDBSCAN = "variants.minhash_lsh", "variants.dbscan", "variants.hdbs
 MDL_OFF = ("decide.mdl", "structure.hybrid_record_map")  # the second needs the first
 
 
+@pytest.fixture(autouse=True)
+def no_learned_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The grouping Techniques stand in for "a Technique that produced a candidate": none reads a Learned_Threshold here."""
+    from jsinfer.config import thresholds
+
+    monkeypatch.setattr(thresholds, "THRESHOLDS", {})
+
+
 def view(documents: list[Any] | None = None) -> View:
     return root_view(build_store(DOCS if documents is None else documents, 3), FlagSet())
 
@@ -249,8 +257,8 @@ def test_with_every_serving_technique_off_the_fallback_behavior_applies(make_ctx
 
 
 def test_the_default_registry_resolves_an_unbuilt_kind_by_its_fallback(make_ctx) -> None:
-    decision = resolve(make_ctx(), "variant_grouping", [C("l", LSH, S(1, 1))])
-    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "one_variant", FallbackInfo(LSH, "disabled"))
+    decision = resolve(make_ctx(), "field_groups", [C("g", "groups.fpgrowth_slim", S(1, 1))])
+    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("groups.fpgrowth_slim", "disabled"))
 
 
 def test_no_candidate_means_the_fallback_behavior(make_ctx, all_techniques) -> None:

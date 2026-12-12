@@ -18,6 +18,9 @@ dependencies = [
     "joblib==1.6.0",
     "threadpoolctl==3.8.0",
     "tomli-w==1.2.0",
+    "scikit-learn==1.9.1",
+    "scipy==1.17.1",
+    "datasketch==2.0.0",
 ]
 
 [project.scripts]

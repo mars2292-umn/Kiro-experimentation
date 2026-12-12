@@ -1,0 +1,69 @@
+"""Property 17: Mining primitives equal brute-force references (Requirements 5.7, 6.3, 9.3, 11.1, 12.1 to 12.4).
+
+Each leg compares one mining primitive, on small generated inputs, with an
+exhaustive reference written here from the definition. This file holds one
+test; the legs are added by the tasks that build the primitives:
+
+* LSH candidate groups (this task);
+* Co_Occurrence_Rule candidates (task 23), FP-growth itemsets (43),
+  Exclusion_Rule candidates (45), and Key_Constraint, Reference_Constraint
+  and Functional_Dependency candidates (56).
+
+The LSH leg
+    MinHash estimates the Jaccard similarity of two key sets, and LSH
+    retrieves a pair only when a band of their sketches agrees, so on
+    arbitrary input neither equals the exact computation. The leg makes them
+    equal by construction: ``MAX_PERM`` permutations, the largest count the
+    test uses, with one permutation per band, so that every pair sharing a
+    key is retrieved; key sets over three keys, whose Jaccard similarities
+    are 0, 1/3, 1/2, 2/3 and 1; and thresholds halfway between two of those
+    values, at least 1/12 from each, which is more than five standard
+    errors of the estimate. The exact Jaccard similarity then stands in for
+    the estimate: the retrieved pairs are the pairs that share a key (or are
+    equal), and the initial groups are the connected components of the
+    pairs whose exact similarity is at or above the threshold.
+"""
+
+from __future__ import annotations
+
+from fractions import Fraction
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from jsinfer.structure.variants import lsh_groups, lsh_pairs
+from tests.strategies import key_set_collections
+
+MAX_PERM = 1024
+THRESHOLDS = [Fraction(1, 6), Fraction(5, 12), Fraction(7, 12), Fraction(5, 6)]
+
+
+def jaccard(a: frozenset[str], b: frozenset[str]) -> Fraction:
+    return Fraction(1) if a == b else Fraction(len(a & b), len(a | b))
+
+
+def reference_groups(key_sets: list[frozenset[str]], threshold: Fraction) -> tuple[int, ...]:
+    """The connected components of the pairs at or above the threshold, numbered by their smallest member."""
+    group = list(range(len(key_sets)))
+    changed = True
+    while changed:  # relabel until no linked pair is in two groups
+        changed = False
+        for a in range(len(key_sets)):
+            for b in range(a + 1, len(key_sets)):
+                if jaccard(key_sets[a], key_sets[b]) >= threshold and group[a] != group[b]:
+                    low, high = sorted((group[a], group[b]))
+                    group = [low if held == high else held for held in group]
+                    changed = True
+    names: dict[int, int] = {}
+    return tuple(names.setdefault(held, len(names)) for held in group)
+
+
+# Feature: json-schema-inference, Property 17: Mining primitives equal brute-force references
+@given(key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1))
+def test_mining_primitives_equal_brute_force_references(key_sets: list[frozenset[str]], threshold: Fraction, seed: int) -> None:
+    # --- LSH candidate groups (5.7) ---
+    pairs = lsh_pairs(key_sets, MAX_PERM, MAX_PERM, seed)
+    exact = {(a, b): jaccard(key_sets[a], key_sets[b]) for a in range(len(key_sets)) for b in range(a + 1, len(key_sets))}
+    assert [(a, b) for a, b, _ in pairs] == sorted(pair for pair, similarity in exact.items() if similarity > 0)
+    assert all(abs(estimate - exact[(a, b)]) < Fraction(1, 12) for a, b, estimate in pairs)
+    assert lsh_groups(key_sets, float(threshold), MAX_PERM, MAX_PERM, seed) == reference_groups(key_sets, threshold)

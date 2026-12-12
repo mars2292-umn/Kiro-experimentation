@@ -16,6 +16,7 @@ from typing import Any
 from hypothesis import given
 from hypothesis import strategies as st
 
+from jsinfer.config import resources
 from jsinfer.config.run_config import RunConfiguration, default_settings, setting_names
 from tests.strategies import as_config_file, run_configs, setting_values
 
@@ -31,11 +32,15 @@ def test_configuration_round_trip_and_precedence(
     assert again == config and again.settings() == config.settings()
     assert again.to_toml() == text
 
-    # Precedence. Technique states are taken from one draw, so that the flag and the file do not disagree about a
-    # prerequisite; every other setting is assigned to the flag, the file, both or neither on its own.
-    toggles = {name: value for name, value in from_flags.items() if name.startswith("techniques.")}
-    flags = {name: value for name, value in from_flags.items() if not name.startswith("techniques.")}
-    file = {name: value for name, value in from_file.items() if not name.startswith("techniques.")}
+    # Precedence. The settings a cross-setting check ties together (Technique states by their prerequisites, the LSH
+    # bands and the MinHash permutations by divisibility) are taken from one draw, so that the flag and the file do
+    # not disagree about them; every other setting is assigned to the flag, the file, both or neither on its own.
+    def tied(name: str) -> bool:
+        return name.startswith("techniques.") or name in (resources.MINHASH_PERM, resources.LSH_BANDS)
+
+    toggles = {name: value for name, value in from_flags.items() if tied(name)}
+    flags = {name: value for name, value in from_flags.items() if not tied(name)}
+    file = {name: value for name, value in from_file.items() if not tied(name)}
     for name in sorted(toggles):
         where = data.draw(st.sampled_from(["flag", "file", "both"]), label=name)
         if where in ("flag", "both"):

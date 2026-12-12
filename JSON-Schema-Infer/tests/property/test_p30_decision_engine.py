@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 from hypothesis import given
 
-from jsinfer.config import registry
+from jsinfer.config import registry, thresholds
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
 from jsinfer.core.provenance import DECISION_MODEL_COMPARISON, MDL_COMPARISON
@@ -142,7 +142,8 @@ def expected(case: dict[str, Any]) -> dict[str, Any]:
 @given(decision_cases())
 def test_decision_engine_resolution_order(bundle: ModelBundle, case: dict[str, Any]) -> None:
     kind = case["kind"]
-    with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE):
+    # The Techniques stand in for "a Technique that produced a candidate": none of them reads a Learned_Threshold here.
+    with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE), mock.patch.object(thresholds, "THRESHOLDS", {}):
         config = RunConfiguration.resolve({f"techniques.{id}": False for id in case["off"]})
         models = {f"dm.{kind}.{trained}": Model(p) for trained, p in case["models"].items() if p is not None}
         ctx = make_context(config, bundle, models=models)
