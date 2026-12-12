@@ -6,23 +6,23 @@ The rig fills every stack region with the run's pattern and resets the board in 
 
 | Step | Verdict | Detail |
 |---|---|---|
-| stimulus running | pass | flashed in 5.5 s and reset |
-| target flashed | pass | in 8.4 s |
-| painted and reset | pass | 4 regions filled with 0xc5a517bb and the board reset by the same command; read after 165 s: part0 0x20008000..0x20009000, part1 0x20010000..0x20011000, part2 0x20018000..0x20019000, kernel 0x20000000..0x200012e0 |
-| the Application ran | pass | 37180 periodic Releases recorded when the regions were read |
+| stimulus running | pass | flashed in 5.8 s and reset |
+| target flashed | pass | in 8.9 s |
+| painted and reset | pass | 4 regions filled with 0xc5a50497 and the board reset by the same command; read after 165 s: part0 0x20008000..0x20009000, part1 0x20010000..0x20011000, part2 0x20018000..0x20019000, kernel 0x20000000..0x200012e0 |
+| the Application ran | pass | 37185 periodic Releases recorded when the regions were read |
 | events of the run | pass | 2 mirrored in all; the held ones by kind: deadline_miss 1, debugger 1 |
 | regions read | pass | 4 regions |
 | stack of `part0` within the Link_Checker's bound (R37) | pass | 152 bytes used of a bound of 1880 (4096 available) |
-| stack of `part1` within the Link_Checker's bound (R37) | pass | 208 bytes used of a bound of 280 (4096 available) |
+| stack of `part1` within the Link_Checker's bound (R37) | pass | 144 bytes used of a bound of 280 (4096 available) |
 | stack of `part2` within the Link_Checker's bound (R37) | pass | 336 bytes used of a bound of 2008 (4096 available) |
-| stack of `kernel` within the Link_Checker's bound (R37) | pass | 1196 bytes used of a bound of 4592 (4832 available) |
+| stack of `kernel` within the Link_Checker's bound (R37) | pass | 1236 bytes used of a bound of 4592 (4832 available) |
 
 | Region | Range | Available | Link_Checker bound | Used | Used of the bound |
 |---|---|---|---|---|---|
 | part0 | 0x20008000..0x20009000 | 4096 | 1880 | 152 | 8 % |
-| part1 | 0x20010000..0x20011000 | 4096 | 280 | 208 | 74 % |
+| part1 | 0x20010000..0x20011000 | 4096 | 280 | 144 | 51 % |
 | part2 | 0x20018000..0x20019000 | 4096 | 2008 | 336 | 17 % |
-| kernel | 0x20000000..0x200012e0 | 4832 | 4592 | 1196 | 26 % |
+| kernel | 0x20000000..0x200012e0 | 4832 | 4592 | 1236 | 27 % |
 
 Commands:
 

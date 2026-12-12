@@ -8,14 +8,14 @@ Target 1366:1060:001050217737 with the stimulus board 1366:1061:001050279833; an
 
 | Step | Result | Detail |
 |---|---|---|
-| stimulus running | pass | flashed in 5.5 s and reset |
-| target run | pass | the report ran after 24.6 s (the safe state of 1.9 s, by design) |
+| stimulus running | pass | flashed in 5.8 s and reset |
+| target run | pass | the report ran after 27.3 s (the safe state of 1.9 s, by design) |
 | responses (R14.5, R14.11) | pass | 45 events; overrun at 201 ms: control's Budget overrun, RECORD_AND_CONTINUE \| memmanage at 250 ms: filter's fault \| end_job at 250 ms: END_JOB as part2's fault response \| overrun at 412 ms: log's Budget overrun \| end_job at 412 ms: END_JOB as part1's Overrun_Response \| overrun at 501 ms: filter's Budget overrun inside its Critical_Section \| partition_restart at 501 ms: END_JOB escalated to RESTART_PARTITION (R18.4) \| resource_released at 501 ms: the Resource released by force (R8.9) \| message_rejected at 610 ms: log's invalid reply rejected by control's validation function (R42.4) \| partition_restart at 610 ms: RESTART_PARTITION as part1's fault response to the rejected message \| memmanage at 801 ms: log's fault \| partition_restart at 801 ms: RESTART_PARTITION as part1's fault response \| deadline_miss at 1325 ms: sensor's own deadline miss (R9.6; KD-R9.6 fixed), RECORD_ONLY \| deadline_miss at 1345 ms: the deadline miss of sensor's held Release (R9.7), RECORD_ONLY \| deadline_miss at 1350 ms: filter's deadline missed while pending (its Release of 1,325 ms) \| partition_stop at 1350 ms: STOP_PARTITION as part2's deadline-miss response \| protocol_violation at 1870 ms: control's dropped role state reported as a Protocol violation (R41.2), no response \| memmanage at 1900 ms: control's fault \| safe_state at 1900 ms: SAFE_STATE as part0's fault response \| overrun at 1313 ms: sensor's Budget overrun, RECORD_AND_CONTINUE |
 | part0 unchanged by the other Partitions' responses (R14.9) | pass | control 190 (189 or 190 expected), echo 63 (about 63), sensor 90 (90: 95 Releases less the five its 120 ms Job held and discarded) at the safe state of 1.9 s |
 | part1 restarted at 800 ms: state re-initialized, Releases resumed (R14.5) | pass | log 25 (about 25 since the restart; 47 had it kept its state), pulse 55 (about 56 since the restart) |
 | peer-state errors after part1's restart (R42.3, task 21.4) | pass | telemetry_peer 2 (2 expected: the restarts of 600 and 800 ms), pingpong_peer 2 (2 expected), pingpong_rejected 1 (1 expected: the invalid reply of 600 ms), pingpong_reps 41 (about 43: one round per log Job but the restarts') |
 | part2 restarted at 500 ms and stopped at 1,325 ms (R14.5) | pass | filter 32 (about 32 between the restart and the stop; 76 had it run to the end), sampler 8 (about 8) |
-| pulse answered throughout (the source restarted with its Partition; R14.9 after part2's stop) | pass | 39 answered pulses before part1's restart of 800 ms, outside the 100 ms around its restart for the rejected reply (at least 32 required), 24 between the restart and sensor's 120 ms Job (of 23), 24 after part2's stop (of 23); 101 matched in all, latency 110 to 14620 µs |
+| pulse answered throughout (the source restarted with its Partition; R14.9 after part2's stop) | pass | 39 answered pulses before part1's restart of 800 ms, outside the 100 ms around its restart for the rejected reply (at least 32 required), 24 between the restart and sensor's 120 ms Job (of 23), 24 after part2's stop (of 23); 101 matched in all, latency 110 to 14840 µs |
 
 ## The Kernel's events
 
@@ -38,7 +38,7 @@ Target 1366:1060:001050217737 with the stimulus board 1366:1061:001050279833; an
 | 14 | 1325.016 | deadline_miss | 2 | 0 | 0x0 |
 | 15 | 1325.016 | release_overlap | 2 | 0 | 0x0 |
 | 16 | 1330.188 | endpoint_full | 0 | 0 | 0x0 |
-| 17 | 1333.773 | deadline_miss | 4 | 1 | 0x0 |
+| 17 | 1333.558 | deadline_miss | 4 | 1 | 0x0 |
 | 18 | 1340.191 | endpoint_full | 0 | 0 | 0x0 |
 | 19 | 1345.012 | deadline_miss | 2 | 0 | 0x0 |
 | 20 | 1345.012 | mit_violation | 2 | 0 | 0x0 |
@@ -72,9 +72,9 @@ Target 1366:1060:001050217737 with the stimulus board 1366:1061:001050279833; an
 | Task | Releases | Lag max (cycles / µs) | Lag mean (cycles) | Histogram (log2 buckets, first non-empty..last) |
 |---|---|---|---|---|
 | 0 | 190 | 5428 / 84.8 | 3839 | 2^12:118 2^13:72 |
-| 2 | 90 | 5108 / 79.8 | 3375 | 2^12:87 2^13:3 |
-| 3 | 45 | 4285 / 67.0 | 3684 | 2^12:38 2^13:7 |
-| 5 | 53 | 4717 / 73.7 | 3813 | 2^12:35 2^13:18 |
+| 2 | 90 | 4461 / 69.7 | 3371 | 2^12:87 2^13:3 |
+| 3 | 45 | 4337 / 67.8 | 3685 | 2^12:38 2^13:7 |
+| 5 | 53 | 4713 / 73.6 | 3813 | 2^12:35 2^13:18 |
 | 6 | 13 | 4200 / 65.6 | 3986 | 2^12:7 2^13:6 |
 
 Releases recorded: 391; nominal instants not `O + k*T`: 0.
@@ -82,56 +82,56 @@ Releases recorded: 391; nominal instants not `O + k*T`: 0.
 | Task | Jobs completed | Response max (ms) | Intake runs | Intake max (cycles) | Intake mean (cycles) |
 |---|---|---|---|---|---|
 | 0 | 190 | 2.509 | 0 | 0 | 0 |
-| 1 | 63 | 0.235 | 0 | 0 | 0 |
+| 1 | 63 | 0.247 | 0 | 0 | 0 |
 | 2 | 90 | 125.982 | 0 | 0 | 0 |
 | 3 | 44 | 119.840 | 0 | 0 | 0 |
-| 4 | 100 | 117.698 | 100 | 2333 | 2081 |
+| 4 | 100 | 117.911 | 100 | 2277 | 2082 |
 | 5 | 51 | 6.333 | 0 | 0 | 0 |
-| 6 | 13 | 13.132 | 0 | 0 | 0 |
+| 6 | 13 | 13.128 | 0 | 0 | 0 |
 
 Execution from the Budget accounting (task 19.1; cycle-counter read cost 1 cycles, R34.3):
 
 | Item | Runs | Execution max (cycles / ms) | Completions above the Budget; histogram (log2 buckets) |
 |---|---|---|---|
-| Task 0 entry | 190 | 152145 / 2.377 (min 19361, mean 22338) | 1 above the Budget; 2^15:190 |
-| Task 1 entry | 63 | 4088 / 0.064 (min 3819, mean 3946) | 0 above the Budget; 2^12:63 |
-| Task 2 entry | 90 | 7706412 / 120.413 (min 337724, mean 424395) | 1 above the Budget; 2^15:90 |
-| Task 3 entry | 44 | 218725 / 3.418 (min 130627, mean 210840) | 0 above the Budget; 2^15:44 |
-| Task 4 entry | 100 | 4269 / 0.067 (min 3975, mean 4035) | 0 above the Budget; 2^12:85 2^13:15 |
-| Task 5 entry | 51 | 15911 / 0.249 (min 9961, mean 10331) | 0 above the Budget; 2^14:51 |
-| Task 6 entry | 13 | 15368 / 0.240 (min 7910, mean 8662) | 0 above the Budget; 2^13:11 2^14:2 |
-| Task 0 on Resource 0 | 190 | 4530 / 0.071 | |
+| Task 0 entry | 190 | 152145 / 2.377 (min 19361, mean 22584) | 1 above the Budget; 2^15:190 |
+| Task 1 entry | 63 | 4088 / 0.064 (min 3819, mean 3947) | 0 above the Budget; 2^12:63 |
+| Task 2 entry | 90 | 7706412 / 120.413 (min 337724, mean 423870) | 1 above the Budget; 2^15:90 |
+| Task 3 entry | 44 | 218649 / 3.416 (min 132863, mean 210912) | 0 above the Budget; 2^15:44 |
+| Task 4 entry | 100 | 4396 / 0.069 (min 3975, mean 4039) | 0 above the Budget; 2^12:85 2^13:15 |
+| Task 5 entry | 51 | 13917 / 0.217 (min 9961, mean 10211) | 0 above the Budget; 2^14:51 |
+| Task 6 entry | 13 | 9682 / 0.151 (min 7910, mean 8205) | 0 above the Budget; 2^13:11 2^14:2 |
+| Task 0 on Resource 0 | 190 | 4618 / 0.072 | |
 | Task 0 on Resource 1 | 190 | 4463 / 0.070 | |
 | Task 2 on Resource 0 | 90 | 322934 / 5.046 | |
-| Task 2 on Resource 1 | 180 | 3840 / 0.060 | |
+| Task 2 on Resource 1 | 180 | 708 / 0.011 | |
 | Task 5 on Resource 2 | 51 | 4508 / 0.070 | |
-| Task 6 on Resource 2 | 13 | 6514 / 0.102 | |
+| Task 6 on Resource 2 | 13 | 785 / 0.012 | |
 
 Kernel entries by kind (task 19.3, Table 13-1; the Rust half's cycles, the stub's outside are the interrupted Job's):
 
 | Entry | Runs | Max (cycles / µs) | Mean (cycles) |
 |---|---|---|---|
-| dispatch | 556 | 3345 / 52.27 | 3092 |
+| dispatch | 556 | 3289 / 51.39 | 3092 |
 | timer | 496 | 4655 / 72.73 | 3076 |
-| intake | 100 | 2496 / 39.00 | 2258 |
+| intake | 100 | 2454 / 38.34 | 2259 |
 | lock | 715 | 512 / 8.00 | 509 |
-| unlock | 714 | 1865 / 29.14 | 1605 |
-| job_end | 551 | 2131 / 33.30 | 1792 |
-| now | 39749 | 295 / 4.61 | 293 |
+| unlock | 714 | 1865 / 29.14 | 1603 |
+| job_end | 551 | 2131 / 33.30 | 1791 |
+| now | 39747 | 295 / 4.61 | 293 |
 | raise | 68 | 2627 / 41.05 | 1939 |
 | dma | 2 | 895 / 13.98 | 895 |
 | fault | 3 | 2682 / 41.91 | 2127 |
-| epilogue | 555 | 1341 / 20.95 | 707 |
+| epilogue | 555 | 1341 / 20.95 | 705 |
 | restart | 3 | 4655 / 72.73 | 3321 |
 | stop | 1 | 4454 / 69.59 | 4454 |
 | enforce | 4 | 4655 / 72.73 | 3652 |
-| view | 703 | 323 / 5.05 | 287 |
+| view | 702 | 323 / 5.05 | 287 |
 | send | 277 | 2252 / 35.19 | 2110 |
 | recv | 369 | 969 / 15.14 | 908 |
 
-Entries that interrupted an executing Job: Task 0: 32, Task 2: 339, Task 3: 34, Task 5: 4, Task 6: 2
+Entries that interrupted an executing Job: Task 0: 46, Task 2: 325, Task 3: 36, Task 5: 2
 
-Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 1 (timer), 3279 cycles; Task 1: none; Task 2: 57 (dispatch, timer, intake), 179308 cycles; Task 3: 2 (dispatch, intake), 5600 cycles; Task 4: none; Task 5: 2 (dispatch, intake), 5788 cycles; Task 6: 2 (dispatch, intake), 5603 cycles
+Entries that interrupted each Task's longest Job (their Rust halves' cycles are in that Job's execution, charged in full when the entry switched nothing): Task 0: 1 (timer), 3279 cycles; Task 1: none; Task 2: 57 (dispatch, timer, intake), 179308 cycles; Task 3: 2 (dispatch, intake), 5600 cycles; Task 4: none; Task 5: 1 (timer), 2843 cycles; Task 6: none
 
 The last recorded Releases (Task, nominal instant, lag):
 
@@ -377,7 +377,7 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.94s
+     Finished in 9.47s
 ```
 
 ## Branch coverage of the Task entries under the suite (R34.4)

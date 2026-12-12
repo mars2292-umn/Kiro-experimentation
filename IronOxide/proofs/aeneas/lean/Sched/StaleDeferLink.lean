@@ -82,6 +82,13 @@ theorem rp3_Ojob {k : Nat} {t : TaskIn} (ht : tasks[k]? = some t) :
         + t.endpoint_cost.val + p.timer.val + p.complete.val + ovxOf t p + p.dispatch.val :=
   rp2_Ojob n tasks sites p windows L ht
 
+/-- Every Job's allowance for Endpoint operations holds a dispatch: the
+condition of the third allowance of a dropped Release (`NStep.rept2`)
+holds of every Task under these parameters. -/
+theorem rp3_EP_ge (k : Nat) :
+    (runParams3 n tasks sites p windows L).Kd ≤ (runParams3 n tasks sites p windows L).EP k :=
+  rp2_EP_ge n tasks sites p windows L k
+
 end
 
 /-- `O_i` holds, beside `specO`: the second entry, the entry with Δ_hm,

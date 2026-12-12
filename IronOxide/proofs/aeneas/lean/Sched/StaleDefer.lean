@@ -230,16 +230,16 @@ inductive XStep (cfg : logic.Config NT NR NP) (P : Params) (q0 : Nat) :
       XStep cfg P q0 ⟨n, ds⟩ ⟨n', if n.x.late = none then ∅ else ds⟩
   | reset (n : NSt NT NR NL) (ds : Finset Nat) (hl : n.x.late = none) :
       XStep cfg P q0 ⟨n, ds⟩ ⟨n, ∅⟩
-  | defer (st : St NT NR NL) (t u c : Nat) (owe bud : Nat → Bool) (ds : Finset Nat)
+  | defer (st : St NT NR NL) (t u c : Nat) (owe bud rep : Nat → Bool) (ds : Finset Nat)
       (hk : st.ks = 0) (hu : u < NT.val) (hpr : prio cfg t < prio cfg u)
       (hrel : rel st.s u = 1) (hnd : u ∉ ds) (hc : c ≤ P.Kd) (hpd : c < st.pend u) :
-      XStep cfg P q0 ⟨⟨⟨st, some t⟩, owe, bud⟩, ds⟩
-        ⟨⟨⟨deferSt st u c q0, some t⟩, owe, bud⟩, insert u ds⟩
+      XStep cfg P q0 ⟨⟨⟨st, some t⟩, owe, bud, rep⟩, ds⟩
+        ⟨⟨⟨deferSt st u c q0, some t⟩, owe, bud, rep⟩, insert u ds⟩
 
 /-- The states the joined run reaches from boot. -/
 inductive XReach (cfg : logic.Config NT NR NP) (P : Params) (q0 : Nat) : XSt NT NR NL → Prop
   | boot (s0 : logic.sched.Sched NT NR NL) (h : logic.sched.Sched.new NL cfg = ok s0) :
-      XReach cfg P q0 ⟨⟨⟨St.boot s0, none⟩, fun _ => false, fun _ => false⟩, ∅⟩
+      XReach cfg P q0 ⟨⟨⟨St.boot s0, none⟩, fun _ => false, fun _ => false, fun _ => false⟩, ∅⟩
   | step (x x' : XSt NT NR NL) (h : XReach cfg P q0 x) (hs : XStep cfg P q0 x x') :
       XReach cfg P q0 x'
 
@@ -259,11 +259,13 @@ theorem xreach_wf {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat} (hq0 : q
     {x : XSt NT NR NL} (hreach : XReach cfg P q0 x) :
     (Wf cfg P x.n.x.st ∧ (∀ u, x.n.owe u = true → u < NT.val ∧ rel x.n.x.st.s u ≠ 1) ∧
       (∀ u, x.n.bud u = true → x.n.owe u = true) ∧
+      (∀ u, x.n.rep u = true → x.n.owe u = true) ∧
       (∀ t, x.n.x.late = some t → Tk cfg (prio cfg t) x.n.x.st.s)) ∧
     (∀ t, x.n.x.late = some t → ∀ u ∈ x.ds, u < NT.val ∧ prio cfg t < prio cfg u) := by
   induction hreach with
   | boot s0 h =>
-    refine ⟨⟨Wf.boot h, ?_, ?_, ?_⟩, ?_⟩
+    refine ⟨⟨Wf.boot h, ?_, ?_, ?_, ?_⟩, ?_⟩
+    · intro u hu; simp at hu
     · intro u hu; simp at hu
     · intro u hu; simp at hu
     · intro t ht; cases ht
@@ -284,10 +286,10 @@ theorem xreach_wf {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat} (hq0 : q
         exact hds t ht u hu
     | reset n ds hl =>
       exact ⟨hw, fun t ht u hu => by simp at hu⟩
-    | defer st t u c owe bud ds hk hu hpr hrel hnd hc hpd =>
-      obtain ⟨w, ho, hbo, htk⟩ := hw
-      dsimp only at w ho hbo htk hds ⊢
-      refine ⟨⟨w.deferSt hu hpd hq0, ho, hbo, htk⟩, ?_⟩
+    | defer st t u c owe bud rep ds hk hu hpr hrel hnd hc hpd =>
+      obtain ⟨w, ho, hbo, hro, htk⟩ := hw
+      dsimp only at w ho hbo hro htk hds ⊢
+      refine ⟨⟨w.deferSt hu hpd hq0, ho, hbo, hro, htk⟩, ?_⟩
       intro t' ht' v hv
       cases ht'
       rcases Finset.mem_insert.mp hv with e | hv'
@@ -314,9 +316,9 @@ theorem xreach_inv {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat}
       ∀ st : St NT NR NL, XRch cfg P q0 st → ∀ a, st.jl t = some a →
         (0 < st.pend t + st.run t ∨ st.jwait t = true) → st.now < a + P.D t)
     {x : XSt NT NR NL} (hreach : XReach cfg P q0 x) :
-    ND dead x.n.x.st ∧ LD cfg P R i dead (dbt cfg P i x.n.owe x.n.bud) x.n.x.st ∧
+    ND dead x.n.x.st ∧ LD cfg P R i dead (dbt cfg P i x.n.owe x.n.bud x.n.rep) x.n.x.st ∧
     (∀ t, x.n.x.late = some t → prio cfg t < prio cfg i →
-      WD cfg P R i dead (B + (Dl - mlow cfg i x.ds) * P.Kd) (dbt cfg P i x.n.owe x.n.bud)
+      WD cfg P R i dead (B + (Dl - mlow cfg i x.ds) * P.Kd) (dbt cfg P i x.n.owe x.n.bud x.n.rep)
         x.n.x.st) := by
   have hFixm : ∀ m, B + (Dl - m) * P.Kd + P.Kt + ∑ x ∈ Finset.range (NT.val + P.NQ),
       costOf cfg P i dead x * ceilDiv (R + jitOf cfg P x) (perOf cfg P x) ≤ R := by
@@ -331,7 +333,7 @@ theorem xreach_inv {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat}
   induction hreach with
   | boot s0 h =>
     refine ⟨fun hx => absurd hx (Nat.lt_irrefl 0), ?_, fun t ht => by cases ht⟩
-    exact LD.of_linv (Or.inl ⟨fun _ _ => rfl, Or.inl rfl⟩) (by unfold dbt debt budg; simp)
+    exact LD.of_linv (Or.inl ⟨fun _ _ => rfl, Or.inl rfl⟩) (by unfold dbt debt budg repg; simp)
   | step x x' hr hs ih =>
     obtain ⟨hwq, hdsin⟩ := xreach_wf hq0 hr
     cases hs with
@@ -350,14 +352,14 @@ theorem xreach_inv {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat}
     | reset n ds hl =>
       dsimp only at ih ⊢
       exact ⟨ih.1, ih.2.1, fun t ht => by rw [hl] at ht; cases ht⟩
-    | defer st t u c owe bud ds hk hu hpr hrel hnd' hc hpd =>
+    | defer st t u c owe bud rep ds hk hu hpr hrel hnd' hc hpd =>
       obtain ⟨hnd, hl, hf⟩ := ih
-      obtain ⟨w, ho, hbo, htk⟩ := hwq
-      dsimp only at hnd hl hf w ho hbo htk hdsin ⊢
+      obtain ⟨w, ho, hbo, hro, htk⟩ := hwq
+      dsimp only at hnd hl hf w ho hbo hro htk hdsin ⊢
       have htn : t < NT.val := tk_lt (htk t rfl)
       -- the window of a level above the stub's Task after the entry
       have hwin : prio cfg t < prio cfg i →
-          WD cfg P R i dead (B + (Dl - mlow cfg i (insert u ds)) * P.Kd) (dbt cfg P i owe bud)
+          WD cfg P R i dead (B + (Dl - mlow cfg i (insert u ds)) * P.Kd) (dbt cfg P i owe bud rep)
             (deferSt st u c q0) := by
         intro hlow
         have hl0 : lowk (deferSt st u c q0) = 0 := by
@@ -406,7 +408,7 @@ theorem xreach_inv {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat}
         have : q = q0 := by omega
         rw [this]; exact hd0
       · by_cases hlv : prio cfg i ≤ prio cfg u
-        · by_cases hd0' : dbt cfg P i owe bud = 0
+        · by_cases hd0' : dbt cfg P i owe bud rep = 0
           · refine LD.of_linv ?_ hd0'
             have key : ∀ β, LWin cfg P R i dead β st →
                 LWin cfg P R i dead β (deferSt st u c q0) :=
@@ -460,7 +462,7 @@ theorem stage4X {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat}
     unfold wkJ
     omega
   have hinv : LInv cfg P R i dead x.n.x.st := by
-    by_cases hd0' : dbt cfg P i x.n.owe x.n.bud = 0
+    by_cases hd0' : dbt cfg P i x.n.owe x.n.bud x.n.rep = 0
     · exact hl.1 hd0'
     · obtain ⟨β, hsd⟩ := hl.2 (by omega)
       exact hsd.linv

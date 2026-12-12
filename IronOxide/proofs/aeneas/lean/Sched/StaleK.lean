@@ -249,12 +249,21 @@ theorem owe_comp {owe owe1 owe' want : Nat → Bool} {s s1 s' : logic.sched.Sche
       rcases h2 u with e | e <;> omega
     simp [hs, hs1, hs']
 
+/-- The three maps of a state of the run, by index: the owed vectors
+(`some true`), the unused allowances for a Budget event (`some false`) and
+the unused allowances for a timed re-pend (`none`). -/
+def pick3 (owe bud rep : Nat → Bool) : Option Bool → Nat → Bool
+  | some true => owe
+  | some false => bud
+  | none => rep
+
 section closed
 variable {cfg : logic.Config NT NR NP} {P : Params}
-  {R : St NT NR NL → (Bool → Nat → Bool) → Prop}
+  {R : St NT NR NL → (Option Bool → Nat → Bool) → Prop}
 
-/-- `rsteps_reach_g` with the owed vectors (`o true`) and the unused
-allowances (`o false`): a response's drop of a pending Release leaves its
+/-- `rsteps_reach_g` with the owed vectors (`o (some true)`), the unused
+allowances for a Budget event (`o (some false)`) and for a timed re-pend
+(`o none`): a response's drop of a pending Release leaves its
 vector owed, with its allowance, where `want` marks the Task. -/
 theorem rsteps_n (want : Nat → Bool)
     (hW : ∀ st o, R st o → ∀ z, OweOk (o z) st.s)
@@ -263,9 +272,9 @@ theorem rsteps_n (want : Nat → Bool)
       logic.sched.Sched.clear_release st.s cfg t = ok s' → rel st.s t.val = 1 →
       R { st with s := s', pend := Function.update st.pend t.val 0 }
         (fun z => Function.update (o z) t.val true))
-    {m : St NT NR NL} {o : Bool → Nat → Bool} (hm : R m o)
+    {m : St NT NR NL} {o : Option Bool → Nat → Bool} (hm : R m o)
     {s' : logic.sched.Sched NT NR NL} (h : RSteps cfg m.s s') :
-    ∃ (run' pend' : Nat → Nat) (o' : Bool → Nat → Bool),
+    ∃ (run' pend' : Nat → Nat) (o' : Option Bool → Nat → Bool),
       R { m with s := s', run := run', pend := pend' } o' ∧
       (∀ k, run' k = m.run k ∨ (k < NT.val ∧ run' k = 0)) ∧
       (∀ k, pend' k = m.pend k ∨ (k < NT.val ∧ pend' k = 0)) ∧
@@ -364,9 +373,9 @@ theorem rsteps_norm_n (want : Nat → Bool)
       logic.sched.Sched.clear_release st.s cfg t = ok s' → rel st.s t.val = 1 →
       R { st with s := s', pend := Function.update st.pend t.val 0 }
         (fun z => Function.update (o z) t.val true))
-    {m : St NT NR NL} {o : Bool → Nat → Bool} (hm : R m o)
+    {m : St NT NR NL} {o : Option Bool → Nat → Bool} (hm : R m o)
     {s' : logic.sched.Sched NT NR NL} (h : RSteps cfg m.s s') :
-    ∃ o' : Bool → Nat → Bool,
+    ∃ o' : Option Bool → Nat → Bool,
       R { m with s := s', run := normRun s' m.run, pend := normPend s' m.pend } o' ∧
       (∀ z u, o' z u = (o z u || (decide (rel m.s u = 1 ∧ rel s' u ≠ 1) && want u))) := by
   obtain ⟨run', pend', owe', hr, hrun, hpend, ho⟩ := rsteps_n want hW hE hC hm h
@@ -423,13 +432,13 @@ theorem kn_step (want : Nat → Bool) (hNT : NT.val ≤ 256)
       R { st with s := s', pend := Function.update st.pend t.val 0 }
         (fun z => Function.update (o z) t.val true))
     (hJ : ∀ st st' o, R st o → JTr cfg P st st' → WStep cfg P st st' →
-      Held cfg (o true) st.s → R st' (fun z => clip (o z) st'.s))
-    {x y : KSt NT NR NP NL NS NE} {o : Bool → Nat → Bool} (hs : KStep cfg P x y)
+      Held cfg (o (some true)) st.s → R st' (fun z => clip (o z) st'.s))
+    {x y : KSt NT NR NP NL NS NE} {o : Option Bool → Nat → Bool} (hs : KStep cfg P x y)
     (hdp : y.k.sched.depth.val ≤ x.k.sched.depth.val)
     (hL : y.k.sched.lock_len.val ≤ x.k.sched.lock_len.val ∨
-      ∀ st st' o, R st o → JTr cfg P st st' → Held cfg (o true) st.s →
+      ∀ st st' o, R st o → JTr cfg P st st' → Held cfg (o (some true)) st.s →
         R st' (fun z => clip (o z) st'.s))
-    (hjg : KJob cfg P x y → Held cfg (o true) x.k.sched)
+    (hjg : KJob cfg P x y → Held cfg (o (some true)) x.k.sched)
     (ih : R x.st o) :
     ∃ o', R y.st o' ∧ ∀ z u, o' z u = oweK (o z) want x.k.sched y.k.sched u := by
   have w := hWf _ _ ih
@@ -686,53 +695,56 @@ end closed
 
 /-- A state of the run over the Kernel's functions, the Task of a dispatch
 stub taken and not yet run, the owed vectors, and those whose dropped
-Release's allowance for one Budget event is unused. -/
+Release's allowance for one Budget event is unused, and those whose
+dropped Release's allowance for one timed re-pend is unused. -/
 structure KNSt (NT NR NP NL NS NE : Usize) where
   x : KSt NT NR NP NL NS NE
   late : Option Nat
   owe : Nat → Bool
   bud : Nat → Bool
+  rep : Nat → Bool
 
 /-- One transition of the run over the Kernel's functions in which a stale
 stub takes time. -/
 inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
-  | base (x x' : KSt NT NR NP NL NS NE) (owe bud want : Nat → Bool) (h : KStep cfg P x x')
+  | base (x x' : KSt NT NR NP NL NS NE) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')
       (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)
       (hj : KJob cfg P x x' → Held cfg owe x.k.sched) :
-      KNStep cfg P ⟨x, none, owe, bud⟩ ⟨x', none, oweK owe want x.k.sched x'.k.sched, oweK bud want x.k.sched x'.k.sched⟩
-  | arr (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (t : Nat)
+      KNStep cfg P ⟨x, none, owe, bud, rep⟩ ⟨x', none, oweK owe want x.k.sched x'.k.sched,
+        oweK bud want x.k.sched x'.k.sched, oweK rep want x.k.sched x'.k.sched⟩
+  | arr (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (t : Nat)
       (ht : t < NT.val) (hsp : ∀ r, x.jl t = some r → r + P.T t ≤ x.now) :
-      KNStep cfg P ⟨x, l, owe, bud⟩ ⟨{ x with
+      KNStep cfg P ⟨x, l, owe, bud, rep⟩ ⟨{ x with
         jl := Function.update x.jl t (some x.now),
-        jwait := Function.update x.jwait t true }, l, owe, bud⟩
+        jwait := Function.update x.jwait t true }, l, owe, bud, rep⟩
   | disp (x : KSt NT NR NP NL NS NE) (t : U8) (pc : U32) (c : Nat)
-      (k' : logic.kernel.Kernel NT NR NP NL NS NE) (owe bud : Nat → Bool)
+      (k' : logic.kernel.Kernel NT NR NP NL NS NE) (owe bud rep : Nat → Bool)
       (hk : x.ks = 0)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok (some t))
       (hc : c ≤ P.Kd)
       (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k')
       (hg : ∀ u, owe u = true → Tk cfg (prio cfg u) x.k.sched → prio cfg u ≤ prio cfg t.val) :
-      KNStep cfg P ⟨x, none, owe, bud⟩ ⟨{ x with
+      KNStep cfg P ⟨x, none, owe, bud, rep⟩ ⟨{ x with
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
         rl := Function.update x.rl t.val (P.S t.val),
         ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
-        rb := Function.update x.rb t.val 1 }, none, clip owe k'.sched, clip bud k'.sched⟩
-  | take (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+        rb := Function.update x.rb t.val 1 }, none, clip owe k'.sched, clip bud k'.sched, clip rep k'.sched⟩
+  | take (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
       (htk : Tk cfg (prio cfg t) x.k.sched)
       (hmax : ∀ u, Elig cfg x.k.sched u → prio cfg u ≤ prio cfg t)
       (hown : ∀ u, owe u = true → prio cfg u ≤ prio cfg t) :
-      KNStep cfg P ⟨x, none, owe, bud⟩ ⟨x, some t, owe, bud⟩
-  | ev (x x' : KSt NT NR NP NL NS NE) (t : Nat) (owe bud want : Nat → Bool) (h : KStep cfg P x x')
+      KNStep cfg P ⟨x, none, owe, bud, rep⟩ ⟨x, some t, owe, bud, rep⟩
+  | ev (x x' : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')
       (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)
       (hlk : x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val)
       (hj : KJob cfg P x x' → Held cfg owe x.k.sched) :
-      KNStep cfg P ⟨x, some t, owe, bud⟩ ⟨x', some t, oweK owe want x.k.sched x'.k.sched,
-          oweK bud want x.k.sched x'.k.sched⟩
-  | bev (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (u : Nat)
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩ ⟨x', some t, oweK owe want x.k.sched x'.k.sched,
+          oweK bud want x.k.sched x'.k.sched, oweK rep want x.k.sched x'.k.sched⟩
+  | bev (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (u : Nat)
       (hq : Quieted cfg x.k)
       (harmed : topBudgetArmed x.k cfg)
       (hk : x.ks = 0) (c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
@@ -743,56 +755,62 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
       (hs : k'.sched = x.k.sched)
       (hb : bud u = true) (htk : Tk cfg (prio cfg u) x.k.sched)
       (hmx : ∀ v, owe v = true → Tk cfg (prio cfg v) x.k.sched → prio cfg v ≤ prio cfg u) :
-      KNStep cfg P ⟨x, l, owe, bud⟩ ⟨{ x with
+      KNStep cfg P ⟨x, l, owe, bud, rep⟩ ⟨{ x with
         k := k', ks := c, kp := x.top,
-        rb := Function.update x.rb x.top (x.rb x.top - 1) }, l, owe, Function.update bud u false⟩
+        rb := Function.update x.rb x.top (x.rb x.top - 1) }, l, owe, Function.update bud u false, rep⟩
   | ldisp (x : KSt NT NR NP NL NS NE) (t : U8) (pc : U32) (c : Nat)
-      (k' : logic.kernel.Kernel NT NR NP NL NS NE) (owe bud : Nat → Bool)
+      (k' : logic.kernel.Kernel NT NR NP NL NS NE) (owe bud rep : Nat → Bool)
       (hk : x.ks = 0) (he : Elig cfg x.k.sched t.val) (hc : c ≤ P.Kd)
       (hs : logic.kernel.Kernel.dispatch x.k cfg t pc = ok k') :
-      KNStep cfg P ⟨x, some t.val, owe, bud⟩ ⟨{ x with
+      KNStep cfg P ⟨x, some t.val, owe, bud, rep⟩ ⟨{ x with
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
         rl := Function.update x.rl t.val (P.S t.val),
         ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
-        rb := Function.update x.rb t.val 1 }, none, owe, bud⟩
-  | drop (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud : Nat → Bool)
-      (he : Elig cfg x.k.sched t) : KNStep cfg P ⟨x, some t, owe, bud⟩ ⟨x, none, owe, bud⟩
-  | repend (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud : Nat → Bool) (ho : owe t = true) :
-      KNStep cfg P ⟨x, some t, owe, bud⟩ ⟨x, none, owe, bud⟩
-  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+        rb := Function.update x.rb t.val 1 }, none, owe, bud, rep⟩
+  | drop (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep : Nat → Bool)
+      (he : Elig cfg x.k.sched t) : KNStep cfg P ⟨x, some t, owe, bud, rep⟩ ⟨x, none, owe, bud, rep⟩
+  | repend (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep : Nat → Bool) (ho : owe t = true) :
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩ ⟨x, none, owe, bud, rep⟩
+  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
       (ho : owe t = true) (hc : c ≤ P.Kd) :
-      KNStep cfg P ⟨x, some t, owe, bud⟩
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩
         ⟨{ x with ks := c, kp := t }, none, Function.update owe t false,
-          Function.update bud t false⟩
+          Function.update bud t false, Function.update rep t false⟩
   -- 2026-12-10: the stub's core that pends its own vector again over an
   -- owed unwind, with its time (`NStep.rdrop`).
   -- 2026-12-11: an owed stub's core that returns with its vector pending
   -- again, with its time (`NStep.rept`).
-  | rept (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+  | rept (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
       (ho : owe t = true) (hb : bud t = true) (hkt : P.Kd ≤ P.Kt) (hc : c ≤ P.Kd) :
-      KNStep cfg P ⟨x, some t, owe, bud⟩
-        ⟨{ x with ks := c, kp := t }, none, owe, Function.update bud t false⟩
-  | rdrop (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩
+        ⟨{ x with ks := c, kp := t }, none, owe, Function.update bud t false, rep⟩
+  -- 2026-12-12: the same, paid from the dropped Release's third allowance
+  -- (`NStep.rept2`).
+  | rept2 (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
+      (ho : owe t = true) (hr : rep t = true) (hep : P.Kd ≤ P.EP t) (hc : c ≤ P.Kd) :
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩
+        ⟨{ x with ks := c, kp := t }, none, owe, bud, Function.update rep t false⟩
+  | rdrop (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
       (he : Elig cfg x.k.sched t) (hc : c ≤ P.Kd) (hpd : P.Kd < x.pend t) :
-      KNStep cfg P ⟨x, some t, owe, bud⟩
+      KNStep cfg P ⟨x, some t, owe, bud, rep⟩
         ⟨{ x with pend := Function.update x.pend t (x.pend t - P.Kd), ks := c, kp := t },
-          none, owe, bud⟩
+          none, owe, bud, rep⟩
   -- 2026-12-10: the second entry of a dispatched Job's own vector (`NStep.sec`).
-  | sec (x : KSt NT NR NP NL NS NE) (owe bud : Nat → Bool) (t : Nat) (ht : t < NT.val)
+  | sec (x : KSt NT NR NP NL NS NE) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)
       (hot : owe t = false) (hr : rel x.k.sched t ≠ 1) (hjob : job x.k.sched t = 1)
       (hre : P.Kd ≤ x.re t) :
-      KNStep cfg P ⟨x, none, owe, bud⟩
+      KNStep cfg P ⟨x, none, owe, bud, rep⟩
         ⟨{ x with re := Function.update x.re t (x.re t - P.Kd) }, none,
-          Function.update owe t true, bud⟩
+          Function.update owe t true, bud, rep⟩
 
 /-- The states that run reaches from boot. -/
 inductive KNReach (cfg : logic.Config NT NR NP) (P : Params) : KNSt NT NR NP NL NS NE → Prop
   | boot (k0 : logic.kernel.Kernel NT NR NP NL NS NE)
       (h : logic.sched.Sched.new NL cfg = ok k0.sched) :
-      KNReach cfg P ⟨KSt.boot k0, none, fun _ => false, fun _ => false⟩
+      KNReach cfg P ⟨KSt.boot k0, none, fun _ => false, fun _ => false, fun _ => false⟩
   | step (y y' : KNSt NT NR NP NL NS NE) (h : KNReach cfg P y) (hs : KNStep cfg P y y') :
       KNReach cfg P y'
 
@@ -801,97 +819,105 @@ through its scheduler state and accounts, a state of the run of
 `Sched/Stale.lean`, with the same owed vectors and allowances.** -/
 theorem knsim {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     {y : KNSt NT NR NP NL NS NE} (h : KNReach cfg P y) :
-    NReach cfg P ⟨⟨y.x.st, y.late⟩, y.owe, y.bud⟩ := by
+    NReach cfg P ⟨⟨y.x.st, y.late⟩, y.owe, y.bud, y.rep⟩ := by
   have okz : ∀ {n : NSt NT NR NL}, NReach cfg P n →
-      ∀ z, OweOk (cond z n.owe n.bud) n.x.st.s := by
+      ∀ z, OweOk (pick3 n.owe n.bud n.rep z) n.x.st.s := by
     intro n hn z
-    obtain ⟨_, ho, hbo, _⟩ := nreach_wf hn
-    cases z
+    obtain ⟨_, ho, hbo, hro, _⟩ := nreach_wf hn
+    rcases z with _ | _ | _
+    · exact fun u hu => ho u (hro u hu)
     · exact fun u hu => ho u (hbo u hu)
     · exact ho
   induction h with
   | boot k0 h0 => exact NReach.boot _ h0
   | step y y' _ hs ih =>
     cases hs with
-    | base x x' owe bud want h hdp hj =>
+    | base x x' owe bud rep want h hdp hj =>
       obtain ⟨o', hr, he⟩ := kn_step want hNT
-        (R := fun st o => NReach cfg P ⟨⟨st, none⟩, o true, o false⟩)
+        (R := fun st o => NReach cfg P ⟨⟨st, none⟩, o (some true), o (some false), o none⟩)
         (fun _ _ h => (nreach_wf h).1)
-        (fun _ o h z => by have := okz h z; cases z <;> exact this)
-        (fun a b o h e => NReach.step _ _ h (NStep.evt a b (o true) (o false) e))
+        (fun _ o h z => by have := okz h z; rcases z with _ | _ | _ <;> exact this)
+        (fun a b o h e => NReach.step _ _ h (NStep.evt a b (o (some true)) (o (some false)) (o none) e))
         (fun st o t s' h hc hr =>
-          NReach.step _ _ h (NStep.clr st none (o true) (o false) t s' hc hr))
-        (fun a b o h j _ g => NReach.step _ _ h (NStep.job a b (o true) (o false) j g))
-        (o := fun z => cond z owe bud) h hdp
-        (Or.inr (fun a b o h j g => NReach.step _ _ h (NStep.job a b (o true) (o false) j g)))
+          NReach.step _ _ h (NStep.clr st none (o (some true)) (o (some false)) (o none) t s' hc hr))
+        (fun a b o h j _ g => NReach.step _ _ h (NStep.job a b (o (some true)) (o (some false)) (o none) j g))
+        (o := pick3 owe bud rep) h hdp
+        (Or.inr (fun a b o h j g => NReach.step _ _ h (NStep.job a b (o (some true)) (o (some false)) (o none) j g)))
         hj ih
-      have e1 : o' true = oweK owe want x.k.sched x'.k.sched := funext (he true)
-      have e2 : o' false = oweK bud want x.k.sched x'.k.sched := funext (he false)
-      rw [e1, e2] at hr
+      have e1 : o' (some true) = oweK owe want x.k.sched x'.k.sched := funext (he (some true))
+      have e2 : o' (some false) = oweK bud want x.k.sched x'.k.sched := funext (he (some false))
+      have e3 : o' none = oweK rep want x.k.sched x'.k.sched := funext (he none)
+      rw [e1, e2, e3] at hr
       exact hr
-    | arr x l owe bud t ht hsp =>
-      obtain ⟨_, ho, hbo, _⟩ := nreach_wf ih
+    | arr x l owe bud rep t ht hsp =>
+      obtain ⟨_, ho, hbo, hro, _⟩ := nreach_wf ih
       have ho' : OweOk owe x.k.sched := ho
       have hb' : OweOk bud x.k.sched := fun u hu => ho u (hbo u hu)
+      have hr' : OweOk rep x.k.sched := fun u hu => ho u (hro u hu)
       have e : clip owe x.k.sched = owe := funext fun u => (clip_self ho' u).symm
       have eb : clip bud x.k.sched = bud := funext fun u => (clip_self hb' u).symm
+      have er : clip rep x.k.sched = rep := funext fun u => (clip_self hr' u).symm
       cases l with
       | none =>
-        have h1 := NReach.step _ _ ih (NStep.evt x.st _ owe bud (EvTr.jarrive x.st t ht hsp))
+        have h1 := NReach.step _ _ ih (NStep.evt x.st _ owe bud rep (EvTr.jarrive x.st t ht hsp))
         dsimp only [KSt.st] at h1 ⊢
-        rw [e, eb] at h1
+        rw [e, eb, er] at h1
         exact h1
       | some t0 =>
-        have h1 := NReach.step _ _ ih (NStep.wevt x.st _ t0 owe bud (EvTr.jarrive x.st t ht hsp))
+        have h1 := NReach.step _ _ ih (NStep.wevt x.st _ t0 owe bud rep (EvTr.jarrive x.st t ht hsp))
         dsimp only [KSt.st] at h1 ⊢
-        rw [e, eb] at h1
+        rw [e, eb, er] at h1
         exact h1
-    | disp x t pc c k' owe bud hk hsel hc hs hg =>
+    | disp x t pc c k' owe bud rep hk hsel hc hs hg =>
       obtain ⟨he, hmax⟩ := select_some hNT hsel
-      exact NReach.step _ _ ih (NStep.dsp x.st _ t.val owe bud
+      exact NReach.step _ _ ih (NStep.dsp x.st _ t.val owe bud rep
         (DTr.dispatch x.st t c k'.sched hk he hc (dispatch_eff hs)) hmax hg)
-    | take x t owe bud hk htk hmax hown =>
-      exact NReach.step _ _ ih (NStep.take x.st t owe bud hk htk hmax hown)
-    | ev x x' t owe bud want h hdp hlk hj =>
+    | take x t owe bud rep hk htk hmax hown =>
+      exact NReach.step _ _ ih (NStep.take x.st t owe bud rep hk htk hmax hown)
+    | ev x x' t owe bud rep want h hdp hlk hj =>
       obtain ⟨o', hr, he⟩ := kn_step want hNT
-        (R := fun st o => NReach cfg P ⟨⟨st, some t⟩, o true, o false⟩)
+        (R := fun st o => NReach cfg P ⟨⟨st, some t⟩, o (some true), o (some false), o none⟩)
         (fun _ _ h => (nreach_wf h).1)
-        (fun _ o h z => by have := okz h z; cases z <;> exact this)
-        (fun a b o h e => NReach.step _ _ h (NStep.wevt a b t (o true) (o false) e))
+        (fun _ o h z => by have := okz h z; rcases z with _ | _ | _ <;> exact this)
+        (fun a b o h e => NReach.step _ _ h (NStep.wevt a b t (o (some true)) (o (some false)) (o none) e))
         (fun st o u s' h hc hr =>
-          NReach.step _ _ h (NStep.clr st (some t) (o true) (o false) u s' hc hr))
-        (fun a b o h j wj g => NReach.step _ _ h (NStep.wjob a b t (o true) (o false) j wj g))
-        (o := fun z => cond z owe bud) h hdp (Or.inl hlk) hj ih
-      have e1 : o' true = oweK owe want x.k.sched x'.k.sched := funext (he true)
-      have e2 : o' false = oweK bud want x.k.sched x'.k.sched := funext (he false)
-      rw [e1, e2] at hr
+          NReach.step _ _ h (NStep.clr st (some t) (o (some true)) (o (some false)) (o none) u s' hc hr))
+        (fun a b o h j wj g => NReach.step _ _ h (NStep.wjob a b t (o (some true)) (o (some false)) (o none) j wj g))
+        (o := pick3 owe bud rep) h hdp (Or.inl hlk) hj ih
+      have e1 : o' (some true) = oweK owe want x.k.sched x'.k.sched := funext (he (some true))
+      have e2 : o' (some false) = oweK bud want x.k.sched x'.k.sched := funext (he (some false))
+      have e3 : o' none = oweK rep want x.k.sched x'.k.sched := funext (he none)
+      rw [e1, e2, e3] at hr
       exact hr
-    | bev x l owe bud u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
+    | bev x l owe bud rep u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
       have w := (nreach_wf ih).1
       have hne := none_elig hNT w (hq harmed)
       have h1 := NReach.step _ _ ih
-        (NStep.bev x.st l owe bud u c hne hk hd hrun hrb hc hb htk hmx)
+        (NStep.bev x.st l owe bud rep u c hne hk hd hrun hrb hc hb htk hmx)
       dsimp only [KSt.st] at h1 ⊢
       rw [hs]
       exact h1
-    | ldisp x t pc c k' owe bud hk he hc hs =>
-      exact NReach.step _ _ ih (NStep.ldisp x.st t c k'.sched owe bud hk he hc (dispatch_eff hs))
-    | drop x t owe bud he => exact NReach.step _ _ ih (NStep.drop x.st t owe bud he)
-    | repend x t owe bud ho => exact NReach.step _ _ ih (NStep.repend x.st t owe bud ho)
-    | stale x t c owe bud hk ho hc =>
-      exact NReach.step _ _ ih (NStep.stale x.st t c owe bud hk ho hc)
-    | rept x t c owe bud hk ho hb hkt hc =>
-      exact NReach.step _ _ ih (NStep.rept x.st t c owe bud hk ho hb hkt hc)
-    | rdrop x t c owe bud hk he hc hpd =>
-      exact NReach.step _ _ ih (NStep.rdrop x.st t c owe bud hk he hc hpd)
-    | sec x owe bud t ht hot hr hjob hre =>
-      exact NReach.step _ _ ih (NStep.sec x.st owe bud t ht hot hr hjob hre)
+    | ldisp x t pc c k' owe bud rep hk he hc hs =>
+      exact NReach.step _ _ ih (NStep.ldisp x.st t c k'.sched owe bud rep hk he hc (dispatch_eff hs))
+    | drop x t owe bud rep he => exact NReach.step _ _ ih (NStep.drop x.st t owe bud rep he)
+    | repend x t owe bud rep ho => exact NReach.step _ _ ih (NStep.repend x.st t owe bud rep ho)
+    | stale x t c owe bud rep hk ho hc =>
+      exact NReach.step _ _ ih (NStep.stale x.st t c owe bud rep hk ho hc)
+    | rept x t c owe bud rep hk ho hb hkt hc =>
+      exact NReach.step _ _ ih (NStep.rept x.st t c owe bud rep hk ho hb hkt hc)
+    | rept2 x t c owe bud rep hk ho hr hep hc =>
+      exact NReach.step _ _ ih (NStep.rept2 x.st t c owe bud rep hk ho hr hep hc)
+    | rdrop x t c owe bud rep hk he hc hpd =>
+      exact NReach.step _ _ ih (NStep.rdrop x.st t c owe bud rep hk he hc hpd)
+    | sec x owe bud rep t ht hot hr hjob hre =>
+      exact NReach.step _ _ ih (NStep.sec x.st owe bud rep t ht hot hr hjob hre)
 
 /-- The structure invariant, the owed vectors' Tasks and the allowances at
 every state of the run. -/
 theorem knreach_wf {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
     {y : KNSt NT NR NP NL NS NE} (h : KNReach cfg P y) :
     Wf cfg P y.x.st ∧ OweOk y.owe y.x.k.sched ∧ (∀ u, y.bud u = true → y.owe u = true) ∧
+    (∀ u, y.rep u = true → y.owe u = true) ∧
     (∀ t, y.late = some t → Tk cfg (prio cfg t) y.x.k.sched) :=
   nreach_wf (knsim hNT h)
 
@@ -928,7 +954,7 @@ theorem property18N_kernel {cfg : logic.Config NT NR NP}
     (hpos : 0 < y.x.pend i + y.x.run i) :
     ∃ a, y.x.jl i = some a ∧ y.x.now < a + v.r.val :=
   property18N tasks sites p any_fpu windows ds vs tss quiet L hall hlen hNT hsok hwl hprio hbud
-    hDT hKd hL i v hv hsched ⟨y.late, y.owe, y.bud, knsim hNT hreach⟩ hpos
+    hDT hKd hL i v hv hsched ⟨y.late, y.owe, y.bud, y.rep, knsim hNT hreach⟩ hpos
 
 open rsk_analyzer (candidateOf) in
 open rsk_analyzer.terms (TaskIn Site Window Verdict) in

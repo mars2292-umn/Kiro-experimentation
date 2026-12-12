@@ -15,7 +15,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 823495,
+        "runs": 1646990,
         "max_observed": 11294,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -37,7 +37,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 242850,
+        "runs": 485700,
         "max_observed": 2269,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -59,7 +59,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 86101829,
+        "runs": 172202602,
         "max_observed": 7469,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -81,7 +81,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1188349,
+        "runs": 2376699,
         "max_observed": 3282,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -103,7 +103,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1045190,
+        "runs": 2090398,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -125,7 +125,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1045190,
+        "runs": 2090398,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -147,7 +147,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1573797,
+        "runs": 3147594,
         "max_observed": 513,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -169,7 +169,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1555497,
+        "runs": 3110994,
         "max_observed": 1777,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -191,7 +191,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1128872,
+        "runs": 2257744,
         "max_observed": 3396,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -213,7 +213,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 79062276,
+        "runs": 158123477,
         "max_observed": 294,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -235,7 +235,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 182999,
+        "runs": 365998,
         "max_observed": 788,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -257,7 +257,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 18300,
+        "runs": 36600,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -279,7 +279,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 59475,
+        "runs": 118950,
         "max_observed": 5317,
         "margin_percent": 15,
         "coverage_branch_percent": 0,
@@ -301,7 +301,7 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included"
       ],
       "measured": {
-        "runs": 1471078,
+        "runs": 2942121,
         "max_observed": 335,
         "margin_percent": 15,
         "coverage_branch_percent": 0,

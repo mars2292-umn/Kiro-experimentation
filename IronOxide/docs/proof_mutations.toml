@@ -6400,8 +6400,8 @@ expect = ["log.rs", "postcondition not satisfied"]
 id = "lean-stale-section-longer-than-a-dispatch"
 kills = "nreach_inv through stale_lvl and stale_low (the stale stub's section is at most Δ_dispatch, what the dropped Release left)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "      (ho : owe t = true) (hc : c ≤ P.Kd) :\n      NStep cfg P ⟨⟨st, some t⟩, owe, bud⟩"
-replace = "      (ho : owe t = true) (hc : c ≤ P.Kd + 1) :\n      NStep cfg P ⟨⟨st, some t⟩, owe, bud⟩"
+find = "      (ho : owe t = true) (hc : c ≤ P.Kd) :\n      NStep cfg P ⟨⟨st, some t⟩, owe, bud, rep⟩"
+replace = "      (ho : owe t = true) (hc : c ≤ P.Kd + 1) :\n      NStep cfg P ⟨⟨st, some t⟩, owe, bud, rep⟩"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -6409,8 +6409,8 @@ prover = "lean"
 id = "lean-stale-stub-without-a-debt"
 kills = "nreach_wf and nreach_inv (a stub's core takes time only for a vector that is owed: without the debt there is no account)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "  | stale (st : St NT NR NL) (t c : Nat) (owe bud : Nat → Bool) (hk : st.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
-replace = "  | stale (st : St NT NR NL) (t c : Nat) (owe bud : Nat → Bool) (hk : st.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
+find = "  | stale (st : St NT NR NL) (t c : Nat) (owe bud rep : Nat → Bool) (hk : st.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
+replace = "  | stale (st : St NT NR NL) (t c : Nat) (owe bud rep : Nat → Bool) (hk : st.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -6418,8 +6418,8 @@ prover = "lean"
 id = "lean-stale-job-runs-over-an-owed-vector"
 kills = "nreach_inv through slack_job (a Job does not execute while an owed vector can be taken: the interrupt controller's rule)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "  | job (st st' : St NT NR NL) (owe bud : Nat → Bool) (h : JTr cfg P st st')\n      (hg : Held cfg owe st.s) :"
-replace = "  | job (st st' : St NT NR NL) (owe bud : Nat → Bool) (h : JTr cfg P st st')\n      (hg : True) :"
+find = "  | job (st st' : St NT NR NL) (owe bud rep : Nat → Bool) (h : JTr cfg P st st')\n      (hg : Held cfg owe st.s) :"
+replace = "  | job (st st' : St NT NR NL) (owe bud rep : Nat → Bool) (h : JTr cfg P st st')\n      (hg : True) :"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -6436,8 +6436,8 @@ prover = "lean"
 id = "lean-stale-debt-from-no-release"
 kills = "nreach_inv through clr_gain (a vector is owed only for a Release that was pending when it was dropped: its Ojob pays)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : rel st.s t.val = 1) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud⟩"
-replace = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : True) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud⟩"
+find = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : rel st.s t.val = 1) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud, rep⟩"
+replace = "      (hs : logic.sched.Sched.clear_release st.s cfg t = ok s') (hr : True) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud, rep⟩"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -6461,10 +6461,10 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-stale-drop-leaves-more-than-a-dispatch"
-kills = "clr_gain (a dropped Release leaves one dispatch and one Budget event behind, what its Ojob holds of each, no more; until 2026-12-01 one dispatch)"
+kills = "clr_gain (a dropped Release leaves one dispatch and one Budget event behind, what its Ojob holds of each, and since 2026-12-12 its Endpoint allowance, no more; until 2026-12-01 one dispatch)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "    (hlv : prio cfg i ≤ prio cfg t.val) (hD : D ≤ P.Kd + P.Kt)"
-replace = "    (hlv : prio cfg i ≤ prio cfg t.val) (hD : D ≤ P.Kd + P.Kt + 1)"
+find = "    (hlv : prio cfg i ≤ prio cfg t.val) (hD : D ≤ P.Kd + P.Kt + P.EP t.val)"
+replace = "    (hlv : prio cfg i ≤ prio cfg t.val) (hD : D ≤ P.Kd + P.Kt + P.EP t.val + 1)"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -6530,8 +6530,8 @@ prover = "lean"
 id = "lean-stalek-job-without-the-rule"
 kills = "knsim through kn_step (over the Kernel's functions, a Job's transition is a transition of the run of Stale.lean only where no owed vector can be taken)"
 file = "proofs/aeneas/lean/Sched/StaleK.lean"
-find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : KJob cfg P x x' → Held cfg owe x.k.sched) :"
-replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : True) :"
+find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : KJob cfg P x x' → Held cfg owe x.k.sched) :"
+replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)\n      (hj : True) :"
 expect = ["Sched/StaleK.lean"]
 prover = "lean"
 
@@ -6539,8 +6539,8 @@ prover = "lean"
 id = "lean-stalek-dispatch-as-a-base-transition"
 kills = "kn_step (a dispatch is no base transition: `Kernel::dispatch` has its own, with the rule for an owed vector of a higher Priority)"
 file = "proofs/aeneas/lean/Sched/StaleK.lean"
-find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)"
-replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : True)"
+find = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)"
+replace = "  | base (x x' : KSt NT NR NP NL NS NE) (owe bud rep want : Nat → Bool) (h : KStep cfg P x x')\n      (hdp : True)"
 expect = ["Sched/StaleK.lean"]
 prover = "lean"
 
@@ -6557,8 +6557,8 @@ prover = "lean"
 id = "lean-stalek-stale-without-a-debt"
 kills = "knsim (over the Kernel's functions too, a stub's core takes time only for an owed vector)"
 file = "proofs/aeneas/lean/Sched/StaleK.lean"
-find = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
-replace = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud : Nat → Bool) (hk : x.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
+find = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)\n      (ho : owe t = true) (hc : c ≤ P.Kd) :"
+replace = "  | stale (x : KSt NT NR NP NL NS NE) (t c : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)\n      (ho : True) (hc : c ≤ P.Kd) :"
 expect = ["Sched/StaleK.lean"]
 prover = "lean"
 
@@ -6584,8 +6584,8 @@ prover = "lean"
 id = "lean-stale-arrive-periodic-arrival-twice"
 kills = "snreach_knreach (over the run with a timed stale stub, a nominal instant arrives once)"
 file = "proofs/aeneas/lean/Sched/StaleArrive.lean"
-find = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe, bud⟩ ⟨x.arrive t, l, owe, bud⟩"
-replace = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : True) : SNStep cfg P B ⟨x, l, owe, bud⟩ ⟨x.arrive t, l, owe, bud⟩"
+find = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : ∀ r, x.jl t = some r → r < x.now) : SNStep cfg P B ⟨x, l, owe, bud, rep⟩ ⟨x.arrive t, l, owe, bud, rep⟩"
+replace = "      (hnow : x.now = B.tk * nomOf x.k t)\n      (hfresh : True) : SNStep cfg P B ⟨x, l, owe, bud, rep⟩ ⟨x.arrive t, l, owe, bud, rep⟩"
 expect = ["Sched/StaleArrive.lean"]
 prover = "lean"
 
@@ -6640,8 +6640,8 @@ prover = "lean"
 id = "lean-stale-budget-event-charged-to-a-lower-vector"
 kills = "nreach_inv (the Budget event is charged to the owed vector that would be taken next: with a lower one charged, a level between the two has an owed vector and nothing to pay with)"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "      (hmx : ∀ v, owe v = true → Tk cfg (prio cfg v) st.s → prio cfg v ≤ prio cfg u) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud⟩"
-replace = "      (hmx : True) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud⟩"
+find = "      (hmx : ∀ v, owe v = true → Tk cfg (prio cfg v) st.s → prio cfg v ≤ prio cfg u) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud, rep⟩"
+replace = "      (hmx : True) :\n      NStep cfg P ⟨⟨st, l⟩, owe, bud, rep⟩"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -9186,8 +9186,8 @@ prover = "lean"
 id = "lean-sec-owes-without-paying"
 kills = "nreach_inv, the case `sec` (Sched/Stale.lean, 2026-12-10): the second entry of a dispatched Job's own vector is owed against one dispatch the Job gives up from its own account; with the vector owed and the account as it was, the level's window does not hold the debt"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "        ⟨⟨{ st with re := Function.update st.re t (st.re t - P.Kd) }, none⟩,\n          Function.update owe t true, bud⟩\n"
-replace = "        ⟨⟨{ st with re := Function.update st.re t (st.re t) }, none⟩,\n          Function.update owe t true, bud⟩\n"
+find = "        ⟨⟨{ st with re := Function.update st.re t (st.re t - P.Kd) }, none⟩,\n          Function.update owe t true, bud, rep⟩\n"
+replace = "        ⟨⟨{ st with re := Function.update st.re t (st.re t) }, none⟩,\n          Function.update owe t true, bud, rep⟩\n"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -9297,8 +9297,8 @@ package = "rsk-analyzer"
 id = "lean-rdrop-without-paying"
 kills = "nreach_inv, the case `rdrop` (Sched/Stale.lean, 2026-12-10): the section of a stub's core that pends its own vector again over an owed unwind is paid from the pending Release's execution allowance; with the allowance as it was, the work owed on the Task's account grows by the section and the level's window does not hold"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t - P.Kd), ks := c, kp := t },\n          none⟩, owe, bud⟩\n"
-replace = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t), ks := c, kp := t },\n          none⟩, owe, bud⟩\n"
+find = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t - P.Kd), ks := c, kp := t },\n          none⟩, owe, bud, rep⟩\n"
+replace = "        ⟨⟨{ st with pend := Function.update st.pend t (st.pend t), ks := c, kp := t },\n          none⟩, owe, bud, rep⟩\n"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -9326,8 +9326,8 @@ prover = "lean"
 id = "lean-rept-keeps-the-allowance"
 kills = "nreach_inv, the case `rept` (Sched/Stale.lean, 2026-12-11): the timed core of an owed stub that returns with its vector pending again is paid from the dropped Release's allowance for one Budget event, which is then spent; with the allowance kept, the section has no payer and the level's window does not hold the debt"
 file = "proofs/aeneas/lean/Sched/Stale.lean"
-find = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, Function.update bud t false⟩\n"
-replace = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, bud⟩\n"
+find = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, Function.update bud t false, rep⟩\n"
+replace = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, bud, rep⟩\n"
 expect = ["Sched/Stale.lean"]
 prover = "lean"
 
@@ -9500,4 +9500,51 @@ file = "proofs/aeneas/lean/Sched/FollowsWitness.lean"
 find = "  KReach cfg P x ∧ x.ks = 0 ∧ ∀ u, rel x.k.sched u ≠ 1"
 replace = "  KReach cfg P x ∧ x.ks = 0 ∧ ∀ u, rel x.k.sched u ≠ 2"
 expect = ["Sched/FollowsWitness.lean"]
+prover = "lean"
+
+# 2026-12-12: the third allowance of a dropped Release (one timed re-pend of its stub's vector).
+
+[[mutation]]
+id = "lean-rept2-keeps-the-allowance"
+kills = "nstep_inv and nstep_wf, the case `rept2` (Sched/Stale.lean, 2026-12-12): the timed core of an owed stub that returns with its vector pending again is paid from the dropped Release's third allowance, which is then spent; with the allowance kept, the section has no payer"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, bud, Function.update rep t false⟩\n"
+replace = "        ⟨⟨{ st with ks := c, kp := t }, none⟩, owe, bud, rep⟩\n"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-rept2-without-the-endpoint-allowance"
+kills = "nstep_inv, the case `rept2` (Sched/Stale.lean, 2026-12-12): the third allowance is worth a dispatch only for a Task whose Endpoint allowance holds one (`Kd ≤ EP t`), which is what the dropped Release leaves beside its dispatch and its Budget event; without that premise the allowance may be worth nothing"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "      (ho : owe t = true) (hr : rep t = true) (hep : P.Kd ≤ P.EP t) (hc : c ≤ P.Kd) :\n      NStep cfg P"
+replace = "      (ho : owe t = true) (hr : rep t = true) (hep : True) (hc : c ≤ P.Kd) :\n      NStep cfg P"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-stale-keeps-the-third-allowance"
+kills = "nstep_wf, the case `stale` (Sched/Stale.lean, 2026-12-12): the stub that runs for a dropped Release ends the debt and with it both allowances; a third allowance kept past the debt would be one of a vector that is not owed"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "          Function.update bud t false, Function.update rep t false⟩\n  | rept"
+replace = "          Function.update bud t false, rep⟩\n  | rept"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-knstep-rept2-without-the-allowance"
+kills = "knsim, the case `rept2` (Sched/StaleK.lean, 2026-12-12): over the Kernel's functions the timed re-pend is paid from the third allowance only where it is unused"
+file = "proofs/aeneas/lean/Sched/StaleK.lean"
+find = "      (ho : owe t = true) (hr : rep t = true) (hep : P.Kd ≤ P.EP t) (hc : c ≤ P.Kd) :\n      KNStep cfg P"
+replace = "      (ho : owe t = true) (hr : True) (hep : P.Kd ≤ P.EP t) (hc : c ≤ P.Kd) :\n      KNStep cfg P"
+expect = ["Sched/StaleK.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-wcoreq2-without-the-allowance"
+kills = "jr_sim, the case `wcoreQ2` (Sched/NvicStaleRun.lean, 2026-12-12): beside an execution of the machine, a stub's core that returns with its owed vector pending again takes its time from the third allowance only where that allowance is unused"
+file = "proofs/aeneas/lean/Sched/NvicStaleRun.lean"
+find = "      (hrp : y1.rep t.val = true) (hep : P.Kd ≤ P.EP t.val)"
+replace = "      (hrp : True) (hep : P.Kd ≤ P.EP t.val)"
+expect = ["Sched/NvicStaleRun.lean"]
 prover = "lean"

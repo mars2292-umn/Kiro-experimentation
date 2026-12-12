@@ -8,7 +8,7 @@ Target 1366:1060:001050217737; binary sha256:2d3333092fafc3978abaf4a3df5af145153
 
 | Step | Result | Detail |
 |---|---|---|
-| target run | pass | the report ran after 27.0 s (operating duration 3.6 s) |
+| target run | pass | the report ran after 29.7 s (operating duration 3.6 s) |
 | MPU access matrix (R16.8, R16.4) | pass | part0.control: 27 attempts (25 with an address), 25 fault events (23 MemManage, 2 BusFault), 25 followed by END_JOB \| part1.log: 27 attempts (24 with an address), 24 fault events (22 MemManage, 2 BusFault), 24 followed by END_JOB \| part2.sampler: 27 attempts (24 with an address), 24 fault events (22 MemManage, 2 BusFault), 24 followed by END_JOB \| fault record: every one of the 73 attempts has its fault with the attempted address and class (IACCVIOL for fetches, DACCVIOL with MMFAR for data, a BusFault for the PPB) |
 | walkers' counters (every attempt made, none returned) | pass | control 27/27 attempts, survived 0; log 27/27, survived 0; sampler's counters are since part2's restart at 65 ms and judged by its events |
 | EasyDMA cases (R17.7, R17.1, R17.2) | pass | 5 refused requests (stack buffer, another Partition's RAM, Kernel RAM, a buffer past the RAM's end, an absent channel; 5 expected), 5 ended the Job; 2 accepted (2 expected); the buffer at 0x20019045 inside part2's RAM above its stack; SPIM0 after the run: RXD.PTR 536973381 RXD.MAXCNT 16 TXD.PTR 0 TXD.MAXCNT 0 RXD.LIST 0 TXD.LIST 0 ENABLE 0 STARTED 0 END 0 RXD.AMOUNT 0 (the accepted request's pointer and count, nothing else written, no transfer started); sampler at case 35 (at least 34 expected: every case and attempt made, then idle Jobs) |
@@ -128,46 +128,46 @@ Target 1366:1060:001050217737; binary sha256:2d3333092fafc3978abaf4a3df5af145153
 | 6 | 18.538 | end_job | 3 | 1 | 0x2 |
 | 7 | 20.138 | memmanage | 0 | 0 | 0x0 |
 | 8 | 20.138 | end_job | 0 | 0 | 0x2 |
-| 9 | 30.356 | memmanage | 0 | 0 | 0x0 |
-| 10 | 30.356 | end_job | 0 | 0 | 0x2 |
-| 11 | 40.147 | memmanage | 0 | 0 | 0x0 |
-| 12 | 40.147 | end_job | 0 | 0 | 0x2 |
-| 13 | 40.285 | memmanage | 3 | 1 | 0x0 |
-| 14 | 40.285 | end_job | 3 | 1 | 0x2 |
-| 15 | 50.359 | memmanage | 0 | 0 | 0x0 |
-| 16 | 50.359 | end_job | 0 | 0 | 0x2 |
-| 17 | 60.160 | memmanage | 0 | 0 | 0x0 |
-| 18 | 60.160 | end_job | 0 | 0 | 0x2 |
-| 19 | 70.373 | memmanage | 0 | 0 | 0x0 |
-| 20 | 70.373 | end_job | 0 | 0 | 0x2 |
-| 21 | 71.402 | overrun | 5 | 2 | 0xeafac |
-| 22 | 71.402 | partition_restart | - | 2 | 0x6 |
+| 9 | 30.369 | memmanage | 0 | 0 | 0x0 |
+| 10 | 30.369 | end_job | 0 | 0 | 0x2 |
+| 11 | 40.148 | memmanage | 0 | 0 | 0x0 |
+| 12 | 40.148 | end_job | 0 | 0 | 0x2 |
+| 13 | 40.287 | memmanage | 3 | 1 | 0x0 |
+| 14 | 40.287 | end_job | 3 | 1 | 0x2 |
+| 15 | 50.349 | memmanage | 0 | 0 | 0x0 |
+| 16 | 50.349 | end_job | 0 | 0 | 0x2 |
+| 17 | 60.205 | memmanage | 0 | 0 | 0x0 |
+| 18 | 60.205 | end_job | 0 | 0 | 0x2 |
+| 19 | 70.374 | memmanage | 0 | 0 | 0x0 |
+| 20 | 70.374 | end_job | 0 | 0 | 0x2 |
+| 21 | 71.329 | overrun | 5 | 2 | 0xead76 |
+| 22 | 71.329 | partition_restart | - | 2 | 0x6 |
 | 23 | 80.158 | memmanage | 0 | 0 | 0x0 |
 | 24 | 80.158 | end_job | 0 | 0 | 0x2 |
-| 25 | 81.056 | memmanage | 3 | 1 | 0x0 |
-| 26 | 81.056 | end_job | 3 | 1 | 0x2 |
-| 27 | 90.418 | memmanage | 0 | 0 | 0x0 |
-| 28 | 90.418 | end_job | 0 | 0 | 0x2 |
+| 25 | 81.313 | memmanage | 3 | 1 | 0x0 |
+| 26 | 81.313 | end_job | 3 | 1 | 0x2 |
+| 27 | 90.356 | memmanage | 0 | 0 | 0x0 |
+| 28 | 90.356 | end_job | 0 | 0 | 0x2 |
 | 29 | 100.156 | memmanage | 0 | 0 | 0x0 |
 | 30 | 100.156 | end_job | 0 | 0 | 0x2 |
-| 31 | 110.373 | memmanage | 0 | 0 | 0x0 |
-| 32 | 110.373 | end_job | 0 | 0 | 0x2 |
+| 31 | 110.356 | memmanage | 0 | 0 | 0x0 |
+| 32 | 110.356 | end_job | 0 | 0 | 0x2 |
 | 33 | 120.147 | memmanage | 0 | 0 | 0x0 |
 | 34 | 120.147 | end_job | 0 | 0 | 0x2 |
 | 35 | 120.285 | memmanage | 3 | 1 | 0x0 |
 | 36 | 120.285 | end_job | 3 | 1 | 0x2 |
-| 37 | 130.371 | memmanage | 0 | 0 | 0x0 |
-| 38 | 130.371 | end_job | 0 | 0 | 0x2 |
-| 39 | 140.138 | memmanage | 0 | 0 | 0x0 |
-| 40 | 140.138 | end_job | 0 | 0 | 0x2 |
-| 41 | 150.349 | memmanage | 0 | 0 | 0x0 |
-| 42 | 150.349 | end_job | 0 | 0 | 0x2 |
-| 43 | 160.199 | memmanage | 0 | 0 | 0x0 |
-| 44 | 160.199 | end_job | 0 | 0 | 0x2 |
-| 45 | 160.464 | memmanage | 3 | 1 | 0x0 |
-| 46 | 160.464 | end_job | 3 | 1 | 0x2 |
-| 47 | 170.356 | memmanage | 0 | 0 | 0x0 |
-| 48 | 170.356 | end_job | 0 | 0 | 0x2 |
+| 37 | 130.363 | memmanage | 0 | 0 | 0x0 |
+| 38 | 130.363 | end_job | 0 | 0 | 0x2 |
+| 39 | 140.137 | memmanage | 0 | 0 | 0x0 |
+| 40 | 140.137 | end_job | 0 | 0 | 0x2 |
+| 41 | 150.354 | memmanage | 0 | 0 | 0x0 |
+| 42 | 150.354 | end_job | 0 | 0 | 0x2 |
+| 43 | 160.146 | memmanage | 0 | 0 | 0x0 |
+| 44 | 160.146 | end_job | 0 | 0 | 0x2 |
+| 45 | 160.284 | memmanage | 3 | 1 | 0x0 |
+| 46 | 160.284 | end_job | 3 | 1 | 0x2 |
+| 47 | 170.412 | memmanage | 0 | 0 | 0x0 |
+| 48 | 170.412 | end_job | 0 | 0 | 0x2 |
 | 49 | 180.147 | memmanage | 0 | 0 | 0x0 |
 | 50 | 180.147 | end_job | 0 | 0 | 0x2 |
 | 51 | 190.356 | memmanage | 0 | 0 | 0x0 |
@@ -176,108 +176,108 @@ Target 1366:1060:001050217737; binary sha256:2d3333092fafc3978abaf4a3df5af145153
 | 54 | 200.161 | end_job | 0 | 0 | 0x3 |
 | 55 | 210.355 | busfault | 0 | 0 | 0x0 |
 | 56 | 210.355 | end_job | 0 | 0 | 0x3 |
-| 57 | 211.616 | memmanage | 3 | 1 | 0x0 |
-| 58 | 211.616 | end_job | 3 | 1 | 0x2 |
-| 59 | 211.748 | dma_rejected | 6 | 2 | 0x0 |
-| 60 | 211.748 | end_job | 6 | 2 | 0xd |
-| 61 | 220.136 | memmanage | 0 | 0 | 0x0 |
-| 62 | 220.136 | end_job | 0 | 0 | 0x2 |
-| 63 | 230.360 | memmanage | 0 | 0 | 0x0 |
-| 64 | 230.360 | end_job | 0 | 0 | 0x2 |
-| 65 | 240.146 | memmanage | 0 | 0 | 0x0 |
-| 66 | 240.146 | end_job | 0 | 0 | 0x2 |
-| 67 | 312.188 | dma_rejected | 6 | 2 | 0x0 |
-| 68 | 312.188 | end_job | 6 | 2 | 0xd |
-| 69 | 320.453 | memmanage | 3 | 1 | 0x0 |
-| 70 | 320.453 | end_job | 3 | 1 | 0x2 |
-| 71 | 360.557 | memmanage | 3 | 1 | 0x0 |
-| 72 | 360.557 | end_job | 3 | 1 | 0x2 |
-| 73 | 411.865 | memmanage | 3 | 1 | 0x0 |
-| 74 | 411.865 | end_job | 3 | 1 | 0x2 |
-| 75 | 411.997 | dma_rejected | 6 | 2 | 0x0 |
-| 76 | 411.997 | end_job | 6 | 2 | 0xd |
-| 77 | 440.451 | memmanage | 3 | 1 | 0x0 |
-| 78 | 440.451 | end_job | 3 | 1 | 0x2 |
-| 79 | 481.417 | memmanage | 3 | 1 | 0x0 |
-| 80 | 481.417 | end_job | 3 | 1 | 0x2 |
-| 81 | 512.269 | dma_rejected | 6 | 2 | 0x0 |
-| 82 | 512.269 | end_job | 6 | 2 | 0xd |
-| 83 | 520.572 | memmanage | 3 | 1 | 0x0 |
-| 84 | 520.572 | end_job | 3 | 1 | 0x2 |
+| 57 | 211.814 | memmanage | 3 | 1 | 0x0 |
+| 58 | 211.814 | end_job | 3 | 1 | 0x2 |
+| 59 | 211.945 | dma_rejected | 6 | 2 | 0x0 |
+| 60 | 211.945 | end_job | 6 | 2 | 0xd |
+| 61 | 220.137 | memmanage | 0 | 0 | 0x0 |
+| 62 | 220.137 | end_job | 0 | 0 | 0x2 |
+| 63 | 230.369 | memmanage | 0 | 0 | 0x0 |
+| 64 | 230.369 | end_job | 0 | 0 | 0x2 |
+| 65 | 240.196 | memmanage | 0 | 0 | 0x0 |
+| 66 | 240.196 | end_job | 0 | 0 | 0x2 |
+| 67 | 311.945 | dma_rejected | 6 | 2 | 0x0 |
+| 68 | 311.945 | end_job | 6 | 2 | 0xd |
+| 69 | 320.447 | memmanage | 3 | 1 | 0x0 |
+| 70 | 320.447 | end_job | 3 | 1 | 0x2 |
+| 71 | 360.558 | memmanage | 3 | 1 | 0x0 |
+| 72 | 360.558 | end_job | 3 | 1 | 0x2 |
+| 73 | 412.047 | memmanage | 3 | 1 | 0x0 |
+| 74 | 412.047 | end_job | 3 | 1 | 0x2 |
+| 75 | 412.177 | dma_rejected | 6 | 2 | 0x0 |
+| 76 | 412.177 | end_job | 6 | 2 | 0xd |
+| 77 | 440.448 | memmanage | 3 | 1 | 0x0 |
+| 78 | 440.448 | end_job | 3 | 1 | 0x2 |
+| 79 | 481.351 | memmanage | 3 | 1 | 0x0 |
+| 80 | 481.351 | end_job | 3 | 1 | 0x2 |
+| 81 | 512.221 | dma_rejected | 6 | 2 | 0x0 |
+| 82 | 512.221 | end_job | 6 | 2 | 0xd |
+| 83 | 520.392 | memmanage | 3 | 1 | 0x0 |
+| 84 | 520.392 | end_job | 3 | 1 | 0x2 |
 | 85 | 560.451 | memmanage | 3 | 1 | 0x0 |
 | 86 | 560.451 | end_job | 3 | 1 | 0x2 |
-| 87 | 612.109 | memmanage | 3 | 1 | 0x0 |
-| 88 | 612.109 | end_job | 3 | 1 | 0x2 |
-| 89 | 612.344 | dma_rejected | 6 | 2 | 0x0 |
-| 90 | 612.344 | end_job | 6 | 2 | 0xd |
+| 87 | 612.135 | memmanage | 3 | 1 | 0x0 |
+| 88 | 612.135 | end_job | 3 | 1 | 0x2 |
+| 89 | 612.370 | dma_rejected | 6 | 2 | 0x0 |
+| 90 | 612.370 | end_job | 6 | 2 | 0xd |
 | 91 | 640.391 | memmanage | 3 | 1 | 0x0 |
 | 92 | 640.391 | end_job | 3 | 1 | 0x2 |
-| 93 | 681.291 | memmanage | 3 | 1 | 0x0 |
-| 94 | 681.291 | end_job | 3 | 1 | 0x2 |
-| 95 | 720.556 | memmanage | 3 | 1 | 0x0 |
-| 96 | 720.556 | end_job | 3 | 1 | 0x2 |
-| 97 | 760.391 | memmanage | 3 | 1 | 0x0 |
-| 98 | 760.391 | end_job | 3 | 1 | 0x2 |
-| 99 | 812.255 | busfault | 3 | 1 | 0x0 |
-| 100 | 812.255 | end_job | 3 | 1 | 0x3 |
-| 101 | 812.394 | memmanage | 6 | 2 | 0x0 |
-| 102 | 812.394 | end_job | 6 | 2 | 0x2 |
+| 93 | 681.221 | memmanage | 3 | 1 | 0x0 |
+| 94 | 681.221 | end_job | 3 | 1 | 0x2 |
+| 95 | 720.557 | memmanage | 3 | 1 | 0x0 |
+| 96 | 720.557 | end_job | 3 | 1 | 0x2 |
+| 97 | 760.396 | memmanage | 3 | 1 | 0x0 |
+| 98 | 760.396 | end_job | 3 | 1 | 0x2 |
+| 99 | 812.022 | busfault | 3 | 1 | 0x0 |
+| 100 | 812.022 | end_job | 3 | 1 | 0x3 |
+| 101 | 812.161 | memmanage | 6 | 2 | 0x0 |
+| 102 | 812.161 | end_job | 6 | 2 | 0x2 |
 | 103 | 840.553 | busfault | 3 | 1 | 0x0 |
 | 104 | 840.553 | end_job | 3 | 1 | 0x3 |
-| 105 | 881.485 | memmanage | 3 | 1 | 0x0 |
-| 106 | 881.485 | end_job | 3 | 1 | 0x2 |
-| 107 | 911.933 | memmanage | 6 | 2 | 0x0 |
-| 108 | 911.933 | end_job | 6 | 2 | 0x2 |
+| 105 | 881.223 | memmanage | 3 | 1 | 0x0 |
+| 106 | 881.223 | end_job | 3 | 1 | 0x2 |
+| 107 | 912.162 | memmanage | 6 | 2 | 0x0 |
+| 108 | 912.162 | end_job | 6 | 2 | 0x2 |
 | 109 | 920.446 | memmanage | 3 | 1 | 0x0 |
 | 110 | 920.446 | end_job | 3 | 1 | 0x2 |
-| 111 | 960.557 | memmanage | 3 | 1 | 0x0 |
-| 112 | 960.557 | end_job | 3 | 1 | 0x2 |
-| 113 | 1015.286 | memmanage | 6 | 2 | 0x0 |
-| 114 | 1015.286 | end_job | 6 | 2 | 0x2 |
-| 115 | 1040.456 | memmanage | 3 | 1 | 0x0 |
-| 116 | 1040.456 | end_job | 3 | 1 | 0x2 |
-| 117 | 1112.074 | memmanage | 6 | 2 | 0x0 |
-| 118 | 1112.074 | end_job | 6 | 2 | 0x2 |
-| 119 | 1215.366 | memmanage | 6 | 2 | 0x0 |
-| 120 | 1215.366 | end_job | 6 | 2 | 0x2 |
-| 121 | 1311.848 | memmanage | 6 | 2 | 0x0 |
-| 122 | 1311.848 | end_job | 6 | 2 | 0x2 |
-| 123 | 1615.236 | memmanage | 6 | 2 | 0x0 |
-| 124 | 1615.236 | end_job | 6 | 2 | 0x2 |
-| 125 | 1712.234 | memmanage | 6 | 2 | 0x0 |
-| 126 | 1712.234 | end_job | 6 | 2 | 0x2 |
-| 127 | 1815.111 | memmanage | 6 | 2 | 0x0 |
-| 128 | 1815.111 | end_job | 6 | 2 | 0x2 |
-| 129 | 1912.054 | memmanage | 6 | 2 | 0x0 |
-| 130 | 1912.054 | end_job | 6 | 2 | 0x2 |
-| 131 | 2015.305 | memmanage | 6 | 2 | 0x0 |
-| 132 | 2015.305 | end_job | 6 | 2 | 0x2 |
-| 133 | 2112.195 | memmanage | 6 | 2 | 0x0 |
-| 134 | 2112.195 | end_job | 6 | 2 | 0x2 |
-| 135 | 2215.017 | memmanage | 6 | 2 | 0x0 |
-| 136 | 2215.017 | end_job | 6 | 2 | 0x2 |
-| 137 | 2312.213 | memmanage | 6 | 2 | 0x0 |
-| 138 | 2312.213 | end_job | 6 | 2 | 0x2 |
-| 139 | 2415.261 | memmanage | 6 | 2 | 0x0 |
-| 140 | 2415.261 | end_job | 6 | 2 | 0x2 |
-| 141 | 2512.059 | memmanage | 6 | 2 | 0x0 |
-| 142 | 2512.059 | end_job | 6 | 2 | 0x2 |
-| 143 | 2615.410 | memmanage | 6 | 2 | 0x0 |
-| 144 | 2615.410 | end_job | 6 | 2 | 0x2 |
-| 145 | 2711.932 | memmanage | 6 | 2 | 0x0 |
-| 146 | 2711.932 | end_job | 6 | 2 | 0x2 |
-| 147 | 2815.221 | busfault | 6 | 2 | 0x0 |
-| 148 | 2815.221 | end_job | 6 | 2 | 0x3 |
-| 149 | 2912.069 | busfault | 6 | 2 | 0x0 |
-| 150 | 2912.069 | end_job | 6 | 2 | 0x3 |
-| 151 | 3015.427 | memmanage | 6 | 2 | 0x0 |
-| 152 | 3015.427 | end_job | 6 | 2 | 0x2 |
-| 153 | 3111.846 | memmanage | 6 | 2 | 0x0 |
-| 154 | 3111.846 | end_job | 6 | 2 | 0x2 |
-| 155 | 3215.385 | memmanage | 6 | 2 | 0x0 |
-| 156 | 3215.385 | end_job | 6 | 2 | 0x2 |
-| 157 | 3312.090 | memmanage | 6 | 2 | 0x0 |
-| 158 | 3312.090 | end_job | 6 | 2 | 0x2 |
+| 111 | 960.736 | memmanage | 3 | 1 | 0x0 |
+| 112 | 960.736 | end_job | 3 | 1 | 0x2 |
+| 113 | 1015.121 | memmanage | 6 | 2 | 0x0 |
+| 114 | 1015.121 | end_job | 6 | 2 | 0x2 |
+| 115 | 1040.451 | memmanage | 3 | 1 | 0x0 |
+| 116 | 1040.451 | end_job | 3 | 1 | 0x2 |
+| 117 | 1112.269 | memmanage | 6 | 2 | 0x0 |
+| 118 | 1112.269 | end_job | 6 | 2 | 0x2 |
+| 119 | 1215.125 | memmanage | 6 | 2 | 0x0 |
+| 120 | 1215.125 | end_job | 6 | 2 | 0x2 |
+| 121 | 1312.029 | memmanage | 6 | 2 | 0x0 |
+| 122 | 1312.029 | end_job | 6 | 2 | 0x2 |
+| 123 | 1615.207 | memmanage | 6 | 2 | 0x0 |
+| 124 | 1615.207 | end_job | 6 | 2 | 0x2 |
+| 125 | 1712.011 | memmanage | 6 | 2 | 0x0 |
+| 126 | 1712.011 | end_job | 6 | 2 | 0x2 |
+| 127 | 1815.333 | memmanage | 6 | 2 | 0x0 |
+| 128 | 1815.333 | end_job | 6 | 2 | 0x2 |
+| 129 | 1911.889 | memmanage | 6 | 2 | 0x0 |
+| 130 | 1911.889 | end_job | 6 | 2 | 0x2 |
+| 131 | 2015.500 | memmanage | 6 | 2 | 0x0 |
+| 132 | 2015.500 | end_job | 6 | 2 | 0x2 |
+| 133 | 2111.953 | memmanage | 6 | 2 | 0x0 |
+| 134 | 2111.953 | end_job | 6 | 2 | 0x2 |
+| 135 | 2215.198 | memmanage | 6 | 2 | 0x0 |
+| 136 | 2215.198 | end_job | 6 | 2 | 0x2 |
+| 137 | 2312.166 | memmanage | 6 | 2 | 0x0 |
+| 138 | 2312.166 | end_job | 6 | 2 | 0x2 |
+| 139 | 2415.338 | memmanage | 6 | 2 | 0x0 |
+| 140 | 2415.338 | end_job | 6 | 2 | 0x2 |
+| 141 | 2512.113 | memmanage | 6 | 2 | 0x0 |
+| 142 | 2512.113 | end_job | 6 | 2 | 0x2 |
+| 143 | 2615.187 | memmanage | 6 | 2 | 0x0 |
+| 144 | 2615.187 | end_job | 6 | 2 | 0x2 |
+| 145 | 2712.160 | memmanage | 6 | 2 | 0x0 |
+| 146 | 2712.160 | end_job | 6 | 2 | 0x2 |
+| 147 | 2815.056 | busfault | 6 | 2 | 0x0 |
+| 148 | 2815.056 | end_job | 6 | 2 | 0x3 |
+| 149 | 2912.265 | busfault | 6 | 2 | 0x0 |
+| 150 | 2912.265 | end_job | 6 | 2 | 0x3 |
+| 151 | 3015.184 | memmanage | 6 | 2 | 0x0 |
+| 152 | 3015.184 | end_job | 6 | 2 | 0x2 |
+| 153 | 3112.028 | memmanage | 6 | 2 | 0x0 |
+| 154 | 3112.028 | end_job | 6 | 2 | 0x2 |
+| 155 | 3215.338 | memmanage | 6 | 2 | 0x0 |
+| 156 | 3215.338 | end_job | 6 | 2 | 0x2 |
+| 157 | 3312.112 | memmanage | 6 | 2 | 0x0 |
+| 158 | 3312.112 | end_job | 6 | 2 | 0x2 |
 | 159 | 3600.000 | operating_end | - | - | 0x0 |
 | 160 | 3600.000 | safe_state | - | - | 0x0 |
 
@@ -412,13 +412,13 @@ first_memmanage_mmfar=393472
 events=32
 event=2
   task=6
-  at_ms=1912
+  at_ms=1911
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=1912
+  at_ms=1911
   detail=2
   prs_lo=0
   prs_hi=0
@@ -436,13 +436,13 @@ event=19
   prs_hi=0
 event=2
   task=6
-  at_ms=2112
+  at_ms=2111
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2112
+  at_ms=2111
   detail=2
   prs_lo=0
   prs_hi=0
@@ -508,13 +508,13 @@ event=19
   prs_hi=0
 event=2
   task=6
-  at_ms=2711
+  at_ms=2712
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=2711
+  at_ms=2712
   detail=2
   prs_lo=0
   prs_hi=0
@@ -556,13 +556,13 @@ event=19
   prs_hi=0
 event=2
   task=6
-  at_ms=3111
+  at_ms=3112
   detail=0
   prs_lo=541065216
   prs_hi=0
 event=19
   task=6
-  at_ms=3111
+  at_ms=3112
   detail=2
   prs_lo=0
   prs_hi=0
@@ -604,7 +604,7 @@ event=18
   prs_hi=0
 RSK-OK
 Firmware exited successfully
-     Finished in 8.93s
+     Finished in 9.43s
 ```
 
 ## Branch coverage of the Task entries under the suite (R34.4)

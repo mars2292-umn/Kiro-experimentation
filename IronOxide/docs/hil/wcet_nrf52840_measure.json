@@ -14,13 +14,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (timer, intake), 4996 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (timer), 5432 cycles",
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 18000,
+        "runs": 36000,
         "max_observed": 30612,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -42,14 +43,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "5999 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2880 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2752 cycles",
+        "branch coverage 100 % of the inputs (0 of 0 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 5999,
+        "runs": 11998,
         "max_observed": 7735,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 100,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -60,7 +61,7 @@
     },
     {
       "item": "part0.sensor",
-      "wcet_cycles": 400512,
+      "wcet_cycles": 401041,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -71,14 +72,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "8999 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 6 (dispatch, timer, intake), 17264 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 6 (dispatch, timer, intake), 17640 cycles",
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 8999,
-        "max_observed": 348271,
+        "runs": 17998,
+        "max_observed": 348731,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -89,7 +90,7 @@
     },
     {
       "item": "part1.log",
-      "wcet_cycles": 255886,
+      "wcet_cycles": 260325,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -101,13 +102,14 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "4500 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (dispatch, intake), 5541 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8422 cycles",
+        "branch coverage 88 % of the inputs (16 of 18 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 4500,
-        "max_observed": 222509,
+        "runs": 9000,
+        "max_observed": 226369,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 88,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -118,7 +120,7 @@
     },
     {
       "item": "part1.pulse",
-      "wcet_cycles": 8651,
+      "wcet_cycles": 8709,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -129,14 +131,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "9999 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2808 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 1 (timer), 2768 cycles",
+        "branch coverage 100 % of the inputs (6 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 9999,
-        "max_observed": 7522,
+        "runs": 19998,
+        "max_observed": 7573,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 100,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -158,14 +160,14 @@
         "the Task entry: one Job's execution from the Budget accounting (R18.1)",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "7200 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 3 (dispatch, timer, intake), 8454 cycles"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: 2 (dispatch, intake), 5626 cycles",
+        "branch coverage 76 % of the inputs (29 of 38 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 7200,
+        "runs": 14400,
         "max_observed": 29609,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 76,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -188,13 +190,14 @@
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
         "1800 executions, below PAR-02's 10000",
-        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none"
+        "Kernel entries that interrupted the longest Job, their Rust halves inside its execution: none",
+        "branch coverage 73 % of the inputs (28 of 38 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 1800,
+        "runs": 3600,
         "max_observed": 27614,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 73,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -205,7 +208,7 @@
     },
     {
       "item": "part0.control#cs:state",
-      "wcet_cycles": 5185,
+      "wcet_cycles": 9380,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -215,13 +218,14 @@
       "conditions": [
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
-        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)"
+        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 18000,
-        "max_observed": 4508,
+        "runs": 36000,
+        "max_observed": 8156,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -232,7 +236,7 @@
     },
     {
       "item": "part0.control#cs:in_cs",
-      "wcet_cycles": 4482,
+      "wcet_cycles": 5040,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -242,13 +246,14 @@
       "conditions": [
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
-        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)"
+        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 18000,
-        "max_observed": 3897,
+        "runs": 36000,
+        "max_observed": 4382,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -270,13 +275,13 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "8999 executions, below PAR-02's 10000"
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 8999,
+        "runs": 17998,
         "max_observed": 329213,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -287,34 +292,7 @@
     },
     {
       "item": "part0.sensor#cs:in_cs",
-      "wcet_cycles": 5078,
-      "method": "measured",
-      "tool": "rsk-hil Budget-accounting record",
-      "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
-      "target": "nrf52840_coverage/r0p1",
-      "clock_hz": 64000000,
-      "icache": "off",
-      "conditions": [
-        "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
-        "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
-        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)"
-      ],
-      "measured": {
-        "runs": 17998,
-        "max_observed": 4415,
-        "margin_percent": 15,
-        "coverage_branch_percent": 0,
-        "scenarios": [
-          "nrf52840_measure (180 s)",
-          "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
-          "floating-point context preservation (R34.5): triggered by every Job of `filter` (an FPU Task, its context saved and restored around every preemption) and not triggered by the other Tasks' Jobs",
-          "preemption at the maximum rate the Task_Model permits (R34.5): every periodic Task released at its period and offset, every sporadic Task at its MIT"
-        ]
-      }
-    },
-    {
-      "item": "part2.filter#cs:stats",
-      "wcet_cycles": 7405,
+      "wcet_cycles": 5178,
       "method": "measured",
       "tool": "rsk-hil Budget-accounting record",
       "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
@@ -325,13 +303,41 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "7200 executions, below PAR-02's 10000"
+        "branch coverage 83 % of the inputs (5 of 6 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 7200,
-        "max_observed": 6439,
+        "runs": 35996,
+        "max_observed": 4502,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 83,
+        "scenarios": [
+          "nrf52840_measure (180 s)",
+          "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
+          "floating-point context preservation (R34.5): triggered by every Job of `filter` (an FPU Task, its context saved and restored around every preemption) and not triggered by the other Tasks' Jobs",
+          "preemption at the maximum rate the Task_Model permits (R34.5): every periodic Task released at its period and offset, every sporadic Task at its MIT"
+        ]
+      }
+    },
+    {
+      "item": "part2.filter#cs:stats",
+      "wcet_cycles": 7479,
+      "method": "measured",
+      "tool": "rsk-hil Budget-accounting record",
+      "binary_hash": "sha256:b8e10aa04790676d4b7ad4b067475a3546efa4de832213b7570c0ea682a223a5",
+      "target": "nrf52840_coverage/r0p1",
+      "clock_hz": 64000000,
+      "icache": "off",
+      "conditions": [
+        "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
+        "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
+        "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
+        "branch coverage 76 % of the inputs (29 of 38 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
+      ],
+      "measured": {
+        "runs": 14400,
+        "max_observed": 6503,
+        "margin_percent": 15,
+        "coverage_branch_percent": 76,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",
@@ -353,13 +359,14 @@
         "the Critical_Section: execution from the lock's return to the unlock's entry, from the Budget accounting",
         "HIL build (trace-ram, trace-pins): the instrumentation's cost is included (R34.7)",
         "cycle-counter read cost 1 cycles calibrated at instant 0 (R34.3)",
-        "1800 executions, below PAR-02's 10000"
+        "1800 executions, below PAR-02's 10000",
+        "branch coverage 73 % of the inputs (28 of 38 branch outcomes of the body and its crate's helpers) from the coverage build sha256:59e3dddaa33272271438a4f93ca79b8b7da2ead8966d342ebefbaf14a3f08958 of this configuration (R34.4; docs/hil/coverage_nrf52840_measure.json)"
       ],
       "measured": {
-        "runs": 1800,
+        "runs": 3600,
         "max_observed": 6404,
         "margin_percent": 15,
-        "coverage_branch_percent": 0,
+        "coverage_branch_percent": 73,
         "scenarios": [
           "nrf52840_measure (180 s)",
           "worst-case concurrent EasyDMA traffic (R17.4): SPIM0, the Application's only EasyDMA-capable peripheral (part2), chaining 64-byte transfers on both channels at 8 Mbps for the whole run through the END_START shortcut (1799 transfer-ended observations, 0 still running after a stop)",

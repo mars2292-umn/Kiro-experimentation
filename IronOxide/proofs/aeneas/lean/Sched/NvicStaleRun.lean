@@ -105,9 +105,10 @@ stated with `runParams3`.
 cannot pay (the step `wnest`, without time); such a core where the Release's allowance
 cannot pay (a second one for the same Release, `wcoreR` with `drop`), and
 the core of a stub taken for an owed vector that returns with the vector
-pending again where the dropped Release's Budget-event allowance is spent
-or `Kd > Kt` (`repend`; with the allowance unused and `Kd ≤ Kt` it is the
-timed step `wcoreQ`, `rept`, since 2026-12-11) take no time, as in
+pending again where the dropped Release's allowances for it are spent
+(`repend`; with the Budget-event allowance unused and `Kd ≤ Kt` it is the
+timed step `wcoreQ`, `rept`, since 2026-12-11; with the third allowance
+unused it is `wcoreQ2`, `rept2`, since 2026-12-12) take no time, as in
 `Sched/Late.lean`; a deferred dispatch vector's entry takes none here
 (the run of `Sched/Defer.lean` charges it; the two runs are not joined).
 
@@ -125,12 +126,12 @@ variable {NT NR NL NP NS NE : Usize}
 arrival of a Job, and a Budget event ahead of an owed vector. -/
 inductive ExtStep (cfg : logic.Config NT NR NP) (P : Params) :
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
-  | arr (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (t : Nat)
+  | arr (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (t : Nat)
       (ht : t < NT.val) (hsp : ∀ r, x.jl t = some r → r + P.T t ≤ x.now) :
-      ExtStep cfg P ⟨x, l, owe, bud⟩ ⟨{ x with
+      ExtStep cfg P ⟨x, l, owe, bud, rep⟩ ⟨{ x with
         jl := Function.update x.jl t (some x.now),
-        jwait := Function.update x.jwait t true }, l, owe, bud⟩
-  | bev (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud : Nat → Bool) (u : Nat)
+        jwait := Function.update x.jwait t true }, l, owe, bud, rep⟩
+  | bev (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (u : Nat)
       (hq : Quieted cfg x.k)
       (harmed : topBudgetArmed x.k cfg)
       (hk : x.ks = 0) (c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
@@ -141,17 +142,17 @@ inductive ExtStep (cfg : logic.Config NT NR NP) (P : Params) :
       (hs : k'.sched = x.k.sched)
       (hb : bud u = true) (htk : Tk cfg (prio cfg u) x.k.sched)
       (hmx : ∀ v, owe v = true → Tk cfg (prio cfg v) x.k.sched → prio cfg v ≤ prio cfg u) :
-      ExtStep cfg P ⟨x, l, owe, bud⟩ ⟨{ x with
+      ExtStep cfg P ⟨x, l, owe, bud, rep⟩ ⟨{ x with
         k := k', ks := c, kp := x.top,
-        rb := Function.update x.rb x.top (x.rb x.top - 1) }, l, owe, Function.update bud u false⟩
+        rb := Function.update x.rb x.top (x.rb x.top - 1) }, l, owe, Function.update bud u false, rep⟩
 
 theorem ExtStep.knstep {cfg : logic.Config NT NR NP} {P : Params}
     {y y' : KNSt NT NR NP NL NS NE} (h : ExtStep cfg P y y') :
     KNStep cfg P y y' ∧ y'.late = y.late ∧ y'.owe = y.owe ∧ y'.x.k.sched = y.x.k.sched := by
   cases h with
-  | arr x l owe bud t ht hsp => exact ⟨KNStep.arr x l owe bud t ht hsp, rfl, rfl, rfl⟩
-  | bev x l owe bud u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
-    exact ⟨KNStep.bev x l owe bud u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx,
+  | arr x l owe bud rep t ht hsp => exact ⟨KNStep.arr x l owe bud rep t ht hsp, rfl, rfl, rfl⟩
+  | bev x l owe bud rep u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
+    exact ⟨KNStep.bev x l owe bud rep u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx,
       rfl, rfl, hs⟩
 
 /-- **The transitions of the Kernel's functions between two boundaries of
@@ -164,12 +165,12 @@ inductive Seg (cfg : logic.Config NT NR NP) (P : Params) (want : Nat → Bool)
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
   | refl (y : KNSt NT NR NP NL NS NE) : Seg cfg P want G y y
   | k (y : KNSt NT NR NP NL NS NE) (x x' : KSt NT NR NP NL NS NE) (l : Option Nat)
-      (owe bud : Nat → Bool) (h : Seg cfg P want G y ⟨x, l, owe, bud⟩) (hs : KStep cfg P x x')
+      (owe bud rep : Nat → Bool) (h : Seg cfg P want G y ⟨x, l, owe, bud, rep⟩) (hs : KStep cfg P x x')
       (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)
       (hlk : l ≠ none → x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val)
-      (hj : KJob cfg P x x' → G ⟨x, l, owe, bud⟩) :
+      (hj : KJob cfg P x x' → G ⟨x, l, owe, bud, rep⟩) :
       Seg cfg P want G y ⟨x', l, oweK owe want x.k.sched x'.k.sched,
-        oweK bud want x.k.sched x'.k.sched⟩
+        oweK bud want x.k.sched x'.k.sched, oweK rep want x.k.sched x'.k.sched⟩
   | ext (y y1 y2 : KNSt NT NR NP NL NS NE) (h : Seg cfg P want G y y1)
       (hs : ExtStep cfg P y1 y2) : Seg cfg P want G y y2
 
@@ -180,7 +181,7 @@ variable {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool}
 theorem Seg.late (h : Seg cfg P want G y y') : y'.late = y.late := by
   induction h with
   | refl => rfl
-  | k x x' l owe bud _ hs hdp hlk hj ih => exact ih
+  | k x x' l owe bud rep _ hs hdp hlk hj ih => exact ih
   | ext y1 y2 _ hs ih => exact hs.knstep.2.1.trans ih
 
 /-- **A segment is transitions of the stale stub's run**, where the Job's
@@ -189,13 +190,13 @@ theorem Seg.steps (hG : ∀ z, G z → Held cfg z.owe z.x.k.sched) (h : Seg cfg 
     KNSteps cfg P y y' := by
   induction h with
   | refl => exact .refl _
-  | k x x' l owe bud _ hs hdp hlk hj ih =>
+  | k x x' l owe bud rep _ hs hdp hlk hj ih =>
     cases l with
     | none =>
-      exact .step _ _ _ ih (KNStep.base x x' owe bud want hs hdp (fun h => hG _ (hj h)))
+      exact .step _ _ _ ih (KNStep.base x x' owe bud rep want hs hdp (fun h => hG _ (hj h)))
     | some t =>
       exact .step _ _ _ ih
-        (KNStep.ev x x' t owe bud want hs hdp (hlk (by simp)) (fun h => hG _ (hj h)))
+        (KNStep.ev x x' t owe bud rep want hs hdp (hlk (by simp)) (fun h => hG _ (hj h)))
   | ext y1 y2 _ hs ih => exact .step _ _ _ ih hs.knstep.1
 
 /-- A vector owed after a segment was owed before it or is one `want`
@@ -204,7 +205,7 @@ theorem Seg.sound (h : Seg cfg P want G y y') :
     ∀ u, y'.owe u = true → y.owe u = true ∨ want u = true := by
   induction h with
   | refl => exact fun u hu => Or.inl hu
-  | k x x' l owe bud _ hs hdp hlk hj ih =>
+  | k x x' l owe bud rep _ hs hdp hlk hj ih =>
     intro u hu
     dsimp only at hu ih
     unfold oweK at hu
@@ -224,7 +225,7 @@ theorem Seg.complete (h : Seg cfg P want G y y') :
       rel y'.x.k.sched u = 1 ∨ y'.owe u = true := by
   induction h with
   | refl => exact fun u _ h => h
-  | k x x' l owe bud _ hs hdp hlk hj ih =>
+  | k x x' l owe bud rep _ hs hdp hlk hj ih =>
     intro u hw h0
     have h1 := ih u hw h0
     dsimp only at h1 ⊢
@@ -453,7 +454,7 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hseg : Seg σ1.b.cfg P (wantP pv vector σ.hw) (fun _ => False) y y1)
       (hk : y1.x.k = σ.b.kernel) (hks : y1.x.ks = 0) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a'⟩
-        ⟨y1.x, some t.val, y1.owe, y1.bud⟩
+        ⟨y1.x, some t.val, y1.owe, y1.bud, y1.rep⟩
   /-- An interrupt entry taken from Handler mode while a stub waits. -/
   | wnest (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
@@ -504,7 +505,7 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, some n, st'⟩
         ⟨{ y1.x with
             pend := Function.update y1.x.pend u.val (y1.x.pend u.val - c),
-            ks := c, kp := NT.val + q0 }, y1.late, y1.owe, y1.bud⟩
+            ks := c, kp := NT.val + q0 }, y1.late, y1.owe, y1.bud, y1.rep⟩
   | wobs (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (h : JR ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y) (hs : σ.safe = false)
@@ -540,8 +541,8 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
           ⟨{ dispSt P y1.x t c k1 with
               re := Function.update (dispSt P y1.x t c k1).re t.val
                 ((dispSt P y1.x t c k1).re t.val - P.Kd) }, none,
-            Function.update y1.owe t.val true, y1.bud⟩
-         else ⟨dispSt P y1.x t c k1, none, y1.owe, y1.bud⟩) y')
+            Function.update y1.owe t.val true, y1.bud, y1.rep⟩
+         else ⟨dispSt P y1.x t c k1, none, y1.owe, y1.bud, y1.rep⟩) y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
   /-- The stub's core dispatches nothing, its Task has no Release
@@ -566,7 +567,7 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = false)
       (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with ks := c, kp := t.val }, none, Function.update y1.owe t.val false,
-          Function.update y1.bud t.val false⟩ y')
+          Function.update y1.bud t.val false, Function.update y1.rep t.val false⟩ y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
   /-- The stub's core dispatches nothing and returns with its own vector
@@ -587,7 +588,7 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (hr : rel y1.x.k.sched t.val = 1 ∨ (pv hw').pend n = true)
       (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
-        ⟨y1.x, none, y1.owe, y1.bud⟩ y')
+        ⟨y1.x, none, y1.owe, y1.bud, y1.rep⟩ y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
 
@@ -615,7 +616,7 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with
             pend := Function.update y1.x.pend t.val (y1.x.pend t.val - P.Kd),
-            ks := c, kp := t.val }, none, y1.owe, y1.bud⟩ y')
+            ks := c, kp := t.val }, none, y1.owe, y1.bud, y1.rep⟩ y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
 
@@ -642,7 +643,34 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hbd : y1.bud t.val = true) (hkt : P.Kd ≤ P.Kt)
       (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with ks := c, kp := t.val }, none, y1.owe,
-          Function.update y1.bud t.val false⟩ y')
+          Function.update y1.bud t.val false, y1.rep⟩ y')
+      (hk : y'.x.k = b'.kernel) :
+      JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
+  /-- The core of a stub taken for an owed vector returns with the vector
+  pending again, with its time, paid from the dropped Release's third
+  allowance (`KNStep.rept2`, since 2026-12-12): that allowance is unused and
+  the Task's Endpoint allowance holds a dispatch. -/
+  | wcoreQ2 (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
+      (y y1 y' : KNSt NT NR NP NL NS NE)
+      (h : JR ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y) (hs : σ.safe = false)
+      (hw1 : A) (ipsr psp control er : U32)
+      (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
+      (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
+      (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
+      (hip : (vecOf ipsr).val = n) (her : (er &&& 8#u32) ≠ 0#u32)
+      (he : arch.cm4.entry.irq_entry_core ki ai ti σ.b hw1 tables a ipsr psp control er
+        = ok ((plan, safe), b', hw', a'))
+      (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
+        (pv σ.hw).pend (vector u) = true)
+      (hrest : Seg σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y y1)
+      (hks : y1.x.ks = 0)
+      (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
+      (c : Nat) (hc : c ≤ P.Kd)
+      (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = true)
+      (hrp : y1.rep t.val = true) (hep : P.Kd ≤ P.EP t.val)
+      (hpost : Seg σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+        ⟨{ y1.x with ks := c, kp := t.val }, none, y1.owe, y1.bud,
+          Function.update y1.rep t.val false⟩ y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y'
 
@@ -669,12 +697,14 @@ theorem KXR.boot (k0 : logic.kernel.Kernel NT NR NP NL NS NE)
 theorem KXReach.wf (hNT : NT.val ≤ 256) (hq0 : q0 < P.NQ) {y : KNSt NT NR NP NL NS NE}
     {ds : Finset Nat} (h : KXReach cfg P q0 ⟨y, ds⟩) :
     Wf cfg P y.x.st ∧ OweOk y.owe y.x.k.sched ∧ (∀ u, y.bud u = true → y.owe u = true) ∧
+    (∀ u, y.rep u = true → y.owe u = true) ∧
     (∀ t, y.late = some t → Tk cfg (prio cfg t) y.x.k.sched) :=
   (xreach_wf hq0 (kxsim hNT hq0 h)).1
 
 theorem KXR.wf (hNT : NT.val ≤ 256) (hq0 : q0 < P.NQ) {y : KNSt NT NR NP NL NS NE}
     (h : KXR cfg P q0 y) :
     Wf cfg P y.x.st ∧ OweOk y.owe y.x.k.sched ∧ (∀ u, y.bud u = true → y.owe u = true) ∧
+    (∀ u, y.rep u = true → y.owe u = true) ∧
     (∀ t, y.late = some t → Tk cfg (prio cfg t) y.x.k.sched) := by
   obtain ⟨ds, hx⟩ := h
   exact hx.wf hNT hq0
@@ -692,14 +722,14 @@ theorem Seg.kx {want : Nat → Bool} {G : KNSt NT NR NP NL NS NE → Prop}
     (hy : KXReach cfg P q0 ⟨y, ds⟩) (hl : y.late ≠ none) : KXReach cfg P q0 ⟨y', ds⟩ := by
   induction h with
   | refl => exact hy
-  | k x x' l owe bud hseg hs hdp hlk hj ih =>
+  | k x x' l owe bud rep hseg hs hdp hlk hj ih =>
     have hll : l ≠ none := by
       have := hseg.late
       dsimp only at this
       rw [this]; exact hl
     obtain ⟨t, rfl⟩ := Option.ne_none_iff_exists'.mp hll
     have := KXReach.step _ _ ih
-      (KXStep.base _ _ ds (KNStep.ev x x' t owe bud want hs hdp (hlk (by simp))
+      (KXStep.base _ _ ds (KNStep.ev x x' t owe bud rep want hs hdp (hlk (by simp))
         (fun h => hG _ (hj h))))
     rwa [if_neg (by simp)] at this
   | ext y1 y2 hseg hs ih =>
@@ -1066,6 +1096,10 @@ theorem jr_rec {P : Params} {σ1 : MS NT NR NP NL NS NE A} {τ : MSL NT NR NP NL
       hrest hks t hbt' c hc0 hr hp hbd hkt hpost hk ih =>
     intro _
     exact irq_entry_core_thread_clear her he
+  | wcoreQ2 σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
+      hrest hks t hbt' c hc0 hr hp hrp hep hpost hk ih =>
+    intro _
+    exact irq_entry_core_thread_clear her he
 
 set_option maxHeartbeats 4000000 in
 /-- **The stale stub's run follows every joint run, and the owed vectors
@@ -1252,7 +1286,7 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
       hseg hex (fun u hu ho => ((hex u hu).mp ho).1)
     have hex1 := hexf (fun u hu hp => Or.inl hp)
     have hl1 : y1.late = none := hseg.late.trans hlate
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hk hks hex1 hr1 hi hex hcf
     subst hl1
     obtain ⟨w1, ho1, _, _⟩ := KXR.wf hNT hq0 hr1
@@ -1267,9 +1301,9 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
         by rw [← hk]; exact ((hex1 u (ho1 u hu).1).mp hu).2⟩
     have hown := take_owed_of_inv w1 hws hcf hl hvo hi htn hsel' hownM
     obtain ⟨ds0, hx1⟩ := hr1
-    have hx2 : KXReach σ1.b.cfg P q0 ⟨⟨x1, some t.val, o1, b1⟩, ∅⟩ := by
+    have hx2 : KXReach σ1.b.cfg P q0 ⟨⟨x1, some t.val, o1, b1, r1⟩, ∅⟩ := by
       have := KXReach.step _ _ hx1
-        (KXStep.base _ _ ds0 (KNStep.take x1 t.val o1 b1 hks htk hmax hown))
+        (KXStep.base _ _ ds0 (KNStep.take x1 t.val o1 b1 r1 hks htk hmax hown))
       rwa [if_pos rfl] at this
     refine ⟨hcf, ⟨∅, hx2⟩, hk, (fun hn => by cases hn), fun n' hn' => ?_⟩
     cases hn'
@@ -1324,7 +1358,7 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
       Or.inr (Or.inl ⟨hw1, hw', tables, a, st', ipsr, psp, control, er, _, he⟩)
     have hx1 := hseg.kx (fun z hz => hz) hx (by rw [hlate]; simp)
     have hl1 : y1.late = some t0.val := hseg.late.trans hlate
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hk hks hrel hpd hx1 hseg ⊢
     subst hl1
     have hun : u.val < NT.val := hbt _ u hbu
@@ -1347,14 +1381,14 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
       rw [hvu, hen] at this
       cases this
     have hx2 := KXReach.step _ _ hx1
-      (KXStep.defer x1 t0.val u.val c o1 b1 ds hks hun hpr hrel hnotin hc hpd)
+      (KXStep.defer x1 t0.val u.val c o1 b1 r1 ds hks hun hpr hrel hnotin hc hpd)
     refine ⟨(coreret_ksh hb hcr).1.trans hcf, ⟨_, hx2⟩, hk, (fun hn => by cases hn),
       fun n' hn' => ?_⟩
     cases hn'
     refine ⟨m0, t0, hmn0, hbnd0, rfl, fun hs' => ?_, insert u.val ds, hx2, fun hs' w hw => ?_⟩
     · dsimp only at hs'
       subst hs'
-      obtain ⟨hW', hex1⟩ := wnest_ex (y' := ⟨x1, some t0.val, o1, b1⟩) hb hNT hvo htab hdvt
+      obtain ⟨hW', hex1⟩ := wnest_ex (y' := ⟨x1, some t0.val, o1, b1, r1⟩) hb hNT hvo htab hdvt
         hWi hexw ht hm0 her he hpm hpt hseg hk (hx1.wf hNT hq0).2.1
       exact ⟨hW', hex1⟩
     · dsimp only at hs' ⊢
@@ -1393,15 +1427,15 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
       wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
         her he hpe hrest hbt'
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hks hex1 hr1 hel hdk hpost
     subst hl1
     obtain ⟨w1, ho1, _, _⟩ := KXR.wf hNT hq0 hr1
     obtain ⟨_, _, hrl, hjb, _⟩ := start_views (dispatch_eff hdk)
     have hrt : rel x1.k.sched t.val = 1 := (elig_views.mp hel).2.1
     have hot : o1 t.val = false := OweOk.off ho1 hrt
-    have hrD : KXR σ1.b.cfg P q0 ⟨dispSt P x1 t c k1, none, o1, b1⟩ :=
-      KXR.kn hr1 (KNStep.ldisp x1 t pc c k1 o1 b1 hks hel hc0 hdk)
+    have hrD : KXR σ1.b.cfg P q0 ⟨dispSt P x1 t c k1, none, o1, b1, r1⟩ :=
+      KXR.kn hr1 (KNStep.ldisp x1 t pc c k1 o1 b1 r1 hks hel hc0 hdk)
     cases sec with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hpost
@@ -1437,7 +1471,7 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
         · right; rw [hk]; exact h0
     | true =>
       simp only [↓reduceIte] at hpost
-      have hrS := KXR.kn hrD (KNStep.sec (dispSt P x1 t c k1) o1 b1 t.val htn hot
+      have hrS := KXR.kn hrD (KNStep.sec (dispSt P x1 t c k1) o1 b1 r1 t.val htn hot
         (by show rel k1.sched t.val ≠ 1; rw [hrl]; simp)
         (by show job k1.sched t.val = 1; rw [hjb]; simp)
         (by show P.Kd ≤ Function.update x1.re t.val (P.EP t.val) t.val
@@ -1478,11 +1512,11 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
       wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
         her he hpe hrest hbt'
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hks hex1 hr1 hr hpost
     subst hl1
     have hot : o1 t.val = true := (hex1 t.val htn).mpr ⟨Or.inr (Or.inr hvt), hr⟩
-    have hrS := KXR.kn hr1 (KNStep.stale x1 t.val c o1 b1 hks hot hc0)
+    have hrS := KXR.kn hr1 (KNStep.stale x1 t.val c o1 b1 r1 hks hot hc0)
     suffices hq : KXR σ1.b.cfg P q0 y' ∧ (safe = false → ExP pv vector hw' y') by
       obtain ⟨hr', hexf⟩ := hq
       exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,
@@ -1522,20 +1556,20 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
       wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
         her he hpe hrest hbt'
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hex1 hr1 hr hpost
     subst hl1
-    obtain ⟨w1, ho1, _, htk1⟩ := KXR.wf hNT hq0 hr1
-    have hrE : KXR σ1.b.cfg P q0 ⟨x1, none, o1, b1⟩ := by
+    obtain ⟨w1, ho1, _, _, htk1⟩ := KXR.wf hNT hq0 hr1
+    have hrE : KXR σ1.b.cfg P q0 ⟨x1, none, o1, b1, r1⟩ := by
       by_cases ho : o1 t.val = true
-      · exact KXR.kn hr1 (KNStep.repend x1 t.val o1 b1 ho)
+      · exact KXR.kn hr1 (KNStep.repend x1 t.val o1 b1 r1 ho)
       · have hrel : rel x1.k.sched t.val = 1 := by
           by_contra hne
           exact ho ((hex1 t.val htn).mpr ⟨Or.inr (Or.inr hvt), hne⟩)
         have htk := htk1 t.val rfl
         have hj0 : job x1.k.sched t.val = 0 := tk_job0 w1 htn htk
         exact KXR.kn hr1
-          (KNStep.drop x1 t.val o1 b1 (elig_views.mpr ⟨htn, hrel, hj0, htk.1, htk.2⟩))
+          (KNStep.drop x1 t.val o1 b1 r1 (elig_views.mpr ⟨htn, hrel, hj0, htk.1, htk.2⟩))
     suffices hq : KXR σ1.b.cfg P q0 y' ∧ (safe = false → ExP pv vector hw' y') by
       obtain ⟨hr', hexf⟩ := hq
       exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,
@@ -1562,15 +1596,15 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
       wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
         her he hpe hrest hbt'
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hks hex1 hr1 hr hpd hpost
     subst hl1
-    obtain ⟨w1, ho1, _, htk1⟩ := KXR.wf hNT hq0 hr1
+    obtain ⟨w1, ho1, _, _, htk1⟩ := KXR.wf hNT hq0 hr1
     have htk := htk1 t.val rfl
     have hj0 : job x1.k.sched t.val = 0 := tk_job0 w1 htn htk
     have hot : o1 t.val = false := OweOk.off ho1 hr
     have hrE := KXR.kn hr1
-      (KNStep.rdrop x1 t.val c o1 b1 hks (elig_views.mpr ⟨htn, hr, hj0, htk.1, htk.2⟩) hc0 hpd)
+      (KNStep.rdrop x1 t.val c o1 b1 r1 hks (elig_views.mpr ⟨htn, hr, hj0, htk.1, htk.2⟩) hc0 hpd)
     suffices hq : KXR σ1.b.cfg P q0 y' ∧ (safe = false → ExP pv vector hw' y') by
       obtain ⟨hr', hexf⟩ := hq
       exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,
@@ -1595,11 +1629,39 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
       wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
         her he hpe hrest hbt'
-    obtain ⟨x1, l1, o1, b1⟩ := y1
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
     dsimp only at hl1 hks hex1 hr1 hr hbd hpost
     subst hl1
     have hot : o1 t.val = true := (hex1 t.val htn).mpr ⟨Or.inr (Or.inr hvt), hr⟩
-    have hrE := KXR.kn hr1 (KNStep.rept x1 t.val c o1 b1 hks hot hbd hkt hc0)
+    have hrE := KXR.kn hr1 (KNStep.rept x1 t.val c o1 b1 r1 hks hot hbd hkt hc0)
+    suffices hq : KXR σ1.b.cfg P q0 y' ∧ (safe = false → ExP pv vector hw' y') by
+      obtain ⟨hr', hexf⟩ := hq
+      exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,
+        fun n hn => by cases hn⟩
+    refine seg_exh (pv := pv) (vector := vector) hNT hq0 hrE (fun z hz => hz) hpost
+      (Pd := PdW pv vector σ.hw a n) hex1 ?_ ?_
+    · intro u hu ho
+      have ho0 : o1 u = true := ho
+      by_cases e : u = t.val
+      · rw [e, hvt]; exact hp
+      · exact hkp u hu ((hex1 u hu).mp ho0).1 e
+    · intro hs' u hu hp0
+      rcases hfr hs' u hu hp0 with h0 | h0
+      · exact Or.inl h0
+      · right; rw [hk]; exact h0
+  | wcoreQ2 σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
+      hrest hks t hbt' c hc0 hr hp hrp hep hpost hk ih =>
+    obtain ⟨hcf, hy, hkk, _, hsome⟩ := ih
+    obtain ⟨m, t0, hmn, hbnd, hlate, hW, hDS⟩ := hsome n rfl
+    obtain ⟨hWi, hexw⟩ := hW hs
+    obtain ⟨hc', hr1, hex1, hl1, htn, hvt, hkp, hinv, hfr⟩ :=
+      wcore_pre (pv := pv) hb hNT hq0 hvo htab hbt hdvt hcf hy hkk hmn hbnd hlate hWi hexw hev hip
+        her he hpe hrest hbt'
+    obtain ⟨x1, l1, o1, b1, r1⟩ := y1
+    dsimp only at hl1 hks hex1 hr1 hr hrp hpost
+    subst hl1
+    have hot : o1 t.val = true := (hex1 t.val htn).mpr ⟨Or.inr (Or.inr hvt), hr⟩
+    have hrE := KXR.kn hr1 (KNStep.rept2 x1 t.val c o1 b1 r1 hks hot hrp hep hc0)
     suffices hq : KXR σ1.b.cfg P q0 y' ∧ (safe = false → ExP pv vector hw' y') by
       obtain ⟨hr', hexf⟩ := hq
       exact ⟨hc', hr', hk, fun _ => ⟨hpost.late, fun hs' => ⟨hinv hs', hexf hs'⟩⟩,

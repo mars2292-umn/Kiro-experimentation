@@ -219,7 +219,7 @@ theorem AlongN.kernel (hx : y1.x.k = b1.kernel) (h : AlongN step cfg P b1 y1 b y
 /-- The first state of the run: the boot state, no stub waiting, nothing
 owed. -/
 def KNSt.boot (k : logic.kernel.Kernel NT NR NP NL NS NE) : KNSt NT NR NP NL NS NE :=
-  ⟨KSt.boot k, none, fun _ => false, fun _ => false⟩
+  ⟨KSt.boot k, none, fun _ => false, fun _ => false, fun _ => false⟩
 
 /-- From the boot state, the run's state at a boundary is one the run
 reaches, with the boundary's Kernel state. -/
