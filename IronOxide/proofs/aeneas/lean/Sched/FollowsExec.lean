@@ -51,6 +51,14 @@ The run with a late dispatch and the run with deferred vectors charged
 (`property18L_kernel`, `property18D_kernel`), which are
 statements of this form already: Property 18 at a state those runs reach.
 
+
+Since 2026-12-11 (evening) the `Follows*` structures take a relation `G`
+of the transitions asked of the run (`Sched/EntryRun.lean`). The
+statements of this file are of the structures with every transition in
+`G` (`fun _ _ => True`), which is what they were when this was written;
+with a smaller relation the structures have witnesses
+(`Sched/FollowsWitness.lean`).
+
 Handwritten; no `sorry`. -/
 
 namespace P18
@@ -182,7 +190,7 @@ satisfies `I`. (The finding: for a configuration of non-periodic Tasks in
 which a Job enters a Critical_Section twice, no `I` has `Follows I`.) -/
 theorem follows_along {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
     (hb : IsBoundT ki) {b1 b : arch.bound.Bound NT NR NP NL NS NE}
-    (F : Follows I b1.cfg P) {x1 : KSt NT NR NP NL NS NE} (hI : I x1) (hx : x1.k = b1.kernel)
+    (F : Follows I (fun _ _ => True) b1.cfg P) {x1 : KSt NT NR NP NL NS NE} (hI : I x1) (hx : x1.k = b1.kernel)
     (hq : Quieted b1.cfg b1.kernel) (h : Exec ki ai ti b1 b) :
     b.cfg = b1.cfg ∧ Quieted b.cfg b.kernel ∧
       ∃ x, ExecRun ki ai ti b1.cfg P b1 x1 b x ∧ I x := by
@@ -191,8 +199,8 @@ theorem follows_along {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
   | entry b b' _ he ih =>
     obtain ⟨c, q, y, hy, hi⟩ := ih
     have hk : y.k = b.kernel := hy.kernel hx
-    have F' : Follows I b.cfg P := c ▸ F
-    obtain ⟨c', q', f'⟩ := entry_follows (ai := ai) (ti := ti) hb F' he hi hk q
+    have F' : Follows I (fun _ _ => True) b.cfg P := c ▸ F
+    obtain ⟨c', q', f'⟩ := entry_follows (ai := ai) (ti := ti) hb F' he eokd_true hi hk q
     rw [c] at f'
     obtain ⟨w, hs2, hk2, hw⟩ := f'
     exact ⟨c'.trans c, q', w, .next b b' y w hy he hs2 hk2, hw⟩

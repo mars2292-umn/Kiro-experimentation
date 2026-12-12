@@ -9465,3 +9465,39 @@ find = "  ∀ u, u < NT.val → 0 < cfgPeriod cfg u\n\n/-- The ranks of `k`"
 replace = "  ∀ u, u < NT.val → 0 ≤ cfgPeriod cfg u\n\n/-- The ranks of `k`"
 expect = ["Sched/FollowsPeriodic.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-follows-step-calls-not-asked"
+kills = "exec_follows_g (Sched/EntryRun.lean, 2026-12-11): the condition on a step of an execution (`StepOk`) asks that the entry's calls are in the relation `G n`; without it the run is asked to follow a call the fields of `Follows (I n) (G n)` say nothing of"
+file = "proofs/aeneas/lean/Sched/EntryRun.lean"
+find = "  EOkD (G n) cfg k k' ∧ ∀ y, I n y → y.k = k' → I (n + 1) y"
+replace = "  True ∧ ∀ y, I n y → y.k = k' → I (n + 1) y"
+expect = ["Sched/EntryRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-follows-direct-observation-outside-g"
+kills = "Direct.fol, EOkD.observe (Sched/EntryRun.lean, 2026-12-11): an entry read directly as one observation of the time base is followed by the field for `observe`, which asks the transition to be in `G`"
+file = "proofs/aeneas/lean/Sched/EntryRun.lean"
+find = "  k' = k ∨ (G k k' ∧ ∃ now, logic.kernel.Kernel.observe k cfg now = ok k')"
+replace = "  k' = k ∨ (True ∧ ∃ now, logic.kernel.Kernel.observe k cfg now = ok k')"
+expect = ["Sched/EntryRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-follows-witness-every-transition"
+kills = "wfol, witness_follows (Sched/FollowsWitness.lean, 2026-12-11): the witness's relation holds the observations of the time base, which the run follows with no premise; with every transition in it the invariant does not satisfy the structures (the finding of Sched/FollowsFinding.lean)"
+file = "proofs/aeneas/lean/Sched/FollowsWitness.lean"
+find = "  ∃ now, logic.kernel.Kernel.observe a cfg now = ok b\n"
+replace = "  True ∨ ∃ now, logic.kernel.Kernel.observe a cfg now = ok b\n"
+expect = ["Sched/FollowsWitness.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-follows-witness-release-pending"
+kills = "witness_follows_late, witness_follows_defer (Sched/FollowsWitness.lean, 2026-12-11): the fields for the late dispatch and the deferred entry hold of the witness because no Release is pending in its states, so no Task is eligible"
+file = "proofs/aeneas/lean/Sched/FollowsWitness.lean"
+find = "  KReach cfg P x ∧ x.ks = 0 ∧ ∀ u, rel x.k.sched u ≠ 1"
+replace = "  KReach cfg P x ∧ x.ks = 0 ∧ ∀ u, rel x.k.sched u ≠ 2"
+expect = ["Sched/FollowsWitness.lean"]
+prover = "lean"

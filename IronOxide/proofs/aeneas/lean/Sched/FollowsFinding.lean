@@ -54,6 +54,14 @@ Periodic_Task's Release moves its nominal instant, `kstep_nomrel`, except
 its last one; `Sched/FollowsPeriodic.lean` has every case but that one),
 and the Kernel-side hypotheses exhibited on a generated configuration.
 
+
+Since 2026-12-11 (evening) the `Follows*` structures take a relation `G`
+of the transitions asked of the run (`Sched/EntryRun.lean`). The
+statements of this file are of the structures with every transition in
+`G` (`fun _ _ => True`), which is what they were when this was written;
+with a smaller relation the structures have witnesses
+(`Sched/FollowsWitness.lean`).
+
 Handwritten; no `sorry`. -/
 
 namespace P18
@@ -402,7 +410,7 @@ returns no Task in both Kernel states; a held Release, if there is one, is
 as the Kernel leaves it (`HeldOk`). -/
 theorem follows_none_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hcfg : AllSporadic cfg) (F : FollowsNone I cfg P)
+    (hcfg : AllSporadic cfg) (F : FollowsNone I (fun _ _ => True) cfg P)
     {k k1 : logic.kernel.Kernel NT NR NP NL NS NE} {r : U8}
     (hheld : ∀ u, u < NT.val → HeldOk cfg k u)
     (hsel : logic.sched.Sched.select k.sched cfg = ok none)
@@ -420,9 +428,9 @@ theorem follows_none_unsat {I : KSt NT NR NP NL NS NE → Prop}
   | zero =>
     intro x hn hI hk
     subst hk
-    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI hsel hlock
+    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI trivial hsel hlock
     obtain ⟨hy1, m1, a1⟩ := ksteps_fall (P := P) hcfg p1 hheld
-    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 (by rw [e1]; exact hsel1)
+    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 trivial (by rw [e1]; exact hsel1)
       (by rw [e1]; exact hunlock)
     obtain ⟨_, m2, _⟩ := ksteps_fall (P := P) hcfg p2 hy1
     have := (a1 (fun u hu => by have := m2 u hu; rw [e2] at this; exact this)).2
@@ -431,9 +439,9 @@ theorem follows_none_unsat {I : KSt NT NR NP NL NS NE → Prop}
   | succ n ih =>
     intro x hn hI hk
     subst hk
-    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI hsel hlock
+    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI trivial hsel hlock
     obtain ⟨hy1, m1, a1⟩ := ksteps_fall (P := P) hcfg p1 hheld
-    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 (by rw [e1]; exact hsel1)
+    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 trivial (by rw [e1]; exact hsel1)
       (by rw [e1]; exact hunlock)
     obtain ⟨_, m2, a2⟩ := ksteps_fall (P := P) hcfg p2 hy1
     have s1 := (a1 (fun u hu => by have := m2 u hu; rw [e2] at this; exact this)).2
@@ -451,7 +459,7 @@ the Kernel are those of an execution in which a Job enters a
 Critical_Section twice. -/
 theorem follows_hw_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hcfg : AllSporadic cfg) (F : FollowsHw I cfg P)
+    (hcfg : AllSporadic cfg) (F : FollowsHw I (fun _ _ => True) cfg P)
     {k0 ka kb kc k k1 : logic.kernel.Kernel NT NR NP NL NS NE} {t r : U8} {pc : U32}
     (x0 : KSt NT NR NP NL NS NE) (hI : I x0) (hk0 : x0.k = k0)
     (h0 : k0.started = false)
@@ -469,12 +477,12 @@ theorem follows_hw_unsat {I : KSt NT NR NP NL NS NE → Prop}
     (hsel1 : logic.sched.Sched.select k1.sched cfg = ok none)
     (hunlock : logic.kernel.Kernel.svc_unlock k1 cfg r = ok (true, k)) : False := by
   subst hk0
-  obtain ⟨xa, _, ea, Ia⟩ := F.start x0 ka hI h0 hstart
-  obtain ⟨xb, _, eb, Ib⟩ := F.dispatch xa t pc kb Ia (by rw [ea]; exact hst)
+  obtain ⟨xa, _, ea, Ia⟩ := F.start x0 ka hI trivial h0 hstart
+  obtain ⟨xb, _, eb, Ib⟩ := F.dispatch xa t pc kb Ia trivial (by rw [ea]; exact hst)
     (by rw [ea]; exact hsela) (by rw [ea]; exact hdisp)
-  obtain ⟨xc, _, ec, Ic⟩ := F.lock xb r true kc Ib (by rw [eb]; exact hselb)
+  obtain ⟨xc, _, ec, Ic⟩ := F.lock xb r true kc Ib trivial (by rw [eb]; exact hselb)
     (by rw [eb]; exact hlock0)
-  obtain ⟨xd, _, ed, Id⟩ := F.unlock xc r true k Ic (by rw [ec]; exact hselc)
+  obtain ⟨xd, _, ed, Id⟩ := F.unlock xc r true k Ic trivial (by rw [ec]; exact hselc)
     (by rw [ec]; exact hunlock0)
   exact follows_none_unsat hcfg F.toFollowsNone hheld hsel hlock hsel1 hunlock xd Id ed
 

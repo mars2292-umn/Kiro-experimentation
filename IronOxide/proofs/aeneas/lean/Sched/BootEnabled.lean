@@ -205,7 +205,7 @@ theorem property18_from_reset [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL N
     (hrange : ∀ (n : U16) (t : U8),
       ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) →
         16 ≤ n.val ∧ n.val < 16 + irqs.val)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecP ki ai ti tables hv pv group ⟨b1, hw1, false⟩ σ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I x ∧
@@ -257,8 +257,8 @@ theorem property18_window_from_reset [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR 
     (hrange : ∀ (n : U16) (t : U8),
       ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) →
         16 ≤ n.val ∧ n.val < 16 + irqs.val)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FL : FollowsLate I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FL : FollowsLate I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecL ki ai ti tables hv pv group ⟨b1, hw1, false⟩ τ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = τ.σ.b.kernel ∧ I x ∧

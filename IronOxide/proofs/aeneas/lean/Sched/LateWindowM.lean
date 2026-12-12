@@ -66,7 +66,7 @@ theorem wtake_above_work [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE 
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (FL : FollowsLate I σ1.b.cfg P)
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (FL : FollowsLate I (fun _ _ => True) σ1.b.cfg P)
     (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecL ki ai ti tables hv pv group σ1 τ)
     (hw0 : τ.w = none) (hsf : τ.σ.safe = false) {n : Nat}
@@ -125,7 +125,7 @@ theorem no_low_window_opens_machine [HSpec ai hv] [PSpec ai pv]
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (FL : FollowsLate I σ1.b.cfg P)
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (FL : FollowsLate I (fun _ _ => True) σ1.b.cfg P)
     (hI : I (KSt.boot σ1.b.kernel))
     (h0 : ExecL ki ai ti tables hv pv group σ1 τ0) {i : Nat} {l : List Nat}
     (h : WPath ki ai ti tables hv pv group σ1.b.cfg P i τ0 l τ) :
@@ -164,7 +164,7 @@ theorem one_low_window_machine [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL 
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (FL : FollowsLate I σ1.b.cfg P)
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (FL : FollowsLate I (fun _ _ => True) σ1.b.cfg P)
     (hI : I (KSt.boot σ1.b.kernel))
     (h0 : ExecL ki ai ti tables hv pv group σ1 τ0) {i : Nat} {l : List Nat}
     (h : WPath ki ai ti tables hv pv group σ1.b.cfg P i τ0 l τ) :

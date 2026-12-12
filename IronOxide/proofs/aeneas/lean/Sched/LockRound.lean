@@ -27,7 +27,14 @@ What is still supposed, in `follows_hw_unsat_round`: that the Kernel
 starts, dispatches a Task, grants it a lock and grants the unlock, with
 `Sched::select` returning no Task where the Job runs. These are results
 of the Kernel's functions on a configuration; none is evaluated on a
-generated configuration here. No `sorry`. -/
+generated configuration here. No `sorry`.
+
+Since 2026-12-11 (evening) the `Follows*` structures take a relation `G`
+of the transitions asked of the run (`Sched/EntryRun.lean`). The
+statements of this file are of the structures with every transition in
+`G` (`fun _ _ => True`), which is what they were when this was written;
+with a smaller relation the structures have witnesses
+(`Sched/FollowsWitness.lean`). -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
@@ -223,7 +230,7 @@ return to (`svc_lock_again`). The scheduler state's System_Ceiling is that
 of its lock stack (`hceil`; every state of the run has it, `Wf.ceil_is`). -/
 theorem follows_none_unsat_round {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hcfg : AllSporadic cfg) (F : FollowsNone I cfg P)
+    (hcfg : AllSporadic cfg) (F : FollowsNone I (fun _ _ => True) cfg P)
     {k k1 k2 : logic.kernel.Kernel NT NR NP NL NS NE} {r : U8}
     (hheld : ∀ u, u < NT.val → HeldOk cfg k u)
     (hceil : IsCeil cfg k.sched k.sched.lock_len.val k.sched.ceiling.val)
@@ -233,9 +240,9 @@ theorem follows_none_unsat_round {I : KSt NT NR NP NL NS NE → Prop}
     (hunlock : logic.kernel.Kernel.svc_unlock k1 cfg r = ok (true, k2))
     (x : KSt NT NR NP NL NS NE) (hI : I x) (hk : x.k = k) : False := by
   subst hk
-  obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI hsel hlock
+  obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI trivial hsel hlock
   obtain ⟨hy1, _, _⟩ := ksteps_fall (P := P) hcfg p1 hheld
-  obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true k2 I1 (by rw [e1]; exact hsel1)
+  obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true k2 I1 trivial (by rw [e1]; exact hsel1)
     (by rw [e1]; exact hunlock)
   obtain ⟨hy2, _, _⟩ := ksteps_fall (P := P) hcfg p2 hy1
   obtain ⟨h2, r1, r2, r3, r4, r5, _⟩ := svc_lock_again hceil hlock hunlock
@@ -254,7 +261,7 @@ derived, the second round from the extracted `Sched::lock` and
 `Sched::unlock`, the other from the boot state. -/
 theorem follows_hw_unsat_round {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hNT : NT.val ≤ 256) (hcfg : AllSporadic cfg) (F : FollowsHw I cfg P)
+    (hNT : NT.val ≤ 256) (hcfg : AllSporadic cfg) (F : FollowsHw I (fun _ _ => True) cfg P)
     {k0 ka kb kc kd : logic.kernel.Kernel NT NR NP NL NS NE} {t r : U8} {pc : U32}
     (h0 : logic.sched.Sched.new NL cfg = ok k0.sched)
     (hI : I (KSt.boot k0))
@@ -272,9 +279,9 @@ theorem follows_hw_unsat_round {I : KSt NT NR NP NL NS NE → Prop}
     have := (new_views h0).1 u hu
     simp only [KSt.boot] at h2
     omega
-  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI hns hstart
+  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI trivial hns hstart
   obtain ⟨ha, _, _⟩ := ksteps_fall (P := P) hcfg sa hh0
-  obtain ⟨xb, sb, eb, Ib⟩ := F.dispatch xa t pc kb Ia (by rw [ea]; exact hst)
+  obtain ⟨xb, sb, eb, Ib⟩ := F.dispatch xa t pc kb Ia trivial (by rw [ea]; exact hst)
     (by rw [ea]; exact hsela) (by rw [ea]; exact hdisp)
   obtain ⟨hhb, _, _⟩ := ksteps_fall (P := P) hcfg sb ha
   have w := reach_wf (ksim hNT (sb.reach (sa.reach hb)))

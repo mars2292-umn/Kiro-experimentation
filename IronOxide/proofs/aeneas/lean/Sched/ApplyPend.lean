@@ -450,8 +450,8 @@ theorem property18_window_reg {rs : Rest L} [LSpec li lv] [RSpec rs lv] [RSpecP 
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables (hvP (lv := lv)) (pvP (lv := lv)) vector σ1)
-    (F : FollowsHw I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val Lk))
-    (FL : FollowsLate I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val Lk))
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val Lk))
+    (FL : FollowsLate I (fun _ _ => True) σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val Lk))
     (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecL ki (archP li rs lv) ti tables (hvP (lv := lv)) (pvP (lv := lv)) group σ1 τ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = τ.σ.b.kernel ∧ I x ∧

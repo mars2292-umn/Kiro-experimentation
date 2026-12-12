@@ -87,7 +87,18 @@ enabled (`Sched/ArchHwBootRet.lean` proves it on another reading of the
 same bits, not joined here); the steps' statements about the hardware
 (`EnvHw`, `TakeHw`, the controller's selection, the supervisor call's
 condition, and that the entries of an execution are those steps);
-`FollowsHw`. Handwritten; no `sorry`. -/
+`FollowsHw`.
+
+The calls asked of the run (2026-12-11, evening): the `Follows*`
+structures take a relation `G` of the transitions asked of the run
+(`Sched/EntryRun.lean`). The theorems stated before that date are stated
+with every transition in `G` (`fun _ _ => True`) and say what they said;
+`execp_kreach_g`, `property18_pending_g` and `property18_from_start_g`
+are the theorems for one execution, with an invariant and a relation for
+each position (`RunG`, `StepOk`), from the step lemma `mstep_follows`,
+which serves both.
+
+Handwritten; no `sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
@@ -633,62 +644,66 @@ theorem mstep_inv [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val �
 `Sched::select` returns no Task, and the end of a Job asked in two parts:
 where `Sched::select` returns no Task (`ret_none`: the supervisor call's)
 and anywhere (`ret`: an unwind's, which the run follows by its transition
-for the end of a killed Job's handler). -/
-structure FollowsNone (I : KSt NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
+for the end of a killed Job's handler). `G` is the relation of the
+transitions asked of the run, as in `Follows` (2026-12-11). -/
+structure FollowsNone (I : KSt NT NR NP NL NS NE → Prop)
+    (G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
     (P : Params) : Prop where
-  start : ∀ (x : KSt NT NR NP NL NS NE) k', I x → x.k.started = false →
+  start : ∀ (x : KSt NT NR NP NL NS NE) k', I x → G x.k k' → x.k.started = false →
     logic.kernel.Kernel.start x.k cfg = ok k' → Fol I cfg P x k'
-  settle : ∀ (x : KSt NT NR NP NL NS NE) r k', I x →
+  settle : ∀ (x : KSt NT NR NP NL NS NE) r k', I x → G x.k k' →
     logic.kernel.Kernel.settle x.k cfg = ok (r, k') → Fol I cfg P x k'
-  ret : ∀ (x : KSt NT NR NP NL NS NE) ec k', I x → x.k.sched.depth > 0#usize →
+  ret : ∀ (x : KSt NT NR NP NL NS NE) ec k', I x → G x.k k' → x.k.sched.depth > 0#usize →
     logic.kernel.Kernel.job_return x.k cfg ec = ok k' → Fol I cfg P x k'
-  ret_none : ∀ (x : KSt NT NR NP NL NS NE) ec k', I x →
+  ret_none : ∀ (x : KSt NT NR NP NL NS NE) ec k', I x → G x.k k' →
     logic.sched.Sched.select x.k.sched cfg = ok none → x.k.sched.depth > 0#usize →
     logic.kernel.Kernel.job_return x.k cfg ec = ok k' → Fol I cfg P x k'
-  lock : ∀ (x : KSt NT NR NP NL NS NE) r v k', I x →
+  lock : ∀ (x : KSt NT NR NP NL NS NE) r v k', I x → G x.k k' →
     logic.sched.Sched.select x.k.sched cfg = ok none →
     logic.kernel.Kernel.svc_lock x.k cfg r = ok (v, k') → Fol I cfg P x k'
-  unlock : ∀ (x : KSt NT NR NP NL NS NE) r v k', I x →
+  unlock : ∀ (x : KSt NT NR NP NL NS NE) r v k', I x → G x.k k' →
     logic.sched.Sched.select x.k.sched cfg = ok none →
     logic.kernel.Kernel.svc_unlock x.k cfg r = ok (v, k') → Fol I cfg P x k'
-  observe : ∀ (x : KSt NT NR NP NL NS NE) now k', I x →
+  observe : ∀ (x : KSt NT NR NP NL NS NE) now k', I x → G x.k k' →
     logic.kernel.Kernel.observe x.k cfg now = ok k' → Fol I cfg P x k'
-  charge : ∀ (x : KSt NT NR NP NL NS NE) t rc b, I x →
+  charge : ∀ (x : KSt NT NR NP NL NS NE) t rc b, I x → G x.k { x.k with budget := b } →
     logic.budget.Budget.charge x.k.budget t rc = ok b → Fol I cfg P x { x.k with budget := b }
-  served : ∀ (x : KSt NT NR NP NL NS NE) (first : Bool) i k', I x →
+  served : ∀ (x : KSt NT NR NP NL NS NE) (first : Bool) i k', I x → G x.k k' →
     (first = true → Quieted cfg x.k) → SlotDue x.k i →
     logic.kernel.Kernel.serve_slot x.k cfg i = ok k' → Fol I cfg P x k'
-  deadline : ∀ (x : KSt NT NR NP NL NS NE) t sd k', I x →
+  deadline : ∀ (x : KSt NT NR NP NL NS NE) t sd k', I x → G x.k k' →
     logic.kernel.Kernel.deadline_miss x.k cfg t sd = ok k' → Fol I cfg P x k'
-  intake : ∀ (x : KSt NT NR NP NL NS NE) t sp now off k', I x →
+  intake : ∀ (x : KSt NT NR NP NL NS NE) t sp now off k', I x → G x.k k' →
     logic.kernel.Kernel.intake_release x.k cfg t sp now off = ok k' → Fol I cfg P x k'
-  fault : ∀ (x : KSt NT NR NP NL NS NE) kind kn k', I x →
+  fault : ∀ (x : KSt NT NR NP NL NS NE) kind kn k', I x → G x.k k' →
     logic.kernel.Kernel.fault x.k cfg kind kn = ok k' → Fol I cfg P x k'
-  fault_of : ∀ (x : KSt NT NR NP NL NS NE) kind t k', I x →
+  fault_of : ∀ (x : KSt NT NR NP NL NS NE) kind t k', I x → G x.k k' →
     logic.kernel.Kernel.fault_of x.k cfg kind t = ok k' → Fol I cfg P x k'
-  record : ∀ (x : KSt NT NR NP NL NS NE) kind t k', I x →
+  record : ∀ (x : KSt NT NR NP NL NS NE) kind t k', I x → G x.k k' →
     logic.kernel.Kernel.record_event x.k cfg kind t = ok k' → Fol I cfg P x k'
-  ack_stop : ∀ (x : KSt NT NR NP NL NS NE) p k', I x →
+  ack_stop : ∀ (x : KSt NT NR NP NL NS NE) p k', I x → G x.k k' →
     logic.kernel.Kernel.ack_stop_dma x.k cfg p = ok k' → Fol I cfg P x k'
-  ack_reinit : ∀ (x : KSt NT NR NP NL NS NE) p k', I x →
+  ack_reinit : ∀ (x : KSt NT NR NP NL NS NE) p k', I x → G x.k k' →
     logic.kernel.Kernel.ack_reinit x.k cfg p = ok k' → Fol I cfg P x k'
 
 /-- `FollowsNone`, and the dispatch of the Task `Sched::select` returns. -/
-structure FollowsHw (I : KSt NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
-    (P : Params) : Prop extends FollowsNone I cfg P where
-  dispatch : ∀ (x : KSt NT NR NP NL NS NE) t pc k', I x → x.k.started = true →
+structure FollowsHw (I : KSt NT NR NP NL NS NE → Prop)
+    (G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
+    (P : Params) : Prop extends FollowsNone I G cfg P where
+  dispatch : ∀ (x : KSt NT NR NP NL NS NE) t pc k', I x → G x.k k' → x.k.started = true →
     logic.sched.Sched.select x.k.sched cfg = ok (some t) →
     logic.kernel.Kernel.dispatch x.k cfg t pc = ok k' → Fol I cfg P x k'
 
 /-- `FollowsHw` is the weaker assumption. -/
-theorem FollowsSel.hw {I : KSt NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP}
-    {P : Params} (F : FollowsSel I cfg P) : FollowsHw I cfg P where
+theorem FollowsSel.hw {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP}
+    {P : Params} (F : FollowsSel I G cfg P) : FollowsHw I G cfg P where
   start := F.start
   settle := F.settle
   ret := F.ret
-  ret_none := fun x ec k' hI _ hd h => F.ret x ec k' hI hd h
-  lock := fun x r v k' hI _ h => F.lock x r v k' hI h
-  unlock := fun x r v k' hI _ h => F.unlock x r v k' hI h
+  ret_none := fun x ec k' hI hg _ hd h => F.ret x ec k' hI hg hd h
+  lock := fun x r v k' hI hg _ h => F.lock x r v k' hI hg h
+  unlock := fun x r v k' hI hg _ h => F.unlock x r v k' hI hg h
   observe := F.observe
   charge := F.charge
   served := F.served
@@ -702,93 +717,104 @@ theorem FollowsSel.hw {I : KSt NT NR NP NL NS NE → Prop} {cfg : logic.Config N
   dispatch := F.dispatch
 
 section follows
-variable {I : KSt NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP} {P : Params}
+variable {I : KSt NT NR NP NL NS NE → Prop}
+  {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP} {P : Params}
 
-theorem served_fol_n (F : FollowsNone I cfg P) {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem served_fol_n (F : FollowsNone I G cfg P) {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (h : ServedChain cfg k k') :
     ∀ (x : KSt NT NR NP NL NS NE) (first : Bool), I x → x.k = k →
+      (∀ a b, OnServed cfg k k' a b → G a b) →
       (first = true → Quieted cfg k) → Fol I cfg P x k' := by
   induction h with
-  | done k => intro x _ hI hk _; subst hk; exact Fol.here hI
-  | serve k k1 k' i hdue hs _ ih =>
-    intro x first hI hk hq
+  | done k => intro x _ hI hk _ _; subst hk; exact Fol.here hI
+  | serve k k1 k' i hdue hs rest ih =>
+    intro x first hI hk hG hq
     subst hk
-    exact (F.served x first i k1 hI hq hdue hs).then fun y hy hyk =>
-      ih y false hy hyk (fun e => by cases e)
+    exact (F.served x first i k1 hI (hG _ _ (.here _ _ _ i hdue hs rest)) hq hdue hs).then
+      fun y hy hyk => ih y false hy hyk (fun a b h => hG a b (.later _ _ _ i hdue hs h))
+        (fun e => by cases e)
 
-theorem kacks_fol_n (F : FollowsNone I cfg P) {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
+theorem kacks_fol_n (F : FollowsNone I G cfg P) {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (h : KAcks cfg k k') :
-    ∀ (x : KSt NT NR NP NL NS NE), I x → x.k = k → Fol I cfg P x k' := by
+    ∀ (x : KSt NT NR NP NL NS NE), I x → x.k = k →
+      (∀ a b, OnAcks cfg k k' a b → G a b) → Fol I cfg P x k' := by
   induction h with
-  | done k => intro x hI hk; subst hk; exact Fol.here hI
-  | step k k1 k2 k' h1 h2 _ ih =>
-    intro x hI hk
+  | done k => intro x hI hk _; subst hk; exact Fol.here hI
+  | step k k1 k2 k' h1 h2 rest ih =>
+    intro x hI hk hG
     subst hk
     have f1 : Fol I cfg P x k1 := by
       rcases h1 with rfl | ⟨p, h⟩
       · exact Fol.here hI
-      · exact F.ack_stop x p k1 hI h
+      · exact F.ack_stop x p k1 hI (hG _ _ (.stop _ _ _ _ p h h2 rest)) h
     refine f1.then fun y hy hyk => ?_
     subst hyk
     have f2 : Fol I cfg P y k2 := by
       rcases h2 with rfl | ⟨p, h⟩
       · exact Fol.here hy
-      · exact F.ack_reinit y p k2 hy h
-    exact f2.then fun z hz hzk => ih z hz hzk
+      · exact F.ack_reinit y p k2 hy (hG _ _ (.reinit _ _ _ _ p h1 h rest)) h
+    exact f2.then fun z hz hzk => ih z hz hzk (fun a b h => hG a b (.later _ _ _ _ h1 h2 h))
 
-theorem kapplied_fol_n (F : FollowsNone I cfg P) {x : KSt NT NR NP NL NS NE}
-    {k' : logic.kernel.Kernel NT NR NP NL NS NE} (hI : I x) (h : KApplied cfg x.k k') :
+theorem kapplied_fol_n (F : FollowsNone I G cfg P) {x : KSt NT NR NP NL NS NE}
+    {k' : logic.kernel.Kernel NT NR NP NL NS NE} (hI : I x) (h : KApplied cfg x.k k')
+    (hG : ∀ a b, OnApplied cfg x.k k' a b → G a b) :
     Fol I cfg P x k' := by
   obtain ⟨r, k1, hs, ha⟩ := h
-  exact (F.settle x r k1 hI hs).then fun y hy hyk => kacks_fol_n F ha y hy hyk
+  exact (F.settle x r k1 hI (hG _ _ (.settle _ _ _ r hs ha)) hs).then fun y hy hyk =>
+    kacks_fol_n F ha y hy hyk (fun a b h => hG a b (.acks _ _ _ r hs h))
 
 /-- The run follows the calls of a method other than `dispatch`; a lock
 and an unlock where `Sched::select` returns no Task. -/
-theorem kw_fol_n (F : FollowsNone I cfg P) {l : Lbl} (hl : l ≠ .dispatch)
+theorem kw_fol_n (F : FollowsNone I G cfg P) {l : Lbl} (hl : l ≠ .dispatch)
     {x : KSt NT NR NP NL NS NE}
     {k' : logic.kernel.Kernel NT NR NP NL NS NE} (first : Bool) (hI : I x)
     (hq : first = true → Quieted cfg x.k)
     (ho : logic.sched.Sched.select x.k.sched cfg = ok none ∨ (l ≠ .lock ∧ l ≠ .unlock))
-    (h : KW cfg l x.k k') : Fol I cfg P x k' := by
+    (h : KW cfg l x.k k') (hG : ∀ a b, OnKW cfg l x.k k' a b → G a b) : Fol I cfg P x k' := by
   cases l with
   | start =>
     rcases h with rfl | ⟨hs, h⟩
     · exact Fol.here hI
-    · exact F.start x k' hI hs h
+    · exact F.start x k' hI (hG _ _ (.start _ _ hs h)) hs h
   | dispatch => exact absurd rfl hl
   | ret =>
     rcases h with rfl | ⟨hd, ec, h⟩
     · exact Fol.here hI
     · rcases ho with hn | _
-      · exact F.ret_none x ec k' hI hn hd h
-      · exact F.ret x ec k' hI hd h
+      · exact F.ret_none x ec k' hI (hG _ _ (.ret _ _ ec hd h)) hn hd h
+      · exact F.ret x ec k' hI (hG _ _ (.ret _ _ ec hd h)) hd h
   | lock =>
     rcases h with rfl | ⟨r, v, h⟩
     · exact Fol.here hI
     · rcases ho with hn | ⟨c, _⟩
-      · exact F.lock x r v k' hI hn h
+      · exact F.lock x r v k' hI (hG _ _ (.lock _ _ r v h)) hn h
       · exact absurd rfl c
   | unlock =>
     rcases h with rfl | ⟨r, v, h⟩
     · exact Fol.here hI
     · rcases ho with hn | ⟨_, c⟩
-      · exact F.unlock x r v k' hI hn h
+      · exact F.unlock x r v k' hI (hG _ _ (.unlock _ _ r v h)) hn h
       · exact absurd rfl c
   | intake =>
     rcases h with rfl | ⟨t, sp, now, off, k1, k2, hobs, hk2, hrel⟩
     · exact Fol.here hI
-    · refine (F.observe x now k1 hI hobs).then fun y hy hyk => ?_
+    · have g1 := hG _ _ (.iobs _ k1 k2 _ t sp now off hobs hk2 hrel)
+      have g3 := hG _ _ (.irel _ k1 k2 _ t sp now off hobs hk2 hrel)
+      have g2 : ∀ sd, logic.kernel.Kernel.deadline_miss k1 cfg t sd = ok k2 → G k1 k2 :=
+        fun sd hd => hG _ _ (.idl _ k1 k2 _ t sp now off sd hobs hd hrel)
+      refine (F.observe x now k1 hI g1 hobs).then fun y hy hyk => ?_
       subst hyk
       have f2 : Fol I cfg P y k2 := by
         rcases hk2 with rfl | ⟨sd, hd⟩
         · exact Fol.here hy
-        · exact F.deadline y t sd k2 hy hd
+        · exact F.deadline y t sd k2 hy (g2 sd hd) hd
       refine f2.then fun z hz hzk => ?_
       subst hzk
-      exact F.intake z t sp now off k' hz hrel
+      exact F.intake z t sp now off k' hz g3 hrel
   | timer =>
     obtain ⟨now, k0, hobs, h⟩ := h
-    refine (F.observe x now k0 hI hobs).then fun y hy hyk => ?_
+    have g0 := hG _ _ (.tobs _ k0 _ now hobs h)
+    refine (F.observe x now k0 hI g0 hobs).then fun y hy hyk => ?_
     subst hyk
     have hq0 : first = true → Quieted cfg y.k := fun e => observe_quieted hobs (hq e)
     rcases h with rfl | ⟨kc, hc, hch⟩
@@ -796,62 +822,67 @@ theorem kw_fol_n (F : FollowsNone I cfg P) {l : Lbl} (hl : l ≠ .dispatch)
     · have f2 : Fol I cfg P y kc := by
         rcases hc with rfl | ⟨t, rc, b, hc, rfl⟩
         · exact Fol.here hy
-        · exact F.charge y t rc b hy hc
+        · exact F.charge y t rc b hy (hG _ _ (.tcharge _ _ _ now t rc b hobs hc hch)) hc
       have hqc : first = true → Quieted cfg kc := by
         intro e
         rcases hc with rfl | ⟨t, rc, b, hc, rfl⟩
         · exact hq0 e
         · exact Quieted.frame rfl rfl (hq0 e)
-      exact f2.then fun z hz hzk => served_fol_n F hch z first hz hzk hqc
+      exact f2.then fun z hz hzk => served_fol_n F hch z first hz hzk
+        (fun a b h => hG a b (.tserved _ _ kc _ now hobs hc h)) hqc
   | fault =>
     obtain ⟨kind, kn, h⟩ := h
-    exact F.fault x kind kn k' hI h
+    exact F.fault x kind kn k' hI (hG _ _ (.fault _ _ kind kn h)) h
   | fault_of =>
     rcases h with rfl | ⟨kind, t, h⟩
     · exact Fol.here hI
-    · exact F.fault_of x kind t k' hI h
+    · exact F.fault_of x kind t k' hI (hG _ _ (.fault_of _ _ kind t h)) h
   | record =>
     rcases h with rfl | ⟨kind, t, h⟩
     · exact Fol.here hI
-    · exact F.record x kind t k' hI h
-  | apply => exact kapplied_fol_n F hI h
+    · exact F.record x kind t k' hI (hG _ _ (.record _ _ kind t h)) h
+  | apply => exact kapplied_fol_n F hI h (fun a b h => hG a b (.apply _ _ h))
 
 /-- The run follows a path with no dispatch, no lock and no unlock. -/
-theorem ksh_fol_n0 (F : FollowsNone I cfg P) {ls : List Lbl}
+theorem ksh_fol_n0 (F : FollowsNone I G cfg P) {ls : List Lbl}
     {k k' : logic.kernel.Kernel NT NR NP NL NS NE} (h : KSh cfg ls k k') :
     ∀ (x : KSt NT NR NP NL NS NE) (first : Bool),
       (Lbl.dispatch ∉ ls ∧ Lbl.lock ∉ ls ∧ Lbl.unlock ∉ ls) → I x → x.k = k →
+      (∀ a b, OnKSh cfg ls k k' a b → G a b) →
       (first = true → Quieted cfg k) → Fol I cfg P x k' := by
   induction h with
-  | nil k => intro x _ _ hI hk _; subst hk; exact Fol.here hI
-  | cons l ls k k1 k' h1 _ ih =>
-    intro x first hnd hI hk hq
+  | nil k => intro x _ _ hI hk _ _; subst hk; exact Fol.here hI
+  | cons l ls k k1 k' h1 hrest ih =>
+    intro x first hnd hI hk hG hq
     subst hk
     have hl : l ≠ .dispatch := fun e => hnd.1 (by rw [e]; exact List.mem_cons_self)
     have hl1 : l ≠ .lock := fun e => hnd.2.1 (by rw [e]; exact List.mem_cons_self)
     have hl2 : l ≠ .unlock := fun e => hnd.2.2 (by rw [e]; exact List.mem_cons_self)
-    exact (kw_fol_n F hl first hI hq (Or.inr ⟨hl1, hl2⟩) h1).then fun y hy hyk =>
+    exact (kw_fol_n F hl first hI hq (Or.inr ⟨hl1, hl2⟩) h1
+      (fun a b h => hG a b (.head _ _ _ k1 _ h hrest))).then fun y hy hyk =>
       ih y false ⟨fun m => hnd.1 (List.mem_cons_of_mem _ m),
         fun m => hnd.2.1 (List.mem_cons_of_mem _ m),
-        fun m => hnd.2.2 (List.mem_cons_of_mem _ m)⟩ hy hyk (fun e => by cases e)
+        fun m => hnd.2.2 (List.mem_cons_of_mem _ m)⟩ hy hyk
+        (fun a b h => hG a b (.tail _ _ _ k1 _ h1 h)) (fun e => by cases e)
 
 /-- The run follows a path with no dispatch whose first item is called
 where `Sched::select` returns no Task, and that has no lock and no unlock
 after it. -/
-theorem ksh_fol_n (F : FollowsNone I cfg P) {ls : List Lbl}
+theorem ksh_fol_n (F : FollowsNone I G cfg P) {ls : List Lbl}
     {k k' : logic.kernel.Kernel NT NR NP NL NS NE} (h : KSh cfg ls k k')
     (x : KSt NT NR NP NL NS NE)
     (hnd : Lbl.dispatch ∉ ls ∧ Lbl.lock ∉ ls.tail ∧ Lbl.unlock ∉ ls.tail) (hI : I x)
-    (hk : x.k = k) (hq : Quieted cfg k)
+    (hk : x.k = k) (hG : ∀ a b, OnKSh cfg ls k k' a b → G a b) (hq : Quieted cfg k)
     (hn : logic.sched.Sched.select k.sched cfg = ok none) : Fol I cfg P x k' := by
   cases h with
   | nil => subst hk; exact Fol.here hI
   | cons l ls _ k1 _ h1 h2 =>
     subst hk
     have hl : l ≠ .dispatch := fun e => hnd.1 (by rw [e]; exact List.mem_cons_self)
-    exact (kw_fol_n F hl true hI (fun _ => hq) (Or.inl hn) h1).then fun y hy hyk =>
+    exact (kw_fol_n F hl true hI (fun _ => hq) (Or.inl hn) h1
+      (fun a b h => hG a b (.head _ _ _ k1 _ h h2))).then fun y hy hyk =>
       ksh_fol_n0 F h2 y false ⟨fun m => hnd.1 (List.mem_cons_of_mem _ m), hnd.2.1, hnd.2.2⟩
-        hy hyk (fun e => by cases e)
+        hy hyk (fun a b h => hG a b (.tail _ _ _ k1 _ h1 h)) (fun e => by cases e)
 
 end follows
 
@@ -871,24 +902,28 @@ def SVCP : List (List Lbl) :=
 theorem svcp_ok : ∀ ls, ls ∈ SVCP →
     Lbl.dispatch ∉ ls ∧ Lbl.lock ∉ ls.tail ∧ Lbl.unlock ∉ ls.tail := by decide
 
-theorem en_follows_q {I : KSt NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
-    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsNone I b.cfg P)
-    (h : En ki ENTRYQ b b') {x : KSt NT NR NP NL NS NE} (first : Bool) (hI : I x)
+theorem en_follows_q {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
+    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsNone I G b.cfg P)
+    (h : En ki ENTRYQ b b') (hG : EOk G b.cfg b.kernel b'.kernel)
+    {x : KSt NT NR NP NL NS NE} (first : Bool) (hI : I x)
     (hx : x.k = b.kernel) (hq : first = true → Quieted b.cfg b.kernel) :
     b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel := by
   obtain ⟨ls, hm, hs⟩ := h
   obtain ⟨c, d⟩ := sh_ksh hb hs
-  exact ⟨c, ksh_fol_n0 F d x first (entryq_ok ls hm) hI hx hq⟩
+  exact ⟨c, ksh_fol_n0 F d x first (entryq_ok ls hm) hI hx (hG ls) hq⟩
 
-theorem en_follows_svc {I : KSt NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
-    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsNone I b.cfg P)
-    (h : En ki SVCP b b') {x : KSt NT NR NP NL NS NE} (hI : I x)
+theorem en_follows_svc {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
+    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsNone I G b.cfg P)
+    (h : En ki SVCP b b') (hG : EOk G b.cfg b.kernel b'.kernel)
+    {x : KSt NT NR NP NL NS NE} (hI : I x)
     (hx : x.k = b.kernel) (hq : Quieted b.cfg b.kernel)
     (hn : logic.sched.Sched.select b.kernel.sched b.cfg = ok none) :
     b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel := by
   obtain ⟨ls, hm, hs⟩ := h
   obtain ⟨c, d⟩ := sh_ksh hb hs
-  exact ⟨c, ksh_fol_n F d x (svcp_ok ls hm) hI hx hq hn⟩
+  exact ⟨c, ksh_fol_n F d x (svcp_ok ls hm) hI hx (hG ls) hq hn⟩
 
 /-- A step of the machine other than `env` is an entry core's return. -/
 theorem mstep_coreret {σ σ' : MS NT NR NP NL NS NE A}
@@ -914,53 +949,86 @@ set_option maxHeartbeats 1600000 in
 /-- **The run follows one step of the machine.** From a state of the run
 with the Kernel state the step starts from, where the invariant holds. -/
 theorem mstep_follows [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop}
     {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256)
     {cfg : logic.Config NT NR NP} (hl : Nv.LevelsOk cfg)
     (hvo : Nv.VectorsOk cfg vector group) (htab : TabOk ti tables vector NT.val)
-    (F : FollowsHw I cfg P) {σ σ' : MS NT NR NP NL NS NE A}
+    (F : FollowsHw I G cfg P) {σ σ' : MS NT NR NP NL NS NE A}
     {x : KSt NT NR NP NL NS NE} (hx : KReach cfg P x) (hk : x.k = σ.b.kernel)
     (hc : σ.b.cfg = cfg) (hI : I x) (hq : Quieted cfg σ.b.kernel)
-    (hi : Inv ti tables hv pv vector σ) (h : MStep ki ai ti tables hv pv group σ σ') :
+    (hi : Inv ti tables hv pv vector σ) (h : MStep ki ai ti tables hv pv group σ σ')
+    (hG : EOkD G cfg σ.b.kernel σ'.b.kernel) :
     σ'.b.cfg = cfg ∧ Fol I cfg P x σ'.b.kernel := by
   have w : Wf cfg P x.st := reach_wf (ksim hNT hx)
   have hws : x.st.s = σ.b.kernel.sched := by rw [← hk]
   subst hc
+  rcases hG with hG | hG
+  swap
+  · refine ⟨?_, Direct.fol (by rw [hk]; exact hG) F.toFollowsNone.observe hI⟩
+    rcases mstep_coreret h with e | hcr
+    · rw [e]
+    · exact (coreret_ksh (ai := ai) (ti := ti) hb hcr).1
   cases h with
   | env hw1 hs he => exact ⟨rfl, hk ▸ Fol.here hI⟩
   | obs hs b' he =>
     obtain ⟨_, _, ho⟩ := observe_core_k hb.observe he
     obtain ⟨hcf, _, _, n1, _, _, hko⟩ := bobserve_k ho
-    exact ⟨hcf, F.toFollowsNone.observe x n1 b'.kernel hI (by rw [hk]; exact hko)⟩
+    have g : G x.k b'.kernel := by
+      rw [hk]
+      exact hG [.timer] _ _ (.head _ _ _ b'.kernel _ (.tobs _ _ _ n1 hko (Or.inl rfl)) (.nil _))
+    exact ⟨hcf, F.toFollowsNone.observe x n1 b'.kernel hI g (by rw [hk]; exact hko)⟩
   | svc hs hqq state st2 frame frame' number r safe b' hw' he =>
     have hn := none_of_quiet hNT w hws rfl hl hvo hi hqq
-    exact en_follows_svc hb F.toFollowsNone ((svc_core_sh ki ai ti he).mono (by decide)) hI hk hq hn
+    exact en_follows_svc hb F.toFollowsNone ((svc_core_sh ki ai ti he).mono (by decide)) hG hI hk
+      hq hn
   | fault hs state st2 kind ink r safe b' hw' he =>
-    exact en_follows_q hb F.toFollowsNone ((fault_core_sh ki ai ti he).mono (by decide)) true hI hk
-      (fun _ => hq)
+    exact en_follows_q hb F.toFollowsNone ((fault_core_sh ki ai ti he).mono (by decide)) hG true
+      hI hk (fun _ => hq)
   | epi hs state st2 n plan safe b' hw' he =>
-    exact en_follows_q hb F.toFollowsNone ((epilogue_core_sh ki ai ti he).mono (by decide)) true hI
-      hk (fun _ => hq)
+    exact en_follows_q hb F.toFollowsNone ((epilogue_core_sh ki ai ti he).mono (by decide)) hG
+      true hI hk (fun _ => hq)
   | irq hs n hn0 hsel hw1 ht state st2 ipsr psp control er plan safe b' hw' hip her he =>
     rcases irq_entry_core_task ki ai ti he with hen | ⟨t, hbnd, hthr, pc, bm, hd, hen⟩
-    · exact en_follows_q hb F.toFollowsNone (hen.mono (by decide)) true hI hk (fun _ => hq)
+    · exact en_follows_q hb F.toFollowsNone (hen.mono (by decide)) hG true hI hk (fun _ => hq)
     · obtain ⟨cm, k1, rr, hdk, hset⟩ := bound_dispatch_elig hb hd
+      -- the entry read as a path: the dispatch with its `settle`, then the rest
+      have hd' : k1 = σ.b.kernel ∨ (σ.b.kernel.started = true ∧
+          ∃ t pc, logic.kernel.Kernel.dispatch σ.b.kernel σ.b.cfg t pc = ok k1) := by
+        rcases hdk with rfl | ⟨hst, _, hdk⟩
+        · exact Or.inl rfl
+        · exact Or.inr ⟨hst, t, pc, hdk⟩
+      have kw : KW σ.b.cfg .dispatch σ.b.kernel bm.kernel := ⟨k1, rr, hd', hset⟩
+      have henq : En ki ENTRYQ bm b' := hen.mono (by decide)
+      obtain ⟨ls0, d0⟩ : ∃ ls, KSh σ.b.cfg ls bm.kernel b'.kernel := by
+        obtain ⟨ls, _, hs⟩ := henq
+        obtain ⟨_, d⟩ := sh_ksh hb hs
+        exact ⟨ls, cm ▸ d⟩
+      have hGm : EOk G bm.cfg bm.kernel b'.kernel := by
+        rw [cm]
+        exact fun ls a b h => hG (.dispatch :: ls) a b (.tail _ _ _ bm.kernel _ kw h)
       have f1 : Fol I σ.b.cfg P x k1 := by
         rcases hdk with rfl | ⟨hst, hel, hdk⟩
         · exact hk ▸ Fol.here hI
         · obtain ⟨pending, hpp, hsl⟩ := taken_of_inv (group := group) w hws rfl hl hi hsel
+          have g : G x.k k1 := by
+            rw [hk]
+            exact hG (.dispatch :: ls0) _ _
+              (.head _ _ _ bm.kernel _ (.dispatch _ k1 _ rr t pc hst hdk hset) d0)
           have hvt : vector t.val = n := (htab.bind_vec _ _ hbnd).trans hip
           rw [← hvt, ← hws] at hsl
           rw [← hws] at hpp hel
           have hs := Nv.taken_is_select w hNT hl hvo hpp hel hsl
           rw [← hk] at hst hdk
-          exact F.dispatch x t pc k1 hI hst hs hdk
+          exact F.dispatch x t pc k1 hI g hst hs hdk
+      have g2 : G k1 bm.kernel :=
+        hG (.dispatch :: ls0) _ _ (.head _ _ _ bm.kernel _ (.dsettle _ k1 _ rr hd' hset) d0)
       have f2 : Fol I σ.b.cfg P x bm.kernel := f1.then fun y hy hyk => by
         subst hyk
-        exact F.settle y rr bm.kernel hy hset
+        exact F.settle y rr bm.kernel hy g2 hset
       obtain ⟨y, hs1, hyk, hy⟩ := f2
-      have Fm : FollowsNone I bm.cfg P := cm ▸ F.toFollowsNone
+      have Fm : FollowsNone I G bm.cfg P := cm ▸ F.toFollowsNone
       obtain ⟨c', z, hs2, hzk, hz⟩ :=
-        en_follows_q hb Fm (hen.mono (by decide)) false hy hyk (fun e => by cases e)
+        en_follows_q hb Fm henq hGm false hy hyk (fun e => by cases e)
       rw [cm] at hs2
       exact ⟨c'.trans cm, z, hs1.trans hs2, hzk, hz⟩
 
@@ -978,7 +1046,7 @@ theorem execp_kreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → 
     (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecP ki ai ti tables hv pv group σ1 σ) :
     σ.b.cfg = σ1.b.cfg ∧ Quieted σ.b.cfg σ.b.kernel ∧
     ∃ x : KSt NT NR NP NL NS NE, KReach σ1.b.cfg P x ∧ x.k = σ.b.kernel ∧ I x ∧
@@ -990,7 +1058,7 @@ theorem execp_kreach [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → 
     have hsafe : σ.safe = false := by cases hs <;> assumption
     have hi := hinv hsafe
     obtain ⟨c', y, hsteps, hyk, hy⟩ :=
-      mstep_follows hb hNT hl hvo htab F hx hk c hix (c ▸ q) hi hs
+      mstep_follows hb hNT hl hvo htab F hx hk c hix (c ▸ q) hi hs eokd_true
     have hy' : KReach σ1.b.cfg P y := hsteps.reach hx
     have q' : Quieted σ'.b.cfg σ'.b.kernel := by
       rcases mstep_coreret hs with e | hcr
@@ -1009,7 +1077,7 @@ theorem execp_execn [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → P
     (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecP ki ai ti tables hv pv group σ1 σ) :
     ExecN ki ai ti tables vector group σ1.b σ.b := by
   induction h with
@@ -1071,7 +1139,7 @@ theorem property18_pending [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS N
     (htab : TabOk ti tables vector NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot σ1.b.kernel)) (h : ExecP ki ai ti tables hv pv group σ1 σ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I x ∧
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) := by
@@ -1117,12 +1185,150 @@ theorem property18_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL N
     (h0 : logic.sched.Sched.new NL b0.cfg = ok b0.kernel.sched)
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
     (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecP ki ai ti tables hv pv group ⟨b1, hw1, false⟩ σ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I x ∧
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) :=
   property18_pending (σ1 := ⟨b1, hw1, false⟩) hb tasks sites p any_fpu windows ds vs tss quiet L
+    hall hlen hNT hsok hwl hprio hbud hDT hL i v hvd hsched hl hvec htab
+    (start_first hb h0 hstart).2 (start_inv hb hNT htab hstart hen) F hI h
+
+/-- **The run follows every execution of the machine whose calls are
+named, and the invariant holds at every state of it** (2026-12-11). As
+`execp_kreach`, for an execution of `m` steps of the machine from `σ1`,
+each with its calls in `G` and its states handed on (`StepOk`), under
+`FollowsHw (I n) (G n)` for each position `n`. -/
+theorem execp_kreach_g [HSpec ai hv] [PSpec ai pv] {I : Nat → KSt NT NR NP NL NS NE → Prop}
+    {G : Nat → logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop}
+    {P : Params} (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {σ1 σ : MS NT NR NP NL NS NE A}
+    {m : Nat}
+    (hl : Nv.LevelsOk σ1.b.cfg) (hvo : Nv.VectorsOk σ1.b.cfg vector group)
+    (htab : TabOk ti tables vector NT.val)
+    (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
+    (hi1 : Inv ti tables hv pv vector σ1)
+    (F : ∀ n, FollowsHw (I n) (G n) σ1.b.cfg P) (hI : I 0 (KSt.boot σ1.b.kernel))
+    (h : RunG (MStep ki ai ti tables hv pv group)
+      (fun n σ σ' => StepOk I G σ1.b.cfg n σ.b.kernel σ'.b.kernel) σ1 m σ) :
+    σ.b.cfg = σ1.b.cfg ∧ Quieted σ.b.cfg σ.b.kernel ∧
+    ∃ x : KSt NT NR NP NL NS NE, KReach σ1.b.cfg P x ∧ x.k = σ.b.kernel ∧ I m x ∧
+      (σ.safe = false → Inv ti tables hv pv vector σ) := by
+  have := rung_follows (cfg := σ1.b.cfg) (P := P)
+    (I := fun n x => KReach σ1.b.cfg P x ∧ I n x)
+    (inv := fun σ => σ.b.cfg = σ1.b.cfg ∧ Quieted σ.b.cfg σ.b.kernel ∧
+      (σ.safe = false → Inv ti tables hv pv vector σ))
+    (kern := fun σ => σ.b.kernel)
+    (fun n σ σ' x hinv hs ho hx hk => by
+      obtain ⟨c, q, hinv⟩ := hinv
+      have hsafe : σ.safe = false := by cases hs <;> assumption
+      have hi := hinv hsafe
+      obtain ⟨c', y, hsteps, hyk, hy⟩ :=
+        mstep_follows hb hNT hl hvo htab (F n) hx.1 hk c hx.2 (c ▸ q) hi hs ho.1
+      have hy' : KReach σ1.b.cfg P y := hsteps.reach hx.1
+      have q' : Quieted σ'.b.cfg σ'.b.kernel := by
+        rcases mstep_coreret hs with e | hcr
+        · rw [e]; exact q
+        · exact coreret_quieted ki ai ti (isboundt_qbound hb) hcr q
+      have w : Wf σ1.b.cfg P x.st := reach_wf (ksim hNT hx.1)
+      have w' : Wf σ1.b.cfg P y.st := reach_wf (ksim hNT hy')
+      exact ⟨⟨c', q', fun hs' =>
+        mstep_inv hb hNT hl hvo htab w (by rw [← hk]) c w' (by rw [← hyk]) hi hs hs'⟩,
+        y, hsteps, hyk, hy', ho.2 y hy hyk⟩) h
+    ⟨rfl, new_quieted h1, fun _ => hi1⟩ ⟨KReach.boot σ1.b.kernel h1, hI⟩ rfl
+  obtain ⟨⟨c, q, hinv⟩, y, _, hyk, hr, hy⟩ := this
+  exact ⟨c, q, y, hr, hyk, hy, hinv⟩
+
+open rsk_analyzer (candidateOf) in
+open rsk_analyzer.terms (TaskIn Site Window Verdict) in
+/-- **Property 18 at every state of an execution of the machine whose
+calls are named** (2026-12-11). As `property18_pending`, for an execution
+of `m` steps each with its calls in `G` and its states handed on
+(`StepOk`), under `FollowsHw (I n) (G n)` for each position. -/
+theorem property18_pending_g [HSpec ai hv] [PSpec ai pv] {I : Nat → KSt NT NR NP NL NS NE → Prop}
+    {G : Nat → logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {m : Nat}
+    (hb : IsBoundT ki) {σ1 σ : MS NT NR NP NL NS NE A}
+    (tasks : alloc.vec.Vec TaskIn) (sites : alloc.vec.Vec Site) (p : rsk_analyzer.terms.Params)
+    (any_fpu : Bool) (windows : alloc.vec.Vec Window)
+    (ds : alloc.vec.Vec rsk_analyzer.terms.Derived) (vs : alloc.vec.Vec Verdict)
+    (tss : alloc.vec.Vec (alloc.vec.Vec rsk_analyzer.terms.TermOf)) (quiet : alloc.vec.Vec Bool)
+    (L : Nat → Nat → Nat)
+    (hall : rsk_analyzer.terms.analyse_all tasks sites p any_fpu windows
+      = ok (some (ds, vs, tss, quiet)))
+    (hlen : tasks.val.length = NT.val) (hNT : NT.val ≤ 256)
+    (hsok : ∀ s ∈ sites.val, s.task.val < tasks.val.length)
+    (hwl : windows.val.length = tasks.val.length)
+    (hprio : ∀ k t, tasks.val[k]? = some t →
+      0 < t.priority.val ∧ prio σ1.b.cfg k = t.priority.val)
+    (hbud : ∀ t ∈ tasks.val, 0 < t.budget.val)
+    (hDT : ∀ w ∈ windows.val, w.deadline.val ≤ w.period.val)
+    (hL : ∀ i ti k r, tasks.val[i]? = some ti → k < NT.val → prio σ1.b.cfg k < prio σ1.b.cfg i →
+      prio σ1.b.cfg i ≤ ceil σ1.b.cfg r →
+      L k r = 0 ∨
+      ∃ (j : Nat) (s : Site) (l : TaskIn), sites.val[j]? = some s
+        ∧ tasks.val[s.task.val]? = some l
+        ∧ l.priority.val < ti.priority.val ∧ ti.priority.val ≤ s.ceiling.val
+        ∧ L k r ≤ candidateOf ti l s p)
+    (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
+    (hl : Nv.LevelsOk σ1.b.cfg) (hvec : Nv.VectorsOk σ1.b.cfg vector group)
+    (htab : TabOk ti tables vector NT.val)
+    (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
+    (hi1 : Inv ti tables hv pv vector σ1)
+    (F : ∀ n, FollowsHw (I n) (G n) σ1.b.cfg
+      (runParams NT.val tasks.val sites.val p windows.val L))
+    (hI : I 0 (KSt.boot σ1.b.kernel))
+    (h : RunG (MStep ki ai ti tables hv pv group)
+      (fun n σ σ' => StepOk I G σ1.b.cfg n σ.b.kernel σ'.b.kernel) σ1 m σ) :
+    ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I m x ∧
+      (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) := by
+  obtain ⟨_, _, x, hx, hk, hi, _⟩ := execp_kreach_g hb hNT hl hvec htab h1 hi1 F hI h
+  exact ⟨x, hk, hi, fun hpos =>
+    property18_kernel tasks sites p any_fpu windows ds vs tss quiet L hall hlen hNT hsok hwl
+      hprio hbud hDT hL i v hvd hsched hx hpos⟩
+
+open rsk_analyzer (candidateOf) in
+open rsk_analyzer.terms (TaskIn Site Window Verdict) in
+/-- **Property 18 from the start entry, for an execution whose calls are
+named** (2026-12-11): `property18_pending_g` with the first state the one
+the start entry leaves. -/
+theorem property18_from_start_g [HSpec ai hv] [PSpec ai pv] {I : Nat → KSt NT NR NP NL NS NE → Prop}
+    {G : Nat → logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {m : Nat}
+    (hb : IsBoundT ki) {b0 b1 : arch.bound.Bound NT NR NP NL NS NE} {hw0 hw1 : A}
+    {s0 s1 : arch.cm4.plan.ArchState} {σ : MS NT NR NP NL NS NE A}
+    (tasks : alloc.vec.Vec TaskIn) (sites : alloc.vec.Vec Site) (p : rsk_analyzer.terms.Params)
+    (any_fpu : Bool) (windows : alloc.vec.Vec Window)
+    (ds : alloc.vec.Vec rsk_analyzer.terms.Derived) (vs : alloc.vec.Vec Verdict)
+    (tss : alloc.vec.Vec (alloc.vec.Vec rsk_analyzer.terms.TermOf)) (quiet : alloc.vec.Vec Bool)
+    (L : Nat → Nat → Nat)
+    (hall : rsk_analyzer.terms.analyse_all tasks sites p any_fpu windows
+      = ok (some (ds, vs, tss, quiet)))
+    (hlen : tasks.val.length = NT.val) (hNT : NT.val ≤ 256)
+    (hsok : ∀ s ∈ sites.val, s.task.val < tasks.val.length)
+    (hwl : windows.val.length = tasks.val.length)
+    (hprio : ∀ k t, tasks.val[k]? = some t →
+      0 < t.priority.val ∧ prio b1.cfg k = t.priority.val)
+    (hbud : ∀ t ∈ tasks.val, 0 < t.budget.val)
+    (hDT : ∀ w ∈ windows.val, w.deadline.val ≤ w.period.val)
+    (hL : ∀ i ti k r, tasks.val[i]? = some ti → k < NT.val → prio b1.cfg k < prio b1.cfg i →
+      prio b1.cfg i ≤ ceil b1.cfg r →
+      L k r = 0 ∨
+      ∃ (j : Nat) (s : Site) (l : TaskIn), sites.val[j]? = some s
+        ∧ tasks.val[s.task.val]? = some l
+        ∧ l.priority.val < ti.priority.val ∧ ti.priority.val ≤ s.ceiling.val
+        ∧ L k r ≤ candidateOf ti l s p)
+    (i : Nat) (v : Verdict) (hvd : vs.val[i]? = some v) (hsched : v.schedulable = true)
+    (hl : Nv.LevelsOk b1.cfg) (hvec : Nv.VectorsOk b1.cfg vector group)
+    (htab : TabOk ti tables vector NT.val)
+    (h0 : logic.sched.Sched.new NL b0.cfg = ok b0.kernel.sched)
+    (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
+    (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
+    (F : ∀ n, FollowsHw (I n) (G n) b1.cfg
+      (runParams NT.val tasks.val sites.val p windows.val L))
+    (hI : I 0 (KSt.boot b1.kernel))
+    (h : RunG (MStep ki ai ti tables hv pv group)
+      (fun n σ σ' => StepOk I G b1.cfg n σ.b.kernel σ'.b.kernel) ⟨b1, hw1, false⟩ m σ) :
+    ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I m x ∧
+      (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) :=
+  property18_pending_g (σ1 := ⟨b1, hw1, false⟩) hb tasks sites p any_fpu windows ds vs tss quiet L
     hall hlen hNT hsok hwl hprio hbud hDT hL i v hvd hsched hl hvec htab
     (start_first hb h0 hstart).2 (start_inv hb hNT htab hstart hen) F hI h
 

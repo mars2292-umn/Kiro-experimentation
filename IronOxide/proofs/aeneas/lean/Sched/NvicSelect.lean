@@ -142,7 +142,7 @@ theorem execs_execd [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE → P
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg P) (FD : FollowsDefer I σ1.b.cfg P q0)
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg P) (FD : FollowsDefer I (fun _ _ => True) σ1.b.cfg P q0)
     (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecS ki ai ti tables hv pv group σ1 τ) :
     ExecD ki ai ti tables hv pv group σ1 τ := by
@@ -205,8 +205,8 @@ theorem property18_window_selected [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP
       ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t) → t.val < NT.val)
     (h1 : logic.sched.Sched.new NL σ1.b.cfg = ok σ1.b.kernel.sched)
     (hi1 : Inv ti tables hv pv vector σ1)
-    (F : FollowsHw I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FD : FollowsDefer I σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L)
+    (F : FollowsHw I (fun _ _ => True) σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FD : FollowsDefer I (fun _ _ => True) σ1.b.cfg (runParams NT.val tasks.val sites.val p windows.val L)
       (hkSrc NT.val))
     (hI : I (KSt.boot σ1.b.kernel))
     (h : ExecS ki ai ti tables hv pv group σ1 τ) :

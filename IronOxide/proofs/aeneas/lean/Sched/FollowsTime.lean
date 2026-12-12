@@ -59,6 +59,14 @@ second intake leaves the Release pending, which is the Kernel's acceptance
 of an event a minimum inter-arrival time after the last by its own
 reading. They are not exhibited on a generated configuration.
 
+
+Since 2026-12-11 (evening) the `Follows*` structures take a relation `G`
+of the transitions asked of the run (`Sched/EntryRun.lean`). The
+statements of this file are of the structures with every transition in
+`G` (`fun _ _ => True`), which is what they were when this was written;
+with a smaller relation the structures have witnesses
+(`Sched/FollowsWitness.lean`).
+
 Handwritten; no `sorry`. -/
 
 namespace P18
@@ -208,14 +216,14 @@ No `lock` or `unlock` field is used. -/
 theorem follows_rest_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsRest I cfg P)
+    (F : FollowsRest I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
     (hin : logic.kernel.Kernel.intake_release x.k cfg t sp now off = ok k')
     (hr : rel k'.sched t.val = 1) : False := by
   obtain ⟨ht, hj⟩ := intake_made_job hin hr0 hr
-  exact fol_no_overlap hNT ht hT hx (F.intake x t sp now off k' hI hin) hr
+  exact fol_no_overlap hNT ht hT hx (F.intake x t sp now off k' hI trivial hin) hr
     (by rw [hj]; exact hjob)
 
 /-- The same for a served slot: a Periodic_Task's release slot, served
@@ -223,39 +231,39 @@ while the Task's Job is in progress. -/
 theorem follows_rest_time_unsat_served {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {i : Nat}
     (hNT : NT.val ≤ 256) (hi : i < NT.val) (hT : Timely (NL := NL) cfg P i)
-    (F : FollowsRest I cfg P)
+    (F : FollowsRest I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {s : Usize} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hdue : SlotDue x.k s)
     (hsv : logic.kernel.Kernel.serve_slot x.k cfg s = ok k')
     (hr : rel k'.sched i = 1) (hj : job k'.sched i = 1) : False :=
-  fol_no_overlap hNT hi hT hx (F.served x false s k' hI (fun e => by cases e) hdue hsv) hr hj
+  fol_no_overlap hNT hi hT hx (F.served x false s k' hI trivial (fun e => by cases e) hdue hsv) hr hj
 
 /-- **`FollowsNone` holds of no invariant at such a state.** -/
 theorem follows_none_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsNone I cfg P)
+    (F : FollowsNone I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
     (hin : logic.kernel.Kernel.intake_release x.k cfg t sp now off = ok k')
     (hr : rel k'.sched t.val = 1) : False := by
   obtain ⟨ht, hj⟩ := intake_made_job hin hr0 hr
-  exact fol_no_overlap hNT ht hT hx (F.intake x t sp now off k' hI hin) hr
+  exact fol_no_overlap hNT ht hT hx (F.intake x t sp now off k' hI trivial hin) hr
     (by rw [hj]; exact hjob)
 
 /-- The same for a served slot. -/
 theorem follows_none_time_unsat_served {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {i : Nat}
     (hNT : NT.val ≤ 256) (hi : i < NT.val) (hT : Timely (NL := NL) cfg P i)
-    (F : FollowsNone I cfg P)
+    (F : FollowsNone I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {s : Usize} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hdue : SlotDue x.k s)
     (hsv : logic.kernel.Kernel.serve_slot x.k cfg s = ok k')
     (hr : rel k'.sched i = 1) (hj : job k'.sched i = 1) : False :=
-  fol_no_overlap hNT hi hT hx (F.served x false s k' hI (fun e => by cases e) hdue hsv) hr hj
+  fol_no_overlap hNT hi hT hx (F.served x false s k' hI trivial (fun e => by cases e) hdue hsv) hr hj
 
 /-- **From the start of an execution.** With `FollowsHw` and an invariant
 that holds of the boot state of the run: if the Kernel starts, accepts an
@@ -269,7 +277,7 @@ the first while the first Job has not returned. -/
 theorem follows_hw_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsHw I cfg P)
+    (F : FollowsHw I (fun _ _ => True) cfg P)
     {k0 ka kb kc kd : logic.kernel.Kernel NT NR NP NL NS NE}
     {sp off sp' off' : U8} {now now' : U64} {pc : U32}
     (h0 : logic.sched.Sched.new NL cfg = ok k0.sched)
@@ -283,9 +291,9 @@ theorem follows_hw_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     (hin' : logic.kernel.Kernel.intake_release kc cfg t sp' now' off' = ok kd)
     (hr : rel kd.sched t.val = 1) : False := by
   have hb : KReach cfg P (KSt.boot k0) := KReach.boot k0 h0
-  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI hns hstart
-  obtain ⟨xb, sb, eb, Ib⟩ := F.intake xa t sp now off kb Ia (by rw [ea]; exact hin)
-  obtain ⟨xc, sc, ec, Ic⟩ := F.dispatch xb t pc kc Ib (by rw [eb]; exact hst)
+  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI trivial hns hstart
+  obtain ⟨xb, sb, eb, Ib⟩ := F.intake xa t sp now off kb Ia trivial (by rw [ea]; exact hin)
+  obtain ⟨xc, sc, ec, Ic⟩ := F.dispatch xb t pc kc Ib trivial (by rw [eb]; exact hst)
     (by rw [eb]; exact hsel) (by rw [eb]; exact hdisp)
   have hxc : KReach cfg P xc := sc.reach (sb.reach (sa.reach hb))
   obtain ⟨_, _, hrc, hjc, _⟩ := start_views (dispatch_eff hdisp)
@@ -304,21 +312,21 @@ a nested entry: the same intake). -/
 theorem follows_win_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsWin I cfg P)
+    (F : FollowsWin I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
     (hin : logic.kernel.Kernel.intake_release x.k cfg t sp now off = ok k')
     (hr : rel k'.sched t.val = 1) : False := by
   obtain ⟨ht, hj⟩ := intake_made_job hin hr0 hr
-  obtain ⟨y, hs, hk, hy⟩ := F.intake x t sp now off k' hI hin
+  obtain ⟨y, hs, hk, hy⟩ := F.intake x t sp now off k' hI trivial hin
   exact fol_no_overlap hNT ht hT hx ⟨y, hs.ksteps, hk, hy⟩ hr (by rw [hj]; exact hjob)
 
 /-- `FollowsLate` has `FollowsWin` as a field, -/
 theorem follows_late_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsLate I cfg P)
+    (F : FollowsLate I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
@@ -330,7 +338,7 @@ theorem follows_late_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
 theorem follows_defer_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8} {q0 : Nat}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsDefer I cfg P q0)
+    (F : FollowsDefer I (fun _ _ => True) cfg P q0)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
@@ -342,7 +350,7 @@ theorem follows_defer_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
 theorem follows_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : Follows I cfg P)
+    (F : Follows I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)
@@ -354,7 +362,7 @@ theorem follows_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
 theorem follows_sel_time_unsat {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params} {t : U8}
     (hNT : NT.val ≤ 256) (hT : Timely (NL := NL) cfg P t.val)
-    (F : FollowsSel I cfg P)
+    (F : FollowsSel I (fun _ _ => True) cfg P)
     (x : KSt NT NR NP NL NS NE) (hx : KReach cfg P x) (hI : I x)
     {sp off : U8} {now : U64} {k' : logic.kernel.Kernel NT NR NP NL NS NE}
     (hjob : job x.k.sched t.val = 1) (hr0 : rel x.k.sched t.val ≠ 1)

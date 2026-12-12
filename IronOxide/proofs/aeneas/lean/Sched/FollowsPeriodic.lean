@@ -36,7 +36,14 @@ timing state (`advance_periodic` returns no instant), and it does so again
 if called again: nothing in the Kernel's timing state records that
 Release, and the argument has no measure there. The hypothesis `NotLast`
 excludes it at the Kernel state of the lock. No
-`sorry`. -/
+`sorry`.
+
+Since 2026-12-11 (evening) the `Follows*` structures take a relation `G`
+of the transitions asked of the run (`Sched/EntryRun.lean`). The
+statements of this file are of the structures with every transition in
+`G` (`fun _ _ => True`), which is what they were when this was written;
+with a smaller relation the structures have witnesses
+(`Sched/FollowsWitness.lean`). -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic
@@ -645,7 +652,7 @@ Kernel state (`NotLast`). `follows_none_unsat` is the case with no
 Periodic_Task. -/
 theorem follows_none_unsat_mixed {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hcfg : PosPeriod cfg) (F : FollowsNone I cfg P)
+    (hcfg : PosPeriod cfg) (F : FollowsNone I (fun _ _ => True) cfg P)
     {k k1 : logic.kernel.Kernel NT NR NP NL NS NE} {r : U8}
     (hheld : ∀ u, u < NT.val → HeldOk cfg k u)
     (hnl : ∀ u, u < NT.val → ¬ npk cfg u → NotLast cfg k u)
@@ -663,9 +670,9 @@ theorem follows_none_unsat_mixed {I : KSt NT NR NP NL NS NE → Prop}
       ∃ y2 : KSt NT NR NP NL NS NE, I y2 ∧ y2.k = k ∧ allowance P y2 < allowance P x := by
     intro x hI hk
     subst hk
-    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI hsel hlock
+    obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI trivial hsel hlock
     obtain ⟨hy1, m1, a1⟩ := ksteps_fall2 (P := P) hcfg p1 hheld
-    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 (by rw [e1]; exact hsel1)
+    obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true x.k I1 trivial (by rw [e1]; exact hsel1)
       (by rw [e1]; exact hunlock)
     obtain ⟨_, m2, a2⟩ := ksteps_fall2 (P := P) hcfg p2 hy1
     rw [e2] at m2
@@ -688,7 +695,7 @@ theorem follows_none_unsat_mixed {I : KSt NT NR NP NL NS NE → Prop}
 granted and its unlock is granted (`svc_lock_again` gives the round). -/
 theorem follows_none_unsat_mixed_round {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hcfg : PosPeriod cfg) (F : FollowsNone I cfg P)
+    (hcfg : PosPeriod cfg) (F : FollowsNone I (fun _ _ => True) cfg P)
     {k k1 k2 : logic.kernel.Kernel NT NR NP NL NS NE} {r : U8}
     (hheld : ∀ u, u < NT.val → HeldOk cfg k u)
     (hnl : ∀ u, u < NT.val → ¬ npk cfg u → NotLast cfg k u)
@@ -699,9 +706,9 @@ theorem follows_none_unsat_mixed_round {I : KSt NT NR NP NL NS NE → Prop}
     (hunlock : logic.kernel.Kernel.svc_unlock k1 cfg r = ok (true, k2))
     (x : KSt NT NR NP NL NS NE) (hI : I x) (hk : x.k = k) : False := by
   subst hk
-  obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI hsel hlock
+  obtain ⟨y1, p1, e1, I1⟩ := F.lock x r true k1 hI trivial hsel hlock
   obtain ⟨hy1, _, _⟩ := ksteps_fall2 (P := P) hcfg p1 hheld
-  obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true k2 I1 (by rw [e1]; exact hsel1)
+  obtain ⟨y2, p2, e2, I2⟩ := F.unlock y1 r true k2 I1 trivial (by rw [e1]; exact hsel1)
     (by rw [e1]; exact hunlock)
   obtain ⟨hy2, _, _⟩ := ksteps_fall2 (P := P) hcfg p2 hy1
   obtain ⟨h2, r1, r2, r3, r4, r5, rt⟩ := svc_lock_again hceil hlock hunlock
@@ -725,7 +732,7 @@ Periodic_Task has a further nominal instant when the lock is taken, there
 is a contradiction. -/
 theorem follows_hw_unsat_mixed {I : KSt NT NR NP NL NS NE → Prop}
     {cfg : logic.Config NT NR NP} {P : Params}
-    (hNT : NT.val ≤ 256) (hcfg : PosPeriod cfg) (F : FollowsHw I cfg P)
+    (hNT : NT.val ≤ 256) (hcfg : PosPeriod cfg) (F : FollowsHw I (fun _ _ => True) cfg P)
     {k0 ka kb kc kd : logic.kernel.Kernel NT NR NP NL NS NE} {t r : U8} {pc : U32}
     (h0 : logic.sched.Sched.new NL cfg = ok k0.sched)
     (hI : I (KSt.boot k0))
@@ -744,9 +751,9 @@ theorem follows_hw_unsat_mixed {I : KSt NT NR NP NL NS NE → Prop}
     have := (new_views h0).1 u hu
     simp only [KSt.boot] at h2
     omega
-  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI hns hstart
+  obtain ⟨xa, sa, ea, Ia⟩ := F.start (KSt.boot k0) ka hI trivial hns hstart
   obtain ⟨ha, _, _⟩ := ksteps_fall2 (P := P) hcfg sa hh0
-  obtain ⟨xb, sb, eb, Ib⟩ := F.dispatch xa t pc kb Ia (by rw [ea]; exact hst)
+  obtain ⟨xb, sb, eb, Ib⟩ := F.dispatch xa t pc kb Ia trivial (by rw [ea]; exact hst)
     (by rw [ea]; exact hsela) (by rw [ea]; exact hdisp)
   obtain ⟨hhb, _, _⟩ := ksteps_fall2 (P := P) hcfg sb ha
   have w := reach_wf (ksim hNT (sb.reach (sa.reach hb)))

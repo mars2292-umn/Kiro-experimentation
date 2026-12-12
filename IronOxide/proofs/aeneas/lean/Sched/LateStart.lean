@@ -55,8 +55,8 @@ theorem property18_window_from_start [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR 
     (h0 : logic.sched.Sched.new NL b0.cfg = ok b0.kernel.sched)
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
     (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FL : FollowsLate I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FL : FollowsLate I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecL ki ai ti tables hv pv group ⟨b1, hw1, false⟩ τ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = τ.σ.b.kernel ∧ I x ∧

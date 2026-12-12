@@ -52,6 +52,15 @@ hardware's); `Nv.VectorsOk` and the link `hbind` between the tables'
 binding and the vector numbering (the Generator's tables); `Nv.LevelsOk`
 (`Config::validate`); and the rest of `Follows` (`FollowsRest` and the
 dispatch field for `select`'s Task), as in `Sched/EntryRun.lean`.
+
+The calls asked of the run (2026-12-11, evening): the `Follows*`
+structures take a relation `G` of the transitions asked of the run
+(`Sched/EntryRun.lean`). The theorems stated before that date are stated
+with every transition in `G` (`fun _ _ => True`) and say what they said;
+`execn_kreach_g` are the theorems for one execution, with an invariant and a
+relation for each position (`RunG`, `StepOk`), from one step lemma that
+serves both.
+
 Handwritten; no `sorry`. -/
 
 namespace P18
@@ -124,17 +133,22 @@ theorem bound_dispatch_elig (hb : IsBoundT ki) {b b1 : arch.bound.Bound NT NR NP
   · exact Or.inl (ok_inj hk).symm
 
 /-- `Follows` with the dispatch field asked only of the Task
-`Sched::select` returns on the state the dispatch is called on. -/
-structure FollowsSel (I : KSt NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
-    (P : Params) : Prop extends FollowsRest I cfg P where
-  dispatch : ∀ (x : KSt NT NR NP NL NS NE) t pc k', I x → x.k.started = true →
+`Sched::select` returns on the state the dispatch is called on. `G` is
+the relation of the transitions asked of the run, as in `Follows`
+(2026-12-11). -/
+structure FollowsSel (I : KSt NT NR NP NL NS NE → Prop)
+    (G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop) (cfg : logic.Config NT NR NP)
+    (P : Params) : Prop extends FollowsRest I G cfg P where
+  dispatch : ∀ (x : KSt NT NR NP NL NS NE) t pc k', I x → G x.k k' → x.k.started = true →
     logic.sched.Sched.select x.k.sched cfg = ok (some t) →
     logic.kernel.Kernel.dispatch x.k cfg t pc = ok k' → Fol I cfg P x k'
 
 /-- `FollowsSel` is the weaker assumption. -/
-theorem Follows.sel {I : KSt NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP} {P : Params}
-    (F : Follows I cfg P) : FollowsSel I cfg P :=
-  { F.toFollowsRest with dispatch := fun x t pc k' hI hst _ hd => F.dispatch x t pc k' hI hst hd }
+theorem Follows.sel {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {cfg : logic.Config NT NR NP} {P : Params}
+    (F : Follows I G cfg P) : FollowsSel I G cfg P :=
+  { F.toFollowsRest with
+    dispatch := fun x t pc k' hI hg hst _ hd => F.dispatch x t pc k' hI hg hst hd }
 
 /-- What is assumed of the hardware at the entry of the exception number
 `n` on the scheduler state `s`: the NVIC selected `n` among the pending
@@ -222,40 +236,66 @@ def ENTRY0 : List (List Lbl) :=
 theorem entry0_nodispatch : ∀ ls, ls ∈ ENTRY0 → Lbl.dispatch ∉ ls := by decide
 
 /-- The run follows a path with no dispatch of the linked interface. -/
-theorem en_follows_rest {I : KSt NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
-    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsRest I b.cfg P)
-    (h : En ki ENTRY0 b b') {x : KSt NT NR NP NL NS NE} (first : Bool) (hI : I x)
+theorem en_follows_rest {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {P : Params} (hb : IsBoundT ki)
+    {b b' : arch.bound.Bound NT NR NP NL NS NE} (F : FollowsRest I G b.cfg P)
+    (h : En ki ENTRY0 b b') (hG : EOk G b.cfg b.kernel b'.kernel)
+    {x : KSt NT NR NP NL NS NE} (first : Bool) (hI : I x)
     (hx : x.k = b.kernel) (hq : first = true → Quieted b.cfg b.kernel) :
     b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel := by
   obtain ⟨ls, hm, hs⟩ := h
   obtain ⟨c, d⟩ := sh_ksh hb hs
-  exact ⟨c, ksh_fol_rest F d x first (entry0_nodispatch ls hm) hI hx hq⟩
+  exact ⟨c, ksh_fol_rest F d x first (entry0_nodispatch ls hm) hI hx (hG ls) hq⟩
 
-/-- **With the NVIC's choice for each dispatch, the run follows every
-execution from the boot state.** For every boundary `b`: the
-configuration is `b1`'s, the Kernel is quieted, and a state the run of
-`Sched/KRun.lean` reaches has `b.kernel` as its Kernel state and satisfies
-`I`. The run is asked to follow a dispatch only of the Task
-`Sched::select` returns. -/
-theorem execn_kreach {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
+/-- One entry of an execution `ExecN`: an interrupt entry with the
+Hardware_Model's statement, or another entry core. -/
+inductive StepN (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
+    (ai : arch.cm4.entry.KernelArch A) (ti : arch.cm4.entry.Tables T) (tables : T)
+    (vector group : Nat → Nat) :
+    arch.bound.Bound NT NR NP NL NS NE → arch.bound.Bound NT NR NP NL NS NE → Prop
+  | irq (b b' : arch.bound.Bound NT NR NP NL NS NE)
+      (hw hw' : A) (state st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
+      (r : arch.cm4.entry.DispatchPlan × Bool)
+      (he : arch.cm4.entry.irq_entry_core ki ai ti b hw tables state ipsr psp control er
+        = ok (r, b', hw', st'))
+      (hn : ∀ t : U8, (er &&& 8#u32) ≠ 0#u32 →
+        ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t) →
+        Taken b.cfg b.kernel.sched vector group (vecOf ipsr).val) :
+      StepN ki ai ti tables vector group b b'
+  | other (b b' : arch.bound.Bound NT NR NP NL NS NE) (he : CoreRetO ki ai ti b b') :
+      StepN ki ai ti tables vector group b b'
+
+/-- **The run follows one entry of `ExecN`** whose calls are in `G`. -/
+theorem stepn_follows {I : KSt NT NR NP NL NS NE → Prop}
+    {G : logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {P : Params}
     (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {tables : T} {vector group : Nat → Nat}
-    {b1 b : arch.bound.Bound NT NR NP NL NS NE}
+    {b1 b b' : arch.bound.Bound NT NR NP NL NS NE}
     (hl : Nv.LevelsOk b1.cfg) (hv : Nv.VectorsOk b1.cfg vector group)
     (hbind : ∀ (n : U16) (t : U8),
       ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) → vector t.val = n.val)
-    (h1 : logic.sched.Sched.new NL b1.cfg = ok b1.kernel.sched)
-    (F : FollowsSel I b1.cfg P) (hI : I (KSt.boot b1.kernel))
-    (h : ExecN ki ai ti tables vector group b1 b) :
-    b.cfg = b1.cfg ∧ Quieted b.cfg b.kernel ∧
-    ∃ x : KSt NT NR NP NL NS NE, KReach b1.cfg P x ∧ x.k = b.kernel ∧ I x := by
-  induction h with
-  | first => exact ⟨rfl, new_quieted h1, _, KReach.boot b1.kernel h1, rfl, hI⟩
-  | other b b' _ he ih =>
-    obtain ⟨c, q, x, hx, hk, hi⟩ := ih
+    (F : FollowsSel I G b1.cfg P)
+    (hstep : StepN ki ai ti tables vector group b b')
+    (hG : EOkD G b1.cfg b.kernel b'.kernel)
+    (c : b.cfg = b1.cfg) (q : Quieted b.cfg b.kernel)
+    {x : KSt NT NR NP NL NS NE} (hx : KReach b1.cfg P x) (hk : x.k = b.kernel) (hi : I x) :
+    b'.cfg = b1.cfg ∧ Quieted b'.cfg b'.kernel ∧ Fol I b1.cfg P x b'.kernel := by
+  have hcr : CoreRet ki ai ti b b' := by
+    cases hstep with
+    | other he => exact he.coreret
+    | irq hw hw' state st' ipsr psp control er r he hn =>
+      exact Or.inr (Or.inl ⟨hw, hw', tables, state, st', ipsr, psp, control, er, r, he⟩)
+  rcases hG with hG | hG
+  swap
+  · exact ⟨(coreret_ksh (ai := ai) (ti := ti) hb hcr).1.trans c,
+      coreret_quieted ki ai ti (isboundt_qbound hb) hcr q,
+      Direct.fol (by rw [hk]; exact hG) F.observe hi⟩
+  cases hstep with
+  | other he =>
     have q' := coreret_quieted ki ai ti (isboundt_qbound hb) he.coreret q
-    have F' : FollowsRest I b.cfg P := c ▸ F.toFollowsRest
+    have F' : FollowsRest I G b.cfg P := c ▸ F.toFollowsRest
+    have hG' : EOk G b.cfg b.kernel b'.kernel := c ▸ hG
     have five : En ki ENTRY0 b b' → b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel :=
-      fun hen => en_follows_rest hb F' hen true hi hk (fun _ => q)
+      fun hen => en_follows_rest hb F' hen hG' true hi hk (fun _ => q)
     have hfol : b'.cfg = b.cfg ∧ Fol I b.cfg P x b'.kernel := by
       rcases he with ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ |
         ⟨_, _, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, h⟩
@@ -267,44 +307,132 @@ theorem execn_kreach {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
         -- `observed`.
         obtain ⟨_, _, hob⟩ := observe_core_k hb.observe h
         obtain ⟨hc, _, _, n1, _, _, hko⟩ := bobserve_k hob
-        exact ⟨hc, F'.observe x n1 b'.kernel hi (by rw [hk]; exact hko)⟩
-    obtain ⟨c', y, hs, hyk, hy⟩ := hfol
-    rw [c] at hs
-    exact ⟨c'.trans c, q', y, hs.reach hx, hyk, hy⟩
-  | irq b b' _ hw hw' state st' ipsr psp control er r he hn ih =>
-    obtain ⟨c, q, x, hx, hk, hi⟩ := ih
+        have g : G x.k b'.kernel := by
+          rw [hk]
+          exact hG' [.timer] _ _
+            (.head _ _ _ b'.kernel _ (.tobs _ _ _ n1 hko (Or.inl rfl)) (.nil _))
+        exact ⟨hc, F'.observe x n1 b'.kernel hi g (by rw [hk]; exact hko)⟩
+    obtain ⟨c', f⟩ := hfol
+    rw [c] at f
+    exact ⟨c'.trans c, q', f⟩
+  | irq hw hw' state st' ipsr psp control er r he hn =>
     have q' := coreret_quieted ki ai ti (isboundt_qbound hb)
       (Or.inr (Or.inl ⟨hw, hw', tables, state, st', ipsr, psp, control, er, r, he⟩)) q
-    have F' : FollowsRest I b.cfg P := c ▸ F.toFollowsRest
+    have F' : FollowsRest I G b.cfg P := c ▸ F.toFollowsRest
+    have hG' : EOk G b.cfg b.kernel b'.kernel := c ▸ hG
     rcases irq_entry_core_task ki ai ti he with hen | ⟨t, hbnd, hthr, pc, bm, hd, hen⟩
-    · obtain ⟨c', y, hs, hyk, hy⟩ :=
-        en_follows_rest hb F' (hen.mono (by decide)) true hi hk (fun _ => q)
-      rw [c] at hs
-      exact ⟨c'.trans c, q', y, hs.reach hx, hyk, hy⟩
+    · obtain ⟨c', f⟩ :=
+        en_follows_rest hb F' (hen.mono (by decide)) hG' true hi hk (fun _ => q)
+      rw [c] at f
+      exact ⟨c'.trans c, q', f⟩
     · obtain ⟨cm, k1, rr, hdk, hset⟩ := bound_dispatch_elig hb hd
       rw [c] at hdk hset
+      -- the entry read as a path: the dispatch with its `settle`, then the rest
+      have hd' : k1 = b.kernel ∨ (b.kernel.started = true ∧
+          ∃ t pc, logic.kernel.Kernel.dispatch b.kernel b1.cfg t pc = ok k1) := by
+        rcases hdk with rfl | ⟨hst, _, hdk⟩
+        · exact Or.inl rfl
+        · exact Or.inr ⟨hst, t, pc, hdk⟩
+      have kw : KW b1.cfg .dispatch b.kernel bm.kernel := ⟨k1, rr, hd', hset⟩
+      have Fm : FollowsRest I G bm.cfg P := (cm.trans c) ▸ F.toFollowsRest
+      have hen0 : En ki ENTRY0 bm b' := hen.mono (by decide)
+      have ksh : ∃ ls, KSh b1.cfg ls bm.kernel b'.kernel := by
+        obtain ⟨ls, _, hs⟩ := hen0
+        obtain ⟨_, d⟩ := sh_ksh hb hs
+        exact ⟨ls, (cm.trans c) ▸ d⟩
+      obtain ⟨ls0, d0⟩ := ksh
+      have hGm : EOk G bm.cfg bm.kernel b'.kernel := by
+        rw [cm.trans c]
+        exact fun ls a b' h => hG (.dispatch :: ls) a b' (.tail _ _ _ bm.kernel _ kw h)
       -- the dispatch
       have f1 : Fol I b1.cfg P x k1 := by
         rcases hdk with rfl | ⟨hst, hel, hdk⟩
         · exact hk ▸ Fol.here hi
         · have w : Wf b1.cfg P x.st := reach_wf (ksim hNT hx)
           obtain ⟨pending, hp, hsel⟩ := hn t hthr hbnd
+          have g : G x.k k1 := by
+            rw [hk]
+            exact hG (.dispatch :: ls0) _ _
+              (.head _ _ _ bm.kernel _ (.dispatch _ k1 _ rr t pc hst hdk hset) d0)
           rw [c, ← hk] at hp hsel
           rw [← hbind _ _ hbnd] at hsel
           rw [← hk] at hel hst hdk
           have hs := Nv.taken_is_select w hNT hl hv hp hel hsel
-          exact F.dispatch x t pc k1 hi hst hs hdk
+          exact F.dispatch x t pc k1 hi g hst hs hdk
       -- its `settle`
+      have g2 : G k1 bm.kernel :=
+        hG (.dispatch :: ls0) _ _ (.head _ _ _ bm.kernel _ (.dsettle _ k1 _ rr hd' hset) d0)
       have f2 : Fol I b1.cfg P x bm.kernel := f1.then fun y hy hyk => by
         subst hyk
-        exact F.settle y rr bm.kernel hy hset
+        exact F.settle y rr bm.kernel hy g2 hset
       -- a fault on its result, when there is one
-      obtain ⟨y, hs, hyk, hy⟩ := f2
-      have Fm : FollowsRest I bm.cfg P := (cm.trans c) ▸ F.toFollowsRest
-      obtain ⟨c', z, hs2, hzk, hz⟩ :=
-        en_follows_rest hb Fm (hen.mono (by decide)) false hy hyk (fun e => by cases e)
-      rw [cm.trans c] at hs2
-      exact ⟨c'.trans (cm.trans c), q', z, (hs.trans hs2).reach hx, hzk, hz⟩
+      refine ⟨?_, q', f2.then fun y hy hyk => ?_⟩
+      · obtain ⟨y, _, hyk, hy⟩ := f2
+        exact (en_follows_rest hb Fm hen0 hGm false hy hyk (fun e => by cases e)).1.trans
+          (cm.trans c)
+      · have := (en_follows_rest hb Fm hen0 hGm false hy hyk (fun e => by cases e)).2
+        rw [cm.trans c] at this
+        exact this
+
+/-- **With the NVIC's choice for each dispatch, the run follows every
+execution from the boot state.** For every boundary `b`: the
+configuration is `b1`'s, the Kernel is quieted, and a state the run of
+`Sched/KRun.lean` reaches has `b.kernel` as its Kernel state and satisfies
+`I`. The run is asked to follow a dispatch only of the Task
+`Sched::select` returns. Stated for the run that follows every call the
+Kernel accepts (the relation `fun _ _ => True`); `execn_kreach_g` is the
+statement for the calls an execution makes. -/
+theorem execn_kreach {I : KSt NT NR NP NL NS NE → Prop} {P : Params}
+    (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {tables : T} {vector group : Nat → Nat}
+    {b1 b : arch.bound.Bound NT NR NP NL NS NE}
+    (hl : Nv.LevelsOk b1.cfg) (hv : Nv.VectorsOk b1.cfg vector group)
+    (hbind : ∀ (n : U16) (t : U8),
+      ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) → vector t.val = n.val)
+    (h1 : logic.sched.Sched.new NL b1.cfg = ok b1.kernel.sched)
+    (F : FollowsSel I (fun _ _ => True) b1.cfg P) (hI : I (KSt.boot b1.kernel))
+    (h : ExecN ki ai ti tables vector group b1 b) :
+    b.cfg = b1.cfg ∧ Quieted b.cfg b.kernel ∧
+    ∃ x : KSt NT NR NP NL NS NE, KReach b1.cfg P x ∧ x.k = b.kernel ∧ I x := by
+  induction h with
+  | first => exact ⟨rfl, new_quieted h1, _, KReach.boot b1.kernel h1, rfl, hI⟩
+  | other b b' _ he ih =>
+    obtain ⟨c, q, x, hx, hk, hi⟩ := ih
+    obtain ⟨c', q', y, hs, hyk, hy⟩ :=
+      stepn_follows hb hNT hl hv hbind F (.other b b' he) eokd_true c q hx hk hi
+    exact ⟨c', q', y, hs.reach hx, hyk, hy⟩
+  | irq b b' _ hw hw' state st' ipsr psp control er r he hn ih =>
+    obtain ⟨c, q, x, hx, hk, hi⟩ := ih
+    obtain ⟨c', q', y, hs, hyk, hy⟩ :=
+      stepn_follows hb hNT hl hv hbind F
+        (.irq b b' hw hw' state st' ipsr psp control er r he hn) eokd_true c q hx hk hi
+    exact ⟨c', q', y, hs.reach hx, hyk, hy⟩
+
+/-- **The same for an execution whose calls are named** (2026-12-11): for
+every boundary `b` of an execution of `n` entries of `ExecN` from `b1`,
+each with its calls in `G` and its states handed on (`StepOk`), a state the
+run reaches has `b.kernel` as its Kernel state and satisfies `I n`. -/
+theorem execn_kreach_g {I : Nat → KSt NT NR NP NL NS NE → Prop}
+    {G : Nat → logic.kernel.Kernel NT NR NP NL NS NE → logic.kernel.Kernel NT NR NP NL NS NE → Prop} {P : Params}
+    (hb : IsBoundT ki) (hNT : NT.val ≤ 256) {tables : T} {vector group : Nat → Nat}
+    {b1 b : arch.bound.Bound NT NR NP NL NS NE} {n : Nat}
+    (hl : Nv.LevelsOk b1.cfg) (hv : Nv.VectorsOk b1.cfg vector group)
+    (hbind : ∀ (n : U16) (t : U8),
+      ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) → vector t.val = n.val)
+    (h1 : logic.sched.Sched.new NL b1.cfg = ok b1.kernel.sched)
+    (F : ∀ n, FollowsSel (I n) (G n) b1.cfg P) (hI : I 0 (KSt.boot b1.kernel))
+    (h : RunG (StepN ki ai ti tables vector group)
+      (fun n b b' => StepOk I G b1.cfg n b.kernel b'.kernel) b1 n b) :
+    b.cfg = b1.cfg ∧ Quieted b.cfg b.kernel ∧
+    ∃ x : KSt NT NR NP NL NS NE, KReach b1.cfg P x ∧ x.k = b.kernel ∧ I n x := by
+  have := rung_follows (cfg := b1.cfg) (P := P) (I := fun n x => KReach b1.cfg P x ∧ I n x)
+    (inv := fun b => b.cfg = b1.cfg ∧ Quieted b.cfg b.kernel) (kern := fun b => b.kernel)
+    (fun n b b' x hi he ho hx hk => by
+      obtain ⟨c', q', y, hs, hyk, hy⟩ :=
+        stepn_follows hb hNT hl hv hbind (F n) he ho.1 hi.1 hi.2 hx.1 hk hx.2
+      exact ⟨⟨c', q'⟩, y, hs, hyk, hs.reach hx.1, ho.2 y hy hyk⟩) h
+    ⟨rfl, new_quieted h1⟩ ⟨KReach.boot b1.kernel h1, hI⟩ rfl
+  obtain ⟨⟨c, q⟩, y, _, hyk, hr, hy⟩ := this
+  exact ⟨c, q, y, hr, hyk, hy⟩
 
 open rsk_analyzer (candidateOf) in
 open rsk_analyzer.terms (TaskIn Site Window Verdict) in
@@ -340,7 +468,7 @@ theorem property18_nvic {I : KSt NT NR NP NL NS NE → Prop}
     (hbind : ∀ (n : U16) (t : U8),
       ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) → vector t.val = n.val)
     (h1 : logic.sched.Sched.new NL b1.cfg = ok b1.kernel.sched)
-    (F : FollowsSel I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsSel I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel)) (h : ExecN ki ai ti tables vector group b1 b) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = b.kernel ∧ I x ∧
       (0 < x.pend i + x.run i → ∃ a, x.jl i = some a ∧ x.now < a + v.r.val) := by

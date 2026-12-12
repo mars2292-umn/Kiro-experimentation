@@ -104,7 +104,7 @@ theorem property18_from_boot [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS
     (hboot : arch.cm4.entry.boot_core ki ai ti kr hwr tables sr = ok (true, b0, hw0, s0))
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
     (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecP ki ai ti tables hv pv group ⟨b1, hw1, false⟩ σ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = σ.b.kernel ∧ I x ∧
@@ -155,8 +155,8 @@ theorem property18_window_from_boot [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR N
     (hboot : arch.cm4.entry.boot_core ki ai ti kr hwr tables sr = ok (true, b0, hw0, s0))
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
     (hen : ∀ n, DV ti tables n → (pv hw0).en n = true)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FL : FollowsLate I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FL : FollowsLate I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecL ki ai ti tables hv pv group ⟨b1, hw1, false⟩ τ) :
     ∃ x : KSt NT NR NP NL NS NE, x.k = τ.σ.b.kernel ∧ I x ∧

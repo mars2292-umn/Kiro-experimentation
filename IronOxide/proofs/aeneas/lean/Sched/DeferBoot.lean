@@ -64,8 +64,8 @@ theorem property18_charged_from_reset [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR
     (hrange : ∀ (n : U16) (t : U8),
       ti.binding tables n = ok (arch.cm4.entry.Binding.Dispatch t) →
         16 ≤ n.val ∧ n.val < 16 + irqs.val)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FD : FollowsDefer I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FD : FollowsDefer I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
       (hkSrc NT.val))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecD ki ai ti tables hv pv group ⟨b1, hw1, false⟩ τ) :

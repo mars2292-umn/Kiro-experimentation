@@ -90,8 +90,8 @@ theorem property18_selected_from_reset [HSpec ai hv] [PSpec ai pv] [HSpec2 ai h2
     (hdvt : ∀ t : U8, t.val < NT.val → ∃ v, ti.dispatch_vector tables t = ok v)
     (hasc : ∀ (t u : U8) (a b : U16), t.val < u.val → u.val < NT.val →
       ti.dispatch_vector tables t = ok a → ti.dispatch_vector tables u = ok b → a.val < b.val)
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FD : FollowsDefer I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FD : FollowsDefer I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
       (hkSrc NT.val))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecS ki ai ti tables hv pv (groupOf h2 hw0) ⟨b1, hw1, false⟩ τ) :
@@ -143,8 +143,8 @@ theorem property18_of_tables [HSpec ai hv] [PSpec ai pv] [HSpec2 ai h2] {I : KSt
     {kr : arch.bound.Bound NT NR NP NL NS NE} {hwr : A} {sr : arch.cm4.plan.ArchState}
     (hboot : arch.cm4.entry.boot_core ki ai ti kr hwr tables sr = ok (true, b0, hw0, s0))
     (hstart : arch.cm4.entry.start_core ki ai ti b0 hw0 tables s0 = ok (false, b1, hw1, s1))
-    (F : FollowsHw I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
-    (FD : FollowsDefer I b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
+    (F : FollowsHw I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L))
+    (FD : FollowsDefer I (fun _ _ => True) b1.cfg (runParams NT.val tasks.val sites.val p windows.val L)
       (hkSrc NT.val))
     (hI : I (KSt.boot b1.kernel))
     (h : ExecS ki ai ti tables hv pv (groupOf h2 hw0) ⟨b1, hw1, false⟩ τ) :
