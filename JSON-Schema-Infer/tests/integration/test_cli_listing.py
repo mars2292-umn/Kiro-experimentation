@@ -62,7 +62,9 @@ def test_list_techniques_opens_no_collection_and_no_bundle(tmp_path: Path) -> No
 def test_list_thresholds_of_the_default_bundle_exits_zero(tmp_path: Path) -> None:
     result = run("list-thresholds", cwd=tmp_path, audit=True)
     names = [line.split("\t")[0] for line in result.stdout.splitlines()]
-    assert result.returncode == 0 and names == ["dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard"]
+    assert result.returncode == 0 and names == [
+        "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard",
+    ]  # fmt: skip
     assert all("bundle=" in line for line in result.stdout.splitlines())
     files = opened(result)
     assert any(name.endswith("bundles/default/manifest.json") for name in files)

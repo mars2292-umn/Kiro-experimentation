@@ -1132,19 +1132,19 @@ Conventions used by every task:
     - One defect found by a unit test while building: integers and non-integral numbers gave two signatures for one key. Signatures now use one type class for both.
     - For the M2 evaluation, not changed here: on small collections MDL closes Records readily (three documents with the same two keys close), Document_Support being the only brake; a Tuple of three typed positions needs about eight arrays before it beats a List; two disjoint key families of three objects each merge; and a lone noise signature with unrelated keys joins a clustered Variant rather than forming its own, because a branch costs more model bits than a few optional properties.
 
-- [ ] 23. Dependency_Miner core: required and optional fields, co-occurrence
-  - [ ] 23.1 Compute field presence and apply the `required` Baseline_Rule (`src/jsinfer/deps/presence.py`)
+- [x] 23. Dependency_Miner core: required and optional fields, co-occurrence
+  - [x] 23.1 Compute field presence and apply the `required` Baseline_Rule (`src/jsinfer/deps/presence.py`)
     - `presence(variant) -> Presence` builds one packed bitset per field over the non-flagged objects of the Variant. A field is present in an object when the object holds the field's key with any value, `null` included.
     - Classify each field present in at least one non-flagged object as exactly one of required (present in every non-flagged object of the Variant) or optional (present in at least one but not every one), using only the objects of that Variant.
     - Emit in the Variant's subschema a `required` list holding every required field and no optional field, in code-point order; each entry is one Constraint (`…/required/<i>`).
     - Attach to each entry a Provenance_Record whose producer is `baseline:required`, with the Laplace Confidence, no fallback indicator, and no resolution. The rule runs in every run, has no registry entry, and is never subject to Document_Support.
     - Unit tests: a field holding `null` in every object (required), a field missing once (optional), and two Variants with different `required` lists.
     - _Requirements: 9.1, 9.2, 9.7_
-  - [ ] 23.2 Write property test for required fields
+  - [x] 23.2 Write property test for required fields
     - Inputs: generated Variants (object views) with `null`-valued fields. The clause "this set equals the Variant's Base_Fields" is checked against the set of always-present fields computed in the test; 43 points it at the Base_Fields it identifies.
     - **Property 18: Required means always present**
     - **Validates: Requirements 6.1, 9.1, 9.2, 9.7**
-  - [ ] 23.3 Mine Co_Occurrence_Rule candidates and apply the Support filter (`src/jsinfer/deps/cooccurrence.py`)
+  - [x] 23.3 Mine Co_Occurrence_Rule candidates and apply the Support filter (`src/jsinfer/deps/cooccurrence.py`)
     - Report a candidate "antecedent implies consequent" when, among the non-flagged objects of the Variant, the antecedent field is present in at least one object, the consequent is a different field that is optional for the Variant, and every object that holds the antecedent also holds the consequent. Test "antecedent rows ⊆ consequent rows" on the packed bitsets.
     - The Support count of a candidate is the number of non-flagged objects of the Variant that hold the antecedent. Discard a candidate whose Support count is below the Learned_Threshold `cooccur.min_support` before any selection, and record in the Inference_Report the Path, the Variant, the antecedent, the consequent, the Support count, and the threshold value.
     - Produce candidates in code-point order of antecedent, then consequent.
@@ -1152,18 +1152,18 @@ Conventions used by every task:
     - When `rules.cooccurrence` is disabled, report no candidates (the Fallback_Behavior "no rules"); the schema then holds no `dependentRequired` entry from this miner and still holds the `required` lists.
     - Unit tests: a chain a → b → c, a symmetric pair, a consequent that is required (no candidate), a candidate below the threshold, and a Model_Bundle lacking one of the two thresholds.
     - _Requirements: 9.3, 9.6, 9.9, 20.6_
-  - [ ] 23.4 Extend the property test for mining primitives
+  - [x] 23.4 Extend the property test for mining primitives
     - Add the Co_Occurrence_Rule leg: on small generated object sets, the candidates of 23.3 before the Support filter equal those of an exhaustive reference that checks every ordered pair of fields.
     - **Property 17: Mining primitives equal brute-force references**
     - **Validates: Requirements 5.7, 6.3, 9.3, 11.1, 12.1, 12.2, 12.3, 12.4**
-  - [ ] 23.5 Select Co_Occurrence_Rules (`src/jsinfer/deps/cooccurrence.py`)
+  - [x] 23.5 Select Co_Occurrence_Rules (`src/jsinfer/deps/cooccurrence.py`)
     - Each candidate that passes the Support filter is its own `cooccurrence_rule` Decision_Point with two candidates: the Variant subschema with the rule and the same subschema without it. Candidates are judged independently, never added one at a time.
     - While the MDL selection Technique is enabled, select the rule when adding it lowers the total description length. Score by exchanging the model bits of the entry and the Record's presence terms (`MDLScorer.presence_bits`), which equals full scoring because a rule that every object satisfies changes nothing else. The Confidence is the MDL posterior of the two candidates.
     - While the MDL selection Technique is disabled, select the rule when its Confidence is at or above the Learned_Threshold `cooccur.min_confidence`, with the Confidence given by the Laplace rule over the antecedent's objects, `(count(a) + 1) / (count(a) + 2)`, and the threshold recorded as the cut-off.
     - Put the Support count of a selected rule in the details of its Provenance_Record.
     - Unit tests: a rule that pays for itself and one that does not, and the threshold path with `decide.mdl` off, with `cooccur.min_confidence` as the recorded cut-off.
     - _Requirements: 9.4, 9.8, 20.1_
-  - [ ] 23.6 Reduce the selected rules and emit `dependentRequired` (`src/jsinfer/deps/cooccurrence.py`)
+  - [x] 23.6 Reduce the selected rules and emit `dependentRequired` (`src/jsinfer/deps/cooccurrence.py`)
     - `cooccurrence(variant, presence, groups, ctx) -> list[Rule]` takes the Variant's `required` list and the Field_Group cliques in `groups` as given rules (the list of groups is empty until Field_Groups exist) and returns the subset of the selected rules to emit.
     - Compute the subset on the implication graph over the Variant's fields: one edge per selected rule, with the `required` list and the Field_Group `dependentRequired` entries taken as given. (1) Find the strongly connected components, the maximal sets of fields that all imply one another. A component of two or more fields contributes exactly the rules of one cycle through its fields in Unicode code-point order (each field implies the next, and the last implies the first), leaving out a rule already derivable from the given entries. (2) Between components, take the transitive reduction of the condensed graph and emit one rule per remaining edge, from the code-point-smallest field of the source component to the code-point-smallest field of the target component, only when it is not derivable from the other emitted rules, `required`, and the given Field_Group entries. The result derives every selected rule, holds no rule derivable from the rest, and does not depend on mining order.
     - Emit each remaining rule in the Variant's subschema as a `dependentRequired` entry that requires the consequent whenever the antecedent is present. Rules with one antecedent share one entry `dependentRequired[antecedent]`, with consequents in code-point order; an antecedent that also has a given Field_Group entry merges into that entry and is not emitted twice.
@@ -1171,10 +1171,23 @@ Conventions used by every task:
     - Set the `rules.cooccurrence` registry entry to implemented.
     - Unit tests: a chain a → b → c with a → c selected drops a → c; a three-field cycle a, b, c, selected in any form, emits exactly a → b, b → c, c → a; two cycles joined by a rule emit one rule between their code-point-smallest fields; a rule made redundant by `required` or by a given Field_Group entry is not emitted; two input orders give the same output.
     - _Requirements: 9.4, 9.5_
-  - [ ] 23.7 Write property test for emitted rules
+  - [x] 23.7 Write property test for emitted rules
     - Inputs: generated Variants with planted implications, cycles, and required fields, run with the MDL selection Technique on and off and with hand-set thresholds from a fixture Model_Bundle. This task writes the test with the Co_Occurrence_Rule clauses: every emitted `dependentRequired` entry holds on all non-flagged objects; no emitted rule has a Support count below `cooccur.min_support`, nor, while MDL selection is disabled, a Confidence below `cooccur.min_confidence`; the emitted rules derive every selected rule and none is derivable from the others plus `required`; the emitted subset equals the one a reference implementation of the canonical-cycle rule, written independently in the test, computes, whatever the order the rules were mined in. The Exclusion_Rule clauses are added in 45 and the `x-key`, `x-references`, `x-functional-dependency`, and `uniqueItems` clauses in 56.
     - **Property 19: Emitted rules hold and are irredundant**
     - **Validates: Requirements 9.5, 9.6, 11.5, 11.6, 12.6, 12.7, 12.8**
+  - As built (2026-12-15):
+    - `src/jsinfer/deps/presence.py` (`Presence`, `presence`, `emit_required`) and `src/jsinfer/deps/cooccurrence.py` (`mine`, `supported`, `RuleScores`, `select`, `reduce_rules`, `derives`, `cooccurrence`, `emit_rules`, `add_dependencies`). They are functions, as in 22; `add_dependencies(built, node, variant, ctx, groups, index)` does the whole of this task for the node of one Variant, and 25's walk calls it once per Variant. Nothing calls it yet outside the tests.
+    - `presence(variant, index=0)`: the index is the Variant's place at its Path, which the report entries and the record details name. The `required` list is written even when it is empty, as Naive_Merge writes it; it then holds no Constraint. The `item` of a `required` Constraint is the field name.
+    - `groups` is a sequence of field sets, since the `FieldGroup` type is 43's. Their cliques are taken as given: they are in both scored subschemas, count in the reduction, and are not returned.
+    - Scores under MDL: the Record subschema without the rule is scored once in full, and each candidate's model and presence bits are exchanged into that score, so the report holds whole description lengths. A unit test compares them with full scoring, with and without given groups. A candidate that only breaks even is not selected (fewer model bits).
+    - With MDL off, a candidate at or above `cooccur.min_confidence` is selected by the engine's priority step, so its record carries the fallback indicator of `decide.mdl` beside the threshold as cut-off. One below it offers the engine only the outcome `none`, which resolves by the Fallback_Behavior; the Confidence and the threshold are in the details of the entry either way.
+    - One `dependentRequired[k]` entry is one Constraint with one record. With several consequents the record is that of the decision with the lowest Confidence, and `details.rules` lists every consequent with its own Confidence and method. Into an entry a Field_Group has already written, the consequents are merged, the Field_Group's record is kept, and the rules go to `details.cooccurrence`.
+    - Reduction with given Field_Groups: leaving out the rules the given entries imply is not enough. With the groups {a, c} and {b, d} inside one cycle, two of the four cycle rules are still implied by the other two. A last pass in code-point order drops such rules, so that both conditions of 9.5 hold. Without groups the result is exactly the canonical cycles and the transitive reduction.
+    - With given groups, a rule of the canonical cycle may be one that was not itself selected, because an entry that exists already is cheaper to extend. The rule written then carries the decision of a selected rule between fields held by the same objects, named in `judged_as`. This cannot happen without groups.
+    - Both thresholds are registered in `config/thresholds.py`: `cooccur.min_support` an integer in [1, 10^6], `cooccur.min_confidence` in [0, 1]. The default bundle holds neither, so a default run emits no Co_Occurrence_Rule and records two substitutions.
+    - `core.provenance.KIND_SPECIFIC_CONFIDENCE`, which the design names, does not exist yet; the task that writes provenance finalization adds it, with `rules.cooccurrence` in it.
+    - Property 12's `required` clause is now the equality 22 left open. Property 18 counts flagged documents out as well; its Base_Fields clause is checked against the set computed in the test until 43. Property 19 holds the Co_Occurrence_Rule clauses only. Properties 12, 17, 18 and 19 each passed at 500 examples under three seeds.
+    - For the M2 evaluation, not changed here: under MDL a rule between two fields needs a fair number of objects before it pays. With the thresholds at their lowest, MDL emitted a rule for about one in eight of the generated Variants, the Confidence path for more than half.
 
 - [ ] 24. Soundness check and relaxation, with the Kernel's Widening check
   - [ ] 24.1 Validate every document that is not a Flagged_Document and group the failures by Constraint (`src/jsinfer/pipeline/soundness.py`)

@@ -90,6 +90,12 @@ register(ThresholdSpec("dbscan.min_samples", "variants.dbscan", "variant_groupin
 # scikit-learn takes a cluster size of at least 2.
 register(ThresholdSpec("hdbscan.min_cluster_size", "variants.hdbscan", "variant_grouping", VARIANT_ARI, (2, 1_000_000), integer=True))
 
+# Co_Occurrence_Rules (Requirement 9 criteria 6 and 8). Both are read at the one kind, so the Technique needs both
+# also while MDL selects.
+DEPENDENT_REQUIRED_F1: Final = "F1 of emitted `dependentRequired` against the source schema"
+register(ThresholdSpec("cooccur.min_support", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (1, 1_000_000), integer=True))
+register(ThresholdSpec("cooccur.min_confidence", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (0.0, 1.0)))
+
 
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""

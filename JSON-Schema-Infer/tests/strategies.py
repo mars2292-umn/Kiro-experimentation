@@ -1409,3 +1409,25 @@ def key_set_collections(draw: st.DrawFn, pool: Sequence[str] = ("a", "é", "k/1"
     """Key sets over a small pool, repeats and the empty set included: the key sets of the signatures of one Path."""
     subsets = st.frozensets(st.sampled_from(list(pool)))
     return draw(st.lists(subsets, min_size=2, max_size=7))
+
+
+@st.composite
+def implication_objects(draw: st.DrawFn, max_objects: int = 14) -> list[dict[str, Any]]:
+    """The objects of one Variant with planted implications between their fields.
+
+    Two to six fields. Each object holds the required fields and a drawn
+    subset of the others, closed under the planted implications, which may
+    chain and may form cycles. Values may be ``null``: a field that holds
+    ``null`` is present.
+    """
+    names = draw(st.lists(st.sampled_from(_FIELD_NAMES), min_size=2, max_size=6, unique=True))
+    required = [name for name in names if draw(st.integers(0, 4)) == 0]
+    pairs = st.tuples(st.sampled_from(names), st.sampled_from(names))
+    implied = draw(st.lists(pairs, max_size=6))
+    objects = []
+    for _ in range(draw(st.integers(1, max_objects))):
+        held = {*required, *(name for name in names if draw(st.booleans()))}
+        while any(a in held and b not in held for a, b in implied):
+            held |= {b for a, b in implied if a in held}
+        objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
+    return objects

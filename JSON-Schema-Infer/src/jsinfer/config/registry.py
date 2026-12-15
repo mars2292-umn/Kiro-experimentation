@@ -150,7 +150,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("structure.recursion", "should"),
     technique("structure.array_grammar", "could"),
     # Inter-field rules
-    technique("rules.cooccurrence", "must"),
+    technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),
     technique("rules.decision_trees", "should", sample_param="sample.trees"),
     technique("rules.exclusion", "should"),
     technique("rules.keys", "could"),
