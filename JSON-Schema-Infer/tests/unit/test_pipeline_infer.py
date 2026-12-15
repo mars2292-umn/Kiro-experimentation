@@ -16,6 +16,8 @@ from jsinfer.decide import context
 from jsinfer.decide.context import InferenceContext
 from jsinfer.decide.engine import DecisionEngine
 from jsinfer.learn.bundle import CORPUS_INDEX
+from jsinfer.io.ingest import MAX_NESTING_DEPTH
+from jsinfer.io.validator import Validator
 from jsinfer.pipeline.infer import STAGES, StageRunner, ValueSource, run_pipeline
 from tests.conftest import write_bundle
 
@@ -209,3 +211,23 @@ def test_observers_and_the_engine_factory_change_no_output(empty_bundle: Path) -
     watched = run_pipeline(ValueSource(DOCUMENTS), configured(empty_bundle), engine_factory=lambda ctx: DecisionEngine(ctx), observers=(meddling,))
     assert watched.schema_bytes == plain.schema_bytes and watched.document == plain.document != {} and len(seen) == 1
     assert comparable_json(watched.report) == comparable_json(plain.report)
+
+
+def test_the_deepest_documents_run_and_deeper_ones_are_skipped(empty_bundle: Path) -> None:
+    def nested(depth: int, wrap: Any) -> Any:
+        value: Any = 1
+        for _ in range(depth):
+            value = wrap(value)
+        return value
+
+    for wrap in (lambda value: {"a": value}, lambda value: [value]):
+        deepest = nested(MAX_NESTING_DEPTH, wrap)
+        result = run_pipeline(ValueSource([deepest, nested(MAX_NESTING_DEPTH + 1, wrap), {"k": 1}]), configured(empty_bundle))
+        validator = Validator()
+        assert validator.is_valid(validator.compile(result.document), deepest)
+        ingestion = result.report["ingestion"]
+        assert ingestion["skipped"] == 1 and [(error["line"], error["message"]) for error in ingestion["errors"]] == [(2, "nesting deeper than 120 levels")]
+    # An `anyOf` at every level takes more than two schema levels each: such a schema can still be too deep, and the run then says so.
+    with pytest.raises(InferenceError, match="cannot be compiled") as caught:
+        run_pipeline(ValueSource([nested(MAX_NESTING_DEPTH, lambda value: [value, "s"])] * 3), configured(empty_bundle))
+    assert caught.value.stage == "Soundness"

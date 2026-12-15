@@ -14,6 +14,13 @@ Fallback_Behavior when neither is in effect, and open whenever
 Document_Support, computed here from the documents, withholds the closed
 candidate.
 
+The same collections then go through ``StructureAnalyzer.analyze`` and
+through the whole pipeline, under the same two Decision_Model states. The
+Record, Map and closed-Record clauses are checked on the object node each of
+them gives, against the decisions its own report records. Two more stubs
+keep all objects at one Path and in one node: arrays are Lists, and Variants
+merge (Properties 14, 11 and 12 cover the other outcomes).
+
 The hybrid clause and the ``propertyNames`` clause have no producer yet: the
 test checks that neither keyword is emitted, and tasks 47 and 42 extend it.
 """
@@ -33,13 +40,16 @@ from hypothesis import strategies as st
 from jsinfer.config import registry
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
-from jsinfer.core.schema_model import node_to_document
+from jsinfer.core.schema_model import SchemaModel, node_to_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
+from jsinfer.io.emit import SchemaEmitter
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.structure.record_map import closed_or_open, map_node, record_node, record_or_map
+from jsinfer.structure.analyzer import StructureAnalyzer
 from tests.conftest import write_bundle
+from tests.pipeline_runs import judgments_implemented, run
 from tests.strategies import object_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
@@ -69,6 +79,34 @@ def by_length(entry: dict[str, Any], preferred: str, other: str) -> str:
     """The reference of an MDL resolution between two outcomes: ``other`` only when strictly shorter."""
     scores = {candidate["outcome"]: candidate["score"] for candidate in entry["candidates"]}
     return other if other in scores and scores[other] < scores[preferred] else preferred
+
+
+def object_node(document: Any) -> dict[str, Any]:
+    """The one subschema of the elements that takes objects: the node of the Path itself, or a branch of its ``anyOf``."""
+    items = document["items"]
+    (found,) = [branch for branch in items.get("anyOf", [items]) if "object" in (branch["type"] if isinstance(branch["type"], list) else [branch["type"]])]
+    return found
+
+
+def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: Any, objects: list[dict[str, Any]], keys: list[str], close_model: Any) -> str:
+    """The Record, Map and closed-Record clauses on an emitted object node; returns the class the report gives it."""
+    here = {entry["kind"]: entry for entry in decisions if entry["path"] == "$[*]"}
+    kind = here["record_or_map"]["selected"] if keys else "record"
+    assert "patternProperties" not in node and "propertyNames" not in node
+    compiled = ctx.validator.compile(node)
+    assert all(ctx.validator.is_valid(compiled, value) for value in objects)
+    if kind == "map":
+        assert isinstance(node["additionalProperties"], dict) and "properties" not in node and "required" not in node
+        assert "closed_or_open_record" not in here
+        return kind
+    assert sorted(node.get("properties", {})) == keys
+    closed = here["closed_or_open_record"]["selected"] == "closed"
+    if close_model is not None and "withheld" not in here["closed_or_open_record"]["details"]:
+        assert closed == (close_model[1] > close_model[0])  # the stub that closes a Record closes it, and the other does not
+    assert node.get("additionalProperties") is (False if closed else None)
+    for value in objects[:3]:
+        assert ctx.validator.is_valid(compiled, {**value, "not-observed": 0}) == (not closed)
+    return kind
 
 
 # Feature: json-schema-inference, Property 10: Object nodes match their classification
@@ -161,3 +199,18 @@ def test_object_nodes_match_their_classification(
         assert document.get("minProperties", 0) <= min(sizes) and document.get("maxProperties", max(sizes)) >= max(sizes)
     # Every Constraint of the node has its record.
     assert {constraint.keyword for constraint in built.records} == set(node.kw)
+
+    # The walk and the whole run on the same documents.
+    values = {f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}
+    values |= {"model_bundle": str(bundle.directory), "workers": 1}
+    whole = {**models, "dm.tuple_or_list.synthetic": Model((0.9, 0.1)), "dm.merge_or_split.synthetic": Model((0.1, 0.9))}
+    with judgments_implemented():
+        ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)
+        root = StructureAnalyzer().analyze(root_view(build_store(documents, 3), FlagSet()), ctx)
+    walked = SchemaEmitter().layout(SchemaModel(root))[0]
+    result = run(documents, values, whole).result
+    classes = {
+        check_emitted(object_node(walked), ctx.report.build()["decisions"], ctx, objects, keys, close_model),
+        check_emitted(object_node(result.document), result.report["decisions"], ctx, objects, keys, close_model),
+    }
+    assert len(classes) == 1 and (map_model is None or not keys or classes == {expected})

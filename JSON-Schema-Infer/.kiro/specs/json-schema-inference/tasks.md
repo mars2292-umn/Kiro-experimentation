@@ -501,7 +501,7 @@ Conventions used by every task:
   - [x] 13.1 Implement document parsing (`src/jsinfer/io/ingest.py`)
     - `parse_document(data: bytes) -> (value, parser)` strips one leading UTF-8 byte order mark, then tries orjson first. The stdlib `json` parser runs only when orjson raises, or when orjson's result contains an integral float with magnitude ≥ 2^63, which marks an integer orjson could not hold exactly; the stdlib result preserves every integer exactly.
     - The stdlib path decodes strict UTF-8 and uses `parse_constant` to reject `NaN`, `Infinity`, and `-Infinity`. Comments, trailing commas, single-quoted strings, more than one top-level value, a second byte order mark, and invalid UTF-8 fail with both parsers.
-    - These are parse failures with an explicit reason, although the literal is well-formed: a number that overflows an IEEE double, a string with an unpaired surrogate escape, an integer longer than the interpreter's integer conversion limit, and nesting deeper than `MAX_NESTING_DEPTH = 200`, a module constant: the compiled Kernel and the recursive stages recurse once or a few times per nesting level, and 200 levels stay well inside Python's default recursion limit.
+    - These are parse failures with an explicit reason, although the literal is well-formed: a number that overflows an IEEE double, a string with an unpaired surrogate escape, an integer longer than the interpreter's integer conversion limit, and nesting deeper than `MAX_NESTING_DEPTH = 120` (200 until 25.12), a module constant: jsonschema-rs compiles no schema nested deeper than 255 levels, and nested objects take two schema levels each. The recursion of the compiled Kernel and of the recursive stages stays well inside Python's default limit.
     - Any top-level JSON type is a document: object, array, string, number, boolean, or null. The requirements do not say what a repeated key in one object means; take the last value, which is what both parsers return, and raise the choice at 17.
     - A failure raises `ParseFailure(reason, line, column)`: the line and column come from the stdlib parser's `JSONDecodeError` (`lineno`, `colno`), or the line from the count of newlines before the offending byte for invalid UTF-8. The Ingestor adds the record's starting line, so a reported line is a line of the file.
     - Unit tests: each forbidden construct; 2^64, 2^200, and `-2^63 - 1` preserved exactly; `1e30` (a legitimate large float) parses to the same float; a document with a byte order mark.
@@ -545,8 +545,8 @@ Conventions used by every task:
     - **Validates: Requirements 1.4, 1.6**
   - As built (2026-12-11):
     - What the pinned orjson does with the edge cases, measured: an integer from 2^64 up, or below -2^63, comes back as a float, and so does a number with a fraction of 19 or more digits; an integer of about 30 digits or more and `1e999` raise ("number is infinity"); an unpaired surrogate escape raises; nesting past 1,024 raises. Every one of these reaches the standard parser, which keeps integers exact.
-    - The parsed value is walked only when the bytes show that a number could be inexact (19 digits in a row, or an exponent) or the nesting could be deep (more than 200 brackets). A document with neither returns straight from orjson. `1e30` therefore reports the parser `stdlib`, with the same float.
-    - Failure reasons are the standard parser's own message for a syntax error, and these fixed texts otherwise: `invalid UTF-8`, `NaN and Infinity are not JSON`, `a number overflows an IEEE double`, `a string with an unpaired surrogate`, `an integer longer than the interpreter's integer conversion limit`, `nesting deeper than 200 levels`. The last has no position and reports line 1, column 1.
+    - The parsed value is walked only when the bytes show that a number could be inexact (19 digits in a row, or an exponent) or the nesting could be deep (more than 120 brackets). A document with neither returns straight from orjson. `1e30` therefore reports the parser `stdlib`, with the same float.
+    - Failure reasons are the standard parser's own message for a syntax error, and these fixed texts otherwise: `invalid UTF-8`, `NaN and Infinity are not JSON`, `a number overflows an IEEE double`, `a string with an unpaired surrogate`, `an integer longer than the interpreter's integer conversion limit`, `nesting deeper than 120 levels`. The last has no position and reports line 1, column 1.
     - A byte order mark is removed per document, so a line of a `.jsonl` file may start with one. A line holding only a carriage return, or any whitespace other than spaces and tabs, is not blank: it is a document that fails to parse, as criterion 1.1 defines a blank line.
     - A subdirectory that cannot be listed counts as one skipped entry, recorded under its relative path. `IngestResult.files` lists the files that were read, so a file that could not be read is in `errors` and not in `files`.
     - `NoDocumentsError` carries the partial report and, as attributes, the `errors` and the `skipped` count. `IngestResult.record(report)` writes both to a `ReportBuilder`.
@@ -742,7 +742,7 @@ Conventions used by every task:
     - Schemas the conformance check skipped: of 4,000 generated Guarded Kernel_Fragment schemas, none was refused by the adapter, and 39 were skipped because jsonschema-rs could not compile a generated `pattern`, which leaves no verdict to compare. The corpus leg, where the adapter will refuse schemas, runs once the corpus loader exists (35, 52).
     - Also open from this milestone: jsonschema-rs leaves empty reference tokens out of its error paths (14); `Api.Check` checks the schema document on every call, which a batch entry point for certification would avoid (7, 28); the adapter is at 299 of its 300 lines.
   - Decided (2026-12-11, the user took the recommendation on each point):
-    - An overflowing number literal and an unpaired surrogate stay parse failures, with the over-long integer literal and nesting deeper than 200 levels. Criterion 1.11 now says so, and the design's Ingestor section gives the reasons.
+    - An overflowing number literal and an unpaired surrogate stay parse failures, with the over-long integer literal and nesting deeper than 120 levels. Criterion 1.11 now says so, and the design's Ingestor section gives the reasons.
     - A repeated key keeps its last value. Criterion 1.4 now says so.
     - The defaults of `ingest.chunk_size` and the `sample.*` parameters stay as the design gives them until the benchmarks can inform them (the performance tests of 62 for `ingest.chunk_size`; each `sample.*` default is looked at when the Technique that reads it is built).
     - The default Model_Bundle stays empty until 62.3 installs a trained one.
@@ -1267,7 +1267,7 @@ Conventions used by every task:
     - Finding: with `decide.mdl` on, a closed Record that fails on new keys is always opened, whatever the size of the collection (12 bits apart at 50 and at 5,000 objects). Adding the properties costs model bits, and the score charges an open Record nothing for keys it has not seen. Other rows change with size: one string among integers removes `type` at 50 documents and widens it at 500.
     - Checks: Properties 8 and 9 at 500 examples under three seeds with warnings as errors; the whole suite; `verify.py trace` (607 rows). The Dafny gate was not run. Primary rows were added for 3.4 to 3.8; 3.1 to 3.3, 3.9, 2.13 and 8.9 have secondary rows until the pipeline runs the stage.
 
-- [ ] 25. The Structure_Analyzer walk and the inference pipeline
+- [x] 25. The Structure_Analyzer walk and the inference pipeline
   - [x] 25.1 Build the InferenceContext and the stage runner (`src/jsinfer/pipeline/infer.py`, `src/jsinfer/core/workers.py`)
     - The `InferenceContext` (`Ctx`) that the decision, value, and structure components take as `ctx` is defined by 20 in `src/jsinfer/decide/context.py` and holds the effective Run_Configuration, the Technique registry, the Model_Bundle, the DecisionEngine, the MDL_Scorer, the `in_effect` callable, the RNG factory, the report builder, the Resource_Parameter and Learned_Threshold readers of 12, and the Validator. Do not define a second context type: extend that one with the fields the pipeline needs (the stage runner, the flag set, the `DocumentStore` handle), re-export it from `pipeline/infer.py`, and build it in `run_pipeline` from the effective Run_Configuration as the test fixture `make_ctx` of 20 does.
     - Add `core.workers.stopwatch()`, a context manager that yields the elapsed wall-clock seconds. It is the one clock read open to modules outside the allow-list of the static source rules; the stage runner uses it, and so does `certify` (28.3).
@@ -1317,23 +1317,23 @@ Conventions used by every task:
     - Reports are compared with `comparable_json` of 11, which removes exactly the `timings` section, the two timestamps, and the worker count. Nothing else in the report may differ between two runs that differ only in worker count, hash seed, and output location: the report holds no output path, and entries collected from parallel work are written in canonical order.
     - Unit tests: `LOCKED_PACKAGES` against `uv.lock`; a failed run's partial report carries both timestamps; with one byte of a generated Kernel file changed in a copied package, a run completes and reports `kernel.verified = false`.
     - _Requirements: 20.5, 27.8, 27.12, 39.9_
-  - [ ] 25.8 Write property test for soundness on non-flagged documents
+  - [x] 25.8 Write property test for soundness on non-flagged documents
     - Collections are small (at most 50 documents, depth at most 4) with random Technique toggles that respect prerequisites, small `soundness.max_passes`, and sampling enabled. The test also changes a model after the last clean pass and expects the Schema_Emitter to refuse it. The clauses on Schema_Versions and the combined schema wait for 60; the cross-Path merge of 8.3 waits for 46.
     - **Property 7: Soundness on non-flagged documents**
     - **Validates: Requirements 3.1, 3.2, 3.3, 3.7, 3.9, 8.3**
-  - [ ] 25.9 Write property test for cut-off provenance
+  - [x] 25.9 Write property test for cut-off provenance
     - The test reads every decision entry and Provenance_Record of a run, including `relaxation` entries. The "Decision_Model comparison" source is exercised with stub Decision_Models until 32 trains real ones.
     - **Property 31: Cut-off provenance**
     - **Validates: Requirements 20.1, 20.5, 20.7**
-  - [ ] 25.10 Write property test for missing artifacts degrading to fallbacks
+  - [x] 25.10 Write property test for missing artifacts degrading to fallbacks
     - Model_Bundles are built in the test by removing Learned_Thresholds or setting them out of range, and by removing stub Decision_Models. The Semantic_Type_Classifier case waits for 57 and the Corpus_Index case for 50.
     - **Property 32: Missing artifacts degrade to fallbacks**
     - **Validates: Requirements 20.6, 21.10, 22.14, 24.9**
-  - [ ] 25.11 Extend the property test for the schema emit/load round trip
+  - [x] 25.11 Extend the property test for the schema emit/load round trip
     - Add the leg over Schema_Models the Inferrer produces: for any generated collection and Run_Configuration, the schema `run_pipeline` emits loads to a fully supported Schema_Model equal to the run's model. The leg over Schema_Versions waits for 60.
     - **Property 3: Schema emit/load round trip**
     - **Validates: Requirements 2.4, 2.7, 2.8**
-  - [ ] 25.12 Extend the property test for object node classification
+  - [x] 25.12 Extend the property test for object node classification
     - Point the test at whole runs: call `StructureAnalyzer.analyze` and the whole pipeline on the planted Record and Map collections, and check the Record, Map, and closed-Record clauses on the emitted schema. The closed-Record clause runs with a stub Decision_Model that closes a Record; the hybrid and `propertyNames` clauses still wait for their producers.
     - **Property 10: Object nodes match their classification**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 4.9**
@@ -1345,7 +1345,14 @@ Conventions used by every task:
     - The run timestamps are named `started` and `finished`, as here; 11 had named them `started_at` and `finished_at`. The worker count is also listed as the Resource_Parameter `workers`, so `comparable_json` removes that entry too, and the recorded configuration leaves it out.
     - A threshold substitution names the Techniques in effect instead, as an artifact substitution does. Both had listed Techniques that were enabled and not in effect, or only the Fallback_Behavior.
     - `tuple_support` counted the non-flagged elements at a position; 7.11 speaks of the arrays that reach it. It now counts array lengths, flagged elements included. Without flags the two are the same.
-    - Known limit: jsonschema-rs does not compile a schema nested deeper than 255 levels, which the schema of objects nested 128 deep is. Such a document passes the Ingestor (`MAX_NESTING_DEPTH` is 200) and the run fails at `Soundness` with an `InferenceError`.
+  - As built (2026-12-15), 25.8 to 25.12:
+    - `MAX_NESTING_DEPTH` went from 200 to 120, with criterion 1.11 and the design: jsonschema-rs compiles no schema nested deeper than 255 levels, and nested objects or Tuples take two schema levels each, so 127 is the most it can check. Deeper documents are skipped and recorded.
+    - Known limit: an `anyOf` at every level takes more. Arrays that mix a nested array with strings failed from about 90 levels, and an `anyOf` beside `properties` at every level compiles to 63. Such a run still ends at `Soundness` with an `InferenceError`; a unit test holds it to that.
+    - `tests/pipeline_runs.py` is the shared harness of the whole-run properties: settings small enough for samples to be drawn, collections, stub Decision_Models under a registry with the five `decide.dm_*` Techniques implemented, documents flagged by hand (until 48), and a change of the Structure_Analyzer's model before the soundness stage. Properties 7 and 31 put over-tight Constraints in there in about half the runs, since an inferred schema seldom rejects one of its documents.
+    - Property 32 works out the expected substitutions itself. `decide.dm_closed_enum` is not asked for while `values.enum_estimation` is off (15.7), so nothing is substituted for it then.
+    - Property 10 keeps the objects of a whole run in one node with two more stubs (List, and merged Variants); the other outcomes belong to Properties 11, 12 and 14.
+    - Still waiting: Schema_Versions and the combined schema (60), the cross-Path merge of 8.3 (46), the Semantic_Type_Classifier (57), the Corpus_Index and 24.9 (50), and the hybrid and `propertyNames` clauses (47, 42). 8.3 and 24.9 get no row from these properties in the matrix.
+    - Checks: the five properties at 500 examples under two seeds with warnings as errors, eight mutants of the source (all killed), the whole suite, and `verify.py trace` (673 rows). The Dafny gate was not run: no Kernel file changed.
 
 - [ ] 26. Provenance finalization and the explanation file
   - [ ] 26.1 Recompute Support and default Confidences in provenance finalization (`src/jsinfer/pipeline/soundness.py`, `src/jsinfer/core/provenance.py`)

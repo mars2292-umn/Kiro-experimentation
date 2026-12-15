@@ -52,9 +52,11 @@ from jsinfer.core.report import InferenceReport, NoDocumentsError, ReportBuilder
 from jsinfer.core.workers import chunks, run_chunks
 
 STAGE: Final = "Ingestor"
-MAX_NESTING_DEPTH: Final = 200
-"""The deepest nesting a document may have. The compiled Kernel and the recursive stages recurse once or a few
-times per nesting level, and 200 levels stay well inside Python's default recursion limit."""
+MAX_NESTING_DEPTH: Final = 120
+"""The deepest nesting a document may have. jsonschema-rs compiles no schema whose JSON is nested deeper than 255
+levels, and the schema of nested objects takes two levels for each level of the documents, so 127 is the most it can
+check. The compiled Kernel and the recursive stages recurse once or a few times per level, which stays well inside
+Python's default recursion limit."""
 EXTENSIONS: Final = (".json", ".jsonl", ".ndjson")
 LINE_EXTENSIONS: Final = (".jsonl", ".ndjson")
 DOCUMENTS_SOURCE: Final = "<documents>"

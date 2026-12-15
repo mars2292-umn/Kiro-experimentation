@@ -95,10 +95,10 @@ def test_what_rfc_8259_forbids_fails_with_both_parsers(text: bytes) -> None:
         (b'{"\\udfff": 1}', "a string with an unpaired surrogate", 1, 3),
         (b"1" * 5000, "an integer longer than the interpreter's integer conversion limit", 1, 1),
         (b'[1,\n' + b"7" * 5000 + b"]", "an integer longer than the interpreter's integer conversion limit", 2, 1),
-        (nested(MAX_NESTING_DEPTH + 1), "nesting deeper than 200 levels", 1, 1),
-        (nested(900), "nesting deeper than 200 levels", 1, 1),
-        (nested(100_000), "nesting deeper than 200 levels", 1, 1),
-        (b'{"a":' * 201 + b"1" + b"}" * 201, "nesting deeper than 200 levels", 1, 1),
+        (nested(MAX_NESTING_DEPTH + 1), "nesting deeper than 120 levels", 1, 1),
+        (nested(900), "nesting deeper than 120 levels", 1, 1),
+        (nested(100_000), "nesting deeper than 120 levels", 1, 1),
+        (b'{"a":' * 121 + b"1" + b"}" * 121, "nesting deeper than 120 levels", 1, 1),
         (b"[1,\nNaN]", "NaN and Infinity are not JSON", 2, 1),
         (b'["Infinity", -Infinity]', "NaN and Infinity are not JSON", 1, 14),
         (b"[1,\n\xff]", "invalid UTF-8", 2, 1),
@@ -118,13 +118,13 @@ def test_a_failure_has_a_reason_and_the_place_it_was_found(text: bytes, reason: 
 
 
 def test_the_deepest_accepted_nesting_and_the_conversion_limit() -> None:
-    assert MAX_NESTING_DEPTH == 200
+    assert MAX_NESTING_DEPTH == 120
     value, _ = parse_document(nested(MAX_NESTING_DEPTH))
     depth = 0
     while value:
         value, depth = value[0], depth + 1
     assert depth == MAX_NESTING_DEPTH - 1
-    assert parse_document(b'{"a":' * 200 + b"1" + b"}" * 200)[1] == "orjson"
+    assert parse_document(b'{"a":' * 120 + b"1" + b"}" * 120)[1] == "orjson"
     digits = sys.get_int_max_str_digits()
     assert parse_document(b"9" * digits)[0] == int("9" * digits)
     # Brackets inside strings are not nesting.
@@ -252,7 +252,7 @@ VALUES: list[Any] = [
     [],
     {},
     None,
-    json.loads(nested(150)),
+    json.loads(nested(110)),
     [1, [2, [3, {"k": [True, False, None]}]]],
     {"": {"a/b": "~"}, "z": 1, "a": 2},
 ]
@@ -485,7 +485,7 @@ def test_values_that_json_cannot_carry_are_written_and_fail_at_their_line() -> N
     for _ in range(3000):
         inner.append([])
         inner = inner[0]
-    documents = [{"a": 1}, math.nan, [math.inf], {"x": -math.inf}, "\ud800", 10**5000, deep, json.loads(nested(201)), "last"]
+    documents = [{"a": 1}, math.nan, [math.inf], {"x": -math.inf}, "\ud800", 10**5000, deep, json.loads(nested(121)), "last"]
     result = Ingestor(InputOptions(), chunk_size=2).ingest_documents(documents)
     assert list(result.store) == [{"a": 1}, "last"]
     assert result.origins == [DocOrigin("<documents>", 1), DocOrigin("<documents>", 9)] and result.files == ["<documents>"]
@@ -495,8 +495,8 @@ def test_values_that_json_cannot_carry_are_written_and_fail_at_their_line() -> N
         ("<documents>", 4, "NaN and Infinity are not JSON"),
         ("<documents>", 5, "a string with an unpaired surrogate"),
         ("<documents>", 6, "an integer longer than the interpreter's integer conversion limit"),
-        ("<documents>", 7, "nesting deeper than 200 levels"),
-        ("<documents>", 8, "nesting deeper than 200 levels"),
+        ("<documents>", 7, "nesting deeper than 120 levels"),
+        ("<documents>", 8, "nesting deeper than 120 levels"),
     ]
     assert result.skipped == 7
     lines = result.jsonl.split(b"\n")

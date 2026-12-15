@@ -660,3 +660,15 @@ criterion,method,evidence,primary
 18.10,Example,test:tests/unit/test_pipeline_infer.py::test_without_their_techniques_outliers_and_versions_fall_back_at_the_root,yes
 27.8,Example,test:tests/unit/test_run_metadata.py::test_the_run_section_holds_the_metadata_of_the_run,yes
 27.13,Example,test:tests/unit/test_pipeline_infer.py::test_a_failing_stage_yields_a_partial_report,yes
+3.1,Property,test:tests/property/test_p07_soundness.py::test_every_document_that_is_not_flagged_is_accepted,no
+3.2,Property,test:tests/property/test_p07_soundness.py::test_every_document_that_is_not_flagged_is_accepted,yes
+3.3,Property,test:tests/property/test_p07_soundness.py::test_every_document_that_is_not_flagged_is_accepted,yes
+3.7,Property,test:tests/property/test_p07_soundness.py::test_every_document_that_is_not_flagged_is_accepted,no
+3.9,Property,test:tests/property/test_p07_soundness.py::test_every_document_that_is_not_flagged_is_accepted,no
+20.1,Property,test:tests/property/test_p31_cutoff_provenance.py::test_every_cutoff_has_its_source_and_every_read_is_listed,yes
+20.5,Property,test:tests/property/test_p31_cutoff_provenance.py::test_every_cutoff_has_its_source_and_every_read_is_listed,yes
+20.7,Property,test:tests/property/test_p31_cutoff_provenance.py::test_every_cutoff_has_its_source_and_every_read_is_listed,yes
+20.6,Property,test:tests/property/test_p32_missing_artifacts.py::test_a_missing_artifact_gives_the_fallback_and_one_substitution,no
+21.10,Property,test:tests/property/test_p32_missing_artifacts.py::test_a_missing_artifact_gives_the_fallback_and_one_substitution,no
+22.14,Property,test:tests/property/test_p32_missing_artifacts.py::test_a_missing_artifact_gives_the_fallback_and_one_substitution,yes
+1.11,Example,test:tests/unit/test_pipeline_infer.py::test_the_deepest_documents_run_and_deeper_ones_are_skipped,no
