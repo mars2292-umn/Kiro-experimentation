@@ -69,11 +69,13 @@ def record_support(view: View, keys: Sequence[str]) -> Facts | None:
 
 
 def tuple_support(view: View, length: int) -> Facts | None:
-    """A Tuple of ``length`` positions: supported iff the arrays of at least two documents reach the last position."""
+    """A Tuple of ``length`` positions: supported iff the arrays of at least two documents reach the last position.
+
+    An array reaches as far as it is long, flagged elements included, as the Tuple's own length is counted.
+    """
     arrays = view.of_type(JType.ARRAY)
-    elements = arrays.elements()
-    positions, docs = elements.array("pos"), elements.array("doc")
-    single = [position for position in range(length) if len(np.unique(docs[positions == position])) < 2]
+    sizes, docs = arrays.array("size"), arrays.array("doc")
+    single = [position for position in range(length) if len(np.unique(docs[sizes > position])) < 2]
     documents = _documents(arrays)
     if documents >= 2 and not single:
         return None

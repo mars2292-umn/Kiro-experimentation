@@ -16,8 +16,9 @@ two runs that record the same entries write the same bytes (Requirement
 
 Three things in a report may differ between two runs of the same input and
 are exempt from that comparison (27.12): the ``timings`` section, the two
-run timestamps, and the worker count. ``comparable_json`` removes exactly
-those.
+run timestamps, and the worker count, which stands in the ``run`` section and,
+as the Resource_Parameter ``workers``, in the ``resources`` section.
+``comparable_json`` removes exactly those.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ SECTIONS: Final = (
     "decisions", "rejected", "soundness", "kernel", "nearest", "timings", "status",
 )  # fmt: skip
 # The contents of a report that are exempt from the reproducibility comparison.
-TIMESTAMPS: Final = ("started_at", "finished_at")
+TIMESTAMPS: Final = ("started", "finished")
 WORKERS: Final = "workers"
 ORIGINS: Final = ("default", "file", "flag")
 SUBSTITUTION_REASONS: Final = ("missing", "invalid", "checksum", "feature-spec")
@@ -91,9 +92,10 @@ class InferenceReport:
 
 def comparable_json(report: InferenceReport) -> dict[str, Any]:
     """The report without what may differ between two runs of the same input: the ``timings`` section, the two run
-    timestamps, and the worker count. Nothing else is removed."""
+    timestamps, and the worker count in both places it is written. Nothing else is removed."""
     out = {name: value for name, value in report.to_json().items() if name != "timings"}
     out["run"] = {name: value for name, value in out["run"].items() if name not in (*TIMESTAMPS, WORKERS)}
+    out["resources"] = [entry for entry in out["resources"] if entry["name"] != WORKERS]
     return out
 
 
@@ -130,9 +132,9 @@ class ReportBuilder:
             raise ValueError("the timestamps and the worker count are recorded with run_exempt")
         self._run.update(facts)
 
-    def run_exempt(self, *, started_at: str | None = None, finished_at: str | None = None, workers: int | None = None) -> None:
+    def run_exempt(self, *, started: str | None = None, finished: str | None = None, workers: int | None = None) -> None:
         """The two run timestamps and the worker count: the parts of ``run`` exempt from reproducibility comparison."""
-        for name, value in (("started_at", started_at), ("finished_at", finished_at), (WORKERS, workers)):
+        for name, value in (("started", started), ("finished", finished), (WORKERS, workers)):
             if value is not None:
                 self._run[name] = value
 
@@ -236,6 +238,24 @@ class ReportBuilder:
         """The Kernel in use: its version, the digest of its compiled source, the verified-build stamp."""
         self._kernel.update(facts)
 
+    # --- entries collected elsewhere ------------------------------------------------------------
+
+    def absorb(self, other: ReportBuilder) -> None:
+        """Take what a work unit recorded in a builder of its own: the reads, the substitutions and the entries per Path.
+
+        What was read or substituted in several units is listed once. The facts of the run as a whole (its
+        metadata, timings, versions, status) are recorded by the run and never by a unit.
+        """
+        for mine, theirs, what in (
+            (self._thresholds, other._thresholds, "Learned_Threshold"), (self._resources, other._resources, "Resource_Parameter"),
+        ):  # fmt: skip
+            for name, entry in theirs.items():
+                self._read(mine, what, name, entry)
+        for substitution in other._substitutions.values():
+            self.substitution(substitution)
+        for section, entries in other._entries.items():
+            self._entries[section] += entries
+
     # --- timings and status ---------------------------------------------------------------------
 
     def timing(self, stage: str, seconds: float) -> None:
@@ -301,6 +321,7 @@ class InferenceError(Exception):
         super().__init__(f"{stage}: {message}" if message else stage)
         self.stage = stage
         self.partial_report = partial_report
+        self.message = message
 
 
 class NoDocumentsError(InferenceError):

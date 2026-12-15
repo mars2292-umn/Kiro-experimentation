@@ -401,10 +401,11 @@ class IngestResult:
 
     def record(self, report: ReportBuilder) -> None:
         """Write the parse errors and the skipped count to the ``ingestion`` section of the Inference_Report."""
-        _record(report, self.errors, self.skipped)
+        record_failures(report, self.errors, self.skipped)
 
 
-def _record(report: ReportBuilder, errors: Sequence[ParseError], skipped: int) -> None:
+def record_failures(report: ReportBuilder, errors: Sequence[ParseError], skipped: int) -> None:
+    """Write parse errors and a skipped count to the ``ingestion`` section."""
     for error in errors:
         report.parse_error(error.path, error.description, line=error.line)
     report.skipped(skipped)
@@ -412,7 +413,7 @@ def _record(report: ReportBuilder, errors: Sequence[ParseError], skipped: int) -
 
 def _no_documents(errors: list[ParseError], skipped: int) -> NoDocumentsError:
     builder = ReportBuilder()
-    _record(builder, errors, skipped)
+    record_failures(builder, errors, skipped)
     builder.status_failed(STAGE, NO_DOCUMENTS)
     partial: InferenceReport = builder.build()
     error = NoDocumentsError(STAGE, partial, NO_DOCUMENTS)

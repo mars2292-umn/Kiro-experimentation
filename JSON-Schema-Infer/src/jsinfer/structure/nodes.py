@@ -12,7 +12,7 @@ subschema of the Observations (local scoring).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from jsinfer.core.jsonvalue import JType, type_names
@@ -58,6 +58,23 @@ class Built:
         """Take the records and slots of a node built inside this one."""
         self.records.update(other.records)
         self.slots.extend(other.slots)
+
+
+    def take(self, other: Built) -> None:
+        """Move the keywords of another node onto this one, with their records and slots; ``type`` is left to the caller.
+
+        The two nodes constrain different JSON types, so they share no keyword but ``type``.
+        """
+        clash = [keyword for keyword in other.node.kw if keyword != "type" and keyword in self.node.kw]
+        if clash:
+            raise ValueError(f"both nodes hold {', '.join(clash)}")
+        self.node.kw.update({keyword: value for keyword, value in other.node.kw.items() if keyword != "type"})
+        for constraint, record in other.records.items():
+            if constraint.nid != other.node.nid:
+                self.records[constraint] = record
+            elif constraint.keyword != "type":
+                self.records[replace(constraint, nid=self.node.nid)] = record
+        self.slots += [replace(slot, parent=self.node) if slot.parent is other.node else slot for slot in other.slots]
 
 
 def type_record(n: int, details: Mapping[str, Any] | None = None) -> ProvenanceRecord:

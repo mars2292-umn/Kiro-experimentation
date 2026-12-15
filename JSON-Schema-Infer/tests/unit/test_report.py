@@ -27,7 +27,7 @@ KIND, OTHER_KIND = registry.decision_point_kinds()[:2]
 # Every kind of entry, as (method name, positional arguments, keyword arguments).
 ENTRIES: list[tuple[str, tuple, dict[str, Any]]] = [
     ("run", (), {"seed": 7, "config": {"decide.mdl": True}, "bundle": "b-1", "versions": {"jsinfer": "0.1.0"}}),
-    ("run_exempt", (), {"started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:09Z", "workers": 4}),
+    ("run_exempt", (), {"started": "2026-01-01T00:00:00Z", "finished": "2026-01-01T00:00:09Z", "workers": 4}),
     ("parse_error", ("b.jsonl", "unexpected end"), {"line": 12}),
     ("parse_error", ("a.json", "not UTF-8"), {}),
     ("parse_error", ("b.jsonl", "trailing data"), {"line": 3}),
@@ -39,6 +39,7 @@ ENTRIES: list[tuple[str, tuple, dict[str, Any]]] = [
     ("threshold_read", ("enum.max_ratio", 0.2, "b-1"), {}),
     ("resource_read", ("sample.fd", 5000, "default"), {}),
     ("resource_read", ("ingest.chunk_size", 100, "file"), {}),
+    ("resource_read", ("workers", 4, "flag"), {}),
     ("resource_read", ("sample.fd", 5000, "default"), {}),
     ("substitution", (Substitution("dm.record_or_map.weak", TECHNIQUE, KIND, "missing", "synthetic-only model"),), {}),
     ("substitution", (Substitution("enum.max_ratio", OTHER, OTHER_KIND, "invalid", "Fallback_Behavior"),), {}),
@@ -89,8 +90,8 @@ def test_a_report_has_the_fourteen_sections_in_order() -> None:
 def test_the_sections_hold_what_was_recorded() -> None:
     report = build(ENTRIES)
     assert report["run"] == {
-        "bundle": "b-1", "config": {"decide.mdl": True}, "finished_at": "2026-01-01T00:00:09Z", "seed": 7,
-        "started_at": "2026-01-01T00:00:00Z", "versions": {"jsinfer": "0.1.0"}, "workers": 4,
+        "bundle": "b-1", "config": {"decide.mdl": True}, "finished": "2026-01-01T00:00:09Z", "seed": 7,
+        "started": "2026-01-01T00:00:00Z", "versions": {"jsinfer": "0.1.0"}, "workers": 4,
     }  # fmt: skip
     assert report["ingestion"]["skipped"] == 3
     assert report["ingestion"]["errors"] == [
@@ -106,6 +107,7 @@ def test_the_sections_hold_what_was_recorded() -> None:
     assert report["resources"] == [
         {"name": "ingest.chunk_size", "value": 100, "origin": "file"},
         {"name": "sample.fd", "value": 5000, "origin": "default"},
+        {"name": "workers", "value": 4, "origin": "flag"},
     ]
     assert [(d["path"], d["kind"]) for d in report["decisions"]] == sorted(
         [("$", KIND), ("$.a", KIND), ("$.a", OTHER_KIND), ("$.users[*]", KIND)], key=lambda pair: (parse(pair[0]), pair[1])
@@ -167,17 +169,18 @@ def test_comparable_json_removes_the_three_exempt_items_and_nothing_else() -> No
     report = build(ENTRIES)
     full, comparable = report.to_json(), comparable_json(report)
     assert set(full) - set(comparable) == {"timings"}
-    assert set(full["run"]) - set(comparable["run"]) == {"started_at", "finished_at", "workers"}
+    assert set(full["run"]) - set(comparable["run"]) == {"started", "finished", "workers"}
     for section in SECTIONS:
-        if section not in ("timings", "run"):
+        if section not in ("timings", "run", "resources"):
             assert comparable[section] == full[section]
-    assert comparable["run"] == {name: value for name, value in full["run"].items() if name not in ("started_at", "finished_at", "workers")}
+    assert comparable["run"] == {name: value for name, value in full["run"].items() if name not in ("started", "finished", "workers")}
+    assert comparable["resources"] == [entry for entry in full["resources"] if entry["name"] != "workers"] != full["resources"]
     assert "timings" in report.to_json() and "workers" in report["run"]  # the report itself is unchanged
 
 
 def test_two_runs_that_differ_only_in_the_exempt_items_compare_equal() -> None:
-    other = [entry for entry in ENTRIES if entry[0] not in ("run_exempt", "timing")]
-    other += [("run_exempt", (), {"started_at": "2027-05-05T05:05:05Z", "finished_at": "2027-05-05T05:06:00Z", "workers": 1}), ("timing", ("Ingestor", 9.0), {})]
+    other = [entry for entry in ENTRIES if entry[0] not in ("run_exempt", "timing") and entry[1][:1] != ("workers",)]
+    other += [("resource_read", ("workers", 1, "default"), {}), ("run_exempt", (), {"started": "2027-05-05T05:05:05Z", "finished": "2027-05-05T05:06:00Z", "workers": 1}), ("timing", ("Ingestor", 9.0), {})]
     assert build(other).to_bytes() != build(ENTRIES).to_bytes()
     assert comparable_json(build(other)) == comparable_json(build(ENTRIES))
     changed = [entry if entry[0] != "skipped" else ("skipped", (5,), {}) for entry in ENTRIES]
@@ -206,7 +209,7 @@ def test_typed_methods_check_their_arguments() -> None:
     with pytest.raises(ValueError):
         builder.run(workers=3)
     with pytest.raises(ValueError):
-        builder.run(started_at="now")
+        builder.run(started="now")
     for bad in (-1.0, float("nan"), float("inf"), "1", True):
         with pytest.raises(ValueError):
             builder.timing("Ingestor", bad)  # type: ignore[arg-type]
@@ -244,3 +247,26 @@ def test_every_permutation_of_a_few_entries_gives_the_same_bytes() -> None:
     reference = build(few).to_bytes()
     for order in itertools.islice(itertools.permutations(few), 0, 720, 7):
         assert build(list(order)).to_bytes() == reference
+
+
+def test_a_builder_absorbs_what_a_work_unit_recorded() -> None:
+    per_unit = ("threshold_read", "resource_read", "substitution", "decision", "rejected", "outlier", "soundness", "nearest")
+    whole, parts = ReportBuilder(), [ReportBuilder() for _ in range(3)]
+    for index, (name, positional, keywords) in enumerate(ENTRIES):
+        getattr(whole, name)(*positional, **keywords)
+        getattr(parts[index % 3] if name in per_unit else parts[0], name)(*positional, **keywords)
+    # A read or a substitution that several units made is listed once.
+    for name, positional, keywords in ENTRIES:
+        if name in ("threshold_read", "resource_read", "substitution"):
+            getattr(parts[2], name)(*positional, **keywords)
+    for part in (parts[2], parts[1]):
+        parts[0].absorb(part)
+    assert parts[0].build().to_bytes() == whole.build().to_bytes()
+
+
+def test_absorbing_a_conflicting_read_is_an_error() -> None:
+    ours, theirs = ReportBuilder(), ReportBuilder()
+    ours.threshold_read("t", 1, "b")
+    theirs.threshold_read("t", 2, "b")
+    with pytest.raises(ValueError, match="read as"):
+        ours.absorb(theirs)

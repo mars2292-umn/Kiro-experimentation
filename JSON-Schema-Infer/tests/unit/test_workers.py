@@ -10,7 +10,7 @@ import numpy  # noqa: F401  (loads the shared library the stand-in pool below at
 import pytest
 from threadpoolctl import LibController, register, threadpool_info
 
-from jsinfer.core.workers import StageError, chunks, run_chunks, single_threaded
+from jsinfer.core.workers import StageError, chunks, run_chunks, single_threaded, stopwatch
 
 WORKER_COUNTS = [1, 2, 4]
 
@@ -259,3 +259,13 @@ def test_a_stage_error_survives_pickling_with_its_stage_and_cause() -> None:
     error = pickle.loads(pickle.dumps(StageError("Flatten", ValueError("bad"))))
     assert error.stage == "Flatten"
     assert str(error) == "Flatten: ValueError: bad"
+
+
+def test_a_stopwatch_runs_during_its_block_and_stands_still_after_it() -> None:
+    with stopwatch() as watch:
+        first = watch.seconds
+        second = watch.seconds
+    assert 0 <= first <= second <= watch.seconds == watch.seconds
+    with pytest.raises(KeyError), stopwatch() as failed:
+        raise KeyError
+    assert failed.seconds == failed.seconds >= 0

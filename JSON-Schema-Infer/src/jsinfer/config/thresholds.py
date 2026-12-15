@@ -151,13 +151,14 @@ class ThresholdReader:
         self._report.threshold_read(name, value, self._bundle.bundle_id)
         return value
 
-    def in_effect(self, technique_id: str, kind: str) -> bool:
+    def in_effect(self, technique_id: str, kind: str, instead: str | None = None) -> bool:
         """Whether the Technique is enabled and every Learned_Threshold it reads at ``kind`` has a valid value.
 
         For an enabled Technique that a threshold keeps out of effect, one
         ``Substitution`` per such threshold is recorded, naming the threshold,
-        the Technique, whether the value is missing or invalid, and the
-        Fallback_Behavior applied.
+        the Technique, whether the value is missing or invalid, and what
+        resolves the Decision_Point instead: ``instead``, or the kind's
+        Fallback_Behavior when the caller names nothing.
         """
         registry.rank(technique_id, kind)  # KeyError unless the Technique serves the kind
         if not self._config.techniques[technique_id]:
@@ -167,7 +168,7 @@ class ThresholdReader:
             problem = self.check(name)
             if problem is not None:
                 usable = False
-                fallback = registry.decision_point(kind).fallback_doc
+                fallback = instead if instead is not None else registry.decision_point(kind).fallback_doc
                 self._report.substitution(Substitution(name, technique_id, kind, problem, fallback))
         return usable
 

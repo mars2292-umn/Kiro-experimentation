@@ -30,10 +30,15 @@ Errors
     An error raised by a unit, in a worker or in the calling process, is
     re-raised in the parent as a ``StageError`` that names the stage and
     keeps the original error as its cause.
+
+Time
+    ``stopwatch`` is the one way a module outside the allow-list of the
+    static source rules learns how long something took.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import TypeVar
@@ -75,6 +80,31 @@ def chunks(n_items: int, chunk_size: int) -> list[range]:
         range(start, min(start + chunk_size, n_items))
         for start in range(0, n_items, chunk_size)
     ]
+
+
+class Stopwatch:
+    """The wall-clock seconds since a ``stopwatch`` block was entered; fixed when the block ends."""
+
+    def __init__(self) -> None:
+        self._start = time.perf_counter()
+        self._end: float | None = None
+
+    @property
+    def seconds(self) -> float:
+        return (time.perf_counter() if self._end is None else self._end) - self._start
+
+    def stop(self) -> None:
+        self._end = time.perf_counter()
+
+
+@contextmanager
+def stopwatch() -> Iterator[Stopwatch]:
+    """Time a block: ``with stopwatch() as watch: ...`` and then ``watch.seconds``, also when the block raised."""
+    watch = Stopwatch()
+    try:
+        yield watch
+    finally:
+        watch.stop()
 
 
 @contextmanager

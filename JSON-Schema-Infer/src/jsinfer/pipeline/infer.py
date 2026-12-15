@@ -1,0 +1,323 @@
+"""The inference pipeline: a Document_Collection in, a schema every document validates against and a report out.
+
+``run_pipeline`` runs the stages in a fixed order, each under the name of the
+component that executes it:
+
+    Run_Configuration, Model_Bundle, Ingestor, ObservationStore, Outlier_Detector,
+    Version_Detector, Structure_Analyzer, Soundness, Schema_Emitter
+
+Nothing is written to disk here and nothing waits for input.
+
+Errors
+    The ``StageRunner`` records how long each completed stage took. A
+    ``ConfigError`` (an invalid setting, an unmet prerequisite, a
+    Model_Bundle that cannot be opened, a rejected input path) passes
+    through unchanged; all of them are raised before a document is read. Any
+    other error ends the run as an ``InferenceError`` that names the stage,
+    has the original error as its cause, and carries the report as far as it
+    got. An error raised in a worker process is treated the same.
+
+Techniques without a step
+    The steps later tasks build have a call point each. While no Technique
+    that serves the step's Decision_Point is in effect, the Fallback_Behavior
+    applies; a Technique registered as implemented whose step is missing
+    raises ``NotImplementedError``, which fails the stage.
+
+This is one of the modules that may read the clock: for the two timestamps
+of the run, which are exempt from the comparison of two reports (27.12).
+"""
+
+from __future__ import annotations
+
+import copy
+import os
+import platform
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from importlib import metadata
+from typing import Any, Final, TypeVar
+
+import jsinfer
+from jsinfer.config import resources
+from jsinfer.config.run_config import ConfigError, RunConfiguration, problems_of
+from jsinfer.core.observations import STAGE as OBSERVATION_STORE
+from jsinfer.core.observations import ObservationStore, PartialStore, flatten_chunk, merge_partials
+from jsinfer.core.paths import ROOT
+from jsinfer.core.report import InferenceError, InferenceReport, NoDocumentsError, ReportBuilder
+from jsinfer.core.schema_model import ConstraintId, SchemaModel
+from jsinfer.core.views import View, root_view
+from jsinfer.core.workers import StageError, run_chunks, stopwatch
+from jsinfer.decide.context import Ctx, InferenceContext, call_point, every_answer, make_context
+from jsinfer.decide.engine import DecisionEngine, DecisionPoint
+from jsinfer.io.emit import STAGE as SCHEMA_EMITTER
+from jsinfer.io.emit import SchemaEmitter, emit_checked
+from jsinfer.io.ingest import STAGE as INGESTOR
+from jsinfer.io.ingest import DocumentStore, Ingestor, parse_document, record_failures
+from jsinfer.kernel.stamp import kernel_stamp
+from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
+from jsinfer.pipeline.soundness import Sound, flagged_places, run_soundness
+from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
+from jsinfer.structure.analyzer import StructureAnalyzer
+
+__all__ = ["LOCKED_PACKAGES", "STAGES", "Ctx", "Emission", "InferenceContext", "InferenceResult", "StageRunner", "ValueSource", "run_pipeline"]
+
+T = TypeVar("T")
+
+RUN_CONFIGURATION: Final = "Run_Configuration"
+MODEL_BUNDLE: Final = "Model_Bundle"
+OUTLIER_DETECTOR: Final = "Outlier_Detector"
+VERSION_DETECTOR: Final = "Version_Detector"
+STAGES: Final = (
+    RUN_CONFIGURATION, MODEL_BUNDLE, INGESTOR, OBSERVATION_STORE, OUTLIER_DETECTOR, VERSION_DETECTOR, STRUCTURE_ANALYZER, SOUNDNESS, SCHEMA_EMITTER,
+)  # fmt: skip
+"""The stages of a run, in order."""
+
+LOCKED_PACKAGES: Final = (
+    "cloudpickle", "dafnyruntimepython", "datasketch", "joblib", "jsonschema-rs", "narwhals", "numpy", "orjson", "scikit-learn", "scipy",
+    "threadpoolctl", "tomli-w",
+)  # fmt: skip
+"""Every package jsinfer needs at run time, directly or not, as ``uv.lock`` names it. The lock file is not shipped with
+the package, so the list is written here; a unit test compares it with the file."""
+
+NEAREST_TECHNIQUE: Final = "corpus.nearest_schema"
+
+
+# ---------------------------------------------------------------------------
+# Stages
+# ---------------------------------------------------------------------------
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _described(error: BaseException) -> str:
+    name, text = type(error).__name__, str(error)
+    return f"{name}: {text}" if text else name
+
+
+class StageRunner:
+    """Runs the stages of one run, times them, and turns an error into the failure of the run."""
+
+    def __init__(self, report: ReportBuilder) -> None:
+        self.report = report
+
+    def run(self, name: str, work: Callable[[], T]) -> T:
+        """Run one stage and record its runtime.
+
+        Raises ``ConfigError`` as it is, and ``InferenceError`` for anything else: the one the stage raised, with
+        the report of the whole run so far, or a new one whose cause is the stage's error.
+        """
+        try:
+            with stopwatch() as watch:
+                result = work()
+        except ConfigError:
+            raise
+        except InferenceError as error:
+            error.partial_report = self._failed(name, error.message)
+            raise
+        except StageError as error:  # a work unit's: the stage is this one, and the unit's error is the cause
+            raise self._error(name, error.cause) from error.cause
+        except Exception as error:
+            raise self._error(name, error) from error
+        self.report.timing(name, watch.seconds)
+        return result
+
+    def _failed(self, name: str, message: str) -> InferenceReport:
+        self.report.status_failed(name, message)
+        self.report.run_exempt(finished=_now())
+        return self.report.build()
+
+    def _error(self, name: str, cause: BaseException) -> InferenceError:
+        message = _described(cause)
+        return InferenceError(name, self._failed(name, message), message)
+
+
+# ---------------------------------------------------------------------------
+# What goes in and what comes out
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ValueSource:
+    """Documents given as Python values. They are ingested as the lines of a ``.jsonl`` file would be."""
+
+    documents: Iterable[Any]
+
+
+Source = Sequence[str | os.PathLike[str]] | ValueSource
+"""Input files and directories, or documents given as values."""
+
+
+@dataclass(frozen=True)
+class Emission:
+    """One emitted schema document, as an observer of the run sees it."""
+
+    document: Any  # a copy: changing it changes no output
+    docs: DocumentStore  # every document of the run
+    indices: tuple[int, ...]  # the documents the schema covers
+    flagged: tuple[int, ...]  # those of them that are Flagged_Documents
+
+
+Observer = Callable[[Emission], None]
+
+
+@dataclass(frozen=True)
+class InferenceResult:
+    """What a run returns. ``schema.provenance`` holds the Provenance_Record of each Constraint."""
+
+    schema: SchemaModel | None  # the single schema; None when Schema_Versions are emitted instead
+    report: InferenceReport
+    config: RunConfiguration  # the effective one
+    document: Any  # the emitted schema document
+    pointers: Mapping[ConstraintId, str]  # where each Constraint stands in it
+    schema_bytes: bytes  # the bytes of `schema.json`
+    versions: tuple[Any, ...] = ()  # the Schema_Versions, when change points were accepted
+    combined: SchemaModel | None = None
+    diffs: tuple[Any, ...] = ()
+
+
+# ---------------------------------------------------------------------------
+# The run
+# ---------------------------------------------------------------------------
+
+
+def package_versions() -> dict[str, str]:
+    """The installed version of every locked package; one that this interpreter does not have is left out."""
+    found = {}
+    for name in LOCKED_PACKAGES:
+        try:
+            found[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+    return found
+
+
+def _configured(config: RunConfiguration | None, report: ReportBuilder) -> RunConfiguration:
+    """The effective Run_Configuration, checked again, and what the report says of the run as a whole."""
+    config = config if config is not None else RunConfiguration()
+    settings = config.settings()
+    problems = problems_of(settings, config.provenance_of)  # its mappings can be changed after it was built
+    if problems:
+        raise ConfigError(problems)
+    workers = settings.pop(resources.WORKERS)  # recorded on its own: two runs may differ in it
+    report.run(
+        configuration={name: list(value) if isinstance(value, tuple) else value for name, value in settings.items()}, seed=config.seed,
+        jsinfer_version=jsinfer.__version__, cpython_version=platform.python_version(), packages=package_versions(),
+    )  # fmt: skip
+    report.run_exempt(workers=workers)
+    stamp = kernel_stamp()
+    report.kernel(version=stamp.version, source_sha256=stamp.digest, verified=stamp.verified)
+    return config
+
+
+def _context(config: RunConfiguration, report: ReportBuilder, stages: StageRunner, engine_factory: Callable[[InferenceContext], DecisionEngine]) -> Ctx:
+    """The context of the run, with the Model_Bundle open and every substitution it makes necessary recorded."""
+    ctx = make_context(config, None, report, engine_factory=engine_factory)
+    ctx.stages = stages
+    report.run(model_bundle=ctx.bundle.bundle_id)
+    every_answer(ctx.in_effect, ctx.registry)  # type: ignore[arg-type]
+    return ctx
+
+
+def _ingest(source: Source, ctx: Ctx) -> DocumentStore:
+    ingestor = Ingestor(ctx.config.input, int(ctx.resources.read(resources.WORKERS)), int(ctx.resources.read(resources.CHUNK_SIZE)))
+    try:
+        if isinstance(source, ValueSource):
+            result = ingestor.ingest_documents(source.documents)
+        else:
+            result = ingestor.ingest([source] if isinstance(source, str | os.PathLike) else source)
+    except NoDocumentsError as error:
+        record_failures(ctx.report, error.errors, error.skipped)  # type: ignore[attr-defined]
+        raise
+    result.record(ctx.report)
+    ctx.docs = result.store
+    return result.store
+
+
+def _flatten_unit(unit: tuple[list[bytes], int]) -> PartialStore:
+    raw, first_index = unit
+    return flatten_chunk([parse_document(document)[0] for document in raw], first_index)
+
+
+def _flatten(docs: DocumentStore, ctx: Ctx) -> ObservationStore:
+    size, workers = int(ctx.resources.read(resources.CHUNK_SIZE)), int(ctx.resources.read(resources.WORKERS))
+    units = [([docs.raw(index) for index in span], span.start) for span in docs.iter_chunks(size)]
+    return merge_partials(run_chunks(_flatten_unit, units, workers, OBSERVATION_STORE))
+
+
+def _detect_outliers(store: ObservationStore, ctx: Ctx) -> None:
+    """Flag the documents that do not belong (17.1). No Technique does yet, and then no document is flagged (17.7)."""
+    call_point(ctx, "document_outlier")
+    ctx.engine.resolve(DecisionPoint("document_outlier", ROOT), [], root_view(store, ctx.flags))  # type: ignore[union-attr]
+
+
+def _detect_versions(store: ObservationStore, ctx: Ctx) -> list[Sequence[int]]:
+    """The documents of each Schema_Version. Without change-point detection one segment holds them all (18.10)."""
+    call_point(ctx, "version_split")
+    ctx.engine.resolve(DecisionPoint("version_split", ROOT), [], root_view(store, ctx.flags))  # type: ignore[union-attr]
+    ctx.report.versions(change_point_detection="not applied")
+    return [range(store.n_docs)]
+
+
+def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) -> list[SchemaModel]:
+    models = []
+    for _ in segments:  # one segment, every document; the version task takes the rows of each segment here
+        view: View = root_view(store, ctx.flags)
+        model = StructureAnalyzer().infer(view, ctx)
+        call_point(ctx, "shared_definition")
+        models.append(model)
+    for kind in ("key", "reference", "fd"):
+        call_point(ctx, kind)
+    return models
+
+
+def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, Any, dict[ConstraintId, str]]:
+    written = emit_checked(sound.model, sound.token, ctx.report)
+    document, pointers = SchemaEmitter().layout(sound.model)
+    if ctx.enabled(NEAREST_TECHNIQUE):
+        raise NotImplementedError(f"Technique {NEAREST_TECHNIQUE} is registered as implemented and has no step after emission")
+    return written, document, pointers
+
+
+def run_pipeline(
+    source: Source, config: RunConfiguration | None = None, *,
+    engine_factory: Callable[[InferenceContext], DecisionEngine] = DecisionEngine, observers: Sequence[Observer] = (),
+) -> InferenceResult:  # fmt: skip
+    """Infer a schema from ``source`` under ``config`` (default: the default Run_Configuration).
+
+    Raises ``ConfigError`` before any document is read, ``NoDocumentsError``
+    when no document could be parsed, and ``InferenceError`` for any other
+    failure. Given the same documents, Model_Bundle and settings, two runs
+    return the same bytes and equal reports under ``comparable_json``,
+    whatever the worker count.
+
+    The keyword-only parameters are internal. ``engine_factory`` builds the
+    DecisionEngine. Each of ``observers`` is called once per emitted schema
+    document when the result is final, and cannot change it; an error it
+    raises reaches the caller as it is.
+    """
+    report = ReportBuilder()
+    report.run_exempt(started=_now())
+    stages = StageRunner(report)
+    config = stages.run(RUN_CONFIGURATION, lambda: _configured(config, report))
+    ctx = stages.run(MODEL_BUNDLE, lambda: _context(config, report, stages, engine_factory))
+    docs = stages.run(INGESTOR, lambda: _ingest(source, ctx))
+    store = stages.run(OBSERVATION_STORE, lambda: _flatten(docs, ctx))
+    stages.run(OUTLIER_DETECTOR, lambda: _detect_outliers(store, ctx))
+    segments = stages.run(VERSION_DETECTOR, lambda: _detect_versions(store, ctx))
+    models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
+    (sound,) = stages.run(SOUNDNESS, lambda: run_soundness(list(zip(models, segments, strict=True)), docs, ctx.flags, ctx))
+    written, document, pointers = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
+    report.status_ok()
+    report.run_exempt(finished=_now())
+    result = InferenceResult(sound.model, report.build(), config, document, pointers, written)
+
+    if observers:
+        flagged = flagged_places(docs, ctx.flags)
+        for observer in observers:
+            for indices in segments:
+                covered = tuple(int(index) for index in indices)
+                observer(Emission(copy.deepcopy(document), docs, covered, tuple(index for index in covered if flagged.is_flagged_document(index))))
+    return result

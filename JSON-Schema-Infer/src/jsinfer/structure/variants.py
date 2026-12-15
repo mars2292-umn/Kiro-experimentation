@@ -590,7 +590,7 @@ def find_variants(view: View, ctx: InferenceContext) -> VariantOutcome:
 # --- the nodes (5.4, 5.6) ------------------------------------------------------------------------
 
 
-def variant_nodes(view: View, record: RecordMapOutcome, variants: VariantOutcome) -> Built:
+def variant_nodes(view: View, record: RecordMapOutcome, variants: VariantOutcome, total: int | None = None) -> Built:
     """The node of a Record Path given its Variants.
 
     Two or more Variants: one object-schema branch per Variant under
@@ -599,12 +599,15 @@ def variant_nodes(view: View, record: RecordMapOutcome, variants: VariantOutcome
     ``oneOf`` is never emitted here. One Variant, merged or not: one object
     schema whose ``properties`` are the union of the fields of all the
     objects, each child inferred from all of that field's values.
+
+    ``total`` is what the Support of a branch is counted among: the rows of
+    the Path, when it holds values of other types too (default: its objects).
     """
     if len(variants.views) == 1:
         details = {MERGE_KIND: MERGED, "candidate_variants": variants.candidates} if variants.merged else None
         return record_node(view, record, details=details)
     assert variants.decision is not None
-    total = sum(len(variant) for variant in variants.views)
+    total = sum(len(variant) for variant in variants.views) if total is None else total
     node = SchemaNode(kw={"anyOf": []})
     built = Built(node)
     for index, variant in enumerate(variants.views):

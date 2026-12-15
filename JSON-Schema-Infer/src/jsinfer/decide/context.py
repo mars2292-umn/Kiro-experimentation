@@ -25,7 +25,7 @@ is listed among the thresholds the run read.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Final
@@ -33,23 +33,28 @@ from typing import TYPE_CHECKING, Any, Final
 import numpy as np
 
 from jsinfer.config import registry as technique_registry
+from jsinfer.config import thresholds as learned
 from jsinfer.config.resources import ResourceReader
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.config.thresholds import ThresholdReader
 from jsinfer.core.determinism import rng
 from jsinfer.core.report import ReportBuilder
+from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
 from jsinfer.learn.bundle import ModelBundle, decision_model_artifact, record_substitution
 
 if TYPE_CHECKING:
     from jsinfer.decide.engine import DecisionEngine
+    from jsinfer.io.ingest import DocumentStore
     from jsinfer.mdl.scorer import MDLScorer
+    from jsinfer.pipeline.infer import StageRunner
 
 DISABLED: Final = "disabled"
 MISSING_THRESHOLD: Final = "missing-threshold"
 MISSING_MODEL: Final = "missing-model"
 
-InEffect = Callable[[str, str], tuple[bool, str | None]]
+Answer = tuple[bool, str | None]
+InEffect = Callable[[str, str], Answer]
 """``in_effect(technique, kind) -> (whether, reason)``; the reason is ``None`` when the Technique is in effect."""
 
 Artifact = Callable[[ModelBundle, Any, str], tuple[str, Any]]
@@ -91,17 +96,24 @@ def _enabled(config: Any, registry: Any, technique: str, kind: str) -> bool:
 
 def build_in_effect(config: Any, registry: Any, thresholds: ThresholdReader, bundle: ModelBundle, report: ReportBuilder) -> InEffect:
     """The callable ``in_effect(technique, kind)`` of a run. ``KeyError`` when the Technique does not serve the kind."""
-    answers: dict[tuple[str, str], tuple[bool, str | None]] = {}
+    answers: dict[tuple[str, str], Answer] = {}
+
+    def usable(technique: str, kind: str) -> bool:
+        """Whether the Technique is in effect at the kind, found out without recording anything."""
+        if not _enabled(config, registry, technique, kind) or any(thresholds.check(name) for name in learned.read_by(technique, kind)):
+            return False
+        accessor = ARTIFACTS.get(technique)
+        return accessor is None or not hasattr(accessor(bundle, config, kind)[1], "cause")
 
     def instead(technique: str, kind: str) -> str:
-        """What resolves the Decision_Point without the Technique: the other serving Techniques that are enabled, or the Fallback_Behavior."""
-        others = [other for other in registry.decision_point(kind).serving if other != technique and _enabled(config, registry, other, kind)]
+        """What resolves the Decision_Point without the Technique: the other serving Techniques in effect, or the Fallback_Behavior."""
+        others = [other for other in registry.decision_point(kind).serving if other != technique and usable(other, kind)]
         return ", ".join(others) if others else registry.decision_point(kind).fallback_doc
 
-    def decide(technique: str, kind: str) -> tuple[bool, str | None]:
+    def decide(technique: str, kind: str) -> Answer:
         if not _enabled(config, registry, technique, kind):
             return False, DISABLED
-        if not thresholds.in_effect(technique, kind):  # records one substitution per threshold without a valid value
+        if not thresholds.in_effect(technique, kind, instead(technique, kind)):  # records one substitution per threshold without a valid value
             return False, MISSING_THRESHOLD
         accessor = ARTIFACTS.get(technique)
         if accessor is not None:
@@ -111,7 +123,7 @@ def build_in_effect(config: Any, registry: Any, thresholds: ThresholdReader, bun
                 return False, MISSING_MODEL
         return True, None
 
-    def in_effect(technique: str, kind: str) -> tuple[bool, str | None]:
+    def in_effect(technique: str, kind: str) -> Answer:
         registry.rank(technique, kind)  # KeyError unless the Technique serves the kind
         if (technique, kind) not in answers:
             answers[(technique, kind)] = decide(technique, kind)
@@ -120,9 +132,38 @@ def build_in_effect(config: Any, registry: Any, thresholds: ThresholdReader, bun
     return in_effect
 
 
+def every_answer(in_effect: InEffect, registry: Any) -> dict[tuple[str, str], Answer]:
+    """Ask about every Technique at every kind it serves.
+
+    Asking at the start of a run writes the substitution of each threshold and artifact the Model_Bundle lacks,
+    also where no Decision_Point of the kind arises later.
+    """
+    return {(technique, kind): in_effect(technique, kind) for technique in registry.TECHNIQUES for kind in registry.serves(technique)}
+
+
+def answered(answers: Mapping[tuple[str, str], Answer]) -> InEffect:
+    """The callable over answers already given, for a worker process: it asks no source again."""
+
+    def in_effect(technique: str, kind: str) -> Answer:
+        return answers[(technique, kind)]
+
+    return in_effect
+
+
+def call_point(ctx: InferenceContext, kind: str) -> None:
+    """The place of a step that is not built yet.
+
+    Nothing happens while no Technique that serves the kind is in effect. A Technique registered as implemented
+    without its step raises ``NotImplementedError`` here, so that it cannot be skipped in silence.
+    """
+    for technique in ctx.registry.decision_point(kind).serving:
+        if ctx.in_effect(technique, kind)[0]:  # type: ignore[misc]
+            raise NotImplementedError(f"Technique {technique} is registered as implemented and has no step at the {kind} Decision_Point")
+
+
 @dataclass
 class InferenceContext:
-    """What a run's components share. Built by ``make_context``; the pipeline extends it, and defines no other."""
+    """What a run's components share. Built by ``make_context``; the pipeline fills in the last fields, and defines no other context."""
 
     config: RunConfiguration
     registry: ModuleType
@@ -135,6 +176,9 @@ class InferenceContext:
     in_effect: InEffect | None = None
     scorer: MDLScorer | None = None
     engine: DecisionEngine | None = None
+    flags: FlagSet = field(default_factory=FlagSet)  # the Flagged_Items of the run
+    docs: DocumentStore | None = None  # the documents, once ingested
+    stages: StageRunner | None = None  # the stage runner of the pipeline; None outside a pipeline run
 
     def enabled(self, technique: str) -> bool:
         """Whether the Run_Configuration enables the Technique, whatever Decision_Point it is asked at."""
@@ -146,13 +190,16 @@ Ctx = InferenceContext
 
 def make_context(
     config: RunConfiguration | None = None, bundle: ModelBundle | None = None, report: ReportBuilder | None = None,
-    models: Mapping[str, Any] | None = None,
+    models: Mapping[str, Any] | None = None, *, engine_factory: Callable[[InferenceContext], DecisionEngine] | None = None,
+    in_effect: InEffect | None = None,
 ) -> InferenceContext:  # fmt: skip
     """A context for a Run_Configuration (the defaults when none is given) and a Model_Bundle (the configured one).
 
     ``models`` is for tests: Decision_Models by artifact name
     (``dm.<kind>.synthetic``, ``dm.<kind>.weak``) that stand in for the
-    bundle's.
+    bundle's. ``engine_factory`` builds the engine (default: the
+    ``DecisionEngine``). ``in_effect`` is given where the question was
+    answered already: in the worker processes of a run.
     """
     from jsinfer.decide.engine import DecisionEngine  # noqa: PLC0415 - the engine imports this module
     from jsinfer.mdl.scorer import MDLScorer  # noqa: PLC0415
@@ -167,9 +214,9 @@ def make_context(
     ctx = InferenceContext(
         config, technique_registry, bundle, ResourceReader(config, report), thresholds, report, partial(rng, config.seed), validator,
     )  # fmt: skip
-    ctx.in_effect = build_in_effect(config, technique_registry, thresholds, bundle, report)
+    ctx.in_effect = in_effect if in_effect is not None else build_in_effect(config, technique_registry, thresholds, bundle, report)
     ctx.scorer = MDLScorer(validator)
-    ctx.engine = DecisionEngine(ctx)
+    ctx.engine = (engine_factory or DecisionEngine)(ctx)
     return ctx
 
 
@@ -185,4 +232,6 @@ class _WithModels:
         return self._models[name] if name in self._models else self._bundle.decision_model(kind, trained_with)
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):  # not the bundle's: unpickling asks before `_bundle` is set
+            raise AttributeError(name)
         return getattr(self._bundle, name)

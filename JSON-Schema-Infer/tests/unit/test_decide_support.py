@@ -9,6 +9,7 @@ import pytest
 
 from jsinfer.config import registry
 from jsinfer.core.observations import build_store
+from jsinfer.core.paths import ELEM_STEP
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.decide.support import MAXIMUM, MINIMUM, bound_support, enum_support, record_support, tuple_support
 
@@ -81,6 +82,13 @@ def test_a_last_position_of_one_document_withholds_the_tuple() -> None:
     assert tuple_support(arrays, 2) is None and tuple_support(arrays, 3) == {"documents": 3, "single_document_positions": [2]}
     inner = view([[[1, 2], [3, 4]], [[5]]]).elements()
     assert tuple_support(inner, 2) == {"documents": 2, "single_document_positions": [1]}
+
+
+def test_a_flagged_element_still_counts_for_how_far_an_array_reaches() -> None:
+    flags = FlagSet()
+    flags.flag_items((ELEM_STEP,), [1, 3, 5])  # the second element of each array
+    arrays = root_view(build_store([[1, "a"], [2, "b"], [3, "c"]], 2), flags)
+    assert len(arrays.elements(1)) == 0 and tuple_support(arrays, 2) is None
 
 
 def test_with_one_document_every_tuple_is_withheld() -> None:

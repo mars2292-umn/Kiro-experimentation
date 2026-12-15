@@ -124,7 +124,7 @@ def test_each_source_is_asked_once_and_one_substitution_is_written(make_ctx, all
     ctx = make_ctx()
     asked: list[tuple[str, str]] = []
     real = ctx.thresholds.in_effect
-    monkeypatch.setattr(ctx.thresholds, "in_effect", lambda technique, kind: asked.append((technique, kind)) or real(technique, kind))
+    monkeypatch.setattr(ctx.thresholds, "in_effect", lambda technique, kind, *rest: asked.append((technique, kind)) or real(technique, kind, *rest))
     answers = [ctx.in_effect("values.bounds", "bound") for _ in range(3)]
     assert answers == [(False, MISSING_THRESHOLD)] * 3 and asked == [("values.bounds", "bound")]
     assert len(substitutions(ctx)) == 1
