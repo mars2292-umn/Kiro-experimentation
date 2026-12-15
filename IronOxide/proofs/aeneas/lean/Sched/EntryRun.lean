@@ -80,8 +80,10 @@ theorems for one execution: `I n` and `G n` for the entry at position
 the structures, and executions that meet `StepOk`. What `EOk` leaves
 open: it speaks of every reading of an entry as a path, not of the calls
 the entry made, because an entry is known here by the Kernel states
-before and after it; to show it of an entry that releases, dispatches or
-locks needs the entry cores evaluated on a configuration.
+before and after it. `Sched/EntryCalls.lean` (2026-12-15) states the same
+theorems under a condition on the calls (`EOkC`, `StepOkC`), and
+`Tab/Qemu/WitnessJob.lean` has an execution that meets it with a Release,
+a dispatch, a lock, an unlock and the end of a Job.
 Handwritten; no `sorry`. -/
 
 namespace P18

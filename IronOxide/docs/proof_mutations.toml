@@ -9548,3 +9548,113 @@ find = "      (hrp : y1.rep t.val = true) (hep : P.Kd ≤ P.EP t.val)"
 replace = "      (hrp : True) (hep : P.Kd ≤ P.EP t.val)"
 expect = ["Sched/NvicStaleRun.lean"]
 prover = "lean"
+
+# 2026-12-15: the execution of a whole Job, by the calls its entries made.
+
+[[mutation]]
+id = "lean-calls-not-in-the-relation"
+kills = "GPath.one (Sched/EntryCalls.lean, 2026-12-15; the first to fail, gpath_fol uses the same premise): the run follows a sequence of calls because each call is in the relation; with that not recorded the fields of the `Follows*` structures do not apply"
+file = "proofs/aeneas/lean/Sched/EntryCalls.lean"
+find = "(h : C k k1) (g : G k k1)"
+replace = "(h : C k k1) (g : True)"
+expect = ["Sched/EntryCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-calls-any-dispatch"
+kills = "CHw.sel (Sched/EntryCalls.lean, 2026-12-15; the first to fail, csel_fol uses the same condition): `FollowsSel` asks the run to follow the dispatch only of the Task `Sched::select` returns, so the class `CSel` has to record it"
+file = "proofs/aeneas/lean/Sched/EntryCalls.lean"
+find = "  KCl cfg (fun k t => logic.sched.Sched.select k.sched cfg = ok (some t)) (fun _ => True)"
+replace = "  KCl cfg (fun _ _ => True) (fun _ => True)"
+expect = ["Sched/EntryCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-dispatch-not-eligible"
+kills = "mstepl_follows_c (Sched/EntryCalls.lean, 2026-12-15): the stub's core dispatches a Task that need not be the one `Sched::select` returns; the run follows it because the Task is eligible on the state the core finds"
+file = "proofs/aeneas/lean/Sched/EntryCalls.lean"
+find = "      Elig cfg k.sched t.val ∧ logic.kernel.Kernel.dispatch k cfg t pc = ok k1 ∧ G k k1 ∧"
+replace = "      True ∧ logic.kernel.Kernel.dispatch k cfg t pc = ok k1 ∧ G k k1 ∧"
+expect = ["Sched/EntryCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-release-while-pending"
+kills = "jbig_follow, the phase `rel` (Sched/FollowsJob.lean, 2026-12-15): the run follows a periodic Release of a Task that holds none; a relation that also admits one of a Task whose Release is pending is the finding of 2026-12-04"
+file = "proofs/aeneas/lean/Sched/FollowsJob.lean"
+find = "∃ (t : U8) (i : Usize), rel a.sched t.val = 0 ∧"
+replace = "∃ (t : U8) (i : Usize), True ∧"
+expect = ["Sched/FollowsJob.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-second-lock"
+kills = "jbig_follow, the phase `lock` (Sched/FollowsJob.lean, 2026-12-15): the run's Job has one lock to spend, so the relation holds a lock only where no Resource is held"
+file = "proofs/aeneas/lean/Sched/FollowsJob.lean"
+find = "∃ r, a.sched.lock_len.val = 0 ∧"
+replace = "∃ r, True ∧"
+expect = ["Sched/FollowsJob.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-without-a-lock-site"
+kills = "jdisp_post and jbig_follow (Sched/FollowsJob.lean, 2026-12-15): the Job of `t0` can lock only if the model's parameters give it a lock"
+file = "proofs/aeneas/lean/Sched/FollowsJob.lean"
+find = "  site : 1 ≤ P.S t0"
+replace = "  site : 0 ≤ P.S t0"
+expect = ["Sched/FollowsJob.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-lock-not-shown"
+kills = "ji_next (Sched/FollowsJob.lean, 2026-12-15): the phase after the lock starts with one Resource held, which the Kernel state after the entry has to show"
+file = "proofs/aeneas/lean/Sched/FollowsJob.lean"
+find = "  | .lock, k => k.sched.lock_len.val = 1"
+replace = "  | .lock, k => k.sched.lock_len.val ≤ 1"
+expect = ["Sched/FollowsJob.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-priority-shared"
+kills = "idle0_select (Sched/JobCalls.lean, 2026-12-15): with nothing running and the Release of `t0` pending, `t0` is selected because every other Task's Priority is below its own"
+file = "proofs/aeneas/lean/Sched/JobCalls.lean"
+find = "u ≠ t0 → prio cfg u < prio cfg t0"
+replace = "u ≠ t0 → prio cfg u ≤ prio cfg t0"
+expect = ["Sched/JobCalls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-clock-not-zero"
+kills = "leg_rel (Sched/JobMachine.lean, 2026-12-15): the timer's entry releases `t0`, whose nominal instant is 0, without catching up, because the clock it reads is 0"
+file = "proofs/aeneas/lean/Sched/JobMachine.lean"
+find = "ai.now h = ok n → n.val = 0"
+replace = "ai.now h = ok n → 0 ≤ n.val"
+expect = ["Sched/JobMachine.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-job-unwind-owed"
+kills = "leg_disp (Sched/JobMachine.lean, 2026-12-15): the dispatch vector's core dispatches only when no unwind is owed"
+file = "proofs/aeneas/lean/Sched/JobMachine.lean"
+find = "  unw : st0.pending_unwind = 0#u32"
+replace = "  unw : st0.pending_unwind = st0.pending_unwind"
+expect = ["Sched/JobMachine.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-phases-of-the-dispatch"
+kills = "whole_win (Sched/JobExec.lean, 2026-12-15): on the machines with the window the dispatch has three steps, the stub's core being the third; the phases are counted with it"
+file = "proofs/aeneas/lean/Sched/JobExec.lean"
+find = "phE (if n < 4 then n / 2 else (n - 1) / 2)"
+replace = "phE (if n < 5 then n / 2 else (n - 1) / 2)"
+expect = ["Sched/JobExec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-witness-vectors-not-enabled"
+kills = "witness_job (Tab/Qemu/WitnessJob.lean, 2026-12-15): the execution starts in a state that has the controller's invariant only if the start entry found the dispatch vectors enabled"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessJob.lean"
+find = "⟨fun _ => false, fun _ => true⟩"
+replace = "⟨fun _ => false, fun _ => false⟩"
+expect = ["Tab/Qemu/WitnessJob.lean"]
+prover = "lean"

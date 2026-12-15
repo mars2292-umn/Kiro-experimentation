@@ -47,7 +47,10 @@ Critical_Section: for those the relation would have to hold transitions
 the run follows only under premises on its accounts and on time, and the
 condition `EOk` asks every reading of an entry as a path to stay in the
 relation, which needs the entry cores evaluated on a generated
-configuration. Handwritten; no `sorry`. -/
+configuration. Since 2026-12-15 there is one, under a condition on the
+calls an entry makes in place of `EOk` (`Sched/EntryCalls.lean`,
+`Sched/FollowsJob.lean`, `Tab/Qemu/WitnessJob.lean`). Handwritten; no
+`sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

@@ -110,56 +110,56 @@ name = "Follows"
 file = "Sched/EntryRun.lean"
 witness = "witness_follows"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsDefer"
 file = "Sched/NvicDefer.lean"
 witness = "witness_follows_defer"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsHw"
 file = "Sched/NvicPending.lean"
 witness = "witness_follows_hw"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsLate"
 file = "Sched/NvicLate.lean"
 witness = "witness_follows_late"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsNone"
 file = "Sched/NvicPending.lean"
 witness = "witness_follows_none"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsRest"
 file = "Sched/EntryRun.lean"
 witness = "witness_follows_rest"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsSel"
 file = "Sched/NvicRun.lean"
 witness = "witness_follows_sel"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "FollowsWin"
 file = "Sched/NvicLate.lean"
 witness = "witness_follows_win"
 witness_file = "Sched/FollowsWitness.lean"
-on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); no witness has a Release, a dispatch or a lock in its relation"
+on = "the invariant `ObsInv` (a state the run of `Sched/KRun.lean` reaches, with no Kernel section in progress and no Release pending; it holds of the run's boot state, `obsinv_boot`) and the relation `GObs` (the transitions `Kernel::observe` makes), for every configuration and every parameters. Since 2026-12-11 the structure takes the relation `G` of the transitions asked of the run; with every transition in `G` it holds of no invariant where a Job can lock or a Release can be made while a Job is in progress (`Sched/FollowsFinding.lean`, `Sched/LockRound.lean`, `Sched/FollowsPeriodic.lean`, `Sched/FollowsTime.lean`), and the theorems stated before that date are stated with that relation (`fun _ _ => True`) and remain without an instance. The witness's relation holds the observations of the time base only: executions of observation entries of the linked Kernel on the register model's hardware meet the guarded theorems' condition for it (`witness_run_exec`, `witness_run_pending`, `witness_run_window`, `witness_run_defer`, `witness_exec_kreach`); that relation has no Release, dispatch or lock. Since 2026-12-15 the structure also holds of the invariant `JI` and the relation `JG` of each phase of a whole Job (`eight_job`, `Sched/JobExec.lean`), and the linked Kernel's entries that release, dispatch, lock, unlock and end a Job of the QEMU configuration meet the condition on their calls for them (`witness_job_run`, `Tab/Qemu/WitnessJob.lean`)"
 
 [[structure]]
 name = "GhostT"
@@ -517,6 +517,113 @@ file = "Sched/World.lean"
 witness = "witness_World"
 witness_file = "Sched/WitnessesMore.lean"
 on = "a level table with no active level and a main stack with no register record: the state the boot leaves"
+
+# 2026-12-15: the execution of a whole Job (Tab/Qemu/WitnessJob.lean).
+
+[[structure]]
+name = "JobP"
+file = "Sched/FollowsJob.lean"
+witness = "witness_JobP"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "parameters of the model with one unit of work and one lock to a Job, each Task released by the event source of its number, and every cost 0 (`paramsJ`); the parameters of the Analyzer's link are such parameters too (`jobp_runparams`)"
+
+[[structure]]
+name = "Idle0"
+file = "Sched/JobRun.lean"
+witness = "witness_Idle0"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the Kernel state the start entry leaves"
+
+[[structure]]
+name = "RL"
+file = "Sched/JobRun.lean"
+witness = "witness_RL"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the Kernel state the start entry leaves"
+
+[[structure]]
+name = "Rel0"
+file = "Sched/JobRun.lean"
+witness = "witness_Rel0"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the QEMU demo's generated CONFIG"
+
+[[structure]]
+name = "SLoop"
+file = "Sched/JobSteps.lean"
+witness = "witness_SLoop"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the state the loop of `Kernel::start` ends in on the state `Kernel::init` builds"
+
+[[structure]]
+name = "Highest"
+file = "Sched/JobCalls.lean"
+witness = "witness_Highest"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the QEMU demo's generated CONFIG and its Task 0"
+
+[[structure]]
+name = "Top1"
+file = "Sched/JobCalls.lean"
+witness = "witness_Top1"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the Kernel state the dispatch entry leaves"
+
+[[structure]]
+name = "JobM"
+file = "Sched/JobMachine.lean"
+witness = "witness_JobM"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): Task 0, Resource 0, the timer's exception 25 and the dispatch vector 36. The architecture state the entries are called on is a fixed one (`stJ`), and the hardware's clock reads 0"
+
+[[structure]]
+name = "Leg"
+file = "Sched/JobMachine.lean"
+witness = "witness_Leg"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): each of the five entries, after a step of the environment"
+
+[[structure]]
+name = "LegW"
+file = "Sched/JobMachine.lean"
+witness = "witness_LegW"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the dispatch, as the machines with the window take it"
+
+[[structure]]
+name = "Pre"
+file = "Sched/JobMachine.lean"
+witness = "witness_Pre"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the state the timer's entry leaves, with the Release of Task 0 pending"
+
+[[structure]]
+name = "Start"
+file = "Sched/JobExec.lean"
+witness = "witness_Start"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the state the start entry leaves"
+
+[[structure]]
+name = "Whole"
+file = "Sched/JobExec.lean"
+witness = "witness_Whole"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the execution of one Job of Task 0 on the QEMU demo's generated CONFIG, tables and layout, the linked Kernel (`linked`) and the register model's hardware (`archP`): the five entries after the start"
+
+[[structure]]
+name = "WinM"
+file = "Sched/JobExec.lean"
+witness = "witness_WinM"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the machine with the window of `Sched/NvicLate.lean` (`winm_l`); that of `Sched/NvicDefer.lean` is one too (`winm_d`)"
+
+[[structure]]
+name = "Eight"
+file = "Sched/JobExec.lean"
+witness = "witness_Eight"
+witness_file = "Tab/Qemu/WitnessJob.lean"
+on = "the invariant and the relation of every phase of the Job, on the QEMU demo's CONFIG, with the parameters `paramsJ`"
 
 [[definition]]
 name = "LevelsOk"
