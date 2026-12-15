@@ -6,11 +6,15 @@ import pickle
 from typing import Any
 
 import pytest
+from hypothesis import assume, given
 
 from jsinfer.core.workers import run_chunks
-from jsinfer.io.validator import DRAFTS, META_SCHEMAS, CompileError, ErrorInfo, Validator, declared_draft, keyword_location
+from jsinfer.io.validator import (
+    DRAFTS, META_SCHEMAS, CompileError, ErrorInfo, Validator, _evaluated_errors, _holds_empty_name, declared_draft, keyword_location,
+)  # fmt: skip
 from jsinfer.kernel import adapter
 from tests.conformance import ConformanceCount, assert_verdicts_agree
+from tests.strategies import kernel_models_with_values
 
 
 @pytest.fixture
@@ -221,12 +225,36 @@ def test_the_conversion_agrees_with_the_location_the_library_reports(validator: 
         assert ours == theirs
 
 
-def test_an_empty_property_name_is_missing_from_the_reported_paths(validator: Validator) -> None:
-    """A defect of jsonschema-rs 0.61.2, recorded here: an empty reference token is left out of every path."""
+def test_an_empty_name_is_kept_in_the_locations(validator: Validator) -> None:
+    """jsonschema-rs 0.61.2 leaves an empty reference token out of every error path; its evaluation output keeps it."""
     compiled = validator.compile({"properties": {"": {"type": "string"}}})
-    assert not validator.is_valid(compiled, {"": 1})  # the verdict is right
+    (theirs,) = compiled.validator.iter_errors({"": 1})
+    assert theirs.schema_path == ["properties", "type"] and theirs.instance_path == []  # the defect this works around
     (error,) = validator.errors(compiled, {"": 1})
-    assert (error.keyword_location, error.instance_location) == ("/properties/type", "")  # should be "/properties//type" and "/"
+    assert (error.keyword_location, error.instance_location) == ("/properties//type", "/")
+    for schema, instance, expected in (
+        ({"patternProperties": {"": False}}, {"q": 2}, [("/patternProperties/", "/q")]),
+        ({"properties": {"": {"$ref": "#/$defs/d"}}, "$defs": {"d": {"maximum": 1}}}, {"": 2}, [("/$defs/d/maximum", "/")]),
+        ({"anyOf": [False]}, {"": 1}, [("/anyOf", "")]), ({"not": {}}, {"": 1}, [("/not", "")]),
+        ({"if": {"type": "object"}, "then": {"maxProperties": 0}}, {"": 1}, [("/then/maxProperties", "")]),
+        ({"items": {"contains": {"type": "null"}}}, [[{"": 1}]], [("/items/contains", "/0")]), ({"not": False}, {"": 1}, []),
+    ):  # fmt: skip
+        compiled = validator.compile(schema)
+        assert [(error.keyword_location, error.instance_location) for error in validator.errors(compiled, instance)] == expected
+
+
+@given(kernel_models_with_values())
+def test_both_sources_of_the_locations_agree_without_an_empty_name(case: Any) -> None:
+    """The evaluation output gives the locations of the error list wherever the error list is right."""
+    _, document, value, _ = case
+    assume(not _holds_empty_name(document) and not _holds_empty_name(value))
+    held = Validator()
+    try:
+        compiled = held.compile(document)
+    except CompileError:
+        assume(False)
+    evaluated = {(keyword_location(document, path), place) for path, place, _ in _evaluated_errors(compiled, value)}
+    assert evaluated == {(error.keyword_location, error.instance_location) for error in held.errors(compiled, value)}
 
 
 # --- 14.4 ------------------------------------------------------------------------------------

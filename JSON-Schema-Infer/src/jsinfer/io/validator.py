@@ -152,6 +152,41 @@ def keyword_location(schema: Any, evaluation_path: Any) -> str:
     return _pointer(location)
 
 
+# The keywords of a schema path that are followed by a name or an index; any other is followed by a keyword.
+_NAMED_BELOW: Final = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "allOf", "anyOf", "oneOf", "prefixItems")
+# The keywords whose subschemas may reject a value without the schema rejecting it: only the keyword itself is a failure.
+_TRIALS: Final = ("anyOf", "oneOf", "not", "contains", "if")
+
+
+def _holds_empty_name(value: Any) -> bool:
+    if isinstance(value, dict):
+        return "" in value or any(_holds_empty_name(member) for member in value.values())
+    return isinstance(value, list) and any(_holds_empty_name(element) for element in value)
+
+
+def _is_failure(path: list[str], errors: dict[str, Any]) -> bool:
+    """Whether an invalid unit of the evaluation output is a failure of the schema, and not of a subschema on trial."""
+    at = 0
+    while at < len(path):
+        if path[at] in _TRIALS:
+            # The units of `anyOf` and `oneOf` themselves may come without a message.
+            own = at == len(path) - 1
+            return own and (path[at] in ("anyOf", "oneOf") or (path[at] in ("not", "contains") and path[at] in errors))
+        at += 2 if path[at] in _NAMED_BELOW else 1
+    return bool(errors)
+
+
+def _evaluated_errors(compiled: Compiled, instance: Any) -> list[tuple[list[str], str, str]]:
+    """``(evaluation path, instance location, message)`` of every failure, from the evaluation output."""
+    found = []
+    for unit in compiled.validator.evaluate(instance).list()["details"]:
+        path, errors = _tokens(unit["evaluationPath"]), unit.get("errors", {})
+        if not unit["valid"] and _is_failure(path, errors):
+            said = [text for name in sorted(errors) for text in ([errors[name]] if isinstance(errors[name], str) else errors[name])]
+            found.append((path, unit["instanceLocation"], "; ".join(said)))
+    return found
+
+
 class Validator:
     """Compiles schemas with jsonschema-rs and answers for instances. One per process is enough; it caches."""
 
@@ -180,6 +215,9 @@ class Validator:
 
     def errors(self, compiled: Compiled, instance: Any) -> list[ErrorInfo]:
         """Every failure jsonschema-rs reports, in canonical order: keyword location, then instance location."""
+        if _holds_empty_name(instance) or _holds_empty_name(compiled.schema):
+            named = {ErrorInfo(keyword_location(compiled.schema, path), place, message) for path, place, message in _evaluated_errors(compiled, instance)}
+            return sorted(named, key=lambda info: (info.keyword_location, info.instance_location, info.message))
         found = {
             ErrorInfo(keyword_location(compiled.schema, error.evaluation_path), _pointer(error.instance_path), error.message)
             for error in compiled.validator.iter_errors(instance)

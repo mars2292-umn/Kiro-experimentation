@@ -8,17 +8,11 @@ the Kernel, the Validator or the adapter, and is never resolved in favor of
 either: the test that found it fails and prints both verdicts.
 
 On a ``Reject`` the keyword the Kernel names must be one the Validator
-reports. The two name the same keyword in the same place, with two
-exceptions that are written into the comparison:
-
-- For a failing ``propertyNames`` the Kernel names the ``propertyNames``
-  keyword and the Validator the keyword inside its subschema that the name
-  fails, so there a Validator location under the Kernel's counts.
-- jsonschema-rs 0.61.2 leaves empty reference tokens out of every path it
-  reports: a keyword under a property named ``""`` is reported one level up
-  (``/properties/type`` for ``/properties//type``). The locations are
-  therefore compared with empty tokens removed from both. This is a defect of
-  the library's error paths, not of its verdicts.
+reports. The two name the same keyword in the same place, with one exception
+that is written into the comparison: for a failing ``propertyNames`` the
+Kernel names the ``propertyNames`` keyword and the Validator the keyword
+inside its subschema that the name fails, so there a Validator location under
+the Kernel's counts.
 
 A schema jsonschema-rs cannot compile has no verdict (Requirement 29.10), so
 there is nothing to compare: it is counted and skipped like a schema the
@@ -73,15 +67,10 @@ def _shown(value: Any) -> str:
     return json.dumps(value, ensure_ascii=True, sort_keys=True, default=repr)
 
 
-def _without_empty_tokens(pointer: str) -> str:
-    return "".join("/" + token for token in pointer.split("/")[1:] if token)
-
-
 def _names_a_reported_keyword(keyword: str, reported: list[str]) -> bool:
-    wanted, found = _without_empty_tokens(keyword), [_without_empty_tokens(location) for location in reported]
-    if wanted in found:
+    if keyword in reported:
         return True
-    return keyword.rsplit("/", 1)[-1] == "propertyNames" and any(location.startswith(wanted + "/") for location in found)
+    return keyword.rsplit("/", 1)[-1] == "propertyNames" and any(location.startswith(keyword + "/") for location in reported)
 
 
 def assert_verdicts_agree(schema: Any, values: Iterable[Any], validator: Validator, *, emitted: bool = False, count: ConformanceCount = COUNT) -> bool:

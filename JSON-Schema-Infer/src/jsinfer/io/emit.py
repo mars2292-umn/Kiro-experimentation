@@ -24,14 +24,23 @@ in (Requirement 2.3):
 ``$schema`` names draft 2020-12 in the root schema object and appears in no
 subschema. A keyword the draft does not define must start with ``x-``; a
 model that holds any other is refused (2.2).
+
+``emit_checked`` is the entry point for the schemas a run writes. It takes
+the ``CleanPass`` token the soundness stage returned with the model and
+refuses to write when the model is not, Provenance_Records and ``x-``
+annotations aside, the one the last clean validation pass was made over
+(3.9).
 """
 
 from __future__ import annotations
 
+import hashlib
+from dataclasses import dataclass
 from typing import Any, Final
 
 from jsinfer.core.determinism import canonical_dumps
 from jsinfer.core.jsonvalue import canonical_value, value_order
+from jsinfer.core.report import InferenceError, ReportBuilder
 from jsinfer.core.schema_model import (
     ANNOTATION_KEYWORDS,
     SUBSCHEMA_DICT_KEYWORDS,
@@ -44,6 +53,7 @@ from jsinfer.core.schema_model import (
     join_pointer,
 )
 
+STAGE: Final = "Schema_Emitter"
 SCHEMA_URI: Final = "https://json-schema.org/draft/2020-12/schema"
 PROVENANCE_KEYWORD: Final = "x-provenance"
 TYPE_ORDER: Final = ("null", "boolean", "integer", "number", "string", "array", "object")
@@ -172,3 +182,56 @@ class SchemaEmitter:
         if constraint.keyword == "required":
             return join_pointer(here, document["required"].index(constraint.item))
         return join_pointer(here, constraint.item)  # an `anyOf` or `oneOf` index, or a `dependentRequired` key
+
+
+# ---------------------------------------------------------------------------
+# The last clean pass, and the check before a run's schema is written
+# ---------------------------------------------------------------------------
+
+
+def _bare(node: SchemaNode) -> SchemaNode:
+    """The node without its ``x-`` keywords, at every depth. A property whose name starts with ``x-`` stays."""
+    if node.boolean is not None:
+        return node
+    kw: dict[str, Any] = {}
+    for keyword, value in node.kw.items():
+        if keyword.startswith("x-"):
+            continue
+        if keyword in SUBSCHEMA_KEYWORDS:
+            kw[keyword] = _bare(value)
+        elif keyword in SUBSCHEMA_LIST_KEYWORDS:
+            kw[keyword] = [_bare(member) for member in value]
+        elif keyword in SUBSCHEMA_DICT_KEYWORDS:
+            kw[keyword] = {name: _bare(member) for name, member in value.items()}
+        else:
+            kw[keyword] = value
+    return SchemaNode(kw=kw)
+
+
+def model_digest(model: SchemaModel) -> str:
+    """The SHA-256 of the bytes of the model's layout, with every ``x-`` keyword left out (Provenance_Records are in none)."""
+    return hashlib.sha256(SchemaEmitter().emit(_bare(model.root))).hexdigest()
+
+
+@dataclass(frozen=True)
+class CleanPass:
+    """The token of a validation pass over every document that is not a Flagged_Document which found no failure."""
+
+    digest: str  # the `model_digest` of the model the pass was made over
+
+
+def emit_checked(model: SchemaModel, token: CleanPass | None, report: ReportBuilder) -> bytes:
+    """The bytes of a schema a run writes, for a model unchanged since its last clean pass.
+
+    Called once per emitted schema, with that schema's own token. Raises
+    ``InferenceError`` at stage ``Schema_Emitter`` when there is no token or
+    the model has changed, and nothing is then written.
+    """
+    if token is None:
+        failure = "the schema has no clean validation pass behind it"
+    elif model_digest(model) != token.digest:
+        failure = "a Constraint changed after the last validation pass that found no failure"
+    else:
+        return SchemaEmitter().emit(model)
+    report.status_failed(STAGE, failure)
+    raise InferenceError(STAGE, report.build(), failure)

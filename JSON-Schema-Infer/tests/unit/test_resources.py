@@ -17,7 +17,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
         "variants.max_components": 10, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
-        "workers": os.cpu_count() or 1,
+        "soundness.max_passes": 5, "workers": os.cpu_count() or 1,
     }  # fmt: skip
     assert set(registry.sample_params()) <= set(RESOURCES)
     for spec in RESOURCES.values():
@@ -91,7 +91,7 @@ def test_value_returns_without_listing_and_only_what_was_read_is_listed() -> Non
 def test_an_unregistered_name_raises_key_error() -> None:
     held, report = reader()
     for method in (held.read, held.value, held.origin):
-        for name in ("sample.nope", "soundness.max_passes", "seed", ""):
+        for name in ("sample.nope", "soundness.max_pass", "seed", ""):
             with pytest.raises(KeyError):
                 method(name)
     with pytest.raises(KeyError):

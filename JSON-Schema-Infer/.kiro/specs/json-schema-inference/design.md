@@ -1220,7 +1220,7 @@ Relaxation table. Every operation only widens the schema; the last column is how
 
 | Failing keyword | Widening candidates | 3.5 |
 |---|---|---|
-| `type` | add the missing types (`integer`→`number` for non-integral values); remove | a |
+| `type` | add the missing types (`number` beside `integer` for non-integral values, since `Widens` compares the names as sets); remove | a |
 | `enum` / `const` | add the values (`const` becomes `enum`); remove | a |
 | `format` | remove | a |
 | `pattern` | re-induce on the union (Validator-checked); remove | b for re-induction; a for removal |

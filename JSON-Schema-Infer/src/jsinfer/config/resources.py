@@ -34,6 +34,7 @@ LSH_BANDS: Final = "lsh.bands"
 MAX_COMPONENTS: Final = "variants.max_components"
 EM_MAX_ITER: Final = "variants.em_max_iter"
 EM_TOL: Final = "variants.em_tol"
+MAX_PASSES: Final = "soundness.max_passes"
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,8 @@ _count(MAX_COMPONENTS, 10)
 _count(EM_MAX_ITER, 100)
 # A positive number: the range is inclusive, so its lower end is the smallest tolerance accepted.
 register(SettingSpec(EM_TOL, float, (1e-12, None), 1e-6))
+# The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
+_count(MAX_PASSES, 5)
 
 
 def spec(name: str) -> SettingSpec:
