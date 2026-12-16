@@ -171,7 +171,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 |---|---|---|---|---|---|
 | R12.1 | P-14 | Design decisions; Generated_Config; Reuse and Deviation Record; +1 | ✓5.2 | crates/rsk-gen/src/emit.rs; crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/target.rs; +12 | hil-boot-checks; hil-spike-p1-demo; proof-kernel-kani; test-workspace-tests |
 | R12.2 | P-14 | Error Handling; Reuse and Deviation Record | ✓5.2 | apps/p1-demo/system/src/lib.rs; crates/rsk-hil/src/boot_checks.rs; crates/rsk-kernel/src/arch/bound.rs; +7 | hil-boot-checks; proof-kernel-kani |
-| R12.3 | P-14 | Generated_Config; Reuse and Deviation Record | ✓5.2 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +35 | hil-boot-checks; proof-kernel-verus |
+| R12.3 | P-14 | Generated_Config; Reuse and Deviation Record | ✓5.2 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +37 | hil-boot-checks; proof-kernel-verus |
 | R12.4 | — | — | ✓5.2 | crates/rsk-confcheck/src/recompute.rs; crates/rsk-entry/src/lib.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +6 | test-workspace-tests |
 | R12.5 | — | — | ✓5.2 | crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs; xtask/src/verify.rs | hil-boot-checks |
 | R12.6 | P-14 | Profile_Conformance_Suite and HIL_Rig | ✓7.2 | crates/rsk-hil/src/boot_checks.rs; crates/rsk-hil/src/lib.rs; crates/rsk-kernel/Cargo.toml; +4 | hil-boot-checks; hil-boot-checks-step; hil-spike-p1-demo |
@@ -181,8 +181,8 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R13.1 | — | — | ✓19.3 | crates/rsk-model/src/wcet.rs | — |
-| R13.2 | — | — | ✓19.3 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +3 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
-| R13.3 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +3 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
+| R13.2 | — | — | ✓19.3 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +3 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
+| R13.3 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +3 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
 | R13.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.3 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +4 | test-workspace-tests |
 | R13.5 | — | — | ✓19.3 | xtask/src/verify.rs | check-profile-lint |
 | R13.6 | — | Kernel_Timing_Parameters added by this design (R13.6); Requirements Impact | ✓19.3 | crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; crates/rsk-analyzer/tests/rules.rs; +5 | — |
@@ -200,7 +200,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R14.7 | P-09 | Health_Monitor event log entry | ✓4.8 | crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/mod.rs; crates/rsk-logic/src/logic/kernel.rs; +2 | proof-kernel-verus |
 | R14.8 | — | — | ✓19.3; ✓4.4 | xtask/src/main.rs; xtask/src/rig_records.rs | measure-kernel-timing-nrf52840_response (inconclusive) |
 | R14.9 | P-18 | Kernel logic and Kernel_Arch (Component B) | ✓4.4 | crates/rsk-hil/src/response.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +3 | hil-response; hil-response-step; proof-kernel-verus |
-| R14.10 | P-18 | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓4.4 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +38 | measure-kernel-timing-nrf52840_response (inconclusive); test-workspace-tests |
+| R14.10 | P-18 | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓4.4 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +39 | measure-kernel-timing-nrf52840_response (inconclusive); test-workspace-tests |
 | R14.11 | P-18 | Profile_Conformance_Suite and HIL_Rig; Property 6 | ✓7.5 | apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/part0/src/lib.rs; apps/p1-demo/part1/src/lib.rs; +5 | hil-response; hil-response-step |
 
 ### Requirement 15: Partition declaration (Phase P1 Kernel; P2 Generator)
@@ -315,7 +315,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R24.1 | — | App_Declaration and generation pipeline (Component C) | ✓10.5 | apps/heart-sim/bin/build.rs; apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/bin/build.rs; +39 | test-workspace-tests |
+| R24.1 | — | App_Declaration and generation pipeline (Component C) | ✓10.5 | apps/heart-sim/bin/build.rs; apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/bin/build.rs; +40 | test-workspace-tests |
 | R24.2 | — | Design decisions; Reuse and Deviation Record | ✓10.5 | crates/rsk-entry/src/lib.rs; crates/rsk-gen/src/emit.rs; crates/rsk-link/src/scan.rs | test-workspace-tests |
 | R24.3 | — | App_Declaration and generation pipeline (Component C) | ✓10.6 | crates/rsk-gen/src/emit.rs; crates/rsk-gen/src/lib.rs; crates/rsk-gen/src/main.rs; +4 | test-workspace-tests |
 | R24.4 | P-15 | Property 13; Reuse and Deviation Record | ✓10.6 | apps/heart-sim/bin/build.rs; apps/hil-stimulus/bin/build.rs; apps/p1-demo/bin/build.rs; +11 | check-static-checks; test-workspace-tests |
@@ -337,10 +337,10 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R26.1 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness; Module boundaries; Reuse and Deviation Record | ✓13.1 | crates/rsk-confcheck/Cargo.toml; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/image.rs; +11 | check-config-p1-demo |
+| R26.1 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness; Module boundaries; Reuse and Deviation Record | ✓13.1 | crates/rsk-confcheck/Cargo.toml; crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/image.rs; +12 | check-config-p1-demo |
 | R26.2 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness; App_Declaration and generation pipeline (Component C); Property 19 | ✓13.1 | crates/rsk-confcheck/src/derive_v.rs; crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; +3 | check-config-p1-demo; test-workspace-tests |
 | R26.3 | — | Error Handling; Property 19 | ✓13.1 | crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/main.rs; crates/rsk-confcheck/src/recompute.rs; +2 | check-config-p1-demo; test-config-mutations-p1-demo; test-workspace-tests |
-| R26.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓13.1 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +32 | check-config-p1-demo; check-config-step; test-workspace-tests |
+| R26.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓13.1 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +33 | check-config-p1-demo; check-config-step; test-workspace-tests |
 | R26.5 | — | — | ✓13.1 | xtask/src/verify.rs | check-config-p1-demo; check-config-step |
 | R26.6 | — | — | ✓13.2 | xtask/src/verify.rs | test-config-mutations-p1-demo |
 | R26.7 | — | Module boundaries; Property 19; Trust-Base Analysis | ✓13.2 | xtask/src/confcheck_mutations.rs; xtask/src/main.rs; xtask/src/verify.rs | test-config-mutations-p1-demo; test-workspace-tests |
@@ -360,21 +360,21 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R28.1 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +5 | analysis-rta-p1-demo; analysis-rta-step; test-workspace-tests |
-| R28.2 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +3 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
-| R28.3 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +6 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
+| R28.2 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +3 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
+| R28.3 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +6 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
 | R28.4 | — | — | ✓15.1 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_coverage.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; +10 | analysis-rta-p1-demo; test-workspace-tests |
 | R28.5 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +2 | analysis-rta-p1-demo; test-workspace-tests |
 | R28.6 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +1 | analysis-rta-p1-demo; test-workspace-tests |
 | R28.7 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +2 | analysis-rta-p1-demo; test-workspace-tests |
-| R28.8 | — | Build-time data flow | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +5 | analysis-rta-p1-demo; test-workspace-tests |
+| R28.8 | — | Build-time data flow | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/image_v.rs; crates/rsk-analyzer/src/inputs.rs; +7 | analysis-rta-p1-demo; test-workspace-tests |
 
 ### Requirement 29: Response-time analysis with SRP blocking (Phase P2)
 
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
-| R29.1 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/report.rs; +8 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
-| R29.2 | P-05 | Property 16; Property 5; Reuse and Deviation Record | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +7 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +4 |
-| R29.3 | — | Property 16 | ✓15.2 | apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/nrf52840_stress.rs; apps/p1-demo/decl/src/nrf52840_stress_short.rs; +11 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +3 |
+| R29.1 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; crates/rsk-analyzer/src/report.rs; +8 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +2 |
+| R29.2 | P-05 | Property 16; Property 5; Reuse and Deviation Record | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/terms.rs; +7 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +4 |
+| R29.3 | — | Property 16 | ✓15.2 | apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/nrf52840_stress.rs; apps/p1-demo/decl/src/nrf52840_stress_short.rs; +11 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +3 |
 | R29.4 | — | Kernel_Timing_Parameters added by this design (R13.6); Property 16 | ✓15.2 | apps/p1-demo/decl/src/lib.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/report.rs; +7 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
 | R29.5 | — | Property 18 | ✓15.2; ✓19.4 | apps/p1-demo/decl/src/nrf52840_measure.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +6 | analysis-rta-p1-demo; analysis-rta-step; test-workspace-tests |
 | R29.6 | — | Property 16 | ✓15.2 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +4 | analysis-rta-p1-demo; proof-kernel-verus; test-workspace-tests |
@@ -425,7 +425,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R33.1 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓10.1; ✓19.3 | crates/rsk-analyzer/tests/rules.rs; crates/rsk-hil/src/kernel_timing.rs; crates/rsk-hil/src/release_timing.rs; +5 | — |
 | R33.2 | — | Module boundaries; Property 15 | ✓10.1 | crates/rsk-analyzer/src/inputs.rs; crates/rsk-model/tests/properties.rs; xtask/src/verify.rs | test-workspace-tests |
 | R33.3 | — | — | ✓1.3 | crates/rsk-digest/Cargo.toml; crates/rsk-digest/src/lib.rs; crates/rsk-elf/src/lib.rs; +5 | check-build-manifest; test-workspace-tests |
-| R33.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.3 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +10 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
+| R33.4 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.3 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +10 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
 | R33.5 | — | WCET and structural coverage | ○24.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/src/lib.rs; +3 | test-workspace-tests |
 
 ### Requirement 34: Measurement-based WCET (Phase P3)
@@ -434,11 +434,11 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 |---|---|---|---|---|---|
 | R34.1 | — | — | ✓19.1 | — | — |
 | R34.2 | — | — | ✓19.1 | xtask/src/rig_records.rs | test-workspace-tests |
-| R34.3 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.1 | crates/rsk-hil/src/stats.rs; crates/rsk-hil/src/wcet_records.rs; crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs; +2 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive) |
+| R34.3 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.1 | crates/rsk-hil/src/stats.rs; crates/rsk-hil/src/wcet_records.rs; crates/rsk-kernel/src/arch/cm4/unsafe_module/mod.rs; +2 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive) |
 | R34.4 | — | — | ✓19.2 | apps/p1-demo/bin/Cargo.toml; apps/p1-demo/system/Cargo.toml; crates/rsk-gen/src/emit.rs; +9 | coverage-partitions-nrf52840_isolation; coverage-partitions-nrf52840_measure; coverage-partitions-nrf52840_response; coverage-partitions-nrf52840_stress_short; coverage-partitions-nrf52840_timing_short |
 | R34.5 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness; Trust-Base Analysis | ✓19.2 | apps/p1-demo/decl/src/nrf52840_coverage.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/nrf52840_stress.rs; +9 | — |
-| R34.6 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.2 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/part0/src/lib.rs; crates/rsk-analyzer/src/front_v.rs; +10 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
-| R34.7 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.1 | crates/rsk-hil/src/cycles.rs; crates/rsk-hil/src/wcet_records.rs; crates/rsk-kernel/Cargo.toml; +6 | analysis-rta-nrf52840_measure-measured (fail); analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive) |
+| R34.6 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.2 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/part0/src/lib.rs; crates/rsk-analyzer/src/front_v.rs; +10 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive); +1 |
+| R34.7 | — | Analyzer, Profile_Lint, Link_Checker, Config_Checker, WCET_Harness | ✓19.1 | crates/rsk-hil/src/cycles.rs; crates/rsk-hil/src/wcet_records.rs; crates/rsk-kernel/Cargo.toml; +6 | analysis-rta-nrf52840_measure-measured; analysis-rta-nrf52840_stress-measured; analysis-rta-nrf52840_stress_short-measured; analysis-rta-nrf52840_timing-measured (inconclusive); analysis-rta-nrf52840_timing_short-measured (inconclusive) |
 | R34.8 | — | — | ✓19.2; ✓7.1 | apps/hil-stimulus/decl/src/lib.rs; crates/rsk-hil/src/lib.rs; crates/rsk-hil/src/selftest.rs; +1 | hil-rig; hil-rig-step |
 | R34.9 | — | WCET and structural coverage | ✓19.2 | apps/p1-demo/decl/src/nrf52840_coverage.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/nrf52840_stress.rs; +13 | — |
 
@@ -519,7 +519,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R42.1 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | crates/rsk-gen/src/accept_v.rs; crates/rsk-gen/src/emit.rs; crates/rsk-gen/src/validate.rs; +5 | test-workspace-tests |
 | R42.2 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.2 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/qemu_flood.rs; crates/rsk-kernel/src/arch/bound.rs; +4 | — |
 | R42.3 | — | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/decl/src/qemu_flood.rs; +20 | — |
-| R42.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +62 | — |
+| R42.4 | — | Endpoint_Library and Protocol_Checker (Component F) | ✓21.4 | apps/p1-demo/decl/src/lib.rs; apps/p1-demo/decl/src/nrf52840_measure.rs; apps/p1-demo/decl/src/qemu_flood.rs; +63 | — |
 
 ### Requirement 43: Property allocation (Phase P1)
 

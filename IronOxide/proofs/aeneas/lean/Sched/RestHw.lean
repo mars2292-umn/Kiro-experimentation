@@ -38,14 +38,12 @@ that which are statements about code or about the definitions:
 
 Not proven, and why: the leaves (`LSpec`: one instruction or one trusted
 function each); the shape `CopyLeaf` (above); that `Mmio` is the register
-file (HW-05). Not joined, and why: the timer compare and the MPU view.
-`apply_on` reaches the time base through the leaves `timebase_*`, which
-the board chooses (TIMER0's drivers exist and are proven in
-`Hw/Model.lean`, the QEMU board's time base is other code), and the MPU
-load through the leaf `mpu_load`, which is volatile writes in a loop in
-the Kernel_Unsafe_Module and no register driver; joining either means
-passing the register file to those leaves, a change of `apply_on`'s
-interface in the Kernel source, not made here. Handwritten; no `sorry`. -/
+file (HW-05). Not joined here: the timer compare and the MPU view, which
+`apply_on` reaches through leaves; since 2026-12-15 `Sched/OneFile.lean`
+runs TIMER0's drivers and the MPU load (a register driver since that day)
+on the same register file as the other actions and proves both. The QEMU
+board's time base is other code, and is in neither. Handwritten; no
+`sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

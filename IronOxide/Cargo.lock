@@ -796,6 +796,7 @@ name = "rsk-analyzer"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "rsk-elf",
  "rsk-model",
  "serde_json",
  "verus_builtin",

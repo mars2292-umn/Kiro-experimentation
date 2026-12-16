@@ -13,6 +13,8 @@ verify = true
 
 [dependencies]
 rsk-model = { path = "../rsk-model" }
+# The analysed binary's configuration image (`--binary`, 2026-12-15).
+rsk-elf.workspace = true
 serde_json = { workspace = true }
 vstd = { workspace = true, features = ["std"] }
 verus_builtin = { workspace = true }

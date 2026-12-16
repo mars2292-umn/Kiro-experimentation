@@ -2365,6 +2365,9 @@ fn analyzer_run(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mu
             .arg("--manifest")
             .arg(&manifest_file)
             .arg("--placeholders")
+            // R28.8 (2026-12-15): the analysed Priorities are the binary's.
+            .arg("--binary")
+            .arg(&binary.path)
             .arg("--out")
             .arg(&out_dir);
         commands.push(cmd.display());

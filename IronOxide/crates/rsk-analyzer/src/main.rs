@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! rsk-analyzer --model task_model.json --wcet wcet.json --timing kernel_timing.json \
-//!              --manifest build-manifest.json --out <dir> [--allow-placeholders] \
+//!              --manifest build-manifest.json --out <dir> [--binary <elf>] [--allow-placeholders] \
 //!              (or --placeholders [--timing measured.json]...: measured Kernel_Timing_Parameters over placeholders) \
 //!              [--prefer measured|static] [--uppaal [--uppaal-timeout <s>] [--uppaal-memory <MiB>]]
 //! ```
@@ -34,6 +34,7 @@ fn main() -> ExitCode {
     let mut wcet: Vec<PathBuf> = Vec::new();
     let mut timing: Vec<PathBuf> = Vec::new();
     let mut manifest = None;
+    let mut binary: Option<PathBuf> = None;
     let mut out = None;
     let mut options = Options::default();
     let mut run_uppaal = false;
@@ -59,6 +60,12 @@ fn main() -> ExitCode {
                 }
             }
             "--manifest" => manifest = next(&mut i).map(PathBuf::from),
+            // The analysed binary: its configuration image must hold the
+            // analysed Tasks' Priorities (R28.8; 2026-12-15).
+            "--binary" => match next(&mut i) {
+                Some(b) => binary = Some(PathBuf::from(b)),
+                None => return usage(),
+            },
             "--out" => out = next(&mut i).map(PathBuf::from),
             "--allow-placeholders" => options.allow_placeholders = true,
             // Placeholder WCET_Records and Kernel_Timing_Parameters generated
@@ -221,7 +228,17 @@ fn main() -> ExitCode {
         kernel_timing: format!("{} ({})", timing_p.display(), sha(&texts.2)),
         build_manifest: format!("{} ({})", manifest_p.display(), sha(&texts.3)),
     };
-    let mut analysis = rsk_analyzer::analyze(&model, &wcet, &timing, &manifest, names, &options);
+    let config_image = match &binary {
+        None => None,
+        Some(path) => match std::fs::read(path).map_err(|e| e.to_string()).and_then(rsk_analyzer::config_image_of) {
+            Ok(image) => Some(image),
+            Err(e) => {
+                eprintln!("rsk-analyzer: rejected input: [R28.8] {}: {e}", path.display());
+                return ExitCode::from(EXIT_REJECTED);
+            }
+        },
+    };
+    let mut analysis = rsk_analyzer::analyze_binary(&model, &wcet, &timing, &manifest, names, &options, config_image.as_deref());
     if let Err(e) = std::fs::create_dir_all(&out) {
         eprintln!("rsk-analyzer: cannot create {}: {e}", out.display());
         return ExitCode::from(EXIT_INTERNAL);

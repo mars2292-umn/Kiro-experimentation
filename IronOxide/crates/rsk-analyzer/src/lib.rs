@@ -8,6 +8,7 @@
 
 pub mod copy_v;
 pub mod front_v;
+pub mod image_v;
 pub mod inputs;
 pub mod profile_version;
 pub mod report;
@@ -53,6 +54,14 @@ pub struct Loaded {
     pub wcet: WcetSet,
     pub timing: KernelTiming,
     pub manifest: serde_json::Value,
+}
+
+/// The configuration image of an ELF binary (R26.4): the bytes of its
+/// `RSK_CONFIG_IMAGE` symbol, found by the verified reader of `rsk-elf`.
+pub fn config_image_of(elf_bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    let elf = rsk_elf::Elf::parse(elf_bytes).map_err(|e| e.to_string())?;
+    let sym = elf.symbol_named("RSK_CONFIG_IMAGE", true).map_err(|e| e.to_string())?.ok_or("no RSK_CONFIG_IMAGE symbol (is this a Flight_Build?)")?;
+    elf.read_at(sym.address(), sym.size as usize).map_err(|e| format!("RSK_CONFIG_IMAGE: {e}"))
 }
 
 pub fn load(model: &str, wcet: &str, timing: &str, manifest: &str) -> Result<Loaded, Vec<String>> {
@@ -123,6 +132,22 @@ pub fn analyze(
     names: Inputs,
     options: &inputs::Options,
 ) -> Analysis {
+    analyze_binary(model, wcet, timing, manifest, names, options, None)
+}
+
+/// `analyze`, with the configuration image of the analysed binary
+/// (`RSK_CONFIG_IMAGE`) when the caller has it: the analysis is refused
+/// unless the Tasks it ran on have the Priorities of that image
+/// (`image_v::priorities_agree`, verified; 2026-12-15).
+pub fn analyze_binary(
+    model: &TaskModel,
+    wcet: &WcetSet,
+    timing: &KernelTiming,
+    manifest: &serde_json::Value,
+    names: Inputs,
+    options: &inputs::Options,
+    config_image: Option<&[u8]>,
+) -> Analysis {
     let profile = Profile {
         version: model.profile.version.clone(),
         variant: model.profile.variant.clone(),
@@ -167,6 +192,10 @@ pub fn analyze(
             };
         }
     };
+    if config_image.is_some_and(|image| !image_v::priorities_agree(&prepared.task_in, image)) {
+        let line = "[R28.8] the binary's RSK_CONFIG_IMAGE does not hold the analysed Tasks' Priorities: the analysis is of another configuration".to_string();
+        return stopped("REJECTED", EXIT_REJECTED, "input rejected", vec![line], names, profile);
+    }
     let utilization_percent = inputs::utilization_percent(&prepared.tasks);
     // R29.9, R29.5 and the chains' verdicts are `front_v::judge`'s (verified,
     // 2026-11-29); this function words them.

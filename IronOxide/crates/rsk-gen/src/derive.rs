@@ -620,9 +620,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 /// configuration checksum the boot check covers (R12.3) and the
 /// Config_Checker recomputes (R26.4).
 pub fn config_bytes(g: &Generated) -> Vec<u8> {
-    let mut out = tables_bytes(g);
-    out.extend_from_slice(&ppi_bytes(g));
-    out
+    crate::encode_v::config_bytes(g)
 }
 
 /// The CRC-32 of the Kernel's tables alone: what `boot_core` compares with
@@ -630,58 +628,13 @@ pub fn config_bytes(g: &Generated) -> Vec<u8> {
 /// channels it is the configuration checksum; with channels the Kernel
 /// continues it over the channel table (`rsk_kernel::arch::cm4::ppi`).
 pub fn tables_checksum(g: &Generated) -> u32 {
-    crc32(&tables_bytes(g))
+    crate::encode_v::tables_checksum(g)
 }
 
 /// The canonical byte image of the tables the Kernel holds: the same field
 /// order that `rsk_kernel::arch::bound::config_crc` hashes at boot.
 pub fn tables_bytes(g: &Generated) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&(g.tasks.len() as u32).to_le_bytes());
-    out.extend_from_slice(&(g.resources.len() as u32).to_le_bytes());
-    out.extend_from_slice(&(g.partitions.len() as u32).to_le_bytes());
-    for t in &g.tasks {
-        out.push(t.priority);
-        out.push(t.partition as u8);
-        out.push(t.kind.code());
-        out.extend_from_slice(&t.offset_ticks.to_le_bytes());
-        out.extend_from_slice(&t.period_ticks.to_le_bytes());
-        out.extend_from_slice(&t.deadline_ticks.to_le_bytes());
-        out.extend_from_slice(&t.budget_cycles.to_le_bytes());
-        out.push(match t.mit_policy {
-            MitPolicy::Defer => 0,
-            MitPolicy::Discard => 1,
-        });
-        out.push(t.fpu as u8);
-    }
-    for r in &g.resources {
-        out.push(r.ceiling);
-        out.push(r.partition as u8);
-    }
-    for t in &g.tasks {
-        for r in 0..g.resources.len() {
-            out.push(t.resources.contains(&r) as u8);
-        }
-    }
-    for p in &g.partitions {
-        out.push(p.level.code());
-        out.push(p.fault.code());
-        out.push(p.overrun.code());
-        out.push(p.deadline_miss.code());
-        out.extend_from_slice(&p.mit_threshold.to_le_bytes());
-    }
-    out.extend_from_slice(&g.operating_duration_ticks.to_le_bytes());
-    for t in &g.tasks {
-        out.push(t.slot_release);
-    }
-    for t in &g.tasks {
-        out.push(t.slot_deadline);
-    }
-    for t in &g.tasks {
-        out.push(t.slot_budget);
-    }
-    out.push(g.slot_count as u8);
-    out
+    crate::encode_v::tables_bytes(g)
 }
 
 /// The canonical image of the fixed PPI channels (docs/pacemaker PM33.4):
@@ -694,22 +647,11 @@ pub fn tables_bytes(g: &Generated) -> Vec<u8> {
 /// Kernel hashes the same bytes from its copy of the table
 /// (`rsk_kernel::arch::cm4::ppi::ppi_checksum`).
 pub fn ppi_bytes(g: &Generated) -> Vec<u8> {
-    let mut out = Vec::new();
-    if g.ppi.is_empty() {
-        return out;
-    }
-    out.push(g.ppi.len() as u8);
-    for c in &g.ppi {
-        out.push(c.channel);
-        out.extend_from_slice(&c.event.address.to_le_bytes());
-        out.extend_from_slice(&c.task.address.to_le_bytes());
-        out.extend_from_slice(&c.fork.as_ref().map_or(0, |f| f.address).to_le_bytes());
-    }
-    out
+    crate::encode_v::ppi_bytes(g)
 }
 
 pub fn checksum(g: &Generated) -> u32 {
-    crc32(&config_bytes(g))
+    crate::encode_v::config_checksum(g)
 }
 
 /// The canonical image of the Endpoint table (task 21.2; R26.4; task 21.7):
@@ -721,31 +663,7 @@ pub fn checksum(g: &Generated) -> u32 {
 /// and the EasyDMA channels'); the Config_Checker compares it with the
 /// Task_Model (`RSK_ENDPOINT_IMAGE`, `RSK_ENDPOINT_CHECKSUM`).
 pub fn endpoint_bytes(g: &Generated) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&(g.endpoints.len() as u32).to_le_bytes());
-    for e in &g.endpoints {
-        out.push(e.capacity as u8);
-        out.extend_from_slice(&(e.payload as u16).to_le_bytes());
-        out.push(e.roles.len() as u8);
-        for r in 0..crate::validate::MAX_ROLES {
-            out.push(e.roles.get(r).map_or(0xFF, |(_, t)| *t as u8));
-        }
-        for r in 0..crate::validate::MAX_ROLES {
-            out.push(e.roles.get(r).map_or(0xFF, |(_, t)| g.tasks[*t].partition as u8));
-        }
-        for r in 0..crate::validate::MAX_ROLES {
-            out.push(e.release.get(r).copied().unwrap_or(false) as u8);
-        }
-        out.extend_from_slice(&e.storage.to_le_bytes());
-        // R42.4 (audit finding 2): validates[r][f], row by row.
-        for r in 0..crate::validate::MAX_ROLES {
-            for f in 0..crate::validate::MAX_ROLES {
-                out.push(e.validates.get(r).and_then(|v| v.get(f)).copied().unwrap_or(false) as u8);
-            }
-        }
-    }
-    out.extend_from_slice(&g.endpoint_storage_bytes.to_le_bytes());
-    out
+    crate::encode_v::endpoint_bytes(g).expect("every role of an Endpoint is a declared Task")
 }
 
 /// The canonical image of the `LAYOUT` the system crate holds (R24.1), in
@@ -756,54 +674,11 @@ pub fn endpoint_bytes(g: &Generated) -> Vec<u8> {
 /// size_log2, read-only as 0 or 1 (DD-08); the disabled window is base 0,
 /// size_log2 5, read-only 0).
 pub fn layout_bytes(g: &Generated) -> Vec<u8> {
-    fn region(out: &mut Vec<u8>, r: &crate::layout::Region) {
-        out.extend_from_slice(&r.base.to_le_bytes());
-        out.push(r.size_log2);
-        out.push(r.srd);
-    }
-    let mut out = Vec::new();
-    region(&mut out, &g.plan.kernel_flash);
-    region(&mut out, &g.plan.shared_code);
-    region(&mut out, &g.plan.kernel_ram);
-    out.push(g.plan.kernel_windows.len() as u8);
-    for k in 0..crate::layout::MAX_KERNEL_WINDOWS {
-        match g.plan.kernel_windows.get(k) {
-            Some(win) => {
-                out.extend_from_slice(&win.base.to_le_bytes());
-                out.push(win.size_log2);
-            }
-            None => {
-                out.extend_from_slice(&0u32.to_le_bytes());
-                out.push(5);
-            }
-        }
-    }
-    out.extend_from_slice(&(g.plan.partitions.len() as u32).to_le_bytes());
-    for p in &g.plan.partitions {
-        region(&mut out, &p.code);
-        region(&mut out, &p.ram);
-        out.extend_from_slice(&p.stack.to_le_bytes());
-        out.push(p.windows.len() as u8);
-        for w in 0..crate::layout::MAX_WINDOWS {
-            match p.windows.get(w) {
-                Some(win) => {
-                    out.extend_from_slice(&win.base.to_le_bytes());
-                    out.push(win.size_log2);
-                    out.push(win.read_only as u8);
-                }
-                None => {
-                    out.extend_from_slice(&0u32.to_le_bytes());
-                    out.push(5);
-                    out.push(0);
-                }
-            }
-        }
-    }
-    out
+    crate::encode_v::layout_bytes(g)
 }
 
 pub fn layout_checksum(g: &Generated) -> u32 {
-    crc32(&layout_bytes(g))
+    crate::encode_v::layout_checksum(g)
 }
 
 #[cfg(test)]

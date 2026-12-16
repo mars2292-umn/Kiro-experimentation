@@ -930,13 +930,7 @@ fn split_closure(closure: &str) -> Option<(String, String)> {
 /// Partition in index order, the four counts of `stop_work` as
 /// little-endian 16-bit values.
 pub(crate) fn stop_work_bytes(g: &Generated) -> Vec<u8> {
-    let mut out = Vec::new();
-    for w in stop_work(g) {
-        for c in w {
-            out.extend_from_slice(&(c.min(u16::MAX as usize) as u16).to_le_bytes());
-        }
-    }
-    out
+    crate::encode_v::stop_work_bytes(&stop_work(g))
 }
 
 pub(crate) fn stop_work(g: &Generated) -> Vec<[usize; 4]> {

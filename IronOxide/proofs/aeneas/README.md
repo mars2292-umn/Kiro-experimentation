@@ -515,6 +515,55 @@ cd crates/rsk-kernel
 # Sched/LastShell.lean: the header of that file, then /tmp/last-out/Last.lean from `LastResort` to the end
 ```
 
+`lean/Sched/SvcShell.lean` (2026-12-15) holds the definitions Aeneas gives
+for the supervisor call's two shells that no other translation has
+(`pins_enter`, `pins_running`, `svc_check_shell`, `svc_shell`); the run's
+others are those of `Sched/Kernel.lean`, `ResetShell.lean` and
+`SvcCheck.lean` (compared by a script when the file was made).
+
+```sh
+cd crates/rsk-kernel
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::arch::cm4::svc_shell' --start-from 'crate::arch::cm4::svc_check_shell' \
+    --include 'rsk_logic::logic::kernel' --include 'rsk_logic::logic::sched' --include 'rsk_logic::logic::time' \
+    --include 'rsk_logic::logic::budget' --include 'rsk_logic::logic::log' --include 'rsk_logic::logic::mpu' \
+    --include 'rsk_logic::logic::_' --include 'rsk_logic::hw_model::MIN_COMPARE_DISTANCE' \
+    --include 'vstd::seq::Seq' --include 'verus_builtin::Ghost' --include 'verus_builtin::_::assume_new' --include 'verus_builtin::Tracked' \
+    --dest-file /tmp/svc.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/svc-out /tmp/svc.llbc
+# Sched/SvcShell.lean: the header of that file, then the four definitions of /tmp/svc-out/Svc.lean
+```
+
+`lean/Sched/MpuDrivers.lean` (2026-12-15) holds the MPU load and its
+encoders (`drivers::mpu`); the run's types and the trait `Regs` are those
+of `Sched/Kernel.lean` and `Hw/Drivers.lean`.
+
+```sh
+cd crates/rsk-kernel
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::arch::cm4::drivers::mpu::mpu_load' --include 'rsk_logic::logic::mpu' \
+    --dest-file /tmp/mpu.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/mpu-out /tmp/mpu.llbc
+# Sched/MpuDrivers.lean: the header of that file, then /tmp/mpu-out/Mpu.lean without the types and `Regs`
+```
+
+`lean/Sched/PrioImageGen.lean` (2026-12-15) holds the Analyzer's comparison
+of its Task list with the binary's configuration image; the run's `TaskIn`
+is that of `Rta/Rta.lean`.
+
+```sh
+cd crates/rsk-analyzer
+../../../aeneas/charon/bin/charon cargo --preset=aeneas \
+    --start-from 'crate::image_v::priorities_agree' --dest-file /tmp/img.llbc -- --lib
+../../../aeneas/bin/aeneas -backend lean -dest /tmp/img-out /tmp/img.llbc
+# Sched/PrioImageGen.lean: the header of that file, then /tmp/img-out/Img.lean without `TaskIn`
+```
+
+The handwritten files over these: `Sched/WorldTop.lean`, `WorldRoom.lean`,
+`SvcFrameWords.lean`, `SvcServe.lean`, `MpuHw.lean`, `OneFile.lean`,
+`BootCfg.lean`, `PrioImage.lean`, `Tab/Qemu/PrioImage.lean` and
+`Tab/Qemu/WitnessRoom.lean`.
+
 `lean/Hw/TimeBase.lean` (2026-11-26) is the Aeneas translation of
 `ArchState::extend` (`crates/rsk-kernel/src/arch/cm4/plan.rs`), the wrap
 extension of the 32-bit counter, which the Kernel's translation does not

@@ -2839,9 +2839,9 @@ package = "rsk-kernel"
 [[mutation]]
 id = "kani-mpu-normal-memory-marked-shareable"
 kills = "mpu_register_pair_decodes_to_the_region (R16; 2026-11-22): the memory-type bits of RASR are exactly the ones the model's region means; a stray bit outside the fields the older harnesses read is excluded"
-file = "crates/rsk-kernel/src/arch/cm4/unsafe_module/hw.rs"
-find = "    let attrs = if r.device { 0 } else { (1 << 17) | (1 << 16) };\n"
-replace = "    let attrs = if r.device { 0 } else { (1 << 18) | (1 << 17) | (1 << 16) };\n"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        let attrs = if r.device { 0 } else { (1 << 17) | (1 << 16) };\n"
+replace = "        let attrs = if r.device { 0 } else { (1 << 18) | (1 << 17) | (1 << 16) };\n"
 expect = ["VERIFICATION:- FAILED"]
 package = "rsk-kernel"
 prover = "kani"
@@ -9738,4 +9738,132 @@ file = "proofs/aeneas/lean/Sched/EntryCallsAll.lean"
 find = "    RunG (MStepS ki ai ti tables hv pv group) ok τ1 m τ := by"
 replace = "    RunG (MStepS ki ai ti tables hv pv group) ok τ1 (m + 1) τ := by"
 expect = ["Sched/EntryCallsAll.lean"]
+prover = "lean"
+
+# 2026-12-15: the main stack from its top, the Rust half of the supervisor call,
+# the hardware of one register file, the Generator's encoders, the analysed Priorities.
+[[mutation]]
+id = "gen-image-period-is-the-deadline"
+kills = "encode_v::put_task (2026-12-15; R24.1): the period's eight bytes in the configuration image are the period's"
+file = "crates/rsk-gen/src/encode_v.rs"
+find = "    put_u64(out, t.period_ticks);\n"
+replace = "    put_u64(out, t.deadline_ticks);\n"
+expect = ["encode_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-window-read-only-dropped"
+kills = "encode_v::put_regions (2026-12-15; DD-08): the layout image says which window is read-only"
+file = "crates/rsk-gen/src/encode_v.rs"
+find = "            put_flag(out, p.windows[k].read_only);\n"
+replace = "            put_flag(out, false);\n"
+expect = ["encode_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-role-partition-is-the-task"
+kills = "encode_v::put_endpoint (2026-12-15; task 21.2): a role slot's Partition byte is its Task's Partition"
+file = "crates/rsk-gen/src/encode_v.rs"
+find = "low_8(g.tasks[e.roles[r].1].partition)"
+replace = "low_8(e.roles[r].1)"
+expect = ["encode_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-image-stop-count-wraps"
+kills = "encode_v::put_count (2026-12-15; R14.10): a count that does not fit 16 bits is written as the largest value"
+file = "crates/rsk-gen/src/encode_v.rs"
+find = "    put_u16(out, if c <= 0xFFFF { c as u16 } else { 0xFFFF });\n"
+replace = "    put_u16(out, low_16(c));\n"
+expect = ["encode_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "analyzer-image-count-unchecked"
+kills = "image_v::priorities_agree (2026-12-15; R28.8): an image with another number of Tasks is refused"
+file = "crates/rsk-analyzer/src/image_v.rs"
+find = "    if count != n as u64 {\n"
+replace = "    if count < n as u64 {\n"
+expect = ["image_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "mpu-load-skips-the-last-region"
+kills = "drivers::mpu::mpu_load (2026-12-15; DD-07): all eight regions are written"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "            r.write(MPU_RASR, rasr_encode(region));\n"
+replace = "            if i + 1 < MPU_REGIONS { r.write(MPU_RASR, rasr_encode(region)); }\n"
+expect = ["drivers.rs"]
+package = "rsk-kernel"
+
+[[mutation]]
+id = "lean-mpu-size-one-bit-off"
+kills = "rasr_encode_val (Sched/MpuHw.lean, 2026-12-15): the size field of MPU_RASR starts at bit 1"
+file = "proofs/aeneas/lean/Sched/MpuDrivers.lean"
+find = "    let size ← i2 <<< 1#i32"
+replace = "    let size ← i2 <<< 2#i32"
+expect = ["Sched/MpuHw.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-mpu-region-number-not-selected"
+kills = "mpu_load_holds (Sched/MpuHw.lean, 2026-12-15): each register pair is written with its own region selected"
+file = "proofs/aeneas/lean/Sched/MpuDrivers.lean"
+find = "arch.cm4.drivers.mpu.MPU_RNR i1"
+replace = "arch.cm4.drivers.mpu.MPU_RNR 0#u32"
+expect = ["Sched/MpuHw.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-one-file-cancel-keeps-the-compare"
+kills = "one_shows (Sched/OneFile.lean, 2026-12-15): CancelCompare leaves the compare interrupt disabled"
+file = "proofs/aeneas/lean/Sched/OneFile.lean"
+find = "  | .CancelCompare => { g with cmp := some none }"
+replace = "  | .CancelCompare => g"
+expect = ["Sched/OneFile.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-main-stack-room-without-the-push"
+kills = "svc_stub_world_run (Sched/WorldTop.lean, 2026-12-15): the room below the records holds the two words the supervisor call's stub pushes"
+file = "proofs/aeneas/lean/Sched/WorldTop.lean"
+find = "  low : (kb : Int) + (nl * R + G + 8) ≤ top"
+replace = "  low : (kb : Int) + (nl * R + G) ≤ top"
+expect = ["Sched/WorldTop.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-main-stack-thread-mode-unrecorded"
+kills = "worldT_job (Sched/WorldTop.lean, 2026-12-15): Thread mode on the process stack has a record below it, so a Job executes"
+file = "proofs/aeneas/lean/Sched/WorldTop.lean"
+find = "  conv : tp = true → ws ≠ []"
+replace = "  conv : tp = true → True"
+expect = ["Sched/WorldTop.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-svc-frame-second-word-free"
+kills = "svcRust_words (Sched/SvcFrameWords.lean, 2026-12-15): the second word of the caller's frame is written only by the time base's service"
+file = "proofs/aeneas/lean/Sched/SvcFrameWords.lean"
+find = "def Word01 (f f' : Words) : Prop := ∀ j : Nat, 2 ≤ j →"
+replace = "def Word01 (f f' : Words) : Prop := ∀ j : Nat, 1 ≤ j →"
+expect = ["Sched/SvcFrameWords.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-priority-mismatch-accepted"
+kills = "agree_loop (Sched/PrioImage.lean, 2026-12-15): a Task whose Priority the image does not hold is refused"
+file = "proofs/aeneas/lean/Sched/PrioImageGen.lean"
+find = "    then ok (done false)\n    else\n"
+replace = "    then ok (done true)\n    else\n"
+expect = ["Sched/PrioImage.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-priority-count-accepted"
+kills = "priorities_agree_true (Sched/PrioImage.lean, 2026-12-15): an image with another number of Tasks is refused"
+file = "proofs/aeneas/lean/Sched/PrioImageGen.lean"
+find = "      if count != i17\n      then ok false"
+replace = "      if count != i17\n      then ok true"
+expect = ["Sched/PrioImage.lean"]
 prover = "lean"

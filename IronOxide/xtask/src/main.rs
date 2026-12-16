@@ -1011,6 +1011,8 @@ fn measured_wcrt_step(ws: &xtask::workspace::Workspace, _bin: &str, variant: &st
         .arg("--manifest")
         .arg(&manifest_copy)
         .arg("--placeholders")
+        .arg("--binary")
+        .arg(&target.binary.path)
         .arg("--timing")
         .arg(&timing);
     for r in &extra {

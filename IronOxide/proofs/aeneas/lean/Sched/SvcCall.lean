@@ -43,7 +43,10 @@ composes the first two on the machine state of `Sched/Arm.lean`.
 What stays outside: that the Rust half (`rsk_svc_rust`, the shell and
 `svc_core`) returns as `RustHalf` says, which is the calling convention of
 the compiled code and the shell's frame writes (G1, G6; the handler's
-reply is `svc_served` in Verus), and the instruction at the Job's `svc`
+reply is `svc_served` in Verus; since 2026-12-15 `Sched/SvcServe.lean`
+proves the frame writes of the translated shell and takes the compiler's
+part alone, for the time base's service too, which writes a second word
+and so never returns as `RustHalf` says), and the instruction at the Job's `svc`
 itself. For a Job with CONTROL.FPCA clear, the stub's call a `bl`, and a
 frame that does not overlap the two words the stub pushes. The plan with
 an unwind (R0 not zero) is not composed here. Handwritten; no `sorry`. -/

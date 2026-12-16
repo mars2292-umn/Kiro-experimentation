@@ -24,7 +24,10 @@ reduces `hprio`:
   compiled `image_is` returned `true` for the bytes of the image in the
   binary against its expected tables (`image_is_spec`).
 
-What is left of `hprio`, each outside these proofs: that the bytes the
+Since 2026-12-15 `Sched/PrioImage.lean` gives `hprio` without `hm`, from
+the Analyzer's own comparison with the binary's image.
+
+What is left of `hprio` here, each outside these proofs: that the bytes the
 Config_Checker reads from the binary are the image of the Kernel's
 configuration (`himg`; the generated crate asserts at compile time that
 `RSK_CONFIG_IMAGE` is the encoding of `CONFIG`, R26.4, and the Kernel's

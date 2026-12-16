@@ -850,7 +850,8 @@ pub fn accept_image(g: &Generated) -> (r: (Vec<TaskA>, Vec<u8>, Vec<EndpointA>, 
 // (`rsk-kernel/src/arch/bound.rs`): the three tools share no code (R26.1).
 // Until this date `derive::crc32` was ordinary Rust with one test vector.
 // The byte images it is applied to (`derive::tables_bytes`, `ppi_bytes`,
-// `endpoint_bytes`, `layout_bytes`) are still ordinary Rust.
+// `endpoint_bytes`, `layout_bytes`) are `encode_v.rs`'s, proven since
+// 2026-12-15.
 
 /// One round of CRC-32 (IEEE 802.3, reflected): the register shifted right
 /// by one bit and, when the bit shifted out is 1, the reflected polynomial

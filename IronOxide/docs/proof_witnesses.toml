@@ -625,6 +625,35 @@ witness = "witness_Eight"
 witness_file = "Tab/Qemu/WitnessJob.lean"
 on = "the invariant and the relation of every phase of the Job, on the QEMU demo's CONFIG, with the parameters `paramsJ`"
 
+# 2026-12-15: the main stack from its top, and the hardware of one register file.
+[[structure]]
+name = "MspRoom"
+file = "Sched/WorldTop.lean"
+witness = "witness_MspRoom"
+witness_file = "Tab/Qemu/WitnessRoom.lean"
+on = "the QEMU demo's generated stack accessors and Kernel RAM interval, eight levels, records of 104 bytes, a gap of 108, the main stack from the top of that RAM (the generated layout's numbers, not a linked binary's)"
+
+[[structure]]
+name = "WorldT"
+file = "Sched/WorldTop.lean"
+witness = "witness_WorldT"
+witness_file = "Tab/Qemu/WitnessRoom.lean"
+on = "a level table with no active level and a main stack with no register record, for any sizes and top"
+
+[[structure]]
+name = "RSpecOne"
+file = "Sched/OneFile.lean"
+witness = "witness_RSpecOne"
+witness_file = "Tab/Qemu/WitnessRoom.lean"
+on = "copies that change nothing (`restOneId`), over any leaves"
+
+[[structure]]
+name = "TSpec"
+file = "Sched/OneFile.lean"
+witness = "witness_TSpec"
+witness_file = "Tab/Qemu/WitnessRoom.lean"
+on = "the hardware of one register file (`archOne`) over the register model's leaves (leavesLV) and `restOneId`"
+
 [[definition]]
 name = "LevelsOk"
 file = "Sched/Nvic.lean"

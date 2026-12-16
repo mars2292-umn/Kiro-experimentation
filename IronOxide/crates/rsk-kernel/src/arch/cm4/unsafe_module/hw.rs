@@ -7,7 +7,7 @@
 //! 6.30 (TIMER); CMSDK APB timer for the QEMU mps2-an386 board.
 
 use crate::arch::cm4::plan::BootExpect;
-use crate::logic::mpu::{View, MPU_REGIONS};
+use crate::logic::mpu::View;
 
 /// Memory-mapped register addresses used by the Kernel. The Kani harness
 /// `uj_001_mmio_addresses_valid` checks that every one lies in the system
@@ -23,9 +23,9 @@ pub mod addr {
     /// MemManage Fault Address Register (valid when CFSR.MMARVALID).
     pub const MMFAR: u32 = 0xE000_ED34;
     pub const MPU_TYPE: u32 = 0xE000_ED90;
-    pub const MPU_RNR: u32 = 0xE000_ED98;
-    pub const MPU_RBAR: u32 = 0xE000_ED9C;
-    pub const MPU_RASR: u32 = 0xE000_EDA0;
+    // The three region registers of the MPU: RNR, RBAR and RASR (the
+    // drivers' constants, as the list above).
+    pub use crate::arch::cm4::drivers::mpu::{MPU_RASR, MPU_RBAR, MPU_RNR};
     /// Media and VFP Feature Register 0: non-zero when an FPU is present.
     pub const MVFR0: u32 = 0xE000_EF40;
     /// Debug Halting Control and Status: bit 0 C_DEBUGEN (a debugger is attached, ORQ-30).
@@ -823,46 +823,20 @@ pub fn fpu_set_access(_on: bool) {}
 
 // ------------------------------------------------------------------ MPU
 
-/// MPU_RASR encoding of a region (B3.5.9): ENABLE | SIZE | SRD | memory
-/// type (TEX/S/C/B) | AP | XN.
-pub fn rasr_encode(r: &crate::logic::mpu::Region) -> u32 {
-    if !r.enabled {
-        return 0;
-    }
-    let size = ((r.interval.size_log2 as u32).saturating_sub(1) & 0x1F) << 1;
-    let srd = (r.srd as u32) << 8;
-    // Normal memory, write-back (TEX=0, C=1, B=1) for RAM and code;
-    // Strongly-ordered (TEX=0, C=0, B=0) for device windows (DD-12).
-    let attrs = if r.device { 0 } else { (1 << 17) | (1 << 16) };
-    // AP = 0b011 full access, 0b010 unprivileged read-only.
-    let ap = if r.write { 0b011 << 24 } else { 0b010 << 24 };
-    let xn = if r.xn { 1 << 28 } else { 0 };
-    1 | size | srd | attrs | ap | xn
-}
+/// The encodings of a region into MPU_RASR and MPU_RBAR (B3.5.8, B3.5.9):
+/// register drivers (`drivers::mpu`) since 2026-12-15, with their
+/// contracts proven there.
+pub use crate::arch::cm4::drivers::mpu::{rasr_encode, rbar_encode};
 
-/// MPU_RBAR encoding with the VALID bit and the region number (B3.5.8).
-pub fn rbar_encode(number: u32, r: &crate::logic::mpu::Region) -> u32 {
-    (r.interval.base & !0x1F) | (1 << 4) | (number & 0xF)
-}
-
-/// Loads a Partition view into the eight regions (DD-07). Each region is
-/// disabled (RNR, RASR = 0) before its base and attributes are written:
-/// rebasing an enabled region would, for the instant between the RBAR and
-/// RASR writes, apply the old size and attributes at the new base, and a
-/// Partition window region (device, execute-never) rebased to the disabled
-/// region's base 0 then covers the Kernel's own code while the Kernel
-/// executes it (found 2026-10-23 on QEMU when the first Partition window
-/// appeared: an IACCVIOL escalated to HardFault inside this function).
+/// Loads a Partition view into the eight regions (DD-07): the driver
+/// (`drivers::mpu::mpu_load`, with the reason each region is disabled
+/// before it is rebased) on the Target's registers, then the barrier.
+///
+/// Proven of the driver: here (Verus), the register file it leaves, write
+/// by write; in Lean (`proofs/aeneas/lean/Sched/MpuHw.lean`), that each region
+/// register pair then decodes to the view's region of that number.
 pub fn mpu_load(view: &View) {
-    let mut i = 0;
-    while i < MPU_REGIONS {
-        let r = &view.regions[i];
-        mmio_write(addr::MPU_RNR, i as u32);
-        mmio_write(addr::MPU_RASR, 0);
-        mmio_write(addr::MPU_RBAR, rbar_encode(i as u32, r));
-        mmio_write(addr::MPU_RASR, rasr_encode(r));
-        i += 1;
-    }
+    drivers::mpu::mpu_load(&mut Mmio::new(), view);
     barrier();
 }
 

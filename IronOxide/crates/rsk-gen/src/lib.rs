@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accept_v;
+pub mod encode_v;
 pub mod image_v;
 pub mod own_v;
 pub mod plan_v;
