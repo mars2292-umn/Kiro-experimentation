@@ -1681,7 +1681,8 @@ Conventions used by every task:
     - 31.9 does not say how many members a Map gets: as many as an array gets elements. Every other attempt of the second half writes a lean document.
     - A training run checks documents against the schema file, not the loaded model, so a keyword the Schema_Loader drops (`multipleOf`) still holds. A schema only the Schema_Loader refuses is a fourth reason for exclusion.
     - `GeneratedCollection.documents` holds canonical bytes; `values()` parses them. `fields` holds the scalar values of each declared field, which `semantic_examples` reads. Elements of arrays and members of Maps are not fields.
-    - For 32 and 57 to know: an open Record with `additionalProperties: true` gets no undeclared member, so its documents look like those of a closed one; a field with only a `default` always has that value; and a field labeled by its name alone (`countryCode`) has random text unless some schema declares values for that name.
+    - Confirmed by the user after 31.12: an object of a Record that declares `additionalProperties: true` gets one to three undeclared members at a sampled rate of its own, so that open Records can be told from closed ones.
+    - For 32 and 57 to know: a field with only a `default` always has that value; and a field labeled by its name alone (`countryCode`) has random text unless some schema declares values for that name.
     - Checks: the tests of the touched modules on CPython 3.11 and 3.14, with the same documents from the fixture corpus on both, Property 33 on 1,500 corpora, Property 34, the source and validator lints, and `verify.py trace`. Of 67 mutants, 20 survived at first: one of them changes only what is sent to a worker, two showed needless code, which is gone, and tests were added for the rest. The whole suite and the proof gate were not run (no Kernel file changed).
 
 - [ ] 32. Featurization, Decision_Models, calibration, and Learned_Threshold fitting

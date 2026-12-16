@@ -80,13 +80,26 @@ def test_maps_tuples_and_lists() -> None:
     assert all(len(document) == 3 and all(name.isupper() for name in document) for document in open_map)  # noqa: PLR2004
     record = generate({"type": "object", "properties": {"a": INTEGER}, "required": ["a"], "additionalProperties": {"type": "null"}}, cfg).values()
     assert all(type(document.pop("a")) is int and list(document.values()) == [None] * 3 for document in record)
-    closed = generate({"type": "object", "properties": {"a": INTEGER}, "additionalProperties": True}, cfg).values()
-    assert all(set(document) <= {"a"} for document in closed)  # `true` describes no member
     pair = {"type": "array", "prefixItems": [INTEGER, {"type": "null"}]}
     assert all([type(value) for value in document] == [int, type(None)] for document in generate({**pair, "items": False}, cfg).values())
     longer = generate({**pair, "items": {"type": "boolean"}}, cfg).values()
     assert all([type(value) for value in document] == [int, type(None), bool, bool, bool] for document in longer)
     assert all(len(document) == 3 for document in generate({"type": "array", "items": INTEGER}, cfg).values())  # noqa: PLR2004
+
+
+def test_an_open_record_gets_undeclared_members_at_a_rate_of_its_own() -> None:
+    record = {"type": "object", "properties": {"a": INTEGER}, "required": ["a"]}
+    open_record = {**record, "additionalProperties": True}
+    collection = generate(open_record, config(400, 0.25))
+    further = [len(document) - 1 for document in collection.values()]
+    assert collection.params.presence == {"/additionalProperties": 0.25} and set(further) == {0, 1, 2, 3}
+    assert 70 < sum(n > 0 for n in further) < 130  # noqa: PLR2004
+    assert [field.name for field in collection.fields] == ["a"]
+    # Only a Record that says so gets them, and no other subschema may forbid them.
+    for silent in (record, {**record, "additionalProperties": False}, {"type": "object", "additionalProperties": True}):
+        assert generate(silent, config(5, 1)).params.presence == {} and all(set(document) <= {"a"} for document in generate(silent, config(5, 1)).values())
+    assert all(set(document) == {"a"} for document in generate({"allOf": [open_record, {**record, "additionalProperties": False}]}, config(5, 1)).values())
+    assert all(set(document) == {"a"} for document in generate({**open_record, "maxProperties": 1}, config(5, 1), attempts=1).values())
 
 
 def test_bounds_on_members_and_elements_hold() -> None:

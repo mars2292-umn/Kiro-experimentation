@@ -9,7 +9,9 @@ them:
 - the number of documents;
 - one presence rate for each optional field, named by the JSON Pointer of its
   subschema in the source schema, so a field of a shared definition has one
-  rate wherever the definition is used;
+  rate wherever the definition is used; a Record that declares
+  ``additionalProperties: true`` has one more, under the pointer of that
+  keyword: how often an object of it has undeclared members;
 - the shortest and the longest array: two draws from the length
   distribution, in order;
 - the skew of the enum values: the value of rank r gets a weight of
@@ -29,7 +31,10 @@ chosen, and a value of it is made:
 
 - an object has its required fields, each optional one at its rate, and, where
   ``patternProperties`` or a schema-valued ``additionalProperties`` describes
-  further members, as many of those as an array has elements;
+  further members, as many of those as an array has elements; an object of a
+  Record with ``additionalProperties: true`` has, at that rate, one to three
+  undeclared members of any scalar value, since nothing else in the documents
+  would tell the Record from a closed one;
 - an array has an element per ``prefixItems`` entry, and as many elements
   under ``items`` as the length drawn between the shortest and the longest;
 - a scalar comes from ``learn.synth_values``.
@@ -176,7 +181,7 @@ class SampledParams:
     """What was drawn for one Document_Collection."""
 
     size: int
-    presence: Mapping[str, float]  # by the JSON Pointer of the optional field's subschema in the source schema
+    presence: Mapping[str, float]  # by the JSON Pointer of the optional field's subschema, or of `additionalProperties: true`
     array_length: tuple[int, int]  # the shortest and the longest
     enum_skew: float
 
@@ -186,6 +191,12 @@ class SampledParams:
             "size": self.size, "presence": dict(sorted_items(self.presence)),
             "array_length": list(self.array_length), "enum_skew": self.enum_skew,
         }  # fmt: skip
+
+
+def allows_undeclared(node: SchemaNode) -> bool:
+    """Whether a schema object is a Record that says in so many words that it takes undeclared members."""
+    extra = node.kw.get("additionalProperties")
+    return "properties" in node.kw and extra is not None and extra.boolean is True
 
 
 def optional_fields(schema: SchemaModel) -> list[str]:
@@ -206,9 +217,10 @@ def sample_collection_params(schema: SchemaModel, schema_id: str, k: int, cfg: G
         return cfg.draw(name, rng(seed, PARAMS_PURPOSE, schema_id, k, name, *keys))
 
     lengths = sorted(int(draw("array_length", end)) for end in (0, 1))
+    undeclared = [join_pointer(pointer, "additionalProperties") for pointer, node in schema.nodes() if allows_undeclared(node)]
     return SampledParams(
         size=int(draw("size")),
-        presence={pointer: float(draw("presence", pointer)) for pointer in optional_fields(schema)},
+        presence={pointer: float(draw("presence", pointer)) for pointer in sorted([*optional_fields(schema), *undeclared])},
         array_length=(lengths[0], lengths[1]),
         enum_skew=float(draw("enum_skew")),
     )
@@ -305,6 +317,7 @@ _ABOUT: Final = {
     "number": ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"),
 }  # fmt: skip
 _NESTING: Final = 120  # deeper values are given up; it keeps the writer within Python's stack
+_UNDECLARED: Final = 3  # the most members an object of a Record with `additionalProperties: true` gets beside the declared
 _REDRAWS: Final = 20  # of an element that repeats one under `uniqueItems`, or of a member name that is taken
 _FOREVER: Final = math.inf
 
@@ -638,7 +651,14 @@ class _Writer:
         extra = [node.kw["additionalProperties"] for node in facets if "additionalProperties" in node.kw]
         if any(child.boolean is None for child in extra):
             patterns.append("")  # any name
-        wanted = 0 if bare or self._lean or not patterns else between(self._stream, *self._params.array_length)
+        wanted = 0
+        if not bare and not self._lean:
+            if patterns:
+                wanted = between(self._stream, *self._params.array_length)
+            else:
+                rates = [self._params.presence[join_pointer(self._source.pointers[node.nid], "additionalProperties")] for node in facets if allows_undeclared(node)]
+                if rates and self._stream.random() < rates[0]:
+                    wanted = between(self._stream, 1, _UNDECLARED)
         missing = low - len(held)
         wanted = max(wanted, missing)
         if high is not None:
