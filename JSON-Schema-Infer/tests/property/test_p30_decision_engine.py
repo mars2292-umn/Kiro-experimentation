@@ -32,8 +32,9 @@ from jsinfer.core.provenance import DECISION_MODEL_COMPARISON, MDL_COMPARISON
 from jsinfer.core.schema_model import node_from_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
-from jsinfer.decide.engine import JUDGMENT_CLASSES, Candidate, DecisionPoint
+from jsinfer.decide.engine import Candidate, DecisionPoint
 from jsinfer.learn.bundle import ModelBundle
+from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.mdl.scorer import Score
 from tests.conftest import write_bundle
 from tests.strategies import EXCEPTION_ENCODING, decision_cases

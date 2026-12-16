@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "trackingId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "carrier": {
+      "type": "string",
+      "enum": [
+        "north",
+        "swift",
+        "parcel"
+      ]
+    },
+    "shippedOn": {
+      "type": "string",
+      "format": "date"
+    },
+    "deliveredOn": {
+      "type": "string",
+      "format": "date"
+    },
+    "signedBy": {
+      "type": "string"
+    },
+    "weightKg": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "required": [
+    "trackingId",
+    "carrier"
+  ],
+  "additionalProperties": false,
+  "dependentRequired": {
+    "deliveredOn": [
+      "shippedOn",
+      "signedBy"
+    ]
+  }
+}

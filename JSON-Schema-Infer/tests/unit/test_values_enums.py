@@ -95,7 +95,7 @@ def test_one_distinct_value_is_a_const(make_ctx) -> None:
 
 
 def test_all_singletons_are_open_without_a_resolution(make_ctx, all_techniques) -> None:
-    model = Model(0.0, 1.0)  # the model would close it
+    model = Model(1.0, 0.0)  # the model would close it
     ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": model})
     decision = decide(ctx, ["a", "b", "c", 4])
     report = ctx.report.build()
@@ -115,7 +115,7 @@ def test_no_scalar_observation_is_open_and_nothing_is_recorded(make_ctx) -> None
 
 
 def test_a_value_of_one_document_withholds_the_closed_candidate(make_ctx, all_techniques) -> None:
-    model = Model(0.0, 1.0)
+    model = Model(1.0, 0.0)
     ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": model})
     decision = decide(ctx, ["a", "b"] * 5 + [["c", "c"]][0])  # "c" twice, but...
     assert decision.closed  # ...in two documents: supported, and the model closes it
@@ -137,7 +137,7 @@ def test_one_document_withholds_the_closed_candidate(make_ctx) -> None:
 
 
 def test_the_decision_model_resolves_when_it_is_in_effect(make_ctx, all_techniques) -> None:
-    for probabilities, closed in (((0.9, 0.1), False), ((0.2, 0.8), True)):
+    for probabilities, closed in (((0.1, 0.9), False), ((0.8, 0.2), True)):
         model = Model(*probabilities)
         ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": model})
         decision = decide(ctx, REPEATED)
@@ -200,7 +200,7 @@ def test_the_closed_candidate_pays_the_good_turing_charge(make_ctx) -> None:
 
 
 def test_with_enum_estimation_off_every_path_is_open(make_ctx, all_techniques) -> None:
-    model = Model(0.0, 1.0)
+    model = Model(1.0, 0.0)
     ctx = make_ctx(off("values.enum_estimation"), models={"dm.closed_or_open_enum.synthetic": model})
     decision = decide(ctx, REPEATED)
     (entry,) = ctx.report.build()["decisions"]

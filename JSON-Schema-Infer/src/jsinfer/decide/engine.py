@@ -68,6 +68,7 @@ from jsinfer.core.schema_model import SchemaNode
 from jsinfer.core.views import View
 from jsinfer.decide.context import DISABLED, JUDGMENT_MODEL, MISSING_MODEL, WEAK_SUPERVISION, weak_supervision_on
 from jsinfer.learn.bundle import decision_model_artifact
+from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.mdl.codes import exact
 from jsinfer.mdl.scorer import Score
 from jsinfer.values import patterns
@@ -79,16 +80,6 @@ MDL_TECHNIQUE: Final = "decide.mdl"
 EXCEPTIONS_TECHNIQUE: Final = "robust.mdl_exceptions"
 WITHHELD: Final = "withheld"
 _DM_PREFIX: Final = "decide.dm_"
-
-JUDGMENT_CLASSES: Final[dict[str, tuple[str, str]]] = {
-    "record_or_map": ("record", "map"),
-    "closed_or_open_record": ("open", "closed"),
-    "tuple_or_list": ("list", "tuple"),
-    "closed_or_open_enum": ("open", "closed"),
-    "merge_or_split": ("split", "merged"),
-}
-"""The two classes of each Judgment_Call kind, in the column order of ``DecisionModel.predict_proba``.
-They are the outcomes of the kind's two candidates."""
 
 
 class DecisionError(RuntimeError):

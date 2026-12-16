@@ -37,6 +37,11 @@ EM_TOL: Final = "variants.em_tol"
 MAX_PASSES: Final = "soundness.max_passes"
 MAX_REJECTIONS: Final = "certify.max_rejections"
 SUBSCHEMA_TIMEOUT: Final = "subschema.timeout_s"
+SYNTH_COLLECTIONS: Final = "synth.collections_per_schema"
+SYNTH_DOC_ATTEMPTS: Final = "synth.doc_attempts"
+SYNTH_MAX_DEPTH: Final = "synth.max_depth"
+SYNTH_MAX_NODES: Final = "synth.max_nodes"
+SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
 
 
 @dataclass(frozen=True)
@@ -126,6 +131,14 @@ _count(MAX_PASSES, 5)
 _count(MAX_REJECTIONS, 20)
 # How many seconds one inclusion check of the Subschema_Checker may take. The range is inclusive, as for the tolerance above.
 register(SettingSpec(SUBSCHEMA_TIMEOUT, float, (1e-12, None), 30.0))
+# The Synthetic_Generator: the Document_Collections made of each schema; the candidates tried for one document; the
+# recursive references followed on the way to a value; the values after which a document gets no optional ones; and
+# the values, those of rejected candidates included, after which a schema is given up.
+_count(SYNTH_COLLECTIONS, 3)
+_count(SYNTH_DOC_ATTEMPTS, 50)
+_count(SYNTH_MAX_DEPTH, 6)
+_count(SYNTH_MAX_NODES, 2_000)
+_count(SYNTH_MAX_SCHEMA_NODES, 200_000)
 
 
 def spec(name: str) -> SettingSpec:

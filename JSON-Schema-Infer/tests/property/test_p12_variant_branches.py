@@ -97,7 +97,7 @@ def test_variant_branch_emission(
     assert all(ctx.validator.is_valid(compiled, value) for value in objects)
 
     if variants.decision is not None and merge_model is not None:
-        assert variants.merged == (merge_model[1] > merge_model[0])
+        assert variants.merged == (merge_model[0] > merge_model[1])
     if len(members) >= 2:  # noqa: PLR2004
         # Exactly one branch per Variant, under `anyOf`, each with the fields of its own objects only.
         assert list(node.kw) == ["anyOf"] and len(node.kw["anyOf"]) == len(members) == variants.grouping.n_groups

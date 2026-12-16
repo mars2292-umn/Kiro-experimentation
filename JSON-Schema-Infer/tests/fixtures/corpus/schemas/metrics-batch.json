@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "resource": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "items": false,
+        "minItems": 2
+      }
+    },
+    "unit": {
+      "enum": [
+        "ms",
+        "bytes",
+        "count",
+        null
+      ]
+    }
+  },
+  "required": [
+    "points"
+  ],
+  "additionalProperties": true
+}

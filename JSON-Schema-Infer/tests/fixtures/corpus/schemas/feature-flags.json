@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "environment": {
+      "type": "string",
+      "enum": [
+        "dev",
+        "staging",
+        "production"
+      ]
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "rollout": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": true
+      }
+    }
+  },
+  "required": [
+    "environment",
+    "flags"
+  ],
+  "additionalProperties": true
+}

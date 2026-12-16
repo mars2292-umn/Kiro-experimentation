@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "board": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "x",
+            "o",
+            null
+          ]
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "turn": {
+      "type": "string",
+      "enum": [
+        "x",
+        "o"
+      ]
+    },
+    "players": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "additionalProperties": true
+      }
+    }
+  },
+  "required": [
+    "board",
+    "turn"
+  ],
+  "additionalProperties": false
+}

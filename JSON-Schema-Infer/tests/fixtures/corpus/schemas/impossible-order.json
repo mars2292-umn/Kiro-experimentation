@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "quantity": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 5
+    }
+  },
+  "required": [
+    "quantity"
+  ],
+  "additionalProperties": false,
+  "description": "No document satisfies this schema: the bounds of the required field exclude each other."
+}

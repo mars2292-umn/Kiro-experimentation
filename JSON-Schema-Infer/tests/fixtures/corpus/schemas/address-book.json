@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "owner": {
+      "type": "string"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "examples": [
+              "Ada Pohl",
+              "Ben Ito",
+              "Cleo Marsh"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{3}-[0-9]{4}$"
+            },
+            "maxItems": 3
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "family",
+              "friends",
+              "work"
+            ]
+          }
+        },
+        "required": [
+          "fullName",
+          "email"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "additionalProperties": false
+}

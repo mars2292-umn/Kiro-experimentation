@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "card"
+        },
+        "cardNumber": {
+          "type": "string",
+          "pattern": "^[0-9]{16}$"
+        },
+        "cvv": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 999
+        }
+      },
+      "required": [
+        "method",
+        "cardNumber"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "transfer"
+        },
+        "iban": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 34
+        },
+        "bank": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "iban"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "cash"
+        },
+        "till": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+{
+  "schemas": [
+    {
+      "id": "address-book",
+      "source": "fixture",
+      "path": "schemas/address-book.json"
+    },
+    {
+      "id": "bad-pattern",
+      "source": "fixture",
+      "path": "schemas/bad-pattern.json"
+    },
+    {
+      "id": "build-manifest",
+      "source": "fixture",
+      "path": "schemas/build-manifest.json"
+    },
+    {
+      "id": "chat-export",
+      "source": "fixture",
+      "path": "schemas/chat-export.json"
+    },
+    {
+      "id": "contact-card",
+      "source": "fixture",
+      "path": "schemas/contact-card.json"
+    },
+    {
+      "id": "exchange-rates",
+      "source": "fixture",
+      "path": "schemas/exchange-rates.json"
+    },
+    {
+      "id": "feature-flags",
+      "source": "fixture",
+      "path": "schemas/feature-flags.json"
+    },
+    {
+      "id": "file-tree",
+      "source": "fixture",
+      "path": "schemas/file-tree.json"
+    },
+    {
+      "id": "form-definition",
+      "source": "fixture",
+      "path": "schemas/form-definition.json"
+    },
+    {
+      "id": "game-state",
+      "source": "fixture",
+      "path": "schemas/game-state.json"
+    },
+    {
+      "id": "impossible-order",
+      "source": "fixture",
+      "path": "schemas/impossible-order.json"
+    },
+    {
+      "id": "invoice",
+      "source": "fixture",
+      "path": "schemas/invoice.json"
+    },
+    {
+      "id": "library-catalog",
+      "source": "fixture",
+      "path": "schemas/library-catalog.json"
+    },
+    {
+      "id": "log-record",
+      "source": "fixture",
+      "path": "schemas/log-record.json"
+    },
+    {
+      "id": "metrics-batch",
+      "source": "fixture",
+      "path": "schemas/metrics-batch.json"
+    },
+    {
+      "id": "notification",
+      "source": "fixture",
+      "path": "schemas/notification.json"
+    },
+    {
+      "id": "org-chart",
+      "source": "fixture",
+      "path": "schemas/org-chart.json"
+    },
+    {
+      "id": "payment-event",
+      "source": "fixture",
+      "path": "schemas/payment-event.json"
+    },
+    {
+      "id": "playlist",
+      "source": "fixture",
+      "path": "schemas/playlist.json"
+    },
+    {
+      "id": "recipe",
+      "source": "fixture",
+      "path": "schemas/recipe.json"
+    },
+    {
+      "id": "route-plan",
+      "source": "fixture",
+      "path": "schemas/route-plan.json"
+    },
+    {
+      "id": "sensor-config",
+      "source": "fixture",
+      "path": "schemas/sensor-config.json"
+    },
+    {
+      "id": "sensor-config-v2",
+      "source": "fixture",
+      "path": "schemas/sensor-config-v2.json"
+    },
+    {
+      "id": "server-inventory",
+      "source": "fixture",
+      "path": "schemas/server-inventory.json"
+    },
+    {
+      "id": "shape-drawing",
+      "source": "fixture",
+      "path": "schemas/shape-drawing.json"
+    },
+    {
+      "id": "shipment",
+      "source": "fixture",
+      "path": "schemas/shipment.json"
+    },
+    {
+      "id": "survey-answers",
+      "source": "fixture",
+      "path": "schemas/survey-answers.json"
+    },
+    {
+      "id": "translation-table",
+      "source": "fixture",
+      "path": "schemas/translation-table.json"
+    },
+    {
+      "id": "weather-report",
+      "source": "fixture",
+      "path": "schemas/weather-report.json"
+    },
+    {
+      "id": "word-counts",
+      "source": "fixture",
+      "path": "schemas/word-counts.json"
+    }
+  ]
+}

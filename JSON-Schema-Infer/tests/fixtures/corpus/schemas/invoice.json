@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "number": {
+      "type": "string",
+      "pattern": "^INV-[0-9]{6}$"
+    },
+    "issued": {
+      "type": "string",
+      "format": "date"
+    },
+    "due": {
+      "type": "string",
+      "format": "date"
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "EUR",
+        "USD",
+        "GBP"
+      ]
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unitPrice": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "item",
+          "quantity",
+          "unitPrice"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "paid": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "number",
+    "issued",
+    "currency",
+    "lines"
+  ],
+  "additionalProperties": false
+}

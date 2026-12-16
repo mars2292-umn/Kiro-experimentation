@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "examples": [
+        "Lentil soup",
+        "Flatbread",
+        "Plum cake"
+      ]
+    },
+    "servings": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12,
+      "default": 4
+    },
+    "ingredients": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number",
+            "minimum": 0
+          },
+          {
+            "type": "string",
+            "enum": [
+              "g",
+              "ml",
+              "piece",
+              "spoon"
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 3
+      },
+      "minItems": 1
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "source": {
+      "type": "string",
+      "format": "uri"
+    }
+  },
+  "required": [
+    "title",
+    "ingredients",
+    "steps"
+  ],
+  "additionalProperties": false
+}

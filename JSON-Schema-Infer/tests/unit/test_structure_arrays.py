@@ -63,7 +63,7 @@ def test_fixed_length_heterogeneous_arrays_of_several_documents_are_a_tuple(make
 
 
 def test_the_same_arrays_from_one_document_are_a_list(make_ctx, all_techniques) -> None:
-    model = Model(0.0, 1.0)  # the model would say Tuple
+    model = Model(1.0, 0.0)  # the model would say Tuple
     ctx = make_ctx(models={DM: model})
     outcome = tuple_or_list(view([TRIPLES]).elements(), ctx)
     (entry,) = ctx.report.build()["decisions"]
@@ -103,7 +103,7 @@ def test_equal_description_lengths_are_a_list(make_ctx) -> None:
 
 
 def test_the_decision_model_decides_when_it_is_in_effect(make_ctx, all_techniques) -> None:
-    for probabilities, kind in (((0.9, 0.1), "list"), ((0.2, 0.8), "tuple")):
+    for probabilities, kind in (((0.1, 0.9), "list"), ((0.8, 0.2), "tuple")):
         model = Model(*probabilities)
         ctx = make_ctx(models={DM: model})
         outcome = tuple_or_list(view(TRIPLES), ctx)
@@ -160,7 +160,7 @@ def test_a_list(make_ctx) -> None:
 
 
 def test_a_path_with_only_empty_arrays(make_ctx, all_techniques) -> None:
-    model = Model(0.0, 1.0)
+    model = Model(1.0, 0.0)
     ctx, rows = make_ctx(models={DM: model}), view([[], [], {"a": 1}])
     outcome = tuple_or_list(rows, ctx)
     assert (outcome.kind, outcome.length, outcome.decision) == ("empty", 0, None) and not model.asked

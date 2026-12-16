@@ -27,7 +27,8 @@ from jsinfer.core.provenance import (
 )
 from jsinfer.core.schema_model import node_from_document
 from jsinfer.core.views import FlagSet, View, root_view
-from jsinfer.decide.engine import JUDGMENT_CLASSES, TIE_RULES, Candidate, Decision, DecisionError, DecisionPoint, mdl_posterior
+from jsinfer.decide.engine import TIE_RULES, Candidate, Decision, DecisionError, DecisionPoint, mdl_posterior
+from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.mdl.scorer import Score
 
 N = node_from_document
@@ -294,7 +295,7 @@ def test_the_higher_probability_wins_with_the_synthetic_model(make_ctx, all_tech
 
 
 def test_the_weakly_supervised_model_is_preferred_while_its_technique_is_on(make_ctx, all_techniques) -> None:
-    models = {"dm.tuple_or_list.synthetic": Model(0.2, 0.8), "dm.tuple_or_list.weak": Model(0.9, 0.1)}
+    models = {"dm.tuple_or_list.synthetic": Model(0.8, 0.2), "dm.tuple_or_list.weak": Model(0.1, 0.9)}
     decision = resolve(make_ctx(models=models), "tuple_or_list", [C("tuple"), C("list")], Features())
     assert (decision.outcome, decision.confidence, decision.fallback) == ("list", 0.9, None)
     assert decision.details == {"decision_model": "dm.tuple_or_list.weak", "judgment_model": "weak"}
@@ -377,12 +378,12 @@ def test_an_mdl_resolution_is_recorded_field_by_field(make_ctx, all_techniques) 
 
 
 def test_a_decision_model_resolution_is_recorded_field_by_field(make_ctx, all_techniques) -> None:
-    ctx = make_ctx(models={"dm.closed_or_open_record.weak": Model(0.25, 0.75)})
+    ctx = make_ctx(models={"dm.closed_or_open_record.weak": Model(0.75, 0.25)})
     decision = resolve(ctx, "closed_or_open_record", [C("closed"), C("open")], Features())
     assert entries(ctx) == [
         {
             "kind": "closed_or_open_record", "path": "$", "method": "decision_model", "selected": "closed",
-            "candidates": [{"outcome": "open", "score": 0.25}, {"outcome": "closed", "score": 0.75}],
+            "candidates": [{"outcome": "closed", "score": 0.75}, {"outcome": "open", "score": 0.25}],
             "cutoff": {"source": "Decision_Model comparison", "scores": {"closed": 0.75, "open": 0.25}},
             "details": {"decision_model": "dm.closed_or_open_record.weak", "judgment_model": "weak", "confidence": 0.75},
         }
@@ -444,7 +445,7 @@ FACTS = {"documents": 3, "single_document_values": ["x"]}
 
 def test_a_withheld_judgment_candidate_skips_the_model_step(make_ctx, all_techniques) -> None:
     features = Features()
-    ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": Model(0.01, 0.99)})
+    ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": Model(0.99, 0.01)})
     decision = resolve(ctx, "closed_or_open_enum", [C("closed", score=S(1, 1), withheld=FACTS), C("open", score=S(5, 5))], features)
     assert (decision.method, decision.outcome, decision.confidence, decision.fallback) == ("mdl", "open", 1.0, None)
     assert features.calls == 0 and decision.resolution.candidates == (scored(None, "open", S(5, 5)),)
@@ -453,7 +454,7 @@ def test_a_withheld_judgment_candidate_skips_the_model_step(make_ctx, all_techni
 
 
 def test_a_withheld_candidate_leaves_the_fallback_behavior_when_no_mdl_step_runs(make_ctx, all_techniques) -> None:
-    ctx = make_ctx(off(*MDL_OFF), models={"dm.closed_or_open_record.synthetic": Model(0.01, 0.99)})
+    ctx = make_ctx(off(*MDL_OFF), models={"dm.closed_or_open_record.synthetic": Model(0.99, 0.01)})
     keys = {"documents": 2, "single_document_keys": ["z"]}
     opened = C("open")
     decision = resolve(ctx, "closed_or_open_record", [C("closed", withheld=keys), opened], Features())

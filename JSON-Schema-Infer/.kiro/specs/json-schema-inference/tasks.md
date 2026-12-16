@@ -1600,31 +1600,31 @@ Conventions used by every task:
     - Generate token sequences in which each token is one or more lowercase ASCII letters followed by zero or more digits. A digit inside a token followed by a letter must not be generated: SCREAMING_SNAKE_CASE would turn it into a digit-to-uppercase transition and split the token. A single-letter token without digits must not be followed by another token either: PascalCase and camelCase would render the two as a run of uppercase letters, which is one token. Render each sequence in the five styles and compare the results; check idempotence through `render_normalized`.
     - **Property 38: Field-name normalization**
     - **Validates: Requirements 24.2**
-  - [ ] 31.3 Define the corpus manifest and Schema_Split file models (`src/jsinfer/bench/splits.py`)
+  - [x] 31.3 Define the corpus manifest and Schema_Split file models (`src/jsinfer/bench/splits.py`)
     - `CorpusManifest`: one entry per schema with its unique source identifier, its source (`schemastore`, `jsonschemabench`, or `fixture`), and the path of its schema file relative to the manifest file. Provide `CorpusManifest.load(path)`, `ids()` in sorted order, and `schema_bytes(id)`.
     - `SchemaSplit`: the split identifier, the seed, and for each schema identifier its near-duplicate group and its split (`train`, `val`, or `heldout`). Provide `SchemaSplit.load(path)`, `write(path)` (canonical JSON, temp file then rename), `split_of(id)` returning `None` for a schema absent from the split, and `ids(split)` in sorted order.
     - Define here only the fields the Trainer reads. 35 adds the remaining fields (test-file paths, catalog versions, snapshot versions, the cut-off, the proportions, the exclusions) and builds a split from the corpus; write both models so that those fields can be added as optional ones without changing the fields above. A field that neither model declares is an error.
     - A file that is not valid JSON, lacks a required field, lists an identifier twice, or names a split other than the three raises an error naming the file and the problem.
     - Unit tests: round trip of both files, the duplicate-identifier error, an unknown split name, and `split_of` on an absent identifier.
     - _Requirements: 21.2, 21.8, 22.1_
-  - [ ] 31.4 Implement ground-truth label derivation (`src/jsinfer/learn/labels.py`)
+  - [x] 31.4 Implement ground-truth label derivation (`src/jsinfer/learn/labels.py`)
     - `derive_labels(schema: SchemaModel, max_depth: int) -> dict[tuple[Path, JudgmentKind], Label]`, computed on the `$ref`-expanded model with the Path stepping the Inferrer uses: `properties` adds a Key step, `patternProperties` and schema-valued `additionalProperties` add a MapVal step, `items` and `prefixItems` add an Elem step. Stop expanding a recursive `$ref` at `max_depth` (callers pass the Resource_Parameter `synth.max_depth`).
     - Apply the rules of 22.4 exactly. Record when an object subschema declares `properties`; Map when it declares `patternProperties` or a schema-valued `additionalProperties` without `properties`. Closed Record when a Record subschema declares `additionalProperties: false`; open Record when it declares `additionalProperties` as `true` or as a schema. Tuple when an array subschema declares `prefixItems`; List when it declares `items` without `prefixItems`. Closed_Enum when a scalar subschema declares `enum` or `const`; open enum when a string, integer, or number subschema declares neither. Split when a subschema declares `anyOf` or `oneOf` with two or more object branches; Merge when the Path has exactly one object subschema.
     - Record `unknown` for a kind at a Path when the schema meets none of that kind's conditions there (for example a Record with no `additionalProperties` keyword, for Closed-or-Open-Record), and when branches that reach the same Path give conflicting labels.
     - `Label` values use the fixed class order of each kind, with class 0 the first outcome: Record, closed, Tuple, closed, Merge. Export the class orders; the featurizers, the Decision_Models, and `feature_spec.json` read them from here.
     - Unit tests: one schema per rule, a Record with no `additionalProperties` keyword, a conflict across `anyOf` branches, a label reached through a `$ref`, and a recursive schema that stops at the depth cap.
     - _Requirements: 22.4, 22.5_
-  - [ ] 31.5 Write property test for label derivation
+  - [x] 31.5 Write property test for label derivation
     - Draw schemas from the supported-grammar strategy in `tests/strategies.py` and check the first clause against an independent, direct reading of the keywords at each Path. The second clause (Judgment_Call accuracy of a schema against itself is 1 for every kind with a known label) needs the accuracy metric and is added in 37.
     - **Property 34: Label derivation is consistent**
     - **Validates: Requirements 22.4, 22.5, 31.9**
-  - [ ] 31.6 Write the fixture corpus (`tests/fixtures/corpus/`)
+  - [x] 31.6 Write the fixture corpus (`tests/fixtures/corpus/`)
     - Hand-write 30 small draft 2020-12 schemas, with no content taken from SchemaStore or JSONSchemaBench, plus a corpus manifest (source `fixture`) and a fixture Schema_Split that assigns schemas to all three splits.
     - Together the schemas must contain, in both the training split and the validation split, at least one example of each class of each Judgment_Call kind under the label rules of 22.4: Record and Map, closed and open Record, Tuple and List, Closed_Enum and open enum, Split and Merge. They must also contain declared Formats, `examples`, `default`, and `enum` values, two fields in different schemas that share a normalized name where only one declares `examples`, a `pattern`, a recursive `$ref`, an `anyOf` of object branches, and a `dependentRequired` entry.
     - Include one schema the Validator cannot compile and one whose constraints no document can satisfy, so that both exclusion paths of 22.8 are exercised, and at least one held-out schema, so that the 21.8 check has something to reject.
     - Add a test that loads every fixture schema with the Schema_Loader, checks that the manifest and the split list the same identifiers, and checks the per-split class coverage stated above with `derive_labels`.
     - _Requirements: 22.1, 22.4_
-  - [ ] 31.7 Implement the generator configuration and per-collection parameter sampling (`src/jsinfer/learn/synth.py`)
+  - [x] 31.7 Implement the generator configuration and per-collection parameter sampling (`src/jsinfer/learn/synth.py`)
     - `GeneratorConfig`: the distributions for the collection size (at least 1 document), the presence rate of each optional field (in [0, 1]), the array lengths, and the enum value frequency skew, each given as a named distribution with parameters. Validate the ranges when the configuration is built and report every offending field in one error.
     - `sample_collection_params(schema, schema_id, k, cfg, seed) -> SampledParams`: draw, for one Document_Collection, the collection size, one presence rate per optional field of the schema, the array-length parameters, and the enum skew, each independently, from a stream derived with `core.determinism.rng` from the seed, the schema identifier, and the collection number `k`. One collection's parameters therefore depend on no other collection and not on the worker count.
     - `SampledParams` serializes to canonical JSON, because the training manifest records it for every Document_Collection.
@@ -1666,6 +1666,14 @@ Conventions used by every task:
     - `semantic_examples(collections) -> Iterator[(values, name, parent, label, split)]`: for each scalar field of each generated collection, the values the Synthetic_Generator produced, the field's name and parent name, the field's label, and the split of the source schema. Only the training-split rows may be used to fit the Semantic_Type_Classifier; the classifier itself is built in 57, and nothing is fitted here.
     - Unit tests: a field with a declared Format, a field named `countryCode` without one, a field with neither, and a declared Format that wins over a name the mapping also knows.
     - _Requirements: 21.6_
+  - As built (2026-12-16, 31.3 to 31.7):
+    - The class order of 31.4 contradicted a table the DecisionEngine already had (`JUDGMENT_CLASSES` of 20: open before closed, list before tuple, split before merged). A Decision_Model trained on these labels would have been read backwards for four of the five kinds. The order is now defined once, in `learn/labels.py`, as 31.4 and the design give it, and the engine reads it from there. No run changes, since no trained model exists yet. The stub models of nine test files follow the new order.
+    - Labels. Where 22.4 leaves room, the reading is in the design's Labels paragraph: which keywords speak of the same value, what an object subschema is, and what makes a `$ref` recursive. `derive_labels` gives an entry for all five kinds at every Path it reaches.
+    - `derive_labels` takes an optional `max_paths` the plan does not name: a schema with 20 fields that refer back to it has 20^7 Paths at the default depth. Without it the number is not bounded; 31.10 has to choose the bound it passes.
+    - Split and manifest files list the schemas, since JSON would drop a repeated key silently. Entries are written in order of their identifiers.
+    - Generator configuration: the distributions are `constant`, `uniform` and `beta`, with defaults stated in the design. The array-length parameters of a collection are its shortest and its longest array.
+    - Fixture corpus: 19 training, 8 validation and 3 held-out schemas, with all ten Formats and two schemas in one near-duplicate group.
+    - Checks: the tests of the touched modules, every test that uses a stub Decision_Model, Properties 10, 11, 12, 14, 25, 30, 31, 32, 34, 41, 44 and 48, Property 34 on 5,000 schemas, the source and validator lints, and `verify.py trace`. All 43 mutants of the new code were killed, one after a test was added. The whole suite and the proof gate were not run (no Kernel file changed).
 
 - [ ] 32. Featurization, Decision_Models, calibration, and Learned_Threshold fitting
   - [ ] 32.1 Implement the Judgment_Call featurizers (`src/jsinfer/learn/features.py`)

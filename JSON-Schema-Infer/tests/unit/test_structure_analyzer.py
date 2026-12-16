@@ -88,7 +88,7 @@ def decisions(ctx: Any, kind: str) -> list[dict[str, Any]]:
 
 def test_a_record_lists_its_keys_and_its_children_are_inferred(judged: Any) -> None:
     documents = [{"id": i, "name": f"n{i}", **({"more": {"deep": [i]}} if i % 2 else {})} for i in range(6)]
-    ctx = judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, TUPLE: FIRST, ENUM: FIRST})
+    ctx = judged({MAP: FIRST, CLOSE: SECOND, MERGE: FIRST, TUPLE: SECOND, ENUM: SECOND})
     document, records = infer(ctx, documents)
     assert document["type"] == "object" and "additionalProperties" not in document
     assert list(document["properties"]) == ["id", "more", "name"] and document["required"] == ["id", "name"]
@@ -99,7 +99,7 @@ def test_a_record_lists_its_keys_and_its_children_are_inferred(judged: Any) -> N
 
 
 def test_a_map_has_one_value_schema_inferred_at_the_wildcard_step(judged: Any) -> None:
-    ctx = judged({MAP: SECOND, CLOSE: FIRST, MERGE: FIRST, ENUM: FIRST})
+    ctx = judged({MAP: SECOND, CLOSE: SECOND, MERGE: SECOND, ENUM: SECOND})
     document, records = infer(ctx, [{f"k{i}{j}": i + j for j in range(3)} for i in range(6)])
     assert document["type"] == "object" and document["additionalProperties"]["type"] == "integer"
     assert "properties" not in document and "required" not in document
@@ -121,7 +121,7 @@ TWO_KINDS: list[Any] = [{"a": i, "b": f"s{i}"} if i % 2 else {"x": [i], "y": i /
 
 
 def test_two_variants_kept_separate_are_two_branches(judged: Any) -> None:
-    ctx = judged({MAP: FIRST, CLOSE: SECOND, MERGE: FIRST, TUPLE: FIRST, ENUM: FIRST})
+    ctx = judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, TUPLE: SECOND, ENUM: SECOND})
     document, records = infer(ctx, TWO_KINDS)
     assert list(document) == ["anyOf"]
     first, second = document["anyOf"]
@@ -134,7 +134,7 @@ def test_two_variants_kept_separate_are_two_branches(judged: Any) -> None:
 
 def test_two_merged_candidates_have_the_union_of_fields_and_types(judged: Any) -> None:
     documents = [{"id": i, "v": i, "p": 1, "q": 2} if i % 2 else {"id": i, "v": f"s{i}", "w": True, "x": None, "y": i} for i in range(40)]
-    document, records = infer(judged({MAP: FIRST, CLOSE: FIRST, MERGE: SECOND, ENUM: FIRST}), documents)
+    document, records = infer(judged({MAP: FIRST, CLOSE: SECOND, MERGE: FIRST, ENUM: SECOND}), documents)
     assert "anyOf" not in document and list(document["properties"]) == ["id", "p", "q", "v", "w", "x", "y"] and document["required"] == ["id", "v"]
     assert document["properties"]["v"]["type"] == ["integer", "string"]
     assert records["/properties"].details["merge_or_split"] == "merged"
@@ -165,7 +165,7 @@ def test_an_implemented_technique_without_its_step_is_not_skipped(make_ctx: Any,
 
 
 def test_a_list_has_one_element_schema(judged: Any) -> None:
-    document, records = infer(judged({TUPLE: FIRST, ENUM: FIRST}), [[1, 2, 3], [4], []])
+    document, records = infer(judged({TUPLE: SECOND, ENUM: SECOND}), [[1, 2, 3], [4], []])
     assert document["type"] == "array" and document["items"]["type"] == "integer" and "prefixItems" not in document
     assert records["/items/type"].support == Support(4, 4) and records["/items"].details == {"judgment": "list"}
 
@@ -175,7 +175,7 @@ def test_a_tuple_position_with_only_flagged_elements_accepts_everything(judged: 
     store, flags = build_store(documents, 3), FlagSet()
     elements = store.column((ELEM_STEP,))
     flags.flag_items((ELEM_STEP,), np.flatnonzero(elements.pos == 2).tolist())
-    document, records = infer(judged({TUPLE: SECOND, ENUM: FIRST}), documents, flags)
+    document, records = infer(judged({TUPLE: FIRST, ENUM: SECOND}), documents, flags)
     assert [entry.get("type") for entry in document["prefixItems"]] == ["integer", "string", None] and document["prefixItems"][2] == {}
     assert document["items"] is False
     assert records["/prefixItems"] == records["/items"] and records["/items"].details == {"judgment": "tuple"}
@@ -192,7 +192,7 @@ def test_empty_arrays_say_on_their_type_that_no_element_was_seen(make_ctx: Any) 
 
 def test_with_one_object_branch_all_types_share_one_object(judged: Any) -> None:
     documents = [{"a": i} for i in range(4)] + [[i] for i in range(4)] + [f"s{i}" for i in range(4)] + [None]
-    document, records = infer(judged({MAP: FIRST, CLOSE: SECOND, TUPLE: FIRST, ENUM: FIRST}), documents)
+    document, records = infer(judged({MAP: FIRST, CLOSE: FIRST, TUPLE: SECOND, ENUM: SECOND}), documents)
     assert document["type"] == ["null", "string", "array", "object"] and "anyOf" not in document
     assert document["properties"]["a"]["type"] == "integer" and document["items"]["type"] == "integer" and document["additionalProperties"] is False
     assert records["/type"].support == Support(13, 13) and records["/type"].technique == "baseline:type"
@@ -205,7 +205,7 @@ def test_the_facts_of_every_part_stay_on_the_shared_type(make_ctx: Any) -> None:
 
 def test_with_two_object_branches_the_remaining_types_are_one_branch_more(judged: Any) -> None:
     documents = [*TWO_KINDS, *([i] for i in range(3)), *(f"s{i}" for i in range(5))]
-    document, records = infer(judged({MAP: FIRST, CLOSE: FIRST, MERGE: FIRST, TUPLE: FIRST, ENUM: FIRST}), documents)
+    document, records = infer(judged({MAP: FIRST, CLOSE: SECOND, MERGE: SECOND, TUPLE: SECOND, ENUM: SECOND}), documents)
     assert list(document) == ["anyOf"] and [branch["type"] for branch in document["anyOf"]] == ["object", "object", ["string", "array"]]
     assert [records[f"/anyOf/{i}"].support for i in range(3)] == [Support(6, 20), Support(6, 20), Support(8, 20)]
     rest, variant = records["/anyOf/2"], records["/anyOf/0"]
@@ -217,7 +217,7 @@ CODES: list[Any] = ["on", "off"] * 5
 
 
 def test_a_closed_enum_beside_other_types_is_a_branch_of_its_own(judged: Any) -> None:
-    models = {MAP: FIRST, CLOSE: FIRST, MERGE: FIRST, TUPLE: FIRST, ENUM: SECOND}
+    models = {MAP: FIRST, CLOSE: SECOND, MERGE: SECOND, TUPLE: SECOND, ENUM: FIRST}
     document, records = infer(judged(models), [*CODES, *([[i]] for i in range(3)), *({"a": [i]} for i in range(3))])
     assert list(document) == ["anyOf"] and [branch["type"] for branch in document["anyOf"]] == ["string", ["array", "object"]]
     assert document["anyOf"][0]["enum"] == ["off", "on"]
@@ -228,7 +228,7 @@ def test_a_closed_enum_beside_other_types_is_a_branch_of_its_own(judged: Any) ->
 
 
 def test_the_closed_enum_stands_between_the_variants_and_the_remaining_types(judged: Any) -> None:
-    models = {MAP: FIRST, CLOSE: FIRST, MERGE: FIRST, TUPLE: FIRST, ENUM: SECOND}
+    models = {MAP: FIRST, CLOSE: SECOND, MERGE: SECOND, TUPLE: SECOND, ENUM: FIRST}
     document, records = infer(judged(models), [*TWO_KINDS, *CODES, [1], [2]])
     assert [branch["type"] for branch in document["anyOf"]] == ["object", "object", "string", "array"]
     techniques = [records[f"/anyOf/{i}"].technique for i in range(4)]
@@ -236,7 +236,7 @@ def test_the_closed_enum_stands_between_the_variants_and_the_remaining_types(jud
 
 
 def test_a_closed_enum_alone_is_no_branch(judged: Any) -> None:
-    document, _ = infer(judged({ENUM: SECOND}), CODES)
+    document, _ = infer(judged({ENUM: FIRST}), CODES)
     assert document == {"type": "string", "enum": ["off", "on"]}
 
 
@@ -267,7 +267,7 @@ def test_nodes_made_in_other_processes_get_ids_of_this_one(make_ctx: Any) -> Non
 
 
 def test_stub_models_reach_the_worker_processes(judged: Any) -> None:
-    models = {MAP: FIRST, CLOSE: SECOND, MERGE: SECOND, TUPLE: FIRST, ENUM: FIRST}
+    models = {MAP: FIRST, CLOSE: FIRST, MERGE: FIRST, TUPLE: SECOND, ENUM: SECOND}
     bundle = judged(models).bundle
     again = pickle.loads(pickle.dumps(bundle))
     assert again.bundle_id == bundle.bundle_id and again.decision_model("record_or_map").first == 0.9

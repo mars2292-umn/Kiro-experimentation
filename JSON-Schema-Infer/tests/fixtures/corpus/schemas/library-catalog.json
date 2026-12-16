@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "books": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string",
+            "pattern": "^97[89][0-9]{10}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/person"
+            },
+            "minItems": 1
+          },
+          "published": {
+            "type": "string",
+            "format": "date"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "isbn",
+          "title",
+          "authors"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "curator": {
+      "$ref": "#/$defs/person"
+    }
+  },
+  "required": [
+    "books"
+  ],
+  "additionalProperties": true,
+  "$defs": {
+    "person": {
+      "type": "object",
+      "properties": {
+        "full_name": {
+          "type": "string"
+        },
+        "born": {
+          "type": "integer",
+          "minimum": 1400,
+          "maximum": 2020
+        }
+      },
+      "required": [
+        "full_name"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

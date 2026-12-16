@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "pattern": "[z-a]+"
+    }
+  },
+  "required": [
+    "code"
+  ],
+  "additionalProperties": false,
+  "description": "The Validator cannot compile this schema: the range of the Pattern is empty."
+}

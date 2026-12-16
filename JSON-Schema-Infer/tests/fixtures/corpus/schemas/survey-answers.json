@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "respondent": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "answers": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "finished": {
+      "type": "boolean"
+    },
+    "duration": {
+      "type": "string",
+      "format": "duration"
+    }
+  },
+  "required": [
+    "respondent",
+    "answers"
+  ],
+  "additionalProperties": true
+}

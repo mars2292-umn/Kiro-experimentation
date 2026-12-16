@@ -415,7 +415,7 @@ def test_with_mdl_off_the_first_technique_in_priority_order_selects(make_ctx, bu
 
 
 def test_with_every_decision_technique_off_the_candidates_stay_separate(make_ctx, all_techniques, bundle_of) -> None:
-    model = Model(0.0, 1.0)  # the model would merge
+    model = Model(1.0, 0.0)  # the model would merge
     config = off("decide.dm_merge_split", "decide.mdl", "structure.hybrid_record_map")
     ctx = make_ctx(config, bundle=bundle_of(), models={DM: model})
     outcome = find_variants(view(family("abc", 10) + family("abcd", 10) + family("xy", 4)), ctx)
@@ -425,7 +425,7 @@ def test_with_every_decision_technique_off_the_candidates_stay_separate(make_ctx
 
 
 def test_the_merge_or_split_decision_model_decides_when_it_is_in_effect(make_ctx, all_techniques, bundle_of) -> None:
-    for probabilities, merged in (((0.9, 0.1), False), ((0.2, 0.8), True)):
+    for probabilities, merged in (((0.1, 0.9), False), ((0.8, 0.2), True)):
         model = Model(*probabilities)
         ctx = make_ctx(bundle=bundle_of(), models={DM: model})
         outcome = find_variants(view(A + B), ctx)

@@ -168,7 +168,7 @@ def test_fields_seen_in_several_documents_close_by_description_length(make_ctx) 
 
 
 def test_an_open_record_accepts_an_unknown_key(make_ctx, all_techniques) -> None:
-    model = Model(0.8, 0.2)
+    model = Model(0.2, 0.8)
     ctx, rows = make_ctx(models={DM_CLOSED: model}), view(RECORDS)
     outcome = record_or_map(rows, ctx)
     assert closed_or_open(rows, outcome, ctx) is False and outcome.closure.method == "decision_model" and len(model.asked) == 1
@@ -178,7 +178,7 @@ def test_an_open_record_accepts_an_unknown_key(make_ctx, all_techniques) -> None
 
 
 def test_a_stub_decision_model_closes_a_record(make_ctx, all_techniques) -> None:
-    model = Model(0.1, 0.9)
+    model = Model(0.9, 0.1)
     ctx, rows = make_ctx(models={DM_CLOSED: model}), view(RECORDS)
     outcome = record_or_map(rows, ctx)
     assert closed_or_open(rows, outcome, ctx) is True
@@ -188,7 +188,7 @@ def test_a_stub_decision_model_closes_a_record(make_ctx, all_techniques) -> None
 
 def test_a_key_of_one_document_withholds_the_closed_candidate(make_ctx, all_techniques) -> None:
     documents = [{"a": 1, "b": 2}, {"a": 1, "b": 2}, {"a": 1, "b": 2, "rare": 0}]
-    model = Model(0.0, 1.0)  # the model would close it
+    model = Model(1.0, 0.0)  # the model would close it
     ctx, rows = make_ctx(models={DM_CLOSED: model}), view(documents)
     outcome = record_or_map(rows, ctx)
     assert closed_or_open(rows, outcome, ctx) is False and not model.asked

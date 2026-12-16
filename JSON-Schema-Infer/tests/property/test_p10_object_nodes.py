@@ -102,7 +102,7 @@ def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: An
     assert sorted(node.get("properties", {})) == keys
     closed = here["closed_or_open_record"]["selected"] == "closed"
     if close_model is not None and "withheld" not in here["closed_or_open_record"]["details"]:
-        assert closed == (close_model[1] > close_model[0])  # the stub that closes a Record closes it, and the other does not
+        assert closed == (close_model[0] > close_model[1])  # the stub that closes a Record closes it, and the other does not
     assert node.get("additionalProperties") is (False if closed else None)
     for value in objects[:3]:
         assert ctx.validator.is_valid(compiled, {**value, "not-observed": 0}) == (not closed)
@@ -172,7 +172,7 @@ def test_object_nodes_match_their_classification(
             assert facts == {"documents": n_documents, "single_document_keys": [key for key in keys if in_documents[key] < 2]}  # noqa: PLR2004
             assert entry["method"] in ("mdl", "fallback") and (entry["method"] == "mdl") == mdl
         elif close_model is not None:
-            expected_closed = close_model[1] > close_model[0]
+            expected_closed = close_model[0] > close_model[1]
             assert entry["method"] == "decision_model"
         elif mdl:
             expected_closed = by_length(entry, "open", "closed") == "closed"
@@ -203,7 +203,7 @@ def test_object_nodes_match_their_classification(
     # The walk and the whole run on the same documents.
     values = {f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}
     values |= {"model_bundle": str(bundle.directory), "workers": 1}
-    whole = {**models, "dm.tuple_or_list.synthetic": Model((0.9, 0.1)), "dm.merge_or_split.synthetic": Model((0.1, 0.9))}
+    whole = {**models, "dm.tuple_or_list.synthetic": Model((0.1, 0.9)), "dm.merge_or_split.synthetic": Model((0.9, 0.1))}
     with judgments_implemented():
         ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)
         root = StructureAnalyzer().analyze(root_view(build_store(documents, 3), FlagSet()), ctx)

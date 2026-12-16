@@ -1286,7 +1286,7 @@ def decision_cases(draw: st.DrawFn) -> dict[str, Any]:
     lengths, equal model bits and equal order keys are all common. At a
     Judgment_Call kind the widening candidates are the kind's two classes.
     """
-    from jsinfer.decide.engine import JUDGMENT_CLASSES
+    from jsinfer.learn.labels import JUDGMENT_CLASSES
 
     # Half of the cases are Judgment_Calls, the five kinds with a Decision_Model step.
     kind = draw(st.sampled_from(registry.decision_point_kinds()) | st.sampled_from(sorted(JUDGMENT_CLASSES)))

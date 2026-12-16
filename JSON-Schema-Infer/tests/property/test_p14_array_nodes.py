@@ -40,7 +40,7 @@ from tests.conftest import write_bundle
 from tests.strategies import array_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
-PROBABILITIES = st.sampled_from([None, (0.9, 0.1), (0.2, 0.8)])  # no model in effect, List, Tuple
+PROBABILITIES = st.sampled_from([None, (0.9, 0.1), (0.2, 0.8)])  # no model in effect, Tuple, List
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +91,7 @@ def test_array_nodes_match_their_classification(
             expected = "list"
             assert entry["details"]["withheld"][0]["outcome"] == "tuple" and entry["details"]["withheld"][0]["facts"]["documents"] == n_documents
         elif model is not None:
-            expected = "list" if model[0] > model[1] else "tuple"
+            expected = "tuple" if model[0] > model[1] else "list"
             assert entry["method"] == "decision_model"
         elif mdl:
             expected = "tuple" if scores["tuple"] < scores["list"] else "list"
