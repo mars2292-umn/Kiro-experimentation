@@ -18,12 +18,11 @@ What `Sched/WorldTop.lean` asks, met where it can be:
 - `room_of_bound`: the room below `top` from the Link_Checker's verified
   bound (`bound_v::msp_value`, R37.2). `held` is what the reset handler
   still has on the main stack while the idle activity runs in it
-  (`_stack_start` less `top`). **The bound has no term for it** (found
-  here, 2026-12-15): the statement holds because the first case takes the
-  worst entry over all the vectors, the reset handler's whole usage among
-  them, which covers one supervisor call; the case of nested handlers
-  excludes the reset handler, so for that case the bytes are missing
-  (docs/bugs_found.md);
+  (`_stack_start` less `top`). This form rests on the bound's first case.
+  Found here, 2026-12-15: the case of nested handlers had no term for
+  `held`. Since the same day it counts the reset handler's whole usage, and
+  `room_of_bound_reset` gets the room from that case, with no premise on
+  the worst entry: what the reset handler holds is at most its usage;
 - `bound_observe_ke`, `stub_reach_bound`: the invariant for the linked
   Kernel's `Bound`.
 
@@ -138,6 +137,34 @@ theorem room_of_bound {i : rsk_link.bound_v.MspInputs} {a b c m : U64}
   generalize nl * i.record.val = x at *
   generalize i.levels.val * i.record.val = y at *
   omega
+
+/-- **The room from the case of nested handlers** (2026-12-15): that case
+counts the reset handler's usage, so the room follows from what the reset
+handler holds being at most its usage (`hheld'`), with no premise on the
+worst entry. `G` is the largest frame an exception entry puts on the main
+stack: 108 bytes with a floating-point context, 36 without
+(`Stub.excEntry_hwEntryT`). -/
+theorem room_of_bound_reset {i : rsk_link.bound_v.MspInputs} {a b c m : U64}
+    (hb : rsk_link.bound_v.msp_value i = ok (some (a, b, c, m))) {kb stackStart : Nat}
+    {top G : Int} {nl : Nat} (hfit : kb + m.val ≤ stackStart) (hlev : nl ≤ i.levels.val)
+    {held : Int} (hheld : top = stackStart - held) (hheld' : held ≤ i.reset.val)
+    (hG : G ≤ 36 ∨ (i.any_fp = true ∧ G ≤ 108)) :
+    (kb : Int) + (nl * (i.record.val : Int) + G + 8) ≤ top := by
+  have hs := rsk_link.msp_value_spec i
+  rw [hb] at hs
+  simp only [WP.spec_ok] at hs
+  obtain ⟨_, _, _, hm⟩ := hs
+  have h1 : rsk_link.mspC i ≤ m.val := by
+    rw [hm]; exact le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
+  unfold rsk_link.mspC at h1
+  have h2 : nl * i.record.val ≤ i.levels.val * i.record.val := Nat.mul_le_mul_right _ hlev
+  have h3 : ((nl * i.record.val : Nat) : Int) = nl * (i.record.val : Int) := by push_cast; rfl
+  rw [← h3]
+  generalize nl * i.record.val = x at *
+  generalize i.levels.val * i.record.val = y at *
+  rcases hG with hG | ⟨hf, hG⟩
+  · split at h1 <;> omega
+  · rw [if_pos hf] at h1; omega
 
 /-! ## The linked Kernel -/
 

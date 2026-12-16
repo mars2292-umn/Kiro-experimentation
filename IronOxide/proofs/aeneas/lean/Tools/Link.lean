@@ -361,7 +361,7 @@ structure bound_v.MspInputs where
   any_fp : Bool
 
 /-- [rsk_link::bound_v::msp_value]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 437:0-492:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 440:0-499:1
     Visibility: public -/
 def bound_v.msp_value
   (i : bound_v.MspInputs) :
@@ -397,41 +397,45 @@ def bound_v.msp_value
             match o5 with
             | none => ok none
             | some y1 =>
-              let o6 ← lift (U64.checked_add i.worst_handler x)
+              let o6 ← lift (U64.checked_add i.worst_handler i.reset)
               match o6 with
               | none => ok none
               | some x4 =>
-                let o7 ← lift (U64.checked_add x4 basic_al)
+                let o7 ← lift (U64.checked_add x4 x)
                 match o7 with
                 | none => ok none
                 | some x5 =>
-                  let o8 ← lift (U64.checked_add x5 x1)
+                  let o8 ← lift (U64.checked_add x5 basic_al)
                   match o8 with
                   | none => ok none
                   | some x6 =>
-                    let o9 ← lift (U64.checked_add x6 fatal_frame)
+                    let o9 ← lift (U64.checked_add x6 x1)
                     match o9 with
                     | none => ok none
                     | some x7 =>
-                      let o10 ← lift (U64.checked_add x7 i.fatal)
+                      let o10 ← lift (U64.checked_add x7 fatal_frame)
                       match o10 with
                       | none => ok none
                       | some x8 =>
-                        if y >= y1
-                        then
-                          if y >= x8
-                          then ok (some (y, y1, x8, y))
+                        let o11 ← lift (U64.checked_add x8 i.fatal)
+                        match o11 with
+                        | none => ok none
+                        | some x9 =>
+                          if y >= y1
+                          then
+                            if y >= x9
+                            then ok (some (y, y1, x9, y))
+                            else
+                              if y1 >= x9
+                              then ok (some (y, y1, x9, y1))
+                              else ok (some (y, y1, x9, x9))
                           else
-                            if y1 >= x8
-                            then ok (some (y, y1, x8, y1))
-                            else ok (some (y, y1, x8, x8))
-                        else
-                          if y1 >= x8
-                          then ok (some (y, y1, x8, y1))
-                          else ok (some (y, y1, x8, x8))
+                            if y1 >= x9
+                            then ok (some (y, y1, x9, y1))
+                            else ok (some (y, y1, x9, x9))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop body 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 515:4-534:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 522:4-541:1
     Visibility: public -/
 @[rust_loop_body]
 def bound_v.jobs_bound_loop.body
@@ -456,7 +460,7 @@ def bound_v.jobs_bound_loop.body
   else ok (done (some bound))
 
 /-- [rsk_link::bound_v::jobs_bound]: loop 0:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 515:4-534:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 522:4-541:1
     Visibility: public -/
 @[rust_loop]
 def bound_v.jobs_bound_loop
@@ -469,7 +473,7 @@ def bound_v.jobs_bound_loop
     (bound, k)
 
 /-- [rsk_link::bound_v::jobs_bound]:
-    Source: 'crates/rsk-link/src/bound_v.rs', lines 508:0-534:1
+    Source: 'crates/rsk-link/src/bound_v.rs', lines 515:0-541:1
     Visibility: public -/
 @[reducible]
 def bound_v.jobs_bound

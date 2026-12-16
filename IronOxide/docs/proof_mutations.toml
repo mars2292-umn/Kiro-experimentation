@@ -9867,3 +9867,23 @@ find = "      if count != i17\n      then ok false"
 replace = "      if count != i17\n      then ok true"
 expect = ["Sched/PrioImage.lean"]
 prover = "lean"
+
+# 2026-12-15: the reset handler under nested handlers (bugs_found, LK-7)
+
+[[mutation]]
+id = "link-msp-bound-without-the-reset-handler"
+kills = "bound_v::msp_value (R37.2; 2026-12-15): the idle activity runs inside the reset handler, whose stack stays under every handler for the whole run; without its usage in the nested-handlers case the bound computed is below the specification's"
+file = "crates/rsk-link/src/bound_v.rs"
+find = "    let n0 = match i.worst_handler.checked_add(i.reset) {\n"
+replace = "    let n0 = match i.worst_handler.checked_add(0) {\n"
+expect = ["bound_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "lean-room-of-the-bound-holds-more-than-reset"
+kills = "room_of_bound_reset (2026-12-15): the room below the main stack's top follows from the nested-handlers case only for what that case counts, the reset handler's usage; a premise that lets the reset path hold more does not give the room"
+file = "proofs/aeneas/lean/Sched/WorldRoom.lean"
+find = "    {held : Int} (hheld : top = stackStart - held) (hheld' : held ≤ i.reset.val)\n"
+replace = "    {held : Int} (hheld : top = stackStart - held) (hheld' : held ≤ i.reset.val + 1000)\n"
+expect = ["Sched/WorldRoom.lean"]
+prover = "lean"

@@ -375,7 +375,7 @@ handlers preempted at their entry instruction stay 32 each. -/
 def mspA (i : bound_v.MspInputs) : Nat := i.worst.val + i.levels.val * i.record.val + 32 + 4
 def mspB (i : bound_v.MspInputs) : Nat := i.reset.val + 32 + 4 + i.fatal.val
 def mspC (i : bound_v.MspInputs) : Nat :=
-  i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+  i.reset.val + i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
     (if i.any_fp then 104 else 32) + 4 + i.fatal.val
 
 theorem basic_frame : bound_v.BASIC_FRAME = 32#u32 := by unfold bound_v.BASIC_FRAME; rfl
@@ -448,7 +448,10 @@ theorem msp_value_spec (i : bound_v.MspInputs) :
   chk_add x3 i.fatal as y1
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hy1, -⟩
-  chk_add i.worst_handler x as x4
+  chk_add i.worst_handler i.reset as x0
+  · intro hm; generalize i.levels.val * i.record.val = P at *; omega
+  rintro ⟨-, hx0, -⟩
+  chk_add x0 x as x4
   · intro hm; generalize i.levels.val * i.record.val = P at *; omega
   rintro ⟨-, hx4, -⟩
   chk_add x4 (UScalar.cast .U64 36#u32) as x5
@@ -467,11 +470,11 @@ theorem msp_value_spec (i : bound_v.MspInputs) :
   have fin : ∀ m : U64, m.val = max y.val (max y1.val x8.val) →
       y.val = i.worst.val + i.levels.val * i.record.val + 32 + 4 ∧
       y1.val = i.reset.val + 32 + 4 + i.fatal.val ∧
-      x8.val = i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+      x8.val = i.reset.val + i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
         FF + 4 + i.fatal.val ∧
       m.val = max (i.worst.val + i.levels.val * i.record.val + 32 + 4)
         (max (i.reset.val + 32 + 4 + i.fatal.val)
-          (i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
+          (i.reset.val + i.worst_handler.val + i.levels.val * i.record.val + 32 + 4 + i.levels.val * 32 +
             FF + 4 + i.fatal.val)) := by
     intro m hm
     generalize i.levels.val * i.record.val = P at *

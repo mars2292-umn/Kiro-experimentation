@@ -416,12 +416,15 @@ pub open spec fn msp_start(i: MspInputs) -> int {
     i.reset + BASIC_FRAME + FRAME_ALIGN + i.fatal
 }
 
-/// Case 3: handlers nested: the worst handler, the level records, the idle
-/// frame, a basic frame per Job level, and a HardFault or NMI in the
+/// Case 3: handlers nested: the reset handler's usage (2026-12-15: the idle
+/// activity runs inside `Reset`, which never returns, so what the reset
+/// path holds lies below every handler for the whole run; its whole usage
+/// is charged, which bounds what it holds at any instant), the worst
+/// handler, the level records, the idle frame, a basic frame per Job level, and a HardFault or NMI in the
 /// innermost handler (an extended frame when a Task has a floating-point
 /// context) with the fatal handler's usage.
 pub open spec fn msp_nested(i: MspInputs) -> int {
-    i.worst_handler + i.levels * i.record + BASIC_FRAME + FRAME_ALIGN + i.levels * BASIC_FRAME + (if i.any_fp { FP_FRAME as int } else { BASIC_FRAME as int }) + FRAME_ALIGN + i.fatal
+    i.reset + i.worst_handler + i.levels * i.record + BASIC_FRAME + FRAME_ALIGN + i.levels * BASIC_FRAME + (if i.any_fp { FP_FRAME as int } else { BASIC_FRAME as int }) + FRAME_ALIGN + i.fatal
 }
 
 /// The bound: the largest of the three.
@@ -467,7 +470,11 @@ pub fn msp_value(i: &MspInputs) -> (r: Option<(u64, u64, u64, u64)>)
         },
         None => return None,
     };
-    let n1 = match i.worst_handler.checked_add(records) {
+    let n0 = match i.worst_handler.checked_add(i.reset) {
+        Some(x) => x,
+        None => return None,
+    };
+    let n1 = match n0.checked_add(records) {
         Some(x) => x,
         None => return None,
     };

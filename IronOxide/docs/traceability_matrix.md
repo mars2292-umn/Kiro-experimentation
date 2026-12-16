@@ -467,7 +467,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | Criterion | Allocation | Design | Tasks | Code | Evidence_Items |
 |---|---|---|---|---|---|
 | R37.1 | — | — | ✓12.2 | crates/rsk-link/src/bound_v.rs; crates/rsk-link/src/cert.rs; crates/rsk-link/src/flow.rs; +6 | analysis-stack-p1-demo; analysis-stack-step; test-workspace-tests |
-| R37.2 | — | Error Handling | ✓12.2 | crates/rsk-gen/src/target.rs; crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +7 | analysis-stack-p1-demo; analysis-stack-step; hil-stack; hil-stack-step |
+| R37.2 | — | Error Handling | ✓12.2 | crates/rsk-gen/src/target.rs; crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/entry.rs; +8 | analysis-stack-p1-demo; analysis-stack-step; hil-stack; hil-stack-step |
 | R37.3 | — | — | ✓12.1 | crates/rsk-link/src/cert.rs; crates/rsk-link/src/graph.rs; crates/rsk-link/src/lib.rs; +5 | analysis-stack-p1-demo; analysis-stack-step |
 | R37.4 | — | — | ✓12.2 | crates/rsk-confcheck/src/lib.rs; crates/rsk-confcheck/src/recompute.rs; crates/rsk-link/src/lib.rs; +1 | analysis-stack-p1-demo; analysis-stack-step |
 

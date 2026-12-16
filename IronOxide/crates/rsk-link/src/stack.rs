@@ -25,8 +25,9 @@
 //!   can be taken inside any handler or the start: its frame (the extended
 //!   one when a Task has a floating-point context, since `vpusheq` in the
 //!   dispatch stub sets CONTROL.FPCA) and its handler's own usage, which
-//!   the path to the safe state needs. The bound is never below the one
-//!   of the earlier rule.
+//!   the path to the safe state needs. Since 2026-12-15 the nested case
+//!   also counts the reset handler, inside which the idle activity runs.
+//!   The bound is never below the one of the earlier rule.
 
 use std::collections::BTreeMap;
 
@@ -156,7 +157,9 @@ fn vector_handler<'a>(elf: &rsk_elf::Elf, functions: &'a [FunctionReport], numbe
 ///    Job level, the frame of an exception taken from the idle loop;
 /// 2. the start with a HardFault or NMI taken in it: the reset handler,
 ///    a basic frame, the fatal handler;
-/// 3. handlers nested: the worst handler, the level records, the idle
+/// 3. handlers nested: the reset handler (since 2026-12-15: the idle
+///    activity runs inside it, so what it holds stays on the main stack
+///    for the whole run), the worst handler, the level records, the idle
 ///    frame, a basic frame per Job level for a handler preempted at its
 ///    entry instruction, and a HardFault or NMI taken in the innermost
 ///    handler (an extended frame when a Task has a floating-point
@@ -172,8 +175,8 @@ pub fn msp_bound(i: &MspInputs) -> (u64, Vec<String>) {
         format!("worst entry {} + {} Job levels x {} (level records) + {BASIC_FRAME} + {al} (exception frame from the idle loop and its alignment word) = {before}", i.worst, i.levels, i.record),
         format!("the start with a HardFault or NMI in it: {} + {BASIC_FRAME} + {al} (alignment word) + {} = {start}", i.reset, i.fatal),
         format!(
-            "handlers nested: worst handler {} + {records} (level records) + {BASIC_FRAME} + {al} (idle frame and its alignment word) + {} x {BASIC_FRAME} (a handler preempted at its entry instruction) + {fatal_frame} + {al} + {} (a HardFault or NMI in it, with its alignment word) = {nested}",
-            i.worst_handler, i.levels, i.fatal
+            "handlers nested: the reset handler {} (the idle activity runs inside it) + worst handler {} + {records} (level records) + {BASIC_FRAME} + {al} (idle frame and its alignment word) + {} x {BASIC_FRAME} (a handler preempted at its entry instruction) + {fatal_frame} + {al} + {} (a HardFault or NMI in it, with its alignment word) = {nested}",
+            i.reset, i.worst_handler, i.levels, i.fatal
         ),
     ];
     (bound, terms)
@@ -354,18 +357,21 @@ mod tests {
 
     #[test]
     fn the_msp_bound_counts_the_start_and_nested_handlers() {
-        // The start with a fault in it is the worst here: 3120 + 32 + 4 + 1528
-        // (4,680 until 2026-12-06: the alignment word, finding 72).
+        // Handlers nested over the reset handler: 3120 + 1944 + 728 + 32 + 4
+        // + 224 + 104 + 4 + 1528 (until 2026-12-15 the nested case had no
+        // term for the reset handler, and the start with a fault in it, 4,684,
+        // was the largest).
         let (bound, terms) = msp_bound(&inputs());
-        assert_eq!(bound, 4684);
+        assert_eq!(bound, 7688);
+        // The start with a fault in it is still reported: 3120 + 32 + 4 + 1528.
+        assert!(terms[1].ends_with("= 4684"), "{}", terms[1]);
         assert_eq!(terms.len(), 3);
-        // Handlers nested: 1944 + 728 + 32 + 4 + 224 + 104 + 4 + 1528 (4,560
-        // until 2026-12-06).
+        // The same with a small reset handler: 100 more than the handlers' 4,568.
         let (bound, _) = msp_bound(&MspInputs { reset: 100, ..inputs() });
-        assert_eq!(bound, 4568);
+        assert_eq!(bound, 4668);
         // Without a floating-point context the fatal frame is the basic one.
         let (bound, _) = msp_bound(&MspInputs { reset: 100, any_fp: false, record: 40, ..inputs() });
-        assert_eq!(bound, 1944 + 280 + 32 + 4 + 224 + 32 + 4 + 1528);
+        assert_eq!(bound, 100 + 1944 + 280 + 32 + 4 + 224 + 32 + 4 + 1528);
     }
 
     #[test]

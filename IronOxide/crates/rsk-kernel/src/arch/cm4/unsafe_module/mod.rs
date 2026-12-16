@@ -324,9 +324,12 @@ static TIME_EXT: TimeCell = TimeCell(UnsafeCell::new(super::plan::TimeExt::new()
 /// HIL_Rig reads it over the probe after a run. It lives in `.rsk.noinit`,
 /// Kernel RAM the reset path leaves alone, so it survives the reset the
 /// board takes when the probe detaches (the count is then stale on the
-/// first power-up, which the modulo tolerates).
+/// first power-up, which the modulo tolerates). 256 entries since
+/// 2026-12-15 (512 before): the main stack of a rig build needs the 3 KiB
+/// since the bound of R37.2 counts the reset handler under nested
+/// handlers; the rig's storm check needs 32 entries.
 #[cfg(feature = "trace-ram")]
-pub const TRACE_RING_LEN: usize = 512;
+pub const TRACE_RING_LEN: usize = 256;
 #[cfg(feature = "trace-ram")]
 struct TraceCell(UnsafeCell<[u32; 1 + 3 * TRACE_RING_LEN]>);
 // SAFETY (UJ-005a): as UJ-005; the ring is written only by Kernel-level

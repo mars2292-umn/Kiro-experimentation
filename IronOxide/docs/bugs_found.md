@@ -21,11 +21,11 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 | 1 | The Kernel (flight code) | K-1 to K-34 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
-| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 6, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
+| 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
 | 5 | Proofs, models and statements | PF-1 to PF-10 |
 | 6 | Verification job, mutation tool, rig | VJ-1 to VJ-8, RG-1 to RG-13 |
 | 7 | The PACEMAKER application | PM-1 to PM-21 |
-| 8 | Found and still open | 11 items |
+| 8 | Found and still open | 13 items |
 
 How they were found, by the first means that showed each: running on the board and the rig; reading (the audits); a proof that would not go through or a search for a witness; mutation and conformance runs; randomized searches written for one question; the pacemaker application as a second user of rsk. The entries name the means one by one.
 
@@ -344,6 +344,12 @@ All found by reading unless noted.
 - *Assured now:* `flow_v::flow_ok` (Verus), `Tools/LinkFlow.lean`, `Tools/LinkPcUnread*.lean`.
 
 **LK-6. Smaller ones.** The main-stack bound did not count a handler preempting a handler (2026-11-26) or the alignment word of a frame stacked at an arbitrary instruction (2026-12-06); `bx Rm` in Kernel code outside the two return stubs was not a violation; the scan of `Reset` before `cpsid i` did not know `mov.w` (campaign 2026-12-04). Each corrected with unit cases.
+
+**LK-7. The main-stack bound had no term for the reset handler under nested handlers (2026-12-15).**
+- *Found by:* joining the bound to the Lean model of the main stack (`Sched/WorldRoom.lean`).
+- *What:* the idle activity runs inside `Reset`, which never returns, so what the reset path holds lies below every handler for the whole run. The first case of the bound covers it (its worst entry is taken over the reset handler too); the case of nested handlers took the worst handler without it. Several rig builds had only 112 to 272 bytes between the bound and their main stack. The builds that fly had more than 23,000. No overflow was seen: the largest use measured is 1,148 of 4,712 bytes.
+- *Corrected:* the nested case counts the reset handler's whole usage, which bounds what it holds at any instant, the start included (`bound_v::msp_nested`, Verus; `msp_value_spec`, Lean). The rig builds got 3 KiB more main stack: the diagnostic trace ring holds 256 entries instead of 512.
+- *Assured now:* every rig build was built and passes the check, with at least 1,272 bytes of room. No rig run was made.
 
 ### 4.4 Analyzer
 
@@ -714,5 +720,5 @@ Each of these was found and is not corrected, or is corrected only in part.
 9. **The UPPAAL corpus** was left out of the last two rounds on the user's word; mutant m49 is open (AN-4).
 10. **Rig and proof runs not repeated after later changes** are named in each entry's *Assured now*. A full verify, Kani and the hour-long campaigns were last run on the dates the plan records, not after every correction listed here.
 11. **R16.11 on the board** (K-34): the clears are proven of the model and the machine code and seen on QEMU; no rig step measures them.
-8. **The main stack's bound has no term for the reset handler's own frame while exceptions nest** (LK; R37.2; found 2026-12-15 while joining the bound to the model). The idle activity runs inside `Reset`, which never returns, so its frame stays on the main stack for the whole run: 256, 264 or 344 bytes in the binaries I read. The Link_Checker's bound takes the largest of three cases (`bound_v::msp_value`). Case 1, every level's record and then the worst entry, covers it, because its worst entry is the worst over all vectors, the reset handler among them. Case 3, nested handlers, takes the worst handler without the reset handler and has no term for that frame. Recorded margins between the bound and the stack's size: 112 bytes for the rig build of p1-demo, 120 for `timing` and `timing_short`, 240 for `stress` and `stress_short`, 248 for `response`, 272 for `cycles` and `cycles_fpu`; at least 23,000 for the evidence builds of p1-demo and the pacemaker. So with the missing bytes several rig builds would be over their main stack where case 3 decides, and the builds that fly would not. No overflow was seen: the largest use measured (`hil --stack`, measure configuration) is 1,148 of 4,712 bytes. Not corrected: with the term added those rig builds fail R37.2 until their main stack is made larger.
-9. **`RustHalf` cannot hold for the time base's service** (Lean, `Sched/SvcCall.lean`; found 2026-12-15). It says the Rust half changes the first word of the caller's frame alone; `svc_core` writes the second as well for `SVC_NOW`. So `svc_call_machine` says nothing of that one service. It claims nothing false, and no statement was changed; `svc_call_served` (`Sched/SvcServe.lean`) covers every service.
+12. (Closed 2026-12-15.) **The main stack's bound had no term for the reset handler while exceptions nest**: LK-7.
+13. **`RustHalf` cannot hold for the time base's service** (Lean, `Sched/SvcCall.lean`; found 2026-12-15). It says the Rust half changes the first word of the caller's frame alone; `svc_core` writes the second as well for `SVC_NOW`. So `svc_call_machine` says nothing of that one service. It claims nothing false, and no statement was changed; `svc_call_served` (`Sched/SvcServe.lean`) covers every service.
