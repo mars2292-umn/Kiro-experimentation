@@ -61,6 +61,7 @@ EXTENSIONS: Final = (".json", ".jsonl", ".ndjson")
 LINE_EXTENSIONS: Final = (".jsonl", ".ndjson")
 DOCUMENTS_SOURCE: Final = "<documents>"
 NO_DOCUMENTS: Final = "no valid documents were found"
+NONE_SUPPLIED: Final = "no documents were supplied"  # an iterable of values that yields none
 
 _BOM: Final = b"\xef\xbb\xbf"
 _TWO_63: Final = 2.0**63
@@ -414,12 +415,12 @@ def record_failures(report: ReportBuilder, errors: Sequence[ParseError], skipped
     report.skipped(skipped)
 
 
-def _no_documents(errors: list[ParseError], skipped: int) -> NoDocumentsError:
+def _no_documents(errors: list[ParseError], skipped: int, message: str = NO_DOCUMENTS) -> NoDocumentsError:
     builder = ReportBuilder()
     record_failures(builder, errors, skipped)
-    builder.status_failed(STAGE, NO_DOCUMENTS)
+    builder.status_failed(STAGE, message)
     partial: InferenceReport = builder.build()
-    error = NoDocumentsError(STAGE, partial, NO_DOCUMENTS)
+    error = NoDocumentsError(STAGE, partial, message)
     error.errors = list(errors)  # type: ignore[attr-defined]
     error.skipped = skipped  # type: ignore[attr-defined]
     return error
@@ -507,7 +508,7 @@ class Ingestor:
             documents += found
             origins += [DocOrigin(source, line, position if unwrapped else None) for position in range(len(found))]
         if not documents:
-            raise _no_documents(errors, skipped)
+            raise _no_documents(errors, skipped, NONE_SUPPLIED if jsonl == b"" else NO_DOCUMENTS)
         return IngestResult(DocumentStore.of(documents), origins, errors, skipped, [source for source, _ in contents], jsonl)
 
 

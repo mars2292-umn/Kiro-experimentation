@@ -28,6 +28,25 @@ Every dependency is pinned with `==` in `pyproject.toml` and locked in
 `uv.lock`. Property tests run under the Hypothesis profile `ci` (100
 examples, derandomized); set `HYPOTHESIS_PROFILE=nightly` for 500.
 
+## Use
+
+```sh
+jsinfer infer data.jsonl more/ --out out     # schema.json, explanation.json, report.json, effective-config.toml
+jsinfer explain out/schema.json out/explanation.json /properties/id/type
+jsinfer list-techniques
+```
+
+Settings come from a TOML file (`-c FILE`) and from flags (`--set seed=7`,
+`--technique values.bounds=off`), which win over the file. Without `--out`
+the files go to the current directory and replace files of the same names.
+
+```python
+import jsinfer
+
+result = jsinfer.infer([{"id": 1}, {"id": 2}])    # or jsinfer.infer_files(["data.jsonl"])
+result.document, result.report, result.files()
+```
+
 ## The proof toolchain
 
 Dafny and Z3 are needed only to change the Kernel. Installing, running, and

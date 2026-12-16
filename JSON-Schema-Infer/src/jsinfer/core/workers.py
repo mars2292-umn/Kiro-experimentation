@@ -31,6 +31,10 @@ Errors
     re-raised in the parent as a ``StageError`` that names the stage and
     keeps the original error as its cause.
 
+Standard input
+    ``reserved_stdin`` keeps a closed descriptor 0 occupied while a run has
+    worker processes, so that no pipe of the pool lands on it.
+
 Time
     ``stopwatch`` is the one way a module outside the allow-list of the
     static source rules learns how long something took.
@@ -38,6 +42,8 @@ Time
 
 from __future__ import annotations
 
+import os
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -45,6 +51,8 @@ from typing import TypeVar
 
 from joblib import Parallel, delayed
 from threadpoolctl import threadpool_limits
+
+from jsinfer.core.stdin import STDIN, occupy_stdin
 
 U = TypeVar("U")
 R = TypeVar("R")
@@ -105,6 +113,53 @@ def stopwatch() -> Iterator[Stopwatch]:
         yield watch
     finally:
         watch.stop()
+
+
+class _Reservation:
+    """The state the concurrent users of ``reserved_stdin`` share."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.users = 0
+        self.held: tuple[int, int] | None = None  # the file opened on descriptor 0, while this module holds it
+
+
+_RESERVATION = _Reservation()
+
+
+def _file_on_stdin() -> tuple[int, int] | None:
+    try:
+        found = os.fstat(STDIN)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+@contextmanager
+def reserved_stdin() -> Iterator[None]:
+    """Hold ``os.devnull`` on descriptor 0 for the block if the program runs without one (POSIX only).
+
+    Otherwise the next pipe the process opens takes descriptor 0, and a worker process that inherits it dies when
+    its interpreter starts. Concurrent blocks share one reservation, which the last of them closes. A descriptor 0
+    the program opened is left alone, also one it opened in the meantime.
+    """
+    if os.name != "posix":
+        yield
+        return
+    state = _RESERVATION
+    with state.lock:
+        state.users += 1
+        if occupy_stdin():
+            state.held = _file_on_stdin()
+    try:
+        yield
+    finally:
+        with state.lock:
+            state.users -= 1
+            if state.users == 0 and state.held is not None:
+                if _file_on_stdin() == state.held:
+                    os.close(STDIN)
+                state.held = None
 
 
 @contextmanager

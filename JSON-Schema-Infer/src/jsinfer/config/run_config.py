@@ -227,6 +227,20 @@ def problems_of(settings: Mapping[str, Any], sources: Mapping[str, str]) -> list
     return problems
 
 
+def flag_problems(flags: Mapping[str, Any]) -> list[Problem]:
+    """The problems of flags whose configuration file cannot be read.
+
+    Each setting is checked on its own. Of the checks that relate settings, only what the flags alone decide is
+    kept, and no prerequisite: which Techniques are enabled depends on the file.
+    """
+    settings, sources = {**default_settings(), **flags}, dict.fromkeys(flags, FLAG)
+    problems = _setting_problems(settings, sources)
+    for check in CROSS_CHECKS:
+        if check is not check_prerequisites:
+            problems += [problem for problem in check(settings, sources) if all(source == FLAG for source in problem.sources)]
+    return problems
+
+
 @dataclass(frozen=True)
 class RunConfiguration:
     """Every setting of a run, fully resolved. Building one validates it."""

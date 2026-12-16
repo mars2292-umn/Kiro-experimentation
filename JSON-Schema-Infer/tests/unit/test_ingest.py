@@ -520,7 +520,7 @@ def test_a_run_on_values_equals_a_run_on_a_file_holding_the_same_documents(tmp_p
 
 def test_an_iterable_that_yields_no_documents_raises_no_documents_error() -> None:
     for empty in ([], iter(()), (value for value in ())):
-        with pytest.raises(NoDocumentsError, match="no valid documents were found"):
+        with pytest.raises(NoDocumentsError, match="no documents were supplied"):
             Ingestor(InputOptions()).ingest_documents(empty)
     with pytest.raises(NoDocumentsError) as raised:
         Ingestor(InputOptions()).ingest_documents([math.nan])

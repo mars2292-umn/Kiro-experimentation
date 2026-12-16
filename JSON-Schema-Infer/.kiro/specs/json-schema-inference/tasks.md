@@ -1412,49 +1412,60 @@ Conventions used by every task:
     - Still waiting: Constraints inside `$defs` in whole runs (46; a unit test covers the counting), `propertyNames` in whole runs (42; likewise), the nearest-schema clause of Property 43 (50), and the combined schema (60). 26.1, 26.5, 26.9, 26.10 and 26.12 have secondary rows until 60, the CLI (27) and Property 48; 25.5 has none from Property 43.
     - Checks: Properties 41 to 43 at 500 examples under three seeds with warnings as errors; eight mutants of the source (seven killed by the properties, the `propertyNames` one by a unit test); 1,500 random whole runs comparing recomputed with recorded Supports; the whole suite; `verify.py trace` (709 rows). The Dafny gate was not run: no Kernel file changed.
 
-- [ ] 27. Public API and CLI
-  - [ ] 27.1 Define `InferenceResult` and `infer_files` (`src/jsinfer/__init__.py`, `src/jsinfer/pipeline/infer.py`)
+- [x] 27. Public API and CLI
+  - [x] 27.1 Define `InferenceResult` and `infer_files` (`src/jsinfer/__init__.py`, `src/jsinfer/pipeline/infer.py`)
     - Define the frozen `InferenceResult` with `schema`, `provenance`, `report`, `config` (effective), `document`, `pointers`, `schema_bytes`, `versions`, `combined`, `diffs`, and `certificate`. `versions`, `combined`, and `diffs` are empty until 60. `certificate` is `bytes`, the canonical `certificate.json`; every run that returns an `InferenceResult` has one, and there is no `None` case. 28.1 writes the Certificate and adds the field and its `files()` entry.
     - `InferenceResult.files()` returns each output file's bytes by name: `schema.json`, `explanation.json`, `report.json`, `effective-config.toml`, and `certificate.json` (28.1). The schema file of a run with one schema is always named `schema.json`; 60 makes `files()` also return the Schema_Version files, the combined schema, and the diff files. The bytes come from the `Schema_Emitter` stage, so no caller computes them again.
     - `infer_files(paths, config=None)` runs `run_pipeline` on input paths and writes no file. With `config` omitted, every setting takes its default.
     - Export `infer`, `infer_files`, `load_schema`, `emit_schema`, `explain`, `load_explanation`, `RunConfiguration`, `InferenceResult`, and the exception types `InferenceError`, `NoDocumentsError`, and `ConfigError` from `jsinfer`, loaded lazily (PEP 562) so that `import jsinfer` stays light.
     - _Requirements: 27.7, 27.9_
-  - [ ] 27.2 Implement `infer` for in-memory documents (`src/jsinfer/__init__.py`, `src/jsinfer/pipeline/infer.py`)
+  - [x] 27.2 Implement `infer` for in-memory documents (`src/jsinfer/__init__.py`, `src/jsinfer/pipeline/infer.py`)
     - `infer(documents, config=None)` passes the documents through the in-memory ingestion of 13 (`io.ingest.documents_to_jsonl`: value k is line k + 1 of a virtual `.jsonl` file named `<documents>`, written as `json.dumps(value, ensure_ascii=True, separators=(",", ":"))`) and runs `run_pipeline` on the result, so an in-memory run shares every later stage with a run on a file holding the same documents in the same order and returns an equal Schema_Model.
     - The type check of 13 runs before any stage: a value at any depth that is not a `dict` with `str` keys, a `list`, `str`, `int`, `float`, `bool`, or `None` raises `TypeError`, and a container that contains itself raises `ValueError`, each naming the document's position and the JSON Pointer. `infer` lets both propagate unchanged, converts no value, and starts no stage.
     - Values of the allowed types that a `.jsonl` file cannot carry (NaN and infinities, unpaired surrogates, integers past the parser's conversion limit, nesting beyond the parser's limit) are not rejected by `infer`: they fail at parsing like the same line in a file, and are skipped and recorded at their line.
     - `infer` returns the Schema_Model, the Provenance_Records, and the Inference_Report in an `InferenceResult` and writes no file. An iterable that yields no document raises `NoDocumentsError` stating that no documents were supplied. An unrecoverable stage error raises `InferenceError` naming the stage. Both carry the partial Inference_Report and leave the calling process running.
     - Unit tests through `infer`: a rejected type and a self-containing list raise before the `Run_Configuration` stage; a NaN document is recorded as skipped at its line; an empty iterable raises `NoDocumentsError` with a partial report; a stage made to fail raises `InferenceError` naming it.
     - _Requirements: 1.8, 27.9, 27.13_
-  - [ ] 27.3 Implement the `infer` command (`src/jsinfer/cli.py`, `src/jsinfer/__main__.py`)
+  - [x] 27.3 Implement the `infer` command (`src/jsinfer/cli.py`, `src/jsinfer/__main__.py`)
     - `jsinfer infer INPUT... [-c FILE] [--set KEY=VALUE]... [--technique ID=on|off]... [--out DIR]`, added to the stdlib `argparse` dispatcher that 12 starts, with input paths before the options. `python -m jsinfer` runs the same CLI. The default of `--out` is the current directory; the design does not name a default, so the task settles this.
     - `--set KEY=VALUE` reads VALUE as one TOML value and leaves it a string when it is not one, so a type error names it; the string settings `model_bundle` and `input.ordering_key` take VALUE verbatim. `--technique ID=on|off` is `--set techniques.ID=true|false`. A setting given more than once takes its last value across both options. A switch other than `on` or `off` is rejected only for a registered identifier; an unregistered identifier is reported as unregistered with every registered identifier.
     - On success, write every file of `InferenceResult.files()` (`schema.json`, `explanation.json`, `report.json`, `effective-config.toml`, and `certificate.json` (28.1)) into a temp directory under `DIR`, then rename each file into place, replacing files of the same names without asking. Exit with status 0. `--out` is not a Run_Configuration setting, and no output file contains the output location, so runs into different directories write the same bytes.
     - A command-line invocation that supplies only input paths completes a run with defaults.
     - _Requirements: 27.1, 27.2, 27.3, 27.5, 27.7_
-  - [ ] 27.4 Implement exit codes and the behavior of failed runs (`src/jsinfer/cli.py`)
+  - [x] 27.4 Implement exit codes and the behavior of failed runs (`src/jsinfer/cli.py`)
     - Exit codes: 0 success; 1 an unrecoverable stage error or outputs that cannot be written; 2 a configuration or usage error (malformed flags, an unreadable configuration file, the problems `RunConfiguration.resolve` finds, a rejected input path, an unloadable Model_Bundle, an unusable `--out`, every `explain` failure); 3 no valid documents; 4 a Certificate that does not check.
     - Exit 2 writes nothing and creates no directory. Report all configuration problems in one message before anything is read: malformed flags, then an unreadable configuration file, then the problems of `resolve`, then an unusable `--out`. When the file cannot be read, check the flags on their own and leave out prerequisite problems.
     - Exit 1 and exit 3 replace only `DIR/report.json`, atomically, with the partial Inference_Report, and print the error to standard error. The temp directory is deleted, so no schema file or explanation file from the failed run reaches `DIR`; files an earlier run left in `DIR` are not touched.
     - Unit tests: one per exit code, and one that checks `DIR` after a stage error holds only the partial report from the failed run.
     - _Requirements: 1.8, 1.10, 27.10, 27.11_
-  - [ ] 27.5 Make runs independent of standard input (`src/jsinfer/cli.py`, `src/jsinfer/core/workers.py`)
+  - [x] 27.5 Make runs independent of standard input (`src/jsinfer/cli.py`, `src/jsinfer/core/workers.py`)
     - No command reads standard input or prompts.
     - When descriptor 0 is closed at start-up, `cli.main` opens `os.devnull` on it, inheritable, before anything else. Without this, the next pipe the process opens takes descriptor 0, and worker processes that inherit it fail at interpreter start-up.
     - For library callers, write `core.workers.reserved_stdin()`: a context manager that holds `os.devnull` on a closed descriptor 0 only while a run with `workers > 1` is in progress and closes it when the run ends. It is shared by concurrent runs, never takes over a descriptor 0 the program opened, and does nothing outside POSIX. `run_pipeline` uses it.
     - _Requirements: 27.1_
-  - [ ] 27.6 Implement the `explain` command (`src/jsinfer/cli.py`)
+  - [x] 27.6 Implement the `explain` command (`src/jsinfer/cli.py`)
     - `jsinfer explain SCHEMA EXPLANATION POINTER` reads the two files by path, prints the text `explain` of 26.5 returns to standard output as plain text, and exits 0.
     - An `ExplainError` prints no Provenance_Record, writes the message naming the failed input and the cause to standard error, and exits 2. This covers a schema or explanation file that cannot be read or parsed, a syntactically invalid JSON Pointer, a pointer that does not resolve to a Constraint, and a pointer with no entry in the explanation file.
     - The `list-techniques` and `list-thresholds` commands come from 12; this sub-task only checks that all commands share one dispatcher and one exit-code table.
     - Tests in a subprocess: a successful call prints every field of the record; one call per failure cause exits 2 with an empty standard output.
     - _Requirements: 26.9, 26.12_
-  - [ ] 27.7 Write integration tests for the API, the CLI, and failed runs (`tests/integration/`)
+  - [x] 27.7 Write integration tests for the API, the CLI, and failed runs (`tests/integration/`)
     - API and CLI equality: for the same files, `infer_files` and `jsinfer infer` give byte-identical `schema.json`, `explanation.json`, and `effective-config.toml`, and equal `report.json` after `comparable_json`. `infer` on parsed documents returns a Schema_Model equal to the CLI's for a `.jsonl` file holding the same documents in the same order.
     - Standard input: runs started from a terminal, with no descriptor 0, with `/dev/null`, and with an open pipe that is never written produce the same schema and explanation bytes, with 1 and with 2 workers.
     - Worker count: a run with `workers = N` never has more than N live worker processes, and the default equals the number of logical CPU cores.
     - Failed runs: a stage made to fail leaves a partial report naming the stage and the completed stages, no schema or explanation file from that run, and exit status 1; the same failure through `infer` raises `InferenceError` with the partial report. A second successful run into a directory that holds outputs replaces them without a prompt.
     - _Requirements: 27.1, 27.7, 27.9, 27.10, 27.13, 29.4_
+  - As built (2026-12-15):
+    - `infer` and `infer_files` are in `pipeline/infer.py` and the package loads them lazily. `infer` hands the checked documents to the run as `JsonlSource`, the bytes of `<documents>`. An iterable that yields nothing is reported as "no documents were supplied"; documents that all fail to parse keep "no valid documents were found".
+    - `InferenceResult` has `provenance` (an `ExplanationFile`) and keeps `explanation_bytes` of 26 beside it, so `files()` computes neither again. `certificate` and its file come with 28.1, and exit status 4 with the `certify` command.
+    - Opening descriptor 0 is in a module of its own, `core/stdin.py`, so that the CLI can do it before it loads the pipeline; `core.workers.reserved_stdin` uses the same function.
+    - `--set` takes a value as TOML only if it is one value: `4,`, `1 # x` and a value followed by a second setting stay strings.
+    - With an unreadable configuration file, a check that relates settings is reported only when every setting in it came from a flag (the LSH bands), and prerequisites never.
+    - Added: an `--out` where an output would replace a supplied input file (`jsinfer infer report.json` in the same directory) is unusable and exits 2. An input inside a supplied directory is not checked.
+    - Added: when a rename fails, the files renamed before it are put back, so a failed write leaves no schema or explanation file (27.10). The report then names `Schema_Emitter` as the failed stage, and no report names the output directory.
+    - Finding: a run on a directory that is also the output directory (`jsinfer infer .`) reads its own outputs as documents the next time. The criteria ask for both behaviours, so nothing was changed.
+    - 27.7 has secondary rows until the Schema_Versions (60) and the Certificate (28).
+    - Checks: the tests of the touched modules (API, CLI, workers, ingestion, configuration, pipeline, explain, loader, report), the integration tests, Properties 42, 44 and 45, the source lint, and `verify.py trace` (743 rows). Of sixteen mutants of the new code fourteen were killed; a test was added for the fifteenth and the sixteenth was a redundant comparison, now removed. The whole suite was not run: from here on it runs at the checkpoints. The Dafny gate was not run: no Kernel file changed.
 
 - [ ] 28. Certificate and the certify command
   - [ ] 28.1 Write the Certificate (`src/jsinfer/kernel/certify.py`, `src/jsinfer/pipeline/infer.py`)

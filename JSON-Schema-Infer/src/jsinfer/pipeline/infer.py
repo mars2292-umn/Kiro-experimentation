@@ -1,6 +1,7 @@
 """The inference pipeline: a Document_Collection in, a schema every document validates against and a report out.
 
-``run_pipeline`` runs the stages in a fixed order, each under the name of the
+``infer`` takes parsed documents and ``infer_files`` takes input paths. Both call
+``run_pipeline``, which runs the stages in a fixed order, each under the name of the
 component that executes it:
 
     Run_Configuration, Model_Bundle, Ingestor, ObservationStore, Outlier_Detector,
@@ -33,6 +34,7 @@ import copy
 import os
 import platform
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import metadata
@@ -47,20 +49,24 @@ from jsinfer.core.paths import ROOT
 from jsinfer.core.report import InferenceError, InferenceReport, NoDocumentsError, ReportBuilder
 from jsinfer.core.schema_model import ConstraintId, SchemaModel
 from jsinfer.core.views import View, root_view
-from jsinfer.core.workers import StageError, run_chunks, stopwatch
+from jsinfer.core.workers import StageError, reserved_stdin, run_chunks, stopwatch
 from jsinfer.decide.context import Ctx, InferenceContext, call_point, every_answer, make_context
 from jsinfer.decide.engine import DecisionEngine, DecisionPoint
 from jsinfer.io.emit import STAGE as SCHEMA_EMITTER
 from jsinfer.io.emit import SchemaEmitter, emit_checked
+from jsinfer.io.explain import ExplanationFile
 from jsinfer.io.ingest import STAGE as INGESTOR
-from jsinfer.io.ingest import DocumentStore, Ingestor, parse_document, record_failures
+from jsinfer.io.ingest import DocumentStore, Ingestor, documents_to_jsonl, parse_document, record_failures
 from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
 
-__all__ = ["LOCKED_PACKAGES", "STAGES", "Ctx", "Emission", "InferenceContext", "InferenceResult", "StageRunner", "ValueSource", "run_pipeline"]
+__all__ = [
+    "LOCKED_PACKAGES", "STAGES", "Ctx", "Emission", "InferenceContext", "InferenceResult", "JsonlSource", "StageRunner", "ValueSource", "infer",
+    "infer_files", "run_pipeline",
+]  # fmt: skip
 
 T = TypeVar("T")
 
@@ -81,6 +87,7 @@ LOCKED_PACKAGES: Final = (
 the package, so the list is written here; a unit test compares it with the file."""
 
 NEAREST_TECHNIQUE: Final = "corpus.nearest_schema"
+REPORT_FILE: Final = "report.json"
 
 
 # ---------------------------------------------------------------------------
@@ -146,8 +153,15 @@ class ValueSource:
     documents: Iterable[Any]
 
 
-Source = Sequence[str | os.PathLike[str]] | ValueSource
-"""Input files and directories, or documents given as values."""
+@dataclass(frozen=True)
+class JsonlSource:
+    """Documents given as the bytes of the virtual ``.jsonl`` file ``<documents>``."""
+
+    data: bytes
+
+
+Source = Sequence[str | os.PathLike[str]] | ValueSource | JsonlSource
+"""Input files and directories, or documents given as values or as the bytes of one virtual file."""
 
 
 @dataclass(frozen=True)
@@ -165,9 +179,10 @@ Observer = Callable[[Emission], None]
 
 @dataclass(frozen=True)
 class InferenceResult:
-    """What a run returns. ``schema.provenance`` holds the Provenance_Record of each Constraint."""
+    """What a run returns."""
 
     schema: SchemaModel | None  # the single schema; None when Schema_Versions are emitted instead
+    provenance: ExplanationFile  # the Provenance_Record of each Constraint, by its pointer in `document`
     report: InferenceReport
     config: RunConfiguration  # the effective one
     document: Any  # the emitted schema document
@@ -177,6 +192,13 @@ class InferenceResult:
     versions: tuple[Any, ...] = ()  # the Schema_Versions, when change points were accepted
     combined: SchemaModel | None = None
     diffs: tuple[Any, ...] = ()
+
+    def files(self) -> dict[str, bytes]:
+        """The bytes of each output file of the run, by file name."""
+        return {
+            "schema.json": self.schema_bytes, "explanation.json": self.explanation_bytes, REPORT_FILE: self.report.to_bytes(),
+            "effective-config.toml": self.config.to_toml().encode("utf-8"),
+        }  # fmt: skip
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +249,8 @@ def _ingest(source: Source, ctx: Ctx) -> DocumentStore:
     try:
         if isinstance(source, ValueSource):
             result = ingestor.ingest_documents(source.documents)
+        elif isinstance(source, JsonlSource):
+            result = ingestor.ingest_bytes(source.data)
         else:
             result = ingestor.ingest([source] if isinstance(source, str | os.PathLike) else source)
     except NoDocumentsError as error:
@@ -283,14 +307,15 @@ def _make_sound(covers: list[tuple[SchemaModel, Sequence[int]]], docs: DocumentS
     return sounds
 
 
-def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, bytes, Any, dict[ConstraintId, str]]:
+def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, bytes, Any, dict[ConstraintId, str], ExplanationFile]:
     emitter, inline = SchemaEmitter(), ctx.config.output.inline_provenance
     written = emit_checked(sound.model, sound.token, ctx.report, inline_provenance=inline)
     document, pointers = emitter.layout(sound.model, inline_provenance=inline)
     explanation = emitter.explanation(sound.model, pointers)
     if ctx.enabled(NEAREST_TECHNIQUE):
         raise NotImplementedError(f"Technique {NEAREST_TECHNIQUE} is registered as implemented and has no step after emission")
-    return written, explanation, document, pointers
+    records = ExplanationFile({pointers[constraint]: sound.model.provenance[constraint] for constraint in sorted(pointers, key=lambda c: pointers[c])})
+    return written, explanation, document, pointers, records
 
 
 def run_pipeline(
@@ -314,17 +339,18 @@ def run_pipeline(
     report.run_exempt(started=_now())
     stages = StageRunner(report)
     config = stages.run(RUN_CONFIGURATION, lambda: _configured(config, report))
-    ctx = stages.run(MODEL_BUNDLE, lambda: _context(config, report, stages, engine_factory))
-    docs = stages.run(INGESTOR, lambda: _ingest(source, ctx))
-    store = stages.run(OBSERVATION_STORE, lambda: _flatten(docs, ctx))
-    stages.run(OUTLIER_DETECTOR, lambda: _detect_outliers(store, ctx))
-    segments = stages.run(VERSION_DETECTOR, lambda: _detect_versions(store, ctx))
-    models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
-    (sound,) = stages.run(SOUNDNESS, lambda: _make_sound(list(zip(models, segments, strict=True)), docs, ctx))
-    written, explanation, document, pointers = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
+    with reserved_stdin() if config.workers > 1 else nullcontext():
+        ctx = stages.run(MODEL_BUNDLE, lambda: _context(config, report, stages, engine_factory))
+        docs = stages.run(INGESTOR, lambda: _ingest(source, ctx))
+        store = stages.run(OBSERVATION_STORE, lambda: _flatten(docs, ctx))
+        stages.run(OUTLIER_DETECTOR, lambda: _detect_outliers(store, ctx))
+        segments = stages.run(VERSION_DETECTOR, lambda: _detect_versions(store, ctx))
+        models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
+        (sound,) = stages.run(SOUNDNESS, lambda: _make_sound(list(zip(models, segments, strict=True)), docs, ctx))
+        written, explanation, document, pointers, records = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
     report.status_ok()
     report.run_exempt(finished=_now())
-    result = InferenceResult(sound.model, report.build(), config, document, pointers, written, explanation)
+    result = InferenceResult(sound.model, records, report.build(), config, document, pointers, written, explanation)
 
     if observers:
         flagged = flagged_places(docs, ctx.flags)
@@ -333,3 +359,34 @@ def run_pipeline(
                 covered = tuple(int(index) for index in indices)
                 observer(Emission(copy.deepcopy(document), docs, covered, tuple(index for index in covered if flagged.is_flagged_document(index))))
     return result
+
+
+def unwritten(report: InferenceReport, why: str) -> InferenceReport:
+    """The report of a run whose outputs could not be written: it failed in its last stage, which did not complete."""
+    error = f"the outputs cannot be written: {why}"
+    timings = {stage: seconds for stage, seconds in report["timings"].items() if stage != SCHEMA_EMITTER}
+    return InferenceReport({**report.sections, "timings": timings, "status": {"state": "failed", "stage": SCHEMA_EMITTER, "error": error}})
+
+
+def infer(documents: Iterable[Any], config: RunConfiguration | None = None) -> InferenceResult:
+    """Infer a schema from parsed documents, each a ``dict``, ``list``, ``str``, ``int``, ``float``, ``bool`` or ``None``.
+
+    The run is that of a ``.jsonl`` file with one document per line, in this order, and gives the same schema. No
+    file is written. ``config`` defaults to the default Run_Configuration.
+
+    Every document is read and checked before the run starts: ``TypeError`` for a value of another type at any
+    depth, ``ValueError`` for a container that contains itself, each naming the document's position and the JSON
+    Pointer. A value of these types that JSON cannot carry, such as NaN, is skipped and listed in the report, as
+    such a line of a file is. Raises ``NoDocumentsError`` when there is no document, ``ConfigError`` for a
+    Model_Bundle that cannot be opened, and ``InferenceError``, with the report so far, when a stage fails.
+    """
+    return run_pipeline(JsonlSource(documents_to_jsonl(documents)), config)
+
+
+def infer_files(paths: Sequence[str | os.PathLike[str]], config: RunConfiguration | None = None) -> InferenceResult:
+    """Infer a schema from ``.json``, ``.jsonl`` and ``.ndjson`` files and directories of them, in the order given.
+
+    No file is written; ``InferenceResult.files()`` has what the command line writes. ``config`` defaults to the
+    default Run_Configuration. Raises ``ConfigError`` for a path that cannot be used, and otherwise as ``infer``.
+    """
+    return run_pipeline(paths, config)

@@ -1,8 +1,19 @@
 """The command line of jsinfer.
 
 ``python -m jsinfer <command>`` and the ``jsinfer`` script both run ``main``.
-Exit status: 0 when the command succeeded, 2 when it could not start (a bad
-argument, a Model_Bundle that cannot be loaded).
+
+Exit status, the same for every command:
+    0  the command succeeded
+    1  a stage of the run failed, or the outputs could not be written
+    2  the command could not start: a bad argument or configuration, a
+       rejected input path, a Model_Bundle that cannot be loaded, an unusable
+       ``--out``, and every failure of ``explain``
+    3  no valid document was found
+
+What ``infer`` leaves in ``--out``
+    A successful run replaces its output files. A failed run replaces
+    ``report.json`` alone, with the report as far as it got; files of an
+    earlier run stay. With status 2 nothing is written and no directory made.
 
 No command reads standard input.
 """
@@ -10,13 +21,27 @@ No command reads standard input.
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import sys
-from collections.abc import Sequence
+import tempfile
+import tomllib
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Final
 
 from jsinfer.config import registry
-from jsinfer.config.run_config import DEFAULT_BUNDLE, ConfigError
+from jsinfer.config.run_config import DEFAULT_BUNDLE, FLAG, TECHNIQUES_PREFIX, ConfigError, Problem, RunConfiguration, flag_problems, load_config_file
+from jsinfer.core.stdin import occupy_stdin
 
-EXIT_OK, EXIT_USAGE = 0, 2
+if TYPE_CHECKING:
+    from jsinfer.core.report import InferenceReport
+
+EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NO_DOCUMENTS = 0, 1, 2, 3
+
+VERBATIM: Final = ("model_bundle", "input.ordering_key")
+"""The settings ``--set`` takes as they are written: their values are strings."""
+SWITCHES: Final = {"on": True, "off": False}
 
 
 def technique_lines() -> list[str]:
@@ -43,27 +68,229 @@ def threshold_lines(bundle_identifier: str) -> list[str]:
     return lines
 
 
+# ---------------------------------------------------------------------------
+# The settings of `infer`
+# ---------------------------------------------------------------------------
+
+
+def _toml_value(text: str) -> Any:
+    """The text read as one TOML value, or the text itself when it is not one. A type check then names it."""
+    try:
+        alone = tomllib.loads(f"value = {text}")
+        tomllib.loads(f"value = [{text}]")  # refuses a comment after the value, and a second setting after it
+    except (ValueError, RecursionError):
+        return text
+    return alone["value"] if list(alone) == ["value"] else text
+
+
+def read_flags(given: Sequence[tuple[str, str]]) -> tuple[dict[str, Any], list[Problem]]:
+    """The settings the ``--set`` and ``--technique`` flags give, the last one of a setting winning, and the malformed flags."""
+    flags: dict[str, Any] = {}
+    problems: list[Problem] = []
+    for option, text in given:
+        name, separator, value = text.partition("=")
+        if not name or not separator:
+            form = "KEY=VALUE" if option == "--set" else "ID=on or ID=off"
+            problems.append(Problem((), (), f"{option} {text}: is not of the form {form}"))
+        elif option == "--set":
+            flags[name] = value if name in VERBATIM else _toml_value(value)
+        elif value not in SWITCHES and name in registry.TECHNIQUES:
+            problems.append(Problem((TECHNIQUES_PREFIX + name,), (FLAG,), f"is {value!r}, not on or off"))
+        else:  # an unregistered id is reported as that, whatever its switch
+            flags[TECHNIQUES_PREFIX + name] = SWITCHES.get(value, False)
+    return flags, problems
+
+
+def _out_problems(out: str, inputs: Sequence[str]) -> list[Problem]:
+    """Why the output directory cannot be used. It need not exist."""
+
+    def problem(what: str) -> list[Problem]:
+        return [Problem((), (), f"--out {out}: {what}")]
+
+    if not out:
+        return problem("is empty")
+    directory = Path(out)
+    nearest = directory
+    while not os.path.lexists(nearest) and nearest != nearest.parent:
+        nearest = nearest.parent
+    if not nearest.is_dir():
+        return problem("is not a directory" if nearest == directory else f"{nearest} is not a directory")
+    if not os.access(nearest, os.W_OK | os.X_OK):
+        return problem(f"the directory {nearest} cannot be written")
+    for name in OUTPUT_FILES:
+        for given in inputs:
+            if (directory / name).is_file() and Path(given).is_file() and os.path.samefile(directory / name, given):
+                return problem(f"the run would replace its input {given}")
+    return []
+
+
+def configuration(args: argparse.Namespace) -> RunConfiguration:
+    """The Run_Configuration of an ``infer`` command. One ``ConfigError`` lists every problem; nothing was read but the configuration file."""
+    flags, problems = read_flags(args.settings)
+    config: RunConfiguration | None = None
+    try:
+        file = load_config_file(args.config) if args.config is not None else {}
+    except ConfigError as error:
+        problems += [*error.problems, *flag_problems(flags)]
+    else:
+        try:
+            config = RunConfiguration.resolve(flags, file)
+        except ConfigError as error:
+            problems += error.problems
+    problems += _out_problems(args.out, args.inputs)
+    if problems or config is None:
+        raise ConfigError(problems)
+    return config
+
+
+# ---------------------------------------------------------------------------
+# The outputs of `infer`
+# ---------------------------------------------------------------------------
+
+REPORT_FILE: Final = "report.json"
+OUTPUT_FILES: Final = ("schema.json", "explanation.json", REPORT_FILE, "effective-config.toml")
+"""The files a run with one schema writes, as ``InferenceResult.files()`` names them."""
+
+
+def write_files(directory: Path, files: Mapping[str, bytes]) -> None:
+    """Write the files into the directory, replacing those of the same names: all of them, or none when an ``OSError`` is raised.
+
+    They are written into a temporary directory beside their places and renamed. If a rename fails, the ones
+    before it are undone.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".jsinfer-", dir=directory, ignore_cleanup_errors=True) as held:
+        new, old = Path(held) / "new", Path(held) / "old"
+        new.mkdir()
+        old.mkdir()
+        for name, content in files.items():
+            (new / name).write_bytes(content)
+            if (directory / name).is_file():
+                shutil.copy2(directory / name, old / name)
+        replaced: list[str] = []
+        try:
+            for name in files:
+                os.replace(new / name, directory / name)
+                replaced.append(name)
+        except OSError:
+            for name in replaced:
+                if (old / name).exists():
+                    os.replace(old / name, directory / name)
+                else:
+                    (directory / name).unlink()
+            raise
+
+
+def _why(error: OSError) -> str:
+    """The cause, with the name of the file and not where it is: a report does not name the output directory."""
+    path = error.filename2 or error.filename
+    where = f"{os.path.basename(path)}: " if isinstance(path, str) else ""
+    return where + (error.strerror or type(error).__name__)
+
+
+def _complain(message: object) -> None:
+    print(f"jsinfer: {message}", file=sys.stderr)
+
+
+def _write_partial(directory: Path, report: InferenceReport) -> None:
+    try:
+        write_files(directory, {REPORT_FILE: report.to_bytes()})
+    except OSError as error:
+        _complain(f"the partial report cannot be written to {directory}: {_why(error)}")
+
+
+def run_infer(args: argparse.Namespace) -> int:
+    config = configuration(args)
+    from jsinfer.core.report import InferenceError, NoDocumentsError
+    from jsinfer.pipeline.infer import infer_files, unwritten
+
+    out = Path(args.out)
+    try:
+        result = infer_files(args.inputs, config)
+    except InferenceError as error:
+        _complain(error)
+        _write_partial(out, error.partial_report)
+        return EXIT_NO_DOCUMENTS if isinstance(error, NoDocumentsError) else EXIT_FAILED
+    try:
+        write_files(out, result.files())
+    except OSError as error:
+        _complain(f"the outputs cannot be written to {out}: {_why(error)}")
+        _write_partial(out, unwritten(result.report, _why(error)))
+        return EXIT_FAILED
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# The other commands
+# ---------------------------------------------------------------------------
+
+
+def _print(text: str) -> None:
+    """Write to standard output; a character its encoding lacks is written as an escape."""
+    try:
+        sys.stdout.write(text)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding
+        sys.stdout.write(text.encode(encoding, "backslashreplace").decode(encoding))
+
+
+def run_explain(args: argparse.Namespace) -> int:
+    from jsinfer.io.explain import ExplainError, explain
+
+    try:
+        text = explain(Path(args.schema), Path(args.explanation), args.pointer)
+    except ExplainError as error:
+        _complain(error)
+        return EXIT_USAGE
+    _print(text)
+    return EXIT_OK
+
+
+def _list(lines: list[str], command: str) -> int:
+    _print("".join(line + "\n" for line in lines))
+    if not lines:
+        _complain(f"nothing to list for {command}")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# The dispatcher
+# ---------------------------------------------------------------------------
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="jsinfer", description="Infer a JSON Schema from a collection of JSON documents.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-    commands.add_parser("list-techniques", help="list every registered Technique with what it serves and requires")
+
+    infer = commands.add_parser("infer", allow_abbrev=False, help="infer a schema from files and directories of JSON documents")
+    infer.add_argument("inputs", nargs="+", metavar="INPUT", help="a .json, .jsonl or .ndjson file, or a directory of them; before the options")
+    infer.add_argument("-c", "--config", metavar="FILE", help="a configuration file (TOML)")
+    infer.add_argument("--set", dest="settings", action="append", default=[], type=lambda text: ("--set", text), metavar="KEY=VALUE",
+                       help="give a setting a value, written as in TOML; it wins over the configuration file")  # fmt: skip
+    infer.add_argument("--technique", dest="settings", action="append", default=[], type=lambda text: ("--technique", text), metavar="ID=on|off",
+                       help="turn a Technique on or off (see list-techniques)")  # fmt: skip
+    infer.add_argument("--out", default=".", metavar="DIR", help="the directory of the output files, replaced if they exist (default: the current one)")
+    infer.set_defaults(run=run_infer)
+
+    explain = commands.add_parser("explain", help="print how one Constraint of an emitted schema was derived")
+    explain.add_argument("schema", metavar="SCHEMA", help="the schema file of a run")
+    explain.add_argument("explanation", metavar="EXPLANATION", help="the explanation file of the same run")
+    explain.add_argument("pointer", metavar="POINTER", help="the JSON Pointer of the Constraint in the schema, such as /properties/id/type")
+    explain.set_defaults(run=run_explain)
+
+    techniques = commands.add_parser("list-techniques", help="list every registered Technique with what it serves and requires")
+    techniques.set_defaults(run=lambda args: _list(technique_lines(), args.command))
     thresholds = commands.add_parser("list-thresholds", help="list every Learned_Threshold with its value in a Model_Bundle")
     thresholds.add_argument("--bundle", default=DEFAULT_BUNDLE, metavar="ID", help=f"the Model_Bundle (default: {DEFAULT_BUNDLE})")
+    thresholds.set_defaults(run=lambda args: _list(threshold_lines(args.bundle), args.command))
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    occupy_stdin()
     args = build_parser().parse_args(argv)
     try:
-        if args.command == "list-techniques":
-            lines = technique_lines()
-        else:
-            lines = threshold_lines(args.bundle)
+        return args.run(args)
     except ConfigError as error:
-        print(f"jsinfer: {error}", file=sys.stderr)
+        _complain(error)
         return EXIT_USAGE
-    for line in lines:
-        print(line)
-    if not lines:
-        print(f"jsinfer: nothing to list for {args.command}", file=sys.stderr)
-    return EXIT_OK

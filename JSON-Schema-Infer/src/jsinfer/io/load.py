@@ -333,6 +333,11 @@ class SchemaLoader:
                 model.unsupported.append((join_pointer(translation.sources.get(pointer, pointer), source), source))
 
 
+def load_schema(source: bytes | str | dict[str, Any] | bool) -> SchemaModel:
+    """The Schema_Model of a schema document: its content as ``bytes`` or ``str``, or parsed. Raises ``SchemaLoadError``."""
+    return SchemaLoader().load(source)
+
+
 def translation_log(model: SchemaModel) -> list[tuple[str, str, str]]:
     """Each keyword draft translation rewrote, with its pointer in the source and its pointer in the model."""
     return sorted(model.translations, key=lambda entry: (entry[1], entry[2], entry[0]))
