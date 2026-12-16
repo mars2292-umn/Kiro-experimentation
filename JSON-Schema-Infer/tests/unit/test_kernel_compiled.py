@@ -100,6 +100,19 @@ def test_check_of_the_boolean_schemas() -> None:
         assert adapter.check(adapter.to_root(False), adapter.to_json(value), ORACLES) == ("", "")
 
 
+def test_check_all_answers_for_each_value_what_check_answers() -> None:
+    values = [json for _, accepted, rejected, _ in KEYWORD_CASES for json in (accepted, rejected)]
+    converted = [adapter.to_json(value) for value in values]
+    for schema in [case[0] for case in KEYWORD_CASES] + [True, False]:
+        root = adapter.to_root(schema)
+        verdicts = [K.Check(root, value, ORACLES).value for value in converted]
+        together = [result.value for result in K.CheckAll(root, _dafny.SeqWithoutIsStrInference(converted), ORACLES).value.Elements]
+        assert together == verdicts and [v.is_Accept for v in verdicts] == [a is None for a in adapter.check_all(root, converted, ORACLES)]
+    assert adapter.check_all(adapter.to_root(True), [], ORACLES) == []
+    many = adapter.check_all(adapter.to_root({"maximum": 9}), [adapter.to_json(i) for i in range(5000)], ORACLES)
+    assert many[:10] == [None] * 10 and many[10:] == [("/maximum", "")] * 4990
+
+
 def test_check_reports_the_first_failure_in_the_fixed_order() -> None:
     root = adapter.to_root({"type": "string", "minLength": 3, "pattern": "z"})
     assert adapter.check(root, adapter.to_json("ab"), ORACLES) == ("/pattern", "")
@@ -210,6 +223,9 @@ def test_not_well_formed_is_returned_for_a_malformed_document_or_value() -> None
     assert error(K.Check(NEGATIVE, NULL, ORACLES)) == "NotWellFormed"
     assert error(K.Check(ANYTHING, UNSORTED, ORACLES)) == "NotWellFormed"
     assert error(K.Check(ANYTHING, REPEATED, ORACLES)) == "NotWellFormed"
+    assert error(K.CheckAll(NEGATIVE, _dafny.SeqWithoutIsStrInference([NULL]), ORACLES)) == "NotWellFormed"
+    accepted, refused = K.CheckAll(ANYTHING, _dafny.SeqWithoutIsStrInference([NULL, UNSORTED]), ORACLES).value.Elements
+    assert accepted.value.is_Accept and error(refused) == "NotWellFormed"
     assert error(K.NaiveOf(UNSORTED)) == "NotWellFormed"
     assert error(K.Widens(NEGATIVE, ANYTHING)) == "NotWellFormed"
     assert error(K.Widens(ANYTHING, NEGATIVE)) == "NotWellFormed"
@@ -224,6 +240,7 @@ def test_not_guarded_is_returned_for_a_cycle_or_a_missing_entry(root: Any) -> No
     assert K.WellFormedRoot(root) is True
     assert error(K.Guard(root)) == "NotGuarded"
     assert error(K.Check(root, NULL, ORACLES)) == "NotGuarded"
+    assert error(K.CheckAll(root, _dafny.SeqWithoutIsStrInference([]), ORACLES)) == "NotGuarded"
     assert error(K.Widens(root, ANYTHING)) == "NotGuarded"
     assert error(K.Widens(ANYTHING, root)) == "NotGuarded"
     assert error(K.KeywordCount(root)) == "NotGuarded"

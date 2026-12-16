@@ -40,7 +40,7 @@ for name in jsinfer.__all__:
 def test_the_result_holds_the_outputs_by_name(config: RunConfiguration) -> None:
     result = jsinfer.infer(DOCUMENTS, config)
     files = result.files()
-    assert list(files) == ["schema.json", "explanation.json", "report.json", "effective-config.toml"]
+    assert list(files) == ["schema.json", "explanation.json", "report.json", "effective-config.toml", "certificate.json"]
     assert files["schema.json"] == result.schema_bytes == jsinfer.emit_schema(result.schema) and json.loads(files["schema.json"]) == result.document
     assert files["explanation.json"] == result.provenance.to_bytes() and jsinfer.load_explanation(files["explanation.json"]) == result.provenance
     assert json.loads(files["report.json"]) == result.report.to_json()

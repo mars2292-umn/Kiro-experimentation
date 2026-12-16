@@ -56,7 +56,8 @@ from jsinfer.io.emit import STAGE as SCHEMA_EMITTER
 from jsinfer.io.emit import SchemaEmitter, emit_checked
 from jsinfer.io.explain import ExplanationFile
 from jsinfer.io.ingest import STAGE as INGESTOR
-from jsinfer.io.ingest import DocumentStore, Ingestor, documents_to_jsonl, parse_document, record_failures
+from jsinfer.io.ingest import DocumentStore, IngestResult, Ingestor, documents_to_jsonl, parse_document, record_failures
+from jsinfer.kernel.certify import certificate as certificate_of
 from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
@@ -87,6 +88,7 @@ LOCKED_PACKAGES: Final = (
 the package, so the list is written here; a unit test compares it with the file."""
 
 NEAREST_TECHNIQUE: Final = "corpus.nearest_schema"
+SCHEMA_FILE: Final = "schema.json"
 REPORT_FILE: Final = "report.json"
 
 
@@ -189,6 +191,7 @@ class InferenceResult:
     pointers: Mapping[ConstraintId, str]  # where each Constraint stands in it
     schema_bytes: bytes  # the bytes of `schema.json`
     explanation_bytes: bytes  # the bytes of `explanation.json`
+    certificate: bytes  # the bytes of `certificate.json`
     versions: tuple[Any, ...] = ()  # the Schema_Versions, when change points were accepted
     combined: SchemaModel | None = None
     diffs: tuple[Any, ...] = ()
@@ -196,8 +199,8 @@ class InferenceResult:
     def files(self) -> dict[str, bytes]:
         """The bytes of each output file of the run, by file name."""
         return {
-            "schema.json": self.schema_bytes, "explanation.json": self.explanation_bytes, REPORT_FILE: self.report.to_bytes(),
-            "effective-config.toml": self.config.to_toml().encode("utf-8"),
+            SCHEMA_FILE: self.schema_bytes, "explanation.json": self.explanation_bytes, REPORT_FILE: self.report.to_bytes(),
+            "effective-config.toml": self.config.to_toml().encode("utf-8"), "certificate.json": self.certificate,
         }  # fmt: skip
 
 
@@ -244,7 +247,7 @@ def _context(config: RunConfiguration, report: ReportBuilder, stages: StageRunne
     return ctx
 
 
-def _ingest(source: Source, ctx: Ctx) -> DocumentStore:
+def _ingest(source: Source, ctx: Ctx) -> IngestResult:
     ingestor = Ingestor(ctx.config.input, int(ctx.resources.read(resources.WORKERS)), int(ctx.resources.read(resources.CHUNK_SIZE)))
     try:
         if isinstance(source, ValueSource):
@@ -258,7 +261,7 @@ def _ingest(source: Source, ctx: Ctx) -> DocumentStore:
         raise
     result.record(ctx.report)
     ctx.docs = result.store
-    return result.store
+    return result
 
 
 def _flatten_unit(unit: tuple[list[bytes], int]) -> PartialStore:
@@ -307,7 +310,7 @@ def _make_sound(covers: list[tuple[SchemaModel, Sequence[int]]], docs: DocumentS
     return sounds
 
 
-def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, bytes, Any, dict[ConstraintId, str], ExplanationFile]:
+def _emit(sound: Sound, ingested: IngestResult, ctx: Ctx) -> tuple[bytes, bytes, bytes, Any, dict[ConstraintId, str], ExplanationFile]:
     emitter, inline = SchemaEmitter(), ctx.config.output.inline_provenance
     written = emit_checked(sound.model, sound.token, ctx.report, inline_provenance=inline)
     document, pointers = emitter.layout(sound.model, inline_provenance=inline)
@@ -315,7 +318,10 @@ def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, bytes, Any, dict[ConstraintId,
     if ctx.enabled(NEAREST_TECHNIQUE):
         raise NotImplementedError(f"Technique {NEAREST_TECHNIQUE} is registered as implemented and has no step after emission")
     records = ExplanationFile({pointers[constraint]: sound.model.provenance[constraint] for constraint in sorted(pointers, key=lambda c: pointers[c])})
-    return written, explanation, document, pointers, records
+    places = flagged_places(ingested.store, ctx.flags)
+    flagged = [index for index in range(len(ingested.store)) if places.is_flagged_document(index)]
+    certificate = certificate_of(ingested, ctx.config.input, flagged, SCHEMA_FILE, written, document)
+    return written, explanation, certificate, document, pointers, records
 
 
 def run_pipeline(
@@ -341,16 +347,17 @@ def run_pipeline(
     config = stages.run(RUN_CONFIGURATION, lambda: _configured(config, report))
     with reserved_stdin() if config.workers > 1 else nullcontext():
         ctx = stages.run(MODEL_BUNDLE, lambda: _context(config, report, stages, engine_factory))
-        docs = stages.run(INGESTOR, lambda: _ingest(source, ctx))
+        ingested = stages.run(INGESTOR, lambda: _ingest(source, ctx))
+        docs = ingested.store
         store = stages.run(OBSERVATION_STORE, lambda: _flatten(docs, ctx))
         stages.run(OUTLIER_DETECTOR, lambda: _detect_outliers(store, ctx))
         segments = stages.run(VERSION_DETECTOR, lambda: _detect_versions(store, ctx))
         models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
         (sound,) = stages.run(SOUNDNESS, lambda: _make_sound(list(zip(models, segments, strict=True)), docs, ctx))
-        written, explanation, document, pointers, records = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
+        written, explanation, certificate, document, pointers, records = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ingested, ctx))
     report.status_ok()
     report.run_exempt(finished=_now())
-    result = InferenceResult(sound.model, records, report.build(), config, document, pointers, written, explanation)
+    result = InferenceResult(sound.model, records, report.build(), config, document, pointers, written, explanation, certificate)
 
     if observers:
         flagged = flagged_places(docs, ctx.flags)

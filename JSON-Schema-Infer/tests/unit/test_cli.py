@@ -17,7 +17,7 @@ from jsinfer.core import stdin
 from jsinfer.pipeline import infer as pipeline
 
 LINES = '{"id": 1, "n\\u00e4me": "a"}\n{"id": 2, "n\\u00e4me": "b"}\n'
-OUTPUTS = ["effective-config.toml", "explanation.json", "report.json", "schema.json"]
+OUTPUTS = ["certificate.json", "effective-config.toml", "explanation.json", "report.json", "schema.json"]
 Infer = Callable[..., int]
 
 
@@ -165,7 +165,8 @@ def test_an_unusable_output_directory_exits_two(infer: Infer, here: Path, capsys
     assert (here / "report.json").read_text(encoding="utf-8") == "[1]"
 
 
-@pytest.mark.parametrize("arguments", [["infer"], ["infer", "a", "--unknown"], ["infer", "a", "--tech", "x=on"], ["explain", "a", "b"]])
+@pytest.mark.parametrize("arguments", [["infer"], ["infer", "a", "--unknown"], ["infer", "a", "--tech", "x=on"], ["explain", "a", "b"],
+                                       ["certify", "c"], ["certify", "c", "--input", "a"]])  # fmt: skip
 def test_a_usage_error_exits_two(arguments: list[str]) -> None:
     with pytest.raises(SystemExit) as caught:
         cli.main(arguments)

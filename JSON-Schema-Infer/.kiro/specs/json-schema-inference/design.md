@@ -217,7 +217,7 @@ class InferenceResult:
     def files(self) -> dict[str, bytes]: ...  # schema.json, explanation.json, report.json, effective-config.toml, certificate.json
 
 def certify(certificate: os.PathLike | bytes, inputs: Sequence[os.PathLike], out_dir: os.PathLike, *,
-            cross_check: bool = False, workers: int | None = None) -> CertifyResult: ...   # 38.2-38.4; raises CertifyError
+            cross_check: bool = False, workers: int | None = None, max_rejections: int | None = None) -> CertifyResult: ...   # 38.2-38.4; raises CertifyError
 
 class InferenceError(Exception):           # 27.13: carries the stage name and partial report
     stage: str; partial_report: InferenceReport
@@ -610,7 +610,7 @@ flowchart LR
 | `Canon` | `Canon(root)`; `Strip(root)`, which drops annotation and `x-` keywords | K7, K8, K9 |
 | `Build` | Reference constructors for the closing Constraints: `EnumOf`, `BoundOk`, `RequiredOf`, `ClosedOver`, `TupleOver`, `UniqueOk`, `NamesOver` | K5 |
 | `Regex` | `datatype Regex = Empty \| Eps \| Class(set<char>) \| Cat \| Alt \| Star \| Repeat(min, max)`; `InLang` (specification); `Matches` by Brzozowski derivatives | K10 |
-| `Api` | The functions the adapter may call, and nothing else: `Guard`, `Check`, `NaiveOf`, `Join`, `Widens`, `KeywordCount`, `RemoveAt`, `IsMonotone`, `Strip`, the well-formedness checks (`WellFormedValue`, `WellFormedRoot`, `WellFormedKeywords`), `UnguardedRefs`, and `Version`. None has a precondition: each first decides well-formedness and Guardedness and answers `Err(NotWellFormed \| NotGuarded \| BadPointer \| NotNaive)` otherwise | Each entry point equals the inner function when the checks pass; K1, K2, K3, K4 and K8 restated at the surface |
+| `Api` | The functions the adapter may call, and nothing else: `Guard`, `Check`, `CheckAll` (`Check` for a sequence of values, with the document admitted once), `NaiveOf`, `Join`, `Widens`, `KeywordCount`, `RemoveAt`, `IsMonotone`, `Strip`, the well-formedness checks (`WellFormedValue`, `WellFormedRoot`, `WellFormedKeywords`), `UnguardedRefs`, and `Version`. None has a precondition: each first decides well-formedness and Guardedness and answers `Err(NotWellFormed \| NotGuarded \| BadPointer \| NotNaive)` otherwise | Each entry point equals the inner function when the checks pass; `CheckAll` answers for each value what `Check` answers; K1, K2, K3, K4 and K8 restated at the surface |
 
 **The specification.** `Valid` is a direct transcription of the draft: a `Node` accepts a value when every keyword present accepts it. Three points make it a usable definition.
 
@@ -633,6 +633,7 @@ def to_root(model: SchemaModel | dict | bool) -> K.Root: ...      # raises Kerne
 def from_root(root: K.Root) -> dict | bool: ...
 def oracles(source) -> K.Oracles: ...   # satisfies_format / matches_pattern, memoized per distinct pair of arguments
 def check(root, value, oracles) -> tuple[str, str] | None: ...    # None, or the pointers of the failing keyword and value
+def check_all(root, values, oracles) -> list: ...                 # what check answers for each value
 def widens(old, new) -> bool: ...
 def keyword_count(root) -> int: ...
 def remove_at(root, pointer: str) -> K.Root: ...
@@ -651,7 +652,7 @@ It converts and does nothing else: no defaulting, no reordering beyond sorting o
 ```json
 {
   "format": 1,
-  "claim": "every covered document that is not flagged is accepted (Kernel Valid)",
+  "claim": "every covered document that is not flagged is accepted by its schema, and by the combined schema when one is listed, in the sense of the Kernel's Valid",
   "inputs": [{"path": "data/a.jsonl", "sha256": "…"}],
   "options": {"unwrap_arrays": false},
   "documents": 1200,
@@ -664,7 +665,7 @@ It converts and does nothing else: no defaulting, no reordering beyond sorting o
 }
 ```
 
-`inputs` uses the Ingestor's source form of each file (the path relative to a supplied directory, or the supplied file path as given), and `certify` must be given the same input arguments. A run on in-memory documents lists one virtual input `<documents>` with the SHA-256 of the JSONL bytes the documents are ingested as; `certify` matches a file holding those bytes by digest. `covers` lists index ranges, several when a segment is not contiguous by index; they must not overlap and must together cover every document, or `certify` fails with cause `covers`. A Schema_Version names its segment and the combined schema names all documents. The failure causes are `input-digest`, `schema-digest`, `kernel-digest`, `document-count`, `covers`, `unsupported-schema`, `rejected-document`, and, with `--cross-check`, `verdict-difference`. `opaque_patterns` lists, per schema file once there are several, the Constraints decided by the oracle rather than by the Kernel's own matcher, so a reader can see what the claim leans on. `certify` (`kernel/certify.py`) recomputes each digest, ingests with the Ingestor, converts through the adapter, and runs `Check` per document in joblib chunks (38.8). It imports nothing from `structure`, `values`, `deps`, `decide`, `mdl`, `learn`, or `pipeline`; an import lint enforces that (38.2).
+`inputs` uses the Ingestor's source form of each file (the path relative to a supplied directory, or the supplied file path as given), and `certify` must be given the same input arguments. A run on in-memory documents lists one virtual input `<documents>` with the SHA-256 of the JSONL bytes the documents are ingested as; `certify` matches a file holding those bytes by digest. `covers` lists index ranges, several when a segment is not contiguous by index; they must not overlap and must together cover every document, or `certify` fails with cause `covers`. A Schema_Version names its segment and the combined schema names all documents. The failure causes are `input-digest`, `schema-digest`, `kernel-digest`, `document-count`, `covers`, `unsupported-schema`, `rejected-document`, and, with `--cross-check`, `verdict-difference`. `opaque_patterns` lists, per schema file once there are several, the Constraints decided by the oracle rather than by the Kernel's own matcher, so a reader can see what the claim leans on. `certify` (`kernel/certify.py`) recomputes each digest, ingests with the Ingestor, converts through the adapter, and checks the documents with `CheckAll` in joblib chunks (38.8). Every failure that shows without checking a document is found first, and documents are checked only when there is none. A file that is no Certificate, or an input path that does not exist, is a `ConfigError` (exit 2). It imports nothing from `structure`, `values`, `deps`, `decide`, `mdl`, `learn`, or `pipeline`; an import lint enforces that (38.2).
 
 **Verified-build stamp** (39.9). `scripts/verify.py verify` writes `src/jsinfer/kernel/verified.json` after a successful run, and the file ships as package data. The Kernel source digest, here and in the Certificate, is one function: the SHA-256 over the relative path and bytes of every file under `src/jsinfer/kernel/_generated/`, in code-point order of the paths. `src/jsinfer/kernel/stamp.py` compares it with the digest of the installed files. A mismatch does not stop a run; it sets `kernel.verified = false` in the report and the Certificate.
 

@@ -31,7 +31,8 @@ examples, derandomized); set `HYPOTHESIS_PROFILE=nightly` for 500.
 ## Use
 
 ```sh
-jsinfer infer data.jsonl more/ --out out     # schema.json, explanation.json, report.json, effective-config.toml
+jsinfer infer data.jsonl more/ --out out     # schema.json, explanation.json, report.json, effective-config.toml, certificate.json
+jsinfer certify out/certificate.json --input data.jsonl more/ --out out     # checks the documents again with the Kernel alone
 jsinfer explain out/schema.json out/explanation.json /properties/id/type
 jsinfer list-techniques
 ```

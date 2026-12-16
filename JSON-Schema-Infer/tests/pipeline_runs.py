@@ -10,7 +10,7 @@ it. Everything else is the run itself.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Final
 from unittest import mock
 
@@ -122,9 +122,10 @@ class Run:
 
 def run(
     documents: Iterable[Any], values: Mapping[str, Any], models: Mapping[str, Any] | None = None, *,
-    flagged: Iterable[int] = (), change: Callable[[SchemaModel], None] | None = None,
+    flagged: Iterable[int] = (), change: Callable[[SchemaModel], None] | None = None, files: Sequence[str] | None = None,
 ) -> Run:  # fmt: skip
-    """One run under ``values``. ``models`` are Decision_Models by artifact name; without them the Techniques stay as registered."""
+    """One run under ``values``. ``models`` are Decision_Models by artifact name; without them the Techniques stay as registered.
+    With ``files`` the run reads those inputs, and ``documents`` is not used."""
     thresholds_read: dict[str, Any] = {}
     resources_read: dict[str, Any] = {}
     tokens: list[Any] = []
@@ -169,7 +170,7 @@ def run(
     for patch in patches:
         patch.start()
     try:
-        result = run_pipeline(ValueSource(documents), RunConfiguration.resolve(dict(values)), observers=(emissions.append,))
+        result = run_pipeline(ValueSource(documents) if files is None else files, RunConfiguration.resolve(dict(values)), observers=(emissions.append,))
     finally:
         for patch in reversed(patches):
             patch.stop()

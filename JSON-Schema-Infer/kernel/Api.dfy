@@ -28,7 +28,7 @@
 // that function.
 //
 // This module uses no `expect`, no method, no `{:extern}`, and no partial
-// operation: it indexes no sequence and divides nothing.
+// operation: it indexes a sequence only within its length and divides nothing.
 //
 // Mutation register (task 52). A code mutation, `Check` answering without
 // the Guardedness check, is refused by the verifier at the call of
@@ -52,11 +52,11 @@ module Api {
     reveals Error, Result
     provides Version
     provides WellFormedValue, WellFormedRoot, WellFormedKeywords
-    provides Guard, UnguardedRefs, Check, NaiveOf, Join
+    provides Guard, UnguardedRefs, Check, CheckAll, NaiveOf, Join
     provides Widens, KeywordCount, RemoveAt, IsMonotone, Strip
     provides WellFormedValueIsInner, WellFormedRootIsInner, WellFormedKeywordsIsInner, WellFormedRootHasWellFormedKeywords
     provides GuardIsInner, GuardDecides, UnguardedRefsIsInner
-    provides CheckIsInner, CheckDecides
+    provides CheckIsInner, CheckDecides, CheckAllIsCheck, CheckAllDecides
     provides NaiveOfIsInner, NaiveOfIsSound, JoinIsInner, JoinIsSound
     provides WidensIsInner, WidensIsSound
     provides KeywordCountIsInner, RemoveAtIsInner, IsMonotoneIsInner, RemovalIsProgress
@@ -138,6 +138,16 @@ module Api {
     if refused.Some? then Err(refused.value)
     else if !J.WellFormed(v) then Err(NotWellFormed)
     else Ok(C.Check(root, v, o))
+  }
+
+  // `Check` for each value of a sequence. The document is admitted once, and
+  // a value that is not well-formed gives its own error.
+  function CheckAll(root: S.Root, vs: seq<J.Json>, o: V.Oracles): Result<seq<Result<C.Verdict>>>
+  {
+    var refused := Admit(root);
+    if refused.Some? then Err(refused.value)
+    else Ok(seq(|vs|, i requires 0 <= i < |vs| =>
+      if !J.WellFormed(vs[i]) then Err(NotWellFormed) else Ok(C.Check(root, vs[i], o))))
   }
 
   // ---------------------------------------------------------------------
@@ -264,6 +274,18 @@ module Api {
   {
   }
 
+  // `CheckAll` refuses a document exactly when `Check` does, with the same
+  // error, and otherwise answers for each value what `Check` answers.
+  lemma CheckAllIsCheck(root: S.Root, vs: seq<J.Json>, o: V.Oracles)
+    ensures CheckAll(root, vs, o).Ok? <==> S.WellFormedRoot(root) && G.Guarded(root)
+    ensures CheckAll(root, vs, o).Err? ==>
+      forall v: J.Json :: Check(root, v, o) == Err(CheckAll(root, vs, o).error)
+    ensures CheckAll(root, vs, o).Ok? ==>
+      && |CheckAll(root, vs, o).value| == |vs|
+      && forall i :: 0 <= i < |vs| ==> CheckAll(root, vs, o).value[i] == Check(root, vs[i], o)
+  {
+  }
+
   lemma NaiveOfIsInner(v: J.Json)
     requires J.WellFormed(v)
     ensures NaiveOf(v) == Ok(N.NaiveOf(v))
@@ -322,6 +344,23 @@ module Api {
     ensures Check(root, v, o) == Ok(C.Accept) <==> V.Valid(root, v, o)
   {
     C.CheckCorrect(root, v, o);
+  }
+
+  // K1 for a sequence: each answer is `Accept` exactly when the document
+  // accepts that value.
+  lemma CheckAllDecides(root: S.Root, vs: seq<J.Json>, o: V.Oracles)
+    requires CheckAll(root, vs, o).Ok?
+    requires forall i :: 0 <= i < |vs| ==> J.WellFormed(vs[i])
+    ensures |CheckAll(root, vs, o).value| == |vs|
+    ensures forall i :: 0 <= i < |vs| ==>
+      (CheckAll(root, vs, o).value[i] == Ok(C.Accept) <==> V.Valid(root, vs[i], o))
+  {
+    CheckAllIsCheck(root, vs, o);
+    forall i | 0 <= i < |vs|
+      ensures CheckAll(root, vs, o).value[i] == Ok(C.Accept) <==> V.Valid(root, vs[i], o)
+    {
+      CheckDecides(root, vs[i], o);
+    }
   }
 
   // K2 at the surface: the schema of a value is a Naive_Merge schema whose

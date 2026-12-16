@@ -26,8 +26,7 @@ VERSION = "".join(_K.Version.Elements)
 _EMPTY = _Schema.default__.EmptyKeywords
 _SOME = _Schema.Option_Some
 _seq = _dafny.SeqWithoutIsStrInference
-_ABSENT = (_Schema.Option_None(), _Schema.SchemaList_NoSchemas())
-_ABSENT += (_Schema.PropertyList_NoProperties(), _Schema.PatternList_NoPatterns())
+_ABSENT = (_Schema.Option_None(), _Schema.SchemaList_NoSchemas(), _Schema.PropertyList_NoProperties(), _Schema.PatternList_NoPatterns())
 _ANNOTATIONS = ("title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "$comment")
 _ROOT_ONLY = ("$defs", "$schema", "$id")
 # The compiled name of a keyword's field, where it is not the keyword itself.
@@ -149,10 +148,7 @@ _CONVERT: dict[str, tuple[Any, Any]] = {
     "properties": (lambda v, h, d: _Schema.PropertyList_Properties(_keyed(v, h, d)), _entries),
     "required": (lambda v, h, d: _SOME(_names(v)), _strs),
     "patternProperties": (lambda v, h, d: _Schema.PatternList_Patterns(_keyed(v, h, d)), _entries),
-    "enum": (
-        lambda v, h, d: _SOME(_seq([to_json(m) for m in _is(v, list)])),
-        lambda x: [from_json(m) for m in x.Elements],
-    ),
+    "enum": (lambda v, h, d: _SOME(_seq([to_json(m) for m in _is(v, list)])), lambda x: [from_json(m) for m in x.Elements]),
     "const": (lambda v, h, d: _SOME(to_json(v)), lambda x: from_json(x)),
     "format": _string,
     "pattern": _string,
@@ -263,10 +259,14 @@ def _ok(result: Any) -> Any:
     return result.value
 
 
+def check_all(root: Any, values: list[Any], oracle: Any) -> list[tuple[str, ...] | None]:
+    """For each value ``None`` for accept, else the pointers of a failing keyword and of the failing value."""
+    verdicts = map(_ok, _ok(_K.CheckAll(root, _seq(values), oracle)).Elements)  # the schema is admitted once
+    return [None if v.is_Accept else tuple(_pointer(list(map(_str, p.Elements))) for p in v) for v in verdicts]
+
+
 def check(root: Any, value: Any, oracle: Any) -> tuple[str, ...] | None:
-    """``None`` for accept, else the pointers of a failing keyword and of the failing value."""
-    verdict = _ok(_K.Check(root, value, oracle))
-    return None if verdict.is_Accept else tuple(_pointer(list(map(_str, p.Elements))) for p in verdict)
+    return check_all(root, [value], oracle)[0]
 
 
 def widens(old: Any, new: Any) -> bool:

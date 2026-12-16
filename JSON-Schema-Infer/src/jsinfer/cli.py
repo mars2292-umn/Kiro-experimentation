@@ -9,6 +9,7 @@ Exit status, the same for every command:
        rejected input path, a Model_Bundle that cannot be loaded, an unusable
        ``--out``, and every failure of ``explain``
     3  no valid document was found
+    4  a Certificate does not check
 
 What ``infer`` leaves in ``--out``
     A successful run replaces its output files. A failed run replaces
@@ -37,7 +38,7 @@ from jsinfer.core.stdin import occupy_stdin
 if TYPE_CHECKING:
     from jsinfer.core.report import InferenceReport
 
-EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NO_DOCUMENTS = 0, 1, 2, 3
+EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_NO_DOCUMENTS, EXIT_CERTIFICATE = 0, 1, 2, 3, 4
 
 VERBATIM: Final = ("model_bundle", "input.ordering_key")
 """The settings ``--set`` takes as they are written: their values are strings."""
@@ -148,7 +149,7 @@ def configuration(args: argparse.Namespace) -> RunConfiguration:
 # ---------------------------------------------------------------------------
 
 REPORT_FILE: Final = "report.json"
-OUTPUT_FILES: Final = ("schema.json", "explanation.json", REPORT_FILE, "effective-config.toml")
+OUTPUT_FILES: Final = ("schema.json", "explanation.json", REPORT_FILE, "effective-config.toml", "certificate.json")
 """The files a run with one schema writes, as ``InferenceResult.files()`` names them."""
 
 
@@ -246,6 +247,43 @@ def run_explain(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+CERTIFY_SETTINGS: Final = {"workers": "workers", "certify.max_rejections": "max_rejections"}
+"""The settings ``certify`` takes, with the argument each gives."""
+
+
+def run_certify(args: argparse.Namespace) -> int:
+    flags, problems = read_flags(args.settings)
+    problems += [Problem((name,), (FLAG,), f"is not a setting of certify; those are {', '.join(CERTIFY_SETTINGS)}")
+                 for name in sorted(flags) if name not in CERTIFY_SETTINGS]  # fmt: skip
+    problems += flag_problems({name: value for name, value in flags.items() if name in CERTIFY_SETTINGS})
+    if problems:
+        raise ConfigError(problems)
+    from jsinfer.core.workers import StageError
+    from jsinfer.kernel.certify import CertifyError, CertifyResult, certify
+
+    def note(result: CertifyResult) -> None:
+        if not result.verified:
+            _complain("the Kernel in use is not the last verified build")
+
+    try:
+        given = {CERTIFY_SETTINGS[name]: value for name, value in flags.items()}
+        result = certify(Path(args.certificate), args.inputs, args.out, cross_check=args.cross_check, **given)
+    except NotImplementedError as error:
+        _complain(error)
+        return EXIT_USAGE
+    except CertifyError as error:
+        _complain(error)
+        note(error.result)
+        return EXIT_CERTIFICATE
+    except StageError as error:
+        _complain(error)
+        return EXIT_FAILED
+    _print(f"documents checked: {result.documents}\nflagged documents, not checked: {result.flagged}\nschemas checked: {result.schemas}\n"
+           f"runtime: {result.seconds:.3f} s\ndocuments per second: {result.documents_per_second:.1f}\n")  # fmt: skip
+    note(result)
+    return EXIT_OK
+
+
 def _list(lines: list[str], command: str) -> int:
     _print("".join(line + "\n" for line in lines))
     if not lines:
@@ -277,6 +315,15 @@ def build_parser() -> argparse.ArgumentParser:
     explain.add_argument("explanation", metavar="EXPLANATION", help="the explanation file of the same run")
     explain.add_argument("pointer", metavar="POINTER", help="the JSON Pointer of the Constraint in the schema, such as /properties/id/type")
     explain.set_defaults(run=run_explain)
+
+    certify = commands.add_parser("certify", allow_abbrev=False, help="check the Certificate of a run with the verified Kernel")
+    certify.add_argument("certificate", metavar="CERTIFICATE", help="the certificate file of the run")
+    certify.add_argument("--input", dest="inputs", nargs="+", action="extend", required=True, metavar="PATH", help="the inputs of the run, as given to it")
+    certify.add_argument("--out", required=True, metavar="DIR", help="the directory that holds the schema file of the run")
+    certify.add_argument("--cross-check", action="store_true", help="also compare the Kernel's verdicts with the Validator's (not implemented yet)")
+    certify.add_argument("--set", dest="settings", action="append", default=[], type=lambda text: ("--set", text), metavar="KEY=VALUE",
+                         help="workers=N or certify.max_rejections=N")  # fmt: skip
+    certify.set_defaults(run=run_certify)
 
     techniques = commands.add_parser("list-techniques", help="list every registered Technique with what it serves and requires")
     techniques.set_defaults(run=lambda args: _list(technique_lines(), args.command))

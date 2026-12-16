@@ -18,7 +18,7 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.report import InferenceReport, comparable_json
 from tests.integration.test_pipeline import DOCUMENTS
 
-OUTPUTS = ["effective-config.toml", "explanation.json", "report.json", "schema.json"]
+OUTPUTS = ["certificate.json", "effective-config.toml", "explanation.json", "report.json", "schema.json"]
 
 
 @pytest.fixture

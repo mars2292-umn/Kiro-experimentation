@@ -34,6 +34,7 @@ which worker processes can map from a file instead of copying.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import mmap
 import os
@@ -401,11 +402,25 @@ class IngestResult:
     errors: list[ParseError]
     skipped: int  # skipped documents and files together
     files: list[str]  # the files read, in ingestion order, each by its source form
+    digests: list[str]  # the SHA-256 of the bytes of each of `files`
     jsonl: bytes | None = field(default=None, repr=False)  # the bytes of the virtual input, for documents given as values
 
     def record(self, report: ReportBuilder) -> None:
         """Write the parse errors and the skipped count to the ``ingestion`` section of the Inference_Report."""
         record_failures(report, self.errors, self.skipped)
+
+
+@dataclass
+class InputContents:
+    """Input files as they were read: each file's source form and bytes, in ingestion order, and what could not be read."""
+
+    contents: list[tuple[str, bytes]]
+    errors: list[ParseError]
+    skipped: int
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def record_failures(report: ReportBuilder, errors: Sequence[ParseError], skipped: int) -> None:
@@ -472,6 +487,10 @@ class Ingestor:
     def ingest(self, inputs: Sequence[str | os.PathLike[str]]) -> IngestResult:
         """Ingest files and directories. ``ConfigError`` for a rejected supplied path; ``NoDocumentsError`` when no
         document was parsed."""
+        return self.ingest_files(self.read(inputs))
+
+    def read(self, inputs: Sequence[str | os.PathLike[str]]) -> InputContents:
+        """The bytes of each input file, in ingestion order. ``ConfigError`` for a rejected supplied path."""
         files, errors = enumerate_inputs(inputs)
         contents: list[tuple[str, bytes]] = []
         skipped = len(errors)  # each subdirectory that could not be listed
@@ -481,7 +500,11 @@ class Ingestor:
             except OSError as error:
                 errors.append(ParseError(entry.source, None, f"the file cannot be read: {_error_text(error)}"))
                 skipped += 1
-        return self._ingest(contents, errors, skipped, None)
+        return InputContents(contents, errors, skipped)
+
+    def ingest_files(self, read: InputContents) -> IngestResult:
+        """Ingest files already read. ``NoDocumentsError`` when no document was parsed."""
+        return self._ingest(read.contents, list(read.errors), read.skipped, None)
 
     def ingest_bytes(self, data: bytes, source: str = DOCUMENTS_SOURCE) -> IngestResult:
         """Ingest one virtual newline-delimited file held in memory, as a ``.jsonl`` file with the same bytes would be."""
@@ -509,7 +532,8 @@ class Ingestor:
             origins += [DocOrigin(source, line, position if unwrapped else None) for position in range(len(found))]
         if not documents:
             raise _no_documents(errors, skipped, NONE_SUPPLIED if jsonl == b"" else NO_DOCUMENTS)
-        return IngestResult(DocumentStore.of(documents), origins, errors, skipped, [source for source, _ in contents], jsonl)
+        digests = [sha256(data) for _, data in contents]
+        return IngestResult(DocumentStore.of(documents), origins, errors, skipped, [source for source, _ in contents], digests, jsonl)
 
 
 # ---------------------------------------------------------------------------

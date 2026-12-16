@@ -32,6 +32,8 @@ or the ordering helpers of ``core.determinism``.
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -439,3 +441,75 @@ def test_a_tree_is_scanned_except_the_compiled_kernel(tmp_path: Path) -> None:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(bad, encoding="utf-8")
     assert [violation.file for violation in lint_tree(tmp_path)] == ["a.py", "kernel/adapter.py", "other/_generated/c.py", "pkg/b.py"]
+
+
+# ---------------------------------------------------------------------------
+# What the check of a Certificate may use (Requirement 38.2)
+# ---------------------------------------------------------------------------
+
+CERTIFY = "jsinfer.kernel.certify"
+INFERRING = ("structure", "values", "deps", "decide", "mdl", "learn", "pipeline", "corpus", "robust", "bench")
+CERTIFY_USES = {
+    "jsinfer.config", "jsinfer.config.run_config", "jsinfer.core.determinism", "jsinfer.core.report", "jsinfer.core.schema_model",
+    "jsinfer.core.workers", "jsinfer.io.ingest", "jsinfer.io.load", "jsinfer.io.validator", "jsinfer.kernel", "jsinfer.kernel.stamp",
+}  # fmt: skip
+"""The modules ``kernel/certify.py`` imports itself. ``io.load`` gives it a constant, ``determinism`` the JSON encoder."""
+
+
+def imports_of(text: str) -> list[tuple[str, tuple[str, ...]]]:
+    """The jsinfer modules a module imports, at any depth, with the names taken; what only a type checker reads is left out."""
+    found: list[tuple[str, tuple[str, ...]]] = []
+    todo: list[ast.AST] = [ast.parse(text)]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+            todo += node.orelse
+            continue
+        if isinstance(node, ast.Import):
+            found += [(alias.name, ()) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            found.append((node.module or "", tuple(alias.name for alias in node.names)))
+        todo += ast.iter_child_nodes(node)
+    return sorted((name, names) for name, names in found if name.split(".")[0] == "jsinfer")
+
+
+def module_file(root: Path, name: str) -> Path | None:
+    path = root.joinpath(*name.split(".")[1:])
+    return next((file for file in (path.with_suffix(".py"), path / "__init__.py") if file.is_file()), None)
+
+
+def reached(root: Path, start: str) -> dict[str, str]:
+    """Every jsinfer module ``start`` imports, directly or not, with a module that imports it."""
+    found, todo = {start: ""}, [start]
+    while todo:
+        module = todo.pop()
+        for name, names in imports_of(module_file(root, module).read_text(encoding="utf-8")):  # type: ignore[union-attr]
+            for wanted in (name, *(f"{name}.{member}" for member in names)):
+                if wanted != "jsinfer" and wanted not in found and module_file(root, wanted) is not None:
+                    found[wanted] = module
+                    todo.append(wanted)
+    return found
+
+
+def inferring(modules: dict[str, str]) -> list[str]:
+    return sorted(f"{module} (imported by {by})" for module, by in modules.items() if module.split(".")[1] in INFERRING)
+
+
+def test_the_check_of_a_certificate_imports_nothing_that_infers() -> None:
+    modules = reached(SOURCE, CERTIFY)
+    assert {"jsinfer.kernel.adapter", "jsinfer.io.emit", "jsinfer.core.schema_model"} <= set(modules)  # the walk follows imports
+    assert inferring(modules) == []
+    assert {name for name, _ in imports_of((SOURCE / "kernel/certify.py").read_text(encoding="utf-8"))} == CERTIFY_USES
+    script = f"import sys, {CERTIFY}; print(*sorted(name for name in sys.modules if name.split('.')[0] == 'jsinfer'))"
+    loaded = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True, timeout=120).stdout.split()
+    assert CERTIFY in loaded and inferring(dict.fromkeys(loaded[1:], "")) == []
+
+
+def test_the_import_rule_finds_an_import_at_any_depth(tmp_path: Path) -> None:
+    for name, text in {
+        "kernel/certify.py": "from jsinfer.io import ingest\nif TYPE_CHECKING:\n    import jsinfer.pipeline.infer\n", "kernel/__init__.py": "",
+        "io/__init__.py": "", "io/ingest.py": "def f():\n    from jsinfer.mdl.codes import bits\n", "mdl/codes.py": "", "pipeline/infer.py": "",
+    }.items():  # fmt: skip
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert inferring(reached(tmp_path, CERTIFY)) == ["jsinfer.mdl.codes (imported by jsinfer.io.ingest)"]

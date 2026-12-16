@@ -71,6 +71,14 @@ class default__:
             return Result_Ok(Check.default__.Check(root, v, o))
 
     @staticmethod
+    def CheckAll(root, vs, o):
+        d_0_refused_ = default__.Admit(root)
+        if (d_0_refused_).is_Some:
+            return Result_Err((d_0_refused_).value)
+        elif True:
+            return Result_Ok(_dafny.SeqWithoutIsStrInference([(Result_Err(Error_NotWellFormed()) if not(Json.default__.WellFormed((vs)[d_1_i_])) else Result_Ok(Check.default__.Check(root, (vs)[d_1_i_], o))) for d_1_i_ in range(len(vs))]))
+
+    @staticmethod
     def NaiveOf(v):
         if not(Json.default__.WellFormed(v)):
             return Result_Err(Error_NotWellFormed())
