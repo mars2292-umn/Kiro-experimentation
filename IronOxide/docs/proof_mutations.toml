@@ -9658,3 +9658,84 @@ find = "⟨fun _ => false, fun _ => true⟩"
 replace = "⟨fun _ => false, fun _ => false⟩"
 expect = ["Tab/Qemu/WitnessJob.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-owed-two-jobs"
+kills = "irq_nested_owes (Sched/OwedCount.lean, 2026-12-15): an unwind comes to be owed by an entry that ended a Job; one is enough"
+file = "proofs/aeneas/lean/Sched/OwedCount.lean"
+find = "      (s.pending_unwind = 0#u32 ∧ (kv k').depth < (kv k).depth) := by"
+replace = "      (s.pending_unwind = 0#u32 ∧ (kv k').depth + 1 < (kv k).depth) := by"
+expect = ["Sched/OwedCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-plan-without-an-ended-job"
+kills = "end_plan_ended (Sched/OwedCount.lean, 2026-12-15): `end_plan_core` names a level only where the stack is lower than before the entry; a plan of 0 is made where it is not"
+file = "proofs/aeneas/lean/Sched/OwedCount.lean"
+find = "    (h : arch.cm4.entry.end_plan_core ki k s db g1 g2 = ok hop) (hne : hop ≠ 0#u32) :"
+replace = "    (h : arch.cm4.entry.end_plan_core ki k s db g1 g2 = ok hop) (hne : hop = 0#u32) :"
+expect = ["Sched/OwedCount.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-response-not-counted"
+kills = "endedIn_lt, which the nested entry of oexec_ledger rests on (Sched/OwedRun.lean, 2026-12-15): an entry inside a window that ended one Job is a response of the count"
+file = "proofs/aeneas/lean/Sched/OwedRun.lean"
+find = "τ'.dep < τ.dep then 1 else 0"
+replace = "τ'.dep + 1 < τ.dep then 1 else 0"
+expect = ["Sched/OwedRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-record-free"
+kills = "oexec_ledger, a step outside a window (Sched/OwedRun.lean, 2026-12-15): no step outside a window makes an unwind owed"
+file = "proofs/aeneas/lean/Sched/OwedRun.lean"
+find = "(hrec : τ.w = none → owes τ'.ast ≤ owes τ.ast)"
+replace = "(hrec : τ.w = none → owes τ'.ast ≤ 1)"
+expect = ["Sched/OwedRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-dispatch-not-counted"
+kills = "dispAt_ge (Sched/OwedRun.lean, 2026-12-15): the bound by the Jobs in progress holds with each dispatch counted, as a dispatch adds a Job a later response may end"
+file = "proofs/aeneas/lean/Sched/OwedRun.lean"
+find = "if τ.dep < τ'.dep then 1 else 0"
+replace = "if τ.dep < τ'.dep then 0 else 0"
+expect = ["Sched/OwedRun.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-entry-not-counted"
+kills = "ncnt_inv (Sched/OwedPay.lean, 2026-12-15): each owed unwind's entry charged to a Release is counted"
+file = "proofs/aeneas/lean/Sched/OwedPay.lean"
+find = "if OwedAt n n' t then cnt t + 1 else cnt t)"
+replace = "if OwedAt n n' t then cnt t else cnt t)"
+expect = ["Sched/OwedPay.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-owed-paid-past-the-count"
+kills = "owed_paid (Sched/OwedPay.lean, 2026-12-15): a demand with `m` times Δ_dispatch pays `m` entries, not one more"
+file = "proofs/aeneas/lean/Sched/OwedPay.lean"
+find = "(hc : cnt t < m)"
+replace = "(hc : cnt t ≤ m)"
+expect = ["Sched/OwedPay.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-stretch-does-not-advance"
+kills = "WPathC.run (Sched/EntryCallsAll.lean, 2026-12-15): a stretch of the machine with the window advances the step its condition is indexed by"
+file = "proofs/aeneas/lean/Sched/EntryCallsAll.lean"
+find = "ok i τ0 m0 (m + 1) (l ++ takenM τ τ') τ'"
+replace = "ok i τ0 m0 m (l ++ takenM τ τ') τ'"
+expect = ["Sched/EntryCallsAll.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-controller-run-longer"
+kills = "rungc_rungs (Sched/EntryCallsAll.lean, 2026-12-15): an execution on the controller's active set is, step for step, one by its selection, so the condition on step `n` is kept"
+file = "proofs/aeneas/lean/Sched/EntryCallsAll.lean"
+find = "    RunG (MStepS ki ai ti tables hv pv group) ok τ1 m τ := by"
+replace = "    RunG (MStepS ki ai ti tables hv pv group) ok τ1 (m + 1) τ := by"
+expect = ["Sched/EntryCallsAll.lean"]
+prover = "lean"
