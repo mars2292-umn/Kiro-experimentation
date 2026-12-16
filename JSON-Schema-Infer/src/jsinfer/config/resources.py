@@ -43,6 +43,7 @@ SYNTH_MAX_DEPTH: Final = "synth.max_depth"
 SYNTH_MAX_NODES: Final = "synth.max_nodes"
 SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
 ECE_BINS: Final = "ece.bins"
+TRAIN_MAX_SCHEMAS: Final = "train.max_schemas"
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,8 @@ _count(SYNTH_MAX_NODES, 2_000)
 _count(SYNTH_MAX_SCHEMA_NODES, 200_000)
 # The confidence bins of the expected calibration error the training manifest records.
 _count(ECE_BINS, 15)
+# The training-split and validation-split schemas one training run uses, together.
+_count(TRAIN_MAX_SCHEMAS, 2_000)
 
 
 def spec(name: str) -> SettingSpec:

@@ -53,8 +53,7 @@ from jsinfer.decide.engine import MDL_TECHNIQUE
 from jsinfer.deps.cooccurrence import MIN_CONFIDENCE, MIN_SUPPORT, Pair, cooccurrence, derives, mine, reduce_rules, select, supported
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.io.load import load_schema
-from jsinfer.learn.bundle import ModelBundle
-from jsinfer.learn.decision_models import Omission
+from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
 from jsinfer.learn.labels import SchemaGraph
 from jsinfer.learn.trainer import observed_values, schema_paths
 from jsinfer.structure.variants import (
@@ -65,7 +64,6 @@ if TYPE_CHECKING:
     from jsinfer.learn.synth import GeneratedCollection
 
 NO_EXAMPLE: Final = "the validation split has no example for the Decision_Point kind"
-TECHNIQUE_OFF: Final = "its Technique is disabled"
 COMPANION_OMITTED: Final = "another Learned_Threshold of its Technique is omitted"
 
 

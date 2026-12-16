@@ -148,7 +148,7 @@ def _uniform(low: float, high: float) -> Any:
 
 
 # The range of each field of the configuration, and whether its values are integers.
-_RANGES: Final[dict[str, tuple[float, float | None, bool]]] = {
+GENERATOR_RANGES: Final[dict[str, tuple[float, float | None, bool]]] = {
     "size": (1, None, True), "presence": (0, 1, False), "array_length": (0, None, True), "enum_skew": (0, None, False),
 }  # fmt: skip
 
@@ -167,7 +167,7 @@ class GeneratorConfig:
 
     def __post_init__(self) -> None:
         problems = []
-        for name, (low, high, integral) in _RANGES.items():
+        for name, (low, high, integral) in GENERATOR_RANGES.items():
             problem = getattr(self, name).problem(low, high, integral=integral)
             if problem is not None:
                 problems.append(Problem((), (), f"the generator's {name}: {problem}"))
@@ -176,7 +176,7 @@ class GeneratorConfig:
 
     def draw(self, name: str, stream: np.random.Generator) -> int | float:
         """One value of the field ``name``."""
-        return getattr(self, name).draw(stream, integral=_RANGES[name][2])
+        return getattr(self, name).draw(stream, integral=GENERATOR_RANGES[name][2])
 
 
 @dataclass(frozen=True)

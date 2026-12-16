@@ -42,6 +42,7 @@ from jsinfer.core.report import ReportBuilder
 from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
 from jsinfer.learn.bundle import ModelBundle, decision_model_artifact, record_substitution
+from jsinfer.learn.features import feature_spec
 
 if TYPE_CHECKING:
     from jsinfer.decide.engine import DecisionEngine
@@ -202,7 +203,6 @@ def make_context(
     answered already: in the worker processes of a run.
     """
     from jsinfer.decide.engine import DecisionEngine  # noqa: PLC0415 - the engine imports this module
-    from jsinfer.learn.features import feature_spec  # noqa: PLC0415 - so do the featurizers
     from jsinfer.mdl.scorer import MDLScorer  # noqa: PLC0415
 
     config = config if config is not None else RunConfiguration()

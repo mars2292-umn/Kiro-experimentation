@@ -19,7 +19,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
         "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.timeout_s": 30.0,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
-            "ece.bins": 15,
+            "ece.bins": 15, "train.max_schemas": 2000,
         "workers": os.cpu_count() or 1,
     }  # fmt: skip
     assert set(registry.sample_params()) <= set(RESOURCES)

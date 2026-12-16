@@ -751,6 +751,10 @@ class Trainer:
 11. Write metrics and the manifest.
 12. Write the bundle atomically (temp directory + rename).
 
+The stages are functions registered by name in `STAGES`. A stage whose Technique is not enabled records its artifacts as omitted. Where examples are handed to a fit, their split tags are compared with the split the fit is for and with the Schema_Split (21.3). Any error of a stage becomes a `TrainingError` with the name of the stage.
+
+**Training configuration.** `train.toml` has the tables `[inputs]` (`corpus_manifest`, `schema_split`, and an optional list `schemas`), `[run]` (`seed`, `workers`), `[generator]` (one distribution for each field of the `GeneratorConfig`, for example `size = {distribution = "uniform", low = 1, high = 40}`), `[techniques]`, and `[resources]` (every Resource_Parameter but `workers`). Paths are relative to the file. Each setting outside the last two tables has a `TrainingSetting` in a registry, with its default and its check; the last two are checked as a Run_Configuration checks them. One `ConfigError` names every offending setting. The manifest records every setting, the defaults included, with the paths as they were given. The Technique toggles decide which artifacts are made, and they hold in the runs that fit the Learned_Thresholds; the oracle runs of the featurization keep their own fixed set of Techniques.
+
 Any unrecoverable stage error removes the temp directory and exits non-zero (21.8). Missing classes or examples omit the artifact and record why (20.8, 21.9, 22.11).
 
 ### Evaluation_Harness and Baseline_Adapters (Requirements 30–35)
@@ -1042,7 +1046,7 @@ Fitting is a deterministic grid search that maximizes the objective on validatio
 
 Resource_Parameters and their defaults: `ingest.chunk_size` 2,000; `soundness.max_passes` 5; `minhash.perm` 128; `lsh.bands` 32; `variants.max_components` 10; `variants.em_max_iter` 100 and `variants.em_tol` 1e-6 (Bernoulli-mixture EM); `fpgrowth.min_support` 2 objects; `fpgrowth.max_itemsets` 2,000 (and itemsets of at most 8 fields); `exclusion.max_members` 64 and `exclusion.max_cliques` 2,000 (the maximal cliques of the co-absence graph are exponential in the members); `patterns.max_alternatives` 4; `patterns.attempt_budget` 200; `trees.max_depth` 4; `trees.max_values` 32; `outliers.hash_dims` 256; `iforest.n_estimators` 200; sample sizes `sample.dbscan` 5,000 signatures, `sample.hdbscan` 5,000 signatures, `sample.lof` 20,000 documents, `sample.fpgrowth` 50,000 objects, `sample.bmf` 20,000, `sample.trees` 50,000, `sample.fd` 100,000, `sample.patterns` 20,000 distinct values, `sample.changepoint` 20,000; `nearest.ref_depth` 8; `nearest.next` 5; `synth.collections_per_schema` 3; `synth.doc_attempts` 50; `synth.max_depth` 6; `synth.max_nodes` 2,000; `synth.max_schema_nodes` 200,000; `train.max_schemas` 2,000; `ece.bins` 15; `bootstrap.resamples` 2,000; `subschema.timeout_s` 30; `bench.run_timeout_s` 1,800; `ds.max_iter` 100; `ds.tol` 1e-6.
 
-`train.max_schemas` caps the training-split and validation-split schemas one training run uses, together; its default is chosen so that training fits the 29.9 budget on the Reference_Laptop. When the splits hold more, the Trainer samples each split's sorted schema ids in proportion to the split's size with `rng("train.subset", split)`, and the manifest lists the schemas used per split (21.2); schemas left out by the cap are not excluded schemas.
+`train.max_schemas` caps the training-split and validation-split schemas one training run uses, together; its default is chosen so that training fits the 29.9 budget on the Reference_Laptop. When the splits hold more, the Trainer samples each split's sorted schema ids in proportion to the split's size with `rng("train.subset", split)`, and the manifest lists the schemas used per split (21.2); schemas left out by the cap are not excluded schemas. Each split gets its share rounded to the nearest, and at least one schema if it has any and the cap is 2 or more, since nothing can be calibrated without a validation-split schema.
 
 ### Model_Bundle and training manifest
 
@@ -1068,6 +1072,8 @@ Main manifest fields:
 - **Generation:** `collections [{schema_id, k, split, sampled_params}]`, `example_exclusions {kind: {cause: count}}`.
 - **Artifacts:** `omitted_artifacts [{artifact, reason, class_counts}]`, `metrics {model: {n_val, acc, macro_f1, ece_before, ece_after}}`, `labeling_functions [{id, kind, source, coverage, conflict, est_acc, measured_acc}]` (null where a function never votes), `ws_examples {kind: n}`.
 - **Integrity:** `artifacts {name: {path, sha256}}` lists every file under `models/` and `corpus/` with the SHA-256 of its bytes.
+
+Lists and object keys of the manifest have one fixed order, and models are pickled with a fixed protocol and without compression, so two equal runs write the same bytes but for `bundle_id` and `created`; `comparable(manifest)` removes these two. The writer refuses to write an artifact that the manifest lists as omitted.
 
 Joblib files are pickles, and unpickling can run arbitrary code, so only trusted bundles should be loaded; the user documentation says so. The reader verifies an artifact's SHA-256 before it unpickles or reads the file, and treats a missing file or a digest mismatch as a missing artifact: the Fallback_Behavior applies and the substitution is recorded with cause `checksum` (21.10). The digest catches corrupted or swapped files, not a malicious bundle whose manifest matches its files. `thresholds.json` and `feature_spec.json` are plain JSON, validated when read. The loader checks `feature_spec.json` against the running featurizer and treats a mismatch as a missing model (21.10).
 

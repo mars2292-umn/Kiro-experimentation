@@ -15,7 +15,6 @@ the same packages, whatever the number of cores.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
 
@@ -29,9 +28,9 @@ from jsinfer.bench.splits import TRAIN, VAL
 from jsinfer.config.resources import ECE_BINS, defaults
 from jsinfer.core.determinism import rng
 from jsinfer.core.workers import single_threaded
-from jsinfer.learn.bundle import decision_model_artifact
+from jsinfer.learn.bundle import Omission, decision_model_artifact
 from jsinfer.learn.features import FEATURE_VERSION
-from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind, Label
+from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind
 
 if TYPE_CHECKING:
     from jsinfer.learn.trainer import KindExamples
@@ -42,15 +41,6 @@ NO_TRAINING_EXAMPLE: Final = "the training split has no labeled example of the k
 NO_VALIDATION_EXAMPLE: Final = "the validation split has no labeled example of the kind"
 ONE_CLASS: Final = "the training split has no example of one of the two classes"
 ONE_VALIDATION_CLASS: Final = "the validation split has no example of one of the two classes, so the model cannot be calibrated"
-
-
-@dataclass(frozen=True)
-class Omission:
-    """An artifact the Model_Bundle goes without, as the training manifest records it."""
-
-    artifact: str
-    reason: str
-    class_counts: Mapping[Label, int] | None = None  # of the examples of the split the reason names; None where it does not apply
 
 
 @dataclass(frozen=True, eq=False)
