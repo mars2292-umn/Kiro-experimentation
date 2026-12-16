@@ -39,7 +39,9 @@ dispatched.
     the allowance is then spent. **Assumed, not derived: at most one
     Budget event is taken ahead of one owed vector** (a second has no
     transition). A Budget event that ends the Job or that the Kernel
-    answers with a response is not in this transition.
+    answers with a response is not in this transition. Since 2026-12-16
+    the Kernel arms no compare for the Budget event while a vector waits
+    (`entry::hold_core`), and `Sched/BudgetHold.lean` needs no `bev` step.
   - `take`: as `LtStep.take`, of a vector no owed vector outranks.
   - `ldisp`: as `LtStep.ldisp`.
   - `drop`: the core of a stub whose Task is still eligible and that

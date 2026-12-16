@@ -62,7 +62,8 @@ are done there and the third stays assumed.** As written before it:
    proven.
 3. At most one Budget event ahead of one owed vector (`bev`) stays
    assumed; with (1) it would follow from the controller taking the owed
-   vector before a second Job starts.
+   vector before a second Job starts. (2026-12-16: the Kernel's last step
+   of an entry removes the event itself, `Sched/BudgetHold.lean`.)
 
 Assumed here: what `Sched/NvicPending.lean` assumes of the tables and the
 levels (`Nv.LevelsOk`, `Nv.VectorsOk`), and the invariant `Inv` at the

@@ -52,7 +52,8 @@ is taken ahead of one owed vector (`bev`), and the times. Since
 dispatched Job's own vector, `NStep.sec`), and the statement over the
 pending-bit machine is `Sched/NvicStaleRun.lean`: there the controller's
 rule and that the stale stub's core runs only for an owed vector are
-derived for the run beside an execution. Handwritten; no `sorry`.
+derived for the run beside an execution. Since 2026-12-16 the third is not
+assumed there either: `Sched/BudgetHold.lean`. Handwritten; no `sorry`.
 -/
 
 namespace P18

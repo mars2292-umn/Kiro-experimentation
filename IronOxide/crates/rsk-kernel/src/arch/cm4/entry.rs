@@ -52,7 +52,7 @@ use vstd::prelude::*;
 
 use super::plan::{compare_target, top_active, frame_in_stack, plan_frame, ArchState, LevelRecord, MAX_INSTANT, BootExpect, DmaCfg, SignalCfg, EndpointCfg, MAX_ENDPOINTS, MAX_CHANNELS, MAX_ROLES, MAX_ROLE_SLOTS};
 use super::ghostv::{no_job_in_progress, ghost_snap, ghost_int, ghost_partition, ghost_seq_empty, ghost_seq_push_u8, ghost_seq_push_usize, ghost_seq_drop_last};
-use crate::arch::bound::{encode_level, KernelOps};
+use crate::arch::bound::{encode_level, BudgetNext, KernelOps};
 use crate::hw_model;
 use crate::logic::log::{EV_HARDFAULT, EV_PANIC, EV_UNBOUND_IRQ, EV_DMA_REJECTED, EV_API_MISUSE, EV_ENDPOINT_FULL, EV_PROTOCOL_VIOLATION, EV_MESSAGE_REJECTED, EV_STACK_VIOLATION};
 use crate::logic::mpu::View;
@@ -465,6 +465,20 @@ pub trait KernelArch: Sized {
     fn boot_info(&self) -> u32;
 }
 
+/// The one reading of the interrupt controller's pending bits the Kernel
+/// makes, apart from `KernelArch` (2026-12-16, `hold_core`).
+pub trait PendRead: KernelArch {
+    /// Ghost: `p` is what the controller's pending bit of exception `n` read.
+    spec fn pend_reading(&self, n: u16, p: bool) -> bool;
+    /// What counts as a reading of the time base is the hardware's, not
+    /// one value's of this type.
+    proof fn lemma_clock_reading(&self, other: &Self, t: u64)
+        ensures self.clock_reading(t) == other.clock_reading(t);
+    /// Whether the interrupt of exception number `n` is pending (HW-05).
+    fn pending(&self, n: u16) -> (p: bool)
+        ensures self.pend_reading(n, p);
+}
+
 /// The Endpoint table of a `Tables` as a specification: uninterpreted, the
 /// generated constants (A-P2, Verification_Plan 5.15).
 pub uninterp spec fn spec_endpoint_of<T: ?Sized>(t: &T, i: int) -> EndpointCfg;
@@ -582,6 +596,12 @@ pub open spec fn dwt_reading(c: u32) -> bool {
     exists|s: super::drivers::RegState| c == #[trigger] s.mem[super::drivers::addr::DWT_CYCCNT]
 }
 
+/// `p` is a reading of the pending bit of exception `n` in some state of the
+/// register file (as `dwt_reading`: it names where the value came from).
+pub open spec fn pending_reading(n: u16, p: bool) -> bool {
+    exists|s: super::drivers::RegState| p == #[trigger] super::drivers::line_reading(s, n)
+}
+
 /// The Cortex-M4F registers behind `KernelArch`. The ghost `model` is the
 /// state the Kernel has written since this value was created (one value
 /// per entry point); the five trusted functions below are the whole
@@ -595,6 +615,25 @@ pub struct Cm4Hw {
 impl Cm4Hw {
     pub fn new() -> Cm4Hw {
         Cm4Hw { model: Ghost(arbitrary()), dropped: Ghost(false), discarded: Ghost(false) }
+    }
+}
+
+impl PendRead for Cm4Hw {
+    open spec fn pend_reading(&self, n: u16, p: bool) -> bool {
+        pending_reading(n, p)
+    }
+
+    proof fn lemma_clock_reading(&self, other: &Self, t: u64) {
+    }
+
+    /// The register driver `drivers::nvic_is_pending` on `Mmio`.
+    #[inline(always)]
+    fn pending(&self, n: u16) -> (p: bool) {
+        let mut r = super::drivers::Mmio::new();
+        let ghost s = r.model@;
+        let p = super::drivers::nvic_is_pending(&mut r, n);
+        assert(p == super::drivers::line_reading(s, n));
+        p
     }
 }
 
@@ -1038,10 +1077,86 @@ fn rearm_compare<A: KernelArch>(hw: &mut A, at: u64)
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
         final(hw).hw().compare.is_some(),
         final(hw).hw().stops == old(hw).hw().stops,
+        // Only the compare changes (2026-12-16).
+        final(hw).hw() == (HwModel { compare: final(hw).hw().compare, ..old(hw).hw() }),
+        final(hw).svc_dropped() == old(hw).svc_dropped(),
+        final(hw).stacking_discarded() == old(hw).stacking_discarded(),
 {
     let now = hw.now();
     let target = if at <= now || now > MAX_INSTANT { at } else { compare_target(now, at) };
     hw.apply(Action::RearmCompare(target));
+}
+
+/// Whether a Task's dispatch vector is pending that the controller takes
+/// before the executing Job goes on: its Priority is above the level
+/// BASEPRI masks (`basepri_now`). Its Task's Release may have been dropped
+/// by a response since the vector was pended; the stub then dispatches
+/// nothing, and its entry still comes first.
+#[inline(always)]
+fn dispatch_waiting<K: KernelOps, A: PendRead, T: Tables>(k: &K, hw: &A, tables: &T) -> (w: bool)
+    requires k.inv(), tables_wf(tables, k.task_count_spec()),
+{
+    let masked = k.basepri_now();
+    let n = k.task_count();
+    let mut waiting = false;
+    let mut t: usize = 0;
+    while t < n
+        invariant k.inv(), tables_wf(tables, k.task_count_spec()), n <= 255, t <= n, n as int == k.task_count_spec(),
+        decreases n - t,
+    {
+        if !waiting && hw.pending(tables.dispatch_vector(t as u8)) {
+            let level = k.job_info(t as u8).priority;
+            if level >= 1 && (masked == 0 || encode_level(level) < masked) {
+                waiting = true;
+            }
+        }
+        t += 1;
+    }
+    waiting
+}
+
+/// The last step of every Kernel entry that returns (2026-12-16), after the
+/// entry's core: **no Budget event has a timer entry of its own ahead of a
+/// dispatch vector that is taken first.**
+///
+/// The time base's interrupt is above every dispatch vector. `settle`
+/// disarms the executing Job's Budget event while a dispatch is pending,
+/// but a vector whose Task's Release was dropped after it was pended is
+/// still taken, with no Task selected: a Budget event that came due then
+/// was served in a timer entry of its own before it, and after an event
+/// that found no Overrun, or the end of a Job, another could follow. The
+/// analysis has one Budget event for a dropped Release.
+///
+/// While such a vector waits (`dispatch_waiting`), or this entry was nested
+/// in the entry window of a dispatch stub (`nested`: that stub's core comes
+/// first), the compare is armed for the earliest of the other events. The
+/// Budget event stays armed in the Kernel's state, at its instant: an entry
+/// of another event serves it when it is due. No Job executes until the
+/// waiting vector's own entry has ended, which comes here again and, having
+/// dispatched nothing (`rearm`), arms the compare for every event; every
+/// other entry that returns to a Job has done so in its core
+/// (`apply_core`, `dispatch_job_core`).
+///
+/// Only the compare changes. One copy for its five callers: inlined, the demo outgrows KFLASH.
+#[inline(never)]
+pub fn hold_core<K: BudgetNext, A: PendRead, T: Tables>(k: &K, hw: &mut A, tables: &T, nested: bool, rearm: bool)
+    requires k.inv(), tables_wf(tables, k.task_count_spec()),
+    ensures final(hw).hw() == (HwModel { compare: final(hw).hw().compare, ..old(hw).hw() }),
+        final(hw).svc_dropped() == old(hw).svc_dropped(),
+        final(hw).stacking_discarded() == old(hw).stacking_discarded(),
+{
+    if nested || dispatch_waiting(k, hw, tables) {
+        match k.budget_next() {
+            Some((_, Some(at))) => rearm_compare(hw, at),
+            Some((_, None)) => hw.apply(Action::CancelCompare),
+            None => {}
+        }
+    } else if rearm {
+        match k.next_compare() {
+            Some(at) => rearm_compare(hw, at),
+            None => {}
+        }
+    }
 }
 
 /// Applies the Kernel's hardware-facing state after a transition: BASEPRI
@@ -1443,6 +1558,15 @@ pub proof fn lemma_pends_same<K: KernelOps, T: Tables>(k1: &K, tables: &T, h0: H
     ensures pends_only(k1, tables, h0, h1, no_others()),
 {
     lemma_pends_none(k1, tables, h0, h1, no_others());
+}
+
+/// `pends_only` of an entry whose last step (`hold_core`) changed no
+/// pending bit.
+pub proof fn lemma_pends_held<K: KernelOps, T: Tables>(k1: &K, tables: &T, h0: HwModel, h1: HwModel, h2: HwModel, others: ISet<int>)
+    requires pends_only(k1, tables, h0, h1, others), h2.pending == h1.pending,
+    ensures pends_only(k1, tables, h0, h2, others),
+{
+    reveal(pends_only);
 }
 
 /// `lemma_pends_none` and `lemma_pends_applied` with the pending sets equal, for any `others`.

@@ -446,7 +446,7 @@ Regenerating the translation:
 cd crates/rsk-kernel
 D='crate::arch::cm4::drivers'
 ../../../aeneas/charon/bin/charon cargo --preset=aeneas \
-    --start-from "$D::nvic_enable,$D::nvic_disable,$D::nvic_set_pending,$D::nvic_clear_pending,$D::nvic_set_priority,$D::set_prigroup_all_preempt,$D::set_nonbasethrdena,$D::set_disdefwbuf,$D::set_kernel_exception_priorities,$D::svc_clear_pending,$D::stacking_fault_discard,$D::fpu_configure_eager,$D::mpu_enable_background,$D::dwt_enable,$D::timer0::now,$D::timer0::arm,$D::timer0::ack,$D::timer0::cancel,$D::timer0::rearm" \
+    --start-from "$D::nvic_enable,$D::nvic_disable,$D::nvic_set_pending,$D::nvic_is_pending,$D::nvic_clear_pending,$D::nvic_set_priority,$D::set_prigroup_all_preempt,$D::set_nonbasethrdena,$D::set_disdefwbuf,$D::set_kernel_exception_priorities,$D::svc_clear_pending,$D::stacking_fault_discard,$D::fpu_configure_eager,$D::mpu_enable_background,$D::dwt_enable,$D::timer0::now,$D::timer0::arm,$D::timer0::ack,$D::timer0::cancel,$D::timer0::rearm" \
     --dest-file /tmp/drivers.llbc -- --lib
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/drivers-out /tmp/drivers.llbc
 cp /tmp/drivers-out/Drivers.lean ../../proofs/aeneas/lean/Hw/Drivers.lean
@@ -533,6 +533,24 @@ cd crates/rsk-kernel
 ../../../aeneas/bin/aeneas -backend lean -dest /tmp/svc-out /tmp/svc.llbc
 # Sched/SvcShell.lean: the header of that file, then the four definitions of /tmp/svc-out/Svc.lean
 ```
+
+`lean/Sched/HoldCore.lean` and `lean/Sched/EntryShells.lean` (2026-12-16)
+hold the last step of every Kernel entry (`entry::hold_core`, with
+`Slots::next_except`, `BudgetNext` and `PendRead`) and the three entry
+shells that no other file has. Both, and since that date `SvcShell.lean`
+too, come from one run: the command for `Sched/Kernel.lean` above with
+these added to its `--start-from`, and `C='crate::arch::cm4'`,
+`E="$C::entry"`, `B='{impl crate::arch::bound::BudgetNext for _}'`:
+
+```sh
+$E::hold_core,$B::budget_next,$C::irq_entry_shell,$C::svc_shell,$C::svc_check_shell,$C::epilogue_shell,$C::fault_shell
+```
+
+The run's other definitions are those of `Sched/Kernel.lean`. What is
+proven over them: `Sched/HoldSpec.lean` (the last step), `CmpCores.lean`
+(the compare when a core returns), `BudgetHold.lean` (Property 18 without
+the one-Budget-event assumption), `HoldReg.lean` with `Hw/IsPending.lean`
+(the same on the register model).
 
 `lean/Sched/MpuDrivers.lean` (2026-12-15) holds the MPU load and its
 encoders (`drivers::mpu`); the run's types and the trait `Regs` are those

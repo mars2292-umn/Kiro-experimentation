@@ -236,8 +236,28 @@ def arch.cm4.drivers.nvic_set_pending
     let i4 ← 1#u32 <<< i3
     RegsInst.write r i2 i4
 
+/-- [rsk_kernel::arch::cm4::drivers::nvic_is_pending]:
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 295:0-302:1
+    Visibility: public -/
+def arch.cm4.drivers.nvic_is_pending
+  {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
+  Result (Bool × R)
+  := do
+  let o ← arch.cm4.drivers.irq_of n
+  match o with
+  | none => ok (false, r)
+  | some irq =>
+    let i ← irq / 32#u32
+    let i1 ← 4#u32 * i
+    let i2 ← arch.cm4.drivers.addr.NVIC_ISPR + i1
+    let (i3, r1) ← RegsInst.read r i2
+    let i4 ← irq % 32#u32
+    let i5 ← 1#u32 <<< i4
+    let i6 ← lift (i3 &&& i5)
+    ok (i6 != 0#u32, r1)
+
 /-- [rsk_kernel::arch::cm4::drivers::nvic_clear_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 286:0-295:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 306:0-315:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_clear_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16) :
@@ -255,7 +275,7 @@ def arch.cm4.drivers.nvic_clear_pending
     RegsInst.write r i2 i4
 
 /-- [rsk_kernel::arch::cm4::drivers::nvic_set_priority]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 299:0-308:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 319:0-328:1
     Visibility: public -/
 def arch.cm4.drivers.nvic_set_priority
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (n : Std.U16)
@@ -270,7 +290,7 @@ def arch.cm4.drivers.nvic_set_priority
     RegsInst.write_u8 r i encoded
 
 /-- [rsk_kernel::arch::cm4::drivers::set_prigroup_all_preempt]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 318:0-324:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 338:0-344:1
     Visibility: public -/
 def arch.cm4.drivers.set_prigroup_all_preempt
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -283,7 +303,7 @@ def arch.cm4.drivers.set_prigroup_all_preempt
   RegsInst.write r1 arch.cm4.drivers.addr.AIRCR i4
 
 /-- [rsk_kernel::arch::cm4::drivers::set_nonbasethrdena]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 329:0-335:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 349:0-355:1
     Visibility: public -/
 def arch.cm4.drivers.set_nonbasethrdena
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (on : Bool) :
@@ -300,7 +320,7 @@ def arch.cm4.drivers.set_nonbasethrdena
     RegsInst.write r1 arch.cm4.drivers.addr.CCR i1
 
 /-- [rsk_kernel::arch::cm4::drivers::set_disdefwbuf]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 339:0-345:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 359:0-365:1
     Visibility: public -/
 def arch.cm4.drivers.set_disdefwbuf
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) (on : Bool) :
@@ -317,7 +337,7 @@ def arch.cm4.drivers.set_disdefwbuf
     RegsInst.write r1 arch.cm4.drivers.addr.ACTLR i1
 
 /-- [rsk_kernel::arch::cm4::drivers::set_kernel_exception_priorities]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 350:0-359:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 370:0-379:1
     Visibility: public -/
 def arch.cm4.drivers.set_kernel_exception_priorities
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -334,7 +354,7 @@ def arch.cm4.drivers.set_kernel_exception_priorities
   RegsInst.write r4 arch.cm4.drivers.addr.SHCSR i5
 
 /-- [rsk_kernel::arch::cm4::drivers::svc_clear_pending]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 369:0-380:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 389:0-400:1
     Visibility: public -/
 def arch.cm4.drivers.svc_clear_pending
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -349,7 +369,7 @@ def arch.cm4.drivers.svc_clear_pending
   else ok r1
 
 /-- [rsk_kernel::arch::cm4::drivers::stacking_fault_discard]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 389:0-403:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 409:0-423:1
     Visibility: public -/
 def arch.cm4.drivers.stacking_fault_discard
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -368,7 +388,7 @@ def arch.cm4.drivers.stacking_fault_discard
   else ok r1
 
 /-- [rsk_kernel::arch::cm4::drivers::fpu_configure_eager]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 411:0-422:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 431:0-442:1
     Visibility: public -/
 def arch.cm4.drivers.fpu_configure_eager
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R)
@@ -398,7 +418,7 @@ def arch.cm4.drivers.fpu_configure_eager
     RegsInst.write r4 arch.cm4.drivers.addr.CPACR c
 
 /-- [rsk_kernel::arch::cm4::drivers::mpu_enable_background]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 426:0-430:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 446:0-450:1
     Visibility: public -/
 def arch.cm4.drivers.mpu_enable_background
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -407,7 +427,7 @@ def arch.cm4.drivers.mpu_enable_background
   RegsInst.write r arch.cm4.drivers.addr.MPU_CTRL i1
 
 /-- [rsk_kernel::arch::cm4::drivers::dwt_enable]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 434:0-445:1
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 454:0-465:1
     Visibility: public -/
 def arch.cm4.drivers.dwt_enable
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -421,49 +441,49 @@ def arch.cm4.drivers.dwt_enable
   RegsInst.write r4 arch.cm4.drivers.addr.DWT_CTRL i2
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::TASKS_CAPTURE1]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 459:4-459:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 479:4-479:42
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.TASKS_CAPTURE1 : Std.U32 := 68#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::EVENTS_COMPARE0]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 460:4-460:43
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 480:4-480:43
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.EVENTS_COMPARE0 : Std.U32 := 320#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::INTENSET]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 461:4-461:36
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 481:4-481:36
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.INTENSET : Std.U32 := 772#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::INTENCLR]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 462:4-462:36
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 482:4-482:36
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.INTENCLR : Std.U32 := 776#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::CC0]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 463:4-463:31
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 483:4-483:31
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.CC0 : Std.U32 := 1344#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::CC1]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 464:4-464:31
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 484:4-484:31
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.CC1 : Std.U32 := 1348#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::TIMER0_VECTOR]
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 466:4-466:42
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 486:4-486:42
     Visibility: public -/
 @[global_simps, irreducible]
 def arch.cm4.drivers.timer0.TIMER0_VECTOR : Result Std.U16 := 16#u16 + 8#u16
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::now]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 474:4-484:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 494:4-504:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.now
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :
@@ -479,7 +499,7 @@ def arch.cm4.drivers.timer0.now
   ok (i2, r2, e1)
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::arm]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 509:4-528:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 529:4-548:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.arm
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :
@@ -502,7 +522,7 @@ def arch.cm4.drivers.timer0.arm
   else ok (post, r3, e1)
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::ack]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 531:4-536:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 551:4-556:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.ack
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -511,7 +531,7 @@ def arch.cm4.drivers.timer0.ack
   RegsInst.write r i 0#u32
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::cancel]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 553:4-561:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 573:4-581:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.cancel
   {R : Type _} (RegsInst : arch.cm4.drivers.Regs R) (r : R) : Result R := do
@@ -526,7 +546,7 @@ def arch.cm4.drivers.timer0.cancel
   arch.cm4.drivers.nvic_clear_pending RegsInst r3 i3
 
 /-- [rsk_kernel::arch::cm4::drivers::timer0::rearm]:
-    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 585:4-606:5
+    Source: 'crates/rsk-kernel/src/arch/cm4/drivers.rs', lines 605:4-626:5
     Visibility: public -/
 def arch.cm4.drivers.timer0.rearm
   {R : Type _} {E : Type _} (RegsInst : arch.cm4.drivers.Regs R) (ExtendInst :

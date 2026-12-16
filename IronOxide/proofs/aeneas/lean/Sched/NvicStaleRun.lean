@@ -62,7 +62,11 @@ take a HardFault attributed to the Kernel: they end in the safe state
 - The Budget event ahead of an owed vector: a Job's transition inside a
   Kernel entry other than a supervisor call (a Budget event) is admitted
   where no owed vector can be taken (`GHeld`), or as `KNStep.bev` with
-  its premises (one event per owed vector). Not derived.
+  its premises (one event per owed vector). Not derived here; since
+  2026-12-16 `Sched/BudgetHold.lean` states Property 18 without it, for
+  executions in which each entry has its last step (`entry::hold_core`).
+  For that step `JR` has had since that day the step `wenv`: the hardware
+  changes while a stub waits.
 - For a deferred entry with its time (`wdefer`): the vector was enabled
   when the controller took it (`hen`), and its group priority is more
   urgent than the waiting stub's (`htk`, the controller's rule; that its
@@ -514,6 +518,17 @@ inductive JR (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
       (hseg : Seg σ1.b.cfg P (wantW pv vector σ.hw a n) (GHeld σ1.b.cfg) y y')
       (hk : y'.x.k = b'.kernel) :
       JR ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, some n, a⟩ y'
+  /-- The hardware changes while a stub waits (2026-12-16): time passes, the
+  peripherals run, the last step of a nested entry writes the compare. No
+  bit of a dispatch vector is set or cleared. -/
+  | wenv (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (y : KNSt NT NR NP NL NS NE)
+      (h : JR ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y) (hs : σ.safe = false)
+      (hw1 : A) (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
+      (hfr : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
+        (pv σ.hw).pend (vector u) = true)
+      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true) :
+      JR ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a⟩ y
   /-- The stub's core dispatches its Task. `sec`: its own vector is
   pending when the core returns (pended again inside the window); the
   vector is owed from here on, on the Job's account. -/
@@ -1076,6 +1091,8 @@ theorem jr_rec {P : Params} {σ1 : MS NT NR NP NL NS NE A} {τ : MSL NT NR NP NL
     intro hw; cases hw
   | wobs σ n a y y' hjr hs b' he hseg hk ih =>
     intro hw; cases hw
+  | wenv σ n a y hjr hs hw1 hev hfr hne ih =>
+    intro hw; cases hw
   | wcoreD σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
       hrest hks t hbt' pc c k1 hc0 hel hdk sec hsec hpost hk ih =>
     intro _
@@ -1419,6 +1436,22 @@ theorem jr_sim [HSpec ai hv] [PSpec ai pv] (hb : IsBoundT ki) (hNT : NT.val ≤ 
     cases hn'
     exact ⟨m, t, hmn, hbnd, hseg.late.trans hlate, fun _ => ⟨obs_invw hWi ho, hex'⟩, ds, hx',
       fun _ => hoff hs⟩
+  | wenv σ n a y hjr hs hw1 hev hfr hne ih =>
+    obtain ⟨hcf, hy, hkk, _, hsome⟩ := ih
+    obtain ⟨m, t, hmn, hbnd, hlate, hW, hDS⟩ := hsome n rfl
+    obtain ⟨hWi, hexw⟩ := hW hs
+    obtain ⟨ds, hx, hoff⟩ := hDS
+    refine ⟨hcf, hy, hkk, (fun hn => by cases hn), fun n' hn' => ?_⟩
+    cases hn'
+    refine ⟨m, t, hmn, hbnd, hlate, fun _ => ⟨env_invw hWi hev, fun u hu => ?_⟩, ds, hx,
+      fun _ u hu => ⟨(hoff hs u hu).1, off_kept (fun m hm => hne m hm)
+        (hdvt u (hoff hs u hu).1) (hoff hs u hu).2⟩⟩
+    rw [hexw u hu]
+    have e : (pv hw1).pend (vector u) = true ↔ (pv σ.hw).pend (vector u) = true :=
+      ⟨hfr u hu, (hev.2 _ (hdvt u hu)).1⟩
+    unfold PdW
+    dsimp only
+    rw [e]
   | wcoreD σ n a a' y y1 y' hjr hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe
       hrest hks t hbt' pc c k1 hc0 hel hdk sec hsec hpost hk ih =>
     obtain ⟨hcf, hy, hkk, _, hsome⟩ := ih

@@ -149,6 +149,8 @@ theorem no_low_window_opens_machine [HSpec ai hv] [PSpec ai pv]
         simp [takenM] at hn1
       | wobs σ n' a hsf b' he =>
         simp [takenM] at hn1
+      | wenv σ n' a hsf hw1 hev =>
+        simp [takenM] at hn1
 
 /-- **A waiting Task sits through at most one window of a lower Priority,
 on the machine**: of the windows a stretch meets in which the level of

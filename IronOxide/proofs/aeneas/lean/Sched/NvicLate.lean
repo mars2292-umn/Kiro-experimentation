@@ -539,6 +539,12 @@ inductive MStepL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE)
       (hs : σ.safe = false) (b' : arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b') :
       MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨⟨b', σ.hw, false⟩, some n, a⟩
+  -- 2026-12-16: the hardware changes while the stub waits (time passes, the
+  -- peripherals run, an entry's last step writes the compare): BASEPRI and
+  -- the dispatch vectors' bits as in `MStep.env`.
+  | wenv (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (hs : σ.safe = false) (hw1 : A) (hev : EnvHw hv pv (DV ti tables) σ.hw hw1) :
+      MStepL ki ai ti tables hv pv group ⟨σ, some n, a⟩ ⟨{ σ with hw := hw1 }, some n, a⟩
 
 /-- The states an execution of that machine reaches from `σ1`. -/
 inductive ExecL (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
@@ -609,6 +615,16 @@ theorem obs_invw {σ : MS NT NR NP NL NS NE A} {a : arch.cm4.plan.ArchState} {n 
   · dsimp only at ht ⊢
     rw [hs, hc] at ht
     exact hW.sel t ht
+
+/-- **A change of the hardware keeps the window's invariant** (2026-12-16):
+BASEPRI is as it was and no bit of a dispatch vector is cleared. -/
+theorem env_invw {σ : MS NT NR NP NL NS NE A} {a : arch.cm4.plan.ArchState} {n : Nat} {hw1 : A}
+    (hW : InvW ti tables hv pv vector σ a n) (hev : EnvHw hv pv (DV ti tables) σ.hw hw1) :
+    InvW ti tables hv pv vector { σ with hw := hw1 } a n := by
+  refine ⟨hev.1.trans hW.a1, hW.n0, hW.ns, hW.st,
+    fun v hv' => (hW.en v hv').imp_left (hev.2 v hv').2, fun t ht => ?_⟩
+  obtain ⟨v, h1, h2, h3⟩ := hW.sel t ht
+  exact ⟨v, h1, h2, h3.imp_left (hev.2 v.val ⟨v, t, rfl, h2⟩).1⟩
 
 /-- A fault attributed to the Kernel leaves it in the safe state. -/
 theorem fault_kernel_safe {cfg : logic.Config NT NR NP}
@@ -953,6 +969,11 @@ theorem mstepl_follows [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE �
       (fun hn => by cases hn), (fun n' hn' => by
         cases hn'
         exact ⟨m, t, hmn, hbnd, rfl, fun _ => obs_invw (hW hsf) ho⟩)⟩
+  | wenv σ n a hsf hw1 hev =>
+    obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+    exact ⟨c, q, ⟨x, late⟩, hy, hk, hix, (fun hn => by cases hn), (fun n' hn' => by
+      cases hn'
+      exact ⟨m, t, hmn, hbnd, hlate, fun _ => env_invw (hW hsf) hev⟩)⟩
   | wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw' ht hm0 her he =>
     obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
     dsimp only at hlate c q hk hW hG

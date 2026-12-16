@@ -1301,6 +1301,72 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     }
 }
 
+/// What `entry::hold_core` reads of the Kernel's timed events, apart from
+/// `KernelOps` (2026-12-16). Reads only.
+pub trait BudgetNext: KernelOps {
+    /// The number of Tasks is the configuration's, the same for every value
+    /// of the Kernel (as `KernelOps::lemma_partition_count`).
+    proof fn lemma_task_count(&self, other: &Self)
+        ensures self.task_count_spec() == other.task_count_spec();
+    /// The Budget event of the executing Job is armed, and `at` is its instant.
+    spec fn spec_budget_at(&self, at: u64) -> bool;
+    /// `at` is the earliest instant of the armed events other than it, or
+    /// `None` when there is none.
+    spec fn spec_others_next(&self, at: Option<u64>) -> bool;
+    /// `None` when the executing Job has no Budget event armed (no Job
+    /// executes, its Overrun is reported, or a dispatch is pending);
+    /// otherwise the instant of the Budget event and the earliest instant
+    /// of the other armed events.
+    fn budget_next(&self) -> (r: Option<(u64, Option<u64>)>)
+        requires self.inv(),
+        ensures r.is_some() ==> self.spec_budget_at(r.unwrap().0) && self.spec_others_next(r.unwrap().1),
+            r.is_none() ==> forall|at: u64| !self.spec_budget_at(at);
+}
+
+impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const NS: usize, const NE: usize> BudgetNext
+    for Bound<NT, NR, NP, NL, NS, NE>
+{
+    proof fn lemma_task_count(&self, other: &Self) {
+    }
+
+    open spec fn spec_budget_at(&self, at: u64) -> bool {
+        &&& self.kernel.sched.depth > 0
+        &&& self.kernel.slots.armed(self.cfg.slot_budget[self.kernel.sched.top()] as int)
+        &&& self.kernel.slots.slots[self.cfg.slot_budget[self.kernel.sched.top()] as int].at == at
+    }
+
+    open spec fn spec_others_next(&self, at: Option<u64>) -> bool {
+        let b = self.cfg.slot_budget[self.kernel.sched.top()] as int;
+        match at {
+            Some(a) => (exists|j: int| 0 <= j < NS && j != b && #[trigger] self.kernel.slots.armed(j) && self.kernel.slots.slots[j].at == a)
+                && forall|j: int| 0 <= j < NS && j != b && #[trigger] self.kernel.slots.armed(j) ==> self.kernel.slots.slots[j].at >= a,
+            None => forall|j: int| 0 <= j < NS && j != b ==> !#[trigger] self.kernel.slots.armed(j),
+        }
+    }
+
+    fn budget_next(&self) -> (r: Option<(u64, Option<u64>)>) {
+        if self.kernel.sched.depth == 0 {
+            return None;
+        }
+        let t = self.kernel.sched.stack[self.kernel.sched.depth - 1];
+        proof {
+            assert(self.cfg.slot_ok(t as int));
+        }
+        let b = self.cfg.slot_budget[t as usize] as usize;
+        if !self.kernel.slots.slots[b].armed {
+            return None;
+        }
+        let at = self.kernel.slots.slots[b].at;
+        match self.kernel.slots.next_except(b) {
+            Some(j) => {
+                let o = self.kernel.slots.slots[j].at;
+                Some((at, Some(o)))
+            }
+            None => Some((at, None)),
+        }
+    }
+}
+
 } // verus!
 
 /// What a handler of last resort does with the Kernel, apart from

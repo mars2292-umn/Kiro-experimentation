@@ -618,6 +618,11 @@ theorem mstepl_follows_c [HSpec ai hv] [PSpec ai pv] {I : KSt NT NR NP NL NS NE 
       (fun hn => by cases hn), (fun n' hn' => by
         cases hn'
         exact ⟨m, t, hmn, hbnd, rfl, fun _ => obs_invw (hW hsf) ho⟩)⟩
+  | wenv σ n a hsf hw1 hev =>
+    obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
+    exact ⟨c, q, ⟨x, late⟩, hy, hk, hix, (fun hn => by cases hn), (fun n' hn' => by
+      cases hn'
+      exact ⟨m, t, hmn, hbnd, hlate, fun _ => env_invw (hW hsf) hev⟩)⟩
   | wnest σ n a hsf hw1 st2 ipsr psp control er plan safe b' hw' ht hm0 her he =>
     obtain ⟨m, t, hmn, hbnd, hlate, hW⟩ := hsome n rfl
     dsimp only at hlate c q hk hW hG

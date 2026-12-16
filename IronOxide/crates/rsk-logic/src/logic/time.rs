@@ -155,6 +155,43 @@ impl<const NS: usize> Slots<NS> {
         }
         best
     }
+
+    /// `next` without slot `x` (2026-12-16): the armed slot of minimum
+    /// instant among the others, ties to the lowest index, or `None` when
+    /// no other slot is armed. What the compare is armed for while the
+    /// executing Job's Budget event waits for a dispatch vector to be
+    /// taken first (`entry::hold_core`).
+    pub fn next_except(&self, x: usize) -> (n: Option<usize>)
+        ensures
+            n.is_some() ==> n.unwrap() < NS && n.unwrap() != x && self.armed(n.unwrap() as int)
+                && forall|j: int| 0 <= j < NS && j != x && self.armed(j) ==> self.slots[j].at >= self.slots[n.unwrap() as int].at
+                && forall|j: int| 0 <= j < NS && j != x && self.armed(j) && self.slots[j].at == self.slots[n.unwrap() as int].at ==> n.unwrap() as int <= j,
+            n.is_none() ==> forall|j: int| 0 <= j < NS && j != x ==> !self.armed(j),
+    {
+        let mut best: Option<usize> = None;
+        let mut have = false;
+        let mut best_at: u64 = 0;
+        let mut i: usize = 0;
+        while i < NS
+            invariant i <= NS,
+                have == best.is_some(),
+                best.is_some() ==> best.unwrap() < i && best.unwrap() != x && self.armed(best.unwrap() as int)
+                    && best_at == self.slots[best.unwrap() as int].at,
+                best.is_some() ==> forall|j: int| 0 <= j < i && j != x && self.armed(j) ==> self.slots[j].at >= self.slots[best.unwrap() as int].at,
+                best.is_some() ==> forall|j: int| 0 <= j < i && j != x && self.armed(j) && self.slots[j].at == self.slots[best.unwrap() as int].at ==> best.unwrap() as int <= j,
+                best.is_none() ==> forall|j: int| 0 <= j < i && j != x ==> !self.armed(j),
+            decreases NS - i,
+        {
+            let s = &self.slots[i];
+            if i != x && s.armed && (!have || s.at < best_at) {
+                have = true;
+                best_at = s.at;
+                best = Some(i);
+            }
+            i = i + 1;
+        }
+        best
+    }
 }
 
 /// Per-Task timing state.

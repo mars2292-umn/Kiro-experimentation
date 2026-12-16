@@ -17,6 +17,8 @@
 # `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
 # the list of what is still assumed without an instance.
 
+# 2026-12-16: five more, of the last step of an entry (Sched/HoldReg.lean).
+#
 # 2026-12-11, evening: the eight `Follows*` structures take the relation `G`
 # of the transitions asked of the run and have witnesses
 # (Sched/FollowsWitness.lean: `ObsInv` and `GObs`, the observations of the
@@ -674,3 +676,38 @@ file = "Sched/WindowStub.lean"
 witness = "witness_Resumes"
 witness_file = "Tab/Qemu/WitnessWindow.lean"
 on = "any stub's state, preempted in its window by one nested entry that stacked 32 bytes or more"
+
+[[structure]]
+name = "IsHoldT"
+file = "Sched/HoldSpec.lean"
+witness = "witness_IsHoldT"
+witness_file = "Sched/HoldReg.lean"
+on = "the linked Kernel with the compiled `budget_next` (`linkedH`)"
+
+[[structure]]
+name = "PRead"
+file = "Sched/HoldSpec.lean"
+witness = "witness_PRead"
+witness_file = "Sched/HoldReg.lean"
+on = "the compiled driver `nvic_is_pending` on the register file with the read rule of ISPR (`pendP`), over `leavesCmp` and `restId`"
+
+[[structure]]
+name = "CSpec"
+file = "Sched/HoldSpec.lean"
+witness = "witness_CSpec"
+witness_file = "Sched/HoldReg.lean"
+on = "the register model's machine (`archP`) over `leavesCmp`, whose compare is the third component of its state"
+
+[[structure]]
+name = "LSpecCmp"
+file = "Sched/HoldReg.lean"
+witness = "witness_LSpecCmp"
+witness_file = "Sched/HoldReg.lean"
+on = "`leavesCmp`: leaves that keep BASEPRI, PRIMASK and the instant the compare is armed for"
+
+[[structure]]
+name = "RSpecCmp"
+file = "Sched/HoldReg.lean"
+witness = "witness_RSpecCmp"
+witness_file = "Sched/HoldReg.lean"
+on = "the identity rest `restId`"

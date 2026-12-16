@@ -98,10 +98,12 @@ theorem svc_core_words {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.pla
     | exact ⟨(word0_update (by assumption)).two.trans (word1_update (by assumption)),
         fun hn => absurd (by assumption) hn⟩
 
+variable {bi : arch.bound.BudgetNext K} {pr : arch.cm4.entry.PendRead A}
+
 /-- The same of the shell around it. -/
 theorem svc_shell_words {k k' : K} {hw hw' : A} {tables : T} {s s' : arch.cm4.plan.ArchState}
     {f f' : Words} {number : U8} {hop : U32} {env : E}
-    (h : arch.cm4.svc_shell ki ai ti ei k hw tables s f number env
+    (h : arch.cm4.svc_shell bi pr ti ei k hw tables s f number env
       = ok (hop, k', hw', s', f')) :
     Word01 f f' ∧ (number ≠ arch.cm4.entry.SVC_NOW → Word0 f f') := by
   unfold arch.cm4.svc_shell at h
@@ -113,7 +115,7 @@ records** (the Kernel's state may hold the entry's reading of the time
 base). -/
 theorem svc_check_shell_none {k k' : K} {hw hw' : A} {tables : T}
     {s s' : arch.cm4.plan.ArchState} {psp exc_return : U32} {env : E}
-    (h : arch.cm4.svc_check_shell ki ai ti ei k hw tables s psp exc_return env
+    (h : arch.cm4.svc_check_shell bi pr ti ei k hw tables s psp exc_return env
       = ok (none, k', hw', s')) : hw' = hw ∧ s' = s := by
   unfold arch.cm4.svc_check_shell at h
   peel h
@@ -130,24 +132,24 @@ caller's code). Written by hand: both functions fetch statics, which
 Aeneas does not translate, and have no other statement in the builds that
 fly (`arch::svc` has a probe of the HIL's differential tests under the
 feature `hw-dt`). -/
-def svcRust (ki : arch.bound.KernelOps K) (ai : arch.cm4.entry.KernelArch A)
+def svcRust (bi : arch.bound.BudgetNext K) (pr : arch.cm4.entry.PendRead A)
     (ti : arch.cm4.entry.Tables T) (ei : arch.cm4.ShellEnv E) (num : U32 → Result U8)
     (k : K) (hw : A) (tables : T) (s : arch.cm4.plan.ArchState) (env : E)
     (psp exc_return : U32) (f : Words) :
     Result (U32 × K × A × arch.cm4.plan.ArchState × Words) := do
-  let (p, k1, hw1, s1) ← arch.cm4.svc_check_shell ki ai ti ei k hw tables s psp exc_return env
+  let (p, k1, hw1, s1) ← arch.cm4.svc_check_shell bi pr ti ei k hw tables s psp exc_return env
   match p with
   | some plan => ok (plan, k1, hw1, s1, f)
   | none =>
     let r ← Array.index_usize f 6#usize
     let n ← num r
-    arch.cm4.svc_shell ki ai ti ei k1 hw1 tables s1 f n env
+    arch.cm4.svc_shell bi pr ti ei k1 hw1 tables s1 f n env
 
 /-- **What the Rust half writes in the caller's frame**: the first word;
 the second only when the number read is the time base's service. -/
 theorem svcRust_words {num : U32 → Result U8} {k k' : K} {hw hw' : A} {tables : T}
     {s s' : arch.cm4.plan.ArchState} {env : E} {psp exc_return hop : U32} {f f' : Words}
-    (h : svcRust ki ai ti ei num k hw tables s env psp exc_return f
+    (h : svcRust bi pr ti ei num k hw tables s env psp exc_return f
       = ok (hop, k', hw', s', f')) :
     Word01 f f' ∧ (num f.val[6]! ≠ ok arch.cm4.entry.SVC_NOW → Word0 f f') := by
   unfold svcRust at h

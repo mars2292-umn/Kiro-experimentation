@@ -237,6 +237,13 @@ theorem oexec_ledger (hb : IsBoundT ki) {τ0 τ : MSL NT NR NP NL NS NE A} {r o 
       refine ⟨bobserve_okb hob ho, hdv, ?_⟩
       dsimp only
       constructor <;> omega
+    | wenv σ n a hsf hw1 hev =>
+      have hd : (⟨{ σ with hw := hw1 }, some n, a⟩ : MSL NT NR NP NL NS NE A).dep
+          = (⟨σ, some n, a⟩ : MSL NT NR NP NL NS NE A).dep := rfl
+      rw [owedAt_in (by simp)]
+      refine ⟨ho, hdv, ?_⟩
+      dsimp only
+      constructor <;> omega
 
 /-- **The joint run counted**: every execution beside which the stale
 stub's run goes (`JR`) is a counted execution, from its first state with a
@@ -308,6 +315,9 @@ theorem jr_oexec {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
   | wobs σ n a y y' _ hs b' he hseg hk ih =>
     obtain ⟨a0, r, o, d, ha, hx⟩ := ih
     exact ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wobs σ n a hs b' he) (fun e => by cases e)⟩
+  | wenv σ n a y _ hs hw1 hev hfr hne ih =>
+    obtain ⟨a0, r, o, d, ha, hx⟩ := ih
+    exact ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wenv σ n a hs hw1 hev) (fun e => by cases e)⟩
   | wcoreD σ n a a' y y1 y' _ hs hw1 ipsr psp control er plan safe b' hw' hev hip her he
   | wcoreS σ n a a' y y1 y' _ hs hw1 ipsr psp control er plan safe b' hw' hev hip her he
   | wcoreR σ n a a' y y1 y' _ hs hw1 ipsr psp control er plan safe b' hw' hev hip her he

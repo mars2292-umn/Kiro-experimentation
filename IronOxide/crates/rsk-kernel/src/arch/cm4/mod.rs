@@ -76,13 +76,13 @@ use core::marker::PhantomData;
 use vstd::prelude::*;
 
 pub use entry::{
-    Action, Binding, Cm4Hw, DispatchPlan, HwModel, KernelArch, ReturnPlan, Tables, CONTROL_JOB, EXC_RETURN_HANDLER_MSP,
+    Action, Binding, Cm4Hw, DispatchPlan, HwModel, KernelArch, PendRead, ReturnPlan, Tables, CONTROL_JOB, EXC_RETURN_HANDLER_MSP,
     EXC_RETURN_THREAD_MSP, EXC_RETURN_THREAD_PSP, SVC_JOB_END, SVC_LOCK, SVC_NOW, SVC_PANIC, SVC_UNLOCK, XPSR_THUMB,
 };
 pub use plan::{compare_target, plan_frame, top_active, ArchState, EndpointCfg, LevelRecord, FRAME_BYTES, MAX_INSTANT, MAX_ENDPOINTS};
 pub use unsafe_module::KernelCell;
 
-use crate::arch::{KernelOps, System, SystemTables};
+use crate::arch::{BudgetNext, KernelOps, System, SystemTables};
 #[cfg(verus_keep_ghost)]
 use entry::{
     a1_step, arch_inv, arch_matches, basepri_matches, boot_vector_ok, booted, epi_rel, fault_entry, intake_entry,
@@ -810,7 +810,7 @@ verus! {
 /// core's plan. What the core ensures of an entry that does not end in the
 /// safe state holds of every call that returns.
 #[inline(always)]
-pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
+pub fn irq_entry_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState,
     ipsr: u32, psp: u32, control: u32, exc_return: u32, env: &E,
 ) -> (plan: DispatchPlan)
@@ -866,6 +866,26 @@ pub fn irq_entry_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
     }
     let (plan, safe) = entry::irq_entry_core(k, hw, tables, state, ipsr, psp, control, exc_return);
+    // 2026-12-16: the Budget event's compare waits for a dispatch vector
+    // that is taken first (`entry::hold_core`).
+    if !safe {
+        proof {
+            k.lemma_task_count(&k_in);
+            assert(ipsr & 0x1FF <= 0x1FF) by (bit_vector);
+        }
+        let ghost hc = hw.hw();
+        let nested = exc_return & 0x8 == 0;
+        // A dispatch vector's entry that dispatched nothing armed no
+        // compare of its own.
+        let rearm = plan.psp == 0 && match tables.binding((ipsr & 0x1FF) as u16) {
+            Binding::Dispatch(_) => true,
+            _ => false,
+        };
+        entry::hold_core(k, hw, tables, nested, rearm);
+        proof {
+            entry::lemma_pends_held(k, tables, old(hw).hw(), hc, hw.hw(), irq_others(tables, *old(state), (ipsr & 0x1FF) as int, exc_return));
+        }
+    }
     #[cfg(feature = "trace-ram")]
     {
         // R19.3: the cycles of this intake handler run, attributed to the
@@ -1019,7 +1039,7 @@ verus! {
 /// lies in its Partition's stack region). Otherwise the plan after the
 /// stack violation's response, the safe state excepted.
 #[inline(always)]
-pub fn svc_check_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
+pub fn svc_check_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, psp: u32, exc_return: u32, env: &E,
 ) -> (r: Option<ReturnPlan>)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
@@ -1066,6 +1086,18 @@ pub fn svc_check_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         Some(r) => r,
         None => return None,
     };
+    // 2026-12-16: the Budget event's compare waits for a dispatch vector
+    // that is taken first (`entry::hold_core`).
+    if !safe {
+        proof {
+            k.lemma_task_count(&k_in);
+        }
+        let ghost hc = hw.hw();
+        entry::hold_core(k, hw, tables, false, false);
+        proof {
+            entry::lemma_pends_held(k, tables, old(hw).hw(), hc, hw.hw(), no_others());
+        }
+    }
     pins_enter();
     #[cfg(feature = "trace-ram")]
     unsafe_module::span_enter();
@@ -1113,7 +1145,7 @@ verus! {
 /// ensures of a call that does not end in the safe state holds of every
 /// call that returns: the reply in the frame among it (`svc_served`).
 #[inline(always)]
-pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
+pub fn svc_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, frame: &mut [u32; 8], number: u8, env: &E,
 ) -> (hop: ReturnPlan)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
@@ -1179,6 +1211,25 @@ pub fn svc_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
     }
     let (hop, safe) = entry::svc_core(k, hw, tables, state, frame, number);
+    // 2026-12-16: the Budget event's compare waits for a dispatch vector
+    // that is taken first (`entry::hold_core`).
+    if !safe {
+        proof {
+            k.lemma_task_count(&k_in);
+        }
+        let ghost hwc = *hw;
+        let ghost hc = hw.hw();
+        entry::hold_core(k, hw, tables, false, false);
+        proof {
+            if number == SVC_NOW {
+                assert(svc_abi::now_served(&hwc, frame[0], frame[1]));
+                let t = choose|t: u64| #[trigger] hwc.clock_reading(t) && frame[0] == t as u32 && frame[1] == (t >> 32) as u32;
+                hw.lemma_clock_reading(&hwc, t);
+                assert(hw.clock_reading(t));
+            }
+            entry::lemma_pends_held(k, tables, old(hw).hw(), hc, hw.hw(), no_others());
+        }
+    }
     #[cfg(feature = "trace-ram")]
     {
         let kind = match number {
@@ -1258,7 +1309,7 @@ verus! {
 /// result. What the core ensures of an unwind that does not end in the
 /// safe state holds of every call that returns.
 #[inline(always)]
-pub fn epilogue_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
+pub fn epilogue_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, n: u32, env: &E,
 ) -> (r: (u32, u32, u32, ReturnPlan))
     requires
@@ -1303,6 +1354,18 @@ pub fn epilogue_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, (n & 0x1FF) as int);
     }
     let (r, safe) = entry::epilogue_core(k, hw, tables, state, n);
+    // 2026-12-16: the Budget event's compare waits for a dispatch vector
+    // that is taken first (`entry::hold_core`).
+    if !safe {
+        proof {
+            k.lemma_task_count(&k_in);
+        }
+        let ghost hc = hw.hw();
+        entry::hold_core(k, hw, tables, false, false);
+        proof {
+            entry::lemma_pends_held(k, tables, old(hw).hw(), hc, hw.hw(), no_others());
+        }
+    }
     #[cfg(feature = "trace-ram")]
     let span_what = entry_record(k, unsafe_module::ENTRY_EPILOGUE, start, seq_before);
     mirror_events(k);
@@ -1330,7 +1393,7 @@ verus! {
 /// its Partition: a fault the stub reports as the Kernel's, a HardFault,
 /// and a fault with no Job executing end in the safe state (R14.4).
 #[inline(always)]
-pub fn fault_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
+pub fn fault_shell<K: BudgetNext, A: PendRead, T: Tables, E: ShellEnv>(
     k: &mut K, hw: &mut A, tables: &T, state: &mut ArchState, kind: u8, in_kernel: bool, env: &E,
 ) -> (hop: ReturnPlan)
     requires old(k).inv(), tables_wf(tables, old(k).task_count_spec()), arch_inv(old(k), *old(state), 0),
@@ -1369,6 +1432,18 @@ pub fn fault_shell<K: KernelOps, A: KernelArch, T: Tables, E: ShellEnv>(
         entry::lemma_arch_inv_observed(&k_in, &k_obs, *state, 0);
     }
     let (hop, safe) = entry::fault_core(k, hw, tables, state, kind, in_kernel);
+    // 2026-12-16: the Budget event's compare waits for a dispatch vector
+    // that is taken first (`entry::hold_core`).
+    if !safe {
+        proof {
+            k.lemma_task_count(&k_in);
+        }
+        let ghost hc = hw.hw();
+        entry::hold_core(k, hw, tables, false, false);
+        proof {
+            entry::lemma_pends_held(k, tables, old(hw).hw(), hc, hw.hw(), no_others());
+        }
+    }
     #[cfg(feature = "trace-ram")]
     let span_what = entry_record(k, unsafe_module::ENTRY_FAULT, start, seq_before);
     mirror_events(k);

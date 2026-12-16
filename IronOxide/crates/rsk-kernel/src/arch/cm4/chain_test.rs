@@ -12,9 +12,9 @@
 //! so it is run here on the host and not on a board.
 #![forbid(unsafe_code)]
 
-use super::entry::{irq_entry_core, start_core, timer_core, Action, KernelArch};
+use super::entry::{hold_core, irq_entry_core, start_core, timer_core, Action, DispatchPlan, KernelArch, PendRead};
 use super::plan::{ArchState, BootExpect};
-use crate::arch::KernelOps;
+use crate::arch::{BudgetNext, KernelOps};
 use crate::logic::mpu::Interval;
 use crate::logic::{Config, PartitionCfg, ResourceCfg, TaskCfg, KIND_PERIODIC, KIND_SPORADIC, MIT_DEFER, RESP_END_JOB, RESP_RECORD_AND_CONTINUE, RESP_RECORD_ONLY, RESP_RESTART_PARTITION, RESP_STOP_PARTITION};
 
@@ -182,10 +182,9 @@ const PULSE: u8 = 4;
 const FILTER: u8 = 5;
 
 /// The Kernel after `log` (part1, Priority 2) was dispatched from the idle
-/// activity, was preempted by `filter` (part2, Priority 3) with its stack
-/// pointer at `log_psp`, and `pulse` (part1, Priority 4) was released by
-/// its Release_Source; and `filter`'s stack pointer.
-fn preempted_twice(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, u32) {
+/// activity and was preempted by `filter` (part2, Priority 3) with its
+/// stack pointer at `log_psp`; and `filter`'s plan.
+fn preempted_once(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, DispatchPlan) {
     let mut cfg = config();
     cfg.tasks[0].offset = 200_000;
     cfg.tasks[2].offset = 400_000;
@@ -233,6 +232,13 @@ fn preempted_twice(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, u32) {
     assert!(hop == 0 && !safe);
     let (plan_f, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + FILTER as u32, log_psp, 1, 0xFFFF_FFFD);
     assert!(!safe && plan_f.psp != 0 && k.top() == Some(FILTER) && k.depth() == 2);
+    (k, hw, state, plan_f)
+}
+
+/// The same, and then `pulse` (part1, Priority 4) was released by its
+/// Release_Source; and `filter`'s stack pointer.
+fn preempted_twice(log_psp: u32) -> (SeqKernel, SeqHw, ArchState, u32) {
+    let (mut k, mut hw, mut state, plan_f) = preempted_once(log_psp);
     // `pulse`'s Release_Source, taken in while `filter` executes.
     hw.now = 10_100;
     hw.cycles = 10_100;
@@ -285,4 +291,122 @@ fn a_dispatch_with_room_under_the_floor_is_made() {
     assert_eq!(k.top(), Some(PULSE));
     assert_eq!(k.depth(), 3);
     assert!(!k.partition_stopped(1));
+}
+
+/// The last step of an entry (`entry::hold_core`, 2026-12-16): hardware
+/// that answers one pending vector and records the compare.
+struct HoldHw {
+    base: SeqHw,
+    /// The exception number that reads as pending (0: none).
+    pending: u16,
+    compare: Option<u64>,
+}
+
+impl KernelArch for HoldHw {
+    fn apply(&mut self, a: Action) {
+        match a {
+            Action::ArmCompare(at) | Action::RearmCompare(at) => self.compare = Some(at),
+            Action::CancelCompare => self.compare = None,
+            Action::Pend(n) => self.pending = n,
+            _ => {}
+        }
+    }
+    fn svc_clear_pending(&mut self) {}
+    fn stacking_fault_discard(&mut self) {}
+    fn copy_in(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn copy_out(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn now(&self) -> u64 {
+        self.base.now
+    }
+    fn cycles(&self) -> u32 {
+        self.base.cycles
+    }
+    fn boot_checks(&self, _expect: &BootExpect) -> u32 {
+        0
+    }
+    fn boot_info(&self) -> u32 {
+        0
+    }
+}
+
+impl PendRead for HoldHw {
+    fn pending(&self, n: u16) -> bool {
+        n == self.pending
+    }
+}
+
+/// `filter` executes from 10,000 with a Budget of 20,000 cycles (5,000
+/// ticks): its Budget event at 15,000 is the earliest, and the next of the
+/// others is later. The compare as the dispatch left it.
+fn filter_executes() -> (SeqKernel, HoldHw, ArchState, DispatchPlan, u64) {
+    let (k, base, state, plan) = preempted_once(SEQ_RAM[1] + 2048);
+    let (budget, others) = k.budget_next().unwrap();
+    assert_eq!(budget, 15_000);
+    assert_eq!(k.next_compare(), Some(budget));
+    let others = others.unwrap();
+    assert!(others > budget);
+    let hw = HoldHw { base, pending: 0, compare: Some(budget) };
+    (k, hw, state, plan, others)
+}
+
+/// No vector waits: the compare stays armed for the Budget event.
+#[test]
+fn the_budget_compare_is_kept_where_no_vector_waits() {
+    let (k, mut hw, _, _, _) = filter_executes();
+    hold_core(&k, &mut hw, &SeqTables, false, false);
+    assert_eq!(hw.compare, Some(15_000));
+}
+
+/// A vector waits that is taken before `filter` goes on (`pulse`'s, with no
+/// Release behind it): the compare is for the earliest of the other events.
+#[test]
+fn the_budget_compare_waits_for_a_vector_taken_first() {
+    let (k, mut hw, _, _, others) = filter_executes();
+    hw.pending = 36 + PULSE as u16;
+    hold_core(&k, &mut hw, &SeqTables, false, false);
+    assert_eq!(hw.compare, Some(others));
+    assert_eq!(k.next_compare(), Some(15_000), "the Kernel's event is as it was");
+}
+
+/// A pending vector of a Task below `filter`, or `filter`'s own, is not
+/// taken before it: nothing waits.
+#[test]
+fn a_vector_not_above_the_executing_level_holds_nothing() {
+    for t in [LOG, FILTER] {
+        let (k, mut hw, _, _, _) = filter_executes();
+        hw.pending = 36 + t as u16;
+        hold_core(&k, &mut hw, &SeqTables, false, false);
+        assert_eq!(hw.compare, Some(15_000));
+    }
+}
+
+/// An entry nested in a dispatch stub's window: that stub's core comes
+/// first, whatever the pending bits say.
+#[test]
+fn the_budget_compare_waits_in_a_stubs_window() {
+    let (k, mut hw, _, _, others) = filter_executes();
+    hold_core(&k, &mut hw, &SeqTables, true, false);
+    assert_eq!(hw.compare, Some(others));
+}
+
+/// The waiting vector's own entry dispatches nothing and arms the compare
+/// for the Budget event again.
+#[test]
+fn the_stale_vectors_entry_arms_the_budget_compare_again() {
+    let (mut k, mut hw, mut state, plan_f, others) = filter_executes();
+    hw.pending = 36 + PULSE as u16;
+    hold_core(&k, &mut hw, &SeqTables, false, false);
+    assert_eq!(hw.compare, Some(others));
+    // The exception entry clears the pending bit (HW-05).
+    hw.pending = 0;
+    let (plan, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 36 + PULSE as u32, plan_f.psp, plan_f.control, 0xFFFF_FFFD);
+    assert!(!safe && plan.psp == 0 && k.top() == Some(FILTER));
+    hold_core(&k, &mut hw, &SeqTables, false, true);
+    let at = k.next_compare().unwrap();
+    assert!(at < others, "the Budget event is the earliest again");
+    assert_eq!(hw.compare, Some(at));
 }

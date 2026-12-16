@@ -211,6 +211,8 @@ theorem no_low_window_opens_machine_c [HSpec ai hv] [PSpec ai pv]
         simp [takenM] at hn1
       | wobs σ n' a hsf b' he =>
         simp [takenM] at hn1
+      | wenv σ n' a hsf hw1 hev =>
+        simp [takenM] at hn1
 
 /-- **`one_low_window_machine` for one execution**: of the windows a
 stretch meets in which the level of `i` has released work throughout, only

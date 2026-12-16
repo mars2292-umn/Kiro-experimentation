@@ -10135,3 +10135,138 @@ find = "(hone : κ.own t + κ.oth t ≤ 1)"
 replace = "(hone : κ.own t + κ.oth t ≤ 2)"
 expect = ["Sched/OwedJoin.lean"]
 prover = "lean"
+
+# 2026-12-16: the last step of an entry (`entry::hold_core`) and the theorem
+# without the one-Budget-event assumption.
+
+[[mutation]]
+id = "verus-next-except-takes-the-slot"
+kills = "Slots::next_except (the slot named is left out; the compare while the Budget event waits, 2026-12-16)"
+file = "crates/rsk-logic/src/logic/time.rs"
+find = "            if i != x && s.armed && (!have || s.at < best_at) {"
+replace = "            if s.armed && (!have || s.at < best_at) {"
+expect = ["time.rs"]
+package = "rsk-logic"
+
+[[mutation]]
+id = "verus-budget-next-of-the-deadline"
+kills = "BudgetNext::budget_next (the event held back is the executing Job's Budget event, 2026-12-16)"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "        let b = self.cfg.slot_budget[t as usize] as usize;\n        if !self.kernel.slots.slots[b].armed {\n            return None;"
+replace = "        let b = self.cfg.slot_deadline[t as usize] as usize;\n        if !self.kernel.slots.slots[b].armed {\n            return None;"
+expect = ["bound.rs"]
+
+[[mutation]]
+id = "verus-hold-writes-basepri"
+kills = "hold_core (only the compare changes, 2026-12-16)"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            Some((_, None)) => hw.apply(Action::CancelCompare),"
+replace = "            Some((_, None)) => hw.apply(Action::SetBasepri(0)),"
+expect = ["entry.rs"]
+
+[[mutation]]
+id = "verus-pending-read-of-the-enable-bits"
+kills = "drivers::nvic_is_pending (the bit read is the line's of ISPR, HW-05, 2026-12-16)"
+file = "crates/rsk-kernel/src/arch/cm4/drivers.rs"
+find = "        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (irq % 32)) != 0,"
+replace = "        Some(irq) => r.read(addr::NVIC_ISER + 4 * (irq / 32)) & (1 << (irq % 32)) != 0,"
+expect = ["drivers.rs"]
+
+[[mutation]]
+id = "lean-hold-not-in-a-window"
+kills = "hold_core_spec: an entry nested in a stub's window leaves the compare for the other events (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldCore.lean"
+find = "  if nested\n  then\n"
+replace = "  if nested && rearm\n  then\n"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-hold-not-armed-again"
+kills = "hold_core_spec: a dispatch entry that dispatched nothing arms the compare for every event (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldCore.lean"
+find = "      if rearm\n      then\n"
+replace = "      if rearm && nested\n      then\n"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-waiting-at-the-same-level"
+kills = "dispatch_waiting_spec: a vector waits only if the controller takes it before Thread mode, so strictly above BASEPRI (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldCore.lean"
+find = "              if i3 < masked\n"
+replace = "              if i3 <= masked\n"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-waiting-first-task-only"
+kills = "dispatch_waiting_spec: the vector of every Task is looked at (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldCore.lean"
+find = "        let i1 ← TablesInst.dispatch_vector tables i\n"
+replace = "        let i1 ← TablesInst.dispatch_vector tables 0#u8\n"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-next-except-takes-the-slot"
+kills = "next_except_ok: the slot named is left out (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldCore.lean"
+find = "i != x"
+replace = "true"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-cancel-leaves-the-compare"
+kills = "held_cancel: a cancelled compare is off (Sched/HoldSpec.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/HoldSpec.lean"
+find = "  | .CancelCompare => none\n"
+replace = "  | .CancelCompare => c\n"
+expect = ["Sched/HoldSpec.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-budget-event-with-another-due"
+kills = "gtmr_held: a Budget event has an entry of its own only where no other event is due with it (Sched/BudgetHold.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/BudgetHold.lean"
+find = "∀ j a, OtherAt z.x.k cfg j a → nw < a\n"
+replace = "∀ j a, OtherAt z.x.k cfg j a → nw ≤ a + 1\n"
+expect = ["Sched/BudgetHold.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timer-entry-before-the-compare"
+kills = "gtmr_held: a timer entry in a stub's window that finds the Budget event due is taken when the counter has reached the compare (HW-12; Sched/BudgetHold.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/BudgetHold.lean"
+find = "arch.cm4.entry.Binding.Kernel →\n        TopDue σ.b.kernel σ1.b.cfg nw → ∃ c, cv σ.hw = some c ∧ c ≤ nw)"
+replace = "arch.cm4.entry.Binding.Kernel →\n        TopDue σ.b.kernel σ1.b.cfg nw → ∃ c, cv σ.hw = some c ∧ c ≤ nw + 1)"
+expect = ["Sched/BudgetHold.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-shell-never-nested"
+kills = "irq_shell_parts: the last step is told that the entry was taken from Handler mode (Sched/BudgetHold.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/EntryShells.lean"
+find = "          entryTablesInst k4 hw3 tables (i = 0#u32) rearm\n"
+replace = "          entryTablesInst k4 hw3 tables false rearm\n"
+expect = ["Sched/BudgetHold.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-pending-read-of-the-enable-bits"
+kills = "is_pending_spec: the Kernel's reading is the line's bit of ISPR (Hw/IsPending.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Hw/Drivers.lean"
+find = "    let i2 ← arch.cm4.drivers.addr.NVIC_ISPR + i1\n    let (i3, r1) ← RegsInst.read r i2\n"
+replace = "    let i2 ← arch.cm4.drivers.addr.NVIC_ISER + i1\n    let (i3, r1) ← RegsInst.read r i2\n"
+expect = ["Hw/IsPending.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-cancel-acknowledges"
+kills = "archP_cspec: the compare is off after a cancel (Sched/HoldReg.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/ApplyOn.lean"
+find = "    let l1 ← LeavesInst.timebase_cancel l\n"
+replace = "    let l1 ← LeavesInst.timebase_ack l\n"
+expect = ["Sched/HoldReg.lean"]
+prover = "lean"

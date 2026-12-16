@@ -3889,3 +3889,28 @@ The user's instruction: complete these two items until they can be taken off the
 **Changed statement:** `StubReach` has one more constructor. Every theorem that supposes a reachable state covers more states than before; none is weaker. The text of no other existing statement changed. Header comments changed in `Sched/OwedRun.lean` and `Sched/OwedPay.lean`.
 
 **Mutants:** 10 new, 1,081 registered; run one at a time, each killed. Two proof scripts were loosened and their mutants run again, because the first run killed them at a tactic and not at the property. `lean-window-entry-from-thread` is killed by an elaboration timeout at the place expected. **Runs:** `lake build` of every Lean library, 3,851 jobs; the 22 theorems asked rest on the three standard axioms; `cargo xtask witnesses` (90 of 90), `cargo xtask check`. **Not run:** the verification job, the rig, Kani, Creusot, UPPAAL, the older mutants.
+
+### The Budget event held back while a dispatch waits: a Kernel change (2026-12-16)
+
+The user's instruction: make the Kernel change and prove it. Until now the analysis of a stale dispatch vector assumed that at most one Budget event is served ahead of it. The Kernel did not ensure that: a vector whose Release was dropped is still taken, with no Task selected, and a Job that runs on after its Overrun has its Budget event armed again.
+
+**The change.** `entry::hold_core` is the last step of the five entry shells, after the core and before the return. While a dispatch vector waits that the controller takes before Thread mode, or the entry was nested in a dispatch stub's window, the compare is armed for the earliest of the other events. The waiting vector's own entry, having dispatched nothing, arms it for every event again. The Kernel's state, the cores and their contracts are as they were; only the compare changes. New beside it: `Slots::next_except`, the traits `BudgetNext` and `PendRead`, and the driver `nvic_is_pending`, the first reading of a pending bit the Kernel makes.
+
+**Proven in Verus:** only the compare changes; `next_except` is the least of the other slots; `budget_next` reads the executing Job's Budget slot; the driver reads the line's bit of ISPR; every shell meets the contract it had.
+
+**Proven in Lean.**
+
+- `Sched/HoldSpec.lean`, `hold_core_spec`: what the step does to the compare, from the pending bits and BASEPRI.
+- `Sched/CmpCores.lean`: what each core leaves in the compare. `apply_core_covers`: it is armed for the earliest armed slot.
+- `Sched/BudgetHold.lean`: the joint run `JRB`, each entry with its last step and no Budget event ahead of an owed vector. `jrb_jr`: every such run is a run of `JR`. `property18B_machine`: **Property 18 at the machine without the assumption.** `jrb_covered`: wherever Thread mode executes, the compare is armed for the earliest event, so nothing held back is lost.
+- `Hw/IsPending.lean`, `Sched/HoldReg.lean`: the two new hardware contracts (`CSpec`, `PRead`) on the register model, `property18B_reg` with no such contract as a hypothesis, `start_core_covers`, and `line_of_facts` for the premise that a dispatch vector is an interrupt line (`Tab/Qemu/WitnessHold.lean` for the QEMU demo).
+
+**Still assumed.** Of the time base (HW-12): only the Kernel's actions write the compare, and a timer entry that finds the Budget event due while a dispatch waits comes when the counter has reached the compare. Of the time-base functions of the Kernel_Unsafe_Module: arming and cancelling do what their names say (`LSpecCmp`). That a word of ISPR reads as the pending lines (HW-05). The model's side of the joint run, as for `JR`. The stack check before a supervisor call (`svc_check_core`) is no step of the joint run, as before.
+
+**Changed statements.** `MStepL`, `JR` and `JRC` have one more constructor, `wenv`: the hardware changes while a stub waits. The theorems over them cover more executions. The theorems over the supervisor call's shell (`Sched/SvcServe.lean`, `SvcFrameWords.lean`) take the two new traits in place of `KernelOps` and `KernelArch`, as the shell does.
+
+**Size.** `hold_core` is one function and not inlined: inlined in its five callers, the demo's Kernel outgrew its 64 KB of flash. As one function the Kernel's text is 60,924 bytes (58,536 in the binary of 2026-12-12), and 816 bytes of that flash are free.
+
+**Found, not corrected:** a Budget event armed late after a withdrawn dispatch (`docs/bugs_found.md`, section 8, item 14).
+
+**Mutants:** 15 new, 1,096 registered; run one at a time with one older mutant of the edited files, each killed. **Runs:** Verus on rsk-kernel (536 verified, 0 errors) and on rsk-logic (356, 0); `cargo test` of both, with five new tests; `lake build` of every Lean library, 3,859 jobs, the eleven theorems asked on the three standard axioms; the demo, its flood configuration and the pacemaker on QEMU; the Target builds of the flight and rig configurations, each passed by the Link_Checker but `isolation`, whose seven findings are those of its binary of 2026-12-12; `cargo xtask witnesses` (95 of 95), `cargo xtask check`. **Not run:** the verification job, the rig, Kani, Creusot, UPPAAL, the other older mutants. The flight binaries changed, so the rig records are stale, and the scan's cost in each entry is not measured.

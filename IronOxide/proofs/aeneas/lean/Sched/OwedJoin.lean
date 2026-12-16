@@ -513,6 +513,14 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
       (hseg : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) :
       JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, some n, a⟩ y' κ1
+  | wenv (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
+      (y : KNSt NT NR NP NL NS NE) (κ0 : Cts)
+      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (hw1 : A) (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
+      (hfr : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
+        (pv σ.hw).pend (vector u) = true)
+      (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true) :
+      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a⟩ y κ0
   /-- The stub's core dispatches its Task. `sec`: its own vector is
   pending when the core returns (pended again inside the window); the
   vector is owed from here on, on the Job's account. -/
@@ -712,6 +720,8 @@ theorem JRC.jr {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS 
     exact .wdefer σ n a y y1 ih hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hen m t u hmn hbnd hbu htk hseg.seg hk hks c hc hrel hpd
   | wobs σ n a y y' κ0 κ1 h hs b' he hseg hk ih =>
     exact .wobs σ n a y y' ih hs b' he hseg.seg hk
+  | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
+    exact .wenv σ n a y ih hs hw1 hev hfr hne
   | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
     exact .wcoreD σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt pc c k1 hc hel hdk sec hsec hpost.seg hk
   | wcoreS σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hpost hk ih =>
@@ -776,6 +786,9 @@ theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hseg.counted κ0
     exact ⟨_, .wobs σ n a y y' κ0 κ1 h0 hs b' he g1 hk⟩
+  | wenv σ n a y h hs hw1 hev hfr hne ih =>
+    obtain ⟨κ0, h0⟩ := ih
+    exact ⟨_, .wenv σ n a y κ0 h0 hs hw1 hev hfr hne⟩
   | wcoreD σ n a a' y y1 y' h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
@@ -836,6 +849,8 @@ theorem jrc_good {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL N
     exact (hseg.good ih).defer hpd
   | wobs σ n a y y' κ0 κ1 h hs b' he hseg hk ih =>
     exact hseg.good ih
+  | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
+    exact ih
   | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
     refine hpost.good ?_
     have := (hrest.good ih).lost t.val a
@@ -938,6 +953,10 @@ theorem jrc_oexec {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL 
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wobs σ n a hs b' he) (fun e => by cases e), fun v => ?_⟩
     exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+  | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
+    obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
+    refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wenv σ n a hs hw1 hev) (fun e => by cases e), fun v => ?_⟩
+    exact Nat.le_trans (hm v) (Nat.le_add_right _ _)
   | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩

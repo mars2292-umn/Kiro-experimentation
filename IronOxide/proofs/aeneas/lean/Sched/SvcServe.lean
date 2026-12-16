@@ -58,23 +58,23 @@ def CalleeKeeps (base : W) (c b : Arm.St) : Prop :=
 def FrameIs (m : Arm.St) (p : W) (f : Words) : Prop :=
   ∀ k, k < 8 → wv m.mem (p.toNat / 4 + k) = (f.val[k]!).bv
 
-variable {K A T E : Type} {ki : arch.bound.KernelOps K} {ai : arch.cm4.entry.KernelArch A}
+variable {K A T E : Type} {bi : arch.bound.BudgetNext K} {pr : arch.cm4.entry.PendRead A}
   {ti : arch.cm4.entry.Tables T} {ei : arch.cm4.ShellEnv E} {num : U32 → Result U8}
 
 /-- The compiled `rsk_svc_rust` computes what its source says: the run of
 `svcRust` on R0, R1 and the frame at R0 gives the frame and the R0 at the
 return. -/
-def Computes (ki : arch.bound.KernelOps K) (ai : arch.cm4.entry.KernelArch A)
+def Computes (bi : arch.bound.BudgetNext K) (pr : arch.cm4.entry.PendRead A)
     (ti : arch.cm4.entry.Tables T) (ei : arch.cm4.ShellEnv E) (num : U32 → Result U8)
     (tables : T) (env : E) (k : K) (hw : A) (s : arch.cm4.plan.ArchState)
     (k' : K) (hw' : A) (s' : arch.cm4.plan.ArchState) (f f' : Words) (c b : Arm.St) : Prop :=
   FrameIs c (c.r 0) f ∧ ∃ hop psp exc_return : U32, psp.bv = c.r 0 ∧ exc_return.bv = c.r 1 ∧
-    svcRust ki ai ti ei num k hw tables s env psp exc_return f = ok (hop, k', hw', s', f') ∧
+    svcRust bi pr ti ei num k hw tables s env psp exc_return f = ok (hop, k', hw', s', f') ∧
     b.r 0 = hop.bv ∧ FrameIs b (c.r 0) f'
 
 theorem computes_words {tables : T} {env : E} {k k' : K} {hw hw' : A}
     {s s' : arch.cm4.plan.ArchState} {f f' : Words} {c b : Arm.St}
-    (h : Computes ki ai ti ei num tables env k hw s k' hw' s' f f' c b) :
+    (h : Computes bi pr ti ei num tables env k hw s k' hw' s' f f' c b) :
     (∀ j, 2 ≤ j → j < 8 → wv b.mem ((c.r 0).toNat / 4 + j) = wv c.mem ((c.r 0).toNat / 4 + j)) ∧
     (num f.val[6]! ≠ ok arch.cm4.entry.SVC_NOW →
       ∀ j, 1 ≤ j → j < 8 → wv b.mem ((c.r 0).toNat / 4 + j) = wv c.mem ((c.r 0).toNat / 4 + j)) := by
@@ -89,7 +89,7 @@ service but the reading of the time base. -/
 theorem rust_half_of_computes {base : W} {tables : T} {env : E} {k k' : K} {hw hw' : A}
     {s s' : arch.cm4.plan.ArchState} {f f' : Words} {c b : Arm.St}
     (hk : CalleeKeeps base c b)
-    (h : Computes ki ai ti ei num tables env k hw s k' hw' s' f f' c b)
+    (h : Computes bi pr ti ei num tables env k hw s k' hw' s' f f' c b)
     (hz : b.r 0 = 0#32) (hn : num f.val[6]! ≠ ok arch.cm4.entry.SVC_NOW) : RustHalf base c b := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := hk
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, hz, a9, (computes_words h).2 hn, a10, a11, a12⟩
@@ -105,9 +105,9 @@ theorem callee_exists (base : W) {tables : T} {env : E} {k k' : K} {hw hw' : A}
     (hsp : c.sp.toNat + 8 < 4294967296) (hal : c.sp.toNat % 4 = 0)
     (hh : c.hfnmi = false) (hl : c.lspact = false) (ha : c.aspen = true)
     (hf : FrameIs c (c.r 0) f) (hp : psp.bv = c.r 0) (he : er.bv = c.r 1)
-    (hrun : svcRust ki ai ti ei num k hw tables s env psp er f = ok (hop, k', hw', s', f')) :
+    (hrun : svcRust bi pr ti ei num k hw tables s env psp er f = ok (hop, k', hw', s', f')) :
     ∃ b, CalleeKeeps base c b ∧
-      Computes ki ai ti ei num tables env k hw s k' hw' s' f f' c b := by
+      Computes bi pr ti ei num tables env k hw s k' hw' s' f f' c b := by
   have hlen : f'.val.length = 8 := by simp
   have hm : ∀ j, j < 1073741824 → wv (wrws c.mem (c.r 0) (f'.val.map (·.bv))) j =
       if q ≤ j ∧ j < q + 8 then (f'.val.map (·.bv))[j - q]! else wv c.mem j := by
@@ -156,7 +156,7 @@ theorem svc_call_served (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
         (f.val[3]!).bv = a.r 3 ∧ (f.val[6]!).bv = x.ret) ∧
       ∀ (tables : T) (env : E) (k k' : K) (hw hw' : A) (s s' : arch.cm4.plan.ArchState)
         (f f' : Words) (b : Arm.St), CalleeKeeps base a6 b →
-        Computes ki ai ti ei num tables env k hw s k' hw' s' f f' a6 b →
+        Computes bi pr ti ei num tables env k hw s k' hw' s' f f' a6 b →
         (b.r 0 = 0#32 →
           ∃ b3 c, run (codeAt base (svcCode c1 c2 u1 u2)) 4 b = some b3 ∧
             excReturnThread x.stkalign b3 = some c ∧

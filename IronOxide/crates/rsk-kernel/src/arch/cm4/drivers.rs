@@ -281,6 +281,26 @@ pub fn nvic_set_pending<R: Regs>(r: &mut R, n: u16)
     }
 }
 
+/// What the pending bit of exception `n` reads in state `s`: the line's bit
+/// of its ISPR word; a number that names no line reads as not pending.
+pub open spec fn line_reading(s: RegState, n: u16) -> bool {
+    match spec_irq_of(n) {
+        None => false,
+        Some(irq) => s.mem[(addr::NVIC_ISPR + 4 * (irq / 32)) as u32] & (1u32 << (irq % 32)) != 0,
+    }
+}
+
+/// `entry::PendRead::pending` (2026-12-16): one read of the line's ISPR word.
+#[inline]
+pub fn nvic_is_pending<R: Regs>(r: &mut R, n: u16) -> (p: bool)
+    ensures final(r).st() == old(r).st(), p == line_reading(old(r).st(), n),
+{
+    match irq_of(n) {
+        Some(irq) => r.read(addr::NVIC_ISPR + 4 * (irq / 32)) & (1 << (irq % 32)) != 0,
+        None => false,
+    }
+}
+
 /// `Action::ClearPending`.
 #[inline]
 pub fn nvic_clear_pending<R: Regs>(r: &mut R, n: u16)
