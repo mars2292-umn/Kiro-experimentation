@@ -667,3 +667,10 @@ file = "Sched/Nvic.lean"
 witness = "witness_VectorsOk"
 witness_file = "Tab/Qemu/WitnessInv.lean"
 on = "the QEMU demo's generated dispatch vectors (36 + the Task's index) and the group priorities that encode its validated CONFIG's Priorities"
+
+[[structure]]
+name = "Resumes"
+file = "Sched/WindowStub.lean"
+witness = "witness_Resumes"
+witness_file = "Tab/Qemu/WitnessWindow.lean"
+on = "any stub's state, preempted in its window by one nested entry that stacked 32 bytes or more"

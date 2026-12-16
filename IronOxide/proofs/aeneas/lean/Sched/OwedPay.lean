@@ -21,8 +21,8 @@ number of such entries charged to it since.
   such entry per Release. A second for the same Release is not covered.
 
 The count here (entries charged to a Release) and that of
-`Sched/OwedRun.lean` (entries on the machine) are not joined by a
-theorem. Handwritten; no `sorry`.
+`Sched/OwedRun.lean` (entries on the machine) are joined on one joint run
+in `Sched/OwedJoin.lean` (2026-12-16). Handwritten; no `sorry`.
 -/
 
 namespace P18

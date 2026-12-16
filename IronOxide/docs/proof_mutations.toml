@@ -10045,3 +10045,93 @@ find = "      ⟨6#u8, 0#u8, 1#u8, 0#u64, 500000#u64, 500000#u64, 7500#u32, 0#u8
 replace = "      ⟨6#u8, 0#u8, 1#u8, 0#u64, 500000#u64, 500000#u64, 7501#u32, 0#u8, false⟩,\n"
 expect = ["Tab/Qemu/WitnessChecked.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-window-frame-too-small"
+kills = "WinRun, through nest_resumes: a nested entry stacks at least the eight words its return reads (Sched/WindowStub.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/WindowStub.lean"
+find = "k1 st1 s1) (n g : Int) (hx h : M) (hg : 32 ≤ g)"
+replace = "k1 st1 s1) (n g : Int) (hx h : M) (hg : 24 ≤ g)"
+expect = ["Sched/WindowStub.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-resumes-below-sp"
+kills = "Resumes: a window gives back the bytes at and above the stub's stack pointer, not those below it (Sched/WindowStub.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/WindowStub.lean"
+find = "mem : ∀ x, a.sp ≤ x → b.mem x = a.mem x"
+replace = "mem : ∀ x, a.sp - 4 ≤ x → b.mem x = a.mem x"
+expect = ["Sched/WindowStub.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-entry-from-thread"
+kills = "winrun_psp: an entry in a window is called with the Handler-mode EXC_RETURN value, so it plans neither a dispatch nor an unwind (Sched/WindowStub.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/WindowStub.lean"
+find = "      (hc : arch.cm4.entry.irq_entry_core ki ai ti k2 hw tables st2 ipsr psp control 4294967281#u32"
+replace = "      (hc : arch.cm4.entry.irq_entry_core ki ai ti k2 hw tables st2 ipsr psp control 4294967293#u32"
+expect = ["Sched/WindowStub.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-gap-negative"
+kills = "stub_reach_inv, the step `window`: a window opens at or below the base of the main stack's bytes in use (Sched/WorldTop.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/WorldTop.lean"
+find = "(hg : 0 ≤ g)\n      (hw : WinRun"
+replace = "(hg : -4 ≤ g)\n      (hw : WinRun"
+expect = ["Sched/WorldTop.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-window-fault-of-a-task"
+kills = "window_fault_safe: a fault ends in the safe state because it is attributed to the Kernel, as one taken in a window is (Sched/WindowFault.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/WindowFault.lean"
+find = "    (h : arch.cm4.entry.fault_core ki ai ti b hw tables s kind true"
+replace = "    (h : arch.cm4.entry.fault_core ki ai ti b hw tables s kind false"
+expect = ["Sched/WindowFault.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-charge-not-counted"
+kills = "jrc_good, wcoreP: an entry the run takes with time is in the run's count (Sched/OwedJoin.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "{ κ.entry t a with run := Function.update κ.run t (κ.run t + 1) }"
+replace = "{ κ.entry t a with run := Function.update κ.run t (κ.run t) }"
+expect = ["Sched/OwedJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-release-keeps-the-count"
+kills = "Good.rel: the machine's count starts again at a Release, as the run's does (Sched/OwedJoin.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "  own := fun t => if f t < g t then 0 else κ.own t"
+replace = "  own := fun t => κ.own t"
+expect = ["Sched/OwedJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-deferred-time-not-counted"
+kills = "Good.defer: the time of a Release's deferred entries is in its account (Sched/OwedJoin.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "κ.dfr u (κ.dfr u + c) }"
+replace = "κ.dfr u (κ.dfr u) }"
+expect = ["Sched/OwedJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-free-entry-that-could-pay"
+kills = "jrc_good, wcoreR: under `strict` an entry is taken without time only where the Release cannot pay a whole Kd (Sched/OwedJoin.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "y1.x.ks = 0 ∧ ¬ P.Kd < y1.x.pend t.val)"
+replace = "y1.x.ks = 0 ∧ ¬ P.Kd + 1 < y1.x.pend t.val)"
+expect = ["Sched/OwedJoin.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-join-two-entries-paid"
+kills = "owed_one_paid_machine: the Analyzer's one Δ_dispatch per Job pays one entry per Release, not two (Sched/OwedJoin.lean, 2026-12-16)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "(hone : κ.own t + κ.oth t ≤ 1)"
+replace = "(hone : κ.own t + κ.oth t ≤ 2)"
+expect = ["Sched/OwedJoin.lean"]
+prover = "lean"

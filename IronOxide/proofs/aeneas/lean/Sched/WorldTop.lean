@@ -1,5 +1,5 @@
 import Sched.SvcFrameApart
-import Sched.WorldMore
+import Sched.WindowStub
 open Aeneas Aeneas.Std Result
 
 /-! # The main stack from its top, and what a supervisor call interrupts (2026-12-15)
@@ -29,7 +29,8 @@ adds to `World`:
 entry that pushes and pops nothing) show that every step of the stubs
 keeps it. `StubReach` is the states those steps reach from the idle activity
 with no level active: Kernel-level handlers, dispatches, the rounds of
-`rsk_unwind`, observations, and Thread mode running in between, which is
+`rsk_unwind`, observations, what is nested in a stub's entry window
+(5.8a; since 2026-12-16), and Thread mode running in between, which is
 taken to leave the main stack's bytes in use as they are (the Jobs by the
 MPU's decision, HW-09 and A6; the idle activity executes `wfi` and
 nothing else). `stub_reach_inv`: each such state has the cores' invariant and
@@ -355,6 +356,14 @@ inductive StubReach (tables : T) (G top : Int) : K → arch.cm4.plan.ArchState �
   dispatches none (the observation of the time base). -/
   | kernel {k k' st m base gs tp} (h : StubReach tables G top k st 0 m base gs tp)
       (hk : KE kv okK k' k) : StubReach tables G top k' st 0 m base gs tp
+  /-- The entry window of a stub in state `s`, with any number of nested
+  interrupt entries to any depth (`Sched/WindowStub.lean`, 2026-12-16).
+  The stub goes on in `s'`: the step it then makes is one of those below,
+  from `s'`. -/
+  | window {k k' st st' gs tp} (s s' : M) (g : Int)
+      (hr : StubReach tables G top k st 0 s.mem (s.sp + g) gs tp) (hg : 0 ≤ g)
+      (hw : WinRun ki ai ti kv okK tables k st s k' st' s') :
+      StubReach tables G top k' st' 0 s'.mem (s'.sp + g) gs tp
   /-- `rsk_irq_entry`, a dispatch. -/
   | dispatch {k k' st st' gs tp} {hw hw' : A} {ipsr psp control exc : U32}
       {plan : arch.cm4.entry.DispatchPlan} (s h : M) (g : Int)
@@ -468,6 +477,11 @@ theorem stub_reach_inv [KSpecD ki kv okK] {tables : T} {kb ke : Nat} {Ls : List 
     obtain ⟨hok, hai, ws, hw, hg⟩ := ih
     obtain ⟨hok', hai'⟩ := kentry0 (ki := ki) hk.kr (fun h => (hk h).2.2) (Frame.refl _) hok hai
     exact ⟨hok', hai', ws, hw, hg⟩
+  | window s s' g _ hg0 hwin ih =>
+    obtain ⟨hok, hai, ws, hw, hg⟩ := ih
+    obtain ⟨hok', hai', hw'⟩ := winrun_world hwin hg0 hok hai hw.world
+    rw [(winrun_resumes hwin).sp] at hw' ⊢
+    exact ⟨hok', hai', ws, hw.of_world hw', hg⟩
   | dispatch s h g _ he hlr hc hp ih =>
     obtain ⟨hok, hai, ws, hw, hg⟩ := ih
     obtain ⟨_, hb8, _⟩ := irq_entry_core_ir hok hai hc
@@ -508,6 +522,20 @@ theorem stub_reach_inv [KSpecD ki kv okK] {tables : T} {kb ke : Nat} {Ls : List 
     simp only [List.map_cons, List.cons.injEq] at hg
     obtain ⟨rfl, hg⟩ := hg
     exact ⟨hok', hai', rest, worldT_round hw u1 h9 w, hg⟩
+
+/-- **A stub after its window**: in a reachable state, whatever was nested
+in the window of the stub entered in state `s`, the stub goes on in a state
+`s'` with its registers, its stack pointer, its LR and its exception frame,
+the state is reachable, and the entry conditions hold of `s'`: each step of
+`StubReach` is open to it as if nothing had been nested. -/
+theorem stub_reach_window {tables : T} {k k' : K} {st st' : arch.cm4.plan.ArchState}
+    {gs : List Int} {tp : Bool} {s s' : M} {g : Int}
+    (hr : StubReach ki ai ti kv okK tables G top k st 0 s.mem (s.sp + g) gs tp)
+    (he : hwEntryT G s.lr g tp) (hw : WinRun ki ai ti kv okK tables k st s k' st' s') :
+    StubReach ki ai ti kv okK tables G top k' st' 0 s'.mem (s'.sp + g) gs tp ∧
+      hwEntryT G s'.lr g tp ∧ Resumes s s' := by
+  have h := winrun_resumes hw
+  exact ⟨.window s s' g hr he.1.1 hw, by rw [h.lr]; exact he, h⟩
 
 /-- **A supervisor call in a reachable state** (`svc_stub_world_tab` with
 neither of its two premises): taken from the process stack it was issued

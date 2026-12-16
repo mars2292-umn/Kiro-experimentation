@@ -26,6 +26,7 @@ It is not so bounded: a second needs a second response in the next
 window, which nothing here excludes. A stub whose own core finds a stack
 violation also ends a Job and pends its vector again; that entry owes
 nothing to a later one (`pending_unwind` is not used) and is not counted.
+The count per Release, joined to the run's, is in `Sched/OwedJoin.lean`.
 Handwritten; no `sorry`.
 -/
 

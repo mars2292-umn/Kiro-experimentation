@@ -562,7 +562,10 @@ cd crates/rsk-analyzer
 The handwritten files over these: `Sched/WorldTop.lean`, `WorldRoom.lean`,
 `SvcFrameWords.lean`, `SvcServe.lean`, `MpuHw.lean`, `OneFile.lean`,
 `BootCfg.lean`, `PrioImage.lean`, `Tab/Qemu/PrioImage.lean` and
-`Tab/Qemu/WitnessRoom.lean`.
+`Tab/Qemu/WitnessRoom.lean`. Since 2026-12-16 also `Sched/WindowStub.lean`,
+`WindowFault.lean` and `Tab/Qemu/WitnessWindow.lean` (entries nested in a
+stub's window) and `Sched/OwedJoin.lean` (the owed unwinds counted on the
+machine and in the run, joined).
 
 Property 18 on a whole case (2026-12-16; all handwritten, no new
 translation): `Rta/Compute.lean` and `Rta/Eval.lean` (copies of the
