@@ -196,3 +196,25 @@ def test_the_table_of_names_is_the_documented_one() -> None:
         documented.update({normalize_name(name.strip()): label for name in line[15:].split(",") if name.strip()})
     assert documented == SEMANTIC_NAMES and set(SEMANTIC_NAMES.values()) == set(SEMANTIC_TYPES)
     assert all(normalize_name("_".join(name)) == name for name in SEMANTIC_NAMES)
+
+
+# --- what binds every object at a Path ----------------------------------------------------------------
+
+
+def test_the_subschemas_that_bind_every_object_at_a_path() -> None:
+    def binding(schema: Any) -> list[str]:
+        """The `title` of each binding schema object at the root."""
+        graph = SchemaGraph(SchemaModel(node_from_document(schema)))
+        return sorted(node.kw["title"] for node in graph.binding(graph.walk(2)[()]) if "title" in node.kw)
+
+    a, b, c = ({"title": name, "type": "object"} for name in "abc")
+    assert binding({**a, "allOf": [b, {"$ref": "#/$defs/c"}], "$defs": {"c": c}}) == ["a", "b", "c"]
+    # Two branches that admit an object bind some objects each, with all that hangs below them.
+    assert binding({**a, "anyOf": [b, {"allOf": [c]}]}) == ["a"] == binding({**a, "oneOf": [b, {"title": "any"}]})
+    # One branch that does binds them all; the others are ruled out by their type, also behind a reference, or accept nothing.
+    for other in ({"type": "null"}, {"$ref": "#/$defs/text"}, False):
+        assert binding({**a, "anyOf": [b, other], "$defs": {"text": {"$ref": "#/$defs/more"}, "more": {"type": "string"}}}) == ["a", "b"], other
+    assert binding({"anyOf": [b, {"$ref": "#"}]}) == []  # a reference to itself rules nothing out
+    assert binding({**a, "if": {"required": ["x"]}, "then": b, "else": c}) == ["a"]
+    # Without `if` neither keyword says anything, and what they refer to keeps its place elsewhere.
+    assert binding({**a, "then": {"$ref": "#/$defs/c"}, "allOf": [{"$ref": "#/$defs/c"}], "$defs": {"c": c}}) == ["a", "c"]

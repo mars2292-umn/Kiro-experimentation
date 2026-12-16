@@ -17,7 +17,7 @@ from unittest import mock
 import numpy as np
 from hypothesis import strategies as st
 
-from jsinfer.config import registry, resources
+from jsinfer.config import resources
 from jsinfer.config.resources import ResourceReader
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.config.thresholds import ThresholdReader
@@ -62,17 +62,10 @@ MODELS = st.fixed_dictionaries(
 """Stub Decision_Models for a random subset of the Judgment_Call kinds."""
 
 
-def judgments_implemented() -> Any:
-    """A patch under which the Decision_Model Techniques are registered as implemented, and so on by default (task 32)."""
-    specs = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) if id in JUDGMENTS else spec for id, spec in registry.TECHNIQUES.items()}
-    return mock.patch.object(registry, "TECHNIQUES", specs)
-
-
 @st.composite
 def run_settings(draw: st.DrawFn) -> dict[str, Any]:
     """Valid settings of a small run: random toggles and options, samples small enough to be drawn, one worker, few passes."""
-    with judgments_implemented():
-        held = draw(setting_values())
+    held = draw(setting_values())
     values = {name: value for name, value in held.items() if name not in resources.RESOURCES and name != "model_bundle"}
     for name in sorted(resources.RESOURCES):
         if name.startswith("sample.") and draw(st.booleans()):
@@ -124,7 +117,7 @@ def run(
     documents: Iterable[Any], values: Mapping[str, Any], models: Mapping[str, Any] | None = None, *,
     flagged: Iterable[int] = (), change: Callable[[SchemaModel], None] | None = None, files: Sequence[str] | None = None,
 ) -> Run:  # fmt: skip
-    """One run under ``values``. ``models`` are Decision_Models by artifact name; without them the Techniques stay as registered.
+    """One run under ``values``. ``models`` are Decision_Models by artifact name that stand in for the bundle's.
     With ``files`` the run reads those inputs, and ``documents`` is not used."""
     thresholds_read: dict[str, Any] = {}
     resources_read: dict[str, Any] = {}
@@ -164,7 +157,7 @@ def run(
         mock.patch.object(StructureAnalyzer, "infer", analyzed), mock.patch.object(infer, "emit_checked", checked),
     ]  # fmt: skip
     if models is not None:
-        patches += [judgments_implemented(), mock.patch.object(infer, "make_context", context)]
+        patches.append(mock.patch.object(infer, "make_context", context))
     if flagged:
         patches.append(mock.patch.object(infer, "_detect_outliers", detect))
     for patch in patches:

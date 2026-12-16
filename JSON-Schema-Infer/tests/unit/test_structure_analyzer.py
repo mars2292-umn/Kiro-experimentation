@@ -19,6 +19,7 @@ from jsinfer.core.report import comparable_json
 from jsinfer.core.schema_model import SchemaModel
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.core.workers import StageError
+from jsinfer.decide.context import every_answer
 from jsinfer.io.emit import SchemaEmitter
 from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.structure.analyzer import STAGE, StructureAnalyzer
@@ -253,6 +254,7 @@ def test_the_model_and_the_report_do_not_depend_on_the_worker_count(make_ctx: An
     found = []
     for workers in (1, 4):
         ctx = make_ctx(RunConfiguration.resolve({"workers": workers}))
+        every_answer(ctx.in_effect, ctx.registry)  # as the pipeline does at the start of a run
         document, records = infer(ctx, PATHS)
         found.append((SchemaEmitter().dumps(document), records, comparable_json(ctx.report.build())))
     assert found[0] == found[1]

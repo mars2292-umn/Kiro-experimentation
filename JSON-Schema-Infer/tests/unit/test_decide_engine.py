@@ -349,7 +349,7 @@ def test_a_missing_model_falls_through_with_one_substitution(make_ctx, all_techn
 
 def test_the_default_registry_resolves_a_judgment_call_in_bits(make_ctx) -> None:
     decision = resolve(make_ctx(), "closed_or_open_record", [C("closed", score=S(3, 3)), C("open", score=S(2, 9))])
-    assert (decision.method, decision.outcome, decision.fallback) == ("mdl", "closed", FallbackInfo("decide.dm_closed_record", "disabled"))
+    assert (decision.method, decision.outcome, decision.fallback) == ("mdl", "closed", FallbackInfo("decide.dm_closed_record", "missing-model"))
 
 
 # --- 20.5 what is recorded -----------------------------------------------------------------------

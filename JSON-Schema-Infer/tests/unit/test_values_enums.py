@@ -81,7 +81,7 @@ def test_a_closed_enum_lists_each_value_once_in_canonical_order(make_ctx) -> Non
     assert record.support == Support(30, 30) and record.technique == "values.enum_estimation" and record.resolution.method == "mdl"
     assert record.details == {"n": 30, "S_obs": 5, "f1": 0, "f2": 0, "good_turing": 0.0, "chao1": 5.0, "outcome": "closed", "technique": "values.enum_estimation"}
     assert {c.outcome for c in record.resolution.candidates} == {"closed", "open"}
-    assert record.fallback == FallbackInfo("decide.dm_closed_enum", "disabled")
+    assert record.fallback == FallbackInfo("decide.dm_closed_enum", "missing-model")
     report = ctx.report.build()
     assert report["rejected"] == [] and [entry["selected"] for entry in report["decisions"]] == ["closed"]
     assert report["decisions"][0]["details"]["S_obs"] == 5

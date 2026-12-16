@@ -101,18 +101,29 @@ def align(paths: Collection[Path], path: Path) -> Path | None:
     return found
 
 
+def observed_values(paths: Collection[Path], values: Iterable[Any]) -> dict[Path, list[Any]]:
+    """What the documents hold at each schema Path, in document order; a Path without a value has no entry."""
+    reached: dict[Path, list[Any]] = {}
+
+    def visit(path: Path, value: Any) -> None:
+        reached.setdefault(path, []).append(value)
+        if isinstance(value, dict):
+            for name, member in value.items():
+                below = _member(paths, path, name)
+                if below is not None:
+                    visit(below, member)
+        elif isinstance(value, list) and (*path, ELEM_STEP) in paths:
+            for element in value:
+                visit((*path, ELEM_STEP), element)
+
+    for value in values:
+        visit(ROOT, value)
+    return reached
+
+
 def observed_paths(paths: Collection[Path], values: Iterable[Any]) -> set[Path]:
     """The schema Paths at which some document has a value."""
-    reached: set[Path] = set()
-    waiting: list[tuple[Path, Any]] = [(ROOT, value) for value in values]
-    while waiting:
-        path, value = waiting.pop()
-        reached.add(path)
-        if isinstance(value, dict):
-            waiting += [(below, member) for name, member in value.items() if (below := _member(paths, path, name)) is not None]
-        elif isinstance(value, list) and (*path, ELEM_STEP) in paths:
-            waiting += [((*path, ELEM_STEP), element) for element in value]
-    return reached
+    return set(observed_values(paths, values))
 
 
 # ---------------------------------------------------------------------------

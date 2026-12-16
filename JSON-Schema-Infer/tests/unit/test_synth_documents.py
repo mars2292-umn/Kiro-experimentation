@@ -18,7 +18,7 @@ from jsinfer.io.validator import Validator
 from jsinfer.learn.labels import derive_labels
 from jsinfer.learn.synth import (
     NO_DOCUMENT, TOO_MANY_VALUES, UNCOMPILABLE, UNLOADABLE, BranchChoice, Distribution, GeneratedCollection, GeneratorConfig, SchemaExcluded,
-    SyntheticGenerator, TrainingData, generate_training_data,
+    SyntheticGenerator, TrainingData, generate_training_data, sample_collection_params,
 )  # fmt: skip
 from jsinfer.learn.synth_values import SplitRefusal
 
@@ -95,11 +95,33 @@ def test_an_open_record_gets_undeclared_members_at_a_rate_of_its_own() -> None:
     assert collection.params.presence == {"/additionalProperties": 0.25} and set(further) == {0, 1, 2, 3}
     assert 70 < sum(n > 0 for n in further) < 130  # noqa: PLR2004
     assert [field.name for field in collection.fields] == ["a"]
+    # Their names are the few of the collection, and each comes back.
+    assert set(collection.params.undeclared) == {"/additionalProperties"}
+    names = collection.params.undeclared["/additionalProperties"]
+    seen = [name for document in collection.values() for name in document if name != "a"]
+    assert 3 <= len(names) <= 5 and set(seen) == set(names) and min(map(seen.count, names)) > 10  # noqa: PLR2004
+    assert collection.params.to_json()["undeclared"] == {"/additionalProperties": list(names)}
+    counts = {len(sample_collection_params(model(open_record), "s", k, config(), 0).undeclared["/additionalProperties"]) for k in range(60)}
+    assert counts == {1, 2, 3, 4, 5}
+    # With fewer names than members drawn, no other name is made up.
+    generator = SyntheticGenerator()
+    for k in range(12):
+        one = generator.collection(model(open_record), "s", k, config(30, 1), 0)
+        assert {name for document in one.values() for name in document} <= {"a", *one.params.undeclared["/additionalProperties"]}
     # Only a Record that says so gets them, and no other subschema may forbid them.
     for silent in (record, {**record, "additionalProperties": False}, {"type": "object", "additionalProperties": True}):
         assert generate(silent, config(5, 1)).params.presence == {} and all(set(document) <= {"a"} for document in generate(silent, config(5, 1)).values())
     assert all(set(document) == {"a"} for document in generate({"allOf": [open_record, {**record, "additionalProperties": False}]}, config(5, 1)).values())
     assert all(set(document) == {"a"} for document in generate({**open_record, "maxProperties": 1}, config(5, 1), attempts=1).values())
+
+
+def test_undeclared_members_pass_by_the_names_that_are_taken() -> None:
+    open_record = {"type": "object", "properties": {"a": INTEGER}, "additionalProperties": True, "minProperties": 4}
+    names = sample_collection_params(model(open_record), "s", 0, config(30, 1), 0).undeclared["/additionalProperties"]
+    taken = {**open_record, "properties": {"a": INTEGER, names[0]: INTEGER}}
+    collection = generate(taken, config(30, 1))
+    assert collection.params.undeclared["/additionalProperties"] == names
+    assert all(len(document) >= 4 and isinstance(document[names[0]], int) for document in collection.values())  # noqa: PLR2004
 
 
 def test_bounds_on_members_and_elements_hold() -> None:

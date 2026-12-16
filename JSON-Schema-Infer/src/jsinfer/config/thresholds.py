@@ -41,7 +41,7 @@ class ThresholdSpec:
     objective: str  # the name of the validation objective it is fitted to
     admissible: tuple[float, float]  # inclusive range of valid values
     integer: bool = False
-    grid: Callable[[Any], Any] | None = None  # candidate values for the fit, from the validation examples
+    grid: Callable[[Any], Any] | None = None  # candidate values for the fit, from the validation examples; the ends of the range are always tried
 
     def __post_init__(self) -> None:
         if self.technique not in registry.TECHNIQUES:
@@ -76,6 +76,23 @@ def register(spec: ThresholdSpec) -> ThresholdSpec:
     return spec
 
 
+QUANTILES: Final = 32
+
+
+def quantiles_of(name: str) -> Callable[[Any], Any]:
+    """The grid of a Learned_Threshold: the quantiles, in ``QUANTILES`` equal steps, of the statistic it is compared with.
+
+    The validation examples hold the statistic under the name of the Learned_Threshold. Each quantile is a value of
+    the statistic, and so a value at which the comparison changes.
+    """
+
+    def grid(val: Any) -> list[float]:
+        values = sorted(val.statistics.get(name, ()))
+        return [values[-(-step * (len(values) - 1) // QUANTILES)] for step in range(QUANTILES + 1)] if values else []
+
+    return grid
+
+
 # --- the registered Learned_Thresholds ------------------------------------------------------------
 # Registered here, where the reader is, so that what a Technique reads does not depend on which modules a run
 # has imported.
@@ -83,18 +100,18 @@ def register(spec: ThresholdSpec) -> ThresholdSpec:
 VARIANT_ARI: Final = "adjusted Rand index of the grouping against the ground-truth branches"
 
 # Variant grouping (Requirement 5 criteria 7 and 8).
-register(ThresholdSpec("lsh.keyset_jaccard", "variants.minhash_lsh", "variant_grouping", VARIANT_ARI, (0.0, 1.0)))
+register(ThresholdSpec("lsh.keyset_jaccard", "variants.minhash_lsh", "variant_grouping", VARIANT_ARI, (0.0, 1.0), grid=quantiles_of("lsh.keyset_jaccard")))
 # scikit-learn takes a radius above 0; a Jaccard distance is at most 1.
-register(ThresholdSpec("dbscan.eps", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1e-9, 1.0)))
-register(ThresholdSpec("dbscan.min_samples", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1, 1_000_000), integer=True))
+register(ThresholdSpec("dbscan.eps", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1e-9, 1.0), grid=quantiles_of("dbscan.eps")))
+register(ThresholdSpec("dbscan.min_samples", "variants.dbscan", "variant_grouping", VARIANT_ARI, (1, 1_000_000), integer=True, grid=quantiles_of("dbscan.min_samples")))
 # scikit-learn takes a cluster size of at least 2.
-register(ThresholdSpec("hdbscan.min_cluster_size", "variants.hdbscan", "variant_grouping", VARIANT_ARI, (2, 1_000_000), integer=True))
+register(ThresholdSpec("hdbscan.min_cluster_size", "variants.hdbscan", "variant_grouping", VARIANT_ARI, (2, 1_000_000), integer=True, grid=quantiles_of("hdbscan.min_cluster_size")))
 
 # Co_Occurrence_Rules (Requirement 9 criteria 6 and 8). Both are read at the one kind, so the Technique needs both
 # also while MDL selects.
 DEPENDENT_REQUIRED_F1: Final = "F1 of emitted `dependentRequired` against the source schema"
-register(ThresholdSpec("cooccur.min_support", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (1, 1_000_000), integer=True))
-register(ThresholdSpec("cooccur.min_confidence", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (0.0, 1.0)))
+register(ThresholdSpec("cooccur.min_support", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (1, 1_000_000), integer=True, grid=quantiles_of("cooccur.min_support")))
+register(ThresholdSpec("cooccur.min_confidence", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (0.0, 1.0), grid=quantiles_of("cooccur.min_confidence")))
 
 
 def spec(name: str) -> ThresholdSpec:

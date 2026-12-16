@@ -10,7 +10,7 @@ soundness stage resolves ``relaxation`` Decision_Points as well.
 The reads are watched at the two readers, the only way to a Learned_Threshold
 or a Resource_Parameter, and compared with the lists of the report.
 
-Stub Decision_Models stand in until task 32 trains real ones.
+Stub Decision_Models stand in for trained ones.
 """
 
 from __future__ import annotations

@@ -210,6 +210,33 @@ class SchemaGraph:
                     seen.add(child.nid)
                     waiting.append(child)
 
+    def binding(self, nodes: Iterable[SchemaNode]) -> list[SchemaNode]:
+        """Those of the ``nodes`` of one Path that speak of every object there, whichever branches it was written along.
+
+        The others stand below ``then`` or ``else``, or below an ``anyOf`` or ``oneOf`` of which two or more
+        branches admit an object.
+        """
+        held = list(nodes)
+        conditional: set[int] = set()
+        for node in held:
+            branches = [node.kw[keyword] for keyword in ("then", "else") if "if" in node.kw and keyword in node.kw]
+            for keyword in _BRANCHES:
+                admitting = [branch for branch in node.kw.get(keyword, ()) if self._admits_object(branch)]
+                branches += admitting if len(admitting) > 1 else []
+            conditional.update(child.nid for branch in branches for child in self.about(branch))
+        return [node for node in held if node.nid not in conditional]
+
+    def _admits_object(self, branch: SchemaNode) -> bool:
+        """Whether no ``type`` on the way along ``$ref`` rules an object out."""
+        seen: set[int] = set()
+        here: SchemaNode | None = branch
+        while here is not None and here.nid not in seen:
+            if here.boolean is False or not _admits(here, "object"):
+                return False
+            seen.add(here.nid)
+            here = self.target(here)
+        return True
+
     def describes_object(self, node: SchemaNode) -> bool:
         """Whether a branch describes an object, itself or through the subschemas that speak of the same value."""
         return any(map(is_object_subschema, self.about(node)))

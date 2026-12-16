@@ -202,10 +202,11 @@ def make_context(
     answered already: in the worker processes of a run.
     """
     from jsinfer.decide.engine import DecisionEngine  # noqa: PLC0415 - the engine imports this module
+    from jsinfer.learn.features import feature_spec  # noqa: PLC0415 - so do the featurizers
     from jsinfer.mdl.scorer import MDLScorer  # noqa: PLC0415
 
     config = config if config is not None else RunConfiguration()
-    bundle = bundle if bundle is not None else ModelBundle.open(config.model_bundle)
+    bundle = bundle if bundle is not None else ModelBundle.open(config.model_bundle, feature_spec())
     if models:
         bundle = _WithModels(bundle, dict(models))  # type: ignore[assignment]
     report = report if report is not None else ReportBuilder()

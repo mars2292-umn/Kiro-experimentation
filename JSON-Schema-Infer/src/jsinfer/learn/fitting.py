@@ -1,0 +1,384 @@
+"""Fitting the Learned_Thresholds on validation-split collections (Requirements 20.3, 20.4, 20.8).
+
+The fit
+    ``fit_threshold`` evaluates the objective a ``ThresholdSpec`` names at every value of its grid and at both ends
+    of its admissible range, and takes the value with the highest objective, the smallest of them on a tie. An
+    objective is a pure function of the validation examples, the value, and the values of the Technique's other
+    Learned_Thresholds (the *companions*). ``fit_thresholds`` fits the Learned_Thresholds of each Technique in
+    ascending order of name: a companion fitted before has its fitted value, one fitted later the lower end of its
+    admissible range.
+
+The objectives
+    ``OBJECTIVES`` holds each objective under the name a ``ThresholdSpec`` gives, with the builder of its
+    ``ValidationExamples``. A Technique's task registers its objective with ``register_objective``; the fitting
+    code stays as it is.
+
+    *Variant grouping.* An example is a Path of a collection with objects written along the branches of an
+    ``anyOf`` or ``oneOf`` that has two or more object branches. The Technique groups those objects under the
+    value, and the score is the adjusted Rand index of its groups against the branches. The objective is the mean.
+
+    *Co-occurrence.* An example is a Path of a collection at which the schema has exactly one object subschema, a
+    Record (the Inferrer mines no Map), and the documents hold an object. Its objects are mined as one Variant. A declared ``dependentRequired`` entry is
+    found when the emitted entries and the emitted ``required`` list imply it; an emitted entry is correct when the
+    declared entries and the declared ``required`` list imply it. The objective is the F1 of the two shares over all
+    examples together. Where no schema declares an entry that could be found, there is no example: every value
+    would score 0.
+
+What does not depend on the value (the flattened objects, their signatures, the description lengths, the mined and
+judged rules) is kept in ``ValidationExamples.cache``.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Final
+
+from sklearn.metrics import adjusted_rand_score
+
+from jsinfer.bench.splits import VAL
+from jsinfer.config import thresholds
+from jsinfer.config.resources import CHUNK_SIZE, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
+from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, VARIANT_ARI, ThresholdSpec
+from jsinfer.core.observations import build_store
+from jsinfer.core.paths import Path
+from jsinfer.core.provenance import laplace
+from jsinfer.core.schema_model import split_pointer
+from jsinfer.core.views import FlagSet, View, root_view
+from jsinfer.core.workers import single_threaded
+from jsinfer.decide.context import InferenceContext, make_context
+from jsinfer.decide.engine import MDL_TECHNIQUE
+from jsinfer.deps.cooccurrence import MIN_CONFIDENCE, MIN_SUPPORT, Pair, cooccurrence, derives, mine, reduce_rules, select, supported
+from jsinfer.deps.presence import Presence, presence
+from jsinfer.io.load import load_schema
+from jsinfer.learn.bundle import ModelBundle
+from jsinfer.learn.decision_models import Omission
+from jsinfer.learn.labels import SchemaGraph
+from jsinfer.learn.trainer import observed_values, schema_paths
+from jsinfer.structure.variants import (
+    DBSCAN_EPS, DBSCAN_MIN_SAMPLES, HDBSCAN_MIN_CLUSTER_SIZE, KEYSET_JACCARD, TECHNIQUES, GroupingLengths, Signatures, jaccard_distances, object_signatures,
+)  # fmt: skip
+
+if TYPE_CHECKING:
+    from jsinfer.learn.synth import GeneratedCollection
+
+NO_EXAMPLE: Final = "the validation split has no example for the Decision_Point kind"
+TECHNIQUE_OFF: Final = "its Technique is disabled"
+COMPANION_OMITTED: Final = "another Learned_Threshold of its Technique is omitted"
+
+
+@dataclass(frozen=True, eq=False)
+class ValidationExample:
+    """A place in a collection and what is true there. An objective that judges whole documents uses the root Path."""
+
+    collection: GeneratedCollection
+    path: Path
+    truth: Any  # whatever the objective compares with
+
+    @property
+    def split(self) -> str | None:
+        """The split of the source schema."""
+        return self.collection.split
+
+
+@dataclass(frozen=True, eq=False)
+class ValidationExamples(Sequence[ValidationExample]):
+    """What one objective is evaluated on."""
+
+    examples: tuple[ValidationExample, ...]
+    config: RunConfiguration  # of the training runs: the seed, the Resource_Parameters and the enabled Techniques
+    training_data: str  # the identifier of the Training_Data
+    statistics: Mapping[str, Sequence[float]] = field(default_factory=dict)  # by Learned_Threshold: what it is compared with
+    cache: dict[Any, Any] = field(default_factory=dict)  # for the objective: what does not depend on the value tried
+
+    def __len__(self) -> int:
+        return len(self.examples)
+
+    def __getitem__(self, index: Any) -> Any:
+        return self.examples[index]
+
+    def __iter__(self) -> Iterator[ValidationExample]:
+        return iter(self.examples)
+
+
+Objective = Callable[[ValidationExamples, ThresholdSpec, float, Mapping[str, float]], float]
+"""``objective(val, spec, value, companions)``; higher is better."""
+Builder = Callable[[Sequence["GeneratedCollection"], RunConfiguration, str], ValidationExamples]
+"""``build(collections, config, training_data)``. It makes examples of validation-split collections only."""
+
+OBJECTIVES: dict[str, tuple[Objective, Builder]] = {}
+"""Every registered objective by name."""
+
+
+def register_objective(name: str, objective: Objective, builder: Builder) -> None:
+    if name in OBJECTIVES:
+        raise ValueError(f"the objective {name!r} is registered twice")
+    OBJECTIVES[name] = (objective, builder)
+
+
+def _registered(spec: ThresholdSpec) -> tuple[Objective, Builder]:
+    if spec.objective not in OBJECTIVES:
+        raise ValueError(f"Learned_Threshold {spec.name!r}: no objective is registered as {spec.objective!r}")
+    return OBJECTIVES[spec.objective]
+
+
+@dataclass(frozen=True)
+class ThresholdRecord:
+    """A fitted Learned_Threshold, as the Model_Bundle holds it (20.4)."""
+
+    name: str
+    technique: str
+    decision_point: str
+    objective: str
+    admissible: tuple[float, float]
+    value: int | float
+    objective_value: float  # at the fitted value
+    n_examples: int  # of the validation split
+    training_data: str
+
+    def to_json(self) -> dict[str, Any]:
+        """The record in ``thresholds.json``, where it stands under its name."""
+        held = asdict(self)
+        del held["name"]
+        return {**held, "admissible": list(self.admissible)}
+
+
+def candidate_values(spec: ThresholdSpec, val: ValidationExamples) -> list[int | float]:
+    """The values tried, ascending: the grid and both ends of the admissible range."""
+    low, high = spec.admissible
+    given = [low, high, *(spec.grid(val) if spec.grid is not None else ())]
+    rounded = [round(value) if spec.integer else float(value) for value in given]
+    return sorted({value for value in rounded if low <= value <= high})
+
+
+def fit_threshold(spec: ThresholdSpec, val: ValidationExamples, companions: Mapping[str, float] | None = None) -> ThresholdRecord | Omission:
+    """The value with the highest objective, the smallest on a tie, or why there is none.
+
+    Raises ``ValueError`` for an example of a schema outside the validation split, and for an objective that is
+    not registered.
+    """
+    objective, _ = _registered(spec)
+    for example in val:
+        if example.split != VAL:
+            raise ValueError(f"Learned_Threshold {spec.name!r} is fitted on the validation split, not on schema {example.collection.schema_id} of {example.split!r}")
+    if not len(val):
+        return Omission(spec.name, NO_EXAMPLE)
+    held = dict(companions or {})
+    with single_threaded():
+        scored = [(objective(val, spec, value, held), value) for value in candidate_values(spec, val)]
+    best, fitted = max(scored, key=lambda pair: (pair[0], -pair[1]))
+    return ThresholdRecord(spec.name, spec.technique, spec.decision_point, spec.objective, spec.admissible, fitted, float(best), len(val), val.training_data)
+
+
+def fit_thresholds(
+    collections: Iterable[GeneratedCollection], config: RunConfiguration, training_data: str, names: Iterable[str] | None = None
+) -> dict[str, ThresholdRecord | Omission]:
+    """Fit the registered Learned_Thresholds, or only those ``names``, in order of name; one entry for each.
+
+    Raises ``ValueError``, before anything is fitted, when an objective is not registered.
+    """
+    held = list(collections)
+    specs = [thresholds.spec(name) for name in sorted(set(thresholds.THRESHOLDS if names is None else names))]
+    for spec in specs:
+        _registered(spec)
+    built: dict[str, ValidationExamples] = {}
+    fitted: dict[str, ThresholdRecord | Omission] = {}
+    for spec in specs:
+        together = [other for other in specs if other.technique == spec.technique and other.name != spec.name]
+        if not config.techniques[spec.technique]:
+            fitted[spec.name] = Omission(spec.name, TECHNIQUE_OFF)
+            continue
+        if any(isinstance(fitted.get(other.name), Omission) for other in together):
+            fitted[spec.name] = Omission(spec.name, COMPANION_OMITTED)
+            continue
+        if spec.objective not in built:
+            built[spec.objective] = _registered(spec)[1](held, config, training_data)
+        done = {other.name: fitted[other.name] for other in together if other.name in fitted}
+        companions = {other.name: done[other.name].value if other.name in done else other.admissible[0] for other in together}  # type: ignore[union-attr]
+        fitted[spec.name] = fit_threshold(spec, built[spec.objective], companions)
+    return fitted
+
+
+# ---------------------------------------------------------------------------
+# Running a Technique under the values tried
+# ---------------------------------------------------------------------------
+
+
+class _WithThresholds:
+    """The Model_Bundle of a configuration with the Learned_Thresholds replaced by the values tried."""
+
+    def __init__(self, bundle: ModelBundle, values: Mapping[str, float]) -> None:
+        self._bundle, self._values = bundle, dict(values)
+
+    def threshold(self, name: str) -> Any:
+        return self._values[name] if name in self._values else self._bundle.threshold(name)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._bundle, name)
+
+
+def _trial(val: ValidationExamples, values: Mapping[str, float], techniques: Mapping[str, bool]) -> InferenceContext:
+    """A context in which the Learned_Thresholds have ``values`` and the ``techniques`` are on or off as given."""
+    config = val.config.with_flags({TECHNIQUES_PREFIX + name: state for name, state in techniques.items()})
+    return make_context(config, _WithThresholds(ModelBundle.open(config.model_bundle), values))  # type: ignore[arg-type]
+
+
+def _view_of(objects: Sequence[Any], path: Path, config: RunConfiguration) -> View:
+    """The view of values taken out of their documents, at the Path they come from."""
+    return replace(root_view(build_store(objects, int(config.resources[CHUNK_SIZE])), FlagSet()), path=path)
+
+
+# ---------------------------------------------------------------------------
+# Variant grouping
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, eq=False)
+class _Branches:
+    """The objects of an example, as their signatures, and the branch of each."""
+
+    signatures: Signatures
+    lengths: GroupingLengths
+    of_object: tuple[int, ...]
+
+
+def _at(value: Any, pointer: str) -> Any:
+    for token in split_pointer(pointer):
+        value = value[int(token)] if isinstance(value, list) else value[token]
+    return value
+
+
+def _grouping_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per collection and Path with objects whose branch is recorded."""
+    examples = []
+    statistics: dict[str, list[float]] = {name: [] for name in (KEYSET_JACCARD, DBSCAN_EPS, DBSCAN_MIN_SAMPLES, HDBSCAN_MIN_CLUSTER_SIZE)}
+    scorer = make_context(config).scorer
+    assert scorer is not None
+    for collection in collections:
+        if collection.split != VAL or not collection.choices:
+            continue
+        # An object below two nested choices has a branch of each: they make one class together.
+        chosen: dict[Path, dict[tuple[int, str], list[tuple[str, int]]]] = {}
+        for choice in collection.choices:
+            chosen.setdefault(choice.path, {}).setdefault((choice.document, choice.instance), []).append((choice.keyword, choice.branch))
+        documents = collection.values()
+        for path in sorted(chosen):
+            places = sorted(chosen[path])
+            classes = [tuple(sorted(chosen[path][place])) for place in places]
+            numbers = {held: number for number, held in enumerate(sorted(set(classes)))}
+            signatures = object_signatures(_view_of([_at(documents[document], instance) for document, instance in places], path, config))
+            truth = _Branches(signatures, GroupingLengths(signatures, scorer), tuple(numbers[held] for held in classes))
+            examples.append(ValidationExample(collection, path, truth))
+            _observe(truth, statistics)
+    return ValidationExamples(tuple(examples), config, training_data, statistics)
+
+
+def _observe(truth: _Branches, statistics: Mapping[str, list[float]]) -> None:
+    """Add what the four Learned_Thresholds are compared with in one example."""
+    signatures, n = truth.signatures, len(truth.signatures)
+    keys, distances = [signatures.keys(index) for index in range(n)], jaccard_distances(signatures)
+    for a in range(n):
+        for b in range(a + 1, n):
+            # Of two distinct signatures one at least holds a key.
+            statistics[KEYSET_JACCARD].append(len(keys[a] & keys[b]) / len(keys[a] | keys[b]))
+            statistics[DBSCAN_EPS].append(float(distances[a, b]))
+    statistics[DBSCAN_MIN_SAMPLES].extend(signatures.counts)
+    for branch in range(max(truth.of_object) + 1):
+        members = [int(index) for index, held in zip(signatures.of_object, truth.of_object, strict=True) if held == branch]
+        statistics[DBSCAN_MIN_SAMPLES].append(len(members))
+        statistics[HDBSCAN_MIN_CLUSTER_SIZE].append(len(set(members)))
+
+
+def grouping_ari(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The mean adjusted Rand index of the Technique's groups against the branches the objects were written along."""
+    ctx = _trial(val, {**companions, spec.name: value}, {spec.technique: True})
+    scores = []
+    for example in val:
+        truth = example.truth
+        labels = TECHNIQUES[spec.technique](truth.signatures, truth.lengths, ctx, example.path).labels
+        scores.append(float(adjusted_rand_score(truth.of_object, [labels[index] for index in truth.signatures.of_object])))
+    return math.fsum(scores) / len(scores)
+
+
+register_objective(VARIANT_ARI, grouping_ari, _grouping_examples)
+
+
+# ---------------------------------------------------------------------------
+# Co-occurrence
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, eq=False)
+class _Declared:
+    """The objects of an example as one Variant, and what the schema says of which fields they hold."""
+
+    objects: View
+    held: Presence
+    rules: tuple[Pair, ...]
+    required: tuple[str, ...]
+
+
+def _cooccurrence_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per collection and Path with one Record subschema and an object, if any schema declares a rule at such a Path."""
+    examples = []
+    statistics: dict[str, list[float]] = {MIN_SUPPORT: [], MIN_CONFIDENCE: []}
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        labels = collection.labels
+        records = [path for path in schema_paths(labels) if (labels[path, "record_or_map"], labels[path, "merge_or_split"]) == ("record", "merged")]
+        graph = SchemaGraph(load_schema(collection.schema))
+        nodes = graph.walk(int(config.resources[SYNTH_MAX_DEPTH]), int(config.resources[SYNTH_MAX_NODES]))
+        values = observed_values(schema_paths(labels), collection.values())
+        for path in sorted(records):
+            objects = [value for value in values.get(path, ()) if isinstance(value, dict)]
+            if not objects:
+                continue
+            binding = graph.binding(nodes[path])
+            rules = {(name, other) for node in binding for name, others in node.kw.get("dependentRequired", {}).items() for other in others if other != name}
+            view = _view_of(objects, path, config)
+            truth = _Declared(view, presence(view), tuple(sorted(rules)), tuple(sorted({name for node in binding for name in node.kw.get("required", ())})))
+            examples.append(ValidationExample(collection, path, truth))
+            counts = [truth.held.count(antecedent) for antecedent, _ in mine(truth.held)]
+            statistics[MIN_SUPPORT].extend(counts)
+            statistics[MIN_CONFIDENCE].extend(laplace(count, count) for count in counts)
+    declared = any(not derives((), example.truth.required, rule) for example in examples for rule in example.truth.rules)
+    return ValidationExamples(tuple(examples) if declared else (), config, training_data, statistics)
+
+
+def _emitted(val: ValidationExamples, number: int, spec: ThresholdSpec, ctx: InferenceContext) -> list[Pair]:
+    """The rules the Technique writes for one example."""
+    truth = val[number].truth
+    if spec.name != MIN_SUPPORT:
+        return [rule.pair for rule in cooccurrence(truth.objects, truth.held, (), ctx)]
+    # Description length judges each candidate by itself, so one judgment of all of them serves every value.
+    if number not in val.cache:
+        mined = mine(truth.held)
+        val.cache[number] = mined, {rule.pair for rule in select(mined, truth.held, truth.objects, {}, ctx)}
+    mined, selected = val.cache[number]
+    return reduce_rules([pair for pair in supported(mined, truth.held, truth.objects, ctx) if pair in selected], truth.held.required)
+
+
+def dependent_required_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of the emitted ``dependentRequired`` entries against the declared ones, each side up to implication.
+
+    ``cooccur.min_confidence`` selects rules only while description length does not, and is fitted with that
+    Technique off; ``cooccur.min_support`` is fitted under the default selection.
+    """
+    ctx = _trial(val, {**companions, spec.name: value}, {spec.technique: True, MDL_TECHNIQUE: spec.name != MIN_CONFIDENCE})
+    declared = found = emitted = correct = 0
+    for number, example in enumerate(val):
+        truth = example.truth
+        written = _emitted(val, number, spec, ctx)
+        declared, emitted = declared + len(truth.rules), emitted + len(written)
+        found += sum(derives(written, truth.held.required, rule) for rule in truth.rules)
+        correct += sum(derives(truth.rules, truth.required, rule) for rule in written)
+    if not found or not correct:
+        return 0.0
+    recall, precision = found / declared, correct / emitted
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(DEPENDENT_REQUIRED_F1, dependent_required_f1, _cooccurrence_examples)

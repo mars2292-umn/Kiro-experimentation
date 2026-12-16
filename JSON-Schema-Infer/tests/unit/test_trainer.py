@@ -81,7 +81,7 @@ def test_the_schema_paths_the_documents_reach() -> None:
         "properties": {"a": {"additionalProperties": {"items": NUMBER}}, "b": {"properties": {"x": NUMBER}}, "c": NUMBER, "l": {"items": NUMBER}},
     }  # fmt: skip
     paths = schema_paths(labels_of(schema))
-    found = observed_paths(paths, [{"a": {"k": [], "m": 3}, "c": None}, {"a": {"k": [1]}, "b": 4, "z": {"x": 1}, "l": []}])
+    found = observed_paths(paths, [{"a": {"k": [], "m": 3}, "c": None}, {"a": {"k": [1]}, "b": 4, "z": {"x": 1}, "l": []}, {"c": [1]}])
     assert sorted(map(render, found)) == ["$", "$.a", "$.a{*}", "$.a{*}[*]", "$.b", "$.c", "$.l"]
     assert observed_paths(paths, []) == set()
 

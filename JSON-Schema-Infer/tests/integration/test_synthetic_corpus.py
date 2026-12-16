@@ -1,4 +1,4 @@
-"""Training data and Decision_Models from the fixture corpus (tasks 31.10, 32.4 and 32.5): the same for every worker count, nothing held out."""
+"""Training data and Decision_Models from the fixture corpus (tasks 31.10 and 32.4 to 32.8): the same for every worker count, nothing held out."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ import numpy as np
 
 from jsinfer.bench.splits import TRAIN, VAL, CorpusManifest, SchemaSplit
 from jsinfer.config.resources import SYNTH_COLLECTIONS
+from jsinfer.config.thresholds import THRESHOLDS
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.paths import render
 from jsinfer.io.validator import Validator
-from jsinfer.learn.decision_models import DecisionModel, Omission, train_decision_model
+from jsinfer.learn.decision_models import DecisionModel, Omission, calibrate, train_decision_model, validation_metrics
+from jsinfer.learn.fitting import ThresholdRecord, fit_thresholds
 from jsinfer.learn.labels import semantic_examples
 from jsinfer.learn.synth import NO_DOCUMENT, UNCOMPILABLE, GeneratorConfig, TrainingData, generate_training_data
 from jsinfer.learn.trainer import NO_OBSERVATION, build_examples, oracle_configuration
@@ -71,4 +73,24 @@ def test_the_fixture_corpus_trains_the_same_models_for_every_worker_count() -> N
             assert first == second and min(first.class_counts.values()) == 0
         else:
             assert first.predict_proba(held.features).tobytes() == second.predict_proba(held.features).tobytes()
-    assert isinstance(train_decision_model("record_or_map", alone.kinds["record_or_map"], 0), DecisionModel)
+    held = alone.kinds["record_or_map"]
+    model = train_decision_model("record_or_map", held, 0)
+    assert isinstance(model, DecisionModel)
+    calibrated = calibrate(model, held.part(VAL))
+    assert isinstance(calibrated, DecisionModel)
+    metrics = validation_metrics(model, calibrated, held.part(VAL))
+    assert metrics.n_val == held.splits.count(VAL) and 0 <= metrics.ece_after <= 1 and metrics.acc > 0.5  # noqa: PLR2004
+
+
+def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> None:
+    """The validation split has Variants, and no `dependentRequired`."""
+    manifest, split = CorpusManifest.load(CORPUS / "manifest.json"), SchemaSplit.load(CORPUS / "split.json")
+    data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4)
+    found = fit_thresholds(data.collections, oracle_configuration(0), "data")
+    assert list(found) == sorted(THRESHOLDS) and fit_thresholds(reversed(data.collections), oracle_configuration(0), "data") == found
+    places = {(c.schema_id, c.k, choice.path) for c in data.collections if c.split == VAL for choice in c.choices}
+    for name, held in found.items():
+        if name.startswith("cooccur."):
+            assert isinstance(held, Omission) and held.artifact == name
+        else:
+            assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and held.n_examples == len(places) > 0

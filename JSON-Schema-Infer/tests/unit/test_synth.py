@@ -71,7 +71,7 @@ def test_the_key_of_a_collection_decides_its_parameters_and_nothing_else_does() 
 def test_the_parameters_have_one_json_form() -> None:
     params = sample(1)
     held = json.loads(canonical_bytes(params.to_json()))
-    assert held == {"size": params.size, "presence": dict(params.presence), "array_length": list(params.array_length), "enum_skew": params.enum_skew}
+    assert held == {"size": params.size, "presence": dict(params.presence), "array_length": list(params.array_length), "enum_skew": params.enum_skew, "undeclared": {}}
     shuffled = SampledParams(params.size, dict(reversed(params.presence.items())), params.array_length, params.enum_skew)
     assert canonical_bytes(shuffled.to_json()) == canonical_bytes(params.to_json())
 

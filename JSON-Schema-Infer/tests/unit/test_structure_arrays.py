@@ -63,7 +63,7 @@ def test_fixed_length_heterogeneous_arrays_of_several_documents_are_a_tuple(make
     assert entry["kind"] == "tuple_or_list" and scores["tuple"] < scores["list"]
     assert entry["details"] == {
         "arrays": 12, "elements": 36, "distinct_lengths": 1, "maximum_length": 3, "modal_length_arrays": 12,
-        "fallback": {"technique": "decide.dm_tuple_list", "reason": "disabled"}, "confidence": outcome.decision.confidence,
+        "fallback": {"technique": "decide.dm_tuple_list", "reason": "missing-model"}, "confidence": outcome.decision.confidence,
     }  # fmt: skip
 
 

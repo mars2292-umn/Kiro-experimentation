@@ -12,6 +12,7 @@ them:
   rate wherever the definition is used; a Record that declares
   ``additionalProperties: true`` has one more, under the pointer of that
   keyword: how often an object of it has undeclared members;
+- for each such Record, one to five names its undeclared members take;
 - the shortest and the longest array: two draws from the length
   distribution, in order;
 - the skew of the enum values: the value of rank r gets a weight of
@@ -34,7 +35,9 @@ chosen, and a value of it is made:
   further members, as many of those as an array has elements; an object of a
   Record with ``additionalProperties: true`` has, at that rate, one to three
   undeclared members of any scalar value, since nothing else in the documents
-  would tell the Record from a closed one;
+  would tell the Record from a closed one. Their names are the few drawn for
+  the collection, so that a name comes back in other documents: where each is
+  seen in one document only, no Judgment_Call is left to learn from;
 - an array has an element per ``prefixItems`` entry, and as many elements
   under ``items`` as the length drawn between the shortest and the longest;
 - a scalar comes from ``learn.synth_values``.
@@ -184,12 +187,14 @@ class SampledParams:
     presence: Mapping[str, float]  # by the JSON Pointer of the optional field's subschema, or of `additionalProperties: true`
     array_length: tuple[int, int]  # the shortest and the longest
     enum_skew: float
+    undeclared: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # names, by the pointer of `additionalProperties: true`
 
     def to_json(self) -> dict[str, Any]:
         """The JSON object the training manifest records."""
         return {
             "size": self.size, "presence": dict(sorted_items(self.presence)),
             "array_length": list(self.array_length), "enum_skew": self.enum_skew,
+            "undeclared": {pointer: list(names) for pointer, names in sorted_items(self.undeclared)},
         }  # fmt: skip
 
 
@@ -216,6 +221,10 @@ def sample_collection_params(schema: SchemaModel, schema_id: str, k: int, cfg: G
     def draw(name: str, *keys: str | int) -> int | float:
         return cfg.draw(name, rng(seed, PARAMS_PURPOSE, schema_id, k, name, *keys))
 
+    def names(pointer: str) -> tuple[str, ...]:
+        stream = rng(seed, PARAMS_PURPOSE, schema_id, k, "undeclared", pointer)
+        return tuple(dict.fromkeys(word(stream) for _ in range(between(stream, 1, _UNDECLARED_NAMES))))
+
     lengths = sorted(int(draw("array_length", end)) for end in (0, 1))
     undeclared = [join_pointer(pointer, "additionalProperties") for pointer, node in schema.nodes() if allows_undeclared(node)]
     return SampledParams(
@@ -223,6 +232,7 @@ def sample_collection_params(schema: SchemaModel, schema_id: str, k: int, cfg: G
         presence={pointer: float(draw("presence", pointer)) for pointer in sorted([*optional_fields(schema), *undeclared])},
         array_length=(lengths[0], lengths[1]),
         enum_skew=float(draw("enum_skew")),
+        undeclared={pointer: names(pointer) for pointer in sorted(undeclared)},
     )
 
 
@@ -290,6 +300,7 @@ class GeneratedCollection:
     labels: Mapping[tuple[Path, JudgmentKind], Label]
     choices: tuple[BranchChoice, ...]
     fields: tuple[ScalarField, ...]
+    schema: bytes = b"{}"  # the loaded source schema in canonical JSON, for what else it says of the documents
 
     def values(self) -> list[Any]:
         """The documents as JSON values."""
@@ -318,6 +329,7 @@ _ABOUT: Final = {
 }  # fmt: skip
 _NESTING: Final = 120  # deeper values are given up; it keeps the writer within Python's stack
 _UNDECLARED: Final = 3  # the most members an object of a Record with `additionalProperties: true` gets beside the declared
+_UNDECLARED_NAMES: Final = 5  # the most names those members have in one collection
 _REDRAWS: Final = 20  # of an element that repeats one under `uniqueItems`, or of a member name that is taken
 _FOREVER: Final = math.inf
 
@@ -352,6 +364,7 @@ class _Source:
     def __init__(self, schema_id: str, schema: SchemaModel, document: Any, index: ValueIndex, resources: Mapping[str, Any], validator: Validator) -> None:
         self.schema_id = schema_id
         self.schema = schema
+        self.content = canonical_bytes(node_to_document(schema.root))
         self.max_depth, self.max_nodes = int(resources[SYNTH_MAX_DEPTH]), int(resources[SYNTH_MAX_NODES])
         self.attempts, self.max_total = int(resources[SYNTH_DOC_ATTEMPTS]), int(resources[SYNTH_MAX_SCHEMA_NODES])
         self.written = 0
@@ -445,6 +458,7 @@ class _Source:
                 ScalarField(pointer, name, parent, semantic_label(node, name, self.graph), tuple(values))
                 for pointer, (node, name, parent, values) in sorted_items(fields)
             ),
+            schema=self.content,
         )  # fmt: skip
 
 
@@ -651,14 +665,15 @@ class _Writer:
         extra = [node.kw["additionalProperties"] for node in facets if "additionalProperties" in node.kw]
         if any(child.boolean is None for child in extra):
             patterns.append("")  # any name
-        wanted = 0
+        wanted, names = 0, ()
         if not bare and not self._lean:
             if patterns:
                 wanted = between(self._stream, *self._params.array_length)
             else:
-                rates = [self._params.presence[join_pointer(self._source.pointers[node.nid], "additionalProperties")] for node in facets if allows_undeclared(node)]
-                if rates and self._stream.random() < rates[0]:
-                    wanted = between(self._stream, 1, _UNDECLARED)
+                records = [join_pointer(self._source.pointers[node.nid], "additionalProperties") for node in facets if allows_undeclared(node)]
+                if records and self._stream.random() < self._params.presence[records[0]]:
+                    names = self._params.undeclared[records[0]]
+                    wanted = min(between(self._stream, 1, _UNDECLARED), len(names))
         missing = low - len(held)
         wanted = max(wanted, missing)
         if high is not None:
@@ -666,7 +681,7 @@ class _Writer:
         for number in range(wanted):
             if number >= missing and self._is_full():
                 break
-            name = self._name(facets, pick(self._stream, patterns or [""]), held, declared)
+            name = self._name(facets, pick(self._stream, patterns or [""]), held, declared, names)
             if name is None:
                 break
             nodes = [child for node in facets for child in self._source.members(node, name)]
@@ -674,8 +689,8 @@ class _Writer:
             if found is not None:
                 held[name] = found[0]
 
-    def _name(self, facets: Sequence[SchemaNode], pattern: str, held: Mapping[str, Any], declared: frozenset[str]) -> str | None:
-        """A name for a further member that no member and no declared field has."""
+    def _name(self, facets: Sequence[SchemaNode], pattern: str, held: Mapping[str, Any], declared: frozenset[str], names: Sequence[str]) -> str | None:
+        """A name for a further member that no member and no declared field has: one of ``names`` while some are left."""
         source, stream = self._source, self._stream
         rules = [node.kw["propertyNames"] for node in facets if "propertyNames" in node.kw]
         for _ in range(_REDRAWS):
@@ -685,7 +700,8 @@ class _Writer:
                 elif rules:
                     name = source.scalars.value(rules, self._facets(rules, 0)[0], "string", None, self._params.enum_skew, stream)
                 else:
-                    name = word(stream)
+                    left = [name for name in names if name not in held and name not in declared]
+                    name = pick(stream, left) if left else word(stream)
             except NoValue:
                 continue
             if name is None:

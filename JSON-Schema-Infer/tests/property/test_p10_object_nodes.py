@@ -49,7 +49,7 @@ from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.structure.record_map import closed_or_open, map_node, record_node, record_or_map
 from jsinfer.structure.analyzer import StructureAnalyzer
 from tests.conftest import write_bundle
-from tests.pipeline_runs import judgments_implemented, run
+from tests.pipeline_runs import run
 from tests.strategies import object_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
@@ -204,9 +204,8 @@ def test_object_nodes_match_their_classification(
     values = {f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}
     values |= {"model_bundle": str(bundle.directory), "workers": 1}
     whole = {**models, "dm.tuple_or_list.synthetic": Model((0.1, 0.9)), "dm.merge_or_split.synthetic": Model((0.9, 0.1))}
-    with judgments_implemented():
-        ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)
-        root = StructureAnalyzer().analyze(root_view(build_store(documents, 3), FlagSet()), ctx)
+    ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)
+    root = StructureAnalyzer().analyze(root_view(build_store(documents, 3), FlagSet()), ctx)
     walked = SchemaEmitter().layout(SchemaModel(root))[0]
     result = run(documents, values, whole).result
     classes = {

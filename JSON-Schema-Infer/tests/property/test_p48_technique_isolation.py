@@ -1,8 +1,7 @@
 """Property 48: Technique isolation (Requirements 26.10, 28.2, 28.4, 28.11, 28.12).
 
 A drawn configuration is changed by a drawn set of toggles over the Techniques
-registered as implemented, the Decision_Models of task 32 (stubs here)
-included. The toggles respect the prerequisites. The run is then read back:
+registered as implemented; the Decision_Models are stubs. The toggles respect the prerequisites. The run is then read back:
 the report's decisions, and every Provenance_Record of the schema.
 
 A Technique that is disabled may be named in a fallback indicator and nowhere
@@ -28,9 +27,9 @@ from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.core.provenance import to_json
 from jsinfer.decide.context import every_answer, make_context
 from tests.conftest import write_bundle
-from tests.pipeline_runs import JUDGMENTS, MODELS, VALID_THRESHOLDS, judgments_implemented, run, run_collections, run_settings
+from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, run, run_collections, run_settings
 
-IMPLEMENTED = sorted({name for name, spec in registry.TECHNIQUES.items() if spec.implemented} | set(JUDGMENTS))
+IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -69,20 +68,19 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     bundle: str, documents: list[Any], values: dict[str, Any], models: dict[str, Any], flipped: list[str]
 ) -> None:  # fmt: skip
     values = {**values, "model_bundle": bundle}
-    with judgments_implemented():
-        before = RunConfiguration.resolve(values)
-        changes = toggled(dict(before.techniques), flipped)
-        after = before.with_flags({TECHNIQUES_PREFIX + name: on for name, on in changes.items()})
-        assert {name: on for name, on in after.techniques.items() if name not in changes} == {
-            name: on for name, on in before.techniques.items() if name not in changes
-        }
-        assert dataclasses.replace(after, techniques=before.techniques) == before
-        # Being in effect follows the Technique's own state, and that of its serving gate.
-        contexts = [make_context(config, models=models) for config in (before, after)]  # type: ignore[arg-type]
-        answers = [every_answer(ctx.in_effect, ctx.registry) for ctx in contexts]
-        for technique, kind in answers[0]:
-            if technique not in changes and registry.serving_gate(technique, kind) not in changes:
-                assert answers[0][technique, kind] == answers[1][technique, kind], (technique, kind)
+    before = RunConfiguration.resolve(values)
+    changes = toggled(dict(before.techniques), flipped)
+    after = before.with_flags({TECHNIQUES_PREFIX + name: on for name, on in changes.items()})
+    assert {name: on for name, on in after.techniques.items() if name not in changes} == {
+        name: on for name, on in before.techniques.items() if name not in changes
+    }
+    assert dataclasses.replace(after, techniques=before.techniques) == before
+    # Being in effect follows the Technique's own state, and that of its serving gate.
+    contexts = [make_context(config, models=models) for config in (before, after)]  # type: ignore[arg-type]
+    answers = [every_answer(ctx.in_effect, ctx.registry) for ctx in contexts]
+    for technique, kind in answers[0]:
+        if technique not in changes and registry.serving_gate(technique, kind) not in changes:
+            assert answers[0][technique, kind] == answers[1][technique, kind], (technique, kind)
 
     result = run(documents, after.settings(), models).result
     states = result.config.techniques

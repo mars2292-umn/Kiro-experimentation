@@ -42,6 +42,7 @@ SYNTH_DOC_ATTEMPTS: Final = "synth.doc_attempts"
 SYNTH_MAX_DEPTH: Final = "synth.max_depth"
 SYNTH_MAX_NODES: Final = "synth.max_nodes"
 SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
+ECE_BINS: Final = "ece.bins"
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,8 @@ _count(SYNTH_DOC_ATTEMPTS, 50)
 _count(SYNTH_MAX_DEPTH, 6)
 _count(SYNTH_MAX_NODES, 2_000)
 _count(SYNTH_MAX_SCHEMA_NODES, 200_000)
+# The confidence bins of the expected calibration error the training manifest records.
+_count(ECE_BINS, 15)
 
 
 def spec(name: str) -> SettingSpec:

@@ -25,7 +25,7 @@ from hypothesis import strategies as st
 from jsinfer.config import registry, thresholds
 from jsinfer.io.validator import Validator
 from tests.conftest import write_bundle
-from tests.pipeline_runs import JUDGMENTS, VALID_THRESHOLDS, Model, artifact, judgments_implemented, run, run_collections, run_settings
+from tests.pipeline_runs import JUDGMENTS, VALID_THRESHOLDS, Model, artifact, run, run_collections, run_settings
 
 BAD: dict[str, list[Any]] = {
     "lsh.keyset_jaccard": [-0.1, 1.5, "0.5"], "dbscan.eps": [0, 1.01, None], "dbscan.min_samples": [0, 2.5, True],
@@ -86,12 +86,11 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
     assert {(entry["name"], entry["technique"], entry["kind"]): entry["reason"] for entry in listed} == expected and len(listed) == len(expected)
     lacking = {technique: reason for (_, technique, _), reason in sorted(expected.items())}
     usable = {technique for technique, on in enabled.items() if on and technique not in lacking}
-    with judgments_implemented():
-        for entry in listed:
-            spec = registry.decision_point(entry["kind"])
-            others = [technique for technique in spec.serving if technique in usable]
-            assert entry["fallback"] == (", ".join(others) if others else spec.fallback_doc)
-        fallbacks = {entry["kind"]: registry.decision_point(entry["kind"]).fallback_doc for entry in listed}
+    for entry in listed:
+        spec = registry.decision_point(entry["kind"])
+        others = [technique for technique in spec.serving if technique in usable]
+        assert entry["fallback"] == (", ".join(others) if others else spec.fallback_doc)
+    fallbacks = {entry["kind"]: registry.decision_point(entry["kind"]).fallback_doc for entry in listed}
     assert all(fallbacks.values())
 
     # No Technique that lacks something produced a candidate or a Constraint, or read a threshold.

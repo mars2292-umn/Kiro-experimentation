@@ -169,11 +169,11 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("robust.change_point", "could", sample_param="sample.changepoint"),
     # Decisions
     technique("decide.mdl", "must", implemented=True),
-    technique("decide.dm_record_map", "must"),
-    technique("decide.dm_closed_record", "must"),
-    technique("decide.dm_tuple_list", "must"),
-    technique("decide.dm_closed_enum", "must"),
-    technique("decide.dm_merge_split", "must"),
+    technique("decide.dm_record_map", "must", implemented=True),
+    technique("decide.dm_closed_record", "must", implemented=True),
+    technique("decide.dm_tuple_list", "must", implemented=True),
+    technique("decide.dm_closed_enum", "must", implemented=True),
+    technique("decide.dm_merge_split", "must", implemented=True),
     technique("decide.weak_supervision", "should"),
     # Corpus
     technique("corpus.name_suggest", "should"),

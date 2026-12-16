@@ -27,7 +27,7 @@ from jsinfer.core.provenance import to_json
 from jsinfer.core.schema_model import escape_token
 from jsinfer.io.validator import Validator
 from tests.conftest import write_bundle
-from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, constraint_places, judgments_implemented, run, run_collections, run_settings
+from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, constraint_places, run, run_collections, run_settings
 from tests.property.test_p09_soundness_bookkeeping import tighten
 
 STATISTICS = ("n", "S_obs", "f1", "f2", "good_turing", "chao1")
@@ -110,8 +110,7 @@ def test_every_constraint_has_one_sound_record(
     assert len(set(places)) == len(places) == len(result.schema.provenance) and sorted(records) == sorted(places)
 
     enabled = result.config.techniques
-    with judgments_implemented():
-        markers = [f"fallback:{kind}" for kind in registry.decision_point_kinds()]
+    markers = [f"fallback:{kind}" for kind in registry.decision_point_kinds()]
     for pointer, record in records.items():
         producer, support = record["technique"], record["support"]
         if producer in ("baseline:type", "baseline:required"):
