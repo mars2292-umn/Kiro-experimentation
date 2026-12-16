@@ -50,7 +50,9 @@ def test_the_run_section_holds_the_metadata_of_the_run(empty_bundle: Path, monke
     run = report["run"]
     assert (run["seed"], run["model_bundle"], run["workers"]) == (7, "empty", 1)
     assert run["jsinfer_version"] == jsinfer.__version__ and run["cpython_version"] == platform.python_version()
-    assert run["packages"] == {name: metadata.version(name) for name in LOCKED_PACKAGES}  # one that is not installed is left out
+    installed = {str(found.metadata["Name"]).lower().replace("_", "-"): found.version for found in metadata.distributions()}
+    assert run["packages"] == {name: installed[name] for name in LOCKED_PACKAGES if name in installed}  # one that is not installed is left out
+    assert set(LOCKED_PACKAGES) - set(installed) <= {"typing-extensions"}  # needed below CPython 3.13 only
     settings = {name: list(value) if isinstance(value, tuple) else value for name, value in config.settings().items()}
     assert run["configuration"] == {name: value for name, value in settings.items() if name != "workers"}
     assert TIMESTAMP.fullmatch(run["started"]) and TIMESTAMP.fullmatch(run["finished"]) and run["started"] <= run["finished"]

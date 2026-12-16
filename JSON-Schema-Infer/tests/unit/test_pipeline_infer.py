@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,9 @@ from jsinfer.learn.bundle import CORPUS_INDEX
 from jsinfer.io.ingest import MAX_NESTING_DEPTH
 from jsinfer.io.validator import Validator
 from jsinfer.pipeline.infer import STAGES, StageRunner, ValueSource, run_pipeline
+from jsinfer.pipeline.naive_merge import naive_merge, naive_merge_bytes
 from tests.conftest import write_bundle
+from tests.strategies import cross_check_equal
 
 DOCUMENTS: list[Any] = [{"id": i, **({"street": f"s{i}", "zip": f"z{i}"} if i % 2 else {})} for i in range(40)]
 RULES = {"cooccur.min_support": {"value": 2}, "cooccur.min_confidence": {"value": 0.8}}
@@ -231,3 +234,24 @@ def test_the_deepest_documents_run_and_deeper_ones_are_skipped(empty_bundle: Pat
     with pytest.raises(InferenceError, match="cannot be compiled") as caught:
         run_pipeline(ValueSource([nested(MAX_NESTING_DEPTH, lambda value: [value, "s"])] * 3), configured(empty_bundle))
     assert caught.value.stage == "Soundness"
+
+
+# --- 29.4 every Technique off ----------------------------------------------------------------------
+
+
+def test_the_all_off_run_is_the_naive_merge_and_passes_the_cross_check(empty_bundle: Path) -> None:
+    documents: list[Any] = [
+        {"id": 1, "size": 1.0, "owner": {"name": "a", "tags": []}, "rows": [[1, "x"], [], [None]]},
+        {"id": 1.0, "size": 1, "owner": {"name": None, "tags": ["t", {"deep": [1.5]}]}, "rows": []},
+        {"id": 2, "size": 2.5, "owner": {}, "extra": True}, [], {}, [{"id": 3}, 4], "2026-01-01", None,
+    ]  # fmt: skip
+    result = run_pipeline(ValueSource(documents), RunConfiguration.all_off({"workers": 1, "model_bundle": str(empty_bundle)}))
+    assert result.schema == naive_merge(documents) and result.schema_bytes == naive_merge_bytes(documents)
+    rows = result.document["properties"]
+    assert (rows["id"], rows["size"], rows["extra"]) == ({"type": "integer"}, {"type": "number"}, {"type": "boolean"})
+    (counts,) = result.report["soundness"]
+    assert (counts["relaxations"], counts["removals"], counts["flagged"]) == (0, 0, 0)
+    cross_check_equal(result.document, json.loads(naive_merge_bytes(documents)))
+    for other in (json.loads(naive_merge_bytes(documents[:3])), {**result.document, "required": ["id"]}):
+        with pytest.raises(AssertionError):
+            cross_check_equal(result.document, other, subschema=False)

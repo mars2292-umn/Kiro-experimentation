@@ -320,6 +320,20 @@ class RunConfiguration:
             raise ConfigError(problems)
         return cls._of(settings, origins)
 
+    @classmethod
+    def all_off(cls, flags: Mapping[str, Any] | None = None) -> RunConfiguration:
+        """The configuration that disables every registered Technique, with the other settings ``flags`` gives.
+
+        Every Decision_Point then takes its Fallback_Behavior, and the schema is the Naive_Merge of the documents
+        (28.5). ``ConfigError`` for a flag that enables a Technique, and for an invalid setting.
+        """
+        off = {TECHNIQUES_PREFIX + technique: False for technique in registry.TECHNIQUES}
+        given = dict(flags or {})
+        enabled = sorted(name for name in given if name in off and given[name] is not False)
+        if enabled:
+            raise ConfigError([Problem((name,), (FLAG,), "every Technique is off in this configuration") for name in enabled])
+        return cls.resolve({**given, **off})
+
     def with_flags(self, flags: Mapping[str, Any]) -> RunConfiguration:
         """This configuration with the settings ``flags`` names replaced, each recorded as coming from a flag."""
         settings, origins = self.settings(), dict(self.provenance_of)

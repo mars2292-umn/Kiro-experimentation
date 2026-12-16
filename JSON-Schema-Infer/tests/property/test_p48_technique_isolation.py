@@ -1,0 +1,122 @@
+"""Property 48: Technique isolation (Requirements 26.10, 28.2, 28.4, 28.11, 28.12).
+
+A drawn configuration is changed by a drawn set of toggles over the Techniques
+registered as implemented, the Decision_Models of task 32 (stubs here)
+included. The toggles respect the prerequisites. The run is then read back:
+the report's decisions, and every Provenance_Record of the schema.
+
+A Technique that is disabled may be named in a fallback indicator and nowhere
+else. The reason a fallback indicator gives is ``disabled`` when every serving
+Technique is, or ``withheld`` when the collection itself refuted a candidate
+(Document_Support), which the entry then lists.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
+from jsinfer.config import registry
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
+from jsinfer.core.provenance import to_json
+from jsinfer.decide.context import every_answer, make_context
+from tests.conftest import write_bundle
+from tests.pipeline_runs import JUDGMENTS, MODELS, VALID_THRESHOLDS, judgments_implemented, run, run_collections, run_settings
+
+IMPLEMENTED = sorted({name for name, spec in registry.TECHNIQUES.items() if spec.implemented} | set(JUDGMENTS))
+WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
+"""The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory: pytest.TempPathFactory) -> str:
+    full = {name: {"value": value} for name, value in VALID_THRESHOLDS.items()}
+    return str(write_bundle(Path(tmp_path_factory.mktemp("p48")) / "bundle", thresholds=full))
+
+
+def toggled(states: dict[str, bool], flipped: list[str]) -> dict[str, bool]:
+    """The new state of each flipped Technique, and of each that loses a prerequisite by it."""
+    after = {**states, **{name: not states[name] for name in flipped}}
+    while broken := [name for name, on in after.items() if on and not all(after[needed] for needed in registry.TECHNIQUES[name].prerequisites)]:
+        after.update(dict.fromkeys(broken, False))
+    return {name: on for name, on in after.items() if on != states[name]}
+
+
+def named(held: Any) -> Iterator[str]:
+    """Every registered Technique id a record or an entry holds outside its fallback indicators."""
+    if isinstance(held, dict):
+        for key, value in held.items():
+            if key != "fallback":
+                yield from named(value)
+    elif isinstance(held, list):
+        for value in held:
+            yield from named(value)
+    elif isinstance(held, str) and held in registry.TECHNIQUES:
+        yield held
+
+
+# Feature: json-schema-inference, Property 48: Technique isolation
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large])
+@given(documents=run_collections(), values=run_settings(), models=MODELS, flipped=st.lists(st.sampled_from(IMPLEMENTED), unique=True))
+def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_part(
+    bundle: str, documents: list[Any], values: dict[str, Any], models: dict[str, Any], flipped: list[str]
+) -> None:  # fmt: skip
+    values = {**values, "model_bundle": bundle}
+    with judgments_implemented():
+        before = RunConfiguration.resolve(values)
+        changes = toggled(dict(before.techniques), flipped)
+        after = before.with_flags({TECHNIQUES_PREFIX + name: on for name, on in changes.items()})
+        assert {name: on for name, on in after.techniques.items() if name not in changes} == {
+            name: on for name, on in before.techniques.items() if name not in changes
+        }
+        assert dataclasses.replace(after, techniques=before.techniques) == before
+        # Being in effect follows the Technique's own state, and that of its serving gate.
+        contexts = [make_context(config, models=models) for config in (before, after)]  # type: ignore[arg-type]
+        answers = [every_answer(ctx.in_effect, ctx.registry) for ctx in contexts]
+        for technique, kind in answers[0]:
+            if technique not in changes and registry.serving_gate(technique, kind) not in changes:
+                assert answers[0][technique, kind] == answers[1][technique, kind], (technique, kind)
+
+    result = run(documents, after.settings(), models).result
+    states = result.config.techniques
+    assert states == after.techniques
+    disabled = {name for name, on in states.items() if not on}
+    off = {
+        kind for kind, spec in registry.DECISION_POINTS.items()
+        if not any(states[name] and states.get(registry.serving_gate(name, kind) or name) for name in spec.serving)
+    }  # fmt: skip
+
+    def check_fallback(kind: str, held: dict[str, Any] | None, withheld: bool) -> None:
+        assert held == {"technique": registry.decision_point(kind).serving[0], "reason": "withheld" if withheld else "disabled"}
+
+    fallen: Counter[str] = Counter()
+    withheld_at: dict[str, set[bool]] = {}
+    for entry in result.report["decisions"]:
+        assert not disabled & set(named(entry)), entry
+        kind, details = entry["kind"], entry["details"]
+        if kind in off:
+            assert entry["method"] == "fallback" and "cutoff" not in entry, entry
+            assert entry["selected"] == registry.decision_point(kind).fallback(None)
+            check_fallback(kind, details.get("fallback"), "withheld" in details)
+            fallen[kind] += 1
+            withheld_at.setdefault(kind, set()).add("withheld" in details)
+
+    assert result.schema is not None
+    recorded: Counter[str] = Counter()
+    for record in map(to_json, result.schema.provenance.values()):
+        assert not disabled & set(named(record)), record
+        kind = record["technique"].removeprefix("fallback:")
+        if kind in off and "resolution" in record:
+            assert record["resolution"]["method"] == "fallback"
+            assert (record["fallback"]["reason"] == "withheld") in withheld_at[kind]
+            check_fallback(kind, record["fallback"], record["fallback"]["reason"] == "withheld")
+            recorded[kind] += 1
+    for kind in WITH_A_CONSTRAINT:
+        assert recorded[kind] >= fallen[kind]

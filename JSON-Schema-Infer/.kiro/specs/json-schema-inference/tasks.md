@@ -1519,8 +1519,8 @@ Conventions used by every task:
     - A listed combined schema is already checked; writing one waits for 60. `--cross-check` waits for 52 (38.4, 38.5). Until 61 every Pattern is in `opaque_patterns`.
     - Checks: the proof gate (1,760 proofs, no escapes; compiled files and stamp redone), the tests of the touched modules, the integration tests, Properties 8, 31, 42, 44, 45 and 60 to 63, Properties 60 and 63 at 500 examples, the source lint, and `verify.py trace`. Sixteen mutants of the new code were killed. The whole suite was not run; it runs at the checkpoints.
 
-- [ ] 29. Reproducibility, Technique isolation, all-off equals Naive_Merge, and the Subschema_Checker
-  - [ ] 29.1 Implement the Subschema_Checker's keyword scan and draft-04 shim (`src/jsinfer/io/subschema.py`)
+- [x] 29. Reproducibility, Technique isolation, all-off equals Naive_Merge, and the Subschema_Checker
+  - [x] 29.1 Implement the Subschema_Checker's keyword scan and draft-04 shim (`src/jsinfer/io/subschema.py`)
     - Scan both schema documents for anything outside the supported list before any check runs. Supported: `type`, `enum`, `const`, `allOf`, `anyOf`, `oneOf`, `not`, the numeric, string, array, and object bounds, `multipleOf`, `pattern`, `items`, `prefixItems`, `properties`, `patternProperties`, `additionalProperties`, `required`, `$defs`, a local non-recursive `$ref`, and `uniqueItems` over items known to be scalars.
     - Everything else is unsupported: `format`, `contains`, `propertyNames`, `if`/`then`/`else`, `dependentRequired`, `dependentSchemas`, keywords without a draft-04 counterpart, unknown keywords, earlier-draft keywords (`definitions`, `dependencies`, `additionalItems`), `$schema` or `$id` below the root, a recursive `$ref`, an `enum` or `const` holding an object or array, a `not` over a schema with object or array keywords, and a `not` over a numeric type.
     - A finding gives the result `Unsupported` with cause `keywords`: the keyword list, and each use with its schema object's pointer and a reason. No check runs.
@@ -1528,39 +1528,49 @@ Conventions used by every task:
     - Write the shim to the draft-04 shape: strip annotations and `x-` keywords; `const` becomes a single-value `enum`; `prefixItems` becomes array-form `items` plus `additionalItems`; `$defs` becomes `definitions`; numeric exclusive bounds become the draft-04 boolean flags; boolean subschemas become `{}` or `{"not": {}}`; a `$ref` with siblings becomes an `allOf` entry; every `$ref` is rewritten to the new positions.
     - Unit tests: each unsupported case is reported with its pointer; each shim rewrite on a small example.
     - _Requirements: 31.8_
-  - [ ] 29.2 Run the inclusion checks in child processes and map the relation (`src/jsinfer/io/subschema.py`, `src/jsinfer/config/resources.py`)
+  - [x] 29.2 Run the inclusion checks in child processes and map the relation (`src/jsinfer/io/subschema.py`, `src/jsinfer/config/resources.py`)
     - Write `SubschemaChecker.relation(inferred, truth, timeout_s=None) -> Relation | Unsupported`. It runs two checks, inferred ⊆ truth and then truth ⊆ inferred, through an injectable `runner(lhs, rhs, timeout_s) -> bool | CheckFailure`.
     - The default runner starts a fresh child of the project interpreter for each check, calls jsonsubschema's `isSubschema` there, and applies the `subschema.timeout_s` Resource_Parameter; past the limit it kills the child's process group. Register `subschema.timeout_s` (a number greater than 0, default 30) in the registry of 12. jsinfer itself never imports jsonsubschema. A `None` answer counts as "does not hold".
     - Map the two answers to `equivalent` (both hold), `subset` (only inferred ⊆ truth), `superset` (only truth ⊆ inferred), or `incomparable` (neither).
     - A check that errors, times out, or cannot start gives `Unsupported` with cause `error`, `timeout`, or `unavailable`, and the other check is skipped.
     - Unit tests with the real runner: two equal Naive_Merge schemas are `equivalent`; a schema with one more `required` entry is a `subset`; a stubbed slow check is reported as `timeout`.
     - _Requirements: 31.7, 31.8_
-  - [ ] 29.3 Write property test for the inclusion relation mapping
+  - [x] 29.3 Write property test for the inclusion relation mapping
     - The test uses a stub runner that returns generated pairs of outcomes, and generated schemas with keywords from outside the supported list injected at random pointers.
     - **Property 54: Inclusion relation mapping**
     - **Validates: Requirements 31.7, 31.8**
-  - [ ] 29.4 Make the all-off run equal Naive_Merge and add the cross-check (`src/jsinfer/config/run_config.py`, `src/jsinfer/pipeline/infer.py`, `tests/strategies.py`)
+  - [x] 29.4 Make the all-off run equal Naive_Merge and add the cross-check (`src/jsinfer/config/run_config.py`, `src/jsinfer/pipeline/infer.py`, `tests/strategies.py`)
     - Add `RunConfiguration.all_off()`, which disables every registered Technique.
     - Under it, every Decision_Point takes its Fallback_Behavior: Record, open, one Variant, List, no enum, no bound, no Format or Pattern, no rule, no Flagged_Item, a single schema. With the two Baseline_Rules (`type` with the integer rule, `required` for keys present in every object), the emitted Schema_Model must equal the output of `pipeline/naive_merge.py` over the same parsed documents, and the soundness stage must apply no relaxation and no removal. The Fallback_Behaviors of 12 and the walk of 25.2 to 25.4 are specified to give this result; where the fixture below shows a difference, correct the Fallback_Behavior or the walk step, never Naive_Merge.
     - Write a test helper `cross_check_equal(a, b)`: it converts both schemas through the adapter and requires the Kernel's `Widens` to answer yes in both directions, and requires the Subschema_Checker to report `equivalent`.
     - Unit test: the all-off run on a fixture collection with nested objects, mixed types, empty arrays, and `1.0` beside `1` equals Naive_Merge and passes the cross-check.
     - _Requirements: 28.4, 28.5_
-  - [ ] 29.5 Write property test for all Techniques off equals Naive_Merge
+  - [x] 29.5 Write property test for all Techniques off equals Naive_Merge
     - The Subschema_Checker cross-check uses the real runner on a subset of the examples to bound the run time; the Kernel's `Widens` cross-check runs on every example.
     - **Property 49: All Techniques off equals Naive_Merge**
     - **Validates: Requirements 28.5, 34.4**
-  - [ ] 29.6 Write property test for byte-identical reproducibility
+  - [x] 29.6 Write property test for byte-identical reproducibility
     - Each example runs in three subprocesses: `PYTHONHASHSEED` 0 with 1 worker, 1 with 2 workers, and `random` with 4 workers, each writing to a different output directory, so every pair of runs differs in all three respects. The subprocesses are long-lived drivers that call `cli.main` once per run and restart after staggered run counts, so cold and warm runs are compared. Collections stay small (at most 50 documents, depth at most 4). Reports are compared after `comparable_json`. The clause on Schema_Versions, diffs, and the combined schema waits for 60.
     - **Property 46: Byte-identical reproducibility**
     - **Validates: Requirements 27.5, 27.12**
-  - [ ] 29.7 Write property test for order-insensitivity
+  - [x] 29.7 Write property test for order-insensitivity
     - Sample-size Resource_Parameters are set above the collection size so that no Technique samples, and change-point detection is off. The test compares Schema_Models, not Provenance_Records, since relaxation records list document indices.
     - **Property 47: Order-insensitivity**
     - **Validates: Requirements 27.6**
-  - [ ] 29.8 Write property test for Technique isolation
+  - [x] 29.8 Write property test for Technique isolation
     - Toggle subsets are drawn over the Techniques registered as implemented and respect prerequisites, so the test covers more Techniques as later tasks implement them.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
+  - As built (2026-12-16):
+    - New runtime dependency: `jsonsubschema==0.0.8`, as the design names it. `uv.lock` gained it and its requirements (attrs, greenery, jsonref, jsonschema, jsonschema-specifications, portion, referencing, rpds-py, typing-extensions); no version already locked changed. `LOCKED_PACKAGES` lists them, and `sortedcontainers`, which was missing.
+    - jsonsubschema gives wrong "holds" answers for more schemas than the list of 29.1 names. Each kind found has a value that refutes it, and the scan refuses them all as `keywords`; the design's Open Decisions list them as (a) to (k). The most common: a Map against a Record with a property the Map does not list, two object or two array schemas joined by `allOf` or standing beside a `$ref`, an open tuple, a Pattern with a length, and an alternation outside a group.
+    - Kinds (j) and (k) depend on both schemas, so `uncompared_uses(inferred, truth)` walks the two together after the scan of each.
+    - The refusals cost coverage: such pairs are `unsupported` and have no inclusion relation. The scan is a list of the defects found and no proof that there are no others; the coverage probe of M4 repeats the check on corpus schemas.
+    - The shim also leaves out an empty `required` and `uniqueItems: false`, writes numbers with a zero fraction as integers, and splits an `enum` with both booleans and numbers.
+    - `RunConfiguration.all_off(flags)` takes the other flags of a run and refuses one that enables a Technique (`ConfigError`).
+    - The all-off run equalled Naive_Merge at once: no Fallback_Behavior, no step of the walk, and not Naive_Merge had to change.
+    - Property 46 restarts its drivers after 7, 11 and 17 runs. Its clause on Schema_Versions, diffs and the combined schema waits for 60. Property 49 uses the real Subschema_Checker in about one example in eight, and the Kernel's `Widens` in every one.
+    - Checks: the tests of the touched modules; Properties 44 to 49 and 54; Properties 47, 48, 49 and 54 at 500 examples (46 only at the default count); the source lint; `verify.py trace`. On 90,000 generated pairs no "holds" answer was refuted by a sample value. The mutants of the new code (45) were killed, some after a test was added. The whole suite and the proof gate were not run (no Kernel file changed); they run at the checkpoint.
 
 - [ ] 30. Checkpoint (M2): the pipeline runs end to end with soundness, provenance, the API and CLI, and Certificates
   - All unit, property, and integration tests pass, including Properties 7, 8, 9, 31, 32, 41, 42, 43, 46, 47, 48, 49, 54, 60, and 63 with the clauses that do not wait for a later task.

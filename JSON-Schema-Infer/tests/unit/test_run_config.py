@@ -301,3 +301,17 @@ def test_an_unreadable_or_unparseable_file_raises_config_error_naming_it(tmp_pat
         load_config_file(tmp_path / "absent.toml")
     with pytest.raises(ConfigError, match="cannot be read"):
         load_config_file(tmp_path)
+
+
+# --- every Technique off (task 29.4) ----------------------------------------------------------
+
+
+def test_all_off_disables_every_registered_technique_and_keeps_the_other_settings(implemented) -> None:
+    config = RunConfiguration.all_off()
+    assert sorted(config.techniques) == sorted(IDS) and not any(config.techniques.values())
+    assert config == RunConfiguration.resolve({f"techniques.{id}": False for id in IDS})
+    given = RunConfiguration.all_off({"seed": 7, "ingest.chunk_size": 3, "techniques.decide.mdl": False})
+    assert (given.seed, given.resources["ingest.chunk_size"], given.provenance_of["seed"]) == (7, 3, "flag") and given.techniques == config.techniques
+    for flags, named in (({"techniques.decide.mdl": True}, "techniques.decide.mdl"), ({"no.such": 1}, "no.such"), ({"seed": -1}, "seed")):
+        with pytest.raises(ConfigError, match=named):
+            RunConfiguration.all_off(flags)

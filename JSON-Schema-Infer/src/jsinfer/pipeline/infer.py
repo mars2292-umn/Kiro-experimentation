@@ -81,8 +81,9 @@ STAGES: Final = (
 """The stages of a run, in order."""
 
 LOCKED_PACKAGES: Final = (
-    "cloudpickle", "dafnyruntimepython", "datasketch", "joblib", "jsonschema-rs", "narwhals", "numpy", "orjson", "scikit-learn", "scipy",
-    "threadpoolctl", "tomli-w",
+    "attrs", "cloudpickle", "dafnyruntimepython", "datasketch", "greenery", "joblib", "jsonref", "jsonschema", "jsonschema-rs",
+    "jsonschema-specifications", "jsonsubschema", "narwhals", "numpy", "orjson", "portion", "referencing", "rpds-py", "scikit-learn", "scipy",
+    "sortedcontainers", "threadpoolctl", "tomli-w", "typing-extensions",
 )  # fmt: skip
 """Every package jsinfer needs at run time, directly or not, as ``uv.lock`` names it. The lock file is not shipped with
 the package, so the list is written here; a unit test compares it with the file."""

@@ -67,6 +67,8 @@ from hypothesis import strategies as st
 from jsinfer.config import registry, resources
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, default_settings
 from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document, node_to_document
+from jsinfer.io.subschema import Relation, SubschemaChecker
+from jsinfer.kernel import adapter
 from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.values.patterns import NAMED_CLASSES, SYNTAX_CHARACTERS, Alt, Ast, CharClass, Concat, Lit, Repeat, holds_nothing, repeat
 
@@ -251,6 +253,91 @@ def unsupported_schema_documents(draw: st.DrawFn) -> tuple[Any, str, str]:
     return doc, pointer, key
 
 
+# ---------------------------------------------------------------------------
+# Schema documents the Subschema_Checker can compare
+# ---------------------------------------------------------------------------
+
+_SCALAR_TYPES = ["null", "boolean", "string", "integer", "number"]
+_COUNTS = st.integers(0, 3)
+_LIMITS = st.sampled_from([-1, 0, 1, 2, 2.0, 1.5])
+
+
+def _some(draw: st.DrawFn, keywords: dict[str, st.SearchStrategy[Any]]) -> dict[str, Any]:
+    return {keyword: draw(keywords[keyword]) for keyword in draw(st.lists(st.sampled_from(sorted(keywords)), max_size=2, unique=True))}
+
+
+@st.composite
+def _scalar_schemas(draw: st.DrawFn, types: Sequence[str] = _SCALAR_TYPES) -> dict[str, Any]:
+    name = draw(st.sampled_from(types))
+    if name in ("integer", "number"):
+        bounds = {"minimum": _LIMITS, "exclusiveMinimum": _LIMITS, "maximum": _LIMITS, "exclusiveMaximum": _LIMITS}
+        return {"type": name, **(_some(draw, bounds) if draw(st.booleans()) else _some(draw, {"multipleOf": st.sampled_from([1, 2.0, 0.5])}))}
+    if name == "string":
+        lengths = {"minLength": _COUNTS, "maxLength": _COUNTS}
+        patterns = {"pattern": st.sampled_from(["^a", "b$", "^ab?$", "^(?:a|b)$", "[|^]"])}
+        return {"type": name, **_some(draw, lengths if draw(st.booleans()) else patterns)}
+    return {"type": name}
+
+
+_LISTED = st.lists(st.sampled_from([None, 0, 1, 1.0, 2, 1.5, "a", "b", ""]), min_size=1, max_size=3, unique_by=lambda value: (type(value) is str, value))
+
+
+@st.composite
+def _comparable(draw: st.DrawFn, names: list[str], depth: int) -> Any:
+    """A schema in which the Subschema_Checker finds nothing to refuse. It may refer to the entries ``names``."""
+    below = lambda: _comparable(names, depth - 1)  # noqa: E731
+    shapes = ["scalar", "boolean", "enum", "types", *(["ref"] if names else [])]
+    shape = draw(st.sampled_from(shapes if depth == 0 else [*shapes, "object", "object", "array", "array", "tuple", "unique", "any", "all", "one", "not"]))
+    if shape == "boolean":
+        return draw(st.booleans())
+    if shape == "enum":
+        listed = draw(_LISTED)
+        return draw(st.sampled_from([{"enum": listed}, {"const": listed[0]}, {"enum": [*listed, True, False]}]))
+    if shape == "types":
+        listed = draw(st.lists(st.sampled_from(TYPE_NAMES), min_size=1, max_size=3, unique=True))
+        return {"type": listed, **_some(draw, {"minLength": _COUNTS, "minimum": _LIMITS})}
+    if shape == "ref":
+        return {"$ref": reference(draw(st.sampled_from(names))), **draw(st.sampled_from([{}, {"title": "t"}]))}
+    if shape == "object":
+        held = _some(draw, {
+            "properties": st.dictionaries(_KEYS, below(), max_size=2), "patternProperties": st.dictionaries(st.sampled_from(["^a", "b$"]), below(), max_size=1),
+            "additionalProperties": below(), "required": st.lists(_KEYS, max_size=2, unique=True), "minProperties": _COUNTS, "maxProperties": _COUNTS,
+        })  # fmt: skip
+        if "maxProperties" in held and len(held) > 1:
+            held.pop("properties", None)
+            held.pop("patternProperties", None)
+        return {"type": "object", **held}
+    if shape == "array":
+        return {"type": "array", **_some(draw, {"items": below(), "minItems": _COUNTS, "maxItems": _COUNTS, "uniqueItems": st.just(False)})}
+    if shape == "tuple":
+        return {"type": "array", "prefixItems": draw(st.lists(below(), min_size=1, max_size=2)), "items": False, **_some(draw, {"minItems": _COUNTS})}
+    if shape == "unique":
+        return {"type": "array", "uniqueItems": True, "items": draw(_scalar_schemas()), **_some(draw, {"minItems": _COUNTS, "maxItems": _COUNTS})}
+    if shape == "any":
+        return {"anyOf": draw(st.lists(below(), min_size=1, max_size=3))}
+    if shape == "all":  # schemas that say nothing beside one that may, or schemas of which nothing gets lost
+        plain = st.builds(dict, type=st.lists(st.sampled_from(TYPE_NAMES), min_size=1, max_size=4, unique=True), maximum=st.sampled_from([1, 2]))
+        return {"allOf": draw(st.permutations([draw(below()), True, {"title": "t"}]) | st.lists(plain, min_size=2, max_size=3))}
+    if shape == "one":  # the branches accept different types, so at most one accepts numbers
+        kinds = draw(st.lists(st.sampled_from(["null", "boolean", "string", "number"]), min_size=1, max_size=3, unique=True))
+        return {"oneOf": [{"type": "number", "maximum": 1} if kind == "number" else draw(_scalar_schemas([kind])) for kind in kinds]}
+    if shape == "not":
+        return {"not": draw(_scalar_schemas(["null", "boolean", "string"]) | st.sampled_from([{"type": "object"}, {"type": "array"}, {}]))}
+    return draw(_scalar_schemas())
+
+
+@st.composite
+def comparable_schema_documents(draw: st.DrawFn, depth: int = 2) -> Any:
+    """A draft 2020-12 schema document that holds only what the Subschema_Checker supports, references and annotations included."""
+    names = draw(st.lists(st.sampled_from(_DEF_NAMES), max_size=2, unique=True))
+    root = draw(_comparable(names, depth))
+    if not isinstance(root, dict):
+        return root
+    if names:
+        root["$defs"] = {name: draw(_comparable(names[:i], 1)) for i, name in enumerate(names)}
+    return {**root, **draw(st.sampled_from([{}, {"$schema": "https://json-schema.org/draft/2020-12/schema"}, {"title": "t", "x-note": 1, "$id": "urn:x"}]))}
+
+
 _UNGUARDED_WRAPS = [
     lambda ref: ref,
     lambda ref: {"allOf": [ref]},
@@ -275,6 +362,18 @@ def unguarded_schema_documents(draw: st.DrawFn) -> tuple[Any, str, str]:
     first = min(cycle)
     doc = {**draw(st.sampled_from([{}, {"items": {"$ref": reference(first)}}])), "$defs": defs}
     return doc, first, cycle[(cycle.index(first) + 1) % len(cycle)]
+
+
+def cross_check_equal(a: Any, b: Any, *, subschema: bool = True) -> None:
+    """Assert that two schema documents accept the same values, by two ways that share no code with the Inferrer.
+
+    The Kernel's Widening check takes the change in both directions, and, with ``subschema``, the Subschema_Checker
+    reports them equivalent; that one takes a second, for its child processes.
+    """
+    ours, theirs = adapter.to_root(a), adapter.to_root(b)
+    assert adapter.widens(ours, theirs) and adapter.widens(theirs, ours)
+    if subschema:
+        assert SubschemaChecker().relation(a, b, timeout_s=120) == Relation.EQUIVALENT
 
 
 # ---------------------------------------------------------------------------

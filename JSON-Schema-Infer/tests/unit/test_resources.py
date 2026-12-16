@@ -17,15 +17,16 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
         "variants.max_components": 10, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
-        "soundness.max_passes": 5, "certify.max_rejections": 20, "workers": os.cpu_count() or 1,
+        "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.timeout_s": 30.0, "workers": os.cpu_count() or 1,
     }  # fmt: skip
     assert set(registry.sample_params()) <= set(RESOURCES)
     for spec in RESOURCES.values():
         assert spec.problem(spec.default) is None
-        if spec.name != "variants.em_tol":
+        if spec.name not in ("variants.em_tol", "subschema.timeout_s"):
             assert spec.type is int and spec.range == (1, None)
-    tolerance = RESOURCES["variants.em_tol"]
-    assert tolerance.type is float and tolerance.problem(0) is not None and tolerance.problem(-1e-3) is not None and tolerance.problem(0.5) is None
+    for name in ("variants.em_tol", "subschema.timeout_s"):
+        positive = RESOURCES[name]
+        assert positive.type is float and positive.problem(0) is not None and positive.problem(-1e-3) is not None and positive.problem(0.5) is None
 
 
 def test_a_setting_spec_says_why_a_value_is_refused() -> None:
