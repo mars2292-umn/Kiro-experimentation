@@ -1795,11 +1795,68 @@ Conventions used by every task:
 
 ### M4: Harness
 
+- [ ] 65. Kernel inclusion check (K11) and the Subschema_Checker built on it
+  - This task was added after 29, so its number is out of order. It is done here, before the benchmarks that report the inclusion relation (39, 40), and it needs only 7, 24, and 29.
+  - Aim: each direction of the relation gets one of three answers. `yes` is proven by the Kernel. `no` comes with a counterexample, a value the Kernel's `Check` accepts for one schema and rejects for the other. Everything else is `undecided`. No answer rests on jsonsubschema, which gives wrong answers (29) and stays in the tests only.
+  - A prototype of the check (about 375 lines, outside the repository) was proven sound within the project's resource limit. On 48 inclusion questions from 12 hand-written truth schemas it settled 47 together with a counterexample search; the checker of 29 answered 16, and `Widens` with the same search settled 40.
+  - [ ] 65.1 Amend the requirements and the design (`.kiro/specs/json-schema-inference/requirements.md`, `.kiro/specs/json-schema-inference/design.md`)
+    - Glossary and related-work table: the Subschema_Checker decides inclusion with the Kernel and confirmed counterexamples; jsonsubschema is a cross-check in the tests.
+    - 31.7: each direction is yes, no, or undecided. Both yes is equivalent; yes and no is subset or superset; both no is incomparable; any undecided direction makes the relation undecided, and the report keeps the answer of the other direction and the counterexamples found.
+    - 31.8: unsupported covers a schema outside the Kernel_Fragment or not Guarded (with the construct and its pointer) and an internal error. The per-check time limit becomes a limit on comparisons and one on sampled values; reaching either gives undecided, so the answer does not depend on the speed of the machine.
+    - Add criterion 36.11 (the inclusion check: total, answers yes only for an inclusion, and the cases in which it must answer yes, as listed in 65.2) and criterion 37.11 (theorem K11). Extend "K1 to K10" to K11 wherever it stands, 39.5 and the assurance tables included.
+    - Design: rewrite the Subschema_Checker section and its error-handling row, add `Include` to the Kernel module table and diagram and K11 to the theorem table, restate Property 54 for three answers, add Property 65 (65.6), and replace the jsonsubschema rows of the dependency table and of Open Decisions. Keep there the kinds of wrong answers (a) to (k) as the reason for the change.
+    - `scripts/verify.py trace` still reads both files and lists the new criteria as pending.
+    - _Requirements: 31.7, 31.8, 36.10, 39.5_
+  - [ ] 65.2 Write the inclusion check (`kernel/Include.dfy`, `kernel/Api.dfy`)
+    - Write `Includes(limit, a, b)` over two Guarded roots. It is total, answers yes or no-answer, and is bounded by a limit on depth and one on the total number of comparisons, so that nested `anyOf` and `allOf` cannot make it exponential.
+    - Left side: unfold a `$ref`; every branch of `anyOf` or `oneOf` must be included; one included entry of `allOf` is enough.
+    - Right side, keyword by keyword: unfold a `$ref`; every entry of `allOf`; some branch of `anyOf`; types, with `integer` inside `number`, and the values of `const` and `enum` against `type`; bounds; `required` and `dependentRequired`; `format` and `pattern` by equality; tuple and list positions against each other up to the greatest possible array length; `properties` and `additionalProperties`.
+    - Rules the prototype lacks: a left schema that accepts nothing (`not: {}`, crossed bounds, an `enum` with no value of the listed types); `null` and `boolean` against the equal `enum`; a left `enum` or `const` compared value by value where the right side needs no oracle; a right `not` of a type; a right `oneOf` with one branch; right `contains`, `propertyNames`, and `patternProperties` when the left side has an equal or stronger one, or admits no array or no object; several left `allOf` entries that only together give the right side's keywords; and a pair of `$defs` entries already under comparison, taken as included once a step into a member or an element lies between (recursive schemas with different entry names).
+    - Answer yes whenever `Widens` does. A rule that is not settled gives no-answer, never a guess. A right `oneOf` with several branches waits for 51.16 and unequal Patterns wait for 61.8. `multipleOf` is outside the Kernel_Fragment and stays unsupported.
+    - Unit tests through the compiled Python: one pair that is included and one near miss for every rule; both limits reached on a constructed schema; every function total on schemas of unusual shape.
+    - _Requirements: 31.7, 36.10_
+  - [ ] 65.3 Prove the inclusion check sound
+    - **Kernel theorem K11: If `Includes` answers yes for Guarded roots a and b, under any limit, then every value a accepts is accepted by b, for every pair of one format oracle and one pattern oracle used for both.**
+    - **Establishes: Requirements 37.11, 31.7**
+    - Prove `Include.IncludesSound` by induction on the limit, with one lemma per group of keywords (types, plain bounds, arrays, objects). The rule for pairs already under comparison needs a second induction on the size of the value.
+    - Prove `Include.CounterexampleRefutes` from K1: a value `Check` accepts for a and rejects for b shows that a is not included in b under those oracles.
+    - No `assume`, axiom, or extern. Split a lemma that comes near the resource limit; do not raise the limit.
+    - Name beside the lemma the mutations for the register of 52.5: code mutations (one included branch of a left `anyOf` being enough; the array length off by one; the condition on `patternProperties` dropped from `additionalProperties`) and a statement mutation (a different oracle for each side), each with the lemma that must fail. Confirm by hand that each one fails.
+    - Run `scripts/verify.py verify`, which regenerates the compiled Python and the verified-build stamp. Traceability: a primary Proof row for 37.11 and for 36.11, and a secondary Proof row for 31.7.
+  - [ ] 65.4 Add the adapter entry and the counterexample search (`src/jsinfer/kernel/adapter.py`, `src/jsinfer/io/counterexample.py`)
+    - Add `includes(a, b, limit) -> bool` to the adapter, with no logic of its own.
+    - Write `find_counterexample(a, b, oracle, samples)`: it proposes values and returns the first one that `Check` accepts for a and rejects for b, or `None`. Nothing is proven about the proposals; only a value `Check` has confirmed is returned.
+    - Proposals: values built from a and values built from b, each with 0 to 2 small edits; values at and just past every bound, length, and tuple end of either schema; every `enum` and `const` value; each optional field left out; one undeclared field added; unfolded recursive entries to a small depth. Filter with the Validator first when that is faster, then confirm with `Check`.
+    - Randomness comes from `rng("counterexample", ...)` keyed by the two schemas, so the same pair gives the same answer on every run. Return the smallest counterexample among those found in the batch, for readability.
+    - Unit tests: a counterexample for each keyword of the Kernel_Fragment; none returned for an included pair; a proposal only the Validator accepts is not returned; equal results under two hash seeds.
+    - _Requirements: 31.7, 27.5_
+  - [ ] 65.5 Rebuild the Subschema_Checker and move jsonsubschema to the tests (`src/jsinfer/io/subschema.py`, `src/jsinfer/config/resources.py`, `tests/inclusion_crosscheck.py`, `pyproject.toml`, `uv.lock`)
+    - `SubschemaChecker.relation(inferred, truth) -> Relation | Undecided | Unsupported`: convert both schemas through the adapter, ask `Includes` for each direction, search for a counterexample where it gives no answer, and map the two answers as 31.7 says. The result holds both directions and any counterexample. The two steps are injectable for the tests.
+    - Replace the Resource_Parameter `subschema.timeout_s` by `subschema.comparisons` and `subschema.samples`; set their defaults from measurements on the fixture below.
+    - Move the keyword scan, the draft-04 shim, and the child-process runner of 29 to `tests/inclusion_crosscheck.py` with their unit tests. Move `jsonsubschema` from the runtime dependencies to the development group, update `uv.lock` and the locked-package list, and keep the lint that forbids importing it in `src/`.
+    - Property 49 and `cross_check_equal` use the new checker on every example, and the library beside it on the same share of examples as now, because it is independent of the Kernel.
+    - Regression fixture: the 48 questions (12 truth schemas against the schemas inferred from 30 and 300 generated documents, both directions). At least 47 are settled, each `no` has its counterexample, and the known wrong answers of jsonsubschema are all answered correctly or left undecided.
+    - Update the traceability rows of 31.7, 31.8, 28.5, and 29.3 whose tests moved or changed.
+    - _Requirements: 31.7, 31.8, 28.5, 29.3_
+  - [ ] 65.6 Write property test for inclusion answers
+    - Generate pairs of Kernel_Fragment schemas: a schema with an edited copy, two unrelated schemas, and recursive ones. For a `yes`, no sampled value that the Validator accepts for the left schema is rejected for the right one. For a `no`, the Validator confirms the counterexample. The Kernel's answer is proven; the test ties the adapter and the search to it.
+    - On a share of the examples also ask jsonsubschema. A pair it calls included for which a counterexample is confirmed is its defect and is only counted. A pair it calls included that stays undecided is printed, as a candidate for a missing rule.
+    - **Property 65: Inclusion answers hold for values**
+    - **Validates: Requirements 31.7, 36.11**
+  - [ ] 65.7 Update the property test for the inclusion relation mapping
+    - Stubbed steps return generated pairs of the three answers; schemas with constructs outside the Kernel_Fragment are injected at random pointers.
+    - **Property 54: Inclusion relation mapping**
+    - **Validates: Requirements 31.7, 31.8**
+  - [ ] 65.8 Measure and close the easy gaps
+    - Repeat the two comparisons made with the prototype: the 48 questions, and 5,000 generated pairs in both directions (half of them object schemas, half mixed). Record per direction the share proven, refuted, and undecided, the slowest check, and the number of pairs only jsonsubschema shows included. The prototype left 419 such pairs on the mixed schemas.
+    - Sort what stays undecided by the missing rule. Add each rule that is simple to state and prove, and repeat the proof gate; list the others in the as-built notes.
+    - _Requirements: 31.7_
+
 - [ ] 35. Corpus loading, Schema_Split, and leakage checks
   - [ ] 35.1 Define the benchmark configuration and its Resource_Parameters (`src/jsinfer/bench/runner.py`, `src/jsinfer/config/resources.py`)
     - Add `BenchConfig`, read from `bench.toml` with stdlib `tomllib`: the seed, the Model_Bundle, the output directory, the locations and pinned revisions of the SchemaStore checkout and the JSONSchemaBench export, the Real_Dataset manifest path, the list of systems to run, the training collection sizes (default 10, 100, 1,000), the held-out Positive_Document count (default 1,000), the cross-validation fold count k (default 5), the setting `certify.cross_check` (default on, used by 38.5), and one table per Baseline (executable or jar, SHA-256, output draft, extra arguments).
     - Register the harness Resource_Parameters with their defaults and ranges: `split.train` 0.70, `split.val` 0.10, `split.heldout` 0.20, `split.max_cutoff` 0.9, `nearest.max_paths` 20,000, `nearest.ref_depth` 8 (an integer of at least 0; the Corpus_Advisor of 50 reads the same parameter), `bench.run_timeout_s` 1,800, `bootstrap.resamples` 2,000, `bench.synth_attempts` (documents generated per Held_Out_Schema before it is excluded; proposed default 20,000), `mutation.target` (retained Negative_Documents per mutated schema; proposed default 5), `mutation.attempts` (candidate documents per mutated schema; proposed default 50), `mutation.site_limit` (sites per operator and schema; proposed default 20), and `bench.certify_max_documents` (the largest collection the harness certifies; no limit by default, set only when the feasibility check of 2 chooses to limit harness certification). The proposed defaults are listed for confirmation at 41.
-    - The harness also reads from the same registry `minhash.perm` and `lsh.bands`, which 22 registers, and `subschema.timeout_s`, which 29 registers; it registers none of them a second time.
+    - The harness also reads from the same registry `minhash.perm` and `lsh.bands`, which 22 registers, and `subschema.comparisons` and `subschema.samples`, which 65 registers; it registers none of them a second time.
     - Validate when the configuration is built and report every problem in one error: a training size that is not a positive integer, an empty size series, k below 2, a held-out count below 1, an unknown system name, or a Resource_Parameter outside its range. The split proportions are checked by the split step (35.4), which owns their error.
     - Unit tests: defaults, each validation error, and a round trip of a full `bench.toml`.
     - _Requirements: 30.2, 31.1, 31.11, 31.12, 32.3, 32.9, 33.3, 34.7, 35.1_
@@ -2006,7 +2063,7 @@ Conventions used by every task:
     - `Harness.synthetic(cfg)` loads the Schema_Split, runs the leakage check, probes the systems, and for each Held_Out_Schema and each training size runs the Inferrer under the default Run_Configuration and each Baseline not recorded as unavailable, one inferred schema per system, through `run_combination`.
     - Pass the identifiers of the Held_Out_Schema's near-duplicate group to the Inferrer adapter as `exclude_ids`.
     - For each inferred schema compute recall, the negative rejection rate, their harmonic mean, the per-operator rejection rates, Judgment_Call accuracy per kind, Constraint precision and recall per kind, the schema size, and the description length. Report every metric per training size.
-    - Compute the inclusion relation with the Subschema_Checker (29) after loading and re-emitting the ground-truth schema as draft 2020-12: equivalent, subset, superset, or incomparable when both inclusion tests complete; unsupported with the cause (the unsupported keywords, the error, or the timeout under `subschema.timeout_s`) otherwise.
+    - Compute the inclusion relation with the Subschema_Checker (65) after loading and re-emitting the ground-truth schema as draft 2020-12: equivalent, subset, superset, or incomparable when both directions are settled; undecided, with the answer of each direction, when one is not; unsupported with the cause (the construct outside the Kernel_Fragment, or the error) otherwise. Store the counterexamples with the result.
     - A run that fails, times out, or fails certification leaves every metric of that system, schema, and size missing; the remaining combinations still run.
     - Integration test on a three-schema fixture corpus with the Inferrer, Naive_Merge, and one stub Baseline that fails: every metric is present for the systems that returned a schema, and missing with the failure kind for the stub.
     - _Requirements: 30.6, 30.7, 31.2, 31.3, 31.4, 31.6, 31.7, 31.8, 31.9, 31.10, 31.11, 31.13, 34.2_
@@ -2052,7 +2109,7 @@ Conventions used by every task:
     - Render every summary table in Markdown and in LaTeX from one table model. Each table has a title constant in `reporting.py`, which the traceability check resolves as evidence for Measured criteria.
     - Order every summary output as follows: the Real_Dataset table, labeled the primary comparison; one table per non-empty Real_Dataset size group; then the synthetic tables, one per training size.
     - Add a Real_Dataset detail table: per dataset n, the number of folds, the documents excluded in cleaning, and whether the negatives were supplied or generated; and the number of Real_Datasets excluded for each reason.
-    - Add the secondary tables: per-operator rejection rates; the inclusion relation with its coverage (the share of pairs reported unsupported, by cause); runtime, peak memory, schema size, and description length per system; the paired comparisons; and one certification table per Dataset_Group (runs certified, runs failed, runs skipped, verdict differences, and the summed certification time), printed with exact counts so that a non-zero count is visible.
+    - Add the secondary tables: per-operator rejection rates; the inclusion relation with its coverage (the share of pairs undecided, and the share unsupported, by cause); runtime, peak memory, schema size, and description length per system; the paired comparisons; and one certification table per Dataset_Group (runs certified, runs failed, runs skipped, verdict differences, and the summed certification time), printed with exact counts so that a non-zero count is visible.
     - Show next to every aggregate its contributing count and its undefined, missing, timeout, and failure counts. Show an unavailable system as a row marked unavailable in every table.
     - Unit tests: table order in both formats, the primary-comparison label, an unavailable row, and LaTeX escaping of system labels and dataset identifiers.
     - _Requirements: 31.7, 31.8, 32.8, 33.6, 33.10, 34.6, 35.7, 35.8, 38.7_
@@ -2089,7 +2146,7 @@ Conventions used by every task:
 - [ ] 41. Checkpoint (M4): the harness builds its split, checks leakage, runs the Inferrer, Naive_Merge, and JSONoid under identical conditions, and reports synthetic and real-data results
   - All unit, property, integration, and benchmark smoke tests pass; `scripts/verify.py verify` passes; `scripts/verify.py trace` passes with a row for every criterion of Requirements 30 to 33 and the criteria of Requirements 34, 35, and 38 this milestone implements.
   - `jsinfer split` followed by `jsinfer bench synthetic`, `real`, and `ablation` completes on the pinned corpus with a trained Model_Bundle, and the certification tables show every Inferrer run certified, none failed, and none skipped (verdict differences are reported as not checked until 52 delivers cross-checking).
-  - Raise with the user: the proposed defaults of the harness Resource_Parameters (split proportions, `split.max_cutoff`, `nearest.max_paths`, training sizes, held-out count, `bench.synth_attempts`, the mutation budgets, the per-run time limit); the measured certification time per Dataset_Group; the share of schema pairs whose inclusion relation is unsupported, by cause; and how the benchmarks should treat a `minLength`, `minItems`, or `minProperties` of 0 and a `multipleOf` site, which the Mutation_Operators cannot turn into Negative_Documents.
+  - Raise with the user: the proposed defaults of the harness Resource_Parameters (split proportions, `split.max_cutoff`, `nearest.max_paths`, training sizes, held-out count, `bench.synth_attempts`, the mutation budgets, the per-run time limit); the measured certification time per Dataset_Group; the share of schema pairs whose inclusion relation is undecided or unsupported, by cause, and whether the share that `multipleOf` causes justifies adding it to the Kernel_Fragment; and how the benchmarks should treat a `minLength`, `minItems`, or `minProperties` of 0 and a `multipleOf` site, which the Mutation_Operators cannot turn into Negative_Documents.
 
 ### M5: Should
 
@@ -2640,6 +2697,12 @@ Conventions used by every task:
     - Prove `Canon.AnyOfIntro` by unfolding `Valid` for `anyOf` once. Prove `Canon.RefFold` by unfolding `Valid` once at the `$ref`: the reference evaluates to the entry, which is identical to the replaced subschema, and the fresh entry's rank keeps the termination measure of `Valid` decreasing.
     - Name beside the lemmas the two mutations 52.5 enters in the mutation register: a code mutation (`Fold` accepting a taken name whose entry differs from the subschema) and a statement mutation (dropping from `RefFold` the hypothesis that the entry is identical to the subschema), each with the lemma that must fail.
     - Traceability: the primary rows of 8.2, 8.4, and 18.8 stay at Checked, with the final pass of 3.9 as evidence. Add secondary Proof rows naming `Canon.RefFold` for 8.2 and 8.4 and `Canon.AnyOfIntro` for 18.8. Run the verify command so the compiled Python is regenerated and the verified-build stamp is rewritten.
+  - [ ] 51.16 Use disjointness in the inclusion check (`kernel/Include.dfy`)
+    - Add the rule for a right-side `oneOf` with several branches: the left side is included in one branch, and `Disjoint` accepts every pair of branches, so that no second branch can match. Where it refuses a pair the rule gives no answer.
+    - Re-prove `Include.IncludesSound` (K11) with K6 (`Disjoint.OneOfIsAnyOf`), and name one code mutation for the register (the pairwise check dropped). Run the verify command.
+    - Unit tests: a Variant inside a `oneOf` of two closed Records (yes); the same with overlapping branches (no answer); the `oneOf` question of the 65.5 fixture is now settled, so all 48 are.
+    - Extend Property 65's schema generator with `oneOf` of several branches.
+    - _Requirements: 36.11, 37.11, 31.7_
 
 - [ ] 52. Certification and proof-process extensions: cross-checking, certification inside a run, solver-seed stability, the mutation register, the conformance checks
   - [ ] 52.1 Add cross-checking to the certify command (`src/jsinfer/kernel/certify.py`, `src/jsinfer/cli.py`)
@@ -2668,11 +2731,11 @@ Conventions used by every task:
     - Unit tests over canned verifier outputs (no Dafny needed): all pass; one proof fails under one seed of three, reported as unstable; one proof times out under all seeds, reported as failed.
     - _Requirements: 39.4, 39.1_
   - [ ] 52.5 Fill the mutation register and write the audit command (`verification/mutations.toml`, `scripts/verify.py`)
-    - Create `verification/mutations.toml` and define the entry format: the theorem (K1 to K10), the kind (`code` or `statement`), the file under `kernel/`, a search string, its replacement, and the lemma expected to fail. A code mutation changes an executable function; a statement mutation weakens a hypothesis of the theorem; each must make the theorem false.
-    - Fill the register with one code entry and one statement entry for every theorem the Kernel contains (K1 to K9 here; 61 adds K10), taking the mutations named beside the lemmas of 4, 5, 6, 51.2, 51.4, 51.13, and 51.15: K1, `Check` comparing string length in UTF-16 units, and the Guarded precondition dropped from `CheckCorrect` (both `Check.CheckCorrect`); K2, `Join` taking the union of `required`, and `JoinSound` stated without the absorption hypothesis `Join(a, NaiveOf(v)) == a` (both `Naive.JoinSound`); K3, `Widens` accepting a raised `minimum`, and the Monotone_Position flag dropped from `WidensSound` (both `Widen.WidensSound`); K4, `KeywordCount` not counting `False` subschemas (`Widen.EmptyAcceptsAll`), and the Monotone_Position hypothesis dropped from `RemovalProgress` (`Widen.RemovalProgress`); K5 to K7 and K9, the mutations of the four sub-tasks named; K8, `Strip` also dropping `format`, and the Guarded precondition dropped from `AnnotationsNeutral` (both `Canon.AnnotationsNeutral`).
+    - Create `verification/mutations.toml` and define the entry format: the theorem (K1 to K11), the kind (`code` or `statement`), the file under `kernel/`, a search string, its replacement, and the lemma expected to fail. A code mutation changes an executable function; a statement mutation weakens a hypothesis of the theorem; each must make the theorem false.
+    - Fill the register with one code entry and one statement entry for every theorem the Kernel contains (K1 to K9 and K11 here; 61 adds K10), taking the mutations named beside the lemmas of 4, 5, 6, 51.2, 51.4, 51.13, 51.15, 51.16, and 65.3: K1, `Check` comparing string length in UTF-16 units, and the Guarded precondition dropped from `CheckCorrect` (both `Check.CheckCorrect`); K2, `Join` taking the union of `required`, and `JoinSound` stated without the absorption hypothesis `Join(a, NaiveOf(v)) == a` (both `Naive.JoinSound`); K3, `Widens` accepting a raised `minimum`, and the Monotone_Position flag dropped from `WidensSound` (both `Widen.WidensSound`); K4, `KeywordCount` not counting `False` subschemas (`Widen.EmptyAcceptsAll`), and the Monotone_Position hypothesis dropped from `RemovalProgress` (`Widen.RemovalProgress`); K5 to K7, K9, and K11, the mutations of the sub-tasks named; K8, `Strip` also dropping `format`, and the Guarded precondition dropped from `AnnotationsNeutral` (both `Canon.AnnotationsNeutral`).
     - Every entry is the mutation the note beside its lemma names. Where an entry differs from the note (a noted mutation that weakens the conclusion instead of a hypothesis, or one under which the theorem stays true), change the note beside the lemma in the same change, so the Dafny source and the register never disagree.
     - Add the subcommand `audit`. For each entry in turn: copy `kernel/` to a temporary directory, apply the search-and-replace (the search string must occur exactly once, otherwise the entry is stale and the audit fails), run the verification step on the affected module and the modules that import it, and confirm that verification fails and that the failing proof is the lemma the entry names.
-    - The audit fails when a mutation leaves every proof passing, when the proof that fails is not the named one, or when a theorem whose lemma is present in `kernel/` lacks an entry of either kind (39.5 asks for both kinds for each of K1 to K10 that the Kernel contains). It never changes `kernel/` or the compiled Python in the repository.
+    - The audit fails when a mutation leaves every proof passing, when the proof that fails is not the named one, or when a theorem whose lemma is present in `kernel/` lacks an entry of either kind (39.5 asks for both kinds for each of K1 to K11 that the Kernel contains). It never changes `kernel/` or the compiled Python in the repository.
     - Print one line per entry (theorem, kind, expected lemma, outcome) and a summary. Unit tests with a stub verifier: a mutation that is caught; one that is not caught; one caught by the wrong lemma; a stale search string; a theorem with a missing kind.
     - _Requirements: 39.5_
   - [ ] 52.6 Build the conformance checks over the corpus and over emitted schemas (`tests/property/conftest.py`, `tests/property/test_conformance.py`)
@@ -3036,6 +3099,13 @@ Conventions used by every task:
     - Add a `Frag` leg: generated branch lists and collections whose branches hold `patternProperties` keys and `propertyNames` Patterns of the Pattern_Fragment. Every `oneOf` in an emitted schema still has branches `Disjoint` accepts pairwise, every non-flagged instance at its Path is accepted by exactly one branch, and a pair `Disjoint` does not accept is emitted under `anyOf`.
     - **Property 64: Disjointness is consulted before `oneOf`**
     - **Validates: Requirements 5.5, 10.7, 36.7**
+  - [ ] 61.8 Compare Patterns in the inclusion check (`kernel/Include.dfy`, `kernel/Regex.dfy`)
+    - Decide the cases that need only `Matches`: a left `const` or `enum` string against a right `Frag` pattern, and a property name against the `Frag` keys of `patternProperties` on either side.
+    - Add an inclusion check for two `Frag` expressions: explore pairs of derivatives under the limit on comparisons and answer yes only when the exploration closes. Classes are sets of characters, so it needs one representative character per class of characters the two expressions do not tell apart. Reaching the limit gives no answer. An `Opaque` pattern is still compared by equality.
+    - Prove the exploration sound with K10 and re-prove `Include.IncludesSound` (K11). Name one code mutation for the register (the test that a left `Nullable` implies a right one dropped). Run the verify command and the audit command.
+    - The counterexample search proposes strings of the left expression and near misses of the right one.
+    - Unit tests: a Pattern inside a wider one (yes); the reverse (no, with a counterexample); equal languages written differently (yes both ways); a pair that reaches the limit (no answer). Extend Property 65's schema generator with `Frag` Patterns.
+    - _Requirements: 36.11, 37.11, 36.9, 31.7_
 
 - [ ] 62. Performance tests
   - [ ] 62.1 Generate the reference Document_Collection (`tests/perf/make_reference.py`)
@@ -3077,13 +3147,13 @@ Conventions used by every task:
     - Complete the matrix: exactly one primary row for every acceptance criterion of Requirements 1 to 39, including the Measured rows (29.6, 29.7, and 29.9 naming the "Reference_Laptop performance" table) and the Inspection rows (for example 39.8 naming `docs/guarantees.md`).
     - Make the `--strict` behavior of the `trace` command (8) the behavior of every run: it fails on a criterion with no row, on a row marked pending, on a pending secondary row, and on a criterion with two primary rows. From this task on no allowance for unfinished work remains.
     - Confirm the other failures hold on the complete matrix: evidence that does not resolve, in a primary or a secondary row (a lemma by name in `kernel/`, a test by node id, a static rule by test name, a run-time check by its `module:function`, a benchmark table by its title in `reporting.py`); a "FOR ALL" criterion with the method Example or Inspection; and a Table 2 criterion whose primary method is weaker, in the glossary's order (Proof, Checked, Static, Property, Example, Inspection; Measured stands apart), than the first method its row names.
-    - Confirm that every method a Table 2 row names after the first has a secondary row with resolving evidence, now that the whole Kernel exists: K3 for 3.5; K7 for the canonical form of 2.3, 2.7, and 2.8; K5 for the closing Constraints 4.8, 7.3, 7.4, 9.7, 15.3, and 16.6; K6 for 10.7; K9 for 8.2, 8.4, and 18.8; K10 for 14.3, 14.4, and 14.5; the static rule of 27.14 and K2 for 27.5 and 27.6. Correct any primary row an earlier task set above or below the table's first method: the first method is the primary one (for example Checked for 18.8 and for the closing Constraints, Property for 14.3 to 14.5 and 10.7), and the Proof goes in the secondary row. Add a test over the real matrix that fails when one of these secondary rows is missing.
+    - Confirm that every method a Table 2 row names after the first has a secondary row with resolving evidence, now that the whole Kernel exists: K3 for 3.5; K7 for the canonical form of 2.3, 2.7, and 2.8; K5 for the closing Constraints 4.8, 7.3, 7.4, 9.7, 15.3, and 16.6; K6 for 10.7; K9 for 8.2, 8.4, and 18.8; K10 for 14.3, 14.4, and 14.5; K11 for 31.7; the static rule of 27.14 and K2 for 27.5 and 27.6. Correct any primary row an earlier task set above or below the table's first method: the first method is the primary one (for example Checked for 18.8 and for the closing Constraints, Property for 14.3 to 14.5 and 10.7), and the Proof goes in the secondary row. Add a test over the real matrix that fails when one of these secondary rows is missing.
     - Unit tests on copies of the matrix: deleting a row, marking a row pending, adding a second primary row, renaming a piece of evidence, and lowering a Table 2 criterion's primary method below the row's first method each make `trace` exit non-zero and name the criterion; deleting a secondary Proof row fails the test over the matrix.
     - _Requirements: 39.7_
 
 - [ ] 64. Final checkpoint: every guarantee has its evidence and every Technique is implemented
   - All unit, property, integration, and benchmark smoke tests pass, with every Technique of the registry implemented and enabled by default, and the default `model_bundle` location holds the trained bundle of 62.
-  - `scripts/verify.py verify` and `scripts/verify.py audit` pass on the whole Kernel, K10 included, with a mutation of each kind registered for each of K1 to K10, and the verified-build stamp `src/jsinfer/kernel/verified.json` matches the compiled Kernel in the repository.
+  - `scripts/verify.py verify` and `scripts/verify.py audit` pass on the whole Kernel, K10 and K11 included, with a mutation of each kind registered for each of K1 to K11, and the verified-build stamp `src/jsinfer/kernel/verified.json` matches the compiled Kernel in the repository.
   - `scripts/verify.py trace` passes with no pending row, and every method Table 2 names after the first has its secondary row.
   - Raise with the user: the Reference_Laptop measurements against the limits of 29.6, 29.7, and 29.9; the certify throughput and whether `bench.certify_max_documents` should get a limit (it has none by default); whether the trained default Model_Bundle ships inside the package, given its size and that it holds pickled models; the proposed default of `train.cp_tolerance`; the choices this milestone made where the requirements leave room (annotation payloads, version and diff file names, the segment of a Flagged_Document, one mutation per successor schema in the versioning study); and one gap in the requirements: 7.6 asks the `prefixItems`/`items`/`contains` candidate to reject every array that does not match the Array_Pattern, which those keywords cannot do for an array shorter than the fixed prefix.
 
@@ -3147,20 +3217,20 @@ Sub-tasks in one wave can be done in any order or in parallel once every earlier
     { "id": 42, "tasks": ["26.8", "27.1", "32.5", "32.7", "42.6", "42.7", "45.6", "46.3", "47.2"] },
     { "id": 43, "tasks": ["27.2", "27.3", "29.4", "29.8", "32.6", "32.8", "45.2", "46.4", "46.5", "47.3"] },
     { "id": 44, "tasks": ["27.4", "27.5", "28.1", "29.5", "29.7", "32.9", "33.1", "45.3", "47.4", "47.5"] },
-    { "id": 45, "tasks": ["27.6", "28.2", "28.5", "29.6", "33.2", "37.3", "37.7", "44.3", "48.2", "49.1", "57.1"] },
-    { "id": 46, "tasks": ["27.7", "28.3", "33.4", "37.5", "42.8", "43.8", "44.4", "47.6", "48.3"] },
-    { "id": 47, "tasks": ["28.4", "33.5", "38.4", "44.5", "44.6", "45.4", "48.4", "59.1", "62.1"] },
-    { "id": 48, "tasks": ["28.6", "33.8", "45.5", "48.5", "59.2"] },
-    { "id": 49, "tasks": ["33.6", "38.5", "45.7", "45.8", "48.6", "52.2", "59.3"] },
-    { "id": 50, "tasks": ["33.7", "48.7", "48.9", "51.6", "52.3"] },
-    { "id": 51, "tasks": ["35.7", "46.6", "49.2", "57.2", "60.3"] },
+    { "id": 45, "tasks": ["27.6", "28.2", "28.5", "29.6", "33.2", "37.3", "37.7", "44.3", "48.2", "49.1", "57.1", "65.1"] },
+    { "id": 46, "tasks": ["27.7", "28.3", "33.4", "37.5", "42.8", "43.8", "44.4", "47.6", "48.3", "65.2"] },
+    { "id": 47, "tasks": ["28.4", "33.5", "38.4", "44.5", "44.6", "45.4", "48.4", "59.1", "62.1", "65.3"] },
+    { "id": 48, "tasks": ["28.6", "33.8", "45.5", "48.5", "59.2", "65.4"] },
+    { "id": 49, "tasks": ["33.6", "38.5", "45.7", "45.8", "48.6", "52.2", "59.3", "65.5"] },
+    { "id": 50, "tasks": ["33.7", "48.7", "48.9", "51.6", "52.3", "65.6", "65.7"] },
+    { "id": 51, "tasks": ["35.7", "46.6", "49.2", "57.2", "60.3", "65.8"] },
     { "id": 52, "tasks": ["35.8", "39.3", "39.6", "46.7", "46.8", "46.9", "46.10", "57.3"] },
-    { "id": 53, "tasks": ["40.4", "48.8", "49.4", "50.1", "51.7", "52.1", "52.6", "56.1", "57.4"] },
+    { "id": 53, "tasks": ["40.4", "48.8", "49.4", "50.1", "51.7", "52.1", "52.6", "56.1", "57.4", "51.16"] },
     { "id": 54, "tasks": ["40.5", "40.7", "49.5", "49.10", "50.2", "50.8", "51.8", "51.9", "51.10", "51.11", "52.7", "52.8", "56.2"] },
     { "id": 55, "tasks": ["40.8", "49.6", "49.7", "50.3", "50.9", "55.3", "56.3", "56.5", "61.2"] },
     { "id": 56, "tasks": ["49.8", "49.9", "50.4", "50.5", "50.10", "50.11", "53.2", "53.3", "53.5", "53.6", "55.4", "56.4", "56.7", "61.3", "63.1"] },
     { "id": 57, "tasks": ["50.6", "50.7", "53.4", "53.7", "55.5", "56.6", "61.4", "61.5", "61.6"] },
-    { "id": 58, "tasks": ["58.1", "60.4", "61.7"] },
+    { "id": 58, "tasks": ["58.1", "60.4", "61.7", "61.8"] },
     { "id": 59, "tasks": ["58.2", "60.5"] },
     { "id": 60, "tasks": ["58.3", "60.6", "60.8"] },
     { "id": 61, "tasks": ["60.7", "60.10", "62.2"] },
