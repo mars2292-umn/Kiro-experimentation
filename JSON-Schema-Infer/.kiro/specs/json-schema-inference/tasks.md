@@ -1588,7 +1588,7 @@ Conventions used by every task:
 
 ### M3: Learning
 
-- [ ] 31. Field-name normalization, the Synthetic_Generator, and labels
+- [x] 31. Field-name normalization, the Synthetic_Generator, and labels
   - [x] 31.1 Implement field-name normalization (`src/jsinfer/corpus/normalize.py`)
     - `normalize_name(name: str) -> tuple[str, ...]`: split the name into tokens at every underscore, at every hyphen, and at each transition from a lowercase letter or a digit to an uppercase letter; drop empty tokens; apply `casefold()` to every token.
     - `emailAddress`, `email_address`, `email-address`, and `EMAIL_ADDRESS` must all give `("email", "address")`. Characters other than underscores and hyphens never split and are never removed (`$schema` gives `("$schema",)`); a name made only of underscores and hyphens, and the empty string, give the empty tuple. A run of uppercase letters is one token (`HTTPServer` gives `("httpserver",)`), because the rule splits only after a lowercase letter or a digit.
@@ -1631,7 +1631,7 @@ Conventions used by every task:
     - Register the Resource_Parameters `synth.collections_per_schema` (default 3), `synth.doc_attempts` (50), `synth.max_depth` (6), `synth.max_nodes` (2,000), and `synth.max_schema_nodes` (200,000) in the resource registry.
     - Unit tests: sampled values lie in their ranges (size at least 1, rates in [0, 1]); the same key gives the same parameters; two different `k` give different streams; an invalid configuration names every offending field.
     - _Requirements: 22.1, 22.2_
-  - [ ] 31.8 Implement scalar value generation (`src/jsinfer/learn/synth.py`)
+  - [x] 31.8 Implement scalar value generation (`src/jsinfer/learn/synth.py`)
     - Choose each scalar value from the first applicable source, in this order: (a) a Format-conformant generator when the field's subschema declares one of the ten supported Formats; (b) an `examples`, `default`, or `enum` value that satisfies the field's subschema, taken first from the field's own declarations in the source schema and otherwise from fields with the same normalized field name in the value index; (c) a value generated from the subschema's type and constraints (`enum`, `const`, numeric and length bounds, `multipleOf`, `pattern`).
     - `build_value_index(schemas)` builds the index for source (b) inside the generator: the `examples`, `default`, and `enum` values of every field, keyed by `normalize_name`, across the training-split and validation-split schemas it is given, with values in canonical order. It refuses a Held_Out_Schema with an error, and it does not use the Corpus_Index, which holds training-split schemas only.
     - Every Format generator must produce values the Validator accepts with `format` treated as an assertion; test each of the ten on a few hundred seeded draws.
@@ -1639,7 +1639,7 @@ Conventions used by every task:
     - Draw enum values with the collection's sampled frequency skew. A candidate from source (b) that the field's subschema rejects (checked with the Validator) is skipped, not emitted; when no candidate of source (b) is left, source (c) applies.
     - Unit tests: the source order on a field that has all three sources, a same-named field's `examples` reused through the index, a rejected index value skipped, and a held-out schema refused by `build_value_index`.
     - _Requirements: 22.3_
-  - [ ] 31.9 Implement document generation with validation, caps, and exclusions (`src/jsinfer/learn/synth.py`)
+  - [x] 31.9 Implement document generation with validation, caps, and exclusions (`src/jsinfer/learn/synth.py`)
     - Generate a document by walking the `$ref`-resolved Schema_Model: objects with required properties always present and each optional one present at its sampled rate, Maps from `patternProperties` and schema-valued `additionalProperties`, Tuples from `prefixItems`, Lists from `items` with the sampled lengths, and one branch chosen for `anyOf` and `oneOf`.
     - Cap `$ref` recursion at `synth.max_depth`: beyond that depth, pick only branches and optional absences that terminate. Cap breadth at `synth.max_nodes`: once a document holds that many values, leave out optional properties, extra members, and array elements beyond the minimum.
     - Handle `allOf`, `oneOf`, `not`, and `if` by rejection: generate a candidate and keep it only if the Validator accepts it.
@@ -1648,7 +1648,7 @@ Conventions used by every task:
     - Exclude a schema, discarding every Document_Collection generated from it, and return the schema identifier with the reason, in three cases: the Validator cannot compile it; a document gets no accepted candidate within the attempt budget; its collections, rejected attempts included, generate more than `synth.max_schema_nodes` values. The value count is deterministic, so the exclusion is too. Generation continues with the remaining schemas.
     - Unit tests: a recursive schema terminates within the depth cap; a very wide schema respects the node cap; an uncompilable schema, an unsatisfiable schema, and a schema over the value total are each excluded with the right reason and leave no collection behind.
     - _Requirements: 22.7, 22.8, 29.9_
-  - [ ] 31.10 Implement the collection API and seeded, worker-independent generation (`src/jsinfer/learn/synth.py`)
+  - [x] 31.10 Implement the collection API and seeded, worker-independent generation (`src/jsinfer/learn/synth.py`)
     - `SyntheticGenerator.collection(schema, schema_id, k, cfg, seed) -> GeneratedCollection` returns the documents, the `SampledParams`, and the labels from `derive_labels(schema, synth.max_depth)`. `SyntheticGenerator.documents(schema, n, seed_key) -> Iterator[JSON]` serves callers that only need documents (the test strategies and the Evaluation_Harness).
     - Seed each document's stream from `SeedSequence([seed, blake2b(schema_id), k, doc_index])`, never from execution order, so the output does not depend on the number of worker processes.
     - `generate_training_data(split, manifest, schema_ids, cfg, seed, workers)`: for every given training-split and validation-split schema, generate `synth.collections_per_schema` Document_Collections, each tagged with the split of its source schema. Refuse a Held_Out_Schema, and a schema absent from the Schema_Split, with an error. Run schemas in joblib workers and collect the results in sorted schema-identifier order.
@@ -1656,11 +1656,11 @@ Conventions used by every task:
     - Record, for each generated object at a Path where the source schema declares `anyOf` or `oneOf` object branches, the index of the branch the generator chose. This is the ground truth of the grouping objectives in 32.8.
     - Integration test on the fixture corpus: runs with 1 and 4 workers give byte-identical collections, parameters, labels, and exclusions; no collection comes from a held-out schema; every collection carries its source schema's split.
     - _Requirements: 22.1, 22.2, 22.9_
-  - [ ] 31.11 Write property test for generator correctness and determinism
+  - [x] 31.11 Write property test for generator correctness and determinism
     - Draw schemas from the supported-grammar strategy in `tests/strategies.py`, skip those the Validator cannot compile, and compare two runs with the same seed and different worker counts: documents and labels byte-identical and in the same order. In the traceability matrix this test is the primary evidence of 22.9 and a secondary row of 22.7 (primary: the Checked row of 31.9).
     - **Property 33: Generator correctness and determinism**
     - **Validates: Requirements 22.7, 22.9**
-  - [ ] 31.12 Implement semantic-type labels for scalar fields (`src/jsinfer/learn/labels.py`)
+  - [x] 31.12 Implement semantic-type labels for scalar fields (`src/jsinfer/learn/labels.py`)
     - `semantic_label(field_subschema, name) -> str`: the declared Format when the field declares one; otherwise the semantic type that the documented mapping assigns to the field's normalized name; otherwise `none` (no semantic type).
     - Write the mapping as a data table in the module, from normalized name tuple to semantic type. The semantic types are the ten Formats and the Pattern-mapped types (country code, currency, E.164 phone, language tag, hex color, semver). Document the table in the module docstring.
     - `semantic_examples(collections) -> Iterator[(values, name, parent, label, split)]`: for each scalar field of each generated collection, the values the Synthetic_Generator produced, the field's name and parent name, the field's label, and the split of the source schema. Only the training-split rows may be used to fit the Semantic_Type_Classifier; the classifier itself is built in 57, and nothing is fitted here.
@@ -1669,11 +1669,20 @@ Conventions used by every task:
   - As built (2026-12-16, 31.3 to 31.7):
     - The class order of 31.4 contradicted a table the DecisionEngine already had (`JUDGMENT_CLASSES` of 20: open before closed, list before tuple, split before merged). A Decision_Model trained on these labels would have been read backwards for four of the five kinds. The order is now defined once, in `learn/labels.py`, as 31.4 and the design give it, and the engine reads it from there. No run changes, since no trained model exists yet. The stub models of nine test files follow the new order.
     - Labels. Where 22.4 leaves room, the reading is in the design's Labels paragraph: which keywords speak of the same value, what an object subschema is, and what makes a `$ref` recursive. `derive_labels` gives an entry for all five kinds at every Path it reaches.
-    - `derive_labels` takes an optional `max_paths` the plan does not name: a schema with 20 fields that refer back to it has 20^7 Paths at the default depth. Without it the number is not bounded; 31.10 has to choose the bound it passes.
+    - `derive_labels` takes an optional `max_paths` the plan does not name: a schema with 20 fields that refer back to it has 20^7 Paths at the default depth. Without it the number is not bounded; 31.10 passes `synth.max_nodes` (confirmed by the user).
     - Split and manifest files list the schemas, since JSON would drop a repeated key silently. Entries are written in order of their identifiers.
     - Generator configuration: the distributions are `constant`, `uniform` and `beta`, with defaults stated in the design. The array-length parameters of a collection are its shortest and its longest array.
     - Fixture corpus: 19 training, 8 validation and 3 held-out schemas, with all ten Formats and two schemas in one near-duplicate group.
     - Checks: the tests of the touched modules, every test that uses a stub Decision_Model, Properties 10, 11, 12, 14, 25, 30, 31, 32, 34, 41, 44 and 48, Property 34 on 5,000 schemas, the source and validator lints, and `verify.py trace`. All 43 mutants of the new code were killed, one after a test was added. The whole suite and the proof gate were not run (no Kernel file changed).
+  - As built (2026-12-16, 31.8 to 31.12):
+    - The scalar values (31.8) are in a module of their own, `src/jsinfer/learn/synth_values.py`; `learn/synth.py` has the documents and the collections.
+    - A source of 22.3 applies when it gives a value the subschema accepts, and the type (with `null` as one) is picked before the source. Read more narrowly, a field with a Format and an `enum` would exclude its schema.
+    - `allOf`, the chosen branches and the condition of `if` are written together with the rest of the subschema, not found by rejection alone. `not`, overlapping `oneOf` branches and `else` are left to the Validator. On random schemas of the supported grammar about 1 in 300 is given up although a simple value satisfies it; the ones looked at have the value behind a `not` or an overlapping `oneOf`.
+    - 31.9 does not say how many members a Map gets: as many as an array gets elements. Every other attempt of the second half writes a lean document.
+    - A training run checks documents against the schema file, not the loaded model, so a keyword the Schema_Loader drops (`multipleOf`) still holds. A schema only the Schema_Loader refuses is a fourth reason for exclusion.
+    - `GeneratedCollection.documents` holds canonical bytes; `values()` parses them. `fields` holds the scalar values of each declared field, which `semantic_examples` reads. Elements of arrays and members of Maps are not fields.
+    - For 32 and 57 to know: an open Record with `additionalProperties: true` gets no undeclared member, so its documents look like those of a closed one; a field with only a `default` always has that value; and a field labeled by its name alone (`countryCode`) has random text unless some schema declares values for that name.
+    - Checks: the tests of the touched modules on CPython 3.11 and 3.14, with the same documents from the fixture corpus on both, Property 33 on 1,500 corpora, Property 34, the source and validator lints, and `verify.py trace`. Of 67 mutants, 20 survived at first: one of them changes only what is sent to a worker, two showed needless code, which is gone, and tests were added for the rest. The whole suite and the proof gate were not run (no Kernel file changed).
 
 - [ ] 32. Featurization, Decision_Models, calibration, and Learned_Threshold fitting
   - [ ] 32.1 Implement the Judgment_Call featurizers (`src/jsinfer/learn/features.py`)

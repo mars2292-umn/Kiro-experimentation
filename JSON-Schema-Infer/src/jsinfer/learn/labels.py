@@ -36,13 +36,48 @@ applies there, and when subschemas at the Path give different labels.
 
 A ``$ref`` is recursive when its target leads back to it. The walk follows at
 most ``max_depth`` recursive references on the way to a Path.
+
+Semantic types (21.6)
+---------------------
+``semantic_label`` gives the ground truth of the Semantic_Type_Classifier for
+a field: the Format it declares, one of the ten; else the type
+``SEMANTIC_NAMES`` gives its normalized name; else ``none``. A field whose
+``type`` admits no string is ``none``: every semantic type is one of strings.
+
+=============  ==============================================================
+date-time      createdAt, updatedAt, modifiedAt, deletedAt, publishedAt,
+               startedAt, finishedAt, expiresAt, timestamp, dateTime,
+               lastModified, lastUpdated
+date           date, birthDate, dateOfBirth, birthday, dob, startDate,
+               endDate, dueDate, releaseDate
+time           timeOfDay, openingTime, closingTime
+duration       duration, ttl, timeToLive
+email          email, eMail, emailAddress, mail, contactEmail
+hostname       hostname, host, hostName, domain, domainName, fqdn
+ipv4           ip, ipAddress, ipAddr, ipv4, ipv4Address
+ipv6           ipv6, ipv6Address
+uri            url, uri, href, link, website, homepage, homePage, webSite,
+               imageUrl, baseUrl
+uuid           uuid, guid
+country-code   countryCode, country, isoCountry
+currency       currency, currencyCode
+phone          phone, phoneNumber, telephone, tel, mobile, mobileNumber,
+               mobilePhone, fax, faxNumber
+language-tag   locale, lang, language, languageCode, languageTag
+hex-color      color, colour, hexColor, backgroundColor, foregroundColor,
+               textColor
+semver         version, semver, semanticVersion, versionNumber
+=============  ==============================================================
+
+Each name stands for every spelling with the same normalized form. ``phone``
+is an E.164 number.
 """
 
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterator
-from typing import Any, Final, TypeAlias
+from collections.abc import Iterable, Iterator
+from typing import TYPE_CHECKING, Any, Final, TypeAlias
 from urllib.parse import unquote
 
 import numpy as np
@@ -51,6 +86,11 @@ from scipy.sparse.csgraph import connected_components
 
 from jsinfer.core.paths import ELEM_STEP, MAPVAL_STEP, ROOT, Path, Step, key_step
 from jsinfer.core.schema_model import SchemaModel, SchemaNode, resolve_pointer
+from jsinfer.corpus.normalize import normalize_name
+from jsinfer.values.formats import FORMATS
+
+if TYPE_CHECKING:
+    from jsinfer.learn.synth import GeneratedCollection
 
 JudgmentKind: TypeAlias = str
 Label: TypeAlias = str
@@ -157,20 +197,22 @@ class SchemaGraph:
             if (target := self.target(node)) is not None and component[i] == component[index[target.nid]]
         }  # fmt: skip
 
-    def describes_object(self, node: SchemaNode) -> bool:
-        """Whether a branch describes an object, itself or through the subschemas that speak of the same value."""
+    def about(self, node: SchemaNode) -> Iterator[SchemaNode]:
+        """The node and every subschema that speaks of the same value, references followed, each once."""
         seen = {node.nid}
         waiting = [node]
         while waiting:
             here = waiting.pop()
-            if is_object_subschema(here):
-                return True
+            yield here
             target = self.target(here)
             for child in (*self.same_value(here), *(() if target is None else (target,))):
                 if child.nid not in seen:
                     seen.add(child.nid)
                     waiting.append(child)
-        return False
+
+    def describes_object(self, node: SchemaNode) -> bool:
+        """Whether a branch describes an object, itself or through the subschemas that speak of the same value."""
+        return any(map(is_object_subschema, self.about(node)))
 
     def walk(self, max_depth: int, max_paths: int | None = None) -> dict[Path, list[SchemaNode]]:
         """Every Path of the expanded schema with the schema nodes that speak of its value, shorter Paths first.
@@ -261,3 +303,64 @@ def derive_labels(schema: SchemaModel, max_depth: int, max_paths: int | None = N
     graph = SchemaGraph(schema)
     found = graph.walk(max_depth, max_paths)
     return {(path, kind): label for path, nodes in found.items() for kind, label in _labels_at(nodes, graph).items()}
+
+
+# ---------------------------------------------------------------------------
+# Semantic types
+# ---------------------------------------------------------------------------
+
+NO_SEMANTIC_TYPE: Final[Label] = "none"
+PATTERN_TYPES: Final = ("country-code", "currency", "phone", "language-tag", "hex-color", "semver")
+SEMANTIC_TYPES: Final = (*FORMATS, *PATTERN_TYPES)
+"""What the Semantic_Type_Classifier tells apart, besides ``none``: the ten Formats and the types with a Pattern."""
+
+SEMANTIC_NAMES: Final[dict[tuple[str, ...], Label]] = {
+    ("created", "at"): "date-time", ("updated", "at"): "date-time", ("modified", "at"): "date-time", ("deleted", "at"): "date-time",
+    ("published", "at"): "date-time", ("started", "at"): "date-time", ("finished", "at"): "date-time", ("expires", "at"): "date-time",
+    ("timestamp",): "date-time", ("date", "time"): "date-time", ("last", "modified"): "date-time", ("last", "updated"): "date-time",
+    ("date",): "date", ("birth", "date"): "date", ("date", "of", "birth"): "date", ("birthday",): "date", ("dob",): "date",
+    ("start", "date"): "date", ("end", "date"): "date", ("due", "date"): "date", ("release", "date"): "date",
+    ("time", "of", "day"): "time", ("opening", "time"): "time", ("closing", "time"): "time",
+    ("duration",): "duration", ("ttl",): "duration", ("time", "to", "live"): "duration",
+    ("email",): "email", ("e", "mail"): "email", ("email", "address"): "email", ("mail",): "email", ("contact", "email"): "email",
+    ("hostname",): "hostname", ("host",): "hostname", ("host", "name"): "hostname", ("domain",): "hostname", ("domain", "name"): "hostname",
+    ("fqdn",): "hostname",
+    ("ip",): "ipv4", ("ip", "address"): "ipv4", ("ip", "addr"): "ipv4", ("ipv4",): "ipv4", ("ipv4", "address"): "ipv4",
+    ("ipv6",): "ipv6", ("ipv6", "address"): "ipv6",
+    ("url",): "uri", ("uri",): "uri", ("href",): "uri", ("link",): "uri", ("website",): "uri", ("web", "site"): "uri", ("homepage",): "uri",
+    ("home", "page"): "uri", ("image", "url"): "uri", ("base", "url"): "uri",
+    ("uuid",): "uuid", ("guid",): "uuid",
+    ("country", "code"): "country-code", ("country",): "country-code", ("iso", "country"): "country-code",
+    ("currency",): "currency", ("currency", "code"): "currency",
+    ("phone",): "phone", ("phone", "number"): "phone", ("telephone",): "phone", ("tel",): "phone", ("mobile",): "phone",
+    ("mobile", "number"): "phone", ("mobile", "phone"): "phone", ("fax",): "phone", ("fax", "number"): "phone",
+    ("locale",): "language-tag", ("lang",): "language-tag", ("language",): "language-tag", ("language", "code"): "language-tag",
+    ("language", "tag"): "language-tag",
+    ("color",): "hex-color", ("colour",): "hex-color", ("hex", "color"): "hex-color", ("background", "color"): "hex-color",
+    ("foreground", "color"): "hex-color", ("text", "color"): "hex-color",
+    ("version",): "semver", ("semver",): "semver", ("semantic", "version"): "semver", ("version", "number"): "semver",
+}  # fmt: skip
+"""The semantic type of a normalized field name; the module's text lists the names as they are written."""
+
+
+def semantic_label(field_subschema: SchemaNode, name: str, graph: SchemaGraph | None = None) -> Label:
+    """The semantic type of a field by its subschema and its name, ``none`` when neither gives one.
+
+    With the ``graph`` of the schema, what the subschema says through ``$ref`` and its branches counts too.
+    """
+    nodes = [field_subschema] if graph is None else list(graph.about(field_subschema))
+    typed = [node for node in nodes if "type" in node.kw]
+    if not _admits(field_subschema, "string") or (typed and not any(_admits(node, "string") for node in typed)):
+        return NO_SEMANTIC_TYPE
+    declared = [node.kw["format"] for node in nodes if node.kw.get("format") in FORMATS]
+    return declared[0] if declared else SEMANTIC_NAMES.get(normalize_name(name), NO_SEMANTIC_TYPE)
+
+
+def semantic_examples(collections: Iterable[GeneratedCollection]) -> Iterator[tuple[tuple[Any, ...], str, str | None, Label, str | None]]:
+    """``(values, name, parent name, label, split)`` for each field of each collection that was given scalar values.
+
+    The split is that of the source schema. Only the rows of the training split may be used to fit a model.
+    """
+    for collection in collections:
+        for field in collection.fields:
+            yield field.values, field.name, field.parent, field.label, collection.split

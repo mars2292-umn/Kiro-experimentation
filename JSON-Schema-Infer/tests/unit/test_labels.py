@@ -9,8 +9,10 @@ import pytest
 from jsinfer.config import registry
 from jsinfer.core.paths import render
 from jsinfer.core.schema_model import SchemaModel, node_from_document
+from jsinfer.corpus.normalize import normalize_name
 from jsinfer.decide import engine
-from jsinfer.learn.labels import JUDGMENT_CLASSES, UNKNOWN, derive_labels
+from jsinfer.learn import labels as labels_module
+from jsinfer.learn.labels import JUDGMENT_CLASSES, SEMANTIC_NAMES, SEMANTIC_TYPES, UNKNOWN, SchemaGraph, derive_labels, semantic_label
 
 MAP, CLOSE, TUPLE, ENUM, MERGE = JUDGMENT_CLASSES
 
@@ -154,3 +156,43 @@ def test_the_number_of_paths_can_be_bounded() -> None:
     found = labels(wide, 6, max_paths=50)
     assert len(found) == 50 and list(found)[:22] == ["$", *(f"$.{name}" for name in "abcdefghijklmnopqrst"), "$.a.a"]  # noqa: PLR2004
     assert all(MAP in label for label in found.values())
+
+
+# --- semantic types ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("field", "name", "expected"), [
+    ({"type": "string", "format": "date"}, "x", "date"),
+    ({"type": "string"}, "countryCode", "country-code"),
+    ({"type": "string"}, "country_code", "country-code"),
+    ({}, "E-Mail", "email"),
+    ({"type": "string"}, "x", "none"),
+    ({"type": "string", "format": "uuid"}, "email", "uuid"),  # the declared Format wins
+    ({"type": "string", "format": "regex"}, "email", "email"),  # not one of the ten
+    ({"type": "integer"}, "version", "none"),
+    ({"type": ["null", "string"]}, "version", "semver"),
+])  # fmt: skip
+def test_the_semantic_type_of_a_field(field: dict[str, Any], name: str, expected: str) -> None:
+    assert semantic_label(node_from_document(field), name) == expected
+
+
+def test_a_semantic_type_is_found_through_a_reference() -> None:
+    schema = SchemaModel(node_from_document({
+        "properties": {"a": {"$ref": "#/$defs/day"}, "version": {"$ref": "#/$defs/count"}, "url": {"anyOf": [{"type": "null"}, {"type": "string"}]},
+                       "email": {"type": "integer", "anyOf": [{"type": ["integer", "string"]}]}},
+        "$defs": {"day": {"type": "string", "format": "date"}, "count": {"type": "integer"}},
+    }))  # fmt: skip
+    graph, fields = SchemaGraph(schema), schema.root.kw["properties"]
+    assert {name: semantic_label(node, name, graph) for name, node in fields.items()} == {"a": "date", "version": "none", "url": "uri", "email": "none"}
+    assert semantic_label(fields["a"], "a") == "none"  # the subschema alone does not say it
+
+
+def test_the_table_of_names_is_the_documented_one() -> None:
+    table = (labels_module.__doc__ or "").split("\n=============  ")[1].split("\n", 1)[1]
+    documented: dict[tuple[str, ...], str] = {}
+    label = ""
+    for line in table.splitlines():
+        label = line[:15].strip() or label
+        documented.update({normalize_name(name.strip()): label for name in line[15:].split(",") if name.strip()})
+    assert documented == SEMANTIC_NAMES and set(SEMANTIC_NAMES.values()) == set(SEMANTIC_TYPES)
+    assert all(normalize_name("_".join(name)) == name for name in SEMANTIC_NAMES)
