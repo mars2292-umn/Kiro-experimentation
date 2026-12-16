@@ -34,7 +34,7 @@ The judges are written from the requirements, not from `pm-core`.
                   cycles, Fallback Time 1 min. An atrial rhythm of 900 ms
                   without conduction, with atrial beats every 300 ms from
                   9 to 31 s of the heart's time. The detection counter of
-                  PM14.1 is run over the atrial events of the capture, and
+                  PM14.1 is run over the events of the capture, and
                   from it the ventricular events at which Fallback begins
                   and ends; the Paces before and after are judged as DDD
                   (the judge of `e2_runs.py`), those between against the
@@ -358,23 +358,36 @@ def run_atr():
     a_events = sorted([int(t) for t in rises(cap, 6)] + [p[1] for p in cap.pulses(st.ATRIAL)])
     v = [p for p in cap.pulses(st.VENTRICULAR)]
     vt = [p[1] for p in v]
-    # PM14.1, PM14.2: the detection counter over the atrial events.
+    # PM14.1, PM14.2: the detection counter over the atrial events and, since
+    # 2026-12-15 (finding B43), the ventricular ones: one that ends a cycle
+    # with no atrial event counts as one long interval, and a long interval
+    # with such a cycle in it is not counted again at its end.
     counter, onset, cessation, trace = 0, None, None, []
-    for prev, t in zip(a_events, a_events[1:]):
-        if t < start:
-            continue
-        counter = min(8, counter + 1) if t - prev < URL_US else max(0, counter - 1)
+    since, prev = 0, None
+    for t, chamber in sorted([(t, "A") for t in a_events] + [(t, "V") for t in vt]):
+        if chamber == "V":
+            if t >= start and since >= 1:
+                counter = max(0, counter - 1)
+            since = min(2, since + 1)
+        else:
+            if t >= start and prev is not None:
+                if t - prev < URL_US:
+                    counter = min(8, counter + 1)
+                elif since < 2:
+                    counter = max(0, counter - 1)
+            since, prev = 0, t
         if onset is None and counter >= 8:
             onset = t
         if onset is not None and cessation is None and counter == 0:
             cessation = t
-    check(checks, "the counter of PM14.1, run over the capture's atrial events, reaches 8 and later returns to 0", onset is not None and cessation is not None,
+    check(checks, "the counter of PM14.1, run over the capture's atrial and ventricular events, reaches 8 and later returns to 0", onset is not None and cessation is not None,
           {"onset_s": onset and onset / 1e6, "cessation_s": cessation and cessation / 1e6})
     if onset is None or cessation is None:
         return result(checks, {**extra, "ops": lines})
     after_onset = [k for k, t in enumerate(vt) if t > onset]
     n_fb = after_onset[9] if len(after_onset) > 9 else None          # PM14.4: the tenth cardiac cycle
-    after_c = [k for k, t in enumerate(vt) if t > cessation]
+    # At the ventricular event itself where that event brought it to 0.
+    after_c = [k for k, t in enumerate(vt) if t >= cessation]
     n_c = after_c[0] if after_c else None                            # PM14.7, PM14.8
     if n_fb is None or n_c is None or n_c + 4 >= len(vt) or cessation < vt[n_fb]:
         check(checks, "the capture holds Fallback's beginning and end", False, {"n_fb": n_fb, "n_c": n_c, "ventricular_paces": len(vt)})
@@ -412,7 +425,7 @@ def run_atr():
           {k: before[k] for k in ("judged_paces", "unjudged_stretches", "errors_us", "counts", "violations")})
     back = next((k for k in range(n_c, len(vt)) if any(abs(vt[k] - t - AV_US) <= TOL for t in a_events if vt[k] - 400_000 < t < vt[k])), None)
     after = e2.judge(cap.data[vt[n_c] - 2_000:], RATE, "DDD", sets, skip_us=0)
-    check(checks, "Fallback ends at the ventricular event after the counter returns to 0, and the Mode is DDD again from that event: the next Pace follows an atrial event "
+    check(checks, "Fallback ends at the first ventricular event with the counter at 0, and the Mode is DDD again from that event: the next Pace follows an atrial event "
           "(the judge of stage E2 from that event to the end)", back == n_c + 1 and after["verdict"] == "PASS",
           {"fallback_ends_at_ventricular_event": n_c, "at_s": vt[n_c] / 1e6, "interval_from_it_us": vt[n_c + 1] - vt[n_c], "first_pace_after_an_atrial_event_is_event": back,
            **{k: after.get(k) for k in ("judged_paces", "unjudged_stretches", "errors_us", "counts", "violations")}})

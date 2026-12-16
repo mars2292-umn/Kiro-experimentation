@@ -30,8 +30,9 @@ Assumed, as hypotheses: the marks are the true counts of the readings
 (`Spaced`: in order, less than 2^32 apart). That fewer than 2^32 cycles
 pass between two marks holds while a timer entry runs within 66.8 s of the
 housekeeping period (Verus, `lemma_housekeeping_within_the_cycle_counter`);
-that it does is the rig's evidence. Not joined here: that the marks of a
-run of the Kernel are exactly its charge points and restarts. Verus states
+that it does is the rig's evidence. That the marks of a run of the Kernel
+are exactly its charge points and restarts is `Sched/ChargeMarks.lean`
+(2026-12-15). Verus states
 of each entry core whether it keeps `last_switch` (a frame clause of every
 core but the three that call `charge_point`, `start_core` and
 `epilogue_core`); `Sched/ChargeHand.lean` states what the three hand on.

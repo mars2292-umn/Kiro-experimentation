@@ -35,7 +35,6 @@ pub struct ExChange(crate::convert::Change);
 pub struct ExMemoryRegion(crate::target::MemoryRegion);
 
 #[verifier::external_type_specification]
-#[verifier::external_body]
 #[allow(dead_code)]
 pub struct ExDmaRegs(crate::target::DmaRegs);
 

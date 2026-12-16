@@ -54,10 +54,11 @@ fn the_power_on_reset_state_is_all_zero() {
     assert!(!atrial_since_ventricular && !pvarp_extended && !pvarp_extended_last_cycle && !sensor_known);
     assert_eq!((last_cycle, sensor_interval, sensor_rate), (0, 0, 0));
     assert_eq!(atr.phase as u8, 0);
-    let Atr { phase: _, counter, seen: atr_seen, reserved: atr_reserved, cycles_left, fallback_from, fallback_start, last_atrial } = atr;
+    let Atr { phase: _, counter, seen: atr_seen, ventricular_since, reserved: atr_reserved, cycles_left, fallback_from, fallback_start, last_atrial } = atr;
     assert_eq!((counter, cycles_left, fallback_from, fallback_start, last_atrial), (0, 0, 0, Micros(0), Micros(0)));
     assert!(!atr_seen);
-    assert_eq!(atr_reserved, [0; 7]);
+    assert_eq!(ventricular_since, 0);
+    assert_eq!(atr_reserved, [0; 6]);
     for c in chamber {
         let ChamberState {
             seen,

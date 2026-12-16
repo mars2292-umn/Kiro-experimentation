@@ -299,6 +299,12 @@ fn generated_params(r: &mut Rng) -> Params {
     w[word::ARP] = 150 + 10 * r.below(36) as u32;
     w[word::A_WIDTH] = [50, 400, 1_900][r.below(3) as usize];
     w[word::V_WIDTH] = [50, 400, 1_900][r.below(3) as usize];
+    // Since 2026-12-15 (finding A5) the refractory period of VVI and AAI is
+    // shorter than the LRL interval: a longer one drawn is cut to the
+    // longest that is admitted.
+    let longest = (60_000_000 / w[word::LRL] - 1) / 10_000 * 10;
+    w[word::VRP] = w[word::VRP].min(longest);
+    w[word::ARP] = w[word::ARP].min(longest);
     validate(&w).expect("a set of Table 19-1")
 }
 

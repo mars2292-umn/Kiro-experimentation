@@ -406,6 +406,91 @@ fn a_tachycardia_that_ends_in_fallback_returns_to_the_programmed_mode() {
     assert!(r.paces.iter().any(|p| p.0 == V && p.1 > last_a && p.1 <= last_a + 150_000));
 }
 
+/// PM14.1 as amended on 2026-12-15 (finding B43), PM14.7, PM14.8: in
+/// Fallback a ventricular cycle with no atrial event counts as one long
+/// atrial interval. The atrium falls silent in VVIR, which does not pace
+/// it: the eighth silent cycle ends Fallback, and the programmed Mode is
+/// back at that ventricular event. (Until then the Mode stayed VVIR for as
+/// long as the atrium was silent.)
+#[test]
+fn a_silent_atrium_ends_fallback_after_eight_cycles() {
+    let p = atr_set(10, 1);
+    let r = run(p, 60, |_| 0, &atrial(1_000_000, 30_000_000, 300_000));
+    let vvir = Mode::VVI.rate_adaptive();
+    let last_a = 1_000_000 + 96 * 300_000;
+    assert!(r.trace.iter().any(|t| t.0 < last_a && t.1 == vvir));
+    let back = r.trace.iter().find(|t| t.0 > last_a && t.1 == Mode::DDD).expect("DDD again").0;
+    // The ventricular events after the last atrial one: the first ends the
+    // cycle that had it, the next eight each end a silent one.
+    let v: Vec<u64> = r.paces.iter().filter(|p| p.0 == V && p.1 > last_a).map(|p| p.1).collect();
+    assert!(back >= v[8] && back < v[8] + 20_000, "{back}: {:?}", &v[..10]);
+    assert!(r.trace.iter().filter(|t| t.0 > back).all(|t| t.1 == Mode::DDD && t.2 == AtrPhase::Idle));
+    assert!(r.trace.iter().filter(|t| t.0 > last_a && t.0 < back).all(|t| t.1 == vvir && t.2 == AtrPhase::Fallback));
+    assert_eq!(r.state.atr.counter, 0);
+    // The atrium is paced again, and nothing between the ventricular Paces
+    // is longer than the LRL interval.
+    assert!(r.paces.iter().any(|p| p.0 == A && p.1 > back));
+    assert!(v.windows(2).all(|w| w[1] - w[0] <= 1_000_000), "{v:?}");
+}
+
+/// PM14.1, PM14.5: the same during ATR Duration, in VDD, which does not
+/// pace the atrium: Duration ends with no Fallback, the Mode stays.
+#[test]
+fn a_silent_atrium_ends_duration_without_fallback() {
+    let p = Params { mode: Mode::VDD, ..atr_set(100, 1) };
+    let r = run(p, 40, |_| 0, &atrial(1_000_000, 6_000_000, 300_000));
+    let last_a = 1_000_000 + 16 * 300_000;
+    assert!(r.trace.iter().any(|t| t.0 < last_a && t.2 == AtrPhase::Duration));
+    let ended = r.trace.iter().find(|t| t.0 > last_a && t.2 == AtrPhase::Idle).expect("the end").0;
+    let v: Vec<u64> = r.paces.iter().filter(|p| p.0 == V && p.1 > last_a).map(|p| p.1).collect();
+    assert!(ended >= v[8] && ended < v[8] + 20_000, "{ended}: {:?}", &v[..10]);
+    assert!(r.trace.iter().all(|t| t.2 != AtrPhase::Fallback && t.1 == Mode::VDD));
+}
+
+/// PM14.1: a long atrial interval is counted once, whether the silent
+/// cycles in it or the atrial event that ends it bring the counter down; a
+/// refractory atrial Sense makes a cycle not silent.
+#[test]
+fn a_silent_cycle_and_the_interval_it_is_in_count_once() {
+    let p = Params { mode: Mode::VDD, ..atr_set(2_000, 1) };
+    let sensed = |s: &State, at: u64| step_armed(&p, s, sense(A, at, 1)).0;
+    // The pending ventricular Pace, delivered: the state after it and its instant.
+    let paced = |s: &State| {
+        let at = s.chamber[1].pending.at;
+        (step_armed(&p, s, Event::Paced { chamber: V, at }).0, at.0)
+    };
+    let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
+    s = step_armed(&p, &s, tick(0, 0)).0;
+    for k in 0..9 {
+        s = sensed(&s, 10_000 + k * 10_000);
+    }
+    assert_eq!(s.atr.counter, ATR_COUNT);
+    // The cycle the last atrial event was in, then a silent one.
+    let (s, _) = paced(&s);
+    assert_eq!(s.atr.counter, 8);
+    let (s, v) = paced(&s);
+    assert_eq!(s.atr.counter, 7);
+    // The atrial event that ends the long interval: not counted again.
+    let s = sensed(&s, v + 600_000);
+    assert_eq!(s.atr.counter, 7);
+    let (s, w) = paced(&s);
+    assert_eq!((s.atr.counter, w), (7, v + 750_000));
+    // An atrial interval of 1,000 ms with one ventricular event in it and
+    // no silent cycle: counted at the atrial event that ends it.
+    let s = sensed(&s, v + 1_600_000);
+    assert_eq!(s.atr.counter, 6);
+    let (s, v) = paced(&s);
+    assert_eq!(s.atr.counter, 6);
+    // A refractory atrial Sense (200 ms after the one before, so a short
+    // interval): the cycle it is in is not silent; the one after it is.
+    let s = sensed(&s, v + 50_000);
+    assert_eq!(s.atr.counter, 7);
+    let (s, _) = paced(&s);
+    assert_eq!(s.atr.counter, 7);
+    let (s, _) = paced(&s);
+    assert_eq!(s.atr.counter, 6);
+}
+
 /// PM14.3: occasional premature atrial beats do not start ATR, and ATR Off
 /// or a Mode that does not track never does.
 #[test]

@@ -131,8 +131,13 @@ pub struct Atr {
     /// Whether an atrial event has been seen: `last_atrial` is then its
     /// instant.
     pub seen: bool,
+    /// The ventricular events since the last atrial event, up to 2 (PM14.1
+    /// as amended on 2026-12-15, finding B43): at 1 or more, the next
+    /// ventricular event ends a cycle with no atrial event in it; at 2,
+    /// such a cycle has been counted since the last atrial event.
+    pub ventricular_since: u8,
     /// Always zero (no padding byte).
-    pub reserved: [u8; 7],
+    pub reserved: [u8; 6],
     /// Cardiac cycles left of ATR Duration.
     pub cycles_left: u16,
     /// The cardiac cycle at which Fallback began: the rate Fallback lowers.
@@ -310,7 +315,7 @@ impl State {
         atrial_since_ventricular: false,
         pvarp_extended: false,
         pvarp_extended_last_cycle: false,
-        atr: Atr { phase: AtrPhase::Idle, counter: 0, seen: false, reserved: [0; 7], cycles_left: 0, fallback_from: 0, fallback_start: Micros(0), last_atrial: Micros(0) },
+        atr: Atr { phase: AtrPhase::Idle, counter: 0, seen: false, ventricular_since: 0, reserved: [0; 6], cycles_left: 0, fallback_from: 0, fallback_start: Micros(0), last_atrial: Micros(0) },
         sensor_known: false,
         sensor_interval: 0,
         sensor_rate: 0,

@@ -17,8 +17,8 @@ no other, to the Kernel function that charges the Budget account:
 In each the count is `c - last_switch` in the counter's 32 bits, for the
 reading `c` of the hardware state the core read.
 
-Not stated here: that over a run the stretches charged to one Job are
-disjoint and cover its execution (the charge point after each entry is the
+Stated in `Sched/ChargeMarks.lean` (2026-12-15), not here: that over a run
+the stretches charged to one Job are disjoint and cover its execution (the charge point after each entry is the
 start of the next stretch only when `epilogue_core` and the cores between
 keep or restart `last_switch` as the Verus contracts say), and that fewer
 than 2^32 cycles pass between two charge points.

@@ -32,6 +32,7 @@ pub mod readback;
 pub mod syntax;
 pub mod target;
 pub mod validate;
+pub mod work_v;
 #[cfg(feature = "arbitrary")]
 pub mod arbitrary;
 
@@ -125,6 +126,17 @@ pub fn generate(decl: &Declaration) -> Result<Generated, Vec<Diagnostic>> {
             "R21.3",
             decl::ItemRef::Declaration,
             "the declaration passed validation but not the proven acceptance check (`own_v::owned`: names, ownership of peripherals and interrupt lines, Resources, Release_Signals, responses, region sizes, NVIC levels, counts, Endpoints, gating, chains and Context fields); this is a defect of the Generator's validation",
+        )]);
+    }
+    // What the emitted images hold in narrower fields fits them
+    // (`work_v::fits_x`, 2026-12-15, proven: `true` exactly when
+    // `work_v::fits`): the checksummed bytes hold the derived values, not
+    // their low bits (`work_v::lemma_values_fit`).
+    if !work_v::fits_x(&g) {
+        return Err(vec![Diagnostic::new(
+            "R24.1",
+            decl::ItemRef::Declaration,
+            "a value of the derived configuration does not fit its field in the emitted images (`work_v::fits`: at most 255 Partitions, timed-event slots and fixed PPI channels, 5 windows per Partition, 8 Kernel windows, 4 roles per Endpoint, capacity 255, payload 65,535, and 65,535 items in each stop and restart count)",
         )]);
     }
     Ok(g)

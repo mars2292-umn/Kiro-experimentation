@@ -531,7 +531,10 @@ pub fn analyze(ws: &Workspace, report: &mut Report) -> bool {
         .arg(&model_path)
         .arg("--manifest")
         .arg(&manifest_path)
-        .arg("--placeholders");
+        .arg("--placeholders")
+        // R28.8 (2026-12-15): the analysed Priorities are the Flight_Build's.
+        .arg("--binary")
+        .arg(&flight.binary.path);
     for t in &timings {
         cmd = cmd.arg("--timing").arg(t);
     }

@@ -9887,3 +9887,80 @@ find = "    {held : Int} (hheld : top = stackStart - held) (hheld' : held ≤ i.
 replace = "    {held : Int} (hheld : top = stackStart - held) (hheld' : held ≤ i.reset.val + 1000)\n"
 expect = ["Sched/WorldRoom.lean"]
 prover = "lean"
+
+# 2026-12-15 (later): the refractory limit and the silent cycle of the pacemaker (findings A5, B43),
+# the Generator's counts and fields, the marks of a run.
+[[mutation]]
+id = "pm-validate-p5-refractory-limit-dropped"
+kills = "Property P5 on `validate`, through `limits_hold`'s contract (finding A5, 2026-12-15): without the limit on the refractory period the program accepts VVI with a VRP of 500 ms at 175 ppm, which Table 19-5 refuses"
+file = "crates/pm-core/src/validate.rs"
+find = "    tracking && offset && sensor && hysteresis && refractory_holds(m, w)\n"
+replace = "    tracking && offset && sensor && hysteresis\n"
+expect = ["proof failed", "vc_limits_hold"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-validate-p5-refractory-limit-by-the-lrl-in-every-mode"
+kills = "Property P5 on `validate`, through `refractory_holds`' contract (finding A5, 2026-12-15): a rate-adaptive Mode paces as fast as the MSR, so the refractory period is limited by the MSR interval there and not by the LRL's"
+file = "crates/pm-core/src/validate.rs"
+find = "    let shortest = if m.adaptive { interval_of_ppm(w[word::MSR]) } else { interval_of_ppm(w[word::LRL]) };\n"
+replace = "    let shortest = interval_of_ppm(w[word::LRL]);\n"
+expect = ["proof failed", "vc_refractory_holds"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "pm-step-atr-silent-cycle-not-counted"
+kills = "`atr_ventricular`'s contract (finding B43, 2026-12-15; PM14.1): a ventricular event that ends a cycle with no atrial event lowers the detection counter; without it Fallback has no end while the atrium is silent"
+file = "crates/pm-core/src/step.rs"
+find = "    if silent(&st.atr) && st.atr.counter > 0 {\n        st.atr.counter -= 1;\n    }\n"
+replace = ""
+expect = ["proof failed", "vc_atr_ventricular"]
+package = "pm-core-proof"
+prover = "creusot"
+
+[[mutation]]
+id = "gen-stop-work-counts-resources-of-others"
+kills = "work_v::resources_of_x (2026-12-15; R14.10): the stop count of a Partition is of its own Resources and no other Partition's"
+file = "crates/rsk-gen/src/work_v.rs"
+find = "        if g.resources[i].partition == p {\n"
+replace = "        if g.resources[i].partition <= p {\n"
+expect = ["work_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "gen-fits-capacity-not-looked-at"
+kills = "work_v::endpoint_fits_x (2026-12-15; task 21.2): an Endpoint's capacity above 255 does not fit its byte and is refused, not cut to its low bits"
+file = "crates/rsk-gen/src/work_v.rs"
+find = "    if e.capacity > 0xFF || e.payload > 0xFFFF ||"
+replace = "    if e.payload > 0xFFFF ||"
+expect = ["work_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "lean-mark-count-turned"
+kills = "EMark.hand (Sched/ChargeMarks.lean, 2026-12-15): the count an entry hands to the Kernel is its reading less the charge point the entry found, not the other way round"
+file = "proofs/aeneas/lean/Sched/ChargeMarks.lean"
+find = "      (hv : v = core.num.U32.wrapping_sub c x) (h : Hand ki k v k1)"
+replace = "      (hv : v = core.num.U32.wrapping_sub x c) (h : Hand ki k v k1)"
+expect = ["Sched/ChargeMarks.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-mark-unwind-does-not-restart"
+kills = "entry_mark (Sched/ChargeMarks.lean, 2026-12-15): the unwind restarts the account without charging; a run with an unwind in it is not one whose counts add up to its whole time"
+file = "proofs/aeneas/lean/Sched/ChargeMarks.lean"
+find = "  | .unwind => true\n"
+replace = "  | .unwind => false\n"
+expect = ["Sched/ChargeMarks.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-mark-entry-keeps-a-return"
+kills = "Qt (Sched/ChargeMarks.lean, 2026-12-15): an entry that takes no mark hands the Kernel no cycles; a Job's return is not among its calls, but for the killed Job's, which is handed 0"
+file = "proofs/aeneas/lean/Sched/ChargeMarks.lean"
+find = "  | killed (k k' : K) (h : ki.job_return k 0#u32 = ok k') : Qt ki k k'\n"
+replace = "  | killed (k k' : K) (h : ki.job_return k 1#u32 = ok k') : Qt ki k k'\n"
+expect = ["Sched/ChargeMarks.lean"]
+prover = "lean"

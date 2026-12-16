@@ -21,10 +21,10 @@
 //! A value wider than its field keeps its low bits, as a Rust cast does
 //! (the Partition of a Task, the number of slots, an Endpoint's capacity
 //! and payload, the counts). The statements say so (`as u8`, `as u16`,
-//! `as u32`); that the values fit is not stated here.
+//! `as u32`); that the values fit is `work_v.rs`'s (`lemma_values_fit`).
 //!
-//! What stays ordinary Rust: the counts `stop_work_bytes` is given
-//! (`emit::stop_work`), and the rendering of the bytes as Rust text.
+//! The counts `stop_work_bytes` is given are `work_v.rs`'s (`stop_work`).
+//! What stays ordinary Rust: the rendering of the bytes as Rust text.
 
 use vstd::prelude::*;
 

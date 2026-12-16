@@ -200,7 +200,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R14.7 | P-09 | Health_Monitor event log entry | ✓4.8 | crates/rsk-kernel/src/arch/bound.rs; crates/rsk-kernel/src/arch/cm4/mod.rs; crates/rsk-logic/src/logic/kernel.rs; +2 | proof-kernel-verus |
 | R14.8 | — | — | ✓19.3; ✓4.4 | xtask/src/main.rs; xtask/src/rig_records.rs | measure-kernel-timing-nrf52840_response (inconclusive) |
 | R14.9 | P-18 | Kernel logic and Kernel_Arch (Component B) | ✓4.4 | crates/rsk-hil/src/response.rs; crates/rsk-logic/src/logic/kernel.rs; crates/rsk-logic/src/logic/sched.rs; +3 | hil-response; hil-response-step; proof-kernel-verus |
-| R14.10 | P-18 | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓4.4 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +39 | measure-kernel-timing-nrf52840_response (inconclusive); test-workspace-tests |
+| R14.10 | P-18 | Closed response sets (DD-10, R14.5); Endpoint_Library and Protocol_Checker (Component F) | ✓4.4 | apps/heart-sim/gen/system_manifest.rs; apps/hil-stimulus/gen/system_manifest.rs; apps/p1-demo/gen-nrf52840/system_manifest.rs; +40 | measure-kernel-timing-nrf52840_response (inconclusive); test-workspace-tests |
 | R14.11 | P-18 | Profile_Conformance_Suite and HIL_Rig; Property 6 | ✓7.5 | apps/p1-demo/decl/src/nrf52840_response.rs; apps/p1-demo/part0/src/lib.rs; apps/p1-demo/part1/src/lib.rs; +5 | hil-response; hil-response-step |
 
 ### Requirement 15: Partition declaration (Phase P1 Kernel; P2 Generator)
@@ -366,7 +366,7 @@ One row per criterion: the Phase of its requirement; the rows of the property al
 | R28.5 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +2 | analysis-rta-p1-demo; test-workspace-tests |
 | R28.6 | — | — | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; crates/rsk-analyzer/tests/rules.rs; +1 | analysis-rta-p1-demo; test-workspace-tests |
 | R28.7 | — | — | ✓15.1 | crates/rsk-analyzer/src/copy_v.rs; crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/inputs.rs; +2 | analysis-rta-p1-demo; test-workspace-tests |
-| R28.8 | — | Build-time data flow | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/image_v.rs; crates/rsk-analyzer/src/inputs.rs; +7 | analysis-rta-p1-demo; test-workspace-tests |
+| R28.8 | — | Build-time data flow | ✓15.1 | crates/rsk-analyzer/src/front_v.rs; crates/rsk-analyzer/src/image_v.rs; crates/rsk-analyzer/src/inputs.rs; +8 | analysis-rta-p1-demo; test-workspace-tests |
 
 ### Requirement 29: Response-time analysis with SRP blocking (Phase P2)
 

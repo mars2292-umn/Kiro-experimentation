@@ -333,6 +333,59 @@ fn limit_vrp_below_the_url_interval() {
     }
 }
 
+/// The limit of 2026-12-15 (finding A5), in the Modes that sense the
+/// Chamber they are timed by and do not track: VRP (VVI, VVT, DDI and
+/// VVIR, DDIR) or ARP (AAI, AAT and AAIR) shorter than the LRL interval,
+/// or the MSR interval where the Mode is rate-adaptive. Every pair of
+/// values, in every Mode; the Modes are written out here from Table 19-4.
+#[test]
+fn limit_refractory_period_below_the_shortest_paced_interval() {
+    let (mut refused, mut cases) = (0, 0);
+    for (code, _, _) in fixed_rate_modes() {
+        let m = Mode { adaptive: false, ..Mode::PROGRAMMABLE[code as usize] };
+        let by_vrp = m == Mode::VVI || m == Mode::VVT || m == Mode::DDI;
+        let by_arp = m == Mode::AAI || m == Mode::AAT;
+        for (period, binds) in [(word::VRP, by_vrp), (word::ARP, by_arp)] {
+            for rate in [word::LRL, word::MSR] {
+                for ms in values(period) {
+                    for ppm in values(rate) {
+                        let mut w = loose(code);
+                        // No other limit: the URL at its highest with the
+                        // refractory periods that fit it, the MSR above
+                        // every LRL when the LRL is the one that moves.
+                        w[word::URL] = 175;
+                        if rate == word::LRL {
+                            w[word::MSR] = 175;
+                        }
+                        w[word::VRP] = 150;
+                        w[word::ARP] = 150;
+                        w[period] = ms;
+                        w[rate] = ppm;
+                        let tracks = m == Mode::DDD || m == Mode::VDD;
+                        let shortest = 60_000_000 / if adaptive(code) { w[word::MSR] } else { w[word::LRL] };
+                        let holds = if tracks && period == word::VRP { ms * 1_000 < 60_000_000 / 175 } else { !binds || ms * 1_000 < shortest };
+                        assert_eq!(validate(&w).is_some(), holds, "mode {code} word {period} {ms} ms, rate {rate} {ppm} ppm");
+                        cases += 1;
+                        refused += usize::from(!holds && !tracks);
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 19 * 2 * 36 * (62 + 26));
+    assert!(refused > 0);
+    // As the user was told it: the nominal 320 ms passes at every LRL, and
+    // 500 ms is refused from 120 ppm.
+    for lrl in values(word::LRL) {
+        let mut w = loose(8);
+        w[word::LRL] = lrl;
+        w[word::VRP] = 320;
+        assert!(validate(&w).is_some(), "VVI 320 ms at {lrl} ppm");
+        w[word::VRP] = 500;
+        assert_eq!(validate(&w).is_some(), lrl < 120, "VVI 500 ms at {lrl} ppm");
+    }
+}
+
 /// PVARP + Fixed AV Delay ≤ URL interval, in the Modes that track.
 #[test]
 fn limit_pvarp_and_av_delay_within_the_url_interval() {

@@ -99,7 +99,7 @@ How they were found, by the first means that showed each: running on the board a
 - *Found by:* the first WCET measurements: Critical_Sections measured as wrapped negatives.
 - *What:* the charge point was taken only at the Job's own Budget event (R18.1).
 - *Corrected:* every timed event charges the executing Job.
-- *Assured now:* R18.1 as a contract of `timer_event`; `charge_point`'s contract (2026-12-05); Lean `Sched/ChargeHand.lean`, `ChargeRun.lean`; the rig's cycle-attribution test.
+- *Assured now:* R18.1 as a contract of `timer_event`; `charge_point`'s contract (2026-12-05); Lean `Sched/ChargeHand.lean`, `ChargeRun.lean`, `ChargeMarks.lean`; the rig's cycle-attribution test.
 
 **K-12. An Overrun was inferred as "already reported" from the account, so one was never judged (2026-11-05).**
 - *Found by:* one stress run in which `log` completed above its Budget; bisected to one binary (33cb41c), reproduced to the cycle, and traced.
@@ -716,7 +716,7 @@ Each of these was found and is not corrected, or is corrected only in part.
 5. **The run-to-run spread of J_rel and of the stamp term** is recorded, not explained (2026-12-06).
 6. (Closed 2026-12-11.) The measure configuration's analysis FAIL (104 %) and the stress configurations' margin FAILs were corrected on the user's word: the measure configuration's margin is 15 % with four lower Budgets (PASS at 94 %), `sensor`'s Budget is 6.5 ms in the stress configurations (97 %; `log` not schedulable there, as designed).
 7. **Released Resources are reported as a count**, accepted by the user.
-8. **Pacemaker:** A5 and B43 are open in `docs/pacemaker/findings.md`; for B25 rsk is unchanged and the application works around it (API-2); "pacing goes on" in the stronger form of finding 44 is proven since 2026-12-11 (`paces_inv`, part of the declared invariant of `timing`; the Verification_Plan's passage of that date).
+8. **Pacemaker:** A5 and B43 were closed on 2026-12-15 by the user's decisions (a limit on the refractory period; a silent atrium ends Fallback; `docs/pacemaker/findings.md`), not yet run on the rig; for B25 rsk is unchanged and the application works around it (API-2); "pacing goes on" in the stronger form of finding 44 is proven since 2026-12-11 (`paces_inv`, part of the declared invariant of `timing`; the Verification_Plan's passage of that date).
 9. **The UPPAAL corpus** was left out of the last two rounds on the user's word; mutant m49 is open (AN-4).
 10. **Rig and proof runs not repeated after later changes** are named in each entry's *Assured now*. A full verify, Kani and the hour-long campaigns were last run on the dates the plan records, not after every correction listed here.
 11. **R16.11 on the board** (K-34): the clears are proven of the model and the machine code and seen on QEMU; no rig step measures them.

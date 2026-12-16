@@ -13,7 +13,7 @@
 //! Each interactive limit of Table 19-5 holds "for the parameters its Mode
 //! uses" (Table 19-3 as amended by Table 19-4).
 
-use crate::mode::{Chambers, Mode, Response};
+use crate::mode::{Chamber, Chambers, Mode, Response};
 use crate::params::{interval_of_ppm, ActivityThreshold, Params};
 
 // The App_Prover's view operator (`@`) in the contracts below.
@@ -123,9 +123,17 @@ pub mod spec {
     /// the Dynamic AV Delay On, the minimum ≥ the offset + 30 ms; in a
     /// rate-adaptive Mode, LRL ≤ MSR, and MSR ≤ URL if the Mode also
     /// tracks; in a Mode that uses hysteresis, with hysteresis on, HRL ≤
-    /// LRL.
+    /// LRL; and, in a Mode that does not track, the refractory period of
+    /// the timing Chamber, where the Mode senses it, shorter than the
+    /// shortest interval the Mode paces at (`shortest_paced`).
     #[logic(open)]
     pub fn limits(m: Mode, w: Seq<u32>) -> bool {
+        pearlite! { rate_limits(m, w) && refractory_limit(m, w) }
+    }
+
+    /// The limits of [`limits`] but the last.
+    #[logic(open)]
+    pub fn rate_limits(m: Mode, w: Seq<u32>) -> bool {
         pearlite! {
             (tracks_spec(m) ==>
                 w[1] <= w[2]
@@ -138,6 +146,24 @@ pub mod spec {
             && (tracks_spec(m) && (m.adaptive || w[20]@ == 1) ==> w[3] <= w[2])
             && (hysteresis_spec(m) && w[18]@ != 0 ==> w[18] <= w[1])
         }
+    }
+
+    /// The last limit of [`limits`] (finding A5, 2026-12-15).
+    #[logic(open)]
+    pub fn refractory_limit(m: Mode, w: Seq<u32>) -> bool {
+        pearlite! {
+            (!tracks_spec(m) && (m.paces == Chambers::V || m.paces == Chambers::Both) && (m.senses == Chambers::V || m.senses == Chambers::Both)
+                ==> w[14]@ * 1_000 < shortest_paced(m, w))
+            && (!tracks_spec(m) && m.paces == Chambers::A && (m.senses == Chambers::A || m.senses == Chambers::Both) ==> w[15]@ * 1_000 < shortest_paced(m, w))
+        }
+    }
+
+    /// The shortest interval, in microseconds, a Mode that does not track
+    /// paces at by a rate of its own: the MSR interval in a rate-adaptive
+    /// Mode, the LRL interval in the others.
+    #[logic(open)]
+    pub fn shortest_paced(m: Mode, w: Seq<u32>) -> creusot_std::prelude::Int {
+        pearlite! { if m.adaptive { 60_000_000 / w[3]@ } else { 60_000_000 / w[1]@ } }
     }
 
     /// The admitted sequences.
@@ -331,6 +357,26 @@ pub const fn delivered_in_e2(m: Mode) -> bool {
     !m.adaptive
 }
 
+/// The limit of 2026-12-15 (finding A5; [`limits_hold`]): in a Mode that
+/// senses the Chamber it is timed by and does not track, that Chamber's
+/// refractory period is shorter than the shortest interval the Mode paces
+/// at by a rate of its own.
+#[inline(always)]
+#[cfg_attr(creusot, creusot_std::macros::requires(w[word::VRP]@ <= 500 && w[word::ARP]@ <= 500))]
+#[cfg_attr(creusot, creusot_std::macros::requires(30 <= w[word::LRL]@ && 50 <= w[word::MSR]@))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == spec::refractory_limit(m, w@)))]
+const fn refractory_holds(m: Mode, w: &[u32; WORDS]) -> bool {
+    if m.tracks() {
+        return true;
+    }
+    let shortest = if m.adaptive { interval_of_ppm(w[word::MSR]) } else { interval_of_ppm(w[word::LRL]) };
+    if m.paces(Chamber::V) {
+        !m.senses(Chamber::V) || w[word::VRP] * 1_000 < shortest
+    } else {
+        !m.paces(Chamber::A) || !m.senses(Chamber::A) || w[word::ARP] * 1_000 < shortest
+    }
+}
+
 /// The interactive limits of Table 19-5 on the words `w`, each of which is
 /// a value of its row of Table 19-1, for the Mode `m`. A limit binds where
 /// the Mode uses every parameter it names (Table 19-3 as amended by Table
@@ -358,13 +404,22 @@ pub const fn delivered_in_e2(m: Mode) -> bool {
 ///   user's decision of 2026-11-25, so that no admitted set has a sensor
 ///   rate above the rate Property P1 holds pacing to (`step::url_floor`);
 /// - HRL ≤ LRL, where hysteresis is on: in the Modes that use hysteresis
-///   (AAI, VVI, DDD and their rate-adaptive forms).
+///   (AAI, VVI, DDD and their rate-adaptive forms);
+/// - the refractory period shorter than the shortest interval the Mode
+///   paces at by a rate of its own, in the Modes that sense the Chamber
+///   they are timed by and do not track: VRP in VVI, VVT and DDI, ARP in
+///   AAI and AAT, below the LRL interval; in VVIR, DDIR and AAIR below the
+///   MSR interval. The user's decision of 2026-12-15 (finding A5): until
+///   then no limit applied to these Modes' refractory periods, and a set
+///   of 500 ms at 175 ppm (342 ms) was accepted, with every Sense a
+///   Refractory sense.
 ///
 /// ARP < URL interval binds nowhere: no Mode uses both
 /// the ARP (AAT, AAI) and the Upper Rate Limit (the tracking Modes).
 #[inline(always)]
 #[cfg_attr(creusot, creusot_std::macros::requires(50 <= w[word::URL]@ && w[word::URL]@ <= 175))]
 #[cfg_attr(creusot, creusot_std::macros::requires(w[word::VRP]@ <= 500 && w[word::PVARP]@ <= 500 && w[word::FIXED_AV]@ <= 300 && w[word::SENSED_AV_OFFSET]@ <= 100))]
+#[cfg_attr(creusot, creusot_std::macros::requires(30 <= w[word::LRL]@ && 50 <= w[word::MSR]@ && w[word::ARP]@ <= 500))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(result == spec::limits(m, w@)))]
 const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
     let tracking = if m.tracks() {
@@ -385,7 +440,7 @@ const fn limits_hold(m: Mode, w: &[u32; WORDS]) -> bool {
     let uses_msr = m.adaptive || (m.tracks() && w[word::ATR] == 1);
     let sensor = !uses_msr || (w[word::LRL] <= w[word::MSR] && (!m.tracks() || w[word::MSR] <= w[word::URL]));
     let hysteresis = !m.uses_hysteresis() || w[word::HRL] == 0 || w[word::HRL] <= w[word::LRL];
-    tracking && offset && sensor && hysteresis
+    tracking && offset && sensor && hysteresis && refractory_holds(m, w)
 }
 
 /// The parameter set `words` describe, or `None` if the sequence is not

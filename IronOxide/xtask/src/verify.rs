@@ -620,7 +620,7 @@ pub fn run(root: &Path, options: Options) -> bool {
 
     // ------------------------------------------------------ 8c. Analyzer
     job.heading("Analyzer: response-time analysis with placeholder timing (R29)");
-    let rta_cmds = analyzer_run(&ws, &target_dir, &sandbox, &mut store, &manifest_id, &mut report);
+    let rta_cmds = analyzer_run(&ws, &target_dir, &hil_builds, &sandbox, &mut store, &manifest_id, &mut report);
     job.flush(&mut report, "analysis-rta-step", "Analyzer step", &["R29.5", "R28.1", "R3.5"], rta_cmds);
 
     // ------------------------------------------- 8c'. UPPAAL cross-check corpus
@@ -2344,7 +2344,7 @@ fn uppaal_corpus(ws: &Workspace, store: &mut Store, manifest_id: &str, report: &
 /// analysis runs; the report says the timing is not evidence. One Analysis
 /// Evidence_Item per binary, `analysis-rta-<binary>`, with the JSON and text
 /// reports and the UPPAAL export as artifacts.
-fn analyzer_run(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
+fn analyzer_run(ws: &Workspace, target_dir: &Path, hil_builds: &[crate::hil::HilBuild], sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
     let mut commands = Vec::new();
     let manifest_file = store.dir.join("build-manifest.json");
     for binary in flight_binaries(ws, target_dir).into_iter().flatten() {
@@ -2403,7 +2403,7 @@ fn analyzer_run(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mu
     if commands.is_empty() {
         report.note("Analyzer: no Flight_Build binary with a Task_Model and a Build_Manifest");
     }
-    commands.extend(analyzer_measured_runs(ws, target_dir, sandbox, store, manifest_id, &manifest_file, report));
+    commands.extend(analyzer_measured_runs(ws, target_dir, hil_builds, sandbox, store, manifest_id, &manifest_file, report));
     rig_record_items(ws, store, manifest_id, &manifest_file, report);
     commands
 }
@@ -2448,7 +2448,7 @@ fn rig_record_items(ws: &Workspace, store: &mut Store, manifest_id: &str, manife
 /// Budget, the most pessimistic blocking term), a FAIL verdict is recorded
 /// as a finding, not as a job violation; a rejected input or a tool error
 /// is a violation. A stale record (R33.4) is named and not used.
-fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, manifest_file: &Path, report: &mut Report) -> Vec<String> {
+fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, hil_builds: &[crate::hil::HilBuild], sandbox: &Sandbox, store: &mut Store, manifest_id: &str, manifest_file: &Path, report: &mut Report) -> Vec<String> {
     let mut commands = Vec::new();
     let manifest_value: serde_json::Value = std::fs::read_to_string(manifest_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
     let (fresh, stale) = crate::hil::fresh_timing_records(&ws.root, &manifest_value);
@@ -2483,6 +2483,13 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
             .find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(hash.as_str()))
             .and_then(|b| b.get("config_checksum").cloned())
             .unwrap_or(serde_json::Value::Null);
+        // R28.8 (2026-12-15): the analysed Priorities are those of the binary
+        // measured, which this job built (a fresh record is one of a binary
+        // of the manifest).
+        let Some(elf) = hil_builds.iter().find(|b| b.binary.hash == hash).map(|b| b.binary.path.clone()) else {
+            report.error(Rule::Step, None, format!("R28.8: the record {} is of {hash}, which is no HIL build of this job: its configuration image cannot be compared with the Task_Model", ws.rel(record)));
+            continue;
+        };
         // Task 19.1: the configuration's measured WCET_Records, when fresh.
         let wcet_record = match crate::hil::fresh_wcet_records(&ws.root, &manifest_value, variant) {
             Ok(w) => w,
@@ -2511,6 +2518,8 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, sandbox: &Sandbox, 
             .arg("--manifest")
             .arg(&manifest_copy)
             .arg("--placeholders")
+            .arg("--binary")
+            .arg(&elf)
             .arg("--timing")
             .arg(record);
         let cmd = extra_records.iter().fold(cmd, |c, r| c.arg("--timing").arg(r));

@@ -787,7 +787,7 @@ fn release_timing_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::confi
     report.note(format!("{kind} configuration `{variant}` ({features}): {} over {} loadable bytes; {} s", target.binary.hash, target.binary.loadable_bytes, duration_secs));
     let model = ws.root.join("apps").join(bin).join(format!("gen-{variant_name}")).join("task_model.json");
     let stress_spec = if stress {
-        match analyzer_wcrt(ws, &model, target.binary.config_checksum.as_deref(), &dir, &mut report) {
+        match analyzer_wcrt(ws, &model, &target.binary, &dir, &mut report) {
             Some((protected, timing_used)) => {
                 for (t, name, r) in &protected {
                     report.note(format!("Analyzer WCRT of Task {t} ({name}): {r} cycles ({:.3} ms), {}", *r as f64 * 1000.0 / xtask::hil::CPU_HZ as f64, timing_used));
@@ -1115,7 +1115,7 @@ fn coverage_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::config::Rig
     report.note(format!("coverage build of `{variant}` ({features}; {}): {} over {} loadable bytes; {} s", xtask::hil::COVERAGE_TOOLCHAIN, target.binary.hash, target.binary.loadable_bytes, duration_secs));
     let model = ws.root.join("apps").join(bin).join(format!("gen-{variant}")).join("task_model.json");
     let stress_spec = if stress {
-        match analyzer_wcrt(ws, &model, target.binary.config_checksum.as_deref(), &dir, &mut report) {
+        match analyzer_wcrt(ws, &model, &target.binary, &dir, &mut report) {
             Some((protected, _)) => Some(rsk_hil::release_timing::Stress { protected, storm_task: 4, mit_ms: 15 }),
             None => return print_report(&report, "hil"),
         }
@@ -1275,7 +1275,7 @@ fn coverage_command(ws: &xtask::workspace::Workspace, rig: &rsk_hil::config::Rig
 /// the job's manifest (`cargo xtask verify` writes it) is copied with the
 /// checksum of the configuration's own HIL build, which is not a
 /// Flight_Build and has no manifest of its own.
-fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, config_checksum: Option<&str>, dir: &std::path::Path, report: &mut Report) -> Option<(Vec<(u8, String, u64)>, String)> {
+fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, binary: &xtask::manifest::Binary, dir: &std::path::Path, report: &mut Report) -> Option<(Vec<(u8, String, u64)>, String)> {
     let job_manifest = ws.root.join("target").join("xtask-verify").join("evidence").join("build-manifest.json");
     if !job_manifest.is_file() {
         report.error(xtask::diag::Rule::Step, None, format!("no Build_Manifest at {}: run `cargo xtask verify` first (the Analyzer requires one)", ws.rel(&job_manifest)));
@@ -1295,8 +1295,8 @@ fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, conf
             return None;
         }
     };
-    value["generated_config_checksum"] = match config_checksum {
-        Some(c) => serde_json::Value::String(c.to_string()),
+    value["generated_config_checksum"] = match &binary.config_checksum {
+        Some(c) => serde_json::Value::String(c.clone()),
         None => serde_json::Value::Null,
     };
     if let Err(e) = std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap_or_default()) {
@@ -1320,6 +1320,9 @@ fn analyzer_wcrt(ws: &xtask::workspace::Workspace, model: &std::path::Path, conf
         .arg("--manifest")
         .arg(&manifest)
         .arg("--placeholders")
+        // R28.8 (2026-12-15): the analysed Priorities are the binary's.
+        .arg("--binary")
+        .arg(&binary.path)
         .arg("--out")
         .arg(&out);
     match cmd.output(None) {

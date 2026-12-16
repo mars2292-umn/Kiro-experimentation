@@ -718,6 +718,30 @@ fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bo
     }
 }
 
+/// For the App_Prover: what [`silent`] returns.
+#[cfg(creusot)]
+#[creusot_std::macros::logic(open)]
+pub fn silent_cycle(a: crate::state::Atr) -> bool {
+    use creusot_std::macros::pearlite;
+    pearlite! { a.ventricular_since@ >= 1 }
+}
+
+/// Whether a ventricular event now would end a cycle with no atrial event
+/// in it, paced or sensed, refractory Senses included (PM14.1; finding B43).
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == silent_cycle(*a)))]
+#[inline(always)]
+const fn silent(a: &crate::state::Atr) -> bool {
+    a.ventricular_since >= 1
+}
+
+/// Whether the tachycardia has ended when a ventricular event comes now:
+/// the counter is at zero, or the cycle that event ends takes it there.
+#[cfg_attr(creusot, creusot_std::macros::ensures(result == (a.counter@ == 0 || (a.counter@ == 1 && silent_cycle(*a)))))]
+#[inline(always)]
+const fn over(a: &crate::state::Atr) -> bool {
+    a.counter == 0 || (a.counter == 1 && silent(a))
+}
+
 /// ATR at a ventricular event (PM14.4, PM14.6 to PM14.8), where the
 /// programmed set has ATR on and a Mode that tracks. ATR Duration counts
 /// the event; when the count is out with the tachycardia still there,
@@ -725,7 +749,13 @@ fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bo
 /// phase that changes the Mode in force (to VVIR and back) is found by
 /// the next tick as a change waiting (`waiting`), and the Mode changes at
 /// the ventricular event after it, as every change of the State machine
-/// does: this function changes the phase and nothing else.
+/// does: this function changes the phase and the counts and nothing else.
+///
+/// PM14.1 as amended on 2026-12-15 (finding B43): a ventricular event that
+/// ends a cycle with no atrial event in it lowers the detection counter by
+/// one, as a long atrial interval does. Until then only an atrial event
+/// moved the counter, and Fallback did not end while the atrium was
+/// silent. At zero the tachycardia has ended: Duration ends at once.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).therapy == (*st).therapy))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).pvarp_extended == (*st).pvarp_extended && (^st).pvarp_extended_last_cycle == (*st).pvarp_extended_last_cycle))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).chamber == (*st).chamber))]
@@ -733,6 +763,13 @@ fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bo
 #[cfg_attr(creusot, creusot_std::macros::ensures(plain(*p) ==> ^st == *st))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
+// Finding B43 (2026-12-15): the counter falls by one at the end of a cycle
+// with no atrial event and is otherwise as it was; and in no phase but
+// Idle is it zero after a ventricular event, so a silent atrium ends
+// Duration and Fallback after as many cycles as the counter counts.
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.atr && crate::mode::tracks_spec(own_of(*st).mode) ==> (^st).atr.counter@ == (if silent_cycle((*st).atr) && (*st).atr.counter@ > 0 { (*st).atr.counter@ - 1 } else { (*st).atr.counter@ })))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.atr && (^st).atr.counter@ == 0 ==> (^st).atr.phase == AtrPhase::Idle))]
+#[cfg_attr(creusot, creusot_std::macros::ensures(p.atr && crate::mode::tracks_spec(own_of(*st).mode) ==> (^st).atr.ventricular_since@ >= 1))]
 #[inline(always)]
 fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
     if !p.atr {
@@ -742,9 +779,17 @@ fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
     if !tracks {
         st.atr.phase = AtrPhase::Idle;
         st.atr.counter = 0;
+        st.atr.ventricular_since = 0;
         return;
     }
+    if silent(&st.atr) && st.atr.counter > 0 {
+        st.atr.counter -= 1;
+    }
+    if st.atr.ventricular_since < 2 {
+        st.atr.ventricular_since += 1;
+    }
     match st.atr.phase {
+        AtrPhase::Duration if st.atr.counter == 0 => st.atr.phase = AtrPhase::Idle,
         AtrPhase::Duration => {
             st.atr.cycles_left = st.atr.cycles_left.saturating_sub(1);
             if st.atr.cycles_left == 0 {
@@ -766,7 +811,9 @@ fn atr_ventricular(p: &Params, st: &mut State, v: Micros) {
 /// PM14.5): the detection counter rises at an atrial interval shorter than
 /// the URL interval and falls at a longer one; at PM-PAR-13 the onset is
 /// detected and ATR Duration begins; at zero the tachycardia has ended,
-/// which ends ATR Duration at once. Returns whether this event is the onset.
+/// which ends ATR Duration at once. A long interval in which a cycle with
+/// no atrial event was counted already (`atr_ventricular`) is not counted
+/// again. Returns whether this event is the onset.
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).therapy == (*st).therapy && (^st).chamber == (*st).chamber && (^st).change_waiting == (*st).change_waiting))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).pvarp_extended == (*st).pvarp_extended && (^st).pvarp_extended_last_cycle == (*st).pvarp_extended_last_cycle))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(same_set(*st, ^st) && (^st).atrial_since_ventricular == (*st).atrial_since_ventricular))]
@@ -784,10 +831,11 @@ fn atr_atrial(st: &mut State, a: Micros) -> bool {
             if st.atr.counter < ATR_COUNT {
                 st.atr.counter += 1;
             }
-        } else if st.atr.counter > 0 {
+        } else if st.atr.counter > 0 && st.atr.ventricular_since < 2 {
             st.atr.counter -= 1;
         }
     }
+    st.atr.ventricular_since = 0;
     st.atr.seen = true;
     st.atr.last_atrial = a;
     match st.atr.phase {
@@ -1340,10 +1388,13 @@ fn waiting(st: &State) -> bool {
     let mut t = *st;
     // What the next ventricular event will do to ATR's phase (`switched`):
     // the Mode it brings is in force from that event (finding B41).
+    // Duration is foreseen to end in Fallback even where a silent cycle is
+    // about to end it: an atrial event may still come before the
+    // ventricular one, and `switched` decides on what is true then.
     if t.own().atr && t.own().mode.tracks() {
         if matches!(t.atr.phase, AtrPhase::Duration) && t.atr.cycles_left <= 1 {
             t.atr.phase = AtrPhase::Fallback;
-        } else if matches!(t.atr.phase, AtrPhase::Fallback) && t.atr.counter == 0 {
+        } else if matches!(t.atr.phase, AtrPhase::Fallback) && over(&t.atr) {
             t.atr.phase = AtrPhase::Idle;
         }
     }
@@ -1390,14 +1441,16 @@ fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params
     // foresees both, so that the event comes here. `atr_ventricular`,
     // called for the event below, then finds the phase as it is to be.
     if matches!(chamber, Chamber::V) && st.own().atr && st.own().mode.tracks() {
-        if matches!(st.atr.phase, AtrPhase::Duration) && st.atr.cycles_left <= 1 {
+        // The count of a silent cycle that this event ends is
+        // `atr_ventricular`'s, below; only what comes of it is decided here.
+        if !matches!(st.atr.phase, AtrPhase::Idle) && over(&st.atr) {
+            st.atr.phase = AtrPhase::Idle;
+        } else if matches!(st.atr.phase, AtrPhase::Duration) && st.atr.cycles_left <= 1 {
             let v = st.chamber[Chamber::V.index()];
             st.atr.cycles_left = 0;
             st.atr.phase = AtrPhase::Fallback;
             st.atr.fallback_start = at;
             st.atr.fallback_from = if v.seen { at.elapsed_since(v.last) } else { st.own().url };
-        } else if matches!(st.atr.phase, AtrPhase::Fallback) && st.atr.counter == 0 {
-            st.atr.phase = AtrPhase::Idle;
         }
     }
     resolve(st);

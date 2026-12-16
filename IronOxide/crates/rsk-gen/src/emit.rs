@@ -933,16 +933,9 @@ pub(crate) fn stop_work_bytes(g: &Generated) -> Vec<u8> {
     crate::encode_v::stop_work_bytes(&stop_work(g))
 }
 
+/// The counts themselves are `work_v::stop_work`'s, proven (2026-12-15).
 pub(crate) fn stop_work(g: &Generated) -> Vec<[usize; 4]> {
-    let dma = dma_rows(g);
-    g.partitions
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let roles = g.endpoints.iter().map(|e| e.roles.iter().filter(|(_, t)| g.tasks[*t].partition == i).count()).sum();
-            [p.tasks.len(), p.resources.len(), dma.iter().filter(|d| d.partition == i).count(), roles]
-        })
-        .collect()
+    crate::work_v::stop_work(g)
 }
 
 /// One EasyDMA channel of the Kernel's table (DD-08): the registers by
@@ -984,6 +977,13 @@ fn dma_rows(g: &Generated) -> Vec<DmaRow> {
         }
     }
     out
+}
+
+/// The rows of the EasyDMA table of Partition `p` (for the test that the
+/// table has as many as `work_v::stop_work` counts).
+#[cfg(test)]
+pub(crate) fn dma_channels_of(g: &Generated, p: usize) -> usize {
+    dma_rows(g).iter().filter(|d| d.partition == p).count()
 }
 
 /// The Release_Signals in Generated_Config order: (declaring Partition
