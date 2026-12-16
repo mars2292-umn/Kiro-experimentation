@@ -286,7 +286,7 @@ def test_the_higher_probability_wins_with_the_synthetic_model(make_ctx, all_tech
     ctx = make_ctx(models={"dm.record_or_map.synthetic": model})
     decision = resolve(ctx, "record_or_map", [C("record"), C("map")], features)
     assert (decision.method, decision.outcome, decision.confidence) == ("decision_model", "map", 0.7)
-    assert features.calls == 1 and len(model.asked) == 1
+    assert features.calls == 1 and [x.tolist() for x in model.asked] == [[[1.0, 2.0]]]
     assert decision.cutoff == Cutoff(DECISION_MODEL_COMPARISON, scores={"record": 0.3, "map": 0.7})
     assert decision.resolution.candidates == (CandidateScore(None, "record", 0.3), CandidateScore(None, "map", 0.7))
     # Weak supervision is on and the bundle holds no such model: the synthetic one is the Fallback_Behavior of `judgment_model`.

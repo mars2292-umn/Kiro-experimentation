@@ -19,6 +19,7 @@ from jsinfer.core.sampling import SampleInfo
 from jsinfer.core.schema_model import ConstraintId, node_to_document
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.learn.bundle import ModelBundle
+from jsinfer.learn.features import feature_spec
 from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.structure import variants
 from jsinfer.structure.record_map import closed_or_open, record_or_map
@@ -84,6 +85,10 @@ def bundle_of(tmp_path: Path):  # noqa: ANN201
         return ModelBundle.open(write_bundle(tmp_path / f"bundle-{next(_numbers)}", thresholds={name: {"value": value} for name, value in held.items()}))
 
     return build
+
+
+def dimension(kind: str) -> int:
+    return feature_spec()["entries"][kind]["dimension"]
 
 
 class Model:
@@ -429,8 +434,12 @@ def test_the_merge_or_split_decision_model_decides_when_it_is_in_effect(make_ctx
         model = Model(*probabilities)
         ctx = make_ctx(bundle=bundle_of(), models={DM: model})
         outcome = find_variants(view(A + B), ctx)
-        assert outcome.merged is merged and outcome.decision.method == "decision_model" and model.asked[0].shape == (1, 3)
+        assert outcome.merged is merged and outcome.decision.method == "decision_model" and model.asked[0].shape == (1, dimension("merge_or_split"))
         assert len(outcome.views) == (1 if merged else 2)
+        held = dict(zip(feature_spec()["entries"]["merge_or_split"]["features"], model.asked[0][0].tolist(), strict=True))
+        sizes = [15 / 26, 11 / 26]  # the objects of the two groups, which have three and two signatures
+        assert held["groups"] == 2 and math.isclose(held["group_entropy"], -sum(share * math.log2(share) for share in sizes))
+        assert held["jaccard_max"] == 0  # no key is in both
 
 
 def test_the_variant_count_is_never_read_from_the_configuration() -> None:

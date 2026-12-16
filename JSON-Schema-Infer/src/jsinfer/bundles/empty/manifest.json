@@ -1,0 +1,5 @@
+{
+  "artifacts": {},
+  "bundle_id": "empty",
+  "note": "No trained artifact and no Learned_Threshold, for good: the Trainer's own inference runs use it, so that a new Model_Bundle does not depend on the default one."
+}

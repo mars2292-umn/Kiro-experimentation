@@ -836,3 +836,15 @@ criterion,method,evidence,primary
 29.9,Example,test:tests/unit/test_synth_documents.py::test_a_recursive_schema_ends_within_the_depth_cap,no
 21.6,Example,test:tests/unit/test_labels.py::test_the_semantic_type_of_a_field,no
 21.6,Example,test:tests/unit/test_labels.py::test_the_table_of_names_is_the_documented_one,no
+22.2,Example,test:tests/unit/test_synth_documents.py::test_an_open_record_gets_undeclared_members_at_a_rate_of_its_own,no
+22.10,Property,test:tests/property/test_p35_feature_parity.py::test_the_trainer_and_the_inferrer_compute_the_same_features,yes
+22.10,Example,test:tests/unit/test_features.py::test_the_order_of_the_rows_does_not_matter,no
+22.10,Example,test:tests/unit/test_trainer.py::test_one_example_per_judgment_call_with_its_path_and_label,no
+21.8,Example,test:tests/unit/test_trainer.py::test_a_failed_run_names_the_schema_and_the_collection,no
+22.6,Example,test:tests/unit/test_trainer.py::test_the_examples_and_what_is_left_out_by_cause,no
+21.3,Example,test:tests/unit/test_trainer.py::test_the_splits_do_not_mix,no
+21.3,Example,test:tests/unit/test_decision_models.py::test_only_training_examples_are_fitted_to,no
+21.9,Example,test:tests/unit/test_decision_models.py::test_a_model_that_cannot_be_trained_is_omitted,no
+22.11,Example,test:tests/unit/test_decision_models.py::test_a_model_that_cannot_be_trained_is_omitted,no
+22.10,Example,test:tests/unit/test_decision_models.py::test_a_separable_set_is_learned,no
+22.10,Example,test:tests/integration/test_synthetic_corpus.py::test_the_fixture_corpus_trains_the_same_models_for_every_worker_count,no

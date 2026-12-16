@@ -209,6 +209,19 @@ def _all_rows(column: Column) -> np.ndarray:
     return np.arange(len(column), dtype=np.int64)
 
 
+def member_positions(objects: View, members: View) -> np.ndarray:
+    """For each row of ``members``, the children of ``objects`` one step below, the position of its object among the rows of ``objects``."""
+    offsets, at = {}, 0
+    for part in objects.parts:
+        offsets[part.column] = (at, part.rows)
+        at += len(part.rows)
+    found = []
+    for part in members.parts:
+        offset, rows = offsets[part.column[:-1]]
+        found.append(np.searchsorted(rows, members.store.column(part.column).parent[part.rows]) + offset)
+    return np.concatenate(found).astype(np.int64, copy=False) if found else np.empty(0, dtype=np.int64)
+
+
 def root_view(store: ObservationStore, flags: FlagSet) -> View:
     """The view of the root Path: one row per document that is not flagged."""
     column = store.column(ROOT)

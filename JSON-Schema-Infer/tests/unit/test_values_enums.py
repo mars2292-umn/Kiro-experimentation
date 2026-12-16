@@ -53,7 +53,6 @@ def test_all_singletons() -> None:
     statistics = enum_statistics(view([1, "1", True, None]))
     assert statistics == EnumStatistics(n=4, s_obs=4, f1=4, f2=0, good_turing=1.0, chao1=4 + 6)
     assert statistics.as_details() == {"n": 4, "S_obs": 4, "f1": 4, "f2": 0, "good_turing": 1.0, "chao1": 10.0}
-    assert statistics.features().tolist() == [[4.0, 4.0, 4.0, 0.0, 1.0, 10.0]]
 
 
 def test_numbers_that_differ_only_in_spelling_are_one_value() -> None:
@@ -142,7 +141,7 @@ def test_the_decision_model_resolves_when_it_is_in_effect(make_ctx, all_techniqu
         ctx = make_ctx(models={"dm.closed_or_open_enum.synthetic": model})
         decision = decide(ctx, REPEATED)
         assert decision.closed is closed and len(model.asked) == 1
-        assert model.asked[0].tolist() == [[42.0, 3.0, 0.0, 1.0, 0.0, 3.0]]  # the six statistics
+        assert model.asked[0].shape[0] == 1 and model.asked[0][0, :6].tolist() == [42.0, 3.0, 0.0, 1.0, 0.0, 3.0]  # the six statistics come first
         (entry,) = ctx.report.build()["decisions"]
         assert entry["method"] == "decision_model"
         if closed:

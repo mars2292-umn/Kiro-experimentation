@@ -12,6 +12,7 @@ from jsinfer.core.paths import ELEM_STEP
 from jsinfer.core.provenance import FallbackInfo, Support
 from jsinfer.core.schema_model import ConstraintId, node_to_document
 from jsinfer.core.views import FlagSet, View, root_view
+from jsinfer.learn.features import feature_spec
 from jsinfer.mdl.scorer import Score
 from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.structure.arrays import NO_ELEMENT, array_node, tuple_or_list
@@ -27,6 +28,10 @@ def view(documents: list[Any], flags: FlagSet | None = None) -> View:
 
 def off(*ids: str) -> RunConfiguration:
     return RunConfiguration.resolve({f"techniques.{id}": False for id in ids})
+
+
+def dimension(kind: str) -> int:
+    return feature_spec()["entries"][kind]["dimension"]
 
 
 class Model:
@@ -107,7 +112,7 @@ def test_the_decision_model_decides_when_it_is_in_effect(make_ctx, all_technique
         model = Model(*probabilities)
         ctx = make_ctx(models={DM: model})
         outcome = tuple_or_list(view(TRIPLES), ctx)
-        assert outcome.kind == kind and outcome.decision.method == "decision_model" and model.asked[0].shape == (1, 5)
+        assert outcome.kind == kind and outcome.decision.method == "decision_model" and model.asked[0].shape == (1, dimension("tuple_or_list"))
 
 
 def test_with_every_decision_technique_off_an_array_path_is_a_list(make_ctx, all_techniques) -> None:

@@ -20,7 +20,9 @@ new epoch, so nothing computed before the flag is returned after it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import cached_property
+from typing import Any
 
 import numpy as np
 
@@ -179,3 +181,34 @@ class StatsCache:
 
     def __len__(self) -> int:
         return len(self._held)
+
+
+def chao1(distinct: int, f1: int, f2: int) -> float:
+    """The Chao1 estimate of how many distinct items there are, from those seen, seen once and seen twice."""
+    return float(distinct + (Fraction(f1 * f1, 2 * f2) if f2 else Fraction(f1 * (f1 - 1), 2)))
+
+
+@dataclass(frozen=True)
+class EnumStatistics:
+    """The six statistics of Requirement 15.1."""
+
+    n: int  # the scalar Observations
+    s_obs: int  # the distinct values
+    f1: int  # the values observed exactly once
+    f2: int  # the values observed exactly twice
+    good_turing: float  # the unseen mass, f1 / n
+    chao1: float  # S_obs + f1^2 / (2 f2), or S_obs + f1 (f1 - 1) / 2 when f2 is 0
+
+    def as_details(self) -> dict[str, Any]:
+        return {"n": self.n, "S_obs": self.s_obs, "f1": self.f1, "f2": self.f2, "good_turing": self.good_turing, "chao1": self.chao1}
+
+
+def enum_statistics(view: View) -> EnumStatistics | None:
+    """The statistics over the scalar Observations of the view, or ``None`` when it holds none."""
+    ids = view.array("value")
+    ids = ids[ids >= 0]
+    if len(ids) == 0:
+        return None
+    counts = np.unique(ids, return_counts=True)[1]
+    n, s_obs, f1, f2 = len(ids), len(counts), int((counts == 1).sum()), int((counts == 2).sum())  # noqa: PLR2004
+    return EnumStatistics(n, s_obs, f1, f2, f1 / n, chao1(s_obs, f1, f2))

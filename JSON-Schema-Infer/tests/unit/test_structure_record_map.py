@@ -12,6 +12,7 @@ from jsinfer.core.observations import build_store
 from jsinfer.core.provenance import FallbackInfo, Support
 from jsinfer.core.schema_model import ConstraintId, node_to_document
 from jsinfer.core.views import FlagSet, View, root_view
+from jsinfer.learn.features import feature_spec
 from jsinfer.mdl.codes import U
 from jsinfer.mdl.scorer import Score
 from jsinfer.structure.nodes import Built
@@ -28,6 +29,10 @@ def view(documents: list[Any]) -> View:
 
 def off(*ids: str) -> RunConfiguration:
     return RunConfiguration.resolve({f"techniques.{id}": False for id in ids})
+
+
+def dimension(kind: str) -> int:
+    return feature_spec()["entries"][kind]["dimension"]
 
 
 class Model:
@@ -132,7 +137,7 @@ def test_the_decision_model_decides_when_it_is_in_effect(make_ctx, all_technique
     ctx = make_ctx(models={DM_RECORD_MAP: model})
     outcome = record_or_map(view(RECORDS), ctx)
     assert outcome.kind == "map" and outcome.decision.method == "decision_model" and outcome.decision.confidence == 0.7
-    assert len(model.asked) == 1 and model.asked[0].shape == (1, 4)
+    assert len(model.asked) == 1 and model.asked[0].shape == (1, dimension("record_or_map"))
     record = record_of(map_node(view(RECORDS), outcome, ctx), "additionalProperties")
     assert record.technique == "decide.dm_record_map" and record.cutoff.source == "Decision_Model comparison"
 
@@ -183,7 +188,7 @@ def test_a_stub_decision_model_closes_a_record(make_ctx, all_techniques) -> None
     outcome = record_or_map(rows, ctx)
     assert closed_or_open(rows, outcome, ctx) is True
     record = record_of(record_node(rows, outcome), "additionalProperties")
-    assert record.technique == "decide.dm_closed_record" and record.confidence == 0.9 and model.asked[0].shape == (1, 5)
+    assert record.technique == "decide.dm_closed_record" and record.confidence == 0.9 and model.asked[0].shape == (1, dimension("closed_or_open_record"))
 
 
 def test_a_key_of_one_document_withholds_the_closed_candidate(make_ctx, all_techniques) -> None:

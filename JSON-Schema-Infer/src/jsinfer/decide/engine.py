@@ -111,6 +111,7 @@ class Candidate:
     withheld: Mapping[str, Any] | None = None  # the facts of Document_Support when it refuses the candidate
     score: Score | None = None  # a precomputed score
     cutoff: Cutoff | None = None  # the producing Technique's own cut-off, recorded when the priority step selects it
+    groups: np.ndarray | None = None  # for the outcome `split`: the candidate Variant of each object of the view
 
     @property
     def label(self) -> str:
@@ -346,7 +347,7 @@ class DecisionEngine:
             model, artifact = bundle.decision_model(dp.kind, "synthetic"), decision_model_artifact(dp.kind, "synthetic")
             # The synthetic-only model is the Fallback_Behavior of the `judgment_model` Decision_Point.
             fallback = FallbackInfo(WEAK_SUPERVISION, MISSING_MODEL if weak_on else DISABLED)
-        first, second = (float(p) for p in np.asarray(model.predict_proba(features()), dtype=float).reshape(-1)[:2])
+        first, second = (float(p) for p in np.asarray(model.predict_proba(np.asarray(features()).reshape(1, -1)), dtype=float).reshape(-1)[:2])
         probabilities = {classes[0]: first, classes[1]: second}
         extra = {"decision_model": artifact, JUDGMENT_MODEL: "weak" if weak else "synthetic"}
         if first == second:

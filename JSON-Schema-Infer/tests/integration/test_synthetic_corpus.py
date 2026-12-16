@@ -1,15 +1,20 @@
-"""Training data from the fixture corpus (task 31.10): the same for every worker count, and nothing held out."""
+"""Training data and Decision_Models from the fixture corpus (tasks 31.10, 32.4 and 32.5): the same for every worker count, nothing held out."""
 
 from __future__ import annotations
 
 import json
 
+import numpy as np
+
 from jsinfer.bench.splits import TRAIN, VAL, CorpusManifest, SchemaSplit
+from jsinfer.config.resources import SYNTH_COLLECTIONS
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.paths import render
 from jsinfer.io.validator import Validator
+from jsinfer.learn.decision_models import DecisionModel, Omission, train_decision_model
 from jsinfer.learn.labels import semantic_examples
 from jsinfer.learn.synth import NO_DOCUMENT, UNCOMPILABLE, GeneratorConfig, TrainingData, generate_training_data
+from jsinfer.learn.trainer import NO_OBSERVATION, build_examples, oracle_configuration
 from tests.conftest import REPO_ROOT
 
 CORPUS = REPO_ROOT / "tests" / "fixtures" / "corpus"
@@ -48,3 +53,22 @@ def test_the_fixture_corpus_gives_the_same_data_for_every_worker_count() -> None
     rows = list(semantic_examples(alone.collections))
     assert {value for values, name, *_ in rows if name == "full_name" for value in values} == {"Ada Pohl", "Ben Ito", "Cleo Marsh"}
     assert {split for *_, split in rows} == {TRAIN, VAL} and {"email", "none", "semver"} <= {label for *_, label, _ in rows}
+
+
+def test_the_fixture_corpus_trains_the_same_models_for_every_worker_count() -> None:
+    """From the schemas to the Decision_Models: equal examples and equal probabilities with one worker and with four."""
+    manifest, split = CorpusManifest.load(CORPUS / "manifest.json"), SchemaSplit.load(CORPUS / "split.json")
+    data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4, {SYNTH_COLLECTIONS: 1})
+    alone, shared = (build_examples(data.collections, workers, oracle_configuration(0)) for workers in (1, 4))
+    assert alone.excluded == shared.excluded and sum(counts[NO_OBSERVATION] for counts in alone.excluded.values()) > 0
+    for kind, held in alone.kinds.items():
+        other = shared.kinds[kind]
+        assert held.features.tobytes() == other.features.tobytes() and np.isfinite(held.features).all()
+        assert (held.labels, held.splits, held.schema_ids, held.collections) == (other.labels, other.splits, other.schema_ids, other.collections)
+        assert all(split.split_of(schema_id) == given for schema_id, given in zip(held.schema_ids, held.splits, strict=True))
+        first, second = train_decision_model(kind, held, 0), train_decision_model(kind, other, 0)
+        if isinstance(first, Omission):
+            assert first == second and min(first.class_counts.values()) == 0
+        else:
+            assert first.predict_proba(held.features).tobytes() == second.predict_proba(held.features).tobytes()
+    assert isinstance(train_decision_model("record_or_map", alone.kinds["record_or_map"], 0), DecisionModel)

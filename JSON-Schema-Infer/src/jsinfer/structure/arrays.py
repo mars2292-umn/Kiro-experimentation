@@ -17,8 +17,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
-import numpy as np
-
 from jsinfer.core.jsonvalue import JType
 from jsinfer.core.provenance import Support
 from jsinfer.core.schema_model import SchemaNode
@@ -26,6 +24,7 @@ from jsinfer.core.stats import view_stats
 from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
 from jsinfer.decide.support import tuple_support
+from jsinfer.learn.features import featurize
 from jsinfer.structure.nodes import Built, Slot, type_record, typed
 from jsinfer.values.inferrer import ValueInferrer
 
@@ -81,11 +80,7 @@ def tuple_or_list(view: View, ctx: InferenceContext) -> ArrayOutcome:
     ]
     engine = ctx.engine
     assert engine is not None
-
-    def features() -> np.ndarray:
-        return np.array([[float(statistics[name]) for name in sorted(statistics)]], dtype=float)
-
-    decision = engine.resolve(DecisionPoint(KIND, view.path, statistics), candidates, arrays, features)
+    decision = engine.resolve(DecisionPoint(KIND, view.path, statistics), candidates, arrays, lambda: featurize(KIND, arrays, candidates, ctx))
     return ArrayOutcome(decision.outcome, length, decision)
 
 

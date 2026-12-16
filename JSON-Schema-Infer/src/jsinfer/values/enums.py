@@ -29,16 +29,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
 from jsinfer.core.provenance import ProvenanceRecord, Support
 from jsinfer.core.schema_model import SchemaNode
+from jsinfer.core.stats import EnumStatistics, enum_statistics
 from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, DecisionPoint
 from jsinfer.decide.support import enum_support
+from jsinfer.learn.features import featurize
 from jsinfer.mdl.scorer import Score
 
 if TYPE_CHECKING:
@@ -48,36 +49,6 @@ TECHNIQUE: Final = "values.enum_estimation"
 KIND: Final = "closed_or_open_enum"
 CLOSED, OPEN = "closed", "open"
 ALL_SINGLETONS: Final = "every distinct value was observed once"
-
-
-@dataclass(frozen=True)
-class EnumStatistics:
-    """The six statistics of Requirement 15.1."""
-
-    n: int  # the scalar Observations
-    s_obs: int  # the distinct values
-    f1: int  # the values observed exactly once
-    f2: int  # the values observed exactly twice
-    good_turing: float  # the unseen mass, f1 / n
-    chao1: float  # S_obs + f1^2 / (2 f2), or S_obs + f1 (f1 - 1) / 2 when f2 is 0
-
-    def as_details(self) -> dict[str, Any]:
-        return {"n": self.n, "S_obs": self.s_obs, "f1": self.f1, "f2": self.f2, "good_turing": self.good_turing, "chao1": self.chao1}
-
-    def features(self) -> np.ndarray:
-        return np.array([[self.n, self.s_obs, self.f1, self.f2, self.good_turing, self.chao1]], dtype=float)
-
-
-def enum_statistics(view: View) -> EnumStatistics | None:
-    """The statistics over the scalar Observations of the view, or ``None`` when it holds none."""
-    ids = view.array("value")
-    ids = ids[ids >= 0]
-    if len(ids) == 0:
-        return None
-    counts = np.unique(ids, return_counts=True)[1]
-    n, s_obs, f1, f2 = len(ids), len(counts), int((counts == 1).sum()), int((counts == 2).sum())  # noqa: PLR2004
-    chao1 = s_obs + (Fraction(f1 * f1, 2 * f2) if f2 else Fraction(f1 * (f1 - 1), 2))
-    return EnumStatistics(n, s_obs, f1, f2, f1 / n, float(chao1))
 
 
 def distinct_values(view: View) -> list[Any]:
@@ -138,7 +109,8 @@ def decide_enum(
         Candidate(None, (CLOSED,), closed_node, CLOSED, withheld=enum_support(view), score=closed_score),
         Candidate(None, (OPEN,), open_node, OPEN),
     ]
-    decision = ctx.engine.resolve(DecisionPoint(KIND, view.path, statistics.as_details()), candidates, view, statistics.features)
+    point = DecisionPoint(KIND, view.path, statistics.as_details())
+    decision = ctx.engine.resolve(point, candidates, view, lambda: featurize(KIND, view, candidates, ctx))
     technique = decision.template.technique
     if decision.outcome != CLOSED:
         return _open(view, ctx, statistics, technique, f"judged open ({decision.method})")

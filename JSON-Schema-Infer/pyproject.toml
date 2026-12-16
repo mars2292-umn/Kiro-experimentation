@@ -42,8 +42,8 @@ build-backend = "hatchling.build"
 packages = ["src/jsinfer"]
 # Package data of jsinfer.kernel: the compiled Kernel (its translation record
 # included), the verified-build stamp that `scripts/verify.py verify` writes, and the
-# default Model_Bundle.
-artifacts = ["src/jsinfer/kernel/_generated/*", "src/jsinfer/kernel/verified.json", "src/jsinfer/bundles/default/*"]
+# default and the empty Model_Bundle.
+artifacts = ["src/jsinfer/kernel/_generated/*", "src/jsinfer/kernel/verified.json", "src/jsinfer/bundles/default/*", "src/jsinfer/bundles/empty/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

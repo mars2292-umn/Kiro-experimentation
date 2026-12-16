@@ -55,7 +55,7 @@ from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.jsonvalue import JType, canonical_value
 from jsinfer.core.schema_model import BOUND_KEYWORDS, SchemaNode, node_to_document
 from jsinfer.core.stats import view_stats
-from jsinfer.core.views import View
+from jsinfer.core.views import View, member_positions
 from jsinfer.io.validator import CompileError, Validator
 from jsinfer.mdl.codes import BOUND, CAT, LN0, LZ, N_JSON_TYPES, NUM, STR, SUB, UNI, U, decimal_parts, exact, is_integral
 from jsinfer.pipeline.naive_merge import naive_node
@@ -930,7 +930,7 @@ class MDLScorer:
         if closed and not sources:
             return
         # How many free members each object has.
-        positions = self._positions(objects, free)
+        positions = member_positions(objects, free)
         per_object = np.bincount(positions, minlength=len(objects))
         if names:
             with_extras = int((per_object > 0).sum())
@@ -961,19 +961,6 @@ class MDLScorer:
             return STR(key)
         members = _members(names)
         return UNI(len(members)) if members is not None else self._string_bits(names, key)
-
-    @staticmethod
-    def _positions(objects: View, members: View) -> np.ndarray:
-        """For each member row, the position of its object among the rows of ``objects``."""
-        offsets, at = {}, 0
-        for part in objects.parts:
-            offsets[part.column] = (at, part.rows)
-            at += len(part.rows)
-        found = []
-        for part in members.parts:
-            offset, rows = offsets[part.column[:-1]]
-            found.append(np.searchsorted(rows, members.store.column(part.column).parent[part.rows]) + offset)
-        return np.concatenate(found).astype(np.int64, copy=False) if found else np.empty(0, dtype=np.int64)
 
 
 @dataclass(frozen=True)

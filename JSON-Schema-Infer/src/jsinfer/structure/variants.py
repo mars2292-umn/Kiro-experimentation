@@ -41,8 +41,9 @@ from jsinfer.core.paths import Path, render
 from jsinfer.core.provenance import Cutoff, Support
 from jsinfer.core.sampling import SampleInfo, sample_indices
 from jsinfer.core.schema_model import SchemaNode
-from jsinfer.core.views import View
+from jsinfer.core.views import View, member_positions
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
+from jsinfer.learn.features import featurize
 from jsinfer.mdl.codes import CAT, LN0, UNI
 from jsinfer.mdl.scorer import KEYWORDS, MDLScorer, Score
 from jsinfer.pipeline.naive_merge import naive_node
@@ -102,24 +103,11 @@ class Signatures:
         return np.isin(self.of_object, np.asarray(members, dtype=np.int64))
 
 
-def _positions(objects: View, members: View) -> np.ndarray:
-    """For each member row, the position of its object among the rows of ``objects``."""
-    offsets, at = {}, 0
-    for part in objects.parts:
-        offsets[part.column] = (at, part.rows)
-        at += len(part.rows)
-    found = []
-    for part in members.parts:
-        offset, rows = offsets[part.column[:-1]]
-        found.append(np.searchsorted(rows, members.store.column(part.column).parent[part.rows]) + offset)
-    return np.concatenate(found).astype(np.int64, copy=False) if found else np.empty(0, dtype=np.int64)
-
-
 def object_signatures(view: View) -> Signatures:
     """The distinct Object_Signatures of the objects of ``view``, with their counts (5.1)."""
     objects = view.of_type(JType.OBJECT)
     members = objects.child_map()
-    positions, keys = _positions(objects, members), members.array("key").astype(np.int64)
+    positions, keys = member_positions(objects, members), members.array("key").astype(np.int64)
     kinds = _TYPE_CLASS[members.array("jtype").astype(np.int64)]  # INTEGER and NUMBER are one type of a signature
     order = np.lexsort((kinds, keys, positions))
     positions, keys, kinds = positions[order], keys[order].tolist(), kinds[order].tolist()
@@ -556,16 +544,13 @@ def judge_merge_or_split(view: View, grouping: Grouping, ctx: InferenceContext, 
     split_node, split_score = split_candidate(signatures, grouping.labels, scorer)
     merged_node, merged_score = split_candidate(signatures, (0,) * len(signatures), scorer)
     candidates = [
-        Candidate(None, (0,), split_node, SPLIT, score=split_score),
+        Candidate(None, (0,), split_node, SPLIT, score=split_score, groups=np.asarray(grouping.labels, dtype=np.int64)[signatures.of_object]),
         Candidate(None, (1,), merged_node, MERGED, score=merged_score),
     ]
-    statistics = {"candidate_variants": grouping.n_groups, "signatures": len(signatures), "objects": len(objects)}
-    details = {**statistics, **({"grouping": grouping.technique} if grouping.technique else {})}
-
-    def features() -> np.ndarray:
-        return np.array([[float(statistics[name]) for name in sorted(statistics)]], dtype=float)
-
-    decision = engine.resolve(DecisionPoint(MERGE_KIND, view.path, details), candidates, objects, features)
+    details: dict[str, Any] = {"candidate_variants": grouping.n_groups, "signatures": len(signatures), "objects": len(objects)}
+    if grouping.technique:
+        details["grouping"] = grouping.technique
+    decision = engine.resolve(DecisionPoint(MERGE_KIND, view.path, details), candidates, objects, lambda: featurize(MERGE_KIND, objects, candidates, ctx))
     if decision.outcome == MERGED:
         return VariantOutcome([objects], signatures, grouping, decision=decision, merged=True)
     return VariantOutcome(_group_views(signatures, grouping), signatures, grouping, decision=decision)

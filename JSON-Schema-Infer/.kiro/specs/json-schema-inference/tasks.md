@@ -1686,7 +1686,7 @@ Conventions used by every task:
     - Checks: the tests of the touched modules on CPython 3.11 and 3.14, with the same documents from the fixture corpus on both, Property 33 on 1,500 corpora, Property 34, the source and validator lints, and `verify.py trace`. Of 67 mutants, 20 survived at first: one of them changes only what is sent to a worker, two showed needless code, which is gone, and tests were added for the rest. The whole suite and the proof gate were not run (no Kernel file changed).
 
 - [ ] 32. Featurization, Decision_Models, calibration, and Learned_Threshold fitting
-  - [ ] 32.1 Implement the Judgment_Call featurizers (`src/jsinfer/learn/features.py`)
+  - [x] 32.1 Implement the Judgment_Call featurizers (`src/jsinfer/learn/features.py`)
     - `featurize(kind, view, candidates, ctx) -> np.ndarray`, one fixed-length float vector per Judgment_Call kind, plus `FEATURE_VERSION` and `feature_spec()`. `candidates` holds one candidate per class of the kind.
     - `feature_spec()` returns a mapping of named entries, one per featurizer, collected from a registry in this module. Here it holds one entry per Judgment_Call kind, named by the kind, with the featurizer version, the dimension, the feature names, and the class order. A later featurizer registers its own entry under its own name and with its own version (57 does so for the Semantic_Type_Classifier), and nothing else in this module or in the bundle writer changes. Entry names are unique, and the mapping serializes with the canonical JSON encoder.
     - Record-or-Map: number of objects; distinct keys; keys per object mean and standard deviation; key-frequency entropy; singleton-key fraction (f1/#keys); Chao1(keys)/#keys; fraction of keys matching integer, UUID, date, or hex patterns; key length mean and standard deviation; value-type entropy across keys; mean pairwise key-set Jaccard over a seeded sample of pairs drawn with `rng("features.jaccard", path)`.
@@ -1696,7 +1696,7 @@ Conventions used by every task:
     - Features depend only on the view's multisets and on canonical orders, so they are identical for any document order and any number of worker processes. Empty and single-row views give finite values: define each ratio's value for a zero denominator.
     - Unit tests: hand-computed vectors for one small view per kind; finiteness on empty views; equality under row permutation.
     - _Requirements: 22.10_
-  - [ ] 32.2 Implement the featurization pass with the oracle resolver (`src/jsinfer/learn/trainer.py`)
+  - [x] 32.2 Implement the featurization pass with the oracle resolver (`src/jsinfer/learn/trainer.py`)
     - `featurize_collection(collection, labels, ctx) -> list[Example]`: run the real inference pipeline on a generated collection with a recording DecisionEngine, handed to `run_pipeline` through its internal keyword-only parameter `engine_factory` (25); the pass changes nothing else in the pipeline and uses no other hook. At every Judgment_Call that has a candidate for each of the kind's two classes, the engine calls the same `featurize` the Inferrer calls and stores the vector with the kind and the inferred Path. A Judgment_Call with a withheld candidate (Document_Support) is recorded as no example, because the Inferrer does not consult a Decision_Model there.
     - Oracle resolver, part of the engine that `engine_factory` builds: each upstream Judgment_Call takes its ground-truth label when one is known and a candidate for that class is offered, and the MDL outcome otherwise, so that training contexts stay close to the true structure.
     - `align(schema, path)`: map an inferred Path to the schema Path whose label applies, using the same stepping as `derive_labels`; a Path with no counterpart gets the label `unknown`.
@@ -1704,18 +1704,18 @@ Conventions used by every task:
     - The pass uses one fixed Run_Configuration, the oracle configuration: no Model_Bundle, the Decision_Model Techniques off, every other implemented Technique at its default, and the training seed. Expose it as a function of the training configuration, so that later passes over unlabeled collections (49) run under the same configuration.
     - Unit tests: on a fixture schema with a Map inside a Record, the pass records one example per Judgment_Call with the expected Path and label; forcing the oracle label changes the downstream Paths accordingly; a Path the schema does not have gets `unknown`; an internal error injected into one run is raised with the schema identifier and the collection number.
     - _Requirements: 21.8, 22.10_
-  - [ ] 32.3 Write property test for feature parity
+  - [x] 32.3 Write property test for feature parity
     - For a generated collection, compare each vector the featurization pass records with the vector a plain inference run computes at the same view and kind, with the upstream decisions forced to the same outcomes. Keep collections small (at most 50 documents, depth at most 4).
     - **Property 35: Feature parity**
     - **Validates: Requirements 22.10**
-  - [ ] 32.4 Assemble labeled examples and apply the exclusion rules (`src/jsinfer/learn/trainer.py`)
+  - [x] 32.4 Assemble labeled examples and apply the exclusion rules (`src/jsinfer/learn/trainer.py`)
     - `build_examples(collections, workers) -> ExampleSet`: featurize every collection (joblib, results in collection order) and hold, per Judgment_Call kind, the feature matrix, the labels, the split tag of the source schema, the schema identifier, and the collection number.
     - Exclude from supervised training every example whose label is `unknown`, and every labeled (Path, kind) of the source schema that has no Observation in the generated Document_Collection. Count the excluded examples per Judgment_Call kind and per cause (`unknown-label`, `no-observation`) for the training manifest.
     - Split tags come only from the source schema's split: an example from a validation-split schema never enters the training matrices, and an example from a training-split schema never enters the validation matrices.
     - Compute the Training_Data identifier as a digest of the Schema_Split identifier, the schema identifiers used per split, the generator configuration, the featurizer version, and the seed. It contains no timestamp, so equal inputs give an equal identifier.
     - Unit tests: counts per cause on a small hand-made case; no validation-split example in the training matrices; the identifier is equal for equal inputs and differs when the seed differs.
     - _Requirements: 21.3, 22.6_
-  - [ ] 32.5 Train one Decision_Model per Judgment_Call kind (`src/jsinfer/learn/decision_models.py`)
+  - [x] 32.5 Train one Decision_Model per Judgment_Call kind (`src/jsinfer/learn/decision_models.py`)
     - `DecisionModel` wraps a classifier with `kind`, `trained_with` (`"synthetic"` here; `"synthetic+weak"` is added in 49), `feature_version`, and `predict_proba(x)` whose columns follow the kind's class order.
     - `train_decision_model(kind, examples, seed)`: fit `HistGradientBoostingClassifier(random_state=..., early_stopping=False)` on the training-split examples of that kind only, using the feature vectors of 32.1 unchanged. Derive `random_state` from `core.determinism.rng`, and limit OpenMP to one thread with `threadpoolctl` during fit and predict.
     - Omit the model and return an omission record with the per-class example counts when the training-split examples of the kind contain no example of one of its two classes.
@@ -1756,6 +1756,17 @@ Conventions used by every task:
     - Set the registry entries `decide.dm_record_map`, `decide.dm_closed_record`, `decide.dm_tuple_list`, `decide.dm_closed_enum`, and `decide.dm_merge_split` to implemented. They read no Learned_Threshold.
     - Integration tests with a hand-built bundle holding one stub-trained model: the model's class is selected and recorded; equal probabilities fall to MDL; a corrupted artifact and a wrong `feature_version` both fall back to MDL with a recorded substitution.
     - _Requirements: 20.7, 21.10, 22.10, 22.12, 22.13, 22.14_
+
+  - As built (2026-12-16, 32.1 to 32.5):
+    - The definitions the plan leaves open (halves, mutual information, name buckets, zero denominators) are in the docstring of `learn/features.py` and in the design. The JSON type of the values of an enum is four shares, one per scalar type; the key patterns are four fractions, not one.
+    - The five Judgment_Call sites pass `featurize` to the engine already, which 32.9 plans. Property 35 can then compare with what the Inferrer itself computes: an ordinary run with the plain DecisionEngine, the Decision_Model Techniques on, and stub models that keep the vectors they are given. No run changes, since the Techniques are still registered as not implemented. What is left of 32.9 is loading the models and switching the Techniques on.
+    - Moved so that the featurizers and the analyzers share them: `EnumStatistics`, `enum_statistics` and `chao1` to `core/stats.py`, `member_positions` to `core/views.py`, where it replaces two copies.
+    - `featurize_collection` takes the Run_Configuration as its third argument, not a context: the pipeline builds the context. `build_examples` takes it too.
+    - The oracle configuration names a bundle of its own, `bundles/empty`, shipped in the package. The default bundle is empty only until 62.3, and a training run must not depend on the bundle trained before it.
+    - `no-observation` counts labels, not examples: a Path without an Observation has no Judgment_Call. A labeled Path that has Observations but whose call is not resolved (an enum with only single values, a withheld candidate) is in neither count.
+    - The Training_Data identifier also covers the `synth.*` Resource_Parameters, which change the data.
+    - Few examples of two classes, on the fixture corpus. Open Records: of 33 calls at a Path labeled open, 32 have their closed candidate withheld, because the undeclared members of 31 have random names and each is in one document only. Merge: of 113 groupings at a Path with one object subschema, 112 have one group, so there is nothing to judge; only the Bernoulli mixture groups in these runs, since the other three Techniques need Learned_Thresholds. To be settled before 33.4 trains on the real corpus.
+    - Checks: the tests of the touched modules on CPython 3.11 and 3.14; Properties 10, 11, 12, 14, 25, 29, 30, 31, 32, 47 and 48; Property 35, also on 700 collections, with examples of both classes of every kind; a test that generates, featurizes and trains on the fixture corpus with one and with four workers; the source lint; `verify.py trace`. Of 61 mutants 16 survived at first; tests were added for 14, and the two left change nothing a run can reach. The whole suite and the proof gate were not run (no Kernel file changed).
 
 - [ ] 33. Model_Bundle writer and the Trainer
   - [ ] 33.1 Define the training manifest model (`src/jsinfer/learn/bundle.py`)

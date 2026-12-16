@@ -27,6 +27,7 @@ from jsinfer.core.stats import view_stats
 from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
 from jsinfer.decide.support import record_support
+from jsinfer.learn.features import featurize
 from jsinfer.mdl.scorer import Score
 from jsinfer.structure.nodes import Built, Slot, type_record, typed
 from jsinfer.values.inferrer import ValueInferrer
@@ -89,10 +90,6 @@ def _key_statistics(objects: View) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _features(statistics: Mapping[str, Any]) -> np.ndarray:
-    return np.array([[float(statistics[name]) for name in sorted(statistics)]], dtype=float)
-
-
 def record_or_map(view: View, ctx: InferenceContext) -> RecordMapOutcome:
     """Classify the objects of ``view`` as a Record or a Map (4.1, 4.10, 4.11)."""
     objects = view.of_type(JType.OBJECT)
@@ -106,7 +103,7 @@ def record_or_map(view: View, ctx: InferenceContext) -> RecordMapOutcome:
     ]
     engine = ctx.engine
     assert engine is not None
-    decision = engine.resolve(DecisionPoint(KIND, view.path, statistics), candidates, objects, lambda: _features(statistics))
+    decision = engine.resolve(DecisionPoint(KIND, view.path, statistics), candidates, objects, lambda: featurize(KIND, objects, candidates, ctx))
     return RecordMapOutcome(decision.outcome, tuple(keys), decision)
 
 
@@ -131,7 +128,8 @@ def closed_or_open(view: View, outcome: RecordMapOutcome, ctx: InferenceContext)
         Candidate(None, (0,), open_node, OPEN),
         Candidate(None, (1,), closed_node, CLOSED, withheld=record_support(objects, keys), score=closed_score),
     ]
-    decision = engine.resolve(DecisionPoint(CLOSURE_KIND, view.path, statistics), candidates, objects, lambda: _features(statistics))
+    point = DecisionPoint(CLOSURE_KIND, view.path, statistics)
+    decision = engine.resolve(point, candidates, objects, lambda: featurize(CLOSURE_KIND, objects, candidates, ctx))
     outcome.closure, outcome.closed = decision, decision.outcome == CLOSED
     return outcome.closed
 
