@@ -564,6 +564,13 @@ The handwritten files over these: `Sched/WorldTop.lean`, `WorldRoom.lean`,
 `BootCfg.lean`, `PrioImage.lean`, `Tab/Qemu/PrioImage.lean` and
 `Tab/Qemu/WitnessRoom.lean`.
 
+Property 18 on a whole case (2026-12-16; all handwritten, no new
+translation): `Rta/Compute.lean` and `Rta/Eval.lean` (copies of the
+Analyzer's functions that the Lean kernel can evaluate, each proven to
+agree with the translation), `Sched/BootOk.lean`, `Sched/JobRuns.lean`,
+`Tab/Qemu/WitnessAnalysis.lean`, `WitnessBoot.lean`, `WitnessChecked.lean`
+and `WitnessTiming.lean`.
+
 `lean/Hw/TimeBase.lean` (2026-11-26) is the Aeneas translation of
 `ArchState::extend` (`crates/rsk-kernel/src/arch/cm4/plan.rs`), the wrap
 extension of the 32-bit counter, which the Kernel's translation does not

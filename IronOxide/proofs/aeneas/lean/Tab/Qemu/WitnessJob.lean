@@ -40,7 +40,9 @@ called on is a fixed one (`stJ`), as the machines allow, not the one the
 entry before it returned. Between the entries the environment clears the
 pending bits that are no dispatch vector's. No entry nests inside the
 window between the stub's exception entry and its core, and the shells'
-observation entries are left out. Handwritten; no `sorry`. -/
+observation entries are left out. The execution starts from the state
+`Kernel::init` builds; `Tab/Qemu/WitnessTiming.lean` (2026-12-16) takes it
+from the boot and applies Property 18 to it. Handwritten; no `sorry`. -/
 
 namespace rsk_system
 open P18

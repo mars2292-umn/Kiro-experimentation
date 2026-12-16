@@ -13,9 +13,9 @@ arithmetic with the two literal lemmas below. From it the hypothesis
 structures that hold of a validated configuration have closed witnesses on
 this one: `CfgW`, `CI`, `CT` (`docs/proof_witnesses.toml`).
 
-Not here: `Layout::validate` on the generated `LAYOUT` (its power-of-two
-and modulo loops need per-value lemmas of their own), and the invariants of
-the Kernel states reached from this configuration's boot. One
+Not here: `Layout::validate` on the generated `LAYOUT` (`validate_layout`,
+`Tab/Qemu/WitnessBoot.lean`, 2026-12-16), and the invariants of the Kernel
+states reached from this configuration's boot. One
 configuration only: each other needs its own copy of this file. -/
 
 namespace P18

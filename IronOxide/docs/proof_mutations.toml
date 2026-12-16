@@ -9964,3 +9964,84 @@ find = "  | killed (k k' : K) (h : ki.job_return k 0#u32 = ok k') : Qt ki k k'\n
 replace = "  | killed (k k' : K) (h : ki.job_return k 1#u32 = ok k') : Qt ki k k'\n"
 expect = ["Sched/ChargeMarks.lean"]
 prover = "lean"
+
+[[mutation]]
+id = "lean-timing-config-checksum"
+kills = "config_crc_ok (Tab/Qemu/WitnessBoot.lean, 2026-12-16): the boot compares the checksum of the generated `CONFIG` with this configuration's constant; with another constant it does not succeed"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessTabT.lean"
+find = "    CONFIG_CHECKSUM := ok 0x5d04f26b#u32,\n"
+replace = "    CONFIG_CHECKSUM := ok 0x5d04f26c#u32,\n"
+expect = ["Tab/Qemu/WitnessBoot.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-layout-checksum"
+kills = "layout_crc_ok (Tab/Qemu/WitnessBoot.lean, 2026-12-16): the same of the generated `LAYOUT`"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessTabT.lean"
+find = "    LAYOUT_CHECKSUM := ok 0x9bb85838#u32,\n"
+replace = "    LAYOUT_CHECKSUM := ok 0x9bb85839#u32,\n"
+expect = ["Tab/Qemu/WitnessBoot.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-window-not-the-config"
+kills = "windows_config (Tab/Qemu/WitnessAnalysis.lean, 2026-12-16): the period and the deadline given to the analysis are the generated `CONFIG`'s"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessAnalysis.lean"
+find = "  ⟨625000#u64, 625000#u64⟩, ⟨2500000#u64, 2500000#u64⟩] (by decide)\n"
+replace = "  ⟨625001#u64, 625000#u64⟩, ⟨2500000#u64, 2500000#u64⟩] (by decide)\n"
+expect = ["Tab/Qemu/WitnessAnalysis.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-bound-one-less"
+kills = "copy_analysis (Tab/Qemu/WitnessAnalysis.lean, 2026-12-16): the response bounds are the ones the compiled analysis returns, to the tick"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessAnalysis.lean"
+find = "[(250000, true), (293900, true), (304000, true),\n"
+replace = "[(250000, true), (293900, true), (303999, true),\n"
+expect = ["Tab/Qemu/WitnessAnalysis.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-cast-not-cut"
+kills = "Le.cast (Rta/Compute.lean, 2026-12-16): the evaluated cast cuts its value to the target's width, as the compiled one does"
+file = "proofs/aeneas/lean/Rta/Compute.lean"
+find = "  | .U32 => mkO .U32 (x.val % 2 ^ 32)\n"
+replace = "  | .U32 => mkO .U32 (x.val % 2 ^ 33)\n"
+expect = ["Rta/Compute.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-boot-check-fails"
+kills = "boot_core_true (Sched/BootOk.lean, 2026-12-16): the boot returns true only where the platform's checks report no failure"
+file = "proofs/aeneas/lean/Sched/BootOk.lean"
+find = "    (hchk : ∀ hw e, ai.boot_checks hw e = ok 0#u32) {c l : U32}"
+replace = "    (hchk : ∀ hw e, ai.boot_checks hw e = ok 1#u32) {c l : U32}"
+expect = ["Sched/BootOk.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-window-step-count"
+kills = "whole_execn_at, through winN (Sched/JobRuns.lean, 2026-12-16): the stub's exception entry is a step of its own, taken in the dispatch's phase"
+file = "proofs/aeneas/lean/Sched/JobRuns.lean"
+find = "def winN (i : Nat) : Nat := if i < 2 then"
+replace = "def winN (i : Nat) : Nat := if i < 3 then"
+expect = ["Sched/JobRuns.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-bound-tighter-than-the-verdict"
+kills = "Met (Tab/Qemu/WitnessTiming.lean, 2026-12-16): the bound the theorems give is the Analyzer's 250,000 ticks, not one less"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessTiming.lean"
+find = "x.jl 0 = some a ∧ x.now < a + 250000\n"
+replace = "x.jl 0 = some a ∧ x.now < a + 249999\n"
+expect = ["Tab/Qemu/WitnessTiming.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-timing-image-other-budget"
+kills = "image_okQ (Tab/Qemu/WitnessChecked.lean, 2026-12-16): the Config_Checker accepts the image of this configuration's tables, not of one with another Budget"
+file = "proofs/aeneas/lean/Tab/Qemu/WitnessChecked.lean"
+find = "      ⟨6#u8, 0#u8, 1#u8, 0#u64, 500000#u64, 500000#u64, 7500#u32, 0#u8, false⟩,\n"
+replace = "      ⟨6#u8, 0#u8, 1#u8, 0#u64, 500000#u64, 500000#u64, 7501#u32, 0#u8, false⟩,\n"
+expect = ["Tab/Qemu/WitnessChecked.lean"]
+prover = "lean"

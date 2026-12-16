@@ -439,7 +439,7 @@ name = "STabT"
 file = "Sched/TablesAdapter.lean"
 witness = "witness_STabT"
 witness_file = "Tab/Qemu/WitnessTabT.lean"
-on = "an instance over the unit type (`stiT`) whose seven members that walk the Tasks and the Partitions are the QEMU demo's generated accessors (`binding`, `dispatch_vector`, `intake_vector`, `stack_top`, `stack_bottom`, `TIMER_VECTOR`, the line count); the other sixteen are constants filled in by hand (`task_entry_address` and `endpoint_storage` are not translated, `dma`/`signal`/`endpoint` are translated over the table translation's own copies of the record types, the eleven plain constants are fixed values). Not the crate's own `impl SystemTables`"
+on = "an instance over the unit type (`stiT`). Ten members are the QEMU demo's generated accessors (`binding`, `dispatch_vector`, `intake_vector`, `stack_top`, `stack_bottom`, `TIMER_VECTOR`, the line count, `dma`, `signal`, `endpoint`); the eleven plain constants are this configuration's (the three counts generated, the other eight copied by hand from the generated `system_manifest.rs`; the two checksums are proven to be those of the tables, `Tab/Qemu/WitnessBoot.lean`); `task_entry_address` and `endpoint_storage` are constants filled in by hand, because they are not translated. Not the crate's own `impl SystemTables`"
 
 [[structure]]
 name = "SlotsApart"

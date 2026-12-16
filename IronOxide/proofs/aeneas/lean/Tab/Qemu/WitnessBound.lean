@@ -10,8 +10,9 @@ invariants of the linked Kernel's state (`Bound`: the configuration, the
 Kernel state, the layout, the views) under which its methods return. They
 hold after a boot whose `validate` passed (`bound_init_bt`,
 `bound_init_bx`), and the register of witnesses listed them as open
-because `Bound::validate` runs `Layout::validate`, which is not evaluated
-on a generated layout in Lean.
+because `Bound::validate` runs `Layout::validate`, which was not evaluated
+on a generated layout in Lean then (it is since 2026-12-16,
+`Tab/Qemu/WitnessBoot.lean`).
 
 Their fields need no evaluation of it. Here they are proven of the `Bound`
 made of the QEMU demo's generated `CONFIG` (validated in Lean,

@@ -17,7 +17,8 @@ proves the three structures of the QEMU demo's `LAYOUT`, read as a value
 of the Kernel's type (`toKL`, as `toK` reads `CONFIG`), clause by clause.
 
 Not here: that `Layout::validate` answers `true` on it (the structures are
-what that answer gives, proven here without it), and so not `BT` or `BX`,
+what that answer gives, proven here without it; since 2026-12-16 it is
+`validate_layout`, `Tab/Qemu/WitnessBoot.lean`), and so not `BT` or `BX`,
 which are of a `Bound` whose `validate` passed. One configuration only.
 Handwritten; no `sorry`. -/
 
