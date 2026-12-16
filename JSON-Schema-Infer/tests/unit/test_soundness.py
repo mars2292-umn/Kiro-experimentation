@@ -19,7 +19,7 @@ from jsinfer.io.emit import CleanPass, SchemaEmitter, emit_checked, model_digest
 from jsinfer.io.ingest import DocumentStore
 from jsinfer.kernel import adapter as kernel
 from jsinfer.mdl.scorer import values_of
-from jsinfer.pipeline.soundness import Sound, count_instances, instances_of, run_soundness, validate_pass
+from jsinfer.pipeline.soundness import Sound, count_instances, instances_of, recompute_support, run_soundness, validate_pass
 
 INTEGER, STRING = {"type": "integer"}, {"type": "string"}
 
@@ -51,7 +51,9 @@ def stage(make_ctx: Any) -> Any:
     def run(schema: Any, documents: list[Any], flags: FlagSet | None = None, inducer: Any = None, **settings: Any) -> tuple[Any, list[dict[str, Any]], Sound]:
         ctx = make_ctx(configured(**settings))
         model = schema if isinstance(schema, SchemaModel) else model_of(schema)
-        (sound,) = run_soundness(model, store_of(documents), flags or FlagSet(), ctx, inducer=inducer)
+        docs, flags = store_of(documents), flags or FlagSet()
+        (sound,) = run_soundness(model, docs, flags, ctx, inducer=inducer)
+        recompute_support(sound.model, docs, flags)  # as the pipeline does next, with the checks of `finalize_provenance`
         return written(sound.model), ctx.report.build()["soundness"], sound
 
     return run

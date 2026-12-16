@@ -25,6 +25,13 @@ in (Requirement 2.3):
 subschema. A keyword the draft does not define must start with ``x-``; a
 model that holds any other is refused (2.2).
 
+``explanation`` writes the explanation file: every Provenance_Record under
+the pointer of its Constraint. Inline provenance, when it is asked for, puts
+the same records into the schema itself, under one ``x-provenance`` keyword
+per schema object that holds a Constraint, keyed by the pointer relative to
+that object (26.6). Both are refused for a model in which a Constraint has no
+record or a record has no Constraint.
+
 ``emit_checked`` is the entry point for the schemas a run writes. It takes
 the ``CleanPass`` token the soundness stage returned with the model and
 refuses to write when the model is not, Provenance_Records and ``x-``
@@ -35,11 +42,13 @@ annotations aside, the one the last clean validation pass was made over
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
 from jsinfer.core.determinism import canonical_dumps
 from jsinfer.core.jsonvalue import canonical_value, value_order
+from jsinfer.core.provenance import ProvenanceRecord, check_complete, to_json
 from jsinfer.core.report import InferenceError, ReportBuilder
 from jsinfer.core.schema_model import (
     ANNOTATION_KEYWORDS,
@@ -51,11 +60,13 @@ from jsinfer.core.schema_model import (
     SchemaNode,
     constraints_of,
     join_pointer,
+    split_pointer,
 )
 
 STAGE: Final = "Schema_Emitter"
 SCHEMA_URI: Final = "https://json-schema.org/draft/2020-12/schema"
 PROVENANCE_KEYWORD: Final = "x-provenance"
+EXPLANATION_FORMAT: Final = 1
 TYPE_ORDER: Final = ("null", "boolean", "integer", "number", "string", "array", "object")
 
 KEYWORD_ORDER: Final = (
@@ -114,23 +125,60 @@ def _type(value: Any, pointer: str) -> Any:
     return ordered[0] if len(ordered) == 1 else ordered
 
 
+def explanation_bytes(records: Mapping[str, ProvenanceRecord]) -> bytes:
+    """The bytes of ``explanation.json`` for records by JSON Pointer, the pointers in code-point order."""
+    return canonical_dumps({"format": EXPLANATION_FORMAT, "records": {pointer: to_json(records[pointer]) for pointer in sorted(records)}})
+
+
+def _embed(root: Any, model: SchemaModel, pointers: Mapping[ConstraintId, str]) -> None:
+    """Add ``x-provenance`` to every schema object of the laid out document that holds a Constraint."""
+    of_node: dict[int, dict[str, Any]] = {}
+    for constraint, pointer in pointers.items():
+        own = pointer.count("/") if constraint.item is None else pointer.count("/") - 1  # a token holds no bare `/`
+        tokens = pointer.split("/")
+        of_node.setdefault(constraint.nid, {})["/" + "/".join(tokens[own:])] = to_json(model.provenance[constraint])
+    for pointer, node in model.nodes():
+        if node.nid in of_node:
+            written = root
+            for token in split_pointer(pointer):
+                written = written[int(token)] if isinstance(written, list) else written[token]
+            held = of_node[node.nid]
+            written.pop(PROVENANCE_KEYWORD, None)  # what a loaded schema brought along
+            written[PROVENANCE_KEYWORD] = {name: held[name] for name in sorted(held)}
+
+
 class SchemaEmitter:
     """Writes Schema_Models. It holds no state."""
 
-    def layout(self, model: SchemaModel | SchemaNode) -> tuple[Any, dict[ConstraintId, str]]:
-        """The schema document of a model, and the JSON Pointer in it of every Constraint."""
+    def layout(self, model: SchemaModel | SchemaNode, *, inline_provenance: bool = False) -> tuple[Any, dict[ConstraintId, str]]:
+        """The schema document of a model, and the JSON Pointer in it of every Constraint.
+
+        ``inline_provenance`` embeds the records of the model; the pointers are the same either way.
+        """
         root = model.root if isinstance(model, SchemaModel) else model
         pointers: dict[ConstraintId, str] = {}
         document = self._node(root, "", pointers, top=True)
+        if inline_provenance:
+            held = model if isinstance(model, SchemaModel) else SchemaModel(model)
+            check_complete(pointers, held.provenance)
+            _embed(document, held, pointers)
         return document, pointers
+
+    def explanation(self, model: SchemaModel, pointers: Mapping[ConstraintId, str]) -> bytes:
+        """The bytes of ``explanation.json`` for a model and the pointers of its layout.
+
+        Raises ``ProvenanceError`` when a Constraint has no record or a record no Constraint.
+        """
+        check_complete(pointers, model.provenance)
+        return explanation_bytes({pointer: model.provenance[constraint] for constraint, pointer in pointers.items()})
 
     def dumps(self, document: Any) -> bytes:
         """The bytes of a schema document: UTF-8, two-space indentation, one trailing newline, non-ASCII written raw."""
         return canonical_dumps(document)
 
-    def emit(self, model: SchemaModel | SchemaNode) -> bytes:
+    def emit(self, model: SchemaModel | SchemaNode, *, inline_provenance: bool = False) -> bytes:
         """The bytes of ``schema.json`` for a model. Equal models with equal ``x-provenance`` give identical bytes."""
-        return self.dumps(self.layout(model)[0])
+        return self.dumps(self.layout(model, inline_provenance=inline_provenance)[0])
 
     def _node(self, node: SchemaNode, pointer: str, pointers: dict[ConstraintId, str], *, top: bool = False) -> Any:
         if not isinstance(node, SchemaNode):
@@ -170,6 +218,8 @@ class SchemaEmitter:
             if not isinstance(value, dict):
                 raise EmitError(pointer, keyword, "is not a mapping of lists")
             return {name: _distinct_sorted(value[name]) for name in sorted(value)}
+        if keyword == PROVENANCE_KEYWORD:
+            return value  # records, with their numbers as the explanation file writes them
         try:
             return canonical_value(value)
         except (TypeError, ValueError) as error:
@@ -182,6 +232,11 @@ class SchemaEmitter:
         if constraint.keyword == "required":
             return join_pointer(here, document["required"].index(constraint.item))
         return join_pointer(here, constraint.item)  # an `anyOf` or `oneOf` index, or a `dependentRequired` key
+
+
+def emit_schema(model: SchemaModel, inline_provenance: bool = False) -> bytes:
+    """The bytes of a model as a schema document, with its Provenance_Records embedded when asked for."""
+    return SchemaEmitter().emit(model, inline_provenance=inline_provenance)
 
 
 # ---------------------------------------------------------------------------
@@ -220,7 +275,7 @@ class CleanPass:
     digest: str  # the `model_digest` of the model the pass was made over
 
 
-def emit_checked(model: SchemaModel, token: CleanPass | None, report: ReportBuilder) -> bytes:
+def emit_checked(model: SchemaModel, token: CleanPass | None, report: ReportBuilder, *, inline_provenance: bool = False) -> bytes:
     """The bytes of a schema a run writes, for a model unchanged since its last clean pass.
 
     Called once per emitted schema, with that schema's own token. Raises
@@ -232,6 +287,6 @@ def emit_checked(model: SchemaModel, token: CleanPass | None, report: ReportBuil
     elif model_digest(model) != token.digest:
         failure = "a Constraint changed after the last validation pass that found no failure"
     else:
-        return SchemaEmitter().emit(model)
+        return SchemaEmitter().emit(model, inline_provenance=inline_provenance)
     report.status_failed(STAGE, failure)
     raise InferenceError(STAGE, report.build(), failure)

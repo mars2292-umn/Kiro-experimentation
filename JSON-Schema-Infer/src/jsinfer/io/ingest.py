@@ -169,7 +169,7 @@ def _syntax_failure(text: str, error: json.JSONDecodeError) -> ParseFailure:
     return ParseFailure(error.msg, error.lineno, error.colno)
 
 
-def _parse_with_stdlib(data: bytes) -> Any:
+def _parse_with_stdlib(data: bytes, max_depth: int) -> Any:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -184,7 +184,7 @@ def _parse_with_stdlib(data: bytes) -> Any:
             raise ParseFailure("NaN and Infinity are not JSON", *_locate(text, lambda t: t in ("NaN", "Infinity", "-Infinity"))) from None
         raise ParseFailure("a number overflows an IEEE double", *_locate(text, _overflows)) from None
     except RecursionError:
-        raise ParseFailure(f"nesting deeper than {MAX_NESTING_DEPTH} levels") from None
+        raise ParseFailure(f"nesting deeper than {max_depth} levels") from None
     except ValueError:  # int() refuses a digit string past the interpreter's conversion limit
         numbers = [match for match in _TOKEN.finditer(text) if not match.group().startswith('"')]
         longest = max(numbers, key=lambda match: len(match.group()), default=None)
@@ -193,13 +193,14 @@ def _parse_with_stdlib(data: bytes) -> Any:
     return value
 
 
-def parse_document(data: bytes) -> tuple[Any, Literal["orjson", "stdlib"]]:
+def parse_document(data: bytes, max_depth: int = MAX_NESTING_DEPTH) -> tuple[Any, Literal["orjson", "stdlib"]]:
     """Parse one document. Returns the value and which parser produced it; raises ``ParseFailure``.
 
     One leading UTF-8 byte order mark is removed. orjson parses first. The
     standard library's parser runs when orjson raises, or when orjson's
     result holds a float that is integral with magnitude at least 2^63, the
-    mark of an integer orjson could not hold exactly.
+    mark of an integer orjson could not hold exactly. ``max_depth`` is the
+    deepest nesting accepted; a schema may be nested deeper than a document.
     """
     if data.startswith(_BOM):
         data = data[len(_BOM) :]
@@ -209,19 +210,19 @@ def parse_document(data: bytes) -> tuple[Any, Literal["orjson", "stdlib"]]:
     except orjson.JSONDecodeError:
         parser = "stdlib"
     else:
-        deep = data.count(b"[") + data.count(b"{") > MAX_NESTING_DEPTH
+        deep = data.count(b"[") + data.count(b"{") > max_depth
         if not deep and _MAYBE_INEXACT.search(data) is None:
             return value, parser  # no number can be inexact, the nesting is shallow, and orjson refuses surrogates
         inexact, depth, _ = _inspect(value)
-        if depth > MAX_NESTING_DEPTH:
-            raise ParseFailure(f"nesting deeper than {MAX_NESTING_DEPTH} levels")
+        if depth > max_depth:
+            raise ParseFailure(f"nesting deeper than {max_depth} levels")
         if not inexact:
             return value, parser
         parser = "stdlib"
-    value = _parse_with_stdlib(data)
+    value = _parse_with_stdlib(data, max_depth)
     _, depth, surrogate = _inspect(value)
-    if depth > MAX_NESTING_DEPTH:
-        raise ParseFailure(f"nesting deeper than {MAX_NESTING_DEPTH} levels")
+    if depth > max_depth:
+        raise ParseFailure(f"nesting deeper than {max_depth} levels")
     if surrogate:
         text = data.decode("utf-8")
         found = _LONE_SURROGATE.search(text)

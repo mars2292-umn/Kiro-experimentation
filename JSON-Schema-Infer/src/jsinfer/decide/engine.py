@@ -300,6 +300,18 @@ class DecisionEngine:
             for c in pool
         )  # fmt: skip
 
+    def _comparer(self, kind: str, spec: Any) -> str:
+        """The producer of an outcome the analyzer offered itself and description length selected.
+
+        It is ``decide.mdl`` where that serves the kind. Elsewhere the comparison is part of the Technique that does
+        (15.6: the enum estimation), whatever the state of ``decide.mdl``. With none in effect the outcome is to emit
+        nothing, and no Constraint takes the name.
+        """
+        if MDL_TECHNIQUE in spec.serving:
+            return MDL_TECHNIQUE
+        others = [technique for technique in spec.serving if not technique.startswith(_DM_PREFIX) and self._state(technique, kind)[0]]
+        return others[0] if others else MDL_TECHNIQUE
+
     def _by_description_length(
         self, dp: DecisionPoint, spec: Any, pool: Sequence[Candidate], scored: Callable[[Candidate], Score], fallback: FallbackInfo | None
     ) -> _Outcome:
@@ -307,7 +319,7 @@ class DecisionEngine:
         lengths = [scored(c).total for c in pool]
         confidence = mdl_posterior(lengths, pool.index(selected))  # type: ignore[arg-type]
         cutoff = Cutoff(MDL_COMPARISON, scores={c.label: scored(c).total for c in pool})
-        return _Outcome("mdl", selected, self._mdl_entries(pool, scored), confidence, cutoff, fallback, selected.technique or MDL_TECHNIQUE)
+        return _Outcome("mdl", selected, self._mdl_entries(pool, scored), confidence, cutoff, fallback, selected.technique or self._comparer(dp.kind, spec))
 
     def _mdl_step(self, dp: DecisionPoint, spec: Any, offered: list[Candidate], scored: Callable[[Candidate], Score], fallback: FallbackInfo | None) -> _Outcome:
         return self._by_description_length(dp, spec, offered, scored, fallback)
@@ -371,7 +383,7 @@ class DecisionEngine:
             cutoff = Cutoff(MDL_COMPARISON, scores={c.label: scored(c).total for c in pool})
             return _Outcome(
                 "mdl", best, self._mdl_entries(pool, scored), mdl_posterior(lengths, pool.index(best)), cutoff, outcome.fallback,
-                best.technique or MDL_TECHNIQUE, outcome.extra,
+                best.technique or EXCEPTIONS_TECHNIQUE, outcome.extra,
             )  # fmt: skip
         details["exception_check"] = {c.label: scored(c).total for c in pool}
         return outcome

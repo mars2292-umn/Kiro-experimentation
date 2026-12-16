@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any
+from typing import Any, Final
 from unittest import mock
 
 import numpy as np
@@ -21,8 +21,8 @@ from jsinfer.config import registry, resources
 from jsinfer.config.resources import ResourceReader
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.config.thresholds import ThresholdReader
-from jsinfer.core.provenance import ProvenanceRecord, Support
-from jsinfer.core.schema_model import SchemaModel
+from jsinfer.core.provenance import BASELINE_RULES, ProvenanceRecord, Support, fallback_technique
+from jsinfer.core.schema_model import SchemaModel, escape_token
 from jsinfer.core.views import FlagSet
 from jsinfer.decide.context import make_context
 from jsinfer.pipeline import infer
@@ -102,6 +102,13 @@ def run_collections() -> st.SearchStrategy[list[Any]]:
     return st.one_of(document_collections(max_size=50), _linked(), variants, arbitrary, repeated)
 
 
+def _record_of(keyword: str) -> ProvenanceRecord:
+    """A record for a Constraint the test put into the model: a producer that may stand on any keyword."""
+    if keyword in BASELINE_RULES:
+        return ProvenanceRecord.baseline(keyword, Support(0, 0))
+    return ProvenanceRecord(fallback_technique("relaxation"), Support(0, 0), 0.5)
+
+
 @dataclasses.dataclass
 class Run:
     """A finished run and what was seen of it."""
@@ -142,15 +149,14 @@ def run(
         model = analyze(self, view, ctx)
         if change is not None:
             change(model)
-            held = model.constraints()
-            records = {constraint: model.provenance.get(constraint, ProvenanceRecord.baseline("type", Support(0, 0))) for constraint in held}
+            records = {constraint: model.provenance.get(constraint) or _record_of(constraint.keyword) for constraint in model.constraints()}
             model.provenance.clear()
             model.provenance.update(records)
         return model
 
-    def checked(model: Any, token: Any, report: Any) -> bytes:
+    def checked(model: Any, token: Any, report: Any, **given: Any) -> bytes:
         tokens.append(token)
-        return emit(model, token, report)
+        return emit(model, token, report, **given)
 
     patches = [
         mock.patch.object(ThresholdReader, "read", threshold), mock.patch.object(ResourceReader, "read", resource),
@@ -169,3 +175,39 @@ def run(
             patch.stop()
     (token,), (emission,) = tokens, emissions
     return Run(result, emission, token, thresholds_read, resources_read)
+
+
+# ---------------------------------------------------------------------------
+# A reference reading of the design's Constraint table
+# ---------------------------------------------------------------------------
+
+_ONE: Final = frozenset({"properties", "additionalProperties", "propertyNames", "items", "not", "contains"})  # a Constraint that holds subschemas
+_EACH: Final = frozenset({"prefixItems", "allOf", "anyOf", "oneOf"})
+_VALUE: Final = frozenset({
+    "type", "enum", "const", "format", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems",
+    "maxItems", "minProperties", "maxProperties", "uniqueItems", "$ref", "x-latent-type",
+})  # fmt: skip
+
+
+def constraint_places(document: Any, pointer: str = "") -> list[str]:
+    """The JSON Pointer of every Constraint of an emitted schema document, by the design's table."""
+    if isinstance(document, bool):
+        return []
+    found = []
+    for keyword, value in document.items():
+        at = f"{pointer}/{keyword}"
+        if keyword in _VALUE or keyword in _ONE or keyword in ("prefixItems", "allOf"):
+            found.append(at)
+        elif keyword in ("required", "anyOf", "oneOf"):
+            found += [f"{at}/{index}" for index in range(len(value))]
+        elif keyword == "dependentRequired":
+            found += [f"{at}/{escape_token(name)}" for name in value]
+        if keyword in _EACH:
+            found += [place for index, below in enumerate(value) for place in constraint_places(below, f"{at}/{index}")]
+        elif keyword in ("properties", "$defs"):
+            found += [place for name, below in value.items() for place in constraint_places(below, f"{at}/{escape_token(name)}")]
+        elif keyword in _ONE or keyword in ("if", "then", "else"):
+            found += constraint_places(value, at)
+        else:
+            assert keyword in (*_VALUE, "required", "dependentRequired", "$schema", "x-provenance"), keyword
+    return found

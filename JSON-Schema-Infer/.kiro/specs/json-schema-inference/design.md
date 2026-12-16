@@ -347,7 +347,7 @@ Order at a scalar view:
 2. String candidates from latent type (13.3), Format detection (13.4), the Semantic_Type_Classifier (13.5, 13.7), and Corpus_Advisor suggestions (24).
 3. Withhold any candidate that rejects a non-flagged string (13.6).
 4. MDL selection among the survivors (13.8, 24.7).
-5. Closed-or-Open-Enum (15). The open candidate is the Path as it would be emitted open: the type, the selected Format or Pattern, and the bounds of step 7, which are found for it without being recorded (15.6). Both candidates carry the selected Format or Pattern.
+5. Closed-or-Open-Enum (15). The producer of the outcome is the Technique that served it, `values.enum_estimation` when description length decided, whatever the state of `decide.mdl`. The open candidate is the Path as it would be emitted open: the type, the selected Format or Pattern, and the bounds of step 7, which are found for it without being recorded (15.6). Both candidates carry the selected Format or Pattern.
 6. Pattern induction, if there is no Format and the view is not a Closed_Enum (14).
 7. Bounds, if the view is not a Closed_Enum (16).
 

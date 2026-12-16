@@ -14,6 +14,10 @@ score), the cut-off that was applied and where it came from, the sample the
 Constraint was derived from (26.4), and the relaxations the soundness loop
 made to the Constraint (3.6).
 
+``check_complete`` and ``check_records`` are the checks provenance
+finalization ends with: one record per Constraint and no other (26.1), and a
+producer that may stand where it does (26.2, 26.3, 26.13).
+
 ``to_json`` and ``from_json`` are inverse. Fields are written in one fixed
 order and a field a record does not hold is left out, so writing a loaded
 record gives the same bytes.
@@ -22,12 +26,15 @@ record gives the same bytes.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from dataclasses import dataclass, field
-from typing import Any, Final
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Final
 
 from jsinfer.config import registry, thresholds
 from jsinfer.core.sampling import SampleInfo
+
+if TYPE_CHECKING:
+    from jsinfer.core.schema_model import ConstraintId
 
 FALLBACK_PREFIX: Final = "fallback:"
 BASELINE_PREFIX: Final = "baseline:"
@@ -39,6 +46,12 @@ DECISION_MODEL_COMPARISON: Final = "Decision_Model comparison"
 MODEL_SELECTION_CRITERIA: Final = ("BIC",)
 # How a relaxation was shown to accept every document accepted before it (Requirement 3 criterion 5).
 MONOTONICITY: Final = ("widening-check", "next-pass")
+# The Techniques that define a Confidence of their own. Finalization leaves it as it was recorded.
+KIND_SPECIFIC_CONFIDENCE: Final = ("rules.cooccurrence",)
+
+
+class ProvenanceError(ValueError):
+    """A Constraint without a Provenance_Record, a record without a Constraint, or a record that says what it may not: an internal error."""
 
 
 def _is_int(value: object) -> bool:
@@ -258,6 +271,76 @@ class ProvenanceRecord:
 
 
 # ---------------------------------------------------------------------------
+# Finalization
+# ---------------------------------------------------------------------------
+
+
+def has_default_confidence(record: ProvenanceRecord) -> bool:
+    """Whether the Confidence of a record is the Laplace value of its Support.
+
+    It is when the record resolves no Decision_Point, or was resolved by priority or by a Fallback_Behavior, unless
+    its Technique defines a Confidence of its own. A description-length posterior and a probability are not.
+    """
+    if record.technique in KIND_SPECIFIC_CONFIDENCE:
+        return False
+    return record.resolution is None or record.resolution.method in ("priority", "fallback")
+
+
+def with_support(record: ProvenanceRecord, support: Support) -> ProvenanceRecord:
+    """The record with a recomputed Support, and with the Confidence that follows from it where it is the default one."""
+    confidence = laplace(support.consistent, support.total) if has_default_confidence(record) else record.confidence
+    return replace(record, support=support, confidence=confidence)
+
+
+def check_complete(constraints: Iterable[ConstraintId], records: Mapping[ConstraintId, ProvenanceRecord]) -> None:
+    """Raise ``ProvenanceError`` unless every Constraint has a record and every record a Constraint (26.1)."""
+    held = {constraint: True for constraint in constraints}
+    missing = sorted(constraint for constraint in held if constraint not in records)
+    orphans = sorted(constraint for constraint in records if constraint not in held)
+    if missing:
+        raise ProvenanceError(f"{len(missing)} of {len(held)} Constraints have no Provenance_Record, the first is {missing[0]}")
+    if orphans:
+        raise ProvenanceError(f"{len(orphans)} Provenance_Records belong to no emitted Constraint, the first to {orphans[0]}")
+
+
+def _problem(constraint: ConstraintId, record: ProvenanceRecord, enabled: Callable[[str], bool]) -> str | None:
+    producer, resolution = record.technique, record.resolution
+    if producer.startswith(BASELINE_PREFIX) and producer != BASELINE_PREFIX + constraint.keyword:
+        return f"{producer} produces no {constraint.keyword!r}"
+    if has_default_confidence(record) and record.confidence != laplace(record.support.consistent, record.support.total):
+        return f"its Confidence {record.confidence!r} is not the Laplace value of its Support"
+    named = [producer] if is_technique_id(producer) else []
+    for candidate in (*(resolution.candidates if resolution else ()), *(c for change in record.changes for c in change.candidates)):
+        named += [candidate.technique] if candidate.technique is not None else []
+    disabled = [technique for technique in named if not enabled(technique)]
+    if disabled:
+        return f"it names {disabled[0]}, which is disabled, outside a fallback indicator"
+    if resolution is not None and len(resolution.candidates) >= 2:  # noqa: PLR2004
+        scores = [candidate.score for candidate in resolution.candidates]
+        if resolution.method in ("priority", "fallback"):
+            if any(score is not None for score in scores):
+                return f"a {resolution.method} resolution compares no scores"
+        elif any(score is None for score in scores):
+            return f"a candidate of its {resolution.method} resolution has no score"
+        elif resolution.method == "decision_model" and not all(0.0 <= score <= 1.0 for score in scores if score is not None):
+            return "a score of its decision_model resolution is no probability"
+    return None
+
+
+def check_records(records: Mapping[ConstraintId, ProvenanceRecord], enabled: Callable[[str], bool] = lambda technique: True) -> None:
+    """Raise ``ProvenanceError`` for a record that says what a record of its Constraint may not.
+
+    A Baseline_Rule marker stands on the keyword of its rule only; a Technique that the run disabled is named
+    nowhere but in a fallback indicator; the candidates of a resolution have the scores its method compares, and
+    none otherwise; a default Confidence is exactly the Laplace value.
+    """
+    for constraint in sorted(records):
+        problem = _problem(constraint, records[constraint], enabled)
+        if problem is not None:
+            raise ProvenanceError(f"the Provenance_Record of {constraint}: {problem}")
+
+
+# ---------------------------------------------------------------------------
 # JSON form
 # ---------------------------------------------------------------------------
 
@@ -369,3 +452,12 @@ def from_json(obj: Any) -> ProvenanceRecord:
     return ProvenanceRecord(
         held["technique"], support, held["confidence"], fallback, resolution, cutoff, sample, changes, held.get("details", {})
     )
+
+
+def __getattr__(name: str) -> Any:
+    """``explain`` lives in ``jsinfer.io.explain``, which needs the loaders that import this module."""
+    if name == "explain":
+        from jsinfer.io.explain import explain  # noqa: PLC0415
+
+        return explain
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

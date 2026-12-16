@@ -1,0 +1,158 @@
+"""Property 41: Provenance completeness (Requirements 4.1, 4.7, 7.1, 15.8, 26.1, 26.2, 26.13).
+
+The Constraints of the emitted document are enumerated here by the design's
+table, and each must have exactly one record. The Support of every record is
+compared with a count made here, which walks the documents along the emitted
+document and asks a Validator of the test's own which branch accepts what.
+
+In some runs over-tight Constraints are put into the model, so that records
+of relaxed and of newly made Constraints are read as well; those schemas hold
+keywords the count does not know, and only the form of their records is
+checked. A stub Closed-or-Open-Record Decision_Model closes Records in part
+of the runs. The clause on Constraints inside ``$defs`` waits for task 46.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
+from jsinfer.config import registry
+from jsinfer.core.provenance import to_json
+from jsinfer.core.schema_model import escape_token
+from jsinfer.io.validator import Validator
+from tests.conftest import write_bundle
+from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, constraint_places, judgments_implemented, run, run_collections, run_settings
+from tests.property.test_p09_soundness_bookkeeping import tighten
+
+STATISTICS = ("n", "S_obs", "f1", "f2", "good_turing", "chao1")
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory: pytest.TempPathFactory) -> str:
+    full = {name: {"value": value} for name, value in VALID_THRESHOLDS.items()}
+    return str(write_bundle(Path(tmp_path_factory.mktemp("p41")) / "bundle", thresholds=full))
+
+
+def kind_of(value: Any) -> str:
+    if value is None or isinstance(value, bool):
+        return "other"
+    return {str: "string", int: "number", float: "number", list: "array", dict: "object"}[type(value)]
+
+
+SPEAKS = {
+    "string": ("format", "pattern", "minLength", "maxLength", "x-latent-type"), "number": ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"),
+    "object": ("properties", "additionalProperties", "required", "dependentRequired", "minProperties", "maxProperties"),
+    "array": ("items", "prefixItems", "minItems", "maxItems"),
+}  # fmt: skip
+
+
+class Count:
+    """The values each schema object of a document is evaluated on, by the object's pointer and the kind of value."""
+
+    def __init__(self, validator: Validator) -> None:
+        self.validator, self.seen = validator, {}  # type: ignore[var-annotated]
+
+    def visit(self, schema: Any, value: Any, at: str) -> None:
+        kinds = self.seen.setdefault(at, {})
+        kinds[kind_of(value)] = kinds.get(kind_of(value), 0) + 1
+        if isinstance(schema, bool):
+            return
+        for index, branch in enumerate(schema.get("anyOf", [])):
+            if self.validator.is_valid(self.validator.compile(branch), value):
+                self.visit(branch, value, f"{at}/anyOf/{index}")
+        if isinstance(value, dict):
+            for key, member in value.items():
+                if key in schema.get("properties", {}):
+                    self.visit(schema["properties"][key], member, f"{at}/properties/{escape_token(key)}")
+                elif "additionalProperties" in schema:
+                    self.visit(schema["additionalProperties"], member, f"{at}/additionalProperties")
+        if isinstance(value, list):
+            prefix = schema.get("prefixItems", [])
+            for index, element in enumerate(value):
+                if index < len(prefix):
+                    self.visit(prefix[index], element, f"{at}/prefixItems/{index}")
+                elif "items" in schema:
+                    self.visit(schema["items"], element, f"{at}/items")
+
+    def support(self, pointer: str) -> dict[str, Any]:
+        """The Support of the Constraint at a pointer: every value counted is consistent, except under a branch."""
+        owner, last = pointer.rsplit("/", 1)
+        if owner.endswith(("/required", "/dependentRequired", "/anyOf")) and (owner.endswith("/dependentRequired") or last.isdigit()):
+            owner, last = owner.rsplit("/", 1)
+        kinds = self.seen.get(owner, {})
+        total = next((kinds.get(kind, 0) for kind, keywords in SPEAKS.items() if last in keywords), sum(kinds.values()))
+        consistent = sum(self.seen.get(pointer, {}).values()) if last == "anyOf" else total
+        return {"consistent": consistent, "total": total, "ratio": consistent / total if total else 1.0}
+
+
+def keyword_of(pointer: str) -> str:
+    """The keyword of a Constraint a Baseline_Rule may have made: the last token, or the one before an index of ``required``."""
+    *_, owner, last = pointer.split("/")
+    return owner if owner == "required" and last.isdigit() else last
+
+
+# Feature: json-schema-inference, Property 41: Provenance completeness
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large])
+@given(documents=run_collections(), values=run_settings(), models=MODELS, tight=st.integers(0, 3).map(lambda drawn: drawn == 0), data=st.data())
+def test_every_constraint_has_one_sound_record(
+    bundle: str, documents: list[Any], values: dict[str, Any], models: dict[str, Any], tight: bool, data: st.DataObject
+) -> None:  # fmt: skip
+    result = run(documents, {**values, "model_bundle": bundle}, models, change=(lambda model: tighten(model.root, data)) if tight else None).result
+    assert result.schema is not None
+    places = constraint_places(json.loads(result.schema_bytes))
+    records = {result.pointers[constraint]: to_json(record) for constraint, record in result.schema.provenance.items()}
+    assert len(set(places)) == len(places) == len(result.schema.provenance) and sorted(records) == sorted(places)
+
+    enabled = result.config.techniques
+    with judgments_implemented():
+        markers = [f"fallback:{kind}" for kind in registry.decision_point_kinds()]
+    for pointer, record in records.items():
+        producer, support = record["technique"], record["support"]
+        if producer in ("baseline:type", "baseline:required"):
+            assert keyword_of(pointer) == producer.removeprefix("baseline:") and "fallback" not in record and "resolution" not in record
+        else:
+            assert producer in markers or enabled[producer]
+        assert 0 <= support["consistent"] <= support["total"] and 0 <= record["confidence"] <= 1
+        assert support["ratio"] == (support["consistent"] / support["total"] if support["total"] else 1.0)
+        method = record.get("resolution", {}).get("method")
+        if method in (None, "priority", "fallback") and producer != "rules.cooccurrence":
+            assert record["confidence"] == (support["consistent"] + 1) / (support["total"] + 2)
+        if method in ("mdl", "decision_model"):
+            assert all("score" in candidate for candidate in record["resolution"]["candidates"])
+    if tight:
+        return
+
+    # Every Support, against the count made here.
+    document = json.loads(result.schema_bytes)
+    count = Count(Validator())
+    for value in documents:
+        count.visit(document, value, "")
+    assert {pointer: record["support"] for pointer, record in records.items()} == {pointer: count.support(pointer) for pointer in places}
+
+    # The outcome of every Judgment_Call stands on the Constraint it led to, and the statistics on every Closed_Enum.
+    for pointer, record in records.items():
+        owner, last = pointer.rsplit("/", 1)
+        parts = owner.split("/")
+        if len(parts) > 1 and parts[-1] in ("properties", "dependentRequired", "required", "anyOf"):
+            continue  # a property or an entry that happens to be named like a keyword
+        details = record.get("details", {})
+        here = result.schema.resolve(pointer)
+        if last == "properties":
+            assert details["judgment"] == "record"
+        elif last == "additionalProperties":
+            assert details["judgment"] == ("closed" if here.boolean is False else "map")
+        elif last in ("prefixItems", "items"):
+            assert details["judgment"] == ("tuple" if f"{owner}/prefixItems" in records else "list")
+        elif last in ("enum", "const"):
+            assert all(name in details for name in STATISTICS) and details["outcome"] == "closed" and details["technique"] == record["technique"]
+    # A Path judged open under the enum estimation is reported with its statistics.
+    rejected = {entry["path"]: entry["details"] for entry in result.report["rejected"] if entry["kind"] == "enum"}
+    for entry in result.report["decisions"]:
+        if entry["kind"] == "closed_or_open_enum" and entry["selected"] == "open" and enabled["values.enum_estimation"]:
+            assert all(name in rejected[entry["path"]] for name in STATISTICS)

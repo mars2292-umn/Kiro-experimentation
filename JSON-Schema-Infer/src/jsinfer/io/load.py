@@ -56,6 +56,9 @@ from jsinfer.io.ingest import ParseFailure, parse_document
 from jsinfer.io.validator import DEFAULT_DRAFT, Validator, declared_draft
 
 CHECKS: Final = ("json", "root", "meta")
+MAX_SCHEMA_DEPTH: Final = 255
+"""The deepest nesting of a schema document: what jsonschema-rs compiles. The schema of nested objects takes two
+levels for each level of the documents, so the limit of a document would refuse schemas the Inferrer emits."""
 OLDER_DRAFTS: Final = ("draft-04", "draft-06", "draft-07", "2019-09")
 # Keywords whose value is taken into the model as it is.
 VALUE_KEYWORDS: Final = ("type", "required", "enum", "const", "format", "pattern", *BOUND_KEYWORDS, "uniqueItems", "dependentRequired")
@@ -247,7 +250,7 @@ class SchemaLoader:
         document: Any = source
         if isinstance(source, bytes | str):
             try:
-                document, _ = parse_document(source.encode("utf-8") if isinstance(source, str) else source)
+                document, _ = parse_document(source.encode("utf-8") if isinstance(source, str) else source, MAX_SCHEMA_DEPTH)
             except ParseFailure as failure:
                 raise SchemaLoadError("json", failure.reason, failure.line, failure.column) from None
             except UnicodeEncodeError:

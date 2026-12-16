@@ -27,7 +27,7 @@ from jsinfer.io.ingest import DocumentStore
 from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter as kernel
 from jsinfer.pipeline.naive_merge import naive_merge
-from jsinfer.pipeline.soundness import run_soundness
+from jsinfer.pipeline.soundness import recompute_support, run_soundness
 from tests.strategies import document_collections
 
 TIGHT: list[dict[str, Any]] = [
@@ -43,7 +43,9 @@ TIGHT: list[dict[str, Any]] = [
 def tighten(root: SchemaNode, data: st.DataObject) -> None:
     """Add over-tight Constraints to some nodes of a Naive_Merge tree, in place."""
     model = SchemaModel(root)
-    nodes = [node for _, node in model.nodes()]
+    nodes = [node for _, node in model.nodes() if node.boolean is None]  # a boolean schema holds no keyword
+    if not nodes:
+        return
     for _ in range(data.draw(st.integers(1, 3), label="injections")):
         node = data.draw(st.sampled_from(nodes), label="node")
         way = data.draw(st.sampled_from(["keyword", "keyword", "type", "required", "closed", "items", "false"]), label="way")
@@ -106,7 +108,9 @@ def test_the_soundness_records_add_up(make_ctx: Any, documents: list[Any], max_p
     counted: list[int] = []
     count = kernel.keyword_count
     with mock.patch.object(kernel, "keyword_count", lambda held: counted.append(count(held)) or counted[-1]):
-        sound = run_soundness(model, DocumentStore.of([canonical_bytes(document) for document in documents]), flags, ctx)[0]
+        docs = DocumentStore.of([canonical_bytes(document) for document in documents])
+        sound = run_soundness(model, docs, flags, ctx)[0]
+    recompute_support(sound.model, docs, flags)
 
     # Every document that is not flagged validates, the token is that of the model returned, and the model given is as it was.
     at_last = validator.compile(SchemaEmitter().layout(sound.model)[0])
@@ -134,12 +138,10 @@ def test_the_soundness_records_add_up(make_ctx: Any, documents: list[Any], max_p
         assert 1 <= rounds <= counted[0] and len(counted) == 1 + 2 * rounds
         assert all(after < before for before, after in zip(counted[1::2], counted[2::2], strict=True))
 
-    # Every Constraint has a record, and the Support of each changed one was recomputed over the final schema.
+    # Every Constraint has a record, and its Support is that of the final schema.
     pointers = SchemaEmitter().layout(sound.model)[1]
     assert set(sound.model.provenance) == set(sound.model.constraints())
     for constraint, record in sound.model.provenance.items():
-        if not record.changes:
-            continue
         if constraint.keyword not in ("anyOf", "oneOf"):
             assert record.support.consistent == record.support.total
         owner = pointers[constraint].removesuffix(f"/{constraint.keyword}")

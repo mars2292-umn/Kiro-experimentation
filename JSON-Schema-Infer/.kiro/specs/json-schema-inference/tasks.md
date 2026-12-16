@@ -1354,8 +1354,8 @@ Conventions used by every task:
     - Still waiting: Schema_Versions and the combined schema (60), the cross-Path merge of 8.3 (46), the Semantic_Type_Classifier (57), the Corpus_Index and 24.9 (50), and the hybrid and `propertyNames` clauses (47, 42). 8.3 and 24.9 get no row from these properties in the matrix.
     - Checks: the five properties at 500 examples under two seeds with warnings as errors, eight mutants of the source (all killed), the whole suite, and `verify.py trace` (673 rows). The Dafny gate was not run: no Kernel file changed.
 
-- [ ] 26. Provenance finalization and the explanation file
-  - [ ] 26.1 Recompute Support and default Confidences in provenance finalization (`src/jsinfer/pipeline/soundness.py`, `src/jsinfer/core/provenance.py`)
+- [x] 26. Provenance finalization and the explanation file
+  - [x] 26.1 Recompute Support and default Confidences in provenance finalization (`src/jsinfer/pipeline/soundness.py`, `src/jsinfer/core/provenance.py`)
     - Add `finalize_provenance(model, docs, flags)` as the last step of the `Soundness` stage, after the digest token is taken. It changes only Provenance_Records.
     - Recompute the Support of every Constraint with `count_instances`, over the non-flagged Observations in the documents the Constraint's schema covers: `total` is the instances evaluated at the Constraint's node and `consistent` the instances that satisfy it. `consistent` never exceeds `total`, and `ratio` is `consistent / total` (1.0 when `total` is 0). A Constraint inside an `anyOf` or `oneOf` branch counts every instance the branch accepts.
     - A Constraint inside a `$defs` entry counts the instances of every referencing site; an unreferenced entry gets Support (0, 0). Constraints inside `not` get Support (0, 0), and Constraints inside `if` count every instance they see as consistent. The `format` or `pattern` inside `propertyNames` shares the record of the `propertyNames` Constraint, with one Support over the keys of the non-flagged objects.
@@ -1363,7 +1363,7 @@ Conventions used by every task:
     - Refresh Confidence to the Laplace value `(consistent + 1) / (total + 2)` when the record resolves no Decision_Point (Baseline_Rule records, annotations such as `x-latent-type`) or was resolved by priority or by a Fallback_Behavior, unless its Technique is in `KIND_SPECIFIC_CONFIDENCE`. MDL posteriors, Decision_Model probabilities, and kind-specific Confidences are left as the decision wrote them, relaxed records included. After the refresh, every record of the refreshed kinds must hold exactly the Laplace value of its Support. `KIND_SPECIFIC_CONFIDENCE` starts with `rules.cooccurrence`; a Technique that defines its own Confidence adds itself.
     - Unit tests: Support of a `required` entry, of a branch Constraint under overlapping `anyOf` branches, and of a Constraint under `not`.
     - _Requirements: 3.6, 26.2, 26.4_
-  - [ ] 26.2 Enforce exactly one Provenance_Record per Constraint (`src/jsinfer/core/provenance.py`, `src/jsinfer/pipeline/soundness.py`)
+  - [x] 26.2 Enforce exactly one Provenance_Record per Constraint (`src/jsinfer/core/provenance.py`, `src/jsinfer/pipeline/soundness.py`)
     - Enumerate the Constraints of a model by the Constraint table of the design (for example each `required` entry, each `anyOf` or `oneOf` element, each `dependentRequired` entry, each bound keyword, `$ref`, and the `x-` annotations that are Constraints). `$defs`, `$schema`, annotation keywords, and container keywords are not Constraints.
     - At the end of finalization, raise `ProvenanceError` when an emitted Constraint has no record or a record belongs to no emitted Constraint. The error fails the run as an `InferenceError` at stage `Soundness`.
     - Check the producer of each record: a registered Technique identifier, a fallback marker `fallback:<decision point>` with the Technique whose Fallback_Behavior applied, the fallback indicator, and the reason, or a Baseline_Rule marker (`baseline:type` on `type`, `baseline:required` on a `required` entry) with the Laplace Confidence, no fallback indicator, and no resolution. A marker never appears where a Technique identifier is expected, and a disabled Technique is named only inside a fallback indicator.
@@ -1371,37 +1371,46 @@ Conventions used by every task:
     - No Constraint is created without a decision behind it. A guard change of the removal loop converts a `oneOf` to `anyOf` in place, so each branch keeps its Provenance_Record, with the guard change appended to `changes`; the loop creates no `allOf` (24.5). The `allOf` entry that holds converted branches beside an existing `anyOf` arises only from a selected relaxation and takes that relaxation decision's record (24.4). No fallback indicator is invented for either, since no Technique was disabled or missing.
     - Unit tests: a model with a missing record and a model with an orphan record both raise `ProvenanceError`.
     - _Requirements: 26.1, 26.3, 26.10, 26.13, 28.11, 28.12_
-  - [ ] 26.3 Write and load the explanation file (`src/jsinfer/io/emit.py`, `src/jsinfer/io/explain.py`)
+  - [x] 26.3 Write and load the explanation file (`src/jsinfer/io/emit.py`, `src/jsinfer/io/explain.py`)
     - Implement `SchemaEmitter.explanation(model, pointers) -> bytes`: the document `{"format": 1, "records": {<JSON Pointer>: <Provenance_Record>}}`, with one entry per Constraint keyed by the JSON Pointer of the keyword, or of the array element within a keyword, that expresses the Constraint in the run's top-level emitted schema (the single schema, or the combined schema once 60 emits one).
     - Sort the pointers in code-point order and write with the same canonical encoder as schemas. No key points at an `x-provenance` keyword.
     - Refuse to write the explanation of a model in which a Constraint has no record or a record has no Constraint.
     - Implement `load_explanation(source) -> ExplanationFile`, which parses the file back into Provenance_Records so that writing the loaded records again gives identical bytes. Numbers are written exactly as loaded.
     - Add the explanation bytes to the output of the `Schema_Emitter` stage.
     - _Requirements: 26.5, 26.7, 26.8_
-  - [ ] 26.4 Embed inline provenance (`src/jsinfer/io/emit.py`)
+  - [x] 26.4 Embed inline provenance (`src/jsinfer/io/emit.py`)
     - When `output.inline_provenance` is on (default off), add one `x-provenance` keyword, last, to each schema object that holds at least one Constraint. Its value maps each Constraint's JSON Pointer relative to the schema object, with a leading `/` (`/type`, `/required/0`, `/anyOf/1`, `/dependentRequired/a~1b`), to the record, in code-point order. The object's pointer plus the key equals the explanation-file key, and each record equals its explanation-file entry.
     - Schema objects without Constraints and boolean schemas get no `x-provenance`. Refuse to write inline provenance for a model in which a Constraint has no record or a record has no Constraint, as for the explanation file.
     - The pointer map and the Validator's verdicts are the same with the setting on or off, and the Schema_Loader reads `x-provenance` as an `x-` annotation that Schema_Model equality ignores. With the setting off, the bytes are those of a layout without provenance.
     - `emit_schema(model, inline_provenance=...)` exposes the same switch to library callers.
     - _Requirements: 26.6, 26.11_
-  - [ ] 26.5 Implement `explain` (`src/jsinfer/io/explain.py`)
+  - [x] 26.5 Implement `explain` (`src/jsinfer/io/explain.py`)
     - Write `explain(schema, explanation, pointer) -> str`. An `os.PathLike` argument is read as a file and messages name its path; `bytes` and `str` are the document's content; parsed values and an `ExplanationFile` are accepted too. A `bytes` or `str` argument is never read as a path. The function returns the text and leaves the output streams to the caller. Re-export it from `core.provenance`.
     - Print every field the record holds as `name: value` in a fixed order, numbers exactly as the explanation file writes them: the producer (Technique identifier, fallback marker, or Baseline_Rule marker), the three Support values, the Confidence, and, when present, the fallback indicator, the resolution method, the candidates with their scores, and the sample counts.
     - Run the checks in the order `read`, `parse`, `syntax`, `resolve`, `entry`. Each failure raises an `ExplainError` naming the failed input and the cause, and nothing is returned.
     - A pointer that does not resolve to a Constraint is an error: a schema object (the root, `properties/<name>`, `$defs/<name>`, `prefixItems/<i>`), whose message lists that object's Constraint pointers; `x-provenance` or a location inside it; a keyword that is not a Constraint; a whole `required`, `dependentRequired`, `anyOf`, or `oneOf`; and a location inside a keyword's value.
     - Unit tests: one per check, and one per kind of non-Constraint pointer.
     - _Requirements: 26.9, 26.12_
-  - [ ] 26.6 Write property test for provenance completeness
+  - [x] 26.6 Write property test for provenance completeness
     - The clause on Constraints inside `$defs` waits for 46. The clause on closed Records runs with a stub Closed-or-Open-Record Decision_Model that closes a Record.
     - **Property 41: Provenance completeness**
     - **Validates: Requirements 4.1, 4.7, 7.1, 15.8, 26.1, 26.2, 26.13**
-  - [ ] 26.7 Write property test for explanation file integrity
+  - [x] 26.7 Write property test for explanation file integrity
     - **Property 42: Explanation file integrity**
     - **Validates: Requirements 26.5, 26.7, 26.8**
-  - [ ] 26.8 Write property test for annotation and report neutrality
+  - [x] 26.8 Write property test for annotation and report neutrality
     - The clause on disabling the nearest-schema lookup waits for 50.
     - **Property 43: Annotation and report neutrality**
     - **Validates: Requirements 25.5, 26.6, 26.11**
+  - As built (2026-12-15):
+    - `total` counts the values a keyword speaks of (strings for `maxLength`, objects for `required`, keys for `propertyNames`), as the records of 19 to 23 and the stage of 24 do, and not every instance at the node as the text of 26.1 says. In a document with Flagged_Items, a remaining value may violate a Constraint and is counted so.
+    - `recompute_support` counts the final model in a walk of its own, split over the workers. The partial recount that 24 did inside `run_soundness` is gone. The pipeline's `Soundness` stage calls `finalize_provenance` after `run_soundness`, once per covering schema. Constraints in overlapping `anyOf` branches now count every value the branch accepts; they had counted too few.
+    - Defect fixed: the record check found that with `decide.mdl` off, `enum` and `const` records still named `decide.mdl`, a disabled Technique (28.12). The producer is now `values.enum_estimation` when description length decided, whatever the state of `decide.mdl`.
+    - Defect fixed: the limit of 120 levels of 25 also applied to the Schema_Loader, which parses with the same function, so it refused schemas the tool had itself emitted for deep documents (a schema is about twice as deep as its documents). Schemas are now read up to 255 levels (`MAX_SCHEMA_DEPTH`), the depth jsonschema-rs compiles.
+    - `InferenceResult` gained `explanation_bytes`. `emit_schema(model, inline_provenance=...)` is in `io.emit`; the package exports are 27.1. Numbers inside `x-provenance` are written as in the explanation file and not canonicalized, so that the records are identical.
+    - Property 41 enumerates the Constraints by a reference reading of the design's table (`constraint_places` in `tests/pipeline_runs.py`) and compares every Support with a count of its own. Where over-tight Constraints are put into the model it checks the records' form only.
+    - Still waiting: Constraints inside `$defs` in whole runs (46; a unit test covers the counting), `propertyNames` in whole runs (42; likewise), the nearest-schema clause of Property 43 (50), and the combined schema (60). 26.1, 26.5, 26.9, 26.10 and 26.12 have secondary rows until 60, the CLI (27) and Property 48; 25.5 has none from Property 43.
+    - Checks: Properties 41 to 43 at 500 examples under three seeds with warnings as errors; eight mutants of the source (seven killed by the properties, the `propertyNames` one by a unit test); 1,500 random whole runs comparing recomputed with recorded Supports; the whole suite; `verify.py trace` (709 rows). The Dafny gate was not run: no Kernel file changed.
 
 - [ ] 27. Public API and CLI
   - [ ] 27.1 Define `InferenceResult` and `infer_files` (`src/jsinfer/__init__.py`, `src/jsinfer/pipeline/infer.py`)

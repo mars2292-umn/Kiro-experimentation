@@ -56,7 +56,7 @@ from jsinfer.io.ingest import STAGE as INGESTOR
 from jsinfer.io.ingest import DocumentStore, Ingestor, parse_document, record_failures
 from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
-from jsinfer.pipeline.soundness import Sound, flagged_places, run_soundness
+from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
 
@@ -173,6 +173,7 @@ class InferenceResult:
     document: Any  # the emitted schema document
     pointers: Mapping[ConstraintId, str]  # where each Constraint stands in it
     schema_bytes: bytes  # the bytes of `schema.json`
+    explanation_bytes: bytes  # the bytes of `explanation.json`
     versions: tuple[Any, ...] = ()  # the Schema_Versions, when change points were accepted
     combined: SchemaModel | None = None
     diffs: tuple[Any, ...] = ()
@@ -273,12 +274,23 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
     return models
 
 
-def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, Any, dict[ConstraintId, str]]:
-    written = emit_checked(sound.model, sound.token, ctx.report)
-    document, pointers = SchemaEmitter().layout(sound.model)
+def _make_sound(covers: list[tuple[SchemaModel, Sequence[int]]], docs: DocumentStore, ctx: Ctx) -> list[Sound]:
+    """The soundness stage: the models every document validates against, then the final Provenance_Records of each."""
+    sounds = run_soundness(covers, docs, ctx.flags, ctx)
+    workers, size = int(ctx.resources.read(resources.WORKERS)), int(ctx.resources.read(resources.CHUNK_SIZE))
+    for sound, (_, indices) in zip(sounds, covers, strict=True):
+        finalize_provenance(sound.model, docs, ctx.flags, indices=indices, workers=workers, chunk_size=size, enabled=ctx.enabled)
+    return sounds
+
+
+def _emit(sound: Sound, ctx: Ctx) -> tuple[bytes, bytes, Any, dict[ConstraintId, str]]:
+    emitter, inline = SchemaEmitter(), ctx.config.output.inline_provenance
+    written = emit_checked(sound.model, sound.token, ctx.report, inline_provenance=inline)
+    document, pointers = emitter.layout(sound.model, inline_provenance=inline)
+    explanation = emitter.explanation(sound.model, pointers)
     if ctx.enabled(NEAREST_TECHNIQUE):
         raise NotImplementedError(f"Technique {NEAREST_TECHNIQUE} is registered as implemented and has no step after emission")
-    return written, document, pointers
+    return written, explanation, document, pointers
 
 
 def run_pipeline(
@@ -308,11 +320,11 @@ def run_pipeline(
     stages.run(OUTLIER_DETECTOR, lambda: _detect_outliers(store, ctx))
     segments = stages.run(VERSION_DETECTOR, lambda: _detect_versions(store, ctx))
     models = stages.run(STRUCTURE_ANALYZER, lambda: _analyze(store, segments, ctx))
-    (sound,) = stages.run(SOUNDNESS, lambda: run_soundness(list(zip(models, segments, strict=True)), docs, ctx.flags, ctx))
-    written, document, pointers = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
+    (sound,) = stages.run(SOUNDNESS, lambda: _make_sound(list(zip(models, segments, strict=True)), docs, ctx))
+    written, explanation, document, pointers = stages.run(SCHEMA_EMITTER, lambda: _emit(sound, ctx))
     report.status_ok()
     report.run_exempt(finished=_now())
-    result = InferenceResult(sound.model, report.build(), config, document, pointers, written)
+    result = InferenceResult(sound.model, report.build(), config, document, pointers, written, explanation)
 
     if observers:
         flagged = flagged_places(docs, ctx.flags)

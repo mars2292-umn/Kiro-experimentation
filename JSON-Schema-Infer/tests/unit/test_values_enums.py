@@ -79,8 +79,8 @@ def test_a_closed_enum_lists_each_value_once_in_canonical_order(make_ctx) -> Non
     decision = decide(ctx, ["b", 2, "a", 2.0, "b", "a", None, None, True, True] * 3)
     assert decision.closed and (decision.keyword, decision.value) == ("enum", [None, True, 2, "a", "b"])
     record = decision.record
-    assert record.support == Support(30, 30) and record.technique == "decide.mdl" and record.resolution.method == "mdl"
-    assert record.details == {"n": 30, "S_obs": 5, "f1": 0, "f2": 0, "good_turing": 0.0, "chao1": 5.0, "outcome": "closed", "technique": "decide.mdl"}
+    assert record.support == Support(30, 30) and record.technique == "values.enum_estimation" and record.resolution.method == "mdl"
+    assert record.details == {"n": 30, "S_obs": 5, "f1": 0, "f2": 0, "good_turing": 0.0, "chao1": 5.0, "outcome": "closed", "technique": "values.enum_estimation"}
     assert {c.outcome for c in record.resolution.candidates} == {"closed", "open"}
     assert record.fallback == FallbackInfo("decide.dm_closed_enum", "disabled")
     report = ctx.report.build()
@@ -162,7 +162,7 @@ def test_without_the_model_the_lower_description_length_wins(make_ctx) -> None:
     scores = {c["outcome"]: c["score"] for c in entry["candidates"]}
     assert not decision.closed and entry["method"] == "mdl" and scores["open"] < scores["closed"]
     (rejected,) = ctx.report.build()["rejected"]
-    assert rejected["details"]["technique"] == "decide.mdl" and rejected["candidate"] == {"keyword": "enum", "distinct": 40}
+    assert rejected["details"]["technique"] == "values.enum_estimation" and rejected["candidate"] == {"keyword": "enum", "distinct": 40}
 
 
 def test_equal_description_lengths_are_open(make_ctx) -> None:

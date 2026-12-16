@@ -84,7 +84,8 @@ def test_every_document_that_is_not_flagged_is_accepted(
 
     # The emitted model is the one the last clean pass saw; a model changed after it is refused.
     assert result.schema is not None and done.token.digest == model_digest(result.schema)
-    assert emit_checked(result.schema, done.token, ReportBuilder()) == result.schema_bytes
+    inline = result.config.output.inline_provenance
+    assert emit_checked(result.schema, done.token, ReportBuilder(), inline_provenance=inline) == result.schema_bytes
     later = copy.copy(result.schema)
     later.root = changed(result.schema.root, data)
     with pytest.raises(InferenceError) as caught:

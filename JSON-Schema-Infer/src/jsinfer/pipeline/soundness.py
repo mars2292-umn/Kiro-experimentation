@@ -26,6 +26,11 @@ Order independence
     the entry. The values of a group are a multiset. Nothing but the listed
     document indices depends on the order of the documents.
 
+Provenance
+    ``finalize_provenance`` is the last step of the stage, made by the
+    pipeline once the token is taken. It recomputes the Support of every
+    Constraint over the documents and checks that each has one record.
+
 Counting
     Each changed Constraint is one record: a relaxation step and each guard
     change it needs (a ``oneOf`` converted, a ``not`` removed) are records
@@ -34,7 +39,7 @@ Counting
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, NoReturn
 
@@ -43,9 +48,18 @@ from jsinfer.core.determinism import sorted_canonical_bytes
 from jsinfer.core.jsonvalue import JType, jtype
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import ELEM_STEP, MAPVAL_STEP, ROOT, Path, ShapePath, key_step
-from jsinfer.core.provenance import MONOTONICITY, CandidateScore, ProvenanceRecord, RelaxationRecord, Support
+from jsinfer.core.provenance import (
+    MONOTONICITY,
+    CandidateScore,
+    ProvenanceRecord,
+    RelaxationRecord,
+    Support,
+    check_complete,
+    check_records,
+    with_support,
+)
 from jsinfer.core.report import InferenceError
-from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, resolve_pointer, walk
+from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, constraints_of, resolve_pointer, walk
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.core.workers import StageError, chunks, run_chunks
 from jsinfer.decide import relax
@@ -241,8 +255,7 @@ class _Walk:
         """``accepted`` is True when the node is known to accept the value, and None when that must be found out."""
         if accepted is None:
             accepted = self.accepts(node, value, place)
-        if self.wanted is None or node.nid in self.wanted:
-            self.found.setdefault(node.nid, []).append(Instance(self.doc, path, self.clean(value, place), accepted))
+        self.see(node, value, path, place, accepted)
         if node.boolean is not None:
             return
         # A value the node accepts is accepted by every subschema it must satisfy; of a rejected one that is not known.
@@ -266,6 +279,11 @@ class _Walk:
             self.members(kw, value, path, place, known)
         elif isinstance(value, list):
             self.elements(kw, value, path, place, known)
+
+    def see(self, node: SchemaNode, value: Any, path: Path, place: Place, accepted: bool) -> None:
+        """One value ``node`` is evaluated on."""
+        if self.wanted is None or node.nid in self.wanted:
+            self.found.setdefault(node.nid, []).append(Instance(self.doc, path, self.clean(value, place), accepted))
 
     def members(self, kw: Mapping[str, Any], value: dict[str, Any], path: Path, place: Place, known: bool | None) -> None:
         properties, patterns = kw.get("properties", {}), kw.get("patternProperties", {})
@@ -350,36 +368,154 @@ def instances_of(instances: Instances, nid: int, failures: Sequence[tuple[int, A
     return replace(root_view(build_store(values, max(1, len(values))), FlagSet()), path=path)
 
 
+# ---------------------------------------------------------------------------
+# Provenance finalization
+# ---------------------------------------------------------------------------
+
 # The values a keyword says something about; a keyword not listed speaks of every value.
-_STRINGS: Final = ("format", "pattern", "minLength", "maxLength")
+_STRINGS: Final = ("format", "pattern", "minLength", "maxLength", "x-latent-type")
 _NUMBERS: Final = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum")
 _OBJECTS: Final = (
     "properties", "patternProperties", "additionalProperties", "propertyNames", "required", "dependentRequired", "minProperties", "maxProperties",
 )  # fmt: skip
-_ARRAYS: Final = ("prefixItems", "items", "contains", "minItems", "maxItems", "uniqueItems")
+_ARRAYS: Final = ("prefixItems", "items", "contains", "minItems", "maxItems", "uniqueItems", "x-array-pattern")
+_SPEAKS_OF: Final[dict[str, tuple[JType, ...]]] = {
+    keyword: kinds
+    for keywords, kinds in ((_STRINGS, (JType.STRING,)), (_NUMBERS, (JType.INTEGER, JType.NUMBER)), (_OBJECTS, (JType.OBJECT,)), (_ARRAYS, (JType.ARRAY,)))
+    for keyword in keywords
+}
+# What a keyword is judged together with.
+_BESIDE: Final = {"additionalProperties": ("properties", "patternProperties")}
+# Keywords that speak of the keys or the size: a flagged member's key is held, and a flagged element has its place.
+_OF_THE_WHOLE: Final = ("required", "dependentRequired", "minProperties", "maxProperties", "minItems", "maxItems")
 
 
-def _speaks_of(keyword: str, value: Any) -> bool:
-    kind = jtype(value)
-    for keywords, kinds in (
-        (_STRINGS, (JType.STRING,)), (_NUMBERS, (JType.INTEGER, JType.NUMBER)), (_OBJECTS, (JType.OBJECT,)), (_ARRAYS, (JType.ARRAY,)),
-    ):  # fmt: skip
-        if keyword in keywords:
-            return kind in kinds
-    return True
+@dataclass
+class Tally:
+    """What provenance finalization counts: per node, the values it is evaluated on; per Constraint, those that violate it."""
+
+    seen: dict[int, dict[JType, int]] = field(default_factory=dict)
+    refused: dict[int, int] = field(default_factory=dict)  # the values the node as a whole rejects
+    violated: dict[ConstraintId, int] = field(default_factory=dict)
+
+    def add(self, other: Tally) -> None:
+        for nid, kinds in other.seen.items():
+            held = self.seen.setdefault(nid, {})
+            for kind, count in kinds.items():
+                held[kind] = held.get(kind, 0) + count
+        for nid, count in other.refused.items():
+            self.refused[nid] = self.refused.get(nid, 0) + count
+        for constraint, count in other.violated.items():
+            self.violated[constraint] = self.violated.get(constraint, 0) + count
+
+    def total(self, nid: int, kinds: Sequence[JType] | None = None) -> int:
+        held = self.seen.get(nid, {})
+        return sum(held.values()) if kinds is None else sum(held.get(kind, 0) for kind in kinds)
 
 
-def support_of(model: SchemaModel, constraint: ConstraintId, instances: Instances) -> Support:
-    """The Support of one Constraint over the instances of a clean pass.
+class _Count(_Walk):
+    """The walk that keeps counts and no values."""
 
-    The total is the node's values the keyword speaks of, all of them consistent. A branch of an ``anyOf`` or
-    ``oneOf`` is consistent with the values it accepts.
+    def __init__(self, root: SchemaNode, validator: Validator) -> None:
+        super().__init__(root, validator, None)
+        self.tally = Tally()
+        # A value the `if` rejects is no evidence against the Constraints inside it.
+        self.tried = {inner.nid: True for _, node in walk(root) if isinstance(node.kw.get("if"), SchemaNode) for _, inner in walk(node.kw["if"])}
+
+    def see(self, node: SchemaNode, value: Any, path: Path, place: Place, accepted: bool) -> None:
+        kinds, kind = self.tally.seen.setdefault(node.nid, {}), jtype(value)
+        kinds[kind] = kinds.get(kind, 0) + 1
+        if accepted or node.nid in self.tried:
+            return
+        self.tally.refused[node.nid] = self.tally.refused.get(node.nid, 0) + 1
+        for constraint in constraints_of(node):
+            speaks = kind in _SPEAKS_OF.get(constraint.keyword, (kind,))
+            if speaks and constraint.keyword not in ("anyOf", "oneOf", "propertyNames") and not self.holds(node, constraint, value, place):
+                self.tally.violated[constraint] = self.tally.violated.get(constraint, 0) + 1
+
+    def holds(self, node: SchemaNode, constraint: ConstraintId, value: Any, place: Place) -> bool:
+        """Whether the value satisfies one Constraint of the node, Flagged_Items inside it aside."""
+        keyword, item, kw = constraint.keyword, constraint.item, node.kw
+        if keyword in ("prefixItems", "items"):
+            prefix = kw.get("prefixItems", [])
+            below = prefix if keyword == "prefixItems" else [None] * len(prefix) + [kw["items"]] * max(0, len(value) - len(prefix))
+            pairs = enumerate(zip(value, below, strict=False))
+            return all((*place, at) in self.flagged or on is None or self.accepts(on, element, (*place, at)) for at, (element, on) in pairs)
+        held = [item] if keyword == "required" else {item: kw[keyword][item]} if keyword == "dependentRequired" else kw[keyword]
+        alone = {keyword: held, **{name: kw[name] for name in _BESIDE.get(keyword, ()) if name in kw}}
+        if self.defs:
+            alone["$defs"] = self.defs
+        compiled = self.validator.compile(SchemaEmitter().layout(SchemaNode(kw=alone))[0])
+        return self.validator.is_valid(compiled, value if keyword in _OF_THE_WHOLE else self.clean(value, place))
+
+
+_Unit = tuple[SchemaNode, list[tuple[int, bytes, Mapping[Place, bool]]]]
+
+
+def _count_unit(unit: _Unit) -> Tally:
+    root, documents = unit
+    counting = _Count(root, Validator())
+    for index, raw, inside in documents:
+        # After a clean pass the schema accepts every document that holds no Flagged_Item.
+        counting.document(index, parse_document(raw)[0], inside, None if inside else True)
+    return counting.tally
+
+
+def _support(nodes: Mapping[int, SchemaNode], constraint: ConstraintId, tally: Tally) -> Support:
+    node, keyword = nodes[constraint.nid], constraint.keyword
+    if keyword in ("anyOf", "oneOf"):  # a branch is consistent with the values it accepts
+        return Support(tally.total(node.kw[keyword][constraint.item].nid), tally.total(node.nid))
+    if keyword == "propertyNames":  # the keys, not the objects
+        inner = node.kw[keyword].nid
+        return Support(tally.total(inner) - tally.refused.get(inner, 0), tally.total(inner))
+    total = tally.total(node.nid, _SPEAKS_OF.get(keyword))
+    return Support(total - tally.violated.get(constraint, 0), total)
+
+
+def recompute_support(
+    model: SchemaModel, docs: DocumentStore, flags: FlagSet, *, indices: Iterable[int] | None = None, workers: int = 1, chunk_size: int = 2000
+) -> None:
+    """Recompute the Support of every Provenance_Record over the final model, and the default Confidences with it.
+
+    The model accepts every covered document that is not a Flagged_Document. The total of a Constraint is the
+    non-flagged values at its node that its keyword speaks of (strings for ``maxLength``, objects for
+    ``required``), or the keys for ``propertyNames``; a Constraint in a ``$defs`` entry counts those of every
+    referencing site, and one inside ``not`` counts none. Counting is by document, so it is split into chunks.
     """
-    seen = [instance for instance in instances.get(constraint.nid, ()) if _speaks_of(constraint.keyword, instance.value)]
-    if constraint.keyword in ("anyOf", "oneOf"):
-        owner = next(node for _, node in model.nodes() if node.nid == constraint.nid)
-        return Support(len(instances.get(owner.kw[constraint.keyword][constraint.item].nid, ())), len(seen))
-    return Support(len(seen), len(seen))
+    flagged = flagged_places(docs, flags)
+    covered = [index for index in (int(index) for index in (range(len(docs)) if indices is None else indices)) if index not in flagged.whole]
+    units = [
+        (model.root, [(index, docs.raw(index), flagged.inside.get(index, {})) for index in covered[span.start : span.stop]])
+        for span in chunks(len(covered), chunk_size)
+    ]
+    tally = Tally()
+    for part in run_chunks(_count_unit, units, workers, STAGE):
+        tally.add(part)
+    nodes = {node.nid: node for _, node in model.nodes()}
+    for constraint, record in model.provenance.items():
+        if constraint.nid in nodes:  # any other is an orphan, which the check that follows reports
+            model.provenance[constraint] = with_support(record, _support(nodes, constraint, tally))
+
+
+def finalize_provenance(
+    model: SchemaModel, docs: DocumentStore, flags: FlagSet, *, indices: Iterable[int] | None = None, workers: int = 1, chunk_size: int = 2000,
+    enabled: Callable[[str], bool] = lambda technique: True,
+) -> None:  # fmt: skip
+    """The last step of the stage, after the token is taken: Supports, default Confidences, and one sound record per Constraint.
+
+    Only Provenance_Records change. The ``format`` or ``pattern`` of a ``propertyNames`` shares the record of the
+    ``propertyNames``. ``enabled`` says whether the run enables a Technique. Raises ``ProvenanceError``.
+    """
+    for _, node in model.nodes():
+        names = node.kw.get("propertyNames")
+        record = model.provenance.get(ConstraintId(node.nid, "propertyNames"))
+        if isinstance(names, SchemaNode) and record is not None:
+            for keyword in ("format", "pattern"):
+                if keyword in names.kw:
+                    model.provenance.setdefault(ConstraintId(names.nid, keyword), record)
+    check_complete(model.constraints(), model.provenance)
+    recompute_support(model, docs, flags, indices=indices, workers=workers, chunk_size=chunk_size)
+    check_records(model.provenance, enabled)
 
 
 # ---------------------------------------------------------------------------
@@ -409,7 +545,6 @@ class _Run:
     relaxations: int = 0
     removals: int = 0
     passes: int = 0
-    touched: dict[ConstraintId, bool] = field(default_factory=dict)  # the Constraints whose record received a change
 
     # --- passes -----------------------------------------------------------------------------------
 
@@ -434,7 +569,6 @@ class _Run:
                 self.remove_round(result.groups)
             result = self.validate()
         token = CleanPass(model_digest(self.model))
-        self.recompute_support()
         self.ctx.report.soundness("counts", None, {
             "version": self.version, "flagged": first.flagged, "validated": first.validated, "failed_first_pass": len(first.failed),
             "relaxations": self.relaxations, "removals": self.removals, "passes": self.passes, "limit_reached": limit_reached,
@@ -499,7 +633,6 @@ class _Run:
             # A Constraint the change created has no other producer than the decision.
             if constraint not in arrived and template is not None:
                 records.setdefault(constraint, template.record(Support(0, 0)))
-                self.touched[constraint] = True
         for change in changes:
             record_of = RelaxationRecord(change.kind, change.before, change.after, group.documents, shown_by, scores, change.removed)
             for constraint in (_follow(new.moved, constraint) for constraint in change.after_ids):
@@ -509,9 +642,7 @@ class _Run:
                     records[constraint] = template.record(Support(0, 0))
                 if constraint in records:
                     records[constraint] = records[constraint].with_change(record_of)
-                    self.touched[constraint] = True
             self.report_change(change, group, shown_by, path, scores, removal=template is None and change.removed)
-        self.touched = {held: True for held in (_follow(new.moved, constraint) for constraint in self.touched) if held in now}
         model.provenance.update(records)
         self.model = model
 
@@ -572,22 +703,6 @@ class _Run:
         if kernel.to_root(SchemaModel(draft.root)) != root:
             raise RelaxationError(f"the removal of {keyword!r} differs from the Kernel's")
 
-    # --- the end of the stage -----------------------------------------------------------------------
-
-    def recompute_support(self) -> None:
-        """The Support of every Constraint whose record received a change, over the final model. Confidences stay."""
-        touched = sorted(constraint for constraint in self.touched if constraint in self.model.provenance)
-        if not touched:
-            return
-        wanted = {constraint.nid: True for constraint in touched}
-        for _, node in walk(self.model.root):
-            if node.nid in wanted:
-                wanted.update({branch.nid: True for keyword in ("anyOf", "oneOf") for branch in node.kw.get(keyword, ())})
-        instances = _instances(self.model, self.docs, self.flagged, self.indices, self.ctx.validator, True, list(wanted))
-        for constraint in touched:
-            record = self.model.provenance[constraint]
-            self.model.provenance[constraint] = replace(record, support=support_of(self.model, constraint, instances))
-
 
 def _follow(moved: Mapping[ConstraintId, ConstraintId], constraint: ConstraintId) -> ConstraintId:
     while constraint in moved:
@@ -601,8 +716,8 @@ def run_soundness(
     """Make every covering schema accept every covered document that is not a Flagged_Document.
 
     Returns one model with its token per covering schema (one for a single model), and writes the counts and the
-    changes to the report. The given models are not changed. ``inducer`` re-induces a Pattern from strings; the
-    candidate is offered only while ``values.pattern`` is in effect.
+    changes to the report. The Supports of the records are those ``finalize_provenance`` is still to recompute.
+    The given models are not changed. ``inducer`` re-induces a Pattern from strings; the candidate is offered only while ``values.pattern`` is in effect.
 
     Raises ``InferenceError`` at stage ``Soundness`` for a schema outside the Kernel_Fragment or not Guarded,
     which is asked before the first pass whether or not a document fails, and for any internal error.

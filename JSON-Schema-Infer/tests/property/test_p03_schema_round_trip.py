@@ -71,7 +71,7 @@ def _inferred_leg(documents: list[Any], values: dict[str, Any], models: dict[str
     result = run(documents, {**values, "model_bundle": bundle}, models).result
     assert result.schema is not None
     assert_round_trip(result.schema)
-    assert EMITTER.emit(result.schema) == result.schema_bytes
+    assert EMITTER.emit(result.schema, inline_provenance=result.config.output.inline_provenance) == result.schema_bytes
     loaded = LOADER.load(json.loads(result.schema_bytes))  # from the bytes, as a reader of `schema.json` has them
     assert loaded.fully_supported and loaded == result.schema
 
