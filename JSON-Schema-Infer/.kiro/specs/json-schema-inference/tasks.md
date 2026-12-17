@@ -2097,7 +2097,7 @@ Conventions used by every task:
     - Checks: the tests of the module (124), Property 55 at 500 examples, the source lint, `verify.py trace`, and 49 mutants: 48 killed, and one that changes nothing (`<` for `<=` at the site limit, where choosing all of the sites gives all of them). The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 37. Metrics and bootstrap statistics
-  - [ ] 37.1 Implement the verdict metrics (`src/jsinfer/bench/metrics.py`)
+  - [x] 37.1 Implement the verdict metrics (`src/jsinfer/bench/metrics.py`)
     - `recall(verdicts)`: accepted Positive_Documents divided by all Positive_Documents. `negative_rejection(verdicts)`: rejected Negative_Documents divided by all retained Negative_Documents. `harmonic(r, n)`: `2·r·n / (r + n)`, and 0 when both are 0.
     - Every verdict comes from the Validator with `format` asserted, whatever draft the evaluated schema declares, so a value that violates a declared Format counts as a rejection.
     - A zero denominator gives undefined (`None`), never 0 or 1. The harmonic mean is undefined when either input is undefined.
@@ -2106,20 +2106,20 @@ Conventions used by every task:
     - `mean_defined(values)`: the mean over the values that are numbers, the count that contributed, and the count of undefined values; undefined when no value contributes. Every aggregate of 40.1 uses it.
     - Unit tests: the formulas on hand-computed vectors, R = N = 0, each zero-denominator case, the fold forms, and `mean_defined` on a list with undefined entries.
     - _Requirements: 31.3, 31.4, 31.5, 31.6, 31.14, 32.8, 33.7, 33.9_
-  - [ ] 37.2 Implement Judgment_Call accuracy (`src/jsinfer/bench/metrics.py`)
+  - [x] 37.2 Implement Judgment_Call accuracy (`src/jsinfer/bench/metrics.py`)
     - For an inferred schema and a ground-truth schema, call `derive_labels` (31) on both, so the inferred outcome uses the same schema-keyword rules as the ground-truth labels.
     - For each Judgment_Call kind, accuracy is the fraction of ground-truth Paths with a known label of that kind at which the inferred schema has the same Path and the same outcome. A labeled Path absent from the inferred schema counts as incorrect, and so does an inferred label of unknown.
     - A kind with no known ground-truth label gives undefined.
     - Unit tests: a schema against itself (1 for every kind with a known label), a missing Path, a flipped outcome per kind, and a kind with no label.
     - _Requirements: 31.9, 31.14_
-  - [ ] 37.3 Implement Constraint precision and recall (`src/jsinfer/bench/metrics.py`)
+  - [x] 37.3 Implement Constraint precision and recall (`src/jsinfer/bench/metrics.py`)
     - Extract from a Schema_Model, with `$ref` expanded and Paths stepped as in label derivation, the Constraints of each kind: required fields, Formats, Closed_Enums, Tagged_Unions, Co_Occurrence_Rules, Exclusion_Rules, and bounds. Align inferred Paths to ground-truth Paths with `align()` (32).
     - Two Constraints match when they are at the same Path and agree on: the field name (required fields); the Format value (Formats); the value set under `enum` equality (Closed_Enums, with `const` as a one-value set); the Discriminator and its value set (Tagged_Unions); the antecedent and the implied fields (Co_Occurrence_Rules); the set of mutually exclusive fields or Field_Groups (Exclusion_Rules); the bound keyword, whatever its value (bounds).
     - A Tagged_Union is read from an `anyOf` or `oneOf` whose object branches all require one common property and constrain it with `const` or `enum` to pairwise disjoint value sets. An Exclusion_Rule is read from a `not` over a `required` set and from a `oneOf` whose branches each require the fields of a different member (a branch may also declare the fields of the other members `false` under `properties`, the form the Schema_Emitter writes); both forms give the same set of members.
     - Precision per kind is matched inferred Constraints over inferred Constraints; recall is matched ground-truth Constraints over ground-truth Constraints. Either is undefined when its denominator is zero.
     - Unit tests: one matching and one non-matching pair per kind, bounds matching across different values, a schema against itself (precision and recall 1), and both zero-denominator cases.
     - _Requirements: 31.10, 31.14_
-  - [ ] 37.4 Implement schema size and description length (`src/jsinfer/bench/metrics.py`)
+  - [x] 37.4 Implement schema size and description length (`src/jsinfer/bench/metrics.py`)
     - `schema_size(document)`: the number of JSON Schema keyword occurrences in the emitted schema, including those under `$defs`; property names and definition names are not keywords.
     - `description_length(document, docs_jsonl)`: load the schema with the Schema_Loader, ingest and flatten the system's training Document_Collection, and return the bits the MDL_Scorer computes for the schema with that collection. A schema the loader marks partially supported is scored on its loaded part, and the result records that.
     - A schema that cannot be scored gives a missing value with the reason, not an error.
@@ -2143,6 +2143,16 @@ Conventions used by every task:
     - Add the second clause to the test written in 31: for any supported schema, the Judgment_Call accuracy of 37.2 of the schema against itself is 1 for every kind with at least one known label.
     - **Property 34: Label derivation is consistent**
     - **Validates: Requirements 22.4, 22.5, 31.9**
+  - As built (2026-12-17, 37.1 to 37.4):
+    - A metric is a number, `None` for undefined (a zero denominator), or `Unavailable(reason)` for what could not be computed. `mean_defined` returns the mean, the count that contributed, the count of undefined values and, as a fourth figure, the count of unavailable ones.
+    - A verdict is a `bool`, `True` for accepted. `verdicts(schema, documents)` is the one place that asks the Validator; `recall` and `negative_rejection` take the verdicts of the positive and of the negative documents.
+    - `per_operator` returns an entry for each of the fourteen operators in registry order, with the produced and rejected counts; its `rate` is `None` for "not applicable".
+    - `real_metrics(held_out, negatives_by_fold)` takes the verdict of each positive document from the schema of the fold that holds it out, and for each fold the verdicts of its schema for the dataset's Negative_Documents.
+    - `judgment_accuracy` and `constraint_scores` take Schema_Models and walk them under `synth.max_depth` and `synth.max_nodes`, the bounds the generator's labels are derived under. Judgment_Call accuracy compares at the same Path, with no alignment, as 31.9 says; only the Constraints are aligned with `align()`.
+    - Constraints are read from every schema object that speaks of the value at a Path. An inferred Constraint at a Path that stands for no ground-truth Path matches nothing and counts against precision. A `const` is a Closed_Enum of one value, so the Discriminator of a Tagged_Union is also counted as a Closed_Enum in each branch.
+    - `schema_size` counts every member of every schema object as one keyword occurrence, whatever its name, and looks for subschemas where any draft puts them (`definitions`, `dependencies`, an array under `items`).
+    - `description_length` takes the schema document and the collection as bytes or as a path, and returns the bits with the model and data parts, whether the schema was loaded in part, and what was left out.
+    - Checks: the tests of the module (41), the source lint, `verify.py trace`, and 51 mutants, all killed. Property 53 comes with 37.5. The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 38. Run isolation, Baseline_Adapters (Naive_Merge, JSONoid and its variants), and certification of benchmark runs
   - [ ] 38.1 Build the measured child-process runner (`src/jsinfer/bench/measure.py`)
