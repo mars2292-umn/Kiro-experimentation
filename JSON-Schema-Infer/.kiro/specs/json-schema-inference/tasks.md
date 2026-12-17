@@ -1853,10 +1853,35 @@ Conventions used by every task:
     - Training the fixture corpus spends most of its time in featurization: 5.7 of 8 s for 75 collections with 4 workers at the default sizes.
     - Checks: every test that uses a changed fixture or touched module, the integration tests, and Properties 8, 9, 32, 33 and 35, on CPython 3.11 and 3.14; `verify.py trace`. Of 23 mutants 22 are killed; the one left removes a flush of the console output. The whole suite and the proof gate were not run (checkpoint 34).
 
-- [ ] 34. Checkpoint (M3): the learning loop trains and serves Decision_Models
+- [x] 34. Checkpoint (M3): the learning loop trains and serves Decision_Models
   - All unit, property, and integration tests pass, including Properties 33, 34, 35, and 38, the tiny training run, and the Trainer reproducibility test; `scripts/verify.py verify` passes; `scripts/verify.py trace` resolves the evidence of every criterion added in this milestone, with 22.7 carried by a primary row of method Checked.
   - An inference run with `tiny_bundle` uses the Decision_Models and still satisfies the soundness and reproducibility properties of the earlier milestones; a run with `empty_bundle` completes on the Fallback_Behaviors; each of the two runs produces a Certificate that `jsinfer certify` accepts.
   - Raise with the user: the provisional default of `train.max_schemas` and the other training caps; the content of the name-to-semantic-type mapping; the rule for fitting two Learned_Thresholds of one Technique (32.8); scoring the co-occurrence objective by derivability, so that a source schema's rules and the canonical subset of 9.5 are compared by what they imply (32.8); that featurization runs without a Model_Bundle, so the grouping Techniques that need Learned_Thresholds are not in effect while training examples are recorded; that an internal error of an inference run inside featurization fails the training run (32.2); and the validation metrics (accuracy, macro-F1, expected calibration error) of each Decision_Model per Judgment_Call kind, and any kind whose model was omitted, with the reason.
+  - Result (2026-12-16):
+    - Tests. The whole suite (3,099 tests) passes under the `ci` profile on CPython 3.11.17 and 3.14.11, both on macOS arm64, with none skipped. The other cells of the matrix run in CI, which has not run on these commits: nothing has been pushed. From here on local runs use 3.14 only (the user's decision).
+    - `scripts/verify.py verify` passes: 1,760 proofs, no escapes, the 12 compiled files byte-identical to the compiler's output, and the stamp unchanged.
+    - `scripts/verify.py trace` passes over 912 rows; 22.7 has its primary row of method Checked. Every criterion the tasks of this milestone name has a row. Without a primary row are 21.1 to 21.5, 21.7 and 21.9, which also cover artifacts built in 49, 50 and 57; 29.9, measured in 62; and 31.9, which the harness completes.
+    - End to end. `jsinfer train` made a bundle, and 60 new documents of each of the 28 usable fixture schemas were run on it and on the empty bundle, with 1 and with 3 workers. All 112 runs exited 0. The schema, the explanation and the Certificate do not depend on the worker count, every schema accepts its documents, and `jsinfer certify` accepts every Certificate. On the trained bundle the models decided 240 of the Judgment_Calls; on the empty one MDL decided all of them.
+    - The Decision_Models on the fixture corpus, at the default settings (25 schemas, seed 0):
+
+      | Kind | Training examples | Validation examples | Accuracy | Macro-F1 | ECE before | ECE after |
+      |---|---|---|---|---|---|---|
+      | Record-or-Map | 88 record, 24 map | 57 | 0.965 | 0.955 | 0.020 | 0.044 |
+      | Closed-or-Open-Record | 62 closed, 19 open | 36 | 0.750 | 0.429 | 0.214 | 0.063 |
+      | Tuple-or-List | 14 tuple, 46 list | 31 | 0.903 | 0.892 | 0.069 | 0.122 |
+      | Closed-or-Open-Enum | 30 closed, 24 open | 28 | 0.821 | 0.821 | 0.114 | 0.145 |
+      | Merge-or-Split | 1 merged, 7 split | 4 | 0.750 | 0.429 | 0.125 | 0.067 |
+
+      No kind is omitted at these settings. With `tests/fixtures/tiny-train.toml` Merge-or-Split is, since no training example is `merged`.
+    - Two of these models have learned nothing: Closed-or-Open-Record and Merge-or-Split always give the more frequent class, for the seeds 0, 1 and 2. For the Record it is the amount of data: the open examples come from four training schemas, and with 10 collections per schema in place of 3 the model predicts both classes (accuracy 0.82, area under the ROC curve 0.86). Merge-or-Split has too few examples to tell. Nothing in a training run says so yet but the macro-F1.
+  - Raised with the user (2026-12-16), to be decided:
+    - The caps `train.max_schemas` 2,000, `synth.collections_per_schema` 3, `synth.max_nodes` 2,000, `synth.max_schema_nodes` 200,000, `synth.doc_attempts` 50, 40 documents per collection, and `train.grid_steps` 32, provisional until 62.
+    - The table `SEMANTIC_NAMES`. A field without a Format that gets its semantic type from its name gets arbitrary words as values (`country`: `hkjkpymqbte`), so the classifier of 57 would learn such words as country codes.
+    - Two Learned_Thresholds of one Technique are fitted one after the other, in order of name, the later one given the fitted value of the earlier.
+    - The co-occurrence objective counts a rule as right when the declared rules imply it.
+    - The grouping Techniques that need Learned_Thresholds are not in effect while training examples are recorded, so Merge-or-Split sees only the groupings of the Bernoulli mixture.
+    - An internal error of an inference run inside featurization fails the whole training run.
+    - A model that always gives one class is stored and used like any other.
 
 ### M4: Harness
 
