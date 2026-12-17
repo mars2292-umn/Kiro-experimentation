@@ -46,6 +46,19 @@ SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
 ECE_BINS: Final = "ece.bins"
 TRAIN_MAX_SCHEMAS: Final = "train.max_schemas"
 TRAIN_GRID_STEPS: Final = "train.grid_steps"
+SPLIT_TRAIN: Final = "split.train"
+SPLIT_VAL: Final = "split.val"
+SPLIT_HELDOUT: Final = "split.heldout"
+SPLIT_MAX_CUTOFF: Final = "split.max_cutoff"
+NEAREST_MAX_PATHS: Final = "nearest.max_paths"
+NEAREST_REF_DEPTH: Final = "nearest.ref_depth"
+RUN_TIMEOUT_S: Final = "bench.run_timeout_s"
+BOOTSTRAP_RESAMPLES: Final = "bootstrap.resamples"
+BENCH_SYNTH_ATTEMPTS: Final = "bench.synth_attempts"
+MUTATION_TARGET: Final = "mutation.target"
+MUTATION_ATTEMPTS: Final = "mutation.attempts"
+MUTATION_SITE_LIMIT: Final = "mutation.site_limit"
+CERTIFY_MAX_DOCUMENTS: Final = "bench.certify_max_documents"
 
 
 @dataclass(frozen=True)
@@ -151,6 +164,26 @@ _count(ECE_BINS, 15)
 _count(TRAIN_MAX_SCHEMAS, 2_000)
 # The steps between the quantiles tried when a Learned_Threshold is fitted: one value more, and both ends of its range.
 _count(TRAIN_GRID_STEPS, 32)
+# The shares of the Schema_Split. They have no range here: the step that assigns the splits checks them together and
+# reports the offending values (30.10). The near-duplicate cut-off is at most `split.max_cutoff`, whatever is selected.
+register(SettingSpec(SPLIT_TRAIN, float, (None, None), 0.70))
+register(SettingSpec(SPLIT_VAL, float, (None, None), 0.10))
+register(SettingSpec(SPLIT_HELDOUT, float, (None, None), 0.20))
+register(SettingSpec(SPLIT_MAX_CUTOFF, float, (1e-6, 1.0), 0.9))
+# The normalized Path set of a schema: the Paths after which no new one is opened, and the length of the longest Path
+# at which a `$ref` is followed.
+_count(NEAREST_MAX_PATHS, 20_000)
+register(SettingSpec(NEAREST_REF_DEPTH, int, (0, None), 8))
+# The Evaluation_Harness: the seconds one system run may take; the bootstrap resamples; the documents generated for a
+# Held_Out_Schema before it is excluded; the Negative_Documents kept and the candidates tried per mutated schema; the
+# sites per operator and schema; and the largest collection whose run is certified, where 0 means no limit.
+register(SettingSpec(RUN_TIMEOUT_S, float, (1e-3, None), 1_800))
+_count(BOOTSTRAP_RESAMPLES, 2_000)
+_count(BENCH_SYNTH_ATTEMPTS, 20_000)
+_count(MUTATION_TARGET, 5)
+_count(MUTATION_ATTEMPTS, 50)
+_count(MUTATION_SITE_LIMIT, 20)
+register(SettingSpec(CERTIFY_MAX_DOCUMENTS, int, (0, None), 0))
 
 
 def spec(name: str) -> SettingSpec:

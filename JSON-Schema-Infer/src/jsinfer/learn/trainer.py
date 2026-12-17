@@ -68,7 +68,8 @@ import numpy as np
 
 from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, SchemaSplit, SplitFileError
 from jsinfer.config import registry, resources, thresholds
-from jsinfer.config.run_config import FILE, TECHNIQUES_PREFIX, ConfigError, Problem, RunConfiguration, default_settings, load_config_file, problems_of
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, load_config_file
+from jsinfer.config.tables import REQUIRED, RESOURCES_TABLE, TECHNIQUES_TABLE, Setting, accepts, flatten, is_names, resolve, table_of
 from jsinfer.core.determinism import digest, rng
 from jsinfer.core.paths import ELEM, ELEM_STEP, KEY, MAPVAL_STEP, ROOT, Path, key_step
 from jsinfer.core.workers import run_chunks, stopwatch
@@ -351,20 +352,8 @@ def training_data_id(split: SchemaSplit, schema_ids: Iterable[str], cfg: Generat
 # The training configuration
 # ---------------------------------------------------------------------------
 
-REQUIRED: Final = object()
-"""The default of a setting that has none."""
-
-TECHNIQUES_TABLE, RESOURCES_TABLE = "techniques", "resources"
-
-
-@dataclass(frozen=True)
-class TrainingSetting:
-    """One setting of a training configuration."""
-
-    name: str  # `<table>.<key>`
-    default: Any  # as it would stand in the file; None for a setting that is absent
-    problem: Callable[[Any], str | None]  # why a value given is not one of the setting
-
+TrainingSetting = Setting
+"""One setting of a training configuration: its name, its default, and what is wrong with a value given."""
 
 TRAINING_SETTINGS: dict[str, TrainingSetting] = {}
 """Every setting by name, but for those of the tables ``techniques`` and ``resources``: their registries have them."""
@@ -375,14 +364,6 @@ def register_setting(setting: TrainingSetting) -> None:
     if setting.name in TRAINING_SETTINGS or table in (TECHNIQUES_TABLE, RESOURCES_TABLE):
         raise ValueError(f"the training setting {setting.name!r} is registered already")
     TRAINING_SETTINGS[setting.name] = setting
-
-
-def _accepts(accepted: str, test: Callable[[Any], bool]) -> Callable[[Any], str | None]:
-    return lambda value: None if test(value) else f"is {value!r}, not {accepted}"
-
-
-def _names(value: Any) -> bool:
-    return isinstance(value, list) and value != [] and all(isinstance(name, str) and name for name in value)
 
 
 def _distribution(value: Mapping[str, Any]) -> Distribution:
@@ -400,28 +381,14 @@ def _generator_setting(name: str, default: Distribution) -> TrainingSetting:
     return TrainingSetting(f"generator.{name}", {"distribution": default.name, **default.params}, problem)
 
 
-_a_path = _accepts("a path", lambda value: isinstance(value, str) and value != "")
+_a_path = accepts("a path", lambda value: isinstance(value, str) and value != "")
 register_setting(TrainingSetting("inputs.corpus_manifest", REQUIRED, _a_path))
 register_setting(TrainingSetting("inputs.schema_split", REQUIRED, _a_path))
-register_setting(TrainingSetting("inputs.schemas", None, _accepts("a list of one or more schema identifiers", _names)))
-register_setting(TrainingSetting("run.seed", 0, _accepts("an integer >= 0", lambda value: type(value) is int and value >= 0)))
+register_setting(TrainingSetting("inputs.schemas", None, accepts("a list of one or more schema identifiers", is_names)))
+register_setting(TrainingSetting("run.seed", 0, accepts("an integer >= 0", lambda value: type(value) is int and value >= 0)))
 register_setting(TrainingSetting("run.workers", resources.spec(resources.WORKERS).default, resources.spec(resources.WORKERS).problem))
 for _name in GENERATOR_RANGES:
     register_setting(_generator_setting(_name, getattr(GeneratorConfig(), _name)))
-
-
-def _registry_problems(given: Mapping[str, Any]) -> list[Problem]:
-    """What is wrong with the Techniques and Resource_Parameters given, by the checks a Run_Configuration makes."""
-    prefix, problems, held = f"{RESOURCES_TABLE}.", [], {}
-    for name, value in given.items():
-        bare = name.removeprefix(prefix)
-        if not name.startswith(prefix):
-            held[name] = value
-        elif bare in resources.RESOURCES and bare != resources.WORKERS:
-            held[bare] = value
-        else:
-            problems.append(Problem((name,), (FILE,), "unknown setting"))
-    return problems + problems_of({**default_settings(), **held}, dict.fromkeys(held, FILE))
 
 
 @dataclass(frozen=True)
@@ -435,37 +402,12 @@ class TrainingConfig:
     base: FilePath = field(default=FilePath(), compare=False)  # what the paths are relative to
 
     def __post_init__(self) -> None:
-        given = dict(self.settings)
-        tables = {TECHNIQUES_TABLE, RESOURCES_TABLE, *(name.partition(".")[0] for name in TRAINING_SETTINGS)}
-        in_registries, problems = {}, []
-        for name in sorted(given):
-            table = name.partition(".")[0]
-            if table not in tables:
-                problems.append(Problem((name,), (FILE,), f"unknown table; the tables are {', '.join(sorted(tables))}"))
-            elif table in (TECHNIQUES_TABLE, RESOURCES_TABLE):
-                in_registries[name] = given[name]
-            elif name not in TRAINING_SETTINGS:
-                problems.append(Problem((name,), (FILE,), "unknown setting"))
-            elif (problem := TRAINING_SETTINGS[name].problem(given[name])) is not None:
-                problems.append(Problem((name,), (FILE,), problem))
-        problems += [Problem((name,), (FILE,), "is missing") for name, one in sorted(TRAINING_SETTINGS.items()) if one.default is REQUIRED and name not in given]
-        problems += _registry_problems(in_registries)
-        if problems:
-            raise ConfigError(problems)
-        held = {name: one.default for name, one in TRAINING_SETTINGS.items()}
-        held |= {TECHNIQUES_PREFIX + name: spec.default_enabled for name, spec in registry.TECHNIQUES.items()}
-        held |= {f"{RESOURCES_TABLE}.{name}": default for name, default in resources.defaults().items() if name != resources.WORKERS}
-        held |= given
-        object.__setattr__(self, "settings", {name: held[name] for name in sorted(held)})
+        object.__setattr__(self, "settings", resolve(self.settings, TRAINING_SETTINGS, (TECHNIQUES_TABLE, RESOURCES_TABLE)))
 
     @classmethod
     def from_tables(cls, tables: Mapping[str, Any], base: FilePath | None = None) -> TrainingConfig:
         """The configuration of a parsed ``train.toml``."""
-        # A top-level key that is no table is reported as one that is not known.
-        settings = {}
-        for table, content in tables.items():
-            settings |= {f"{table}.{key}": value for key, value in content.items()} if isinstance(content, dict) else {table: content}
-        return cls(settings, base if base is not None else FilePath())
+        return cls(flatten(tables), base if base is not None else FilePath())
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> TrainingConfig:
@@ -473,7 +415,7 @@ class TrainingConfig:
         return cls.from_tables(load_config_file(path), FilePath(path).parent)
 
     def _table(self, table: str) -> dict[str, Any]:
-        return {name[len(table) + 1 :]: value for name, value in self.settings.items() if name.startswith(f"{table}.")}
+        return table_of(self.settings, table)
 
     @property
     def seed(self) -> int:

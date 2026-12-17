@@ -12,6 +12,13 @@ from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.report import ReportBuilder
 
 
+OTHER_RANGES = {
+    "variants.em_tol": (1e-12, None), "split.train": (None, None), "split.val": (None, None), "split.heldout": (None, None),
+    "split.max_cutoff": (1e-6, 1.0), "nearest.ref_depth": (0, None), "bench.run_timeout_s": (1e-3, None), "bench.certify_max_documents": (0, None),
+}  # fmt: skip
+"""The parameters that are no count from 1 up."""
+
+
 def test_the_registered_parameters_and_their_defaults() -> None:
     assert resources.defaults() == {
         "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
@@ -20,13 +27,17 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.comparisons": 10000, "subschema.samples": 2000,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
             "ece.bins": 15, "train.max_schemas": 2000, "train.grid_steps": 32,
+        "split.train": 0.7, "split.val": 0.1, "split.heldout": 0.2, "split.max_cutoff": 0.9, "nearest.max_paths": 20000, "nearest.ref_depth": 8,
+        "bench.run_timeout_s": 1800, "bench.synth_attempts": 20000, "bench.certify_max_documents": 0, "bootstrap.resamples": 2000,
+        "mutation.target": 5, "mutation.attempts": 50, "mutation.site_limit": 20,
         "workers": os.cpu_count() or 1,
     }  # fmt: skip
     assert set(registry.sample_params()) <= set(RESOURCES)
     for spec in RESOURCES.values():
         assert spec.problem(spec.default) is None
-        if spec.name != "variants.em_tol":
-            assert spec.type is int and spec.range == (1, None)
+        if spec.name not in OTHER_RANGES:
+            assert spec.type is int and spec.range == (1, None), spec.name
+    assert {name: RESOURCES[name].range for name in OTHER_RANGES} == OTHER_RANGES
     positive = RESOURCES["variants.em_tol"]
     assert positive.type is float and positive.problem(0) is not None and positive.problem(-1e-3) is not None and positive.problem(0.5) is None
 

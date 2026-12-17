@@ -17,7 +17,11 @@ Loading has four steps.
    array-form ``items``, every keyword beside a ``$ref`` in draft-04 to
    draft-07, and every keyword or Format that a later draft introduced
    (``const`` in a draft-04 schema), which the declared draft does not know.
-   Annotations are kept, since they assert nothing. For every dialect,
+   Annotations are kept, since they assert nothing. What draft 2020-12
+   would not take is discarded and recorded as well: an entry of ``$defs``
+   that is no schema and an annotation of the wrong type, under a draft that
+   does not know the keyword and so lets anything stand there, and a root
+   ``$id`` with a fragment, which names no resource. For every dialect,
    ``definitions`` becomes ``$defs``: a reference into it resolves under any
    draft. Every local ``$ref`` is rewritten to follow (2.5). The Validator
    gives the result the same verdicts as it gives the original under its
@@ -92,6 +96,8 @@ _FORMATS_ADDED: Final = {
 }
 # Kept although newer than the declared draft: annotations assert nothing, and a reference may point into `$defs`.
 _KEPT_THOUGH_NEWER: Final = ("examples", "$comment", "readOnly", "writeOnly", "deprecated", "$defs")
+# What draft 2020-12 requires of the annotations an older draft does not check, because it does not know them.
+_ANNOTATION_TYPES: Final = {"examples": list, "$comment": str, "readOnly": bool, "writeOnly": bool, "deprecated": bool}
 _DRAFT_ORDER: Final = ("draft-04", "draft-06", "draft-07", "2019-09", "2020-12")
 
 
@@ -120,8 +126,9 @@ def _is_local_pointer(reference: Any) -> bool:
 class _Translation:
     """Rewrites a document of its declared draft as a draft 2020-12 document."""
 
-    def __init__(self, draft: str) -> None:
+    def __init__(self, draft: str, validator: Validator) -> None:
         self.draft = draft
+        self.validator = validator
         self.older = draft in OLDER_DRAFTS
         self.newer_keywords = _later(_ADDED, draft).difference(_KEPT_THOUGH_NEWER)
         self.newer_formats = _later(_FORMATS_ADDED, draft)
@@ -151,6 +158,20 @@ class _Translation:
         entries[new] = (source, held if value is None else value)
         self.log.append((source, join_pointer(old_pointer, source), join_pointer(new_pointer, new)))
 
+    def _ignore(self, entries: dict[str, tuple[str, Any]], keyword: str, old_pointer: str) -> None:
+        source = entries.pop(keyword)[0]
+        self.ignored.append((join_pointer(old_pointer, source), source))
+
+    def _drop_unchecked_definitions(self, entries: dict[str, tuple[str, Any]], old_pointer: str) -> None:
+        """Ignore what `$defs` holds besides schemas. The meta-schemas of these drafts do not know the keyword, so none checked it."""
+        held = entries["$defs"][1]
+        if not isinstance(held, dict):
+            self._ignore(entries, "$defs", old_pointer)
+            return
+        wrong = [name for name, entry in held.items() if not isinstance(entry, dict | bool) or self.validator.meta_errors(entry, self.draft)]
+        self.ignored += [(join_pointer(old_pointer, "$defs", name), "$defs") for name in wrong]
+        entries["$defs"] = ("$defs", {name: entry for name, entry in held.items() if name not in wrong})
+
     def _node(self, old: Any, old_pointer: str, new_pointer: str) -> Any:
         if not isinstance(old, dict):
             return old
@@ -168,6 +189,11 @@ class _Translation:
         for key in newer:
             self.ignored.append((join_pointer(old_pointer, key), key))
             del entries[key]
+        if self.draft in _REF_ALONE and "$defs" in entries:
+            self._drop_unchecked_definitions(entries, old_pointer)
+        for key, wanted in _ANNOTATION_TYPES.items():
+            if key in entries and not isinstance(entries[key][1], wanted):
+                self._ignore(entries, key, old_pointer)
         if self.draft == "draft-04":
             held = entries.get("type", (None, None))[1]
             if held == "integer" or (isinstance(held, list) and "integer" in held):
@@ -181,6 +207,8 @@ class _Translation:
                         self._rename(entries, bound, flag, old_pointer, new_pointer)  # the bound becomes the exclusive bound
                     elif exclusive:
                         self.ignored.append((join_pointer(old_pointer, flag), flag))
+        if old_pointer == "" and self.older and "$id" in entries and str(entries["$id"][1]).partition("#")[2]:
+            self._ignore(entries, "$id", old_pointer)
         if self.older and isinstance(entries.get("items", (None, None))[1], list):
             self._rename(entries, "items", "prefixItems", old_pointer, new_pointer)
             if "additionalItems" in entries:
@@ -263,7 +291,7 @@ class SchemaLoader:
         if problems:
             raise SchemaLoadError("meta", f"not a valid {draft} schema: {problems[0]}")
 
-        translation = _Translation(draft)
+        translation = _Translation(draft, self.validator)
         document = translation.run(document)
         model = SchemaModel(
             SchemaNode(), dialect_assumed=declared is None, ignored=list(translation.ignored), translations=list(translation.log),

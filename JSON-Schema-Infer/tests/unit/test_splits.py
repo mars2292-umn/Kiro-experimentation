@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, SchemaSplit, SplitEntry, SplitFileError
+from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, SplitEntry, SplitFileError
 
 MANIFEST = {"schemas": [{"id": "b", "source": "fixture", "path": "s/b.json"}, {"id": "a", "source": "schemastore", "path": "a.json"}]}
 SPLIT = {
@@ -53,6 +53,18 @@ def test_both_files_survive_a_round_trip_and_have_one_form(tmp_path: Path) -> No
         (tmp_path / "reordered.json").unlink()
 
 
+def test_the_fields_the_corpus_loader_adds_survive_a_round_trip(tmp_path: Path) -> None:
+    entry = {**MANIFEST["schemas"][0], "snapshot": "r1", "positives": ["p/1.json", "p/2.json"], "negatives": ["n.json"], "catalog": ["tool"]}
+    held = {"schemas": [entry], "omitted": [{"id": "z", "reason": "is not there"}, {"id": "y", "reason": "is not valid JSON"}]}
+    manifest = CorpusManifest.load(written(tmp_path, held))
+    assert manifest.entry("b") == ManifestEntry("b", "fixture", "s/b.json", "r1", ("p/1.json", "p/2.json"), ("n.json",), ("tool",))
+    assert manifest.omitted == (Omitted("y", "is not valid JSON"), Omitted("z", "is not there"))
+    assert manifest.entry("c") is None and manifest.file("p/1.json") == tmp_path / "p/1.json"
+    manifest.write(tmp_path / "again.json")
+    assert CorpusManifest.load(tmp_path / "again.json") == manifest
+    assert json.loads((tmp_path / "again.json").read_bytes()) == {**held, "omitted": held["omitted"][::-1]}
+
+
 def test_a_split_answers_for_listed_and_absent_schemas(tmp_path: Path) -> None:
     split = SchemaSplit.load(written(tmp_path, SPLIT))
     assert (split.id, split.seed) == ("s1", 7) and split.schemas[0] == SplitEntry("Z", "g1", "train")
@@ -79,6 +91,11 @@ BAD = [
     (CorpusManifest, {"schemas": [{**ENTRY, "id": 1}]}, r"schemas\[0\]: 'id' is 1, not a string"),
     (CorpusManifest, {"schemas": [{**ENTRY, "source": "web"}]}, "schema 'b': 'web' is no source"),
     (CorpusManifest, {"schemas": [{**ENTRY, "path": "/b.json"}]}, "'/b.json' is not relative to the manifest"),
+    (CorpusManifest, {"schemas": [{**ENTRY, "positives": ["/b.json"]}]}, "'/b.json' is not relative to the manifest"),
+    (CorpusManifest, {"schemas": [{**ENTRY, "negatives": "n.json"}]}, r"schemas\[0\]: 'negatives' is 'n.json', not a list of strings"),
+    (CorpusManifest, {"schemas": [{**ENTRY, "catalog": [1]}]}, "not a list of strings"),
+    (CorpusManifest, {**MANIFEST, "omitted": 1}, "has no list 'omitted'"),
+    (CorpusManifest, {**MANIFEST, "omitted": [{"id": "z"}]}, r"omitted\[0\] lacks the field 'reason'"),
     (CorpusManifest, {**MANIFEST, "path_of_file": "x"}, "the manifest has an unknown field 'path_of_file'"),
     (SchemaSplit, "nope", "is not valid JSON"),
     (SchemaSplit, without(SPLIT, "seed"), "the split lacks the field 'seed'"),

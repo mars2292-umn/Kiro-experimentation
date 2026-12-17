@@ -14,9 +14,12 @@ Property tests
 
 from __future__ import annotations
 
+import functools
 import importlib.util
+import itertools
 import os
 import sys
+import tempfile
 from pathlib import Path
 from types import ModuleType
 
@@ -157,11 +160,17 @@ def make_ctx(empty_bundle: Path):  # noqa: ANN201
 SCHEMA_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "schemas"
 
 
+BENCH_ENVIRONMENT = "JSINFER_BENCH"
+_CORPUS_SAMPLE = 50
+
+
 def corpus_schemas() -> list[tuple[str, object, list, list]]:
     """Every schema with test documents the tests run over: ``(name, schema, positives, negatives)``.
 
-    At this point these are the hand-written fixtures of ``tests/fixtures/schemas``. The corpus loader extends
-    this function to add each fully supported pinned-corpus schema with its SchemaStore test files.
+    These are the hand-written fixtures of ``tests/fixtures/schemas``. When the environment variable
+    ``JSINFER_BENCH`` names a ``bench.toml``, the schemas of the checkouts it pins that the Schema_Loader fully
+    supports come with them: all of them under the Hypothesis profile ``nightly``, and under any other a fixed
+    sample of 50, half of it schemas with test files.
     """
     import json
 
@@ -169,7 +178,45 @@ def corpus_schemas() -> list[tuple[str, object, list, list]]:
     for path in sorted(SCHEMA_FIXTURES.glob("*.json")):
         body = json.loads(path.read_text(encoding="utf-8"))
         found.append((path.stem, body["schema"], body["positives"], body["negatives"]))
+    configured = os.environ.get(BENCH_ENVIRONMENT)
+    if configured:
+        found += pinned_schemas(configured, None if settings.get_current_profile_name() == "nightly" else _CORPUS_SAMPLE)
     return found
+
+
+@functools.cache
+def pinned_schemas(configured: str, sample: int | None) -> tuple[tuple[str, object, list, list], ...]:
+    """The fully supported schemas of the corpus a ``bench.toml`` pins, or a fixed sample of them, with their test files."""
+    from jsinfer.bench.corpus_loader import load_corpus
+    from jsinfer.bench.runner import BenchConfig
+    from jsinfer.core.determinism import rng
+    from jsinfer.io.ingest import parse_document
+    from jsinfer.io.load import MAX_SCHEMA_DEPTH, SchemaLoader, SchemaLoadError
+
+    config, loader = BenchConfig.load(configured), SchemaLoader()
+    with tempfile.TemporaryDirectory(prefix="jsinfer-corpus-") as held:
+        corpus = load_corpus(Path(held) / "manifest.json", config.checkout("schemastore"), config.checkout("jsonschemabench"))
+
+        def supported(id: str) -> bool:
+            try:
+                return loader.load(corpus.schema_bytes(id)).fully_supported
+            except SchemaLoadError:
+                return False
+
+        if sample is None:
+            chosen = [id for id in corpus.ids() if supported(id)]
+        else:
+            order = [corpus.ids()[i] for i in rng(0, "tests.corpus").permutation(len(corpus.schemas))]
+            tested = {entry.id for entry in corpus.schemas if entry.positives or entry.negatives}
+            first = itertools.islice((id for id in order if id in tested and supported(id)), sample // 2)
+            taken = set(first)
+            chosen = sorted([*taken, *itertools.islice((id for id in order if id not in taken and supported(id)), sample - len(taken))])
+
+        def read(path: str) -> object:
+            return parse_document(corpus.file(path).read_bytes(), MAX_SCHEMA_DEPTH)[0]
+
+        entries = [corpus.entry(id) for id in chosen]
+        return tuple((e.id, read(e.path), [read(one) for one in e.positives], [read(one) for one in e.negatives]) for e in entries)
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:

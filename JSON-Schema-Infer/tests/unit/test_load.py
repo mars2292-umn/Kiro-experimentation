@@ -316,6 +316,42 @@ def test_a_keyword_or_format_newer_than_the_declared_draft_is_discarded_and_reco
     assert LOADER.load({key: value for key, value in schema.items() if key not in ("$schema", "$id")}).ignored == []
 
 
+@pytest.mark.parametrize("draft", ["draft-04", "draft-06", "draft-07"])
+def test_what_defs_holds_besides_schemas_is_ignored_under_a_draft_that_does_not_know_it(draft: str) -> None:
+    """The meta-schemas of these drafts let anything stand under `$defs`."""
+    held = {"good": {"minLength": 1, "$defs": {"inner": 3}}, "text": "a description", "wrong": {"minLength": "x"}, "list": []}
+    uses = {"a": {"$ref": "#/$defs/good"}, "b": {"$ref": "#/$defs/wrong"}}
+    model = LOADER.load({"$schema": META_SCHEMAS[draft], "$defs": held, "properties": uses})
+    assert document_of(model)["$defs"] == {"good": {"minLength": 1, "$defs": {}}} and document_of(model)["properties"] == {"a": {"$ref": "#/$defs/good"}, "b": {}}
+    assert sorted(model.ignored) == [(f"/$defs/{name}", "$defs") for name in ("good/$defs/inner", "list", "text", "wrong")]
+    assert model.unsupported == [("/properties/b/$ref", "$ref")]
+    assert LOADER.load({"$schema": META_SCHEMAS[draft], "$defs": 5, "type": "null"}).ignored == [("/$defs", "$defs")]
+
+
+@pytest.mark.parametrize("draft", ["draft-04", "draft-06", "draft-07"])
+def test_an_annotation_of_the_wrong_type_is_ignored_under_a_draft_that_does_not_know_it(draft: str) -> None:
+    for deprecated, kept in ((True, True), ("use b", False)):
+        model = LOADER.load({"$schema": META_SCHEMAS[draft], "properties": {"a": {"type": "null", "deprecated": deprecated}}})
+        assert document_of(model)["properties"]["a"] == {"type": "null", **({"deprecated": True} if kept else {})}
+        assert model.ignored == ([] if kept else [("/properties/a/deprecated", "deprecated")]) and model.fully_supported
+    wrong = {"examples": 1, "$comment": 2, "readOnly": "x", "writeOnly": 0}
+    if draft == "draft-04":  # the later ones check some of these
+        model = LOADER.load({"$schema": META_SCHEMAS[draft], **wrong})
+        assert document_of(model) == {} and {keyword for _, keyword in model.ignored} == set(wrong)
+
+
+@pytest.mark.parametrize("draft", ["draft-04", "draft-06", "draft-07"])
+def test_a_root_id_with_a_fragment_is_ignored(draft: str) -> None:
+    keyword = "id" if draft == "draft-04" else "$id"
+    for given, kept in (("#field", False), ("http://example.test/s#part", False), ("http://example.test/s#", True), ("http://example.test/s", True)):
+        model = LOADER.load({"$schema": META_SCHEMAS[draft], keyword: given, "type": "null"})
+        assert document_of(model) == {**({"$id": given} if kept else {}), "type": "null"}
+        assert model.ignored == ([] if kept else [(f"/{keyword}", keyword)]) and model.fully_supported
+        assert VALIDATOR.meta_errors(json.loads(EMITTER.emit(model))) == []
+    inner = LOADER.load({"$schema": META_SCHEMAS[draft], "properties": {"a": {keyword: "#field"}}})  # names a place a reference may mean
+    assert inner.unsupported == [(f"/properties/a/{keyword}", keyword)] and inner.ignored == []
+
+
 def test_annotations_and_defs_are_kept_though_newer_than_the_draft() -> None:
     schema = {"$schema": D4, "examples": [1], "$comment": "c", "readOnly": True, "writeOnly": False, "deprecated": True, "title": "t",
               "properties": {"a": {"$ref": "#/$defs/n"}}, "$defs": {"n": {"type": "null", "const": 5}}}  # fmt: skip
