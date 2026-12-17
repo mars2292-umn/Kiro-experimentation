@@ -68,6 +68,10 @@ class RealDatasets:
         """The corpus schemas that are the known schema of a Real_Dataset, in code-point order."""
         return code_point_sorted({dataset.corpus_id for dataset in self.datasets if dataset.corpus_id is not None})
 
+    def outside(self) -> list[Path]:
+        """The files of the known schemas that are not in the corpus, in order."""
+        return sorted({dataset.schema for dataset in self.datasets if dataset.corpus_id is None})
+
 
 class _Unusable(Exception):
     """Why a definition cannot be used."""

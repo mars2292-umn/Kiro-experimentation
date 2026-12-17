@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from jsinfer.bench import splits
-from jsinfer.bench.splits import CorpusManifest, ManifestEntry, SimilarClasses, group_schemas, jaccard, near_duplicates, path_sets, select_cutoff, similar_classes
+from jsinfer.bench.splits import CorpusManifest, ManifestEntry, SimilarClasses, examine, group_schemas, jaccard, near_duplicates, select_cutoff, similar_classes
 from jsinfer.config import resources
 from jsinfer.core.paths import render
 from jsinfer.corpus.normalize import normalized_path_set
@@ -63,7 +63,8 @@ def test_no_path_is_opened_past_the_limit_and_short_ones_come_first() -> None:
 
 def test_a_schema_that_cannot_be_loaded_has_no_paths() -> None:
     contents = [b"{", json.dumps(fields("a")).encode(), b'{"type": 5}']
-    assert path_sets(contents, 8, 100) == path_sets(contents, 8, 100, workers=2) == [frozenset(), {"$", "$.a"}, frozenset()]
+    held = examine(contents, 8, 100)
+    assert [one.paths for one in held] == [frozenset(), {"$", "$.a"}, frozenset()] and examine(contents, 8, 100, workers=2) == held
 
 
 # --- similarity ------------------------------------------------------------------------------
@@ -172,7 +173,7 @@ def test_the_groups_of_a_corpus(tmp_path: Path) -> None:
     assert held.groups == {
         "a-most": "a-most", "b-all": "a-most", "c-half": "c-half", "d-other": "d-other", "e-broken": "e-broken", "f-broken": "d-other", "g-broken": "g-broken",
     }  # fmt: skip
-    assert held.sets["e-broken"] == frozenset() and len(held.sets["c-half"]) == 16
+    assert held.examined["e-broken"].paths == frozenset() and len(held.examined["c-half"].paths) == 16
     assert near_duplicates(corpus, resources.defaults(), seed=0, workers=2) == held
     loose = near_duplicates(corpus, {**resources.defaults(), "split.max_cutoff": 0.4}, seed=0)
     assert loose.groups["c-half"] == "a-most"

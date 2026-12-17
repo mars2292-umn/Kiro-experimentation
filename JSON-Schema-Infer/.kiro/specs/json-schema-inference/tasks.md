@@ -1966,7 +1966,7 @@ Conventions used by every task:
     - `verify.py trace` read only K1 to K10 in the evidence cells of Table 2; it now reads K11 as well, which the new row for 31.7 names.
     - Checks: `verify.py verify` with all 2,132 proofs (363 of them in `Include`, the highest at 48.9 % of the limit), the tests of the touched modules, the source lint, `verify.py trace`, and Property 65 at 5,000 examples. Of 48 mutants of the checker, the search, and the adapter entry, 46 are killed, 15 of them after tests were added. The other two make no answer wrong: the Validator's sorting of the proposals left out (`Check` confirms each one anyway), and the two digests swapped in the name of the stream. The whole suite was not run; it runs at the checkpoint.
 
-- [ ] 35. Corpus loading, Schema_Split, and leakage checks
+- [x] 35. Corpus loading, Schema_Split, and leakage checks
   - [x] 35.1 Define the benchmark configuration and its Resource_Parameters (`src/jsinfer/bench/runner.py`, `src/jsinfer/config/resources.py`)
     - Add `BenchConfig`, read from `bench.toml` with stdlib `tomllib`: the seed, the Model_Bundle, the output directory, the locations and pinned revisions of the SchemaStore checkout and the JSONSchemaBench export, the Real_Dataset manifest path, the list of systems to run, the training collection sizes (default 10, 100, 1,000), the held-out Positive_Document count (default 1,000), the cross-validation fold count k (default 5), the setting `certify.cross_check` (default on, used by 38.5), and one table per Baseline (executable or jar, SHA-256, output draft, extra arguments).
     - Register the harness Resource_Parameters with their defaults and ranges: `split.train` 0.70, `split.val` 0.10, `split.heldout` 0.20, `split.max_cutoff` 0.9, `nearest.max_paths` 20,000, `nearest.ref_depth` 8 (an integer of at least 0; the Corpus_Advisor of 50 reads the same parameter), `bench.run_timeout_s` 1,800, `bootstrap.resamples` 2,000, `bench.synth_attempts` (documents generated per Held_Out_Schema before it is excluded; proposed default 20,000), `mutation.target` (retained Negative_Documents per mutated schema; proposed default 5), `mutation.attempts` (candidate documents per mutated schema; proposed default 50), `mutation.site_limit` (sites per operator and schema; proposed default 20), and `bench.certify_max_documents` (the largest collection the harness certifies; no limit by default, set only when the feasibility check of 2 chooses to limit harness certification). The proposed defaults are listed for confirmation at 41.
@@ -2012,7 +2012,7 @@ Conventions used by every task:
     - The groups of that corpus at seed 0: 494,992 candidate pairs, 3 components by BIC, cut-off selected 0.9999989, in effect 0.9 by the cap, 6,935 groups, the largest with 325 schemas. 94 schemas reach `nearest.max_paths`. The Path sets took 23 s with 10 workers and the pairs 13 s.
     - A `bench.toml`, corpus manifest or split file written by the earlier prototype is refused as having an older form. `datasets/manifest.json` is read as it is.
     - Checks: the tests of the touched modules, the source lint, `verify.py trace`, and mutants of the new code, which are all killed. The whole suite was not run; it runs at the checkpoint.
-  - [ ] 35.5 Assign splits and persist the Schema_Split (`src/jsinfer/bench/splits.py`)
+  - [x] 35.5 Assign splits and persist the Schema_Split (`src/jsinfer/bench/splits.py`)
     - Check the proportions first: each of `split.train`, `split.val`, and `split.heldout` strictly between 0 and 1, and their sum within 0.001 of 1. On a violation stop with an error naming the offending values and write nothing.
     - Force to the held-out split the group of every schema that is the known schema of a Real_Dataset. For a known schema that is not a corpus schema, compute its Path set and force the group of every corpus schema whose exact similarity to it reaches the effective cut-off.
     - Assign the remaining groups: shuffle them with `rng("split.assign")`, sort stably by descending size, and give each to the split with the largest deficit relative to its target proportion, counted in schemas. All members of a group go to one split. If any split would end with no schema, stop with an error and write nothing.
@@ -2021,21 +2021,32 @@ Conventions used by every task:
     - Derive every assignment only from the seed, the loaded corpus, the Real_Dataset known schemas, and the proportions, so two runs with equal inputs write byte-identical files. The Trainer and the harness read the file back with the loader of 31.
     - Unit tests: each invalid-proportion case, an empty split, forced held-out groups for corpus and non-corpus known schemas, each exclusion reason, the deviation flag at the 0.05 boundary, and byte-identical reruns.
     - _Requirements: 30.2, 30.3, 30.4, 30.5, 30.10_
-  - [ ] 35.6 Write property test for split integrity
+  - [x] 35.6 Write property test for split integrity
     - Generate small corpora of schemas with planted near-duplicates and catalog version lists, Real_Dataset known schemas inside and outside the corpus, seeds, and valid and invalid proportions.
     - **Property 51: Split integrity**
     - **Validates: Requirements 30.2, 30.3, 30.4, 30.10**
-  - [ ] 35.7 Check the training manifest for leakage before any run (`src/jsinfer/bench/leakage.py`)
+  - [x] 35.7 Check the training manifest for leakage before any run (`src/jsinfer/bench/leakage.py`)
     - `check_leakage(split, bundle, real_datasets)` reads the training manifest of the Model_Bundle and compares every schema identifier and every Document_Collection identifier in it with the schemas of the held-out split, their near-duplicate groups, and the Document_Collections of the Real_Datasets.
     - Raise `LeakageError` listing every overlapping schema identifier with its near-duplicate group and every overlapping Document_Collection identifier when the manifest lists a member of a held-out group or the Document_Collection of a Real_Dataset.
     - Raise the same error when the Model_Bundle has no training manifest, or when the manifest lists a schema identifier that is absent from the loaded corpus; the message names the missing manifest or every unresolved identifier.
     - Every benchmark entry point calls the check before it runs any inference or Baseline. On an error the benchmark writes no metrics and the CLI exits non-zero.
     - Unit tests: a clean manifest, each overlap kind, a missing manifest, and an unresolved identifier, each asserting that no system ran and no results file was written.
     - _Requirements: 30.7, 30.8, 30.11_
-  - [ ] 35.8 Write property test for leakage guards
+  - [x] 35.8 Write property test for leakage guards
     - Generate Schema_Splits and training manifests with and without planted overlaps and unknown ids, and assert abort or proceed with a stub runner that counts calls. The clause on weak supervision (Real_Dataset collections and documents never reach it) is added to this test in 49.
     - **Property 37: Leakage guards**
     - **Validates: Requirements 23.6, 30.7, 30.8, 30.11**
+  - As built (2026-12-17, 35.5 to 35.8):
+    - `build_split(target, manifest, parameters, seed, known, outside, workers)` makes the Schema_Split and writes it. `RealDatasets` gives both lists of known schemas: `corpus_ids()` and `outside()`. The `split` command of 40.7 only has to load the inputs and call it.
+    - The largest deficit "relative to its target proportion" is read as the smallest part of its schemas a split has so far, and a tie goes to training, validation, held-out, in that order. With absolute deficits a small corpus leaves the validation split empty.
+    - The proportions are compared as the decimal numbers they were written as, so a share exactly 0.05 off is not flagged and a sum of exactly 1.001 is accepted.
+    - The split file has the form given at the head of `bench/splits.py`. The fields after `schemas` may be absent, so a split written by hand, as the fixture's, still loads. A schema that declares an unsupported dialect gets that reason alone: what is wrong with it as draft 2020-12 says nothing.
+    - `check_leakage` looks at the schemas under `schemas`, `excluded_schemas` and `collections` of the training manifest and at `unlabeled_collections`. `ws_excluded` is no overlap: it lists what 23.6 kept out.
+    - Every benchmark starts from a `Benchmark`, which `open_benchmark(config)` in `bench/leakage.py` returns and which cannot be built without passing the check. The entry points of 39 and 40 take one; until then the tests use a stand-in.
+    - Beyond the task, `open_benchmark` refuses a Schema_Split that does not list the schemas of the corpus manifest, or that does not hold out a known schema of a Real_Dataset. Either means the split was made from other inputs.
+    - The real corpus at seed 0, with the 513 Real_Datasets: 7,379 schemas for training (70.0 %), 1,055 for validation (10.0 %) and 2,109 held out (20.0 %), no share flagged. 642 schemas are excluded from synthetic generation, 635 of them supported in part only and 7 invalid. It took 76 s with 10 workers, and 4 workers gave the same bytes.
+    - The clause of Property 37 on weak supervision waits for 49.
+    - Checks: the tests of the touched modules, Properties 37 and 51 at 500 examples, the source lint, `verify.py trace`, and 35 mutants, all killed. The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 36. Mutation_Operators
   - [ ] 36.1 Build the operator registry and site discovery (`src/jsinfer/learn/mutations.py`)

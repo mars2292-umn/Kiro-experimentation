@@ -100,7 +100,7 @@ BAD = [
     (SchemaSplit, "nope", "is not valid JSON"),
     (SchemaSplit, without(SPLIT, "seed"), "the split lacks the field 'seed'"),
     (SchemaSplit, {**SPLIT, "seed": True}, "'seed' is True, not an integer"),
-    (SchemaSplit, {**SPLIT, "cutoff": 0.9}, "the split has an unknown field 'cutoff'"),
+    (SchemaSplit, {**SPLIT, "limit": 0.9}, "the split has an unknown field 'limit'"),
     (SchemaSplit, {**SPLIT, "schemas": [PLACE, {**PLACE, "split": "val"}]}, "lists the schema 'é' twice"),
     (SchemaSplit, {**SPLIT, "schemas": [{**PLACE, "split": "test"}]}, "schema 'é': 'test' is no split; it is one of train, val, heldout"),
     (SchemaSplit, {**SPLIT, "schemas": [without(PLACE, "group")]}, r"schemas\[0\] lacks the field 'group'"),

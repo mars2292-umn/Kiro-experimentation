@@ -4,14 +4,23 @@ Both are JSON files.
 
     manifest   {"schemas": [{"id", "source", "path", "snapshot", "positives", "negatives", "catalog"}, ...],
                 "omitted": [{"id", "reason"}, ...]}
-    split      {"id", "seed", "schemas": [{"id", "group", "split"}, ...]}
+    split      {"id", "seed", "schemas": [{"id", "group", "split"}, ...],
+                "snapshots": [{"id", "version"}, ...],
+                "cutoff": {"selected", "effective", "components", "bic", "pairs", "criterion"},
+                "proportions": [{"id", "configured", "realized", "deviates"}, ...],
+                "synthetic_exclusions": [{"id", "reason"}, ...],
+                "omitted": [{"id", "reason"}, ...]}
 
 ``path`` is relative to the manifest file, and so are the test files under
 ``positives`` and ``negatives``. ``snapshot`` is the version of the source,
 and ``catalog`` names the SchemaStore catalog entries the schema is a version
 of. ``omitted`` lists the files the corpus loader left out. ``group`` is the near-duplicate
-group, ``split`` is ``train``, ``val`` or ``heldout``. Schemas are listed, not
-keyed by identifier, so that an identifier given twice is seen and refused.
+group, ``split`` is ``train``, ``val`` or ``heldout``. ``snapshots`` has the
+version of each source, ``proportions`` the share of the schemas each split
+was to have and has, and ``synthetic_exclusions`` the schemas no documents are
+generated from. The identifier of a split is a digest of its assignments.
+Schemas are listed, not keyed by identifier, so that an identifier given twice
+is seen and refused.
 
 Reading is strict: a field the models below do not declare, a missing one, or
 one of the wrong type raises ``SplitFileError`` with the file and the problem.
@@ -38,6 +47,15 @@ The cut-off
     that component falls to one half. One component separates nothing: the
     cut-off selected is then 1. In effect is the smaller of the one selected
     and ``split.max_cutoff``.
+
+The assignment (30.2 to 30.5, 30.10)
+    ``build_split`` makes the Schema_Split and writes it. The near-duplicate
+    group of each known schema of a Real_Dataset is held out. So is the group
+    of each corpus schema whose similarity to a known schema from outside the
+    corpus reaches the cut-off. The other groups are shuffled by the seed and
+    taken from the largest to the smallest, and each goes to the split that is
+    furthest below its proportion: the one with the smallest part of the
+    schemas it is to have.
 """
 
 from __future__ import annotations
@@ -46,8 +64,10 @@ import dataclasses
 import json
 import os
 import tempfile
-from collections.abc import Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import Any, Final, TypeVar
@@ -56,11 +76,12 @@ import numpy as np
 from scipy.special import expit, logit, logsumexp
 
 from jsinfer.config import resources
-from jsinfer.core.determinism import canonical_dumps, code_point_sorted, rng
+from jsinfer.core.determinism import canonical_dumps, code_point_sorted, digest, rng
 from jsinfer.core.paths import render
 from jsinfer.core.workers import run_chunks
 from jsinfer.corpus.normalize import normalized_path_set
 from jsinfer.io.load import SchemaLoader, SchemaLoadError
+from jsinfer.io.validator import declared_draft
 from jsinfer.structure.variants import components, lsh_pairs
 
 TRAIN, VAL, HELDOUT = "train", "val", "heldout"
@@ -71,8 +92,13 @@ SOURCES: Final = ("schemastore", "jsonschemabench", "fixture")
 _TYPES: Final = {
     "str": (lambda value: type(value) is str, "a string"),
     "int": (lambda value: type(value) is int, "an integer"),
+    "bool": (lambda value: type(value) is bool, "true or false"),
+    "float": (lambda value: type(value) in (int, float), "a number"),
+    "tuple[float, ...]": (lambda value: type(value) is list and all(type(one) in (int, float) for one in value), "a list of numbers"),
     "tuple[str, ...]": (lambda value: type(value) is list and all(type(one) is str for one in value), "a list of strings"),
 }
+
+_LISTED: Final = {"schemas": "schema", "omitted": "file"}  # what an entry of a list is called
 
 T = TypeVar("T")
 
@@ -115,6 +141,8 @@ def _build(cls: type[T], held: Any, path: Path, where: str, **given: Any) -> T:
         if wanted is not None and not wanted[0](held[name]):
             raise SplitFileError(path, f"{where}: {name!r} is {held[name]!r}, not {wanted[1]}")
         values[name] = tuple(held[name]) if isinstance(held[name], list) else held[name]
+        if str(declared.type) == "float":
+            values[name] = float(held[name])
     return cls(**values)
 
 
@@ -128,7 +156,7 @@ def _build_entries(cls: type[T], held: Any, path: Path, name: str = "schemas") -
     for entry in entries:
         identifier = entry.id  # type: ignore[attr-defined]
         if identifier in seen:
-            raise SplitFileError(path, f"lists the {'schema' if name == 'schemas' else 'file'} {identifier!r} twice")
+            raise SplitFileError(path, f"lists the {_LISTED.get(name, 'entry')} {identifier!r} twice")
         seen.add(identifier)
     return tuple(sorted(entries, key=lambda entry: entry.id))  # type: ignore[attr-defined]
 
@@ -145,8 +173,10 @@ def _document(model: Any) -> dict[str, Any]:
         value = getattr(model, declared.name)
         if declared.name == "path_of_file" or (declared.default is not dataclasses.MISSING and value == declared.default):
             continue
-        listed = isinstance(value, tuple)
-        held[declared.name] = [_document(entry) if dataclasses.is_dataclass(entry) else entry for entry in value] if listed else value
+        if isinstance(value, tuple):
+            held[declared.name] = [_document(entry) if dataclasses.is_dataclass(entry) else entry for entry in value]
+        else:
+            held[declared.name] = _document(value) if dataclasses.is_dataclass(value) else value
     return held
 
 
@@ -174,7 +204,7 @@ class ManifestEntry:
 
 @dataclass(frozen=True)
 class Omitted:
-    """A file the corpus loader left out."""
+    """A file the corpus loader left out, or a schema no documents are generated from, and why."""
 
     id: str
     reason: str
@@ -239,12 +269,50 @@ class SplitEntry:
 
 
 @dataclass(frozen=True)
+class CutoffChoice:
+    """The near-duplicate cut-off and how it was selected."""
+
+    selected: float
+    effective: float  # what is selected or `split.max_cutoff`, whichever is smaller
+    components: int
+    bic: tuple[float, ...]  # for one component, two, and so on; empty without a candidate pair
+    pairs: int  # the candidate pairs of schemas
+    criterion: str  # what selected the number of components
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """The version of one source of the corpus."""
+
+    id: str  # the source
+    version: str
+
+
+@dataclass(frozen=True)
+class Proportion:
+    """How much of the corpus one split was to have, and how much it has."""
+
+    id: str  # the split
+    configured: float
+    realized: float
+    deviates: bool  # the two differ by more than 0.05
+
+
+@dataclass(frozen=True)
 class SchemaSplit:
-    """An assignment of the corpus schemas to the three splits, in order of their identifiers."""
+    """An assignment of the corpus schemas to the three splits, in order of their identifiers.
+
+    A split written by hand, such as the fixture's, may hold the first three fields alone.
+    """
 
     id: str
     seed: int
     schemas: tuple[SplitEntry, ...]
+    snapshots: tuple[Snapshot, ...] = ()
+    cutoff: CutoffChoice | None = None
+    proportions: tuple[Proportion, ...] = ()
+    synthetic_exclusions: tuple[Omitted, ...] = ()
+    omitted: tuple[Omitted, ...] = ()
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> SchemaSplit:
@@ -253,7 +321,11 @@ class SchemaSplit:
         entries = _build_entries(SplitEntry, held, file)
         for entry in entries:
             _one_of(entry.split, SPLITS, entry.id, "split", file)
-        return _build(cls, held, file, "the split", schemas=entries)
+        lists = {"snapshots": Snapshot, "proportions": Proportion, "synthetic_exclusions": Omitted, "omitted": Omitted}
+        given: dict[str, Any] = {name: _build_entries(model, held, file, name) for name, model in lists.items() if name in held}
+        if "cutoff" in held:
+            given["cutoff"] = _build(CutoffChoice, held["cutoff"], file, "the cut-off")
+        return _build(cls, held, file, "the split", schemas=entries, **given)
 
     def write(self, path: str | os.PathLike[str]) -> None:
         _write(path, self)
@@ -291,18 +363,37 @@ _GRID: Final = 4_096  # the points at which the posterior is looked at on the wa
 PathSet = frozenset[str]
 
 
-def _path_set(unit: tuple[bytes, int, int]) -> PathSet:
+@dataclass(frozen=True)
+class Examined:
+    """What the split step takes from the content of one schema file."""
+
+    paths: PathSet  # normalized; empty for a schema that cannot be loaded
+    problem: str | None  # why no documents are generated from the schema
+
+
+def _examine(unit: tuple[bytes, int, int]) -> Examined:
     content, ref_depth, max_paths = unit
     try:
         model = SchemaLoader().load(content)
-    except SchemaLoadError:
-        return frozenset()
-    return frozenset(render(path) for path in normalized_path_set(model, ref_depth, max_paths))
+        paths, problem = frozenset(render(path) for path in normalized_path_set(model, ref_depth, max_paths)), None
+    except SchemaLoadError as error:
+        model, paths, problem = None, frozenset(), f"is not a valid schema: {error}"
+    # A schema of an unknown dialect is read as draft 2020-12, so what was found wrong with it may not be wrong.
+    try:
+        document = json.loads(content)
+    except (ValueError, RecursionError):
+        document = None
+    if isinstance(document, dict) and "$schema" in document and declared_draft(document) is None:
+        problem = f"declares the unsupported dialect {document['$schema']!r}"
+    elif model is not None and not model.fully_supported:
+        pointer, keyword = model.unsupported[0]
+        problem = f"is supported in part only: {keyword} at {pointer}" + (f" and {len(model.unsupported) - 1} more" if len(model.unsupported) > 1 else "")
+    return Examined(paths, problem)
 
 
-def path_sets(contents: Iterable[bytes], ref_depth: int, max_paths: int, workers: int = 1) -> list[PathSet]:
-    """The normalized Path set of each schema, given by the content of its file; empty for one that cannot be loaded."""
-    return run_chunks(_path_set, [(content, ref_depth, max_paths) for content in contents], workers, "near-duplicate grouping")
+def examine(contents: Iterable[bytes], ref_depth: int, max_paths: int, workers: int = 1) -> list[Examined]:
+    """The Path set of each schema, given by the content of its file, and what keeps it from synthetic generation."""
+    return run_chunks(_examine, [(content, ref_depth, max_paths) for content in contents], workers, "near-duplicate grouping")
 
 
 def jaccard(a: PathSet, b: PathSet) -> float:
@@ -337,18 +428,6 @@ def similar_classes(sets: Sequence[PathSet], perm: int, bands: int, seed: int) -
     found = lsh_pairs(distinct, perm, bands, int(rng(seed, "split.minhash").integers(0, 2**32)))
     pairs = [(a, b, jaccard(distinct[a], distinct[b])) for a, b, _ in found]
     return SimilarClasses(tuple(map(tuple, classes.values())), tuple(pair for pair in pairs if pair[2] > 0))
-
-
-@dataclass(frozen=True)
-class CutoffChoice:
-    """The near-duplicate cut-off and how it was selected."""
-
-    selected: float
-    effective: float  # what is selected or `split.max_cutoff`, whichever is smaller
-    components: int
-    bic: tuple[float, ...]  # for one component, two, and so on; empty without a candidate pair
-    pairs: int  # the candidate pairs of schemas
-    criterion: str = BIC
 
 
 @dataclass(frozen=True, eq=False)
@@ -422,13 +501,13 @@ def select_cutoff(values: np.ndarray, counts: np.ndarray, cap: float) -> CutoffC
     """The cut-off for the candidate similarities ``values``, of which there are ``counts`` pairs each."""
     pairs = int(counts.sum())
     if not pairs:
-        return CutoffChoice(1.0, min(1.0, cap), 1, (), 0)
+        return CutoffChoice(1.0, min(1.0, cap), 1, (), 0, BIC)
     x = logit(np.clip(values, EPSILON, 1 - EPSILON))
     fitted = [_best_fit(x, counts, k) for k in range(1, min(_MAX_COMPONENTS, len(x)) + 1)]
     bic = tuple(float((3 * k - 1) * np.log(pairs) - 2 * mixture.log_likelihood) for k, mixture in enumerate(fitted, 1))
     chosen = bic.index(min(bic))
     selected = float(expit(_boundary(fitted[chosen], float(x[0])))) if chosen else 1.0
-    return CutoffChoice(selected, min(selected, cap), chosen + 1, bic, pairs)
+    return CutoffChoice(selected, min(selected, cap), chosen + 1, bic, pairs, BIC)
 
 
 def group_schemas(manifest: CorpusManifest, similar: SimilarClasses, cutoff: float) -> dict[str, str]:
@@ -454,13 +533,95 @@ class NearDuplicates:
 
     groups: dict[str, str]  # identifier of a schema -> its group
     cutoff: CutoffChoice
-    sets: dict[str, PathSet] = field(repr=False)  # identifier of a schema -> its normalized Paths
+    examined: dict[str, Examined] = field(repr=False)  # by the identifier of the schema
 
 
 def near_duplicates(manifest: CorpusManifest, parameters: Mapping[str, int | float], seed: int, workers: int = 1) -> NearDuplicates:
     """Group the schemas of a corpus. ``parameters`` are the Resource_Parameters by name."""
     contents = [manifest.schema_bytes(entry.id) for entry in manifest.schemas]
-    sets = path_sets(contents, parameters[resources.NEAREST_REF_DEPTH], parameters[resources.NEAREST_MAX_PATHS], workers)
-    similar = similar_classes(sets, parameters[resources.MINHASH_PERM], parameters[resources.LSH_BANDS], seed)
+    examined = examine(contents, parameters[resources.NEAREST_REF_DEPTH], parameters[resources.NEAREST_MAX_PATHS], workers)
+    similar = similar_classes([one.paths for one in examined], parameters[resources.MINHASH_PERM], parameters[resources.LSH_BANDS], seed)
     choice = select_cutoff(*similar.similarities(), parameters[resources.SPLIT_MAX_CUTOFF])
-    return NearDuplicates(group_schemas(manifest, similar, choice.effective), choice, {e.id: held for e, held in zip(manifest.schemas, sets, strict=True)})
+    held = {entry.id: one for entry, one in zip(manifest.schemas, examined, strict=True)}
+    return NearDuplicates(group_schemas(manifest, similar, choice.effective), choice, held)
+
+
+# ---------------------------------------------------------------------------
+# The assignment
+# ---------------------------------------------------------------------------
+
+PROPORTIONS: Final = {TRAIN: resources.SPLIT_TRAIN, VAL: resources.SPLIT_VAL, HELDOUT: resources.SPLIT_HELDOUT}
+_SUM_TOLERANCE: Final = Fraction(1, 1000)
+_DEVIATION: Final = Fraction(5, 100)
+
+
+class SplitError(ValueError):
+    """No Schema_Split can be made: the proportions are not valid, or a split would have no schema."""
+
+
+def _proportions(parameters: Mapping[str, int | float]) -> dict[str, Fraction]:
+    """The configured proportions as the decimal numbers they were written as, so that a comparison at a limit is exact."""
+    given = {split: parameters[name] for split, name in PROPORTIONS.items()}
+    named = ", ".join(f"{PROPORTIONS[split]} = {value}" for split, value in given.items())
+    wrong = [PROPORTIONS[split] for split, value in given.items() if not 0 < value < 1]
+    if wrong:
+        raise SplitError(f"a split proportion lies strictly between 0 and 1, and {', '.join(wrong)} does not: {named}")
+    exact = {split: Fraction(repr(value)) for split, value in given.items()}
+    if abs(sum(exact.values()) - 1) > _SUM_TOLERANCE:
+        raise SplitError(f"the split proportions add up to {float(sum(exact.values()))}, not to 1 within 0.001: {named}")
+    return exact
+
+
+def assign_groups(sizes: Mapping[str, int], held_out: Collection[str], proportions: Mapping[str, Fraction], seed: int) -> dict[str, str]:
+    """The split of each group. ``sizes`` is the number of schemas of each, ``held_out`` the groups that have no choice."""
+    total = sum(sizes.values())
+    assigned = {group: HELDOUT for group in code_point_sorted(held_out)}
+    counts = dict.fromkeys(SPLITS, 0)
+    counts[HELDOUT] = sum(sizes[group] for group in assigned)
+    free = [group for group in code_point_sorted(sizes) if group not in assigned]
+    shuffled = [free[at] for at in rng(seed, "split.assign").permutation(len(free))]
+    for group in sorted(shuffled, key=lambda group: -sizes[group]):
+        split = min(SPLITS, key=lambda name: counts[name] / (proportions[name] * total))  # the first of equals
+        assigned[group] = split
+        counts[split] += sizes[group]
+    empty = [split for split in SPLITS if not counts[split]]
+    if empty:
+        raise SplitError(f"no schema is left for the split {' and the split '.join(empty)}: {total} schemas in {len(sizes)} groups, {len(held_out)} of them held out")
+    return assigned
+
+
+def build_split(
+    target: str | os.PathLike[str], manifest: CorpusManifest, parameters: Mapping[str, int | float], seed: int,
+    known: Iterable[str] = (), outside: Iterable[bytes] = (), workers: int = 1,
+) -> SchemaSplit:  # fmt: skip
+    """Make the Schema_Split of a corpus, write it to ``target``, and return it.
+
+    ``known`` are the corpus schemas that are the known schema of a Real_Dataset, and ``outside`` the contents of the
+    known schemas that are not in the corpus. Raises ``SplitError``, and writes nothing, when the proportions are not
+    valid or a split would have no schema.
+    """
+    proportions = _proportions(parameters)
+    found = near_duplicates(manifest, parameters, seed, workers)
+    forced = {found.groups[id] for id in known}
+    for one in examine(outside, parameters[resources.NEAREST_REF_DEPTH], parameters[resources.NEAREST_MAX_PATHS], workers):
+        forced.update(found.groups[id] for id, held in found.examined.items() if jaccard(one.paths, held.paths) >= found.cutoff.effective)
+    sizes = Counter(found.groups.values())
+    assigned = assign_groups(sizes, forced, proportions, seed)
+    schemas = tuple(SplitEntry(id, found.groups[id], assigned[found.groups[id]]) for id in code_point_sorted(found.groups))
+    counts = Counter(entry.split for entry in schemas)
+    shares = {split: Fraction(counts[split], len(schemas)) for split in sorted(SPLITS)}
+    versions: dict[str, set[str]] = {}
+    for entry in manifest.schemas:
+        versions.setdefault(entry.source, set()).add(entry.snapshot)
+    split = SchemaSplit(
+        id=digest([[entry.id, entry.group, entry.split] for entry in schemas]),
+        seed=seed,
+        schemas=schemas,
+        snapshots=tuple(Snapshot(source, ", ".join(sorted(versions[source]))) for source in sorted(versions)),
+        cutoff=found.cutoff,
+        proportions=tuple(Proportion(id, float(proportions[id]), float(share), abs(share - proportions[id]) > _DEVIATION) for id, share in shares.items()),
+        synthetic_exclusions=tuple(Omitted(id, found.examined[id].problem) for id in manifest.ids() if found.examined[id].problem is not None),
+        omitted=manifest.omitted,
+    )
+    split.write(target)
+    return split
