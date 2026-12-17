@@ -8184,11 +8184,11 @@ expect = ["Sched/LateWindowM.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-svc-call-rust-half-writes-second-word"
-kills = "svc_call_machine (2026-12-03): the Rust half leaves the frame's words after the first"
+id = "lean-svc-call-rust-half-writes-third-word"
+kills = "svc_call_machine (2026-12-17; until then the mutant freed the second word): the Rust half leaves the frame's words after the second"
 file = "proofs/aeneas/lean/Sched/SvcCall.lean"
-find = "  (∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
-replace = "  (∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
+find = "  (∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
+replace = "  (∀ k, 3 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧"
 expect = ["Sched/SvcCall.lean"]
 prover = "lean"
 
@@ -10406,4 +10406,15 @@ file = "proofs/aeneas/lean/Sched/OwedFree.lean"
 find = "(her : (er &&& 8#u32) ≠ 0#u32) (hpu : s.pending_unwind = 0#u32)\n    (hel :"
 replace = "(her : (er &&& 8#u32) ≠ 0#u32) (hpu : s.pending_unwind = s.pending_unwind)\n    (hel :"
 expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+# 2026-12-17: a supervisor call on the machine for every service (`RustHalf`).
+
+[[mutation]]
+id = "lean-svc-call-r1-kept-whatever-the-reply"
+kills = "svc_call_machine (2026-12-17): R1 is the Job's own only where the Rust half left the frame's second word"
+file = "proofs/aeneas/lean/Sched/SvcCall.lean"
+find = "          (rdw b.mem (a6.r 0 + 4#32) = rdw a6.mem (a6.r 0 + 4#32) → c.r 1 = a.r 1) ∧"
+replace = "          (rdw b.mem (a6.r 0 + 4#32) = rdw b.mem (a6.r 0 + 4#32) → c.r 1 = a.r 1) ∧"
+expect = ["Sched/SvcCall.lean"]
 prover = "lean"

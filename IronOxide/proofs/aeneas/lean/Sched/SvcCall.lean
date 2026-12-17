@@ -32,10 +32,11 @@ composes the first two on the machine state of `Sched/Arm.lean`.
   whose first four words are the Job's R0 to R3; if it returns as a
   callee must (`RustHalf`: to the instruction after the call, with the
   main stack pointer, the two pushed words, the process stack pointer,
-  CONTROL and the frame's other seven words as they were, and R0 zero),
-  the Job resumes at the instruction after its `svc` with R0 the word the
-  Rust half left first in the frame and R1 to R3, R12, LR, the process
-  stack pointer and the flags as they were at the call; and, since
+  CONTROL and the frame's last six words as they were, and R0 zero), the
+  Job resumes at the instruction after its `svc` with R0 and R1 the first
+  two words the Rust half left in the frame, R1 its own where the second
+  word is as at the call, and R2, R3, R12, LR, the process stack pointer
+  and the flags as they were at the call; and, since
   2026-12-06, with R4 to R11 and S16 to S31 as they were (R4 through the
   word the stub pushes and pops; the others because the stub leaves them
   and `RustHalf` now says the callee does).
@@ -45,9 +46,9 @@ What stays outside: that the Rust half (`rsk_svc_rust`, the shell and
 the compiled code and the shell's frame writes (G1, G6; the handler's
 reply is `svc_served` in Verus; since 2026-12-15 `Sched/SvcServe.lean`
 proves the frame writes of the translated shell and takes the compiler's
-part alone, for the time base's service too, which writes a second word
-and so never returns as `RustHalf` says), and the instruction at the Job's `svc`
-itself. For a Job with CONTROL.FPCA clear, the stub's call a `bl`, and a
+part alone), and the instruction at the Job's `svc` itself. Until
+2026-12-17 `RustHalf` allowed a change of the first word only, so that the
+time base's service, whose reply is two words, never met it. For a Job with CONTROL.FPCA clear, the stub's call a `bl`, and a
 frame that does not overlap the two words the stub pushes. The plan with
 an unwind (R0 not zero) is not composed here. Handwritten; no `sorry`. -/
 
@@ -287,7 +288,8 @@ the stub with a plan that unwinds nothing: `c` is the state at the call
 (R0 the frame's address), `b` the state at the instruction after it. The
 main stack pointer, the word the stub pushed for LR, the process stack
 pointer and CONTROL are as they were, R0 is zero, and of the frame only
-its first word (the reply) may differ. Since 2026-12-06 (the audit of
+its first two words (the reply) may differ; the second differs for the
+reading of the time base alone (`svcRust_words`). Since 2026-12-06 (the audit of
 2026-12-05, finding 110) also what a callee keeps under the procedure
 call standard and the stub relies on for the Job's context: R5 to R11
 and S16 to S31 are as at the call, and so is the word the stub pushed for
@@ -296,14 +298,16 @@ def RustHalf (base : W) (c b : Arm.St) : Prop :=
   b.it = 0#8 ∧ b.pc = base + 22#32 ∧ b.sp = c.sp ∧ b.psp = c.psp ∧ b.control = c.control ∧
   b.hfnmi = false ∧ b.lspact = false ∧ b.aspen = true ∧ b.r 0 = 0#32 ∧
   wv b.mem ((c.sp.toNat + 4) / 4) = wv c.mem ((c.sp.toNat + 4) / 4) ∧
-  (∀ k, 1 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧
+  (∀ k, 2 ≤ k → k < 8 → wv b.mem ((c.r 0).toNat / 4 + k) = wv c.mem ((c.r 0).toNat / 4 + k)) ∧
   wv b.mem (c.sp.toNat / 4) = wv c.mem (c.sp.toNat / 4) ∧
   (∀ i, 5 ≤ i → i ≤ 11 → b.r i = c.r i) ∧
   (∀ i, i < 16 → b.s (16 + i) = c.s (16 + i))
 
 set_option maxHeartbeats 4000000 in
 /-- **A Job's supervisor call on the machine, from the exception entry to
-the return.** -/
+the return**, for every service whose plan is zero. R0 and R1 are the two
+words of the reply; a service that leaves the second word leaves the Job's
+R1. -/
 theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
     (hth : x.thread = true) (hsp : spselSet a = true) (hfp : fpcaSet a = false)
     (hal : a.psp.toNat % 4 = 0) (hroom : 36 ≤ a.psp.toNat)
@@ -319,7 +323,9 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
         ∃ b3 c, run (codeAt base (svcCode c1 c2 u1 u2)) 4 b = some b3 ∧
           excReturnThread x.stkalign b3 = some c ∧
           c.r 0 = rdw b.mem (a6.r 0) ∧
-          (∀ i, (1 ≤ i ∧ i ≤ 3) ∨ i = 12 → c.r i = a.r i) ∧
+          c.r 1 = rdw b.mem (a6.r 0 + 4#32) ∧
+          (rdw b.mem (a6.r 0 + 4#32) = rdw a6.mem (a6.r 0 + 4#32) → c.r 1 = a.r 1) ∧
+          (∀ i, i = 2 ∨ i = 3 ∨ i = 12 → c.r i = a.r i) ∧
           c.lr = a.lr ∧ c.pc = BitVec.ofNat 32 (x.ret.toNat / 2 * 2) ∧ c.psp = a.psp ∧
           c.ipsr = BitVec.ofNat 32 (x.xpsr.toNat % 512) ∧
           spselSet c = true ∧ fpcaSet c = false ∧
@@ -383,20 +389,43 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
           have e : q' = (a6.sp.toNat + 4) / 4 := by rw [bsp] at hq'; omega
           rw [e, bslot]
           exact hslot _ (by omega))
+    -- the Job's state with the second word the Rust half left in R1
+    let a' : Arm.St := { a with r := fun i => if i = 1 then wv b.mem (q + 1) else a.r i }
+    have hfp' : fpcaSet a' = false := hfp
+    have hptr : framePtr x a' = framePtr x a := rfl
+    have hep' : (excEntry x a').psp = (excEntry x a).psp := by
+      have hop' : onPsp x a' = true := hop
+      rw [hep, ← hptr]
+      simp [excEntry, hop']
+    have hlr' : (excEntry x a').lr = (excEntry x a).lr := rfl
     have hmem : ∀ k, 1 ≤ k → k < 8 →
-        rdw b3.mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) =
-          rdw (excEntry x a).mem ((excEntry x a).psp + BitVec.ofNat 32 (4 * k)) := by
+        rdw b3.mem ((excEntry x a').psp + BitVec.ofNat 32 (4 * k)) =
+          rdw (excEntry x a').mem ((excEntry x a').psp + BitVec.ofNat 32 (4 * k)) := by
       intro k h1 h8
-      rw [hw b3.mem k h8, hw (excEntry x a).mem k h8, hmem3 _ (by omega), ← hfr k h8]
-      have := bfr k h1 h8
-      rw [hr0n] at this
-      have e : 4 * q / 4 = q := by omega
-      rw [e] at this
-      exact this
+      rw [hep', hw b3.mem k h8, hmem3 _ (by omega), hep, ← hptr,
+        thread_frame_words x a' hfp' (by rw [hptr]; exact hq) hqr k h8]
+      by_cases hk : k = 1
+      · subst hk; rfl
+      · have e1 := bfr k (by omega) h8
+        have e : 4 * q / 4 = q := by omega
+        rw [hr0n, e, hfr k h8, ← hw (excEntry x a).mem k h8, hep, thread_frame_words x a hfp hq hqr k h8] at e1
+        rw [e1]
+        interval_cases k <;> first | rfl | omega
     obtain ⟨c, hc, c0, c1', cr, c3, c4, c5, _, c7, _, _, _, _, c12, c13, _, cs⟩ :=
-      svc_reply_roundtrip x a b3 hth hsp hfp hal hroom hpc3
-        (by rw [hpsp3, bpsp, hpsp6]) hmem
-    refine ⟨b3, c, hrun3, hc, ?_, c1', c3, c4, c5, c7, c12, c13, fun i h4 h11 => ?_, fun i hi => ?_⟩
+      svc_reply_roundtrip x a' b3 hth hsp hfp' hal hroom (by rw [hpc3, hlr'])
+        (by rw [hpsp3, bpsp, hpsp6, hep']) hmem
+    have e4 : (4#32 : W) = BitVec.ofNat 32 (4 * 1) := rfl
+    have hc1 : c.r 1 = rdw b.mem (a6.r 0 + 4#32) := by
+      rw [hr0, e4, hw b.mem 1 (by omega)]
+      exact c1' 1 (by omega)
+    have ha1 : rdw a6.mem (a6.r 0 + 4#32) = a.r 1 := by
+      rw [hr0, e4, hw a6.mem 1 (by omega), hfr 1 (by omega), ← hw (excEntry x a).mem 1 (by omega)]
+      exact svc_request_words x a hth hsp hfp hal hroom 1 (by omega)
+    have c23 : ∀ i, i = 2 ∨ i = 3 ∨ i = 12 → c.r i = a.r i := by
+      intro i hi
+      rw [c1' i (by omega)]
+      exact if_neg (by omega)
+    refine ⟨b3, c, hrun3, hc, ?_, hc1, fun h => by rw [hc1, h, ha1], c23, c3, c4, c5, c7, c12, c13, fun i h4 h11 => ?_, fun i hi => ?_⟩
     rotate_left 1
     · rw [cr i (by omega)]
       by_cases h : i = 4
@@ -404,7 +433,7 @@ theorem svc_call_machine (base : W) (c1 c2 u1 u2 : Nat) (x : ExcIn) (a : Arm.St)
         rw [h34, bsp, bslot4, hslot4 (a6.sp.toNat / 4) (by omega), her 4 (by omega) (by omega)]
       · rw [h3r i (by omega) h11, breg i (by omega) h11, hreg6 i h4 h11, her i h4 h11]
     · rw [cs, h3s i hi, bfp i hi, hfp6 i hi, hes]
-    rw [c0]
+    rw [c0, hep']
     have h0 := hw b3.mem 0 (by omega)
     simp only [Nat.mul_zero, Nat.add_zero] at h0
     have h0' : (excEntry x a).psp + BitVec.ofNat 32 0 = (excEntry x a).psp := by simp

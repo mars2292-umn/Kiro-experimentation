@@ -12,9 +12,8 @@ shells around it (`Sched/SvcShell.lean`) as `rsk_svc_rust` composes them
 (`svcRust`).
 
 `RustHalf` (`Sched/SvcCall.lean`) says of the Rust half that only the first
-word of the frame may differ. For `SVC_NOW` that is false, so
-`svc_call_machine` says nothing of that service; `Sched/SvcServe.lean`
-covers it. Handwritten; no `sorry`. -/
+two words of the frame may differ (since 2026-12-17; before, the first
+only, which is false for `SVC_NOW`); `Sched/SvcServe.lean` derives it. Handwritten; no `sorry`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

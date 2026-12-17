@@ -8,10 +8,9 @@ set_option linter.unusedVariables false
 /-! # A Job's supervisor call with the Rust half's extracted code (2026-12-15)
 
 `svc_call_machine` (`Sched/SvcCall.lean`) takes `RustHalf`: that the Rust
-half changes of the frame only the first word and returns the plan zero.
-That is a supposition about the Kernel's code as well as about the
-compiler, and for the reading of the time base it is false (the reply is
-two words). Here the part about the Kernel's code is proven and the
+half changes of the frame only the first two words and returns the plan
+zero. That is a supposition about the Kernel's code as well as about the
+compiler. Here the part about the Kernel's code is proven and the
 supposition left is the compiler's:
 
 - `CalleeKeeps`: the procedure call standard. The callee returns to the
@@ -31,8 +30,8 @@ Proven from the two:
 - `svc_call_unwinds`: **a plan that is not zero reaches `rsk_unwind`**
   with the plan in R0, the entry's EXC_RETURN in LR and the main stack
   pointer as at the stub's entry.
-- `rust_half_of_computes`: `RustHalf` itself, for a plan of zero and any
-  other service: what `svc_call_machine` supposed.
+- `rust_half_of_computes`: `RustHalf` itself, for a plan of zero: what
+  `svc_call_machine` supposed (every service since 2026-12-17).
 - `callee_exists`: for every state at the call and every run of `svcRust`
   there is a state at the return that meets both suppositions, so the
   theorems are not about nothing.
@@ -84,15 +83,15 @@ theorem computes_words {tables : T} {env : E} {k k' : K} {hw hw' : A}
   · rw [hf' j hj8, hf j hj8, h2 j hj]
   · rw [hf' j hj8, hf j hj8, h1 hn j hj]
 
-/-- **`RustHalf` from the compiler's part**, for a plan of zero and any
-service but the reading of the time base. -/
+/-- **`RustHalf` from the compiler's part**, for a plan of zero and every
+service. -/
 theorem rust_half_of_computes {base : W} {tables : T} {env : E} {k k' : K} {hw hw' : A}
     {s s' : arch.cm4.plan.ArchState} {f f' : Words} {c b : Arm.St}
     (hk : CalleeKeeps base c b)
     (h : Computes bi pr ti ei num tables env k hw s k' hw' s' f f' c b)
-    (hz : b.r 0 = 0#32) (hn : num f.val[6]! ≠ ok arch.cm4.entry.SVC_NOW) : RustHalf base c b := by
+    (hz : b.r 0 = 0#32) : RustHalf base c b := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := hk
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, hz, a9, (computes_words h).2 hn, a10, a11, a12⟩
+  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, hz, a9, (computes_words h).1, a10, a11, a12⟩
 
 /-- **The two suppositions can be met**: for every state at the call with
 the frame at R0, aligned and apart from the two words the stub pushed, and

@@ -3973,3 +3973,17 @@ One case had no allowance: a Job dispatched while its own vector was pended agai
 **Changed definitions.** `NStep`, `KNStep`, `ExtStep` and `SegN` have one more constructor, `sav`; the theorems over them cover more runs than before. `JRC` takes a `Rule` where it took the proposition `strict`; `Cts` has two more counts, `aft` and `idle`. The theorems of `Sched/OwedJoin.lean` are stated for every `Rule` and say what they said. No closed execution with such an entry was built.
 
 **Mutants:** 8 new, 1,111 registered; run one at a time with the five older ones on `Sched/OwedJoin.lean`, each killed. The other older mutants of the edited files were not run. **Runs:** `lake build` of every Lean library, 3,864 jobs, the six theorems asked on the three standard axioms; `cargo xtask check`, `witnesses` (97 of 97). **Not run**, as no Rust source changed: Verus, the host tests, QEMU, the rig, the verification job. `cargo xtask reqdoc` found none of the 208 cited statements changed; `docs/requirements_evidence.md` is left as it was, because the local store of results (`target/xtask-verify/evidence`) was gone that day and the document would have lost its verdicts. `reqdoc --check` reports it as different until the verification job fills the store again.
+
+### A supervisor call on the machine, for every service (2026-12-17)
+
+On the user's word: `docs/bugs_found.md`, section 8, entry 13. `RustHalf` (`Sched/SvcCall.lean`), what `svc_call_machine` supposes of the supervisor call's Rust half, allowed a change of the first word of the caller's frame only. The reading of the time base replies with two words, so the theorem said nothing of that service.
+
+**Changed statements** (Lean only; no Kernel code).
+
+- `RustHalf` allows the first two words to change. It asks less of the Rust half than before.
+- `svc_call_machine` concludes that R1 is the second word of the reply, and the Job's own R1 where that word was left as it was. Its other conclusions are as they were. So for a service that leaves the second word it says what it said.
+- `rust_half_of_computes` (`Sched/SvcServe.lean`) derives `RustHalf` for every service with a plan of zero; its premise that the service is not the time base's is gone.
+
+**Changed mutant:** `lean-svc-call-rust-half-writes-second-word` made this very change and expected the proof to fail. It is replaced by `lean-svc-call-rust-half-writes-third-word`, which frees one word more.
+
+**Mutants:** 1 new and 1 replaced, 1,112 registered; run one at a time with four older ones on the same statements, each killed. **Runs:** `lake build` of every Lean library, 3,864 jobs, the three theorems asked on the three standard axioms; `cargo xtask check`, `witnesses`; none of the 208 cited statements changed. **Not run**, as no Rust source changed: Verus, the host tests, QEMU, the rig, the verification job.
