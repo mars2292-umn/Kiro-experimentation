@@ -160,6 +160,12 @@ macro_rules
     `(tactic| refine SK.trans ?_ (SK.disarm (by assumption) (nh_b (by assumption) (by assumption))))
 macro_rules
   | `(tactic| hs_step) =>
+    `(tactic| refine SK.trans ?_ (SK.hold (by assumption) (nh_b (by assumption) (by assumption))))
+macro_rules
+  | `(tactic| hs_step) =>
+    `(tactic| refine SK.trans ?_ (SK.restore (by assumption) (nh_b (by assumption) (by assumption))))
+macro_rules
+  | `(tactic| hs_step) =>
     `(tactic| refine SK.trans ?_ (SK.disarm (by assumption) (nh_d (by assumption) (by assumption))))
 macro_rules
   | `(tactic| hs_step) =>

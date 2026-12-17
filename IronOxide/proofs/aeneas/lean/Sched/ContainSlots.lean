@@ -73,6 +73,24 @@ theorem SK.disarm {W : Nat → Prop} {sl sl' : logic.time.Slots NS} {j : Usize}
     exact absurd (by rw [e]; exact hw) hi
   · rfl
 
+theorem SK.hold {W : Nat → Prop} {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.hold sl j = ok sl') (hw : W j.val) : SK W sl sl' := by
+  intro i hi
+  rw [(hold_at h i).2]
+  split
+  · rename_i e
+    exact absurd (by rw [e]; exact hw) hi
+  · rfl
+
+theorem SK.restore {W : Nat → Prop} {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.restore sl j = ok sl') (hw : W j.val) : SK W sl sl' := by
+  intro i hi
+  rw [(restore_at h i).2]
+  split
+  · rename_i e
+    exact absurd (by rw [e]; exact hw) hi
+  · rfl
+
 theorem SK.arm {W : Nat → Prop} {sl sl' : logic.time.Slots NS} {j : Usize} {a : U64}
     {kind task : U8} (h : logic.time.Slots.arm sl j a kind task = ok sl') (hw : W j.val) :
     SK W sl sl' := by

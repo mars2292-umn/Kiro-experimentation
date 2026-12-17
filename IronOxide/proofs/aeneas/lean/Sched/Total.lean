@@ -823,15 +823,21 @@ theorem settle_total (k : logic.kernel.Kernel NT NR NP NL NS NE)
             · step as ⟨ rp, hrp ⟩
               split
               · exact (WP.spec_ok _).mpr trivial
-              · refine WP.spec_bind (arm_budget_total k cfg t hst hc hn) (fun k1 _ => ?_)
-                exact (WP.spec_ok _).mpr trivial
+              · split
+                · split
+                  · refine WP.spec_bind (restore_spec k.slots _ hcast) (fun s1 _ => ?_)
+                    exact (WP.spec_ok _).mpr trivial
+                  · refine WP.spec_bind (arm_budget_total k cfg t hst hc hn) (fun k1 _ => ?_)
+                    exact (WP.spec_ok _).mpr trivial
+                · refine WP.spec_bind (arm_budget_total k cfg t hst hc hn) (fun k1 _ => ?_)
+                  exact (WP.spec_ok _).mpr trivial
             · exact (WP.spec_ok _).mpr trivial
       · exact (WP.spec_ok _).mpr trivial
     | some b =>
       simp only []
       step as ⟨ sl, hslot ⟩
       split
-      · refine WP.spec_bind (disarm_spec k.slots _ hcast) (fun s1 _ => ?_)
+      · refine WP.spec_bind (hold_spec k.slots _ hcast) (fun s1 _ => ?_)
         exact (WP.spec_ok _).mpr trivial
       · exact (WP.spec_ok _).mpr trivial
 

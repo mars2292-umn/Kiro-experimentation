@@ -202,6 +202,8 @@ pub const MPS2_GPIO_DMA: DmaRegs = DmaRegs { channels: &[(0x004, 0x010)], stops:
 /// TIMER0 free-running, TIMER1 compare), 8 priority bits in QEMU, 8 MPU
 /// regions, 32 interrupt lines, lines 20 to 31 free for dispatch vectors.
 /// Not the Target of the Profile (ASM-01): the pre-hardware spike board.
+/// The Kernel's flash is 128 KiB since 2026-12-16, as on the board: the
+/// demo's Kernel had 816 bytes of its 64 KiB left.
 pub const QEMU_MPS2_AN386: Target = Target {
     name: "qemu_mps2_an386",
     model_name: "qemu-mps2-an386",
@@ -220,7 +222,7 @@ pub const QEMU_MPS2_AN386: Target = Target {
     peripherals: MPS2_PERIPHERALS,
     flash: MemoryRegion { name: "CODE", base: 0x0000_0000, size: 0x40_0000, flash: true },
     ram: MemoryRegion { name: "RAM", base: 0x2000_0000, size: 0x40_0000, flash: false },
-    kernel_flash: 0x1_0000,
+    kernel_flash: 0x2_0000,
     shared_code: 0x1_0000,
     kernel_ram: 0x8000,
 };

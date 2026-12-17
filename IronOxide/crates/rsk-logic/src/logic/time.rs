@@ -118,6 +118,33 @@ impl<const NS: usize> Slots<NS> {
         }
     }
 
+    /// Disarms slot `i` and keeps its event, so that `restore` can arm it
+    /// again for the same instant (2026-12-16; `Kernel::settle`).
+    pub fn hold(&mut self, i: usize)
+        requires i < NS,
+        ensures final(self).slots[i as int] == (Slot { armed: false, ..old(self).slots[i as int] }),
+            forall|j: int| 0 <= j < NS && j != i ==> final(self).slots[j] == old(self).slots[j],
+            final(self).view() =~= old(self).view().remove(i as int),
+    {
+        self.slots[i].armed = false;
+        proof {
+            assert(self.view() =~= old(self).view().remove(i as int));
+        }
+    }
+
+    /// Arms slot `i` again with the event `hold` kept.
+    pub fn restore(&mut self, i: usize)
+        requires i < NS,
+        ensures final(self).slots[i as int] == (Slot { armed: true, ..old(self).slots[i as int] }),
+            forall|j: int| 0 <= j < NS && j != i ==> final(self).slots[j] == old(self).slots[j],
+            final(self).view() =~= old(self).view().insert(i as int, old(self).slots[i as int].at),
+    {
+        self.slots[i].armed = true;
+        proof {
+            assert(self.view() =~= old(self).view().insert(i as int, old(self).slots[i as int].at));
+        }
+    }
+
     /// Property 11: the armed slot of minimum instant, ties to the lowest
     /// index, or `None` when nothing is armed.
     pub fn next(&self) -> (n: Option<usize>)

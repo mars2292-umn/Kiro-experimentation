@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 use rsk_logic::logic::kernel::{Kernel, CYCLES_PER_TICK};
+use rsk_logic::logic::log::EV_USAGEFAULT;
 use rsk_logic::logic::sched::JOB_RUNNING;
 use rsk_logic::logic::time::SLOT_BUDGET;
 use rsk_loom::{small_config, NE, NL, SMALL_NP, SMALL_NR, SMALL_NS, SMALL_NT};
@@ -62,4 +63,44 @@ fn the_budget_event_of_a_resumed_job_is_armed_from_the_entrys_reading_r18_2() {
     // Without the observation the event was armed from the reading of
     // instant 10: 30 ticks early, the preempting Job's execution.
     assert_eq!(resumed_event(false), 10 + whole - 10);
+}
+
+/// Task 1 runs from instant 0. At instant 10 an intake, which charges
+/// nothing, pends Task 2's dispatch and Task 1's Budget event is disarmed;
+/// at instant 12, before the vector is taken, a response of Task 2's
+/// Partition drops its Release. The event comes back at its own instant
+/// (the finding of 2026-12-16).
+#[test]
+fn a_withdrawn_dispatch_leaves_the_budget_event_where_it_was_r18_2() {
+    let cfg = small_config();
+    assert!(cfg.validate());
+    let sb = cfg.slot_budget[1] as usize;
+    let whole = cfg.tasks[1].budget as u64 / CYCLES_PER_TICK;
+    let mut k = Kernel::<SMALL_NT, SMALL_NR, SMALL_NP, NL, SMALL_NS, NE>::new(&cfg);
+    k.start(&cfg);
+    k.timer_event(&cfg, 0, 0);
+    assert_eq!(k.settle(&cfg).0, Some(1));
+    k.dispatch(&cfg, 1, 0);
+    assert_eq!(k.settle(&cfg), (None, false));
+    assert!(k.slots.slots[sb].armed && k.slots.slots[sb].at == whole);
+
+    k.observe(&cfg, 10);
+    k.intake(&cfg, 2, 1, 10, 2);
+    assert_eq!(k.settle(&cfg), (Some(2), true));
+    assert!(!k.slots.slots[sb].armed, "no Budget event beside a waiting dispatch");
+
+    k.observe(&cfg, 12);
+    k.fault_of(&cfg, EV_USAGEFAULT, 2);
+    assert_eq!(k.settle(&cfg), (None, false));
+    let s = k.slots.slots[sb];
+    assert!(s.armed && s.kind == SLOT_BUDGET && s.task == 1);
+    // The Job has run 12 ticks that no charge has counted: computed from
+    // the remaining Budget, the event came at 12 + whole.
+    assert_eq!(k.budget.remaining(&cfg, 1) as u64 / CYCLES_PER_TICK, whole);
+    assert_eq!(s.at, whole);
+    // Its entry, one cycle past the Budget, finds the Overrun and applies
+    // the Partition's response (the Job is ended).
+    k.observe(&cfg, whole);
+    k.timer_event(&cfg, whole, cfg.tasks[1].budget + 1);
+    assert!(k.budget.reported[1] && k.sched.depth == 0);
 }

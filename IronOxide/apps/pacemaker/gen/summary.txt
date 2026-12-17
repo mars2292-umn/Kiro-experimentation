@@ -9,7 +9,7 @@ Kernel levels: [0]; Task levels (level -> NVIC byte): 4 -> 0x80, 5 -> 0x60, 6 ->
 Kernel-owned peripherals: CMSDK_TIMER0, CMSDK_TIMER1
 Kernel peripheral intervals (R16.2, outside every Partition view): PPB 0xe0000000 (2^20), CMSDK_TIMER0 0x40000000 (2^12), CMSDK_TIMER1 0x40001000 (2^12)
 Timer: IRQ 9 (vector 25)
-Layout checksum (CRC-32): 0xeb07651f
+Layout checksum (CRC-32): 0x386d226a
 Boot checks (R12.1): CPUID 0x410fc240, HFCLK from the crystal false
 Floating point (R11.8): used by a Task false, flush-to-zero false
 Fixed PPI channels: none
@@ -19,7 +19,7 @@ Release_Signal 1 (therapy.sensed_v): releases therapy.sense_v
 
 Partitions:
   therapy (crate pacemaker_therapy, level A): fault RESTART_PARTITION, overrun RESTART_PARTITION, deadline miss RESTART_PARTITION, MIT threshold 10
-    code 65536 bytes at 0x00020000 (region 2^16, srd 0x00); ram 32768 bytes at 0x20008000 (region 2^15, srd 0x00); stack 24576 bytes; init arena 0 bytes
+    code 65536 bytes at 0x00030000 (region 2^16, srd 0x00); ram 32768 bytes at 0x20008000 (region 2^15, srd 0x00); stack 24576 bytes; init arena 0 bytes
     window 0x40002000 (2^12, srd 0x00, read-write): CMSDK_DUALTIMER
     stop or restart work bound (R14.10): at most 4 Job(s) ended, 1 Resource(s) released, 0 EasyDMA channel(s) stopped, 0 Endpoint role(s) re-initialized; the time of this work is the measured delta_stop and delta_restart
 

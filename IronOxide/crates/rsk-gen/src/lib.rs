@@ -290,7 +290,7 @@ pub(crate) mod tests {
         assert_eq!(g.lock_capacity, 2);
         assert_eq!((g.tasks[0].slot_release, g.tasks[0].slot_deadline, g.tasks[0].slot_budget), (0, 1, 2));
         assert_eq!(g.tasks.iter().map(|t| t.vector()).collect::<Vec<_>>(), vec![36, 37, 38]);
-        assert_eq!(g.plan.partitions[0].code.base, 0x2_0000);
+        assert_eq!(g.plan.partitions[0].code.base, 0x3_0000);
         assert_eq!(g.plan.partitions[1].ram.base, 0x2001_0000);
         let out = outputs(&demo(), "rsk-system").unwrap();
         assert!(out.system_source.contains("pub const NS: usize = 11;"));

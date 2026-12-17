@@ -89,6 +89,26 @@ theorem arm_at {sl sl' : logic.time.Slots NS} {j : Usize} {a : U64} {kind task :
   show a'.val[i]! = _
   rw [e, get_set _ _ _ _ hb]
 
+/-- `Slots::hold` at every slot (2026-12-16). -/
+theorem hold_at {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.hold sl j = ok sl') (i : Nat) :
+    j.val < NS.val ∧
+    slotAt sl' i = if i = j.val then { slotAt sl j.val with armed := false } else slotAt sl i := by
+  obtain ⟨hb, e⟩ := hold_eq h
+  refine ⟨hb, ?_⟩
+  show sl'.slots.val[i]! = _
+  rw [e, get_set _ _ _ _ hb]
+
+/-- `Slots::restore` at every slot. -/
+theorem restore_at {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.restore sl j = ok sl') (i : Nat) :
+    j.val < NS.val ∧
+    slotAt sl' i = if i = j.val then { slotAt sl j.val with armed := true } else slotAt sl i := by
+  obtain ⟨hb, e⟩ := restore_eq h
+  refine ⟨hb, ?_⟩
+  show sl'.slots.val[i]! = _
+  rw [e, get_set _ _ _ _ hb]
+
 theorem nob_disarm {sl sl' : logic.time.Slots NS} {j : Usize}
     (h : logic.time.Slots.disarm sl j = ok sl') (hn : NoB sl) : NoB sl' := by
   intro i hi ha
@@ -133,6 +153,18 @@ theorem box_disarm {cfg : logic.Config NT NR NP}
     BOX cfg sc sl sc' sl' := by
   intro hb i hi ha hk
   rw [(disarm_at h i).2] at ha hk ⊢
+  split at ha
+  · simp at ha
+  · rename_i hne
+    rw [if_neg hne] at hk ⊢
+    exact g hb i hi ha hk
+
+theorem box_hold {cfg : logic.Config NT NR NP}
+    {sc sc' : logic.sched.Sched NT NR NL} {sl slm sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.hold slm j = ok sl') (g : BOX cfg sc sl sc' slm) :
+    BOX cfg sc sl sc' sl' := by
+  intro hb i hi ha hk
+  rw [(hold_at h i).2] at ha hk ⊢
   split at ha
   · simp at ha
   · rename_i hne
@@ -187,6 +219,7 @@ theorem stk_kill {s s' : logic.sched.Sched NT NR NL} {cfg : logic.Config NT NR N
 syntax "bo_step" : tactic
 macro_rules | `(tactic| bo_step) => `(tactic| with_reducible exact fun h => h)
 macro_rules | `(tactic| bo_step) => `(tactic| refine box_disarm (by assumption) ?_)
+macro_rules | `(tactic| bo_step) => `(tactic| refine box_hold (by assumption) ?_)
 macro_rules
   | `(tactic| bo_step) =>
     `(tactic| refine box_arm (by assumption)
@@ -742,6 +775,26 @@ theorem serve_slot_box {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
 macro_rules
   | `(tactic| bo_step) => `(tactic| refine box_trans ?_ (serve_slot_box (by assumption)))
 
+/-- The Budget slot of the Job on top armed again with the event it keeps,
+which names that Job's Task. -/
+theorem box_restore {cfg : logic.Config NT NR NP} {sc : logic.sched.Sched NT NR NL}
+    {sl sl' : logic.time.Slots NS} {b t : U8} {s : logic.time.Slot}
+    (h : logic.time.Slots.restore sl (UScalar.cast .Usize b) = ok sl')
+    (hd : 0 < sc.depth.val) (ht : stk sc (sc.depth.val - 1) = t.val)
+    (hsb : cfg.slot_budget.index_usize (UScalar.cast .Usize t) = ok b)
+    (hs : sl.slots.index_usize (UScalar.cast .Usize b) = ok s) (hst : s.task = t) :
+    BOX cfg sc sl sc sl' := by
+  intro hb i hi ha hk
+  rw [(restore_at h i).2] at ha hk ⊢
+  split
+  · rename_i he
+    have hs2 : slotAt sl (UScalar.cast .Usize b : Usize).val = s := (index_ok hs).2.symm
+    rw [hs2, hst]
+    exact ⟨hd, ht.symm, by rw [he]; exact slot_budget_idx hsb⟩
+  · rename_i hne
+    rw [if_neg hne] at ha hk
+    exact hb i hi ha hk
+
 /-- `settle` arms a Budget slot only for the Task it read from the top of
 the stack, and otherwise disarms one or leaves the Kernel as it is. -/
 theorem settle_box {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
@@ -752,6 +805,8 @@ theorem settle_box {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   all_goals first
     | exact arm_budget_box (by assumption) (top_of (by assumption) (by assumption)).1
         (top_of (by assumption) (by assumption)).2
+    | exact box_restore (by assumption) (top_of (by assumption) (by assumption)).1
+        (top_of (by assumption) (by assumption)).2 (by assumption) (by assumption) (by assumption)
     | bo_close
 
 theorem svc_lock_slots {k k' : logic.kernel.Kernel NT NR NP NL NS NE}

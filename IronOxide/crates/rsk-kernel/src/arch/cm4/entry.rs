@@ -1137,7 +1137,7 @@ fn dispatch_waiting<K: KernelOps, A: PendRead, T: Tables>(k: &K, hw: &A, tables:
 /// other entry that returns to a Job has done so in its core
 /// (`apply_core`, `dispatch_job_core`).
 ///
-/// Only the compare changes. One copy for its five callers: inlined, the demo outgrows KFLASH.
+/// Only the compare changes. One copy for its five callers, to keep the Kernel small.
 #[inline(never)]
 pub fn hold_core<K: BudgetNext, A: PendRead, T: Tables>(k: &K, hw: &mut A, tables: &T, nested: bool, rearm: bool)
     requires k.inv(), tables_wf(tables, k.task_count_spec()),

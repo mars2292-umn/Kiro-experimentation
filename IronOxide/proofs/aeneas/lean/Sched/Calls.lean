@@ -225,10 +225,19 @@ theorem settle_sched {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
               obtain ⟨b, _, h⟩ := h
               split at h
               · have h := ok_inj h; cases h; rfl
-              · simp only [bind_eq_ok] at h
-                obtain ⟨k1, hk1, h⟩ := h
-                have h := ok_inj h; cases h
-                exact arm_budget_sched hk1
+              · split at h
+                · split at h
+                  · simp only [bind_eq_ok] at h
+                    obtain ⟨s1, _, h⟩ := h
+                    have h := ok_inj h; cases h; rfl
+                  · simp only [bind_eq_ok] at h
+                    obtain ⟨k1, hk1, h⟩ := h
+                    have h := ok_inj h; cases h
+                    exact arm_budget_sched hk1
+                · simp only [bind_eq_ok] at h
+                  obtain ⟨k1, hk1, h⟩ := h
+                  have h := ok_inj h; cases h
+                  exact arm_budget_sched hk1
             · have h := ok_inj h; cases h; rfl
       · have h := ok_inj h; cases h; rfl
     | some u =>
@@ -240,6 +249,41 @@ theorem settle_sched {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
         obtain ⟨s1, _, h⟩ := h
         have h := ok_inj h; cases h; rfl
       · have h := ok_inj h; cases h; rfl
+
+theorem index_mut_ok' {α} [Inhabited α] {n : Usize} {v : Array α n} {i : Usize} {x : α}
+    {back : α → Array α n} (h : v.index_mut_usize i = ok (x, back)) :
+    i.val < n.val ∧ x = v.val[i.val]! ∧ back = v.set i := by
+  unfold Array.index_mut_usize at h
+  simp only [bind_tc_eq, bind_eq_ok] at h
+  obtain ⟨y, hy, h⟩ := h
+  have := ok_inj h
+  simp only [Prod.mk.injEq] at this
+  obtain ⟨h1, h2⟩ := index_ok hy
+  exact ⟨h1, this.1 ▸ h2, this.2.symm⟩
+
+/-- `Slots::hold` (2026-12-16): the slot is disarmed and keeps its event. -/
+theorem hold_eq {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.hold sl j = ok sl') :
+    j.val < NS.val ∧ sl'.slots = sl.slots.set j { sl.slots.val[j.val]! with armed := false } := by
+  unfold logic.time.Slots.hold at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨⟨x, back⟩, hm, h⟩ := h
+  obtain ⟨h1, rfl, rfl⟩ := index_mut_ok' hm
+  have h := ok_inj h
+  subst h
+  exact ⟨h1, rfl⟩
+
+/-- `Slots::restore`: the slot is armed with the event it keeps. -/
+theorem restore_eq {sl sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.restore sl j = ok sl') :
+    j.val < NS.val ∧ sl'.slots = sl.slots.set j { sl.slots.val[j.val]! with armed := true } := by
+  unfold logic.time.Slots.restore at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨⟨x, back⟩, hm, h⟩ := h
+  obtain ⟨h1, rfl, rfl⟩ := index_mut_ok' hm
+  have h := ok_inj h
+  subst h
+  exact ⟨h1, rfl⟩
 
 /-- When R7.1 admits a Task (`Sched::select` returns one), `settle` leaves
 the Budget slot of the Job on top disarmed: the entry that pends a dispatch
@@ -275,13 +319,9 @@ theorem settle_admitted_quiet {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
     · simp only [bind_eq_ok] at h
       obtain ⟨s1, hs1, h⟩ := h
       have h := ok_inj h; cases h
-      unfold logic.time.Slots.disarm at hs1
-      simp only [bind_eq_ok] at hs1
-      obtain ⟨a, ha', hs1⟩ := hs1
-      have hs1 := ok_inj hs1
-      subst hs1
-      obtain ⟨_, rfl⟩ := update_ok ha'
+      obtain ⟨_, hs1⟩ := hold_eq hs1
       dsimp only at ha
+      rw [hs1] at ha
       rw [get_set _ _ _ _ (by simpa [U8.cast_Usize_val_eq] using hlt)] at ha
       simp [U8.cast_Usize_val_eq] at ha
     · rename_i hna

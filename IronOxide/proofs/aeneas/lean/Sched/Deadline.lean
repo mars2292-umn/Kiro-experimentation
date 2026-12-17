@@ -101,6 +101,36 @@ theorem dx_disarm {cfg : logic.Config NT NR NP} {E E' : Nat → Prop} {b b' : Bo
     rw [if_neg hne] at hk ⊢
     exact g hd hb i hi ha hk
 
+theorem dx_hold {cfg : logic.Config NT NR NP} {E E' : Nat → Prop} {b b' : Bool}
+    {sc sc' : logic.sched.Sched NT NR NL} {sl slm sl' : logic.time.Slots NS} {j : Usize}
+    (h : logic.time.Slots.hold slm j = ok sl') (g : DX cfg E b sc sl E' b' sc' slm) :
+    DX cfg E b sc sl E' b' sc' sl' := by
+  intro hd hb i hi ha hk
+  rw [(hold_at h i).2] at ha hk ⊢
+  split at ha
+  · simp at ha
+  · rename_i hne
+    rw [if_neg hne] at hk ⊢
+    exact g hd hb i hi ha hk
+
+/-- A slot that keeps a Budget event, armed again, is no deadline slot. -/
+theorem dx_restore {cfg : logic.Config NT NR NP} {E E' : Nat → Prop} {b b' : Bool}
+    {sc sc' : logic.sched.Sched NT NR NL} {sl slm sl' : logic.time.Slots NS} {j : Usize}
+    {s : logic.time.Slot} (h : logic.time.Slots.restore slm j = ok sl')
+    (hs : slm.slots.index_usize j = ok s) (hkind : s.kind = logic.time.SLOT_BUDGET)
+    (g : DX cfg E b sc sl E' b' sc' slm) : DX cfg E b sc sl E' b' sc' sl' := by
+  intro hd hb i hi ha hk
+  rw [(restore_at h i).2] at ha hk ⊢
+  split at hk
+  · have hs2 : slotAt slm j.val = s := (index_ok hs).2.symm
+    rw [hs2] at hk
+    have hk : s.kind = logic.time.SLOT_DEADLINE := hk
+    rw [hkind] at hk
+    simp [logic.time.SLOT_BUDGET, logic.time.SLOT_DEADLINE] at hk
+  · rename_i hne
+    rw [if_neg hne] at ha ⊢
+    exact g hd hb i hi ha hk
+
 theorem dx_arm {cfg : logic.Config NT NR NP} {E E' : Nat → Prop} {b b' : Bool}
     {sc sc' : logic.sched.Sched NT NR NL} {sl slm sl' : logic.time.Slots NS} {j : Usize}
     {a : U64} {kind task : U8}
@@ -837,6 +867,8 @@ theorem settle_dx {k k' : logic.kernel.Kernel NT NR NP NL NS NE}
   peel h
   all_goals first
     | exact arm_budget_dx (by assumption)
+    | exact dx_hold (by assumption) (fun h => h)
+    | exact dx_restore (by assumption) (by assumption) (by assumption) (fun h => h)
     | dx_close
 
 theorem svc_lock_safe {k k' : logic.kernel.Kernel NT NR NP NL NS NE}

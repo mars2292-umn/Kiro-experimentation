@@ -801,8 +801,8 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
   let a1 := Array.repeat 5#usize false
   let a2 := Array.repeat 5#usize false
   {
-    shared_code := { base := 65536#u32, size_log2 := 16#u8 },
-    kernel_flash := { base := 0#u32, size_log2 := 16#u8 },
+    shared_code := { base := 131072#u32, size_log2 := 16#u8 },
+    kernel_flash := { base := 0#u32, size_log2 := 17#u8 },
     kernel_ram := { base := 536870912#u32, size_log2 := 15#u8 },
     kernel_windows :=
       (Array.make 8#usize [
@@ -815,7 +815,7 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
     partitions :=
       (Array.make 3#usize [
         {
-          code := { base := 131072#u32, size_log2 := 15#u8 },
+          code := { base := 196608#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
           ram := { base := 536903680#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,
@@ -825,7 +825,7 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
           windows_ro := a1
         },
         {
-          code := { base := 163840#u32, size_log2 := 15#u8 },
+          code := { base := 229376#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
           ram := { base := 536936448#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,
@@ -839,7 +839,7 @@ def LAYOUT : rsk_logic.logic.mpu.Layout 3#usize :=
           windows_ro := a2
         },
         {
-          code := { base := 196608#u32, size_log2 := 15#u8 },
+          code := { base := 262144#u32, size_log2 := 15#u8 },
           code_srd := 0#u8,
           ram := { base := 536969216#u32, size_log2 := 15#u8 },
           ram_srd := 0#u8,

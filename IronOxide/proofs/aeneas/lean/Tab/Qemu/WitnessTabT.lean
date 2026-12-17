@@ -59,7 +59,7 @@ translation leaves out are 0. -/
 def stiT : _root_.rsk_kernel.arch.SystemTables Unit :=
   { IRQ_COUNT := ok Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT,
     CONFIG_CHECKSUM := ok 0x5d04f26b#u32,
-    LAYOUT_CHECKSUM := ok 0x9bb85838#u32,
+    LAYOUT_CHECKSUM := ok 0xc63f4c0d#u32,
     TIMER_VECTOR := Sys.Insts.Rsk_kernelArchSystemTables.TIMER_VECTOR,
     PRIORITY_BITS := ok 8#u8,
     CPUID := ok 0x410fc240#u32,

@@ -72,7 +72,7 @@ theorem config_crc_ok {g} (hg : CONFIG = ok g) :
 
 set_option maxRecDepth 100000 in
 theorem layout_crc_ok :
-    _root_.rsk_kernel.arch.bound.layout_crc (toKL LAYOUT) = ok 0x9bb85838#u32 :=
+    _root_.rsk_kernel.arch.bound.layout_crc (toKL LAYOUT) = ok 0xc63f4c0d#u32 :=
   crc_eq (layout_crc_image _) (by decide +kernel)
 
 /-! ## The DMA registers -/
@@ -242,7 +242,7 @@ theorem witness_boot (tb : TbJ) {g} (hg : CONFIG = ok g) (k : KW) (v) (hwr : HWJ
     show ok Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT = _
     unfold Sys.Insts.Rsk_kernelArchSystemTables.IRQ_COUNT; rfl
   obtain ⟨rfl, b1, h1, h2⟩ := boot_core_true h (validate_ok_boot hg k v)
-    (fun _ => rfl) (fun _ _ => rfl) (c := 0x5d04f26b#u32) (l := 0x9bb85838#u32) rfl rfl hi (by decide)
+    (fun _ => rfl) (fun _ _ => rfl) (c := 0x5d04f26b#u32) (l := 0xc63f4c0d#u32) rfl rfl hi (by decide)
     (fun k1 k2 h1 h2 => by
       obtain ⟨rfl, hc, hl, _⟩ := init_info h1 h2
       refine ⟨?_, ?_, dma_ok tb hl, vectors_okQ tb _⟩

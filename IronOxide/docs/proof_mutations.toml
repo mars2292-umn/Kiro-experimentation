@@ -1290,6 +1290,33 @@ expect = ["kernel.rs", "assertion failed"]
 package = "rsk-logic"
 
 [[mutation]]
+id = "settle-forgets-the-withdrawn-event"
+kills = "Kernel::settle's postcondition (2026-12-16, R18.2): the Budget event disarmed for a dispatch is kept in its slot, so that it can be armed again for the same instant"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "                    self.slots.hold(i);\n"
+replace = "                    self.slots.disarm(i);\n"
+expect = ["kernel.rs", "postcondition not satisfied"]
+package = "rsk-logic"
+
+[[mutation]]
+id = "settle-recomputes-the-withdrawn-event"
+kills = "Kernel::settle's postcondition (2026-12-16, R18.2): a Budget event whose dispatch was withdrawn is armed for the instant it had, not from the remaining Budget at the last charge, which is late by the cycles run since (the Kernel until this date)"
+file = "crates/rsk-logic/src/logic/kernel.rs"
+find = "                    if self.slots.slots[i].kind == SLOT_BUDGET && self.slots.slots[i].task == t {\n"
+replace = "                    if false {\n"
+expect = ["kernel.rs", "postcondition not satisfied"]
+package = "rsk-logic"
+
+[[mutation]]
+id = "hold-keeps-the-slot-armed"
+kills = "Slots::hold's postcondition (2026-12-16): the held slot is disarmed"
+file = "crates/rsk-logic/src/logic/time.rs"
+find = "        self.slots[i].armed = false;\n"
+replace = ""
+expect = ["time.rs"]
+package = "rsk-logic"
+
+[[mutation]]
 id = "entry-selects-without-settling"
 kills = "Bound::settle against KernelOps::settle's postcondition spec_dispatch_guard (2026-11-15): every Kernel entry ends with no Budget event armed while a dispatch is pending"
 file = "crates/rsk-kernel/src/arch/bound.rs"
@@ -1656,9 +1683,18 @@ prover = "lean"
 id = "lean-code-settle-leaves-the-budget-event-armed"
 kills = "settle_admitted_quiet (Kernel::settle as extracted disarms the Budget slot of the Job on top when R7.1 admits a Task)"
 file = "proofs/aeneas/lean/Sched/Kernel.lean"
-find = "        let s1 ← rsk_logic.logic.time.Slots.disarm self.slots i3\n        ok ((sel, true), { self with slots := s1 })\n"
+find = "        let s1 ← rsk_logic.logic.time.Slots.hold self.slots i3\n        ok ((sel, true), { self with slots := s1 })\n"
 replace = "        ok ((sel, true), self)\n"
 expect = ["Sched/Calls.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-code-settle-leaves-the-withdrawn-event-unarmed"
+kills = "settle_restores (Sched/Withdrawn.lean, 2026-12-16): Kernel::settle as extracted arms a Budget event whose dispatch was withdrawn again, as it was"
+file = "proofs/aeneas/lean/Sched/Kernel.lean"
+find = "                    let s1 ← rsk_logic.logic.time.Slots.restore self.slots i3\n"
+replace = "                    let s1 ← rsk_logic.logic.time.Slots.hold self.slots i3\n"
+expect = ["Sched/Withdrawn.lean"]
 prover = "lean"
 
 # The multiparty progress theorem in Lean (Verification_Plan 5.20): the
@@ -9978,7 +10014,7 @@ prover = "lean"
 id = "lean-timing-layout-checksum"
 kills = "layout_crc_ok (Tab/Qemu/WitnessBoot.lean, 2026-12-16): the same of the generated `LAYOUT`"
 file = "proofs/aeneas/lean/Tab/Qemu/WitnessTabT.lean"
-find = "    LAYOUT_CHECKSUM := ok 0x9bb85838#u32,\n"
+find = "    LAYOUT_CHECKSUM := ok 0xc63f4c0d#u32,\n"
 replace = "    LAYOUT_CHECKSUM := ok 0x9bb85839#u32,\n"
 expect = ["Tab/Qemu/WitnessBoot.lean"]
 prover = "lean"

@@ -4284,6 +4284,17 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     {
     }
 
+    /// The executing Job's Budget event was disarmed by `settle` for a
+    /// dispatch, and its slot still holds it: the Job is in progress with no
+    /// Overrun reported.
+    pub open spec fn budget_event_held(&self, cfg: &Config<NT, NR, NP>) -> bool {
+        let t = self.sched.top();
+        let s = self.slots.slots[cfg.slot_budget[t] as int];
+        &&& self.started && !self.safe_state && self.sched.depth > 0
+        &&& self.sched.job[t] == JOB_RUNNING && !self.budget.reported[t]
+        &&& !s.armed && s.kind == SLOT_BUDGET && s.task as int == t
+    }
+
     /// The last step of every Kernel entry (2026-11-15): the selection of
     /// `select`, with the executing Job's Budget event settled for it.
     ///
@@ -4300,9 +4311,15 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     ///
     /// When no Job is selected and the executing Job is in progress with
     /// no Overrun reported and no Budget event armed, the event is armed
-    /// for the remaining Budget: a dispatch pended by an earlier entry was
+    /// again: a dispatch pended by an earlier entry was
     /// withdrawn (its Task's Release dropped by a response before the
-    /// vector was taken, section 5.8), and the Job goes on executing.
+    /// vector was taken, section 5.8), and the Job goes on executing. The
+    /// instant is the one the event had (2026-12-16): disarming it here
+    /// keeps it in the slot (`Slots::hold`). Until then it was computed
+    /// from the remaining Budget at the Job's last charge, without the
+    /// cycles the Job had run since, so the event came late by those when
+    /// the entry that pended the dispatch took no charge (an intake). A
+    /// slot that holds no such event is armed for the remaining Budget.
     pub fn settle(&mut self, cfg: &Config<NT, NR, NP>) -> (r: (Option<u8>, bool))
         requires old(self).inv(cfg),
         ensures final(self).deadline_kept(old(self), cfg), final(self).inv(cfg), final(self).history@ == old(self).history@,
@@ -4328,6 +4345,13 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             r.1 ==> old(self).sched.depth > 0
                 && old(self).slots.armed(cfg.slot_budget[old(self).sched.top()] as int),
             !r.1 && r.0.is_some() ==> final(self).slots == old(self).slots,
+            // 2026-12-16: the event disarmed for a dispatch is kept in its slot,
+            r.1 ==> final(self).slots.slots[cfg.slot_budget[old(self).sched.top()] as int]
+                == (super::time::Slot { armed: false, ..old(self).slots.slots[cfg.slot_budget[old(self).sched.top()] as int] }),
+            // and armed again as it was when the dispatch is withdrawn.
+            old(self).budget_event_held(cfg) && (forall|t: int| 0 <= t < NT ==> !old(self).sched.eligible(cfg, t))
+                ==> final(self).slots.slots[cfg.slot_budget[old(self).sched.top()] as int]
+                    == (super::time::Slot { armed: true, ..old(self).slots.slots[cfg.slot_budget[old(self).sched.top()] as int] }),
     {
         // R7.1's selection whatever the system's state, for the Budget
         // event; what Kernel_Arch pends is `select`'s.
@@ -4350,7 +4374,7 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
             Some(_) => {
                 if self.slots.slots[i].armed {
                     let ghost b0 = *self;
-                    self.slots.disarm(i);
+                    self.slots.hold(i);
                     proof {
                         Self::lemma_consistent_disarm(&b0, self, cfg, i as int);
                     }
@@ -4371,7 +4395,17 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
                 if self.started && !self.safe_state && !self.slots.slots[i].armed
                     && self.sched.job[t as usize] == JOB_RUNNING && !self.budget.reported[t as usize]
                 {
-                    self.arm_budget(cfg, t);
+                    if self.slots.slots[i].kind == SLOT_BUDGET && self.slots.slots[i].task == t {
+                        let ghost b0 = *self;
+                        self.slots.restore(i);
+                        proof {
+                            Self::lemma_release_slot_apart(cfg, t as int);
+                            Self::lemma_consistent_arm_other(&b0, self, cfg, i as int);
+                            Self::lemma_owned_rearm(&b0, self, cfg, i as int);
+                        }
+                    } else {
+                        self.arm_budget(cfg, t);
+                    }
                 }
                 (sel, false)
             }

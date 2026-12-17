@@ -5,7 +5,7 @@ This document lists the defects found in IronOxide between the first commit (Oct
 ## How to read it
 
 - **What counts.** A defect is something that was wrong and was then changed: flight code that misbehaved, a tool that accepted what it should refuse (or the reverse), a statement that was false or vacuous, a check that passed or failed for a reason other than the code under test. Changes of a configuration's numbers (a Budget, a deadline, a margin) and analysis FAILs the user accepted as margin are not listed.
-- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 119 identifiers cover more than 119 defects.
+- **Entries.** Each entry has an identifier by area (K, HM, API, GEN, CC, LK, AN, PC, LT, PF, VJ, RG, PM), a date, and four parts: *Found by*, *What*, *Corrected*, *Assured now*. Small related defects are grouped under one identifier, so the 120 identifiers cover more than 120 defects.
 - **Assured now** names the proof, mutant, test or rig step that fails if the defect returns. Where there is none, or where the check has not been run again since a later change, the entry says so. Names of theorems, tests and mutants are as the sources had them on the entry's date; a later rename is not tracked here.
 - **Numbers** (counts, times, percentages) are quoted from the records of the date given, not re-measured for this document.
 - **Section 8** lists what was found and is still open.
@@ -18,7 +18,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 
 | Section | Area | Identifiers |
 |---|---|---|
-| 1 | The Kernel (flight code) | K-1 to K-34 |
+| 1 | The Kernel (flight code) | K-1 to K-35 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
 | 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
@@ -202,6 +202,12 @@ All found by reading unless noted.
 - *What:* a dispatched Job started with R5 to R7, R9 to R11 and S0 to S31 as the preempted Job left them, possibly another Partition's, with an address of the Kernel's main stack in R4 and an EXC_RETURN value in R8; and a Job with no floating-point context resumed with S0 to S31 and FPSCR as the Jobs that had preempted it left them. Code that conforms to the Profile cannot read a register it has not written; a Partition running arbitrary machine code could.
 - *Corrected:* requirement R16.11 (added on the user's decision), and R6.6 and PR-31 amended to allow the one write of zero to FPSCR (Profile 0.7). The dispatch path of `rsk_irq_entry` zeroes R4 to R11, S0 to S31 and FPSCR before its exception return; `rsk_unwind` zeroes S0 to S31 and FPSCR when the context it resumes has no floating-point context.
 - *Assured now:* Verus, `theorem_irq_stub` and `theorem_unwind` (`regs_cleared`, `fp_cleared`) with four mutants; Lean, the stubs' machine code on the Armv7-M model (`dispatch_starts_clean`, `unwind_resumes_clean`, `Sched/StartClean.lean`) with four mutants; the Link_Checker allows an FPSCR write only once in each of the two stubs (unit test); `cargo xtask stubs` ties a binary's stub words to the Lean code. On QEMU, by hand (`proofs/aeneas/diff/startclean.py`): every register judged was zero at 30 starts and 29 resumptions of the new demo image, and not at any of the 30 starts of the image built before the change. Not measured on the board. The return of a Kernel entry to the Job it interrupted restores nothing of S0 to S15 when that Job has no floating-point context; R16.11 therefore forbids any floating-point instruction in Kernel code outside the two stubs, and the Link_Checker reports one (none in 48 images built before the rule).
+
+**K-35. A Budget event came late after a withdrawn dispatch (2026-12-16).**
+- *Found by:* reading `Kernel::settle` while proving the Budget event held back for a waiting dispatch. Reproduced on the host before the correction: 1,012 ticks where 1,000 was due. Not seen on the board.
+- *What:* the entry that pends a dispatch disarms the executing Job's Budget event. When a response then dropped that Release before the vector was taken, the event was armed again from the Job's remaining Budget at its last charge. An intake takes no charge, so the cycles run since were not subtracted: the event, and the report of an Overrun, came late by them. The account itself was right, and the next charge counted them.
+- *Corrected:* `settle` keeps the disarmed event in its slot (`Slots::hold`) and arms it again as it was (`Slots::restore`).
+- *Assured now:* Verus, `settle`'s contract, with three mutants; Lean, `withdrawn_event_restored` (`Sched/Withdrawn.lean`) on the extracted code, with one mutant; a host test (`a_withdrawn_dispatch_leaves_the_budget_event_where_it_was_r18_2`, rsk-loom). Not run on the rig.
 
 ## 2. The Hardware_Model, the Target tables and the layout
 
@@ -722,4 +728,4 @@ Each of these was found and is not corrected, or is corrected only in part.
 11. **R16.11 on the board** (K-34): the clears are proven of the model and the machine code and seen on QEMU; no rig step measures them.
 12. (Closed 2026-12-15.) **The main stack's bound had no term for the reset handler while exceptions nest**: LK-7.
 13. **`RustHalf` cannot hold for the time base's service** (Lean, `Sched/SvcCall.lean`; found 2026-12-15). It says the Rust half changes the first word of the caller's frame alone; `svc_core` writes the second as well for `SVC_NOW`. So `svc_call_machine` says nothing of that one service. It claims nothing false, and no statement was changed; `svc_call_served` (`Sched/SvcServe.lean`) covers every service.
-14. **A Budget event armed late after a withdrawn dispatch** (Kernel, found by reading 2026-12-16; not reproduced, not corrected). `Kernel::settle` arms the Budget event again when a pended dispatch was withdrawn, from the Job's remaining Budget at its last charge. Where the entry that had disarmed it took no charge (an intake entry), the cycles the Job ran since that charge are not subtracted, so the event, and the report of an Overrun, can come later by that much. The next charge still counts those cycles.
+14. (Closed 2026-12-16.) **A Budget event armed late after a withdrawn dispatch**: K-35.

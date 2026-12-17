@@ -551,6 +551,8 @@ proven over them: `Sched/HoldSpec.lean` (the last step), `CmpCores.lean`
 (the compare when a core returns), `BudgetHold.lean` (Property 18 without
 the one-Budget-event assumption), `HoldReg.lean` with `Hw/IsPending.lean`
 (the same on the register model).
+`Sched/Withdrawn.lean` (2026-12-16): the Budget event of a Job whose
+preemption is withdrawn is armed again as it was (`Kernel::settle`).
 
 `lean/Sched/MpuDrivers.lean` (2026-12-15) holds the MPU load and its
 encoders (`drivers::mpu`); the run's types and the trait `Regs` are those

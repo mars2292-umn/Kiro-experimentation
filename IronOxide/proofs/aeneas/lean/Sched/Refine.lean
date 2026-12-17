@@ -71,6 +71,48 @@ theorem disarm_spec (s : logic.time.Slots NS) (i : Usize) (hi : i.val < NS.val) 
   · subst hj; rw [e1]; simp
   · rw [e2 j hj, if_neg hj]
 
+/-- `Slots::hold` (2026-12-16): the map with slot `i` removed, as `disarm`
+leaves it; the slot keeps its event. -/
+theorem hold_spec (s : logic.time.Slots NS) (i : Usize) (hi : i.val < NS.val) :
+    logic.time.Slots.hold s i ⦃ s' =>
+      s'.slots.val[i.val]! = { s.slots.val[i.val]! with armed := false } ∧
+      (∀ j, j ≠ i.val → s'.slots.val[j]! = s.slots.val[j]!) ∧
+      (∀ j, sview s' j = if j = i.val then none else sview s j) ⦄ := by
+  unfold logic.time.Slots.hold
+  step as ⟨ x, back, hx, hback ⟩
+  subst hback
+  have hx2 : s.slots.val[i.val]! = x := by
+    rw [hx]; exact getElem!_pos s.slots.val i.val (by have := s.slots.property; scalar_tac)
+  rw [hx2]
+  have e1 := set_same s.slots i { x with armed := false } hi
+  have e2 := fun j hj => set_other s.slots i { x with armed := false } j hi hj
+  refine ⟨e1, e2, fun j => ?_⟩
+  simp only [sview]
+  by_cases hj : j = i.val
+  · subst hj; rw [e1]; simp
+  · rw [e2 j hj, if_neg hj]
+
+/-- `Slots::restore`: the map with slot `i` set to the instant it keeps. -/
+theorem restore_spec (s : logic.time.Slots NS) (i : Usize) (hi : i.val < NS.val) :
+    logic.time.Slots.restore s i ⦃ s' =>
+      s'.slots.val[i.val]! = { s.slots.val[i.val]! with armed := true } ∧
+      (∀ j, j ≠ i.val → s'.slots.val[j]! = s.slots.val[j]!) ∧
+      (∀ j, sview s' j =
+        if j = i.val then some (s.slots.val[i.val]!).«at».val else sview s j) ⦄ := by
+  unfold logic.time.Slots.restore
+  step as ⟨ x, back, hx, hback ⟩
+  subst hback
+  have hx2 : s.slots.val[i.val]! = x := by
+    rw [hx]; exact getElem!_pos s.slots.val i.val (by have := s.slots.property; scalar_tac)
+  rw [hx2]
+  have e1 := set_same s.slots i { x with armed := true } hi
+  have e2 := fun j hj => set_other s.slots i { x with armed := true } j hi hj
+  refine ⟨e1, e2, fun j => ?_⟩
+  simp only [sview]
+  by_cases hj : j = i.val
+  · subst hj; rw [e1]; simp [hi]
+  · rw [e2 j hj, if_neg hj]
+
 /-- What `Slots::next` returns for the first `n` slots: the armed slot of
 least instant, the lowest index among equals, or nothing when none of them
 is armed. -/
