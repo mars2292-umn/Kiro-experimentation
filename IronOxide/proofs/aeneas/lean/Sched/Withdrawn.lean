@@ -14,8 +14,8 @@ run since: the event, and an Overrun's report, came late by those.
 `settle_restores`: a `settle` that finds it there, with no Task admitted,
 arms it as it was. `withdrawn_event_restored`: together, the slot after the
 withdrawal is the slot before the dispatch was made pending, whatever the
-entries in between did, so long as they left that one slot alone. That the
-Kernel's functions in between leave it alone is not stated here. -/
+entries in between did, so long as they left that one slot alone. That they
+do is proven in `Sched/HeldEvent.lean`. -/
 
 namespace P18
 open rsk_kernel rsk_kernel.rsk_logic

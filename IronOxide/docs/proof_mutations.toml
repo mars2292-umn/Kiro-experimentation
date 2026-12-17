@@ -1697,6 +1697,33 @@ replace = "                    let s1 ← rsk_logic.logic.time.Slots.hold self.s
 expect = ["Sched/Withdrawn.lean"]
 prover = "lean"
 
+[[mutation]]
+id = "lean-held-event-any-slot-value"
+kills = "serve_slot_wt (Sched/HeldSlot.lean, 2026-12-16): the slot of a held Budget event is not armed, so it is none of the slots the timer serves; without that the timer could serve it"
+file = "proofs/aeneas/lean/Sched/HeldSlot.lean"
+find = "theorem serve_slot_wt {i : Usize} (ha : BudApart cfg) (hv : v.armed = false)\n"
+replace = "theorem serve_slot_wt {i : Usize} (ha : BudApart cfg) (hv : True)\n"
+expect = ["Sched/HeldSlot.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-held-event-deadline-at-any-slot"
+kills = "ncl_wt (Sched/HeldEvent.lean, 2026-12-16): a deadline missed at an intake is served at the Task's deadline slot; at any slot index it could disarm the Budget slot of the executing Job"
+file = "proofs/aeneas/lean/Sched/HeldEvent.lean"
+find = "      (hi : cfg.slot_deadline.index_usize (UScalar.cast .Usize t) = ok i)\n"
+replace = "      (hi : True)\n"
+expect = ["Sched/HeldEvent.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-held-event-from-any-state"
+kills = "held_or_put_back (Sched/HeldEvent.lean, 2026-12-16): the pending of the dispatch is in a state the Kernel reaches from its boot, where an armed Budget slot holds its own Task's Budget event; from any state the slot could hold another event and be armed anew for another instant"
+file = "proofs/aeneas/lean/Sched/HeldEvent.lean"
+find = "  boot : ∃ k0 : logic.kernel.Kernel NT NR NP NL NS NE, NoArm k0.slots ∧\n"
+replace = "  boot : ∃ k0 : logic.kernel.Kernel NT NR NP NL NS NE, True ∧\n"
+expect = ["Sched/HeldEvent.lean"]
+prover = "lean"
+
 # The multiparty progress theorem in Lean (Verification_Plan 5.20): the
 # checker as extracted (Proto/Proto.lean, generated) and the statement
 # (Proto/Spec.lean).

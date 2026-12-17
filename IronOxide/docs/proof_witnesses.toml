@@ -17,6 +17,9 @@
 # `cargo xtask witnesses` fails, in addition, on every `open` entry: it is
 # the list of what is still assumed without an instance.
 
+# 2026-12-16, night: two more, of the Budget event held back for a pended
+# dispatch (Sched/HeldEvent.lean, Tab/Qemu/WitnessHeld.lean).
+#
 # 2026-12-16: five more, of the last step of an entry (Sched/HoldReg.lean).
 #
 # 2026-12-11, evening: the eight `Follows*` structures take the relation `G`
@@ -711,3 +714,17 @@ file = "Sched/HoldReg.lean"
 witness = "witness_RSpecCmp"
 witness_file = "Sched/HoldReg.lean"
 on = "the identity rest `restId`"
+
+[[structure]]
+name = "BudApart"
+file = "Sched/HeldSlot.lean"
+witness = "witness_BudApart"
+witness_file = "Tab/Qemu/WitnessHeld.lean"
+on = "the QEMU demo's validated CONFIG (`validate_budapart` gives it for every configuration `Config::validate` accepts)"
+
+[[structure]]
+name = "Pended"
+file = "Sched/HeldEvent.lean"
+witness = "witness_Pended"
+witness_file = "Tab/Qemu/WitnessHeld.lean"
+on = "the QEMU demo's validated CONFIG and the Kernel states `init`, `start`, a timer event at time 0, the dispatch of Task 1 and `settle` return: Task 0's dispatch pending while Task 1's Job is on top; a sequence of calls the structure admits, not the order the entry cores make them in"

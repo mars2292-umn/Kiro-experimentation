@@ -553,6 +553,9 @@ the one-Budget-event assumption), `HoldReg.lean` with `Hw/IsPending.lean`
 (the same on the register model).
 `Sched/Withdrawn.lean` (2026-12-16): the Budget event of a Job whose
 preemption is withdrawn is armed again as it was (`Kernel::settle`).
+`Sched/HeldSlot.lean`, `Sched/HeldEvent.lean` (2026-12-16): no Kernel
+function but `dispatch` touches that event while it is held, so the same
+holds across any entries in between that dispatch no Job.
 
 `lean/Sched/MpuDrivers.lean` (2026-12-15) holds the MPU load and its
 encoders (`drivers::mpu`); the run's types and the trait `Regs` are those

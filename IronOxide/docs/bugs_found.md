@@ -207,7 +207,7 @@ All found by reading unless noted.
 - *Found by:* reading `Kernel::settle` while proving the Budget event held back for a waiting dispatch. Reproduced on the host before the correction: 1,012 ticks where 1,000 was due. Not seen on the board.
 - *What:* the entry that pends a dispatch disarms the executing Job's Budget event. When a response then dropped that Release before the vector was taken, the event was armed again from the Job's remaining Budget at its last charge. An intake takes no charge, so the cycles run since were not subtracted: the event, and the report of an Overrun, came late by them. The account itself was right, and the next charge counted them.
 - *Corrected:* `settle` keeps the disarmed event in its slot (`Slots::hold`) and arms it again as it was (`Slots::restore`).
-- *Assured now:* Verus, `settle`'s contract, with three mutants; Lean, `withdrawn_event_restored` (`Sched/Withdrawn.lean`) on the extracted code, with one mutant; a host test (`a_withdrawn_dispatch_leaves_the_budget_event_where_it_was_r18_2`, rsk-loom). Not run on the rig.
+- *Assured now:* Verus, `settle`'s contract, with three mutants; Lean, `withdrawn_event_restored` (`Sched/Withdrawn.lean`) on the extracted code, with one mutant, and `held_or_put_back`, `withdrawal_restores` and `entries_leave_slot` (`Sched/HeldEvent.lean`), by which no entry in between touches the slot, with three; a host test (`a_withdrawn_dispatch_leaves_the_budget_event_where_it_was_r18_2`, rsk-loom). Not run on the rig.
 
 ## 2. The Hardware_Model, the Target tables and the layout
 
