@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import Any
 
@@ -12,9 +13,9 @@ from jsinfer.core.determinism import rng
 from jsinfer.core.jsonvalue import JType, jtype
 from jsinfer.core.schema_model import SchemaModel, node_from_document
 from jsinfer.io.validator import Validator
-from jsinfer.learn.labels import SchemaGraph
+from jsinfer.learn.labels import PATTERN_TYPES, SEMANTIC_NAMES, SEMANTIC_TYPES, SchemaGraph, semantic_label
 from jsinfer.learn.synth_values import (
-    FORMAT_GENERATORS, NoValue, ScalarSource, SplitRefusal, ValueIndex, build_value_index, sample_number, sample_pattern,
+    FORMAT_GENERATORS, SEMANTIC_GENERATORS, NoValue, ScalarSource, SplitRefusal, ValueIndex, build_value_index, sample_number, sample_pattern,
 )  # fmt: skip
 from jsinfer.values.formats import FORMATS
 
@@ -53,8 +54,41 @@ def test_the_sources_apply_in_order() -> None:
     assert set(draw({**field, "default": "other"}, name="contact", index=index)) == {"own@example.org", "other"}
     del field["examples"]
     assert set(draw(field, name="contact", index=index)) == {"from.index@example.org", "plain"}  # (b), the index
-    assert not set(draw(field, name="address", index=index)) & set(index["contact",])  # (c)
+    assert not set(draw(field, name="address", index=index)) & set(index["contact",])  # (d)
     assert not set(draw(field, name=None, index=index)) & set(index["contact",])
+
+
+SHAPES = {
+    "country-code": r"[A-Z]{2}", "currency": r"[A-Z]{3}", "phone": r"\+[1-9][0-9]{7,14}", "language-tag": r"[a-z]{2}(-[A-Z]{2})?",
+    "hex-color": r"#([0-9a-f]{3}|[0-9A-F]{3}|[0-9a-f]{6}|[0-9A-F]{6})", "semver": r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}(-(alpha|beta|rc)\.[1-9])?",
+}  # fmt: skip
+
+
+def test_a_field_whose_name_has_a_semantic_type_gets_values_of_the_type() -> None:
+    assert set(SEMANTIC_GENERATORS) == set(SEMANTIC_TYPES) and set(SHAPES) == set(PATTERN_TYPES)
+    field = {"type": "string"}
+    for parts, label in SEMANTIC_NAMES.items():
+        name = "_".join(parts)
+        assert semantic_label(model(field).root, name) == label
+        drawn = draw(field, name=name, n=60)
+        assert len(set(drawn)) > 15, name  # noqa: PLR2004
+        for value in drawn:
+            assert re.fullmatch(SHAPES[label], value) if label in SHAPES else VALIDATOR.satisfies_format(label, value), (name, value)
+
+
+def test_the_type_of_a_name_comes_after_the_declared_values_and_before_the_constraints() -> None:
+    codes = set(draw({"type": "string"}, name="country"))
+    assert set(draw({"type": "string", "examples": ["Norway"]}, name="country")) == {"Norway"}
+    assert set(draw({"type": "string"}, name="country", index={("country",): ("Chile",)})) == {"Chile"}
+    # A declared Format is the type of the field, whatever its name.
+    assert not set(draw({"type": "string", "format": "email"}, name="country")) & codes
+    # Where no value of the type is allowed, the constraints make one; a type without strings has none of it.
+    assert all(len(value) >= 5 for value in draw({"type": "string", "minLength": 5}, name="country"))  # noqa: PLR2004
+    assert all(isinstance(value, int) for value in draw({}, "integer", name="country"))
+    # Too short for the generator of its Format: still not a country code, though one is a hostname too.
+    short = {"type": "string", "format": "hostname", "maxLength": 2}
+    assert set(draw(short, name="country")) == set(draw(short, name="remark"))
+    assert not set(draw({"type": "string"}, name="remark")) & codes
 
 
 def test_a_declared_value_the_subschema_rejects_is_skipped() -> None:

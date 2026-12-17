@@ -11,7 +11,7 @@ from threadpoolctl import threadpool_info
 from jsinfer.bench.splits import TRAIN, VAL
 from jsinfer.learn import decision_models
 from jsinfer.learn.decision_models import (
-    NO_TRAINING_EXAMPLE, NO_VALIDATION_EXAMPLE, ONE_CLASS, ONE_VALIDATION_CLASS, DecisionModel, Omission, calibrate, expected_calibration_error,
+    NO_TRAINING_EXAMPLE, NO_VALIDATION_EXAMPLE, ONE_ANSWER, ONE_CLASS, ONE_VALIDATION_CLASS, DecisionModel, Omission, calibrate, expected_calibration_error,
     train_decision_model, validation_metrics,
 )  # fmt: skip
 from jsinfer.learn.features import FEATURE_VERSION
@@ -184,6 +184,19 @@ def test_one_class_in_the_validation_split_omits_the_model(targets: list[int], c
     before = DecisionModel(KIND, "synthetic", FEATURE_VERSION, Says())
     found = calibrate(before, validation([0.5] * len(targets), targets))
     assert found == Omission("dm.tuple_or_list.synthetic", ONE_VALIDATION_CLASS, counts)
+
+
+def test_a_calibrated_model_that_gives_one_class_only_is_omitted() -> None:
+    before = DecisionModel(KIND, "synthetic", FEATURE_VERSION, Says())
+    # It says the same of every example, so calibration leaves the share of the more frequent class.
+    found = calibrate(before, validation([0.5] * 8, [0] * 6 + [1] * 2))
+    assert found == Omission("dm.tuple_or_list.synthetic", ONE_ANSWER, {"tuple": 6, "list": 2})
+    # What counts is the calibrated model: this one tells the two apart, but `tuple` stays the likelier class on both sides.
+    leaning = validation([0.2] * 10 + [0.8] * 10, [0] * 10 + [0] * 6 + [1] * 4)
+    assert len(set(before.predict_proba(leaning.features).argmax(axis=1))) == 2  # noqa: PLR2004
+    assert calibrate(before, leaning) == Omission("dm.tuple_or_list.synthetic", ONE_ANSWER, {"tuple": 16, "list": 4})
+    # One example given the other class is enough to keep a model.
+    assert isinstance(calibrate(before, validation([0.0] * 20 + [1.0], [0] * 20 + [1])), DecisionModel)
 
 
 def test_only_validation_examples_calibrate_and_measure() -> None:

@@ -1874,14 +1874,15 @@ Conventions used by every task:
 
       No kind is omitted at these settings. With `tests/fixtures/tiny-train.toml` Merge-or-Split is, since no training example is `merged`.
     - Two of these models have learned nothing: Closed-or-Open-Record and Merge-or-Split always give the more frequent class, for the seeds 0, 1 and 2. For the Record it is the amount of data: the open examples come from four training schemas, and with 10 collections per schema in place of 3 the model predicts both classes (accuracy 0.82, area under the ROC curve 0.86). Merge-or-Split has too few examples to tell. Nothing in a training run says so yet but the macro-F1.
-  - Raised with the user (2026-12-16), to be decided:
+    - After the change decided below, both are omitted at the default settings, for the seeds 0, 1 and 2, and MDL decides these two kinds. Record-or-Map then has accuracy 0.982 and macro-F1 0.978 at seed 0; Tuple-or-List and Closed-or-Open-Enum are as in the table. With `tiny-train.toml` Closed-or-Open-Enum is omitted as well, so `tiny_bundle` holds the models of Record-or-Map and Tuple-or-List.
+  - Raised with the user (2026-12-16), and decided the same day: the second and the last point are changed as noted there, the others stay as built.
     - The caps `train.max_schemas` 2,000, `synth.collections_per_schema` 3, `synth.max_nodes` 2,000, `synth.max_schema_nodes` 200,000, `synth.doc_attempts` 50, 40 documents per collection, and `train.grid_steps` 32, provisional until 62.
-    - The table `SEMANTIC_NAMES`. A field without a Format that gets its semantic type from its name gets arbitrary words as values (`country`: `hkjkpymqbte`), so the classifier of 57 would learn such words as country codes.
+    - The table `SEMANTIC_NAMES`. A field without a Format that gets its semantic type from its name gets arbitrary words as values (`country`: `hkjkpymqbte`), so the classifier of 57 would learn such words as country codes. Changed: such a field now gets values of its type (22.3, source (c)), behind its own declared values and the value index and before the constraints.
     - Two Learned_Thresholds of one Technique are fitted one after the other, in order of name, the later one given the fitted value of the earlier.
     - The co-occurrence objective counts a rule as right when the declared rules imply it.
     - The grouping Techniques that need Learned_Thresholds are not in effect while training examples are recorded, so Merge-or-Split sees only the groupings of the Bernoulli mixture.
     - An internal error of an inference run inside featurization fails the whole training run.
-    - A model that always gives one class is stored and used like any other.
+    - A model that always gives one class is stored and used like any other. Changed: a calibrated model that gives every validation example the same class is omitted with that reason and the class counts, and MDL decides (22.11).
 
 ### M4: Harness
 

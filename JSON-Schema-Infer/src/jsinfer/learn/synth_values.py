@@ -1,13 +1,17 @@
 """Scalar values for the Synthetic_Generator (Requirement 22.3).
 
-A scalar value comes from the first of three sources that has one its
+A scalar value comes from the first of four sources that has one its
 subschema accepts:
 
 (a) a generator of the declared Format, one of the ten supported Formats;
 (b) a declared value: the subschema's own ``enum``, else its own ``examples``
     and ``default``, else the values that fields with the same normalized name
     declare in other schemas, from a value index;
-(c) a value made from the type and the constraints.
+(c) for a string of a field that declares no supported Format, a value of the
+    semantic type its name has in the table of ``learn.labels``: the field is
+    labeled with that type, and a classifier that learns from it has to see
+    such values, not arbitrary words;
+(d) a value made from the type and the constraints.
 
 "Accepts" is the Validator's verdict on the part of the subschema that speaks
 of scalars, references followed. The type is chosen before the source, as a
@@ -37,7 +41,7 @@ from jsinfer.core.jsonvalue import JType, canonical_key, canonical_value, jtype,
 from jsinfer.core.schema_model import SchemaModel, SchemaNode
 from jsinfer.corpus.normalize import normalize_name
 from jsinfer.io.validator import Compiled, Validator
-from jsinfer.learn.labels import SchemaGraph
+from jsinfer.learn.labels import SEMANTIC_NAMES, SchemaGraph
 from jsinfer.values.formats import FORMATS
 
 Stream: TypeAlias = np.random.Generator
@@ -145,8 +149,55 @@ FORMAT_GENERATORS: Final[dict[str, Callable[[Stream], str]]] = {
     "date-time": lambda stream: f"{_date(stream)}T{_time(stream)}", "date": _date, "time": _time, "duration": _duration,
     "email": _email, "hostname": _hostname, "ipv4": _ipv4, "ipv6": _ipv6, "uri": _uri, "uuid": _uuid,
 }  # fmt: skip
-# Formats outside the ten whose strings include those of one of them. They serve source (c).
+# Formats outside the ten whose strings include those of one of them. They serve source (d).
 _WIDER_FORMATS: Final = {"idn-email": "email", "idn-hostname": "hostname", "iri": "uri", "iri-reference": "uri", "uri-reference": "uri"}
+
+# ---------------------------------------------------------------------------
+# The semantic types that are no Format
+# ---------------------------------------------------------------------------
+
+_COUNTRIES: Final = (
+    "AE", "AR", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CL", "CN", "CO", "CZ", "DE", "DK", "EE", "EG", "ES", "FI", "FR", "GB", "GR", "HR", "HU",
+    "ID", "IE", "IL", "IN", "IS", "IT", "JP", "KE", "KR", "LT", "LU", "LV", "MA", "MX", "MY", "NG", "NL", "NO", "NZ", "PE", "PH", "PK", "PL", "PT",
+    "RO", "RS", "SA", "SE", "SG", "SI", "SK", "TH", "TR", "TW", "UA", "US", "UY", "VN", "ZA",
+)  # fmt: skip
+"""Codes of ISO 3166-1 alpha-2."""
+_CURRENCIES: Final = (
+    "AED", "ARS", "AUD", "BGN", "BRL", "CAD", "CHF", "CLP", "CNY", "COP", "CZK", "DKK", "EGP", "EUR", "GBP", "HUF", "IDR", "ILS", "INR", "JPY",
+    "KES", "KRW", "MXN", "MYR", "NGN", "NOK", "NZD", "PEN", "PHP", "PLN", "RON", "SAR", "SEK", "SGD", "THB", "TRY", "TWD", "UAH", "USD", "ZAR",
+)  # fmt: skip
+"""Codes of ISO 4217."""
+_LANGUAGES: Final = (
+    "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no",
+    "pl", "pt", "ro", "ru", "sk", "sl", "sv", "th", "tr", "uk", "vi", "zh",
+)  # fmt: skip
+"""Codes of ISO 639-1."""
+
+
+def _phone(stream: Stream) -> str:
+    return f"+{between(stream, 1, 9)}{word(stream, 7, 13, _DIGITS)}"
+
+
+def _language_tag(stream: Stream) -> str:
+    return pick(stream, _LANGUAGES) + (f"-{pick(stream, _COUNTRIES)}" if stream.integers(2) else "")
+
+
+def _hex_color(stream: Stream) -> str:
+    length = pick(stream, (6, 6, 6, 3))
+    return "#" + word(stream, length, length, pick(stream, ("0123456789abcdef", "0123456789ABCDEF")))
+
+
+def _semver(stream: Stream) -> str:
+    release = pick(stream, ("", "", "", "", f"-{pick(stream, ('alpha', 'beta', 'rc'))}.{between(stream, 1, 9)}"))
+    return f"{between(stream, 0, 12)}.{between(stream, 0, 30)}.{between(stream, 0, 30)}{release}"
+
+
+SEMANTIC_GENERATORS: Final[dict[str, Callable[[Stream], str]]] = {
+    **FORMAT_GENERATORS,
+    "country-code": lambda stream: pick(stream, _COUNTRIES), "currency": lambda stream: pick(stream, _CURRENCIES), "phone": _phone,
+    "language-tag": _language_tag, "hex-color": _hex_color, "semver": _semver,
+}  # fmt: skip
+"""A generator for every semantic type of ``learn.labels.SEMANTIC_TYPES``."""
 
 
 # ---------------------------------------------------------------------------
@@ -472,6 +523,11 @@ class ScalarSource:
         if pool:
             return pick(stream, pool)
         chosen = kind or pick(stream, SCALAR_KINDS)
+        if chosen == "string" and name is not None and not any(node.kw.get("format") in FORMATS for node in facets):
+            named = SEMANTIC_NAMES.get(normalize_name(name))
+            drawn = self._accepted(nodes, lambda _: SEMANTIC_GENERATORS[named](stream), tries=10) if named is not None else []
+            if drawn:
+                return drawn[0]
         drawn = self._accepted(nodes, lambda attempt: self._made(facets, chosen, stream, attempt), tries=TRIES)
         if not drawn:
             raise NoValue

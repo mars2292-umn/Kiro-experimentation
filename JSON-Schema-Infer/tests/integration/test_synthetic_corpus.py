@@ -58,9 +58,12 @@ def test_the_fixture_corpus_gives_the_same_data_for_every_worker_count() -> None
 
 
 def test_the_fixture_corpus_trains_the_same_models_for_every_worker_count() -> None:
-    """From the schemas to the Decision_Models: equal examples and equal probabilities with one worker and with four."""
+    """From the schemas to the Decision_Models: equal examples and equal probabilities with one worker and with four.
+
+    With one collection per schema every calibrated model gives one class only and would be omitted; two are enough for Record-or-Map.
+    """
     manifest, split = CorpusManifest.load(CORPUS / "manifest.json"), SchemaSplit.load(CORPUS / "split.json")
-    data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4, {SYNTH_COLLECTIONS: 1})
+    data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4, {SYNTH_COLLECTIONS: 2})
     alone, shared = (build_examples(data.collections, workers, oracle_configuration(0)) for workers in (1, 4))
     assert alone.excluded == shared.excluded and sum(counts[NO_OBSERVATION] for counts in alone.excluded.values()) > 0
     for kind, held in alone.kinds.items():

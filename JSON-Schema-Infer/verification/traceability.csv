@@ -828,6 +828,8 @@ criterion,method,evidence,primary
 22.3,Example,test:tests/unit/test_synth_values.py::test_every_format_generator_gives_what_the_validator_accepts,no
 22.3,Example,test:tests/unit/test_synth_values.py::test_a_declared_value_the_subschema_rejects_is_skipped,no
 22.3,Example,test:tests/unit/test_synth_values.py::test_the_index_refuses_a_held_out_schema,no
+22.3,Example,test:tests/unit/test_synth_values.py::test_a_field_whose_name_has_a_semantic_type_gets_values_of_the_type,no
+22.3,Example,test:tests/unit/test_synth_values.py::test_the_type_of_a_name_comes_after_the_declared_values_and_before_the_constraints,no
 22.3,Example,test:tests/unit/test_synth_documents.py::test_a_field_takes_the_examples_of_another_schema,no
 22.7,Example,test:tests/unit/test_synth_documents.py::test_documents_are_checked_against_the_schema_as_it_is_written,no
 22.8,Example,test:tests/unit/test_synth_documents.py::test_each_unusable_schema_is_excluded_with_its_reason,no
@@ -846,6 +848,7 @@ criterion,method,evidence,primary
 21.3,Example,test:tests/unit/test_decision_models.py::test_only_training_examples_are_fitted_to,no
 21.9,Example,test:tests/unit/test_decision_models.py::test_a_model_that_cannot_be_trained_is_omitted,no
 22.11,Example,test:tests/unit/test_decision_models.py::test_a_model_that_cannot_be_trained_is_omitted,no
+22.11,Example,test:tests/unit/test_decision_models.py::test_a_calibrated_model_that_gives_one_class_only_is_omitted,no
 22.10,Example,test:tests/unit/test_decision_models.py::test_a_separable_set_is_learned,no
 22.10,Example,test:tests/integration/test_synthetic_corpus.py::test_the_fixture_corpus_trains_the_same_models_for_every_worker_count,no
 20.3,Example,test:tests/unit/test_fitting.py::test_the_value_with_the_highest_objective_is_taken,yes

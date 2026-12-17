@@ -5,7 +5,9 @@ nothing to learn from, it returns an ``Omission`` with the reason and the exampl
 goes without the model.
 
 ``calibrate`` fits a sigmoid to the scores the model gives the validation-split examples, so that its probabilities are
-how often it is right. The calibrated model is the one a Model_Bundle holds and the Inferrer asks.
+how often it is right. The calibrated model is the one a Model_Bundle holds and the Inferrer asks. One that gives
+every validation-split example the same class has learned nothing that tells the two apart: it is omitted too, and a
+run decides by description length.
 ``validation_metrics`` compares the two on the same examples.
 
 Fitting and predicting run on one OpenMP thread, so a model and its probabilities are the same on every machine with
@@ -40,6 +42,7 @@ FIT_PURPOSE: Final = "decision_model.fit"
 NO_TRAINING_EXAMPLE: Final = "the training split has no labeled example of the kind"
 NO_VALIDATION_EXAMPLE: Final = "the validation split has no labeled example of the kind"
 ONE_CLASS: Final = "the training split has no example of one of the two classes"
+ONE_ANSWER: Final = "the calibrated model gives every example of the validation split the same class"
 ONE_VALIDATION_CLASS: Final = "the validation split has no example of one of the two classes, so the model cannot be calibrated"
 
 
@@ -98,7 +101,10 @@ def calibrate(model: DecisionModel, val_examples: KindExamples) -> DecisionModel
         # One fold of everything: a frozen model is the same in every fold, and the default five would need five
         # examples of each class.
         calibrated = CalibratedClassifierCV(FrozenEstimator(model.classifier), method="sigmoid", cv=[(rows, rows)], ensemble=False)
-        return replace(model, classifier=calibrated.fit(val.features, val.targets))
+        found = replace(model, classifier=calibrated.fit(val.features, val.targets))
+    if len(np.unique(found.predict_proba(val.features).argmax(axis=1))) == 1:
+        return Omission(decision_model_artifact(model.kind, SYNTHETIC), ONE_ANSWER, counts)
+    return found
 
 
 def expected_calibration_error(probabilities: np.ndarray, targets: np.ndarray, bins: int) -> float:

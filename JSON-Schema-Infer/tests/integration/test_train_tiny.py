@@ -17,7 +17,7 @@ from jsinfer.config.thresholds import THRESHOLDS
 from jsinfer.io.validator import Validator
 from jsinfer.kernel.certify import certify
 from jsinfer.learn.bundle import Missing, ModelBundle, TrainingManifest
-from jsinfer.learn.decision_models import DecisionModel
+from jsinfer.learn.decision_models import ONE_ANSWER, DecisionModel
 from jsinfer.learn.features import feature_spec
 from jsinfer.learn.fitting import NO_EXAMPLE
 from jsinfer.learn.labels import JUDGMENT_CLASSES
@@ -60,7 +60,9 @@ def test_each_kind_has_a_calibrated_model_or_a_reason(bundle: ModelBundle, manif
         assert found.shape == (1, 2) and found.sum() == pytest.approx(1)
         # Calibrated: the stored model is not the classifier that was fitted to the training split alone.
         assert "Calibrated" in type(model.classifier).__name__
-    assert len(there) >= 3  # noqa: PLR2004 - the fixture corpus is too small for Merge-or-Split at this size
+    # The fixture corpus is too small for the others at this size. The Record model gives one class only.
+    assert {"record_or_map", "tuple_or_list"} <= set(there)
+    assert omitted["dm.closed_or_open_record.synthetic"]["reason"] == ONE_ANSWER
 
 
 def test_each_threshold_has_its_whole_record_or_a_reason(bundle: ModelBundle, manifest: TrainingManifest) -> None:
