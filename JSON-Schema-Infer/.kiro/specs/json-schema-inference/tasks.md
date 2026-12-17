@@ -2048,8 +2048,8 @@ Conventions used by every task:
     - The clause of Property 37 on weak supervision waits for 49.
     - Checks: the tests of the touched modules, Properties 37 and 51 at 500 examples, the source lint, `verify.py trace`, and 35 mutants, all killed. The whole suite was not run; it runs at the checkpoint.
 
-- [ ] 36. Mutation_Operators
-  - [ ] 36.1 Build the operator registry and site discovery (`src/jsinfer/learn/mutations.py`)
+- [x] 36. Mutation_Operators
+  - [x] 36.1 Build the operator registry and site discovery (`src/jsinfer/learn/mutations.py`)
     - Define `MutationOperator` with a distinct name, a `sites(schema)` function returning the JSON Pointers of its applicable sites in a schema document, and an `apply(schema, site)` function returning a mutated copy. Operators work on the schema document, so sites are found in any schema the Validator can use.
     - Register the fourteen operators with these sites: (a) a `required` entry; (b) an object schema with `additionalProperties: false`; (c) a `type` keyword; (d) an `enum` or `const` keyword; (e) a `pattern` keyword; (f) a `format` keyword; (g) a `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, or `multipleOf` keyword; (h) a `minLength` or `maxLength` keyword; (i) a `minItems`, `maxItems`, `minProperties`, or `maxProperties` keyword; (j) a `prefixItems` keyword with at least two positions whose subschemas differ; (k) a Tagged_Union in which each branch fixes the Discriminator to a distinct `const` or single-value `enum`; (l) a `dependentRequired` entry; (m) an Exclusion_Rule written as a `not` over a `required` set or as a `oneOf` across field groups (each branch requiring the fields of one member, with or without the other members' fields declared `false` under `properties`); (n) a `uniqueItems: true` keyword.
     - Return sites in code-point order of their pointers. When an operator has more sites than `mutation.site_limit`, select a subset of exactly that many with `rng("mutation.sites", schema_id, operator)`; otherwise use every site.
@@ -2057,7 +2057,7 @@ Conventions used by every task:
     - When an operator has no applicable site in a schema, skip it and record the skip with the schema identifier and the operator name.
     - Unit tests: one schema per operator with a known site list, a schema with no site for an operator, a lower bound of 0, and the seeded subset at the limit.
     - _Requirements: 32.1, 32.6, 32.9_
-  - [ ] 36.2 Implement the violation forms of the value and bound operators (`src/jsinfer/learn/mutations.py`)
+  - [x] 36.2 Implement the violation forms of the value and bound operators (`src/jsinfer/learn/mutations.py`)
     - Remove a required field: set the field's property subschema to `false` and remove the field from `required`. Add an undeclared property: add a property name that the object schema does not declare, with the subschema `true`, to `properties` and to `required`. Change type: replace `type` with a type set disjoint from the original.
     - Enum non-member: replace `enum` or `const` with a `const` of a fresh value of the same JSON type that is not a member. Violate Pattern: replace `pattern: p` with `not: {pattern: p}`. Violate Format: replace `format: f` with `type: string` and `not: {format: f}`.
     - Violate a numeric bound: `maximum: m` becomes `exclusiveMinimum: m`, `minimum: m` becomes `exclusiveMaximum: m`, an exclusive bound becomes the opposite inclusive bound at the same value, and `multipleOf: k` becomes `not: {multipleOf: k}`. Violate a length or count bound: `maxLength: L` becomes `minLength: L+1`, `minLength: L` becomes `maxLength: L-1`, with the same forms for items and properties.
@@ -2065,14 +2065,14 @@ Conventions used by every task:
     - Each `apply` changes exactly one site and leaves every other part of the schema equal to the original, including sibling keywords the violation form does not replace.
     - Unit tests: for each form, the mutated document equals the expected document, and the diff against the original is confined to the site's schema object.
     - _Requirements: 32.1, 32.2_
-  - [ ] 36.3 Implement the violation forms of the structural operators (`src/jsinfer/learn/mutations.py`)
+  - [x] 36.3 Implement the violation forms of the structural operators (`src/jsinfer/learn/mutations.py`)
     - Reorder Tuple positions: swap two `prefixItems` entries whose subschemas differ, chosen by the seeded stream of the site.
     - Pair a Discriminator value with another branch's fields: in one branch, replace the Discriminator's `const` (or single-value `enum`) with the value another branch fixes.
     - Break a Co_Occurrence_Rule: replace the `dependentRequired` entry `a → [b, …]` with `required: [a]` and `not: {required: [b]}` for one implied field.
     - Combine mutually exclusive fields: replace `not: {required: [a, b]}` with `required: [a, b]`; for the `oneOf` form, replace the `oneOf` with one branch that requires the fields of two groups and declares none of their fields `false`.
     - Unit tests: expected mutated documents for each form, a Tuple whose positions are all equal (not a site), and a union whose branches share a Discriminator value (not a site).
     - _Requirements: 32.1, 32.2_
-  - [ ] 36.4 Generate, check, and label Negative_Documents (`src/jsinfer/learn/mutations.py`)
+  - [x] 36.4 Generate, check, and label Negative_Documents (`src/jsinfer/learn/mutations.py`)
     - `negatives(truth, schema_id, seed)` creates one mutated schema per selected site of each operator (36.1), loads it with the Schema_Loader, and generates candidate documents with the Synthetic_Generator from a stream keyed by the seed, the schema identifier, the operator, and the site.
     - A mutated schema the Schema_Loader marks partially supported is generated from its loaded part (so a violation form built on a keyword outside the supported set, such as `not: {multipleOf: k}`, may yield no candidate and end in the unproductive record); the check against the ground-truth schema document below keeps every retained Negative_Document correct either way.
     - Validate each candidate against the ground-truth schema document with the Validator, `format` asserted, and retain each distinct candidate (by JSON value equality) that the ground truth rejects. Stop for a mutated schema when the retained count reaches `mutation.target` or the generated candidate count reaches `mutation.attempts`.
@@ -2081,10 +2081,20 @@ Conventions used by every task:
     - Return the negatives in a fixed order (operator registry order, site pointer order, generation order) so identical inputs, configuration, and seed give identical mutated schemas and identical Negative_Documents.
     - Unit tests: retention only of rejected candidates, de-duplication by value (`1` equals `1.0`), both stop conditions, the unproductive record, and two identical reruns.
     - _Requirements: 32.2, 32.3, 32.4, 32.5, 32.7, 32.9, 32.10_
-  - [ ] 36.5 Write property test for negative correctness and mutation discipline
+  - [x] 36.5 Write property test for negative correctness and mutation discipline
     - Generate ground-truth schemas in the supported grammar with at least one site for a random subset of operators, plus seeds and site limits.
     - **Property 55: Negative correctness and mutation discipline**
     - **Validates: Requirements 32.2, 32.3, 32.4, 32.5, 32.9, 32.10**
+  - As built (2026-12-17):
+    - The operators are in `OPERATORS`, in the order (a) to (n): `remove-required-field`, `add-undeclared-property`, `change-type`, `enum-non-member`, `violate-pattern`, `violate-format`, `violate-numeric-bound`, `violate-length-bound`, `violate-count-bound`, `reorder-tuple-positions`, `pair-discriminator`, `break-co-occurrence`, `combine-exclusive-fields`, `duplicate-element`.
+    - A site is the pointer of the keyword, of the `required` or `dependentRequired` entry, or, for an added property, of the object schema. `owner(site)` is the schema object that holds it, and a mutated schema differs from the ground truth inside that object only.
+    - `apply(schema, site, stream)` takes a stream for what a form leaves open: the two Tuple positions, the branch and the value it takes, the implied field, the two field groups. `mutated_schemas` passes `rng(seed, "mutation.form", schema_id, operator, site)`.
+    - A keyword of a violation form that the schema object already has is not overwritten. The form is then added as one more member of the object's `allOf`: `maximum: 9` beside `exclusiveMinimum: 0` becomes `allOf: [{exclusiveMinimum: 9}]`, and `type: string` of the Format form goes there when the object has a `type`. For an `enum` beside a `const`, the `enum` becomes a single-value `enum`.
+    - Beyond the task, these are not sites, each because no violation form exists or would say what the operator means: anything below a `not` or an `if` (a constraint there is not asserted); a `type` that lists every type; an `enum` or `const` with no other value of a member's type (`null`, both booleans); a closed object whose `patternProperties` declare every name tried for the new property; a Tagged_Union or a `oneOf` Exclusion_Rule with a branch that is a reference. For a declared `integer` the other types leave `number` out too, so a non-integer number is never the changed type.
+    - Only the 2020-12 keywords are looked for, whatever draft the document declares. A violation form that is no schema of the document's draft (a numeric `exclusiveMinimum` in draft 4) makes the mutated schema unloadable, and the operator ends in the unproductive record when no other site gives a document.
+    - `negatives(truth, schema_id, seed, resources, generator, validator)` returns the negatives, the skips, the unproductive records and the mutated schemas. The generator's streams are keyed by the seed and by the JSON text of `[schema_id, operator, site]` as the schema identifier. Distinctness is within one mutated schema: two sites may give the same document, each with its own label.
+    - A limit of the generator shows here. It does not aim at a `not`: it writes documents and keeps those the mutated schema accepts. So `violate-pattern` gives nothing when the generator's own strings all match the Pattern (lower-case letters against `^[a-z]+$`), `duplicate-element` gives nothing for arrays of free strings, and both do when the values repeat or miss by themselves (`^[0-9]{5}$`, arrays of booleans). `not: {multipleOf: k}` loads as a schema that accepts nothing. The benchmark will show how often these two operators are unproductive on the corpus; teaching the generator the three negated forms would be the remedy.
+    - Checks: the tests of the module (124), Property 55 at 500 examples, the source lint, `verify.py trace`, and 49 mutants: 48 killed, and one that changes nothing (`<` for `<=` at the site limit, where choosing all of the sites gives all of them). The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 37. Metrics and bootstrap statistics
   - [ ] 37.1 Implement the verdict metrics (`src/jsinfer/bench/metrics.py`)
