@@ -59,8 +59,8 @@ variable {NT NR NL NP NS NE : Usize}
 
 /-! ## Segments without `bev` -/
 
-/-- `Seg` with the arrival of a Job as its only transition beside those of
-the Kernel's functions. -/
+/-- `Seg` with no transition beside those of the Kernel's functions but the
+arrival of a Job and the dispatch a Job sets aside (`ExtStep.sav`). -/
 inductive SegN (cfg : logic.Config NT NR NP) (P : Params) (want : Nat → Bool)
     (G : KNSt NT NR NP NL NS NE → Prop) :
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
@@ -79,6 +79,12 @@ inductive SegN (cfg : logic.Config NT NR NP) (P : Params) (want : Nat → Bool)
       SegN cfg P want G y ⟨{ x with
         jl := Function.update x.jl t (some x.now),
         jwait := Function.update x.jwait t true }, l, owe, bud, rep⟩
+  | sav (y : KNSt NT NR NP NL NS NE) (x : KSt NT NR NP NL NS NE)
+      (owe bud rep : Nat → Bool) (h : SegN cfg P want G y ⟨x, none, owe, bud, rep⟩) (t : Nat)
+      (ht : t < NT.val) (hot : owe t = true) (hjob : job x.k.sched t = 1)
+      (hrun : P.Kd < x.run t) :
+      SegN cfg P want G y ⟨{ x with run := Function.update x.run t (x.run t - P.Kd) }, none,
+        owe, bud, Function.update rep t true⟩
 
 /-- A segment without `bev` is a segment, its guard weakened. -/
 theorem SegN.seg {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool}
@@ -90,6 +96,8 @@ theorem SegN.seg {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool
     exact .k _ x x' l owe bud rep ih hs hdp hlk (fun h => hG _ (hj h))
   | arr x l owe bud rep _ t ht hsp ih =>
     exact .ext _ _ _ ih (.arr x l owe bud rep t ht hsp)
+  | sav x owe bud rep _ t ht hot hjob hrun ih =>
+    exact .ext _ _ _ ih (.sav x owe bud rep t ht hot hjob hrun)
 
 /-! ## A Budget event with an entry of its own -/
 

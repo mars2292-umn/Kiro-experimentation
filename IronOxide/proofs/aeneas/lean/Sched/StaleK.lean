@@ -806,6 +806,13 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
       KNStep cfg P ⟨x, none, owe, bud, rep⟩
         ⟨{ x with re := Function.update x.re t (x.re t - P.Kd) }, none,
           Function.update owe t true, bud, rep⟩
+  -- 2026-12-17: such a Job sets one dispatch aside for a further entry
+  -- (`NStep.sav`).
+  | sav (x : KSt NT NR NP NL NS NE) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hot : owe t = true) (hjob : job x.k.sched t = 1) (hrun : P.Kd < x.run t) :
+      KNStep cfg P ⟨x, none, owe, bud, rep⟩
+        ⟨{ x with run := Function.update x.run t (x.run t - P.Kd) }, none,
+          owe, bud, Function.update rep t true⟩
 
 /-- The states that run reaches from boot. -/
 inductive KNReach (cfg : logic.Config NT NR NP) (P : Params) : KNSt NT NR NP NL NS NE → Prop
@@ -912,6 +919,8 @@ theorem knsim {cfg : logic.Config NT NR NP} {P : Params} (hNT : NT.val ≤ 256)
       exact NReach.step _ _ ih (NStep.rdrop x.st t c owe bud rep hk he hc hpd)
     | sec x owe bud rep t ht hot hr hjob hre =>
       exact NReach.step _ _ ih (NStep.sec x.st owe bud rep t ht hot hr hjob hre)
+    | sav x owe bud rep t ht hot hjob hrun =>
+      exact NReach.step _ _ ih (NStep.sav x.st owe bud rep t ht hot hjob hrun)
 
 /-- The structure invariant, the owed vectors' Tasks and the allowances at
 every state of the run. -/

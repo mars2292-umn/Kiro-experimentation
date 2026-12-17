@@ -195,6 +195,9 @@ theorem kxsim {cfg : logic.Config NT NR NP} {P : Params} {q0 : Nat} (hNT : NT.va
       | sec x owe bud rep t ht hot hr hjob hre =>
         have ih0 := XReach.step _ _ ih (XStep.reset _ ds rfl)
         exact XReach.n0 ih0 rfl (NStep.sec x.st owe bud rep t ht hot hr hjob hre)
+      | sav x owe bud rep t ht hot hjob hrun =>
+        have ih0 := XReach.step _ _ ih (XStep.reset _ ds rfl)
+        exact XReach.n0 ih0 rfl (NStep.sav x.st owe bud rep t ht hot hjob hrun)
 
 open rsk_analyzer (candidateOf) in
 open rsk_analyzer.terms (TaskIn Site Window Verdict) in

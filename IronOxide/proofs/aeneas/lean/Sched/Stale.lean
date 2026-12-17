@@ -1726,6 +1726,57 @@ theorem sec_gain {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {d
   rw [← Nat.add_assoc, Nat.add_right_comm]
   exact Nat.add_le_add_right hp δ
 
+/-- **A Job in progress gives up part of its execution allowance**:
+`sec_gain` for that allowance. -/
+theorem sav_gain {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {dead : Nat → Bool}
+    {st : St NT NR NL} {t v D : Nat} (ht : t < NT.val) (hv : v + D ≤ st.run t)
+    (hD : D = 0 ∨ (job st.s t = 1 ∧ prio cfg i ≤ prio cfg t))
+    (h : SD cfg P R i dead δ β st) :
+    SD cfg P R i dead (δ + D) β { st with run := Function.update st.run t v } := by
+  obtain ⟨s0, hs0, hphi, hthird, hblk⟩ := h
+  have hle : ∀ k, st.pend k + (Function.update st.run t v) k ≤ st.pend k + st.run k := by
+    intro k
+    by_cases hkt : k = t
+    · subst hkt; simp only [Function.update_self]; omega
+    · rw [Function.update_of_ne hkt]
+  have hwk : ∀ x ∈ Finset.range (NT.val + P.NQ),
+      wkOf cfg P i dead { st with run := Function.update st.run t v } x
+        ≤ wkOf cfg P i dead st x := by
+    intro x _
+    refine wkOf_le ?_ ?_
+    · intro hx hl'
+      unfold wkJ cred remJ ksOf
+      dsimp only
+      by_cases hxt : x = t
+      · subst hxt
+        simp only [Function.update_self]
+        by_cases hj : job st.s x = 1
+        · simp only [hj, ↓reduceIte]; omega
+        · simp only [hj, ↓reduceIte]; omega
+      · simp only [Function.update_of_ne hxt]
+        omega
+    · intro hx hd'
+      unfold wkS ksOf
+      dsimp only
+      omega
+  have hpay : wkOf cfg P i dead { st with run := Function.update st.run t v } t + D
+      ≤ wkOf cfg P i dead st t := by
+    rcases hD with h0 | ⟨hj, hlv⟩
+    · have := hwk t (Finset.mem_range.mpr (by omega))
+      omega
+    · unfold wkOf
+      simp only [ht, ite_true, hlv]
+      unfold wkJ cred remJ ksOf
+      dsimp only
+      simp only [Function.update_self, hj, ↓reduceIte]
+      omega
+  have hp := Phi.pay (T := perOf cfg P) (cost := costOf cfg P i dead) (R := R) (s0 := s0) (β := β)
+    (now := st.now) (last := lastOf st) (Finset.mem_range.mpr (by omega)) hwk hpay
+  refine ⟨s0, hs0, ?_, fun hx => hthird (Nat.lt_of_lt_of_le hx (hle i)), hblk⟩
+  refine Nat.le_trans ?_ hphi
+  rw [← Nat.add_assoc, Nat.add_right_comm]
+  exact Nat.add_le_add_right hp δ
+
 /-- **The stale stub of a Task of the level.** Its Kernel section, at most
 `Kd`, is paid from what the dropped Release left. -/
 theorem stale_lvl {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {dead : Nat → Bool}
@@ -2497,6 +2548,14 @@ inductive NStep (cfg : logic.Config NT NR NP) (P : Params) : NSt NT NR NL → NS
       NStep cfg P ⟨⟨st, none⟩, owe, bud, rep⟩
         ⟨⟨{ st with re := Function.update st.re t (st.re t - P.Kd) }, none⟩,
           Function.update owe t true, bud, rep⟩
+  -- 2026-12-17: a Job in progress whose own vector is owed sets one
+  -- dispatch aside out of its execution allowance, for an entry of that
+  -- vector that returns with it pending again (`rept2`).
+  | sav (st : St NT NR NL) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hot : owe t = true) (hjob : job st.s t = 1) (hrun : P.Kd < st.run t) :
+      NStep cfg P ⟨⟨st, none⟩, owe, bud, rep⟩
+        ⟨⟨{ st with run := Function.update st.run t (st.run t - P.Kd) }, none⟩,
+          owe, bud, Function.update rep t true⟩
 
 /-- The states the run reaches from boot. -/
 inductive NReach (cfg : logic.Config NT NR NP) (P : Params) : NSt NT NR NL → Prop
@@ -2674,6 +2733,23 @@ theorem nstep_wf {cfg : logic.Config NT NR NP} {P : Params} {n n' : NSt NT NR NL
       by_cases hut : u = t
       · subst hut; simp
       · rw [Function.update_of_ne hut]
+        exact hro u hu
+  | sav st owe bud rep t ht hot hjob hrun =>
+    refine ⟨?_, ho, hbo, ?_, fun t' ht' => by cases ht'⟩
+    · refine ⟨w.depth_le, w.stk_lt, w.sorted, w.on_stack, ?_, w.pend_iff, w.ceil_is,
+        w.ldep_lt, w.ldep_mono, w.srp, w.allow_le, w.jwait_inv, w.ewait_inv, w.rb_le, w.kp_lt⟩
+      intro k hkn
+      dsimp only
+      by_cases e : k = t
+      · rw [e, Function.update_self]
+        exact ⟨fun _ => hjob, fun _ => by omega⟩
+      · rw [Function.update_of_ne e]
+        exact w.run_iff k hkn
+    · intro u hu
+      dsimp only at hu ⊢
+      by_cases hut : u = t
+      · subst hut; exact hot
+      · rw [Function.update_of_ne hut] at hu
         exact hro u hu
 
 /-- The structure invariant, the owed vectors' Tasks (in range, with no
@@ -3171,6 +3247,60 @@ theorem nstep_inv {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dead
           exact (sec_gain (D := 0) ht hv0 (Or.inl rfl) hsd).linv
       · obtain ⟨β, hsd⟩ := hl.2 hd
         exact ⟨β, sec_gain (δ := dbt cfg P i owe bud rep) (D := 0) ht hv0 (Or.inl rfl) hsd⟩
+  | sav st owe bud rep t ht hot hjob hrun =>
+    try dsimp only at hl hf ho hbo hro htk ⊢
+    have hv0 : st.run t - P.Kd + 0 ≤ st.run t := by omega
+    refine ⟨hnd, ?_, fun t ht => by cases ht⟩
+    -- the debt grows by at most what the Job gives up
+    obtain ⟨D, hDv, hDj, hDe⟩ : ∃ D, st.run t - P.Kd + D ≤ st.run t ∧
+        (D = 0 ∨ (job st.s t = 1 ∧ prio cfg i ≤ prio cfg t)) ∧
+        dbt cfg P i owe bud (Function.update rep t true) = dbt cfg P i owe bud rep + D := by
+      by_cases hlv : t ∈ lvl cfg i
+      · cases hr : rep t with
+        | true =>
+          refine ⟨0, hv0, Or.inl rfl, ?_⟩
+          have e : Function.update rep t true = rep := by
+            funext u
+            by_cases hut : u = t
+            · subst hut; simp [hr]
+            · rw [Function.update_of_ne hut]
+          rw [e, Nat.add_zero]
+        | false =>
+          have hrk : rk P t ≤ P.Kd := by unfold rk; split <;> omega
+          refine ⟨rk P t, by omega, Or.inr ⟨hjob, (mem_lvl.mp hlv).2⟩, ?_⟩
+          unfold dbt
+          rw [repg_set hlv hr]
+          omega
+      · refine ⟨0, hv0, Or.inl rfl, ?_⟩
+        unfold dbt
+        rw [repg_out true hlv, Nat.add_zero]
+    rw [hDe]
+    refine ⟨fun hd0 => ?_, fun hd => ?_⟩
+    · by_cases hQ : Quiet cfg i st
+      · -- a quiet level has no Job of its own in progress
+        refine Or.inl ⟨fun k hk => ?_, hQ.2⟩
+        have h1 := hQ.1 k hk
+        have h2 : k ≠ t := by rintro rfl; omega
+        dsimp only
+        rw [Function.update_of_ne h2]
+        exact h1
+      · obtain ⟨β, hsd⟩ := (hl.1 (by omega)).sd hQ
+        exact (sav_gain (D := 0) ht hv0 (Or.inl rfl) hsd).linv
+    · have hsd : ∃ β, SD cfg P R i dead (dbt cfg P i owe bud rep) β st := by
+        by_cases hd0 : dbt cfg P i owe bud rep = 0
+        · have hlv : prio cfg i ≤ prio cfg t := by
+            rcases hDj with h | h
+            · omega
+            · exact h.2
+          have hnq : ¬ Quiet cfg i st := by
+            intro hQ
+            have h1 : st.pend t + st.run t = 0 := hQ.1 t (mem_lvl.mpr ⟨ht, hlv⟩)
+            omega
+          rw [hd0]
+          exact (hl.1 hd0).sd hnq
+        · exact hl.2 (by omega)
+      obtain ⟨β, hsd⟩ := hsd
+      exact ⟨β, sav_gain ht hDv hDj hsd⟩
 
 /-- **The invariants in every state the run reaches** (`nstep_inv` along
 the run). -/

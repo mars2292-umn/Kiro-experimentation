@@ -113,7 +113,9 @@ pending again where the dropped Release's allowances for it are spent
 (`repend`; with the Budget-event allowance unused and `Kd ≤ Kt` it is the
 timed step `wcoreQ`, `rept`, since 2026-12-11; with the third allowance
 unused it is `wcoreQ2`, `rept2`, since 2026-12-12) take no time, as in
-`Sched/Late.lean`; a deferred dispatch vector's entry takes none here
+`Sched/Late.lean` (since 2026-12-17 `Sched/OwedFree.lean` proves that the
+last kind does not occur after a Release for which at most one entry over
+an owed unwind is counted, in a run that takes with time what it can pay); a deferred dispatch vector's entry takes none here
 (the run of `Sched/Defer.lean` charges it; the two runs are not joined).
 
 Handwritten; no `sorry`.
@@ -126,8 +128,9 @@ variable {NT NR NL NP NS NE : Usize}
 
 /-! ## Segments of the run -/
 
-/-- The two transitions of `KNStep` a segment takes as they are: the
-arrival of a Job, and a Budget event ahead of an owed vector. -/
+/-- The transitions of `KNStep` a segment takes as they are: the
+arrival of a Job, a Budget event ahead of an owed vector, and the dispatch
+a Job with an owed vector sets aside (`sav`, 2026-12-17). -/
 inductive ExtStep (cfg : logic.Config NT NR NP) (P : Params) :
     KNSt NT NR NP NL NS NE → KNSt NT NR NP NL NS NE → Prop
   | arr (x : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (t : Nat)
@@ -149,6 +152,11 @@ inductive ExtStep (cfg : logic.Config NT NR NP) (P : Params) :
       ExtStep cfg P ⟨x, l, owe, bud, rep⟩ ⟨{ x with
         k := k', ks := c, kp := x.top,
         rb := Function.update x.rb x.top (x.rb x.top - 1) }, l, owe, Function.update bud u false, rep⟩
+  | sav (x : KSt NT NR NP NL NS NE) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)
+      (hot : owe t = true) (hjob : job x.k.sched t = 1) (hrun : P.Kd < x.run t) :
+      ExtStep cfg P ⟨x, none, owe, bud, rep⟩
+        ⟨{ x with run := Function.update x.run t (x.run t - P.Kd) }, none,
+          owe, bud, Function.update rep t true⟩
 
 theorem ExtStep.knstep {cfg : logic.Config NT NR NP} {P : Params}
     {y y' : KNSt NT NR NP NL NS NE} (h : ExtStep cfg P y y') :
@@ -158,6 +166,8 @@ theorem ExtStep.knstep {cfg : logic.Config NT NR NP} {P : Params}
   | bev x l owe bud rep u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx =>
     exact ⟨KNStep.bev x l owe bud rep u hq harmed hk c k' hd hrun hrb hc t i hcode hs hb htk hmx,
       rfl, rfl, hs⟩
+  | sav x owe bud rep t ht hot hjob hrun =>
+    exact ⟨KNStep.sav x owe bud rep t ht hot hjob hrun, rfl, rfl, rfl⟩
 
 /-- **The transitions of the Kernel's functions between two boundaries of
 an execution.** A transition of `KStep` that starts no Job, the owed
@@ -187,6 +197,14 @@ theorem Seg.late (h : Seg cfg P want G y y') : y'.late = y.late := by
   | refl => rfl
   | k x x' l owe bud rep _ hs hdp hlk hj ih => exact ih
   | ext y1 y2 _ hs ih => exact hs.knstep.2.1.trans ih
+
+/-- Two segments in a row are one. -/
+theorem Seg.trans {y'' : KNSt NT NR NP NL NS NE} (h : Seg cfg P want G y y')
+    (h' : Seg cfg P want G y' y'') : Seg cfg P want G y y'' := by
+  induction h' with
+  | refl => exact h
+  | k x x' l owe bud rep _ hs hdp hlk hj ih => exact .k _ _ _ _ _ _ _ ih hs hdp hlk hj
+  | ext y1 y2 _ hs ih => exact .ext _ _ _ ih hs
 
 /-- **A segment is transitions of the stale stub's run**, where the Job's
 transitions it admits are ones during which no owed vector can be taken. -/

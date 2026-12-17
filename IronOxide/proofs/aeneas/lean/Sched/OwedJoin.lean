@@ -16,7 +16,13 @@ agree at every step.
   allowance that grows is the Kernel's Release of that Task, so this is
   where the counts start again.
 - `JRC`: the joint run with the counts, constructor for constructor and
-  premise for premise `JR`; `JRC.jr` and `JR.counted`: the same runs.
+  premise for premise `JR`; `JRC.jr` and `JR.counted`: the same runs. Its
+  parameter `Rule` (2026-12-17) names what more a run keeps to; with
+  `Rule.any` it is nothing. `strict` below is `Rule.strict`; `full`, `nobev`
+  and `taken` are used by `Sched/OwedFree.lean`.
+- `Cts.aft`, `Cts.idle` (2026-12-17): the same counts after the Release
+  ended or was dropped. `jrc_oexec_all`: `own` and `aft` together are
+  entries over an owed unwind of the machine.
 - `counts_agree`: the entries counted on the machine are those counted in
   the run, with and without time. `counts_le_responses`: each entry over an
   owed unwind has its response inside a window that ended a Job.
@@ -50,7 +56,9 @@ was given; on the machine, the entries of the Task's stub that dispatched
 nothing while the Release was pending, `own` over an owed unwind and `oth`
 the others; in the run, `run` of those entries that took time, paid from
 the Release, and `un` that took none; `dfr`, the time its deferred entries
-took. -/
+took. Of the entries after that Release ended or was dropped, with no
+Release pending (2026-12-17): `aft`, those over an owed unwind, and `idle`,
+those whose vector was pending again and that took no time in the run. -/
 structure Cts where
   dem : Nat → Nat
   own : Nat → Nat
@@ -58,9 +66,11 @@ structure Cts where
   run : Nat → Nat
   un : Nat → Nat
   dfr : Nat → Nat
+  aft : Nat → Nat
+  idle : Nat → Nat
 
 def Cts.zero : Cts :=
-  ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
+  ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
 
 /-- The counts after a transition that took the pending allowances from
 `f` to `g`: a Task whose allowance grew has a new Release (`kstep_made`),
@@ -72,6 +82,12 @@ def Cts.rel (κ : Cts) (f g : Nat → Nat) : Cts where
   run := fun t => if f t < g t then 0 else κ.run t
   un := fun t => if f t < g t then 0 else κ.un t
   dfr := fun t => if f t < g t then 0 else κ.dfr t
+  aft := fun t => if f t < g t then 0 else κ.aft t
+  idle := fun t => if f t < g t then 0 else κ.idle t
+
+/-- The entries of `t`'s stub since its last Release that the assumption of
+2026-12-15 is about: at most one. -/
+def Cts.all (κ : Cts) (t : Nat) : Nat := κ.own t + κ.oth t + κ.aft t
 
 /-- One entry of `t`'s stub on the machine, called with the record `a`. -/
 def Cts.entry (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) : Cts :=
@@ -93,6 +109,14 @@ def Cts.lost (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) : Cts :=
   { κ with
     own := Function.update κ.own t (κ.own t + owes a)
     un := Function.update κ.un t (κ.un t + owes a) }
+
+/-- An entry of `t`'s stub with no Release of `t` pending. -/
+def Cts.after (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) : Cts :=
+  { κ with aft := Function.update κ.aft t (κ.aft t + owes a) }
+
+/-- Such an entry that returned with its vector pending and took no time. -/
+def Cts.skip (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) : Cts :=
+  { κ.after t a with idle := Function.update κ.idle t (κ.idle t + 1) }
 
 /-- A deferred entry of `u` took `c`. -/
 def Cts.defer (κ : Cts) (u c : Nat) : Cts :=
@@ -148,33 +172,35 @@ theorem kstep_made {cfg : logic.Config NT NR NP} {P : Params} {x x' : KSt NT NR 
 
 /-! ## Segments with the counts -/
 
-/-- `Seg` with the counts: each transition of the run may make a Release. -/
-inductive SegC (cfg : logic.Config NT NR NP) (P : Params) (want : Nat → Bool)
+/-- `Seg` with the counts: each transition of the run may make a Release.
+`nb`: no Budget event ahead of an owed vector, the one transition beside
+those of the Kernel's functions that takes a Budget allowance. -/
+inductive SegC (nb : Prop) (cfg : logic.Config NT NR NP) (P : Params) (want : Nat → Bool)
     (G : KNSt NT NR NP NL NS NE → Prop) (y : KNSt NT NR NP NL NS NE) (κ : Cts) :
     KNSt NT NR NP NL NS NE → Cts → Prop
-  | refl : SegC cfg P want G y κ y κ
+  | refl : SegC nb cfg P want G y κ y κ
   | k (x x' : KSt NT NR NP NL NS NE) (l : Option Nat) (owe bud rep : Nat → Bool) (κ1 : Cts)
-      (h : SegC cfg P want G y κ ⟨x, l, owe, bud, rep⟩ κ1) (hs : KStep cfg P x x')
+      (h : SegC nb cfg P want G y κ ⟨x, l, owe, bud, rep⟩ κ1) (hs : KStep cfg P x x')
       (hdp : x'.k.sched.depth.val ≤ x.k.sched.depth.val)
       (hlk : l ≠ none → x'.k.sched.lock_len.val ≤ x.k.sched.lock_len.val)
       (hj : KJob cfg P x x' → G ⟨x, l, owe, bud, rep⟩) :
-      SegC cfg P want G y κ ⟨x', l, oweK owe want x.k.sched x'.k.sched,
+      SegC nb cfg P want G y κ ⟨x', l, oweK owe want x.k.sched x'.k.sched,
         oweK bud want x.k.sched x'.k.sched, oweK rep want x.k.sched x'.k.sched⟩
         (κ1.rel x.pend x'.pend)
-  | ext (y1 y2 : KNSt NT NR NP NL NS NE) (κ1 : Cts) (h : SegC cfg P want G y κ y1 κ1)
-      (hs : ExtStep cfg P y1 y2) : SegC cfg P want G y κ y2 κ1
+  | ext (y1 y2 : KNSt NT NR NP NL NS NE) (κ1 : Cts) (h : SegC nb cfg P want G y κ y1 κ1)
+      (hs : ExtStep cfg P y1 y2) (hnb : nb → y2.bud = y1.bud) : SegC nb cfg P want G y κ y2 κ1
 
 section seg
-variable {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool}
+variable {nb : Prop} {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool}
   {G : KNSt NT NR NP NL NS NE → Prop} {y y' : KNSt NT NR NP NL NS NE} {κ κ' : Cts}
 
-theorem SegC.seg (h : SegC cfg P want G y κ y' κ') : Seg cfg P want G y y' := by
+theorem SegC.seg (h : SegC nb cfg P want G y κ y' κ') : Seg cfg P want G y y' := by
   induction h with
   | refl => exact .refl _
   | k x x' l owe bud rep κ1 _ hs hdp hlk hj ih => exact .k _ _ _ _ _ _ _ ih hs hdp hlk hj
-  | ext y1 y2 κ1 _ hs ih => exact .ext _ _ _ ih hs
+  | ext y1 y2 κ1 _ hs _ ih => exact .ext _ _ _ ih hs
 
-theorem Seg.counted (h : Seg cfg P want G y y') (κ : Cts) : ∃ κ', SegC cfg P want G y κ y' κ' := by
+theorem Seg.counted (h : Seg cfg P want G y y') (κ : Cts) : ∃ κ', SegC False cfg P want G y κ y' κ' := by
   induction h with
   | refl => exact ⟨_, .refl⟩
   | k x x' l owe bud rep _ hs hdp hlk hj ih =>
@@ -182,19 +208,48 @@ theorem Seg.counted (h : Seg cfg P want G y y') (κ : Cts) : ∃ κ', SegC cfg P
     exact ⟨_, .k _ _ _ _ _ _ _ h1 hs hdp hlk hj⟩
   | ext y1 y2 _ hs ih =>
     obtain ⟨κ1, h1⟩ := ih
-    exact ⟨_, .ext _ _ _ h1 hs⟩
+    exact ⟨_, .ext _ _ _ h1 hs (fun f => f.elim)⟩
 
 /-- A segment counts no entry: a count stays or starts again. -/
-theorem SegC.own_le (h : SegC cfg P want G y κ y' κ') (t : Nat) : κ'.own t ≤ κ.own t := by
+theorem SegC.own_le (h : SegC nb cfg P want G y κ y' κ') (t : Nat) : κ'.own t ≤ κ.own t := by
   induction h with
   | refl => exact Nat.le_refl _
   | k x x' l owe bud rep κ1 _ hs hdp hlk hj ih =>
     refine Nat.le_trans ?_ ih
     simp only [Cts.rel]
     first | exact Nat.le_refl _ | (split <;> omega)
-  | ext y1 y2 κ1 _ hs ih => exact ih
+  | ext y1 y2 κ1 _ hs _ ih => exact ih
+
+theorem SegC.cnt_le (h : SegC nb cfg P want G y κ y' κ') (t : Nat) :
+    κ'.own t + κ'.aft t ≤ κ.own t + κ.aft t := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | k x x' l owe bud rep κ1 _ hs hdp hlk hj ih =>
+    refine Nat.le_trans ?_ ih
+    simp only [Cts.rel]
+    by_cases e : x.pend t < x'.pend t
+    · simp only [e, ↓reduceIte]; omega
+    · simp only [e, ↓reduceIte]; exact Nat.le_refl _
+  | ext y1 y2 κ1 _ hs _ ih => exact ih
 
 end seg
+
+/-! What one entry adds to a Task's entries over an owed unwind. -/
+
+theorem upd_add_le (f : Nat → Nat) (u w v : Nat) : Function.update f u (f u + w) v ≤ f v + w := by
+  by_cases e : v = u
+  · subst e; rw [Function.update_self]
+  · rw [Function.update_of_ne e]; omega
+
+theorem Cts.entry_le (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) (v : Nat) :
+    (κ.entry t a).own v + (κ.entry t a).aft v ≤ κ.own v + κ.aft v + owes a := by
+  have := upd_add_le κ.own t (owes a) v
+  simp only [Cts.entry]; omega
+
+theorem Cts.after_le (κ : Cts) (t : Nat) (a : arch.cm4.plan.ArchState) (v : Nat) :
+    (κ.after t a).own v + (κ.after t a).aft v ≤ κ.own v + κ.aft v + owes a := by
+  have := upd_add_le κ.aft t (owes a) v
+  simp only [Cts.after]; omega
 
 /-! ## How the counts agree -/
 
@@ -282,15 +337,15 @@ theorem Good.defer (h : Good strict P f κ) {u c : Nat} (hp : c < f u) :
     have := h3 hs t (by omega) hn; omega
   · simp only [Function.update_of_ne e] at *; exact h3 hs t ht hn
 
-theorem SegC.good {cfg : logic.Config NT NR NP} {want : Nat → Bool}
+theorem SegC.good {nb : Prop} {cfg : logic.Config NT NR NP} {want : Nat → Bool}
     {G : KNSt NT NR NP NL NS NE → Prop} {y y' : KNSt NT NR NP NL NS NE} {κ' : Cts}
-    (h : SegC cfg P want G y κ y' κ') (hg : Good strict P y.x.pend κ) :
+    (h : SegC nb cfg P want G y κ y' κ') (hg : Good strict P y.x.pend κ) :
     Good strict P y'.x.pend κ' := by
   induction h with
   | refl => exact hg
   | k x x' l owe bud rep κ1 _ hs hdp hlk hj ih =>
     exact ih.rel (fun t => (kstep_made hs t).imp id (Or.imp id (fun h => h.1)))
-  | ext y1 y2 κ1 _ hs ih =>
+  | ext y1 y2 κ1 _ hs _ ih =>
     cases hs <;> exact ih
 
 /-- **Every entry is paid.** Where the run takes with time each entry the
@@ -336,87 +391,124 @@ variable {tables : T} {hv : A → HV} {pv : A → PV} {vector group : Nat → Na
 
 /-! ## The joint run with the counts -/
 
+/-- What a counted run keeps to. `strict`: an entry over a pending Release
+is taken without time only with no Kernel section in progress and where the
+Release cannot pay. `full` (2026-12-17), for the entries with no Release
+pending that return with their vector pending: one is taken without time
+only with no section in progress and where neither of the dropped Release's
+allowances pays it; one over no owed unwind takes the Budget event's
+allowance where that pays; and a Job dispatched with its own vector pending
+again sets a dispatch aside (`ExtStep.sav`) while no entry has been counted
+for its Release. `nobev`: no Budget event ahead of an owed dispatch, as the
+last step of every entry ensures (`Sched/BudgetHold.lean`). `taken`: the
+controller clears a dispatch vector's pending bit when it takes the vector
+(the architecture's exception entry; hardware, not derived here). -/
+structure Rule where
+  strict : Prop
+  full : Prop
+  nobev : Prop
+  taken : Prop
+
+/-- No condition. -/
+def Rule.any : Rule := ⟨False, False, False, False⟩
+
+/-- The Task `t` in progress with its vector owed sets one dispatch aside
+(`ExtStep.sav`). -/
+def savSt (P : Params) (t : Nat) (y : KNSt NT NR NP NL NS NE) : KNSt NT NR NP NL NS NE :=
+  ⟨{ y.x with run := Function.update y.x.run t (y.x.run t - P.Kd) }, none, y.owe, y.bud,
+    Function.update y.rep t true⟩
+
+/-- The run's state after a stub's core dispatched its Task (`JR.wcoreD`):
+`sec` where its own vector is pending, `sv` where a dispatch is set aside. -/
+def postD (P : Params) (y1 : KNSt NT NR NP NL NS NE) (t : U8) (c : Nat)
+    (k1 : logic.kernel.Kernel NT NR NP NL NS NE) (sec : Bool) : KNSt NT NR NP NL NS NE :=
+  if sec then
+    ⟨{ dispSt P y1.x t c k1 with
+        re := Function.update (dispSt P y1.x t c k1).re t.val
+          ((dispSt P y1.x t c k1).re t.val - P.Kd) }, none,
+      Function.update y1.owe t.val true, y1.bud, y1.rep⟩
+  else ⟨dispSt P y1.x t c k1, none, y1.owe, y1.bud, y1.rep⟩
+
 /-- **The joint run with the counts**: `JR` (`Sched/NvicStaleRun.lean`),
 constructor for constructor and premise for premise, with the counts beside
 it. Each stub core's step counts its entry once on the machine, by the
 record it was called with, and once in the run, by the transition taken
-there. `strict`: an entry over a pending Release is taken without time only
-with no Kernel section in progress and where the Release cannot pay. -/
-inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
+there. `ρ`: what it keeps to (`Rule`). -/
+inductive JRC (ρ : Rule) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR NP NL NS NE))
     (ai : arch.cm4.entry.KernelArch A) (ti : arch.cm4.entry.Tables T) (tables : T)
     (hv : A → HV) (pv : A → PV) (vector group : Nat → Nat) (P : Params) (q0 : Nat)
     (σ1 : MS NT NR NP NL NS NE A) :
     MSL NT NR NP NL NS NE A → KNSt NT NR NP NL NS NE → Cts → Prop
   | first (a : arch.cm4.plan.ArchState) (ha : ∀ v, ¬ Dfd a v) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ1, none, a⟩ (KNSt.boot σ1.b.kernel) Cts.zero
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ1, none, a⟩ (KNSt.boot σ1.b.kernel) Cts.zero
   /-- Thread mode executes: no pending enabled exception outranks it. -/
   | thr (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) (thrExec hv σ.hw))
-      (hseg : SegC σ1.b.cfg P (wantP pv vector σ.hw) (GThr σ.b.kernel.sched y.owe) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector σ.hw) (GThr σ.b.kernel.sched y.owe) y κ0 y' κ1)
       (hk : y'.x.k = σ.b.kernel) (haa : a' = a) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a'⟩ y' κ1
   /-- The peripherals change the hardware. -/
   | env (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y : KNSt NT NR NP NL NS NE)
       (κ0 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (he : EnvHw hv pv (DV ti tables) σ.hw hw1)
       (hfr : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
       (haa : a' = a) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, none, a'⟩ y κ0
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, none, a'⟩ y κ0
   | svc (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (hq : ∀ m, PE pv σ.hw m → ¬ Nv.nvicTakes (group m) (thrExec hv σ.hw))
       (state st' : arch.cm4.plan.ArchState) (frame frame' : Array U32 8#usize) (number : U8)
       (r : U32) (safe : Bool) (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
       (he : arch.cm4.entry.svc_core ki ai ti σ.b σ.hw tables state frame number
         = ok ((r, safe), b', hw', st', frame'))
-      (hseg : SegC σ1.b.cfg P (wantP pv vector hw') (GThr σ.b.kernel.sched y.owe) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GThr σ.b.kernel.sched y.owe) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) (hsa : state = a) (hsa' : a' = st') :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
   | fault (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (state st' : arch.cm4.plan.ArchState) (kind : U8) (ink : Bool)
       (r : U32) (safe : Bool) (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
       (he : arch.cm4.entry.fault_core ki ai ti σ.b σ.hw tables state kind ink
         = ok ((r, safe), b', hw', st'))
-      (hseg : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) (hsa : state = a) (hsa' : a' = st') :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
   | epi (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (state st' : arch.cm4.plan.ArchState) (n : U32)
       (plan : U32 × U32 × U32 × U32) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
       (he : arch.cm4.entry.epilogue_core ki ai ti σ.b σ.hw tables state n
         = ok ((plan, safe), b', hw', st'))
-      (hseg : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) (hsa : state = a) (hsa' : a' = st') :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
   | obs (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (b' : arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b')
-      (hseg : SegC σ1.b.cfg P (wantP pv vector σ.hw) (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector σ.hw) (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) (haa : a' = a) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, none, a'⟩ y' κ1
   /-- An interrupt entry of no dispatch vector, taken from Thread mode. -/
   | irq (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (n : Nat) (hn0 : n ≠ 0)
       (hsel : Nv.nvicSelects (PE pv σ.hw) group (thrExec hv σ.hw) n)
       (hnd : ¬ DV ti tables n)
@@ -430,15 +522,15 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
       (hpt : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
       (hsa : state = a) (hsa' : a' = st')
-      (hseg : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ1
   /-- The controller takes the dispatch vector of Task `t` from Thread
   mode; the Kernel section in progress ends first. -/
   | wtake (σ : MS NT NR NP NL NS NE A) (a a' : arch.cm4.plan.ArchState)
       (y y1 : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, none, a⟩ y κ0) (hs : σ.safe = false)
       (n : Nat) (hn0 : n ≠ 0)
       (hsel : Nv.nvicSelects (PE pv σ.hw) group (thrExec hv σ.hw) n)
       (m : U16) (t : U8) (hmn : m.val = n)
@@ -446,16 +538,17 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
       (hw1 : A) (ht : TakeHw hv pv (DV ti tables) n σ.hw hw1)
       (hfr : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
+      (hcl : ρ.taken → (pv hw1).pend n = false)
       (haa : a' = a)
-      (hseg : SegC σ1.b.cfg P (wantP pv vector σ.hw) (fun _ => False) y κ0 y1 κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantP pv vector σ.hw) (fun _ => False) y κ0 y1 κ1)
       (hk : y1.x.k = σ.b.kernel) (hks : y1.x.ks = 0) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a'⟩
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a'⟩
         ⟨y1.x, some t.val, y1.owe, y1.bud, y1.rep⟩ κ1
   /-- An interrupt entry taken from Handler mode while a stub waits. -/
   | wnest (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -467,9 +560,9 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
       (hpt : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
       (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true)
-      (hseg : SegC σ1.b.cfg P (wantW pv vector hw' st' n) (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantW pv vector hw' st' n) (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, some n, st'⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, some n, st'⟩ y' κ1
   /-- A dispatch vector taken from Handler mode while a stub waits, and
   deferred, with its time (`KXStep.defer`): the vector was enabled when
   taken (`hen`), its group priority is more urgent than the waiting
@@ -479,7 +572,7 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
   | wdefer (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y y1 : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (st' : arch.cm4.plan.ArchState) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -496,38 +589,38 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
       (hbnd : ti.binding tables m = ok (arch.cm4.entry.Binding.Dispatch t))
       (hbu : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch u))
       (htk : Nv.nvicTakes (group (vecOf ipsr).val) (group n))
-      (hseg : SegC σ1.b.cfg P (wantW pv vector hw' st' n) (GHeld σ1.b.cfg) y κ0 y1 κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantW pv vector hw' st' n) (GHeld σ1.b.cfg) y κ0 y1 κ1)
       (hk : y1.x.k = b'.kernel) (hks : y1.x.ks = 0)
       (c : Nat) (hc : c ≤ P.Kd) (hrel : rel y1.x.k.sched u.val = 1)
       (hpd : c < y1.x.pend u.val) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, some n, st'⟩
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, some n, st'⟩
         ⟨{ y1.x with
             pend := Function.update y1.x.pend u.val (y1.x.pend u.val - c),
             ks := c, kp := NT.val + q0 }, y1.late, y1.owe, y1.bud, y1.rep⟩ (κ1.defer u.val c)
   | wobs (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (b' : arch.bound.Bound NT NR NP NL NS NE)
       (he : arch.cm4.entry.observe_core ki ai σ.b σ.hw = ok b')
-      (hseg : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (GHeld σ1.b.cfg) y κ0 y' κ1)
+      (hseg : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (GHeld σ1.b.cfg) y κ0 y' κ1)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, some n, a⟩ y' κ1
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', σ.hw, false⟩, some n, a⟩ y' κ1
   | wenv (σ : MS NT NR NP NL NS NE A) (n : Nat) (a : arch.cm4.plan.ArchState)
       (y : KNSt NT NR NP NL NS NE) (κ0 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (hev : EnvHw hv pv (DV ti tables) σ.hw hw1)
       (hfr : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
       (hne : ∀ m, DV ti tables m → (pv hw1).en m = true → (pv σ.hw).en m = true) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a⟩ y κ0
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨{ σ with hw := hw1 }, some n, a⟩ y κ0
   /-- The stub's core dispatches its Task. `sec`: its own vector is
   pending when the core returns (pended again inside the window); the
   vector is owed from here on, on the Job's account. -/
   | wcoreD (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -537,29 +630,27 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (hks : y1.x.ks = 0)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (pc : U32) (c : Nat) (k1 : logic.kernel.Kernel NT NR NP NL NS NE) (hc : c ≤ P.Kd)
       (hel : Elig σ1.b.cfg y1.x.k.sched t.val)
       (hdk : logic.kernel.Kernel.dispatch y1.x.k σ1.b.cfg t pc = ok k1)
       (sec : Bool) (hsec : (pv hw').pend n = sec)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
-        (if sec then
-          ⟨{ dispSt P y1.x t c k1 with
-              re := Function.update (dispSt P y1.x t c k1).re t.val
-                ((dispSt P y1.x t c k1).re t.val - P.Kd) }, none,
-            Function.update y1.owe t.val true, y1.bud, y1.rep⟩
-         else ⟨dispSt P y1.x t c k1, none, y1.owe, y1.bud, y1.rep⟩) (κ1.lost t.val a) y' κ2)
+      (sv : Bool) (hsv : sv = true → sec = true ∧ P.Kd < y1.x.pend t.val)
+      (hfd : ρ.full → sec = true → (κ1.lost t.val a).all t.val = 0 → sv = true)
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+        (if sv then savSt P t.val (postD P y1 t c k1 sec) else postD P y1 t c k1 sec)
+        (κ1.lost t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
   /-- The stub's core dispatches nothing, its Task has no Release
   pending, and its vector is not pending when it returns: the stale
   entry, with its time. -/
   | wcoreS (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -569,22 +660,22 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (hks : y1.x.ks = 0)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (c : Nat) (hc : c ≤ P.Kd)
       (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = false)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with ks := c, kp := t.val }, none, Function.update y1.owe t.val false,
-          Function.update y1.bud t.val false, Function.update y1.rep t.val false⟩ κ1 y' κ2)
+          Function.update y1.bud t.val false, Function.update y1.rep t.val false⟩ (κ1.after t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
   /-- The stub's core dispatches nothing and returns with its own vector
   pending again, or with its Task's Release still pending: no time. -/
   | wcoreR (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -594,14 +685,17 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (hr : rel y1.x.k.sched t.val = 1 ∨ (pv hw').pend n = true)
-      (hst : strict → rel y1.x.k.sched t.val = 1 → y1.x.ks = 0 ∧ ¬ P.Kd < y1.x.pend t.val)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
-        ⟨y1.x, none, y1.owe, y1.bud, y1.rep⟩ (if rel y1.x.k.sched t.val = 1 then κ1.free t.val a else κ1) y' κ2)
+      (hst : ρ.strict → rel y1.x.k.sched t.val = 1 → y1.x.ks = 0 ∧ ¬ P.Kd < y1.x.pend t.val)
+      (hfr : ρ.full → rel y1.x.k.sched t.val ≠ 1 → y1.x.ks = 0 ∧
+        ¬ (y1.bud t.val = true ∧ P.Kd ≤ P.Kt) ∧ ¬ (y1.rep t.val = true ∧ P.Kd ≤ P.EP t.val))
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+        ⟨y1.x, none, y1.owe, y1.bud, y1.rep⟩ (if rel y1.x.k.sched t.val = 1 then κ1.free t.val a
+          else κ1.skip t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
 
   /-- The stub's core dispatches nothing while its Task's Release is still
   pending (it pends its own vector again over an owed unwind), with its
@@ -610,7 +704,7 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
   | wcoreP (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -620,17 +714,17 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (hks : y1.x.ks = 0)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (c : Nat) (hc : c ≤ P.Kd)
       (hr : rel y1.x.k.sched t.val = 1) (hpd : P.Kd < y1.x.pend t.val)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with
             pend := Function.update y1.x.pend t.val (y1.x.pend t.val - P.Kd),
             ks := c, kp := t.val }, none, y1.owe, y1.bud, y1.rep⟩ (κ1.charge t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
 
   /-- The core of a stub taken for an owed vector returns with the vector
   pending again, with its time (`KNStep.rept`): the dropped Release's
@@ -638,7 +732,7 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
   | wcoreQ (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -648,17 +742,17 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (hks : y1.x.ks = 0)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (c : Nat) (hc : c ≤ P.Kd)
       (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = true)
       (hbd : y1.bud t.val = true) (hkt : P.Kd ≤ P.Kt)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with ks := c, kp := t.val }, none, y1.owe,
-          Function.update y1.bud t.val false, y1.rep⟩ κ1 y' κ2)
+          Function.update y1.bud t.val false, y1.rep⟩ (κ1.after t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
   /-- The core of a stub taken for an owed vector returns with the vector
   pending again, with its time, paid from the dropped Release's third
   allowance (`KNStep.rept2`, since 2026-12-12): that allowance is unused and
@@ -666,7 +760,7 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
   | wcoreQ2 (σ : MS NT NR NP NL NS NE A) (n : Nat) (a a' : arch.cm4.plan.ArchState)
       (y y1 y' : KNSt NT NR NP NL NS NE)
       (κ0 κ1 κ2 : Cts)
-      (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
+      (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ0) (hs : σ.safe = false)
       (hw1 : A) (ipsr psp control er : U32)
       (plan : arch.cm4.entry.DispatchPlan) (safe : Bool)
       (b' : arch.bound.Bound NT NR NP NL NS NE) (hw' : A)
@@ -676,24 +770,47 @@ inductive JRC (strict : Prop) (ki : arch.bound.KernelOps (arch.bound.Bound NT NR
         = ok ((plan, safe), b', hw', a'))
       (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
         (pv σ.hw).pend (vector u) = true)
-      (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
+      (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ0 y1 κ1)
       (hks : y1.x.ks = 0)
       (t : U8) (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
       (c : Nat) (hc : c ≤ P.Kd)
       (hr : rel y1.x.k.sched t.val ≠ 1) (hp : (pv hw').pend n = true)
       (hrp : y1.rep t.val = true) (hep : P.Kd ≤ P.EP t.val)
-      (hpost : SegC σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
+      (hfq : ρ.full → owes a = 0 → ¬ (y1.bud t.val = true ∧ P.Kd ≤ P.Kt))
+      (hpost : SegC ρ.nobev σ1.b.cfg P (wantP pv vector hw') (GHeld σ1.b.cfg)
         ⟨{ y1.x with ks := c, kp := t.val }, none, y1.owe, y1.bud,
-          Function.update y1.rep t.val false⟩ κ1 y' κ2)
+          Function.update y1.rep t.val false⟩ (κ1.after t.val a) y' κ2)
       (hk : y'.x.k = b'.kernel) :
-      JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
+      JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩ y' κ2
 
 /-! ## The counted run is the joint run -/
 
+/-- The state with a dispatch set aside is one transition after the state
+without (`ExtStep.sav`). -/
+theorem postD_sav {cfg : logic.Config NT NR NP} {P : Params} {want : Nat → Bool}
+    {G : KNSt NT NR NP NL NS NE → Prop} {y1 : KNSt NT NR NP NL NS NE} {t : U8} {pc : U32}
+    {c : Nat} {k1 : logic.kernel.Kernel NT NR NP NL NS NE} {sec sv : Bool}
+    (hel : Elig cfg y1.x.k.sched t.val)
+    (hdk : logic.kernel.Kernel.dispatch y1.x.k cfg t pc = ok k1)
+    (hsv : sv = true → sec = true ∧ P.Kd < y1.x.pend t.val) :
+    Seg cfg P want G (postD P y1 t c k1 sec)
+      (if sv then savSt P t.val (postD P y1 t c k1 sec) else postD P y1 t c k1 sec) := by
+  cases sv with
+  | false => exact .refl _
+  | true =>
+    obtain ⟨h1, h2⟩ := hsv rfl
+    subst h1
+    obtain ⟨_, _, _, hj, _⟩ := start_views (dispatch_eff hdk)
+    refine .ext _ _ _ (.refl _) (.sav _ _ _ _ t.val hel.1 (Function.update_self ..) ?_ ?_)
+    · show job k1.sched t.val = 1
+      rw [hj t.val]; simp
+    · show P.Kd < Function.update y1.x.run t.val (y1.x.pend t.val) t.val
+      rw [Function.update_self]; exact h2
+
 /-- Forgetting the counts gives the joint run. -/
-theorem JRC.jr {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
+theorem JRC.jr {ρ : Rule} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
-    (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
     JR ki ai ti tables hv pv vector group P q0 σ1 τ y := by
   induction h with
   | first a ha =>
@@ -712,7 +829,7 @@ theorem JRC.jr {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS 
     exact .obs σ a a' y y' ih hs b' he hseg.seg hk haa
   | irq σ a a' y y' κ0 κ1 h hs n hn0 hsel hnd hw1 ht state st' ipsr psp control er plan safe b' hw' hip her he hpt hsa hsa' hseg hk ih =>
     exact .irq σ a a' y y' ih hs n hn0 hsel hnd hw1 ht state st' ipsr psp control er plan safe b' hw' hip her he hpt hsa hsa' hseg.seg hk
-  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa hseg hk hks ih =>
+  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr hcl haa hseg hk hks ih =>
     exact .wtake σ a a' y y1 ih hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa hseg.seg hk hks
   | wnest σ n a y y' κ0 κ1 h hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hseg hk ih =>
     exact .wnest σ n a y y' ih hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hseg.seg hk
@@ -722,17 +839,18 @@ theorem JRC.jr {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS 
     exact .wobs σ n a y y' ih hs b' he hseg.seg hk
   | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
     exact .wenv σ n a y ih hs hw1 hev hfr hne
-  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
-    exact .wcoreD σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt pc c k1 hc hel hdk sec hsec hpost.seg hk
+  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec sv hsv hfd hpost hk ih =>
+    exact .wcoreD σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt pc c k1 hc hel hdk sec hsec
+      ((postD_sav hel hdk hsv).trans hpost.seg) hk
   | wcoreS σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hpost hk ih =>
     exact .wcoreS σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt c hc hr hp hpost.seg hk
-  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hpost hk ih =>
+  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hfr hpost hk ih =>
     exact .wcoreR σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg t hbt hr hpost.seg hk
   | wcoreP σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hpd hpost hk ih =>
     exact .wcoreP σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt c hc hr hpd hpost.seg hk
   | wcoreQ σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hbd hkt hpost hk ih =>
     exact .wcoreQ σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt c hc hr hp hbd hkt hpost.seg hk
-  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hpost hk ih =>
+  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hfq hpost hk ih =>
     exact .wcoreQ2 σ n a a' y y1 y' ih hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest.seg hks t hbt c hc hr hp hrp hep hpost.seg hk
 
 /-- **Every joint run is counted**, with no condition on the entries taken
@@ -740,7 +858,7 @@ without time. -/
 theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE}
     (h : JR ki ai ti tables hv pv vector group P q0 σ1 τ y) :
-    ∃ κ, JRC False ki ai ti tables hv pv vector group P q0 σ1 τ y κ := by
+    ∃ κ, JRC Rule.any ki ai ti tables hv pv vector group P q0 σ1 τ y κ := by
   induction h with
   | first a ha => exact ⟨_, .first a ha⟩
   | thr σ a a' y y' h hs hq hseg hk haa ih =>
@@ -773,7 +891,7 @@ theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
   | wtake σ a a' y y1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa hseg hk hks ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hseg.counted κ0
-    exact ⟨_, .wtake σ a a' y y1 κ0 κ1 h0 hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa g1 hk hks⟩
+    exact ⟨_, .wtake σ a a' y y1 κ0 κ1 h0 hs n hn0 hsel m t hmn hbnd hw1 ht hfr (fun f => f.elim) haa g1 hk hks⟩
   | wnest σ n a y y' h hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hseg hk ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hseg.counted κ0
@@ -793,7 +911,7 @@ theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
     obtain ⟨κ2, g2⟩ := hpost.counted _
-    exact ⟨_, .wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 hks t hbt pc c k1 hc hel hdk sec hsec g2 hk⟩
+    exact ⟨_, .wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 hks t hbt pc c k1 hc hel hdk sec hsec false (by simp) (fun f => f.elim) g2 hk⟩
   | wcoreS σ n a a' y y1 y' h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hpost hk ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
@@ -802,8 +920,9 @@ theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
   | wcoreR σ n a a' y y1 y' h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hpost hk ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
-    obtain ⟨κ2, g2⟩ := hpost.counted _
-    exact ⟨_, .wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 t hbt hr (fun f => f.elim) g2 hk⟩
+    obtain ⟨κ2, g2⟩ := hpost.counted (if rel y1.x.k.sched t.val = 1 then κ1.free t.val a
+      else κ1.skip t.val a)
+    exact ⟨_, .wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 t hbt hr (fun f => f.elim) (fun f => f.elim) g2 hk⟩
   | wcoreP σ n a a' y y1 y' h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hpd hpost hk ih =>
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
@@ -818,13 +937,13 @@ theorem JR.counted {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     obtain ⟨κ0, h0⟩ := ih
     obtain ⟨κ1, g1⟩ := hrest.counted κ0
     obtain ⟨κ2, g2⟩ := hpost.counted _
-    exact ⟨_, .wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 hks t hbt c hc hr hp hrp hep g2 hk⟩
+    exact ⟨_, .wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h0 hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe g1 hks t hbt c hc hr hp hrp hep (fun f => f.elim) g2 hk⟩
 
 /-- **The two counts of a joint run agree** (`Good`). -/
-theorem jrc_good {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
+theorem jrc_good {ρ : Rule} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
-    (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
-    Good strict P y.x.pend κ := by
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
+    Good ρ.strict P y.x.pend κ := by
   induction h with
   | first a ha => exact good_zero _ _
   | thr σ a a' y y' κ0 κ1 h hs hq hseg hk haa ih =>
@@ -841,7 +960,7 @@ theorem jrc_good {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL N
     exact hseg.good ih
   | irq σ a a' y y' κ0 κ1 h hs n hn0 hsel hnd hw1 ht state st' ipsr psp control er plan safe b' hw' hip her he hpt hsa hsa' hseg hk ih =>
     exact hseg.good ih
-  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa hseg hk hks ih =>
+  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr hcl haa hseg hk hks ih =>
     exact hseg.good ih
   | wnest σ n a y y' κ0 κ1 h hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hseg hk ih =>
     exact hseg.good ih
@@ -851,13 +970,13 @@ theorem jrc_good {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL N
     exact hseg.good ih
   | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
     exact ih
-  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
+  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec sv hsv hfd hpost hk ih =>
     refine hpost.good ?_
     have := (hrest.good ih).lost t.val a
-    cases sec <;> exact this
+    cases sv <;> cases sec <;> exact this
   | wcoreS σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hpost hk ih =>
     exact hpost.good (hrest.good ih)
-  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hpost hk ih =>
+  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hfr hpost hk ih =>
     refine hpost.good ?_
     split
     · rename_i e
@@ -867,20 +986,20 @@ theorem jrc_good {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL N
     exact hpost.good ((hrest.good ih).charge t.val a hpd)
   | wcoreQ σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hbd hkt hpost hk ih =>
     exact hpost.good (hrest.good ih)
-  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hpost hk ih =>
+  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hfq hpost hk ih =>
     exact hpost.good (hrest.good ih)
 
 /-! ## The machine's count and the responses -/
 
 /-- **The entries counted for a Release are entries over an owed unwind of
 the execution**: the counted joint run beside the machine's counted
-execution (`OExec`, `Sched/OwedRun.lean`), step by step, with `own t` at
-most the entries over an owed unwind so far. -/
-theorem jrc_oexec {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
+execution (`OExec`, `Sched/OwedRun.lean`), step by step, with `own t`
+and `aft t` together at most the entries over an owed unwind so far. -/
+theorem jrc_oexec_all {ρ : Rule} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
-    (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
     ∃ (a0 : arch.cm4.plan.ArchState) (r o d : Nat), (∀ v, ¬ Dfd a0 v) ∧
-      OExec ki ai ti tables hv pv group ⟨σ1, none, a0⟩ τ r o d ∧ ∀ t, κ.own t ≤ o := by
+      OExec ki ai ti tables hv pv group ⟨σ1, none, a0⟩ τ r o d ∧ ∀ t, κ.own t + κ.aft t ≤ o := by
   have fr : ∀ {s s' : arch.cm4.plan.ArchState}, Frame s' s → owes s' ≤ owes s :=
     fun h => Nat.le_of_eq (owes_eq h.2.2)
   have nn : ∀ {s s' : arch.cm4.plan.ArchState},
@@ -891,17 +1010,12 @@ theorem jrc_oexec {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL 
     · have := owes_le s'
       unfold owes at this ⊢
       rw [ite_eq_right e]; exact this
-  have up : ∀ (f : Nat → Nat) (u w : Nat) (v : Nat), Function.update f u (f u + w) v ≤ f v + w := by
-    intro f u w v
-    by_cases e : v = u
-    · subst e; rw [Function.update_self]
-    · rw [Function.update_of_ne e]; omega
   induction h with
   | first a ha => exact ⟨a, 0, 0, 0, ha, .first, fun _ => Nat.le_refl _⟩
   | thr σ a a' y y' κ0 κ1 h hs hq hseg hk haa ih =>
     subst haa
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
-    exact ⟨a0, _, _, _, ha, hx, fun v => Nat.le_trans (hseg.own_le v) (hm v)⟩
+    exact ⟨a0, _, _, _, ha, hx, fun v => Nat.le_trans (hseg.cnt_le v) (hm v)⟩
   | env σ a a' y κ0 h hs hw1 he hfr haa ih =>
     subst haa
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
@@ -912,133 +1026,139 @@ theorem jrc_oexec {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL 
     subst hsa'
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.plain _ _ _ _ (.svc σ hs hq _ _ _ _ _ _ _ _ _ he)) (fun _ => fr (svc_core_frame he)), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | fault σ a a' y y' κ0 κ1 h hs state st' kind ink r safe b' hw' he hseg hk hsa hsa' ih =>
     subst hsa
     subst hsa'
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.plain _ _ _ _ (.fault σ hs _ _ _ _ _ _ _ _ he)) (fun _ => fr (fault_core_frame he)), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | epi σ a a' y y' κ0 κ1 h hs state st' n plan safe b' hw' he hseg hk hsa hsa' ih =>
     subst hsa
     subst hsa'
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.plain _ _ _ _ (.epi σ hs _ _ _ _ _ _ _ he)) (fun _ => nn (fun e => epilogue_core_none e he)), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | obs σ a a' y y' κ0 κ1 h hs b' he hseg hk haa ih =>
     subst haa
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.plain _ _ _ _ (.obs σ hs b' he)) (fun _ => Nat.le_refl _), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | irq σ a a' y y' κ0 κ1 h hs n hn0 hsel hnd hw1 ht state st' ipsr psp control er plan safe b' hw' hip her he hpt hsa hsa' hseg hk ih =>
     subst hsa
     subst hsa'
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.plain _ _ _ _ (.irq σ hs n hn0 hsel hw1 ht _ _ _ _ _ _ _ _ _ _ hip her he)) (fun _ => nn (fun e => irq_thread_none her e he)), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
-  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr haa hseg hk hks ih =>
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
+  | wtake σ a a' y y1 κ0 κ1 h hs n hn0 hsel m t hmn hbnd hw1 ht hfr hcl haa hseg hk hks ih =>
     subst haa
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wtake σ _ _ hs n hn0 hsel ⟨m, t, hmn, hbnd⟩ hw1 ht) (fun _ => Nat.le_refl _), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | wnest σ n a y y' κ0 κ1 h hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hseg hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wnest σ n a hs hw1 _ _ _ _ _ _ _ _ _ ht hm0 her he) (fun e => by cases e), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | wdefer σ n a y y1 κ0 κ1 h hs hw1 st' ipsr psp control er plan safe b' hw' ht hm0 her he hpm hpt hne hen m t u hmn hbnd hbu htk hseg hk hks c hc hrel hpd ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wnest σ n a hs hw1 _ _ _ _ _ _ _ _ _ ht hm0 her he) (fun e => by cases e), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | wobs σ n a y y' κ0 κ1 h hs b' he hseg hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wobs σ n a hs b' he) (fun e => by cases e), fun v => ?_⟩
-    exact Nat.le_trans (Nat.le_trans (hseg.own_le v) (hm v)) (Nat.le_add_right _ _)
+    exact Nat.le_trans (Nat.le_trans (hseg.cnt_le v) (hm v)) (Nat.le_add_right _ _)
   | wenv σ n a y κ0 h hs hw1 hev hfr hne ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wenv σ n a hs hw1 hev) (fun e => by cases e), fun v => ?_⟩
     exact Nat.le_trans (hm v) (Nat.le_add_right _ _)
-  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec hpost hk ih =>
+  | wcoreD σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt pc c k1 hc hel hdk sec hsec sv hsv hfd hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
-    have e3 := up κ1.own t.val (owes a) v
-    have e4 : κ2.own v ≤ Function.update κ1.own t.val (κ1.own t.val + owes a) v := by
-      cases sec <;> exact e2
+    have e1 := hrest.cnt_le v
+    have e2 := hpost.cnt_le v
+    have e3 : (κ1.lost t.val a).own v + (κ1.lost t.val a).aft v ≤ κ1.own v + κ1.aft v + owes a :=
+      κ1.entry_le t.val a v
     omega
   | wcoreS σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
+    have e1 := hrest.cnt_le v
+    have e2 := Nat.le_trans (hpost.cnt_le v) (κ1.after_le t.val a v)
     omega
-  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hpost hk ih =>
+  | wcoreR σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest t hbt hr hst hfr hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
-    have e3 := up κ1.own t.val (owes a) v
-    have e4 : κ2.own v ≤ κ1.own v + owes a := by
+    have e1 := hrest.cnt_le v
+    have e2 := hpost.cnt_le v
+    have e4 : κ2.own v + κ2.aft v ≤ κ1.own v + κ1.aft v + owes a := by
       split at e2
-      · exact Nat.le_trans e2 e3
-      · omega
+      · exact Nat.le_trans e2 (κ1.entry_le t.val a v)
+      · exact Nat.le_trans e2 (κ1.after_le t.val a v)
     omega
   | wcoreP σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hpd hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
-    have e3 := up κ1.own t.val (owes a) v
-    have e4 : κ2.own v ≤ Function.update κ1.own t.val (κ1.own t.val + owes a) v := e2
+    have e1 := hrest.cnt_le v
+    have e2 := hpost.cnt_le v
+    have e3 := Nat.le_trans e2 (κ1.entry_le t.val a v)
     omega
   | wcoreQ σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hbd hkt hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
+    have e1 := hrest.cnt_le v
+    have e2 := Nat.le_trans (hpost.cnt_le v) (κ1.after_le t.val a v)
     omega
-  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hpost hk ih =>
+  | wcoreQ2 σ n a a' y y1 y' κ0 κ1 κ2 h hs hw1 ipsr psp control er plan safe b' hw' hev hip her he hpe hrest hks t hbt c hc hr hp hrp hep hfq hpost hk ih =>
     obtain ⟨a0, r, o, d, ha, hx, hm⟩ := ih
     refine ⟨a0, _, _, _, ha, .step _ _ _ _ _ hx (.wcore σ n _ _ hs hw1 _ _ _ _ _ _ _ _ hev hip her he) (fun e => by cases e), fun v => ?_⟩
     rw [owedAt_core (by simp) rfl]
-    show κ2.own v ≤ o + owes a
+    show κ2.own v + κ2.aft v ≤ o + owes a
     have e0 := hm v
-    have e1 := hrest.own_le v
-    have e2 := hpost.own_le v
+    have e1 := hrest.cnt_le v
+    have e2 := Nat.le_trans (hpost.cnt_le v) (κ1.after_le t.val a v)
     omega
+
+/-- `jrc_oexec_all` for the entries over a pending Release alone. -/
+theorem jrc_oexec {ρ : Rule} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
+    {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
+    ∃ (a0 : arch.cm4.plan.ArchState) (r o d : Nat), (∀ v, ¬ Dfd a0 v) ∧
+      OExec ki ai ti tables hv pv group ⟨σ1, none, a0⟩ τ r o d ∧ ∀ t, κ.own t ≤ o := by
+  obtain ⟨a0, r, o, d, h1, h2, h3⟩ := jrc_oexec_all h
+  exact ⟨a0, r, o, d, h1, h2, fun t => Nat.le_trans (Nat.le_add_right _ _) (h3 t)⟩
 
 /-! ## What the joint run says of the two counts -/
 
 section joined
-variable {strict : Prop} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
+variable {ρ : Rule} {P : Params} {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
   {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
 
 /-- **The two counts agree at every step.** For every Task, the entries of
 its stub that dispatched nothing over its last Release, counted on the
 machine, are those counted in the run. -/
-theorem counts_agree (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ) (t : Nat) :
+theorem counts_agree (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) (t : Nat) :
     κ.run t + κ.un t = κ.own t + κ.oth t := (jrc_good h).1 t
 
 /-- **Each entry counted has its response**: from a first state with
 nothing owed, the entries over an owed unwind counted for a Task's Release
 are at most the entries inside a window whose response ended a Job. -/
 theorem counts_le_responses (hb : IsBoundT ki) (hok : okB σ1.b)
-    (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ) :
     ∃ (a0 : arch.cm4.plan.ArchState) (r o d : Nat),
       OExec ki ai ti tables hv pv group ⟨σ1, none, a0⟩ τ r o d ∧
       (a0.pending_unwind = 0#u32 → ∀ t, κ.own t ≤ r) := by
@@ -1051,8 +1171,8 @@ demand holds its Job's `e`, one `Kd` for each of `m` entries and what its
 deferred entries took, and over which the machine has had at most `m`
 entries that dispatched nothing: the run took every one of them with time
 (`un t = 0`, `run t` is the machine's count) and the Job's `e` is left. -/
-theorem counts_paid (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 τ y κ)
-    (hs : strict) {t e m : Nat} (ht : 0 < y.x.pend t) (he : 1 ≤ e)
+theorem counts_paid (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 τ y κ)
+    (hs : ρ.strict) {t e m : Nat} (ht : 0 < y.x.pend t) (he : 1 ≤ e)
     (hd : e + m * P.Kd + κ.dfr t ≤ κ.dem t) (hm : κ.own t + κ.oth t ≤ m) :
     κ.un t = 0 ∧ κ.run t = κ.own t + κ.oth t ∧ e + (m - κ.run t) * P.Kd ≤ y.x.pend t :=
   (jrc_good h).paid hs ht he hd hm
@@ -1066,7 +1186,7 @@ a step it has. -/
 theorem counts_pay_step
     {σ : MS NT NR NP NL NS NE A} {n : Nat} {a a' : arch.cm4.plan.ArchState}
     {y1 : KNSt NT NR NP NL NS NE} {κ1 : Cts}
-    (h : JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ)
+    (h : JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨σ, some n, a⟩ y κ)
     (hs : σ.safe = false) {hw1 : A} {ipsr psp control er : U32}
     {plan : arch.cm4.entry.DispatchPlan} {safe : Bool}
     {b' : arch.bound.Bound NT NR NP NL NS NE} {hw' : A}
@@ -1076,14 +1196,14 @@ theorem counts_pay_step
       = ok ((plan, safe), b', hw', a'))
     (hpe : ∀ u, u < NT.val → (pv hw1).pend (vector u) = true →
       (pv σ.hw).pend (vector u) = true)
-    (hrest : SegC σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ y1 κ1)
+    (hrest : SegC ρ.nobev σ1.b.cfg P (wantW pv vector σ.hw a n) (fun _ => False) y κ y1 κ1)
     (hks : y1.x.ks = 0) {t : U8}
     (hbt : ti.binding tables (vecOf ipsr) = ok (arch.cm4.entry.Binding.Dispatch t))
     (hr : rel y1.x.k.sched t.val = 1) (hk : y1.x.k = b'.kernel)
     {e m : Nat} (ht : 0 < y1.x.pend t.val) (h1 : 1 ≤ e)
     (hd : e + m * P.Kd + κ1.dfr t.val ≤ κ1.dem t.val) (hm : κ1.run t.val < m)
     {c : Nat} (hc : c ≤ P.Kd) :
-    JRC strict ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩
+    JRC ρ ki ai ti tables hv pv vector group P q0 σ1 ⟨⟨b', hw', safe⟩, none, a'⟩
       ⟨{ y1.x with
           pend := Function.update y1.x.pend t.val (y1.x.pend t.val - P.Kd),
           ks := c, kp := t.val }, none, y1.owe, y1.bud, y1.rep⟩ (κ1.charge t.val a) :=
@@ -1100,13 +1220,13 @@ entry over the Release (accepted as an assumption by the user,
 2026-12-15) and its deferred entries took no more than that term, the run
 charged that entry in full, none was taken without time, and the Job's `e`
 is left. -/
-theorem owed_one_paid_machine {strict : Prop} (tasks : List rsk_analyzer.terms.TaskIn)
+theorem owed_one_paid_machine {ρ : Rule} (tasks : List rsk_analyzer.terms.TaskIn)
     (sites : List rsk_analyzer.terms.Site) (p : rsk_analyzer.terms.Params)
     (windows : List rsk_analyzer.terms.Window) (L : Nat → Nat → Nat)
     {q0 : Nat} {σ1 : MS NT NR NP NL NS NE A}
     {τ : MSL NT NR NP NL NS NE A} {y : KNSt NT NR NP NL NS NE} {κ : Cts}
-    (h : JRC strict ki ai ti tables hv pv vector group (runParams3 NT.val tasks sites p windows L)
-      q0 σ1 τ y κ) (hs : strict)
+    (h : JRC ρ ki ai ti tables hv pv vector group (runParams3 NT.val tasks sites p windows L)
+      q0 σ1 τ y κ) (hs : ρ.strict)
     {ta : rsk_analyzer.terms.TaskIn} {t : Nat} (hta : tasks[t]? = some ta)
     {e : Nat} (he : 1 ≤ e) (heb : e ≤ ta.budget.val)
     (hd : κ.dem t = e + p.dispatch.val + gOf tasks p t)

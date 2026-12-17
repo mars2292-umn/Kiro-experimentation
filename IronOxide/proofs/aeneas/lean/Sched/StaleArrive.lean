@@ -67,6 +67,8 @@ theorem knstep_rel {cfg : logic.Config NT NR NP} {P : Params}
     exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
   | sec x owe bud rep t ht hot hr hjob hre =>
     exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
+  | sav x owe bud rep t ht hot hjob hrun =>
+    exact ⟨SpRel.refl, NomRel.of_eq rfl, fun _ => Or.inl rfl⟩
 
 /-- One transition of the run with a timed stale stub and the Kernel's
 own arrival instants.

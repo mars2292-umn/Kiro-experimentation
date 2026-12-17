@@ -3942,3 +3942,34 @@ The user's instruction: prove what `withdrawn_event_restored` supposed, that the
 - `Tab/Qemu/WitnessHeld.lean`: both new hypothesis structures hold of the QEMU demo's configuration. The calls there are ones the assumption admits, not the order the entry cores make them in; that case is the host test in rsk-loom.
 
 **Mutants:** 3 new, 1,103 registered; the three run one at a time, each killed. **Runs:** `lake build` of every Lean library, 3,863 jobs, the new theorems on the three standard axioms; `cargo xtask check`, `witnesses` (97 of 97), `reqdoc`. **Not run**, as no Rust source changed: Verus, the host tests, QEMU, the rig, the verification job, the older mutants.
+
+### No stub entry of a dropped Release is free (2026-12-17)
+
+The user's instruction: handle the open item on stub entries that take no time in the timing proof. When a Release is dropped, its dispatch vector may still be taken, and its core may return with the vector pending again. The run pays such a core from two allowances the dropped Release leaves; after both are spent it took no time (`repend`). It is now proven that this does not occur, under the assumption the user accepted on 2026-12-15: at most one entry over an owed unwind per Release. The Kernel, the Analyzer, the requirements and the verdicts are unchanged.
+
+**Why it holds.** The vector is pending again for one of two reasons.
+
+- The stub pended it over an owed unwind. The assumption allows one such entry per Release, and the third allowance pays it.
+- A Release of the Task pended it inside the window. With no Release pending at the core, that Release was dropped in the same window, so both its allowances are unused, and the Budget event's pays.
+
+One case had no allowance: a Job dispatched while its own vector was pended again (`sec`). The run has a new transition for it, `sav`: the Job gives up one Δ_dispatch of its execution allowance, kept as the third allowance. R29.3 already charges that Δ_dispatch with each Δ_hm.
+
+**Proven** (`Sched/OwedFree.lean`).
+
+- `irq_thread_stale`: a stub's core whose Task is not eligible, with no unwind owed, pends no vector but the recorded ones.
+- `owed_never_free`: with at most one entry counted for a Release, none after that Release ended or was dropped took no time.
+- `owed_pay_step`, `sav_pays`: the timed steps this asks of a run are there.
+- `counts_le_owed`: the entries the assumption speaks of are entries over an owed unwind of the machine.
+- `JRB.counted`: that no Budget event comes ahead of an owed vector is what `entry::hold_core` gives, not a further assumption.
+- `no_free_entry`: the same under `runParams3`, with the entries over a pending Release.
+
+**Assumed.**
+
+- At most one entry over an owed unwind per Release. It now also covers the entries after the Release ended or was dropped, up to the Task's next Release.
+- Δ_dispatch ≤ Δ_timer. It is a premise and nothing checks it: the Analyzer does not compare the two. It holds in the 15 stored timing records that have both values (`docs/hil`, `docs/pacemaker/rig`).
+- The controller clears the pending bit of the vector it takes (`Rule.taken`). New as a premise.
+- The joint run itself, as for `JR`.
+
+**Changed definitions.** `NStep`, `KNStep`, `ExtStep` and `SegN` have one more constructor, `sav`; the theorems over them cover more runs than before. `JRC` takes a `Rule` where it took the proposition `strict`; `Cts` has two more counts, `aft` and `idle`. The theorems of `Sched/OwedJoin.lean` are stated for every `Rule` and say what they said. No closed execution with such an entry was built.
+
+**Mutants:** 8 new, 1,111 registered; run one at a time with the five older ones on `Sched/OwedJoin.lean`, each killed. The other older mutants of the edited files were not run. **Runs:** `lake build` of every Lean library, 3,864 jobs, the six theorems asked on the three standard axioms; `cargo xtask check`, `witnesses` (97 of 97), `reqdoc`. **Not run**, as no Rust source changed: Verus, the host tests, QEMU, the rig, the verification job.

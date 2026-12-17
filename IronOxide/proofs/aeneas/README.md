@@ -588,7 +588,8 @@ The handwritten files over these: `Sched/WorldTop.lean`, `WorldRoom.lean`,
 `Tab/Qemu/WitnessRoom.lean`. Since 2026-12-16 also `Sched/WindowStub.lean`,
 `WindowFault.lean` and `Tab/Qemu/WitnessWindow.lean` (entries nested in a
 stub's window) and `Sched/OwedJoin.lean` (the owed unwinds counted on the
-machine and in the run, joined).
+machine and in the run, joined). Since 2026-12-17 also
+`Sched/OwedFree.lean` (no stub entry of a dropped Release is free).
 
 Property 18 on a whole case (2026-12-16; all handwritten, no new
 translation): `Rta/Compute.lean` and `Rta/Eval.lean` (copies of the

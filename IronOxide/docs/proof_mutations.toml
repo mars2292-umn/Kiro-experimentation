@@ -10333,3 +10333,77 @@ find = "    let l1 ← LeavesInst.timebase_cancel l\n"
 replace = "    let l1 ← LeavesInst.timebase_ack l\n"
 expect = ["Sched/HoldReg.lean"]
 prover = "lean"
+
+# 2026-12-17: no stub entry of a dropped Release is free (`Sched/OwedFree.lean`).
+
+[[mutation]]
+id = "lean-free-set-aside-costs-nothing"
+kills = "nstep_inv, sav: the dispatch a Job sets aside for its owed vector is taken from its execution allowance (Sched/Stale.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "  | sav (st : St NT NR NL) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)\n      (hot : owe t = true) (hjob : job st.s t = 1) (hrun : P.Kd < st.run t) :\n      NStep cfg P ⟨⟨st, none⟩, owe, bud, rep⟩\n        ⟨⟨{ st with run := Function.update st.run t (st.run t - P.Kd) }, none⟩,"
+replace = "  | sav (st : St NT NR NL) (owe bud rep : Nat → Bool) (t : Nat) (ht : t < NT.val)\n      (hot : owe t = true) (hjob : job st.s t = 1) (hrun : P.Kd < st.run t) :\n      NStep cfg P ⟨⟨st, none⟩, owe, bud, rep⟩\n        ⟨⟨{ st with run := Function.update st.run t (st.run t) }, none⟩,"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-set-aside-for-no-vector"
+kills = "nstep_wf, sav: a Job sets a dispatch aside only for a vector that is owed (Sched/Stale.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/Stale.lean"
+find = "(hot : owe t = true) (hjob : job st.s t = 1) (hrun : P.Kd < st.run t) :"
+replace = "(hot : owe t = owe t) (hjob : job st.s t = 1) (hrun : P.Kd < st.run t) :"
+expect = ["Sched/Stale.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-nothing-set-aside"
+kills = "jrc_free, wcoreD: a Job dispatched with its vector pended again sets one dispatch aside (`full`) (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "(hfd : ρ.full → sec = true → (κ1.lost t.val a).all t.val = 0 → sv = true)"
+replace = "(hfd : ρ.full → sec = true → (κ1.lost t.val a).all t.val = 0 → sv = sv)"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-budget-event-in-between"
+kills = "SegC.bud: the Budget event's allowance is unused, because no such event is taken ahead of an owed vector (`nobev`) (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "(hnb : nb → y2.bud = y1.bud)"
+replace = "(hnb : nb → y2.bud = y2.bud)"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-taken-vector-stays-pending"
+kills = "jrc_free, wtake: the controller clears the pending bit of the vector it takes (`taken`) (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "(hcl : ρ.taken → (pv hw1).pend n = false)"
+replace = "(hcl : ρ.taken → (pv hw1).pend n = (pv hw1).pend n)"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-allowance-left-unused"
+kills = "jrc_free, wcoreR: an entry after a dropped Release takes no time only where neither allowance is there (`full`) (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedJoin.lean"
+find = "¬ (y1.bud t.val = true ∧ P.Kd ≤ P.Kt) ∧ ¬ (y1.rep t.val = true ∧ P.Kd ≤ P.EP t.val))"
+replace = "¬ (y1.bud t.val = true ∧ P.Kd ≤ P.Kt) ∧ ¬ (y1.rep t.val = true ∧ P.Kd < P.EP t.val))"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-two-entries-for-one-release"
+kills = "jrc_free: the allowances pay one entry over an owed unwind per Release, not two (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedFree.lean"
+find = "def IdleInv (κ : Cts) : Prop := ∀ u, κ.all u ≤ 1 → κ.idle u = 0"
+replace = "def IdleInv (κ : Cts) : Prop := ∀ u, κ.all u ≤ 2 → κ.idle u = 0"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
+
+[[mutation]]
+id = "lean-free-owed-entry-ignored"
+kills = "irq_thread_stale: a core that finds an unwind owed pends its own vector again (Sched/OwedFree.lean, 2026-12-17)"
+file = "proofs/aeneas/lean/Sched/OwedFree.lean"
+find = "(her : (er &&& 8#u32) ≠ 0#u32) (hpu : s.pending_unwind = 0#u32)\n    (hel :"
+replace = "(her : (er &&& 8#u32) ≠ 0#u32) (hpu : s.pending_unwind = s.pending_unwind)\n    (hel :"
+expect = ["Sched/OwedFree.lean"]
+prover = "lean"
