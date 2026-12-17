@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 from jsinfer.config import registry
+from jsinfer.config.resources import TRAIN_GRID_STEPS
 from jsinfer.core.report import Substitution
 
 MISSING, INVALID = "missing", "invalid"
@@ -76,11 +77,8 @@ def register(spec: ThresholdSpec) -> ThresholdSpec:
     return spec
 
 
-QUANTILES: Final = 32
-
-
 def quantiles_of(name: str) -> Callable[[Any], Any]:
-    """The grid of a Learned_Threshold: the quantiles, in ``QUANTILES`` equal steps, of the statistic it is compared with.
+    """The grid of a Learned_Threshold: the quantiles, in ``train.grid_steps`` equal steps, of the statistic it is compared with.
 
     The validation examples hold the statistic under the name of the Learned_Threshold. Each quantile is a value of
     the statistic, and so a value at which the comparison changes.
@@ -88,7 +86,8 @@ def quantiles_of(name: str) -> Callable[[Any], Any]:
 
     def grid(val: Any) -> list[float]:
         values = sorted(val.statistics.get(name, ()))
-        return [values[-(-step * (len(values) - 1) // QUANTILES)] for step in range(QUANTILES + 1)] if values else []
+        steps = int(val.config.resources[TRAIN_GRID_STEPS])
+        return [values[-(-step * (len(values) - 1) // steps)] for step in range(steps + 1)] if values else []
 
     return grid
 

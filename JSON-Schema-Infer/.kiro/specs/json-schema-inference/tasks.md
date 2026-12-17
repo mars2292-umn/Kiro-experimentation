@@ -1780,7 +1780,7 @@ Conventions used by every task:
     - Asking a calibrated model takes about 1 ms per Judgment_Call.
     - Checks: the tests of the touched modules and the integration tests on CPython 3.11 and 3.14; Properties 10 to 12, 14, 25, 29 to 35, 41 and 45 to 48; the source and validator lints; `verify.py trace`. Of 84 mutants 21 survived at first: tests were added for 11, one showed needless code, which is gone, and the 9 left change only speed or nothing a run can reach. The whole suite and the proof gate were not run (no Kernel file changed).
 
-- [ ] 33. Model_Bundle writer and the Trainer
+- [x] 33. Model_Bundle writer and the Trainer
   - [x] 33.1 Define the training manifest model (`src/jsinfer/learn/bundle.py`)
     - `TrainingManifest` with these groups of fields. Identity: `bundle_id`, `created`, `trainer_version`, `training_config` (complete), `seed`. Inputs: `schema_split {id, seed}`, `schemas {train: [...], val: [...]}` (the source identifiers of the schemas used), `excluded_schemas [{id, reason}]`, `unlabeled_collections [...]`, `ws_excluded [...]`, `ws_removed_docs`.
     - Generation: `collections [{schema_id, k, split, sampled_params}]` and `example_exclusions {kind: {cause: count}}`.
@@ -1819,30 +1819,39 @@ Conventions used by every task:
     - The cap gives each split with schemas at least one place (when it is 2 or more).
     - On the fixture corpus a run takes about 11 s with 4 workers and writes all five Decision_Models and every Learned_Threshold but `cooccur.*`. Only 4 validation examples of Merge-or-Split are there. With 4 to 57 validation examples per kind, calibration raises the expected calibration error of three of the five models; to be looked at on the real corpus.
     - Checks: the tests of the touched modules and the integration tests on CPython 3.11 and 3.14, the source lint, `verify.py trace`. Of 60 mutants 11 survived at first: 8 are killed by added tests, and the 3 left change nothing a test should see. The whole suite and the proof gate were not run (no Kernel file changed).
-  - [ ] 33.5 Add the `jsinfer train` command (`src/jsinfer/cli.py`)
+  - [x] 33.5 Add the `jsinfer train` command (`src/jsinfer/cli.py`)
     - `jsinfer train -c train.toml --out DIR` builds the `TrainingConfig`, calls `Trainer.run`, and prints the Model_Bundle identifier and the omitted artifacts and Learned_Thresholds with their reasons.
     - Exit 0 on success. Exit 2 for an unreadable or invalid training configuration or an unusable `--out`. Exit 1 for a supplied schema that is held-out or absent from the Schema_Split, with every offending schema identifier on standard error, and for a stage error, with the name of the failed stage on standard error. In every non-zero case no Model_Bundle exists at `DIR`.
     - The command reads no standard input and never prompts.
     - Integration tests through a subprocess: a successful run on three fixture schemas, a configuration that lists a held-out schema, a configuration that lists an identifier absent from the Schema_Split, and an injected stage failure; each failure case checks the exit status, the message, and that `DIR` holds no Model_Bundle.
     - _Requirements: 21.1, 21.8_
-  - [ ] 33.6 Add the `tiny_bundle` fixture, re-point the `empty_bundle` fixture at the bundle writer, and test the tiny training run (`tests/fixtures/`, `tests/integration/test_train_tiny.py`)
+  - [x] 33.6 Add the `tiny_bundle` fixture, re-point the `empty_bundle` fixture at the bundle writer, and test the tiny training run (`tests/fixtures/`, `tests/integration/test_train_tiny.py`)
     - `tiny_bundle`: a session-scoped fixture that trains a Model_Bundle from the 30 fixture schemas with a small generator configuration, once per test session, and caches it under a content hash of the fixture corpus, the training configuration, and the `src/jsinfer` sources.
     - `empty_bundle`: re-point the `empty_bundle` fixture of 12 at `write_bundle`. The fixture keeps its name and its content (a valid manifest, no artifacts, no Learned_Thresholds), so the tests that already use it are unchanged. Assert that the hand-built form and the written form load equally through the bundle reader: the same empty artifact and Learned_Threshold sets, and the same substitutions in an inference run.
     - Integration test of the tiny run, part 1 (bundle contents): the bundle holds, for each Judgment_Call kind, a calibrated Decision_Model or an omission record with a reason; every `ThresholdRecord` has all the fields of 20.4; each of the Corpus_Index, the label model, and the Semantic_Type_Classifier is either listed in the manifest's `artifacts` with a digest that the bundle reader verifies, or listed in `omitted_artifacts` with a reason, and never both. Write the assertion in this two-state form so that it keeps holding when 49, 50, and 57 make the same run produce these artifacts; note in a code comment, not in an assertion, that at this milestone all three are omitted because their stages are placeholders.
     - Part 2 (manifest): the manifest lists the schemas used per split, the Schema_Split identifier and seed, the Trainer version, the complete training configuration and seed, every collection with its split and sampled parameters, the two unusable fixture schemas with their exclusion reasons, the example exclusions per kind and cause, and the validation metrics with the expected calibration error before and after calibration. No schema identifier in the manifest belongs to the held-out split, and each schema has `synth.collections_per_schema` collections.
     - Part 3 (use): an inference run with `tiny_bundle` resolves at least one Judgment_Call with cut-off source "Decision_Model comparison", and the same run with `empty_bundle` completes with recorded substitutions. Both runs produce a Certificate, and `certify` (28) accepts each.
     - _Requirements: 20.3, 20.4, 21.1, 21.2, 21.3, 21.4, 21.5, 21.9, 21.10, 22.1, 22.2, 22.6, 22.8_
-  - [ ] 33.7 Test Trainer reproducibility (`tests/integration/test_train_repro.py`)
+  - [x] 33.7 Test Trainer reproducibility (`tests/integration/test_train_repro.py`)
     - Run the Trainer twice on the fixture corpus with the same schemas, training configuration, and seed. Draw a probe set with a fixed seed from the validation-split examples and assert that both bundles give identical predicted classes and identical calibrated probabilities on it, contain identical Learned_Threshold values, and have manifests equal under `comparable` (everything except the Model_Bundle identifier and the timestamp).
     - Run a third time with a different worker count and assert the same three equalities, with the worker-count setting also removed from the two manifests' `training_config` before they are compared.
     - When the test fails, remove the source of the difference at its origin (unseeded estimator state, thread-count dependence, unordered iteration, artifact bytes that depend on more than content); do not loosen the comparison.
     - _Requirements: 21.7, 22.9_
-  - [ ] 33.8 Keep training inside its time budget (`src/jsinfer/learn/trainer.py`)
+  - [x] 33.8 Keep training inside its time budget (`src/jsinfer/learn/trainer.py`)
     - Make sure every cost driver of a training run has a cap that is a Resource_Parameter or a training-configuration setting: `train.max_schemas`, `synth.collections_per_schema`, `synth.max_nodes`, `synth.max_schema_nodes`, `synth.doc_attempts`, the upper end of the collection-size distribution, and the grid size of each Learned_Threshold.
     - Report the wall-clock seconds of each training stage and the counts that drive cost (schemas used, collections, documents, values generated, examples per kind) in the console summary of `jsinfer train`. Leave them out of the manifest, so that the 21.7 comparison is unaffected, and take the times with `core.workers.stopwatch()` (25), the one clock read open to modules outside the allow-list of the static source rules, so that `trainer.py` does not read the clock itself.
     - Add a test that a training run with small caps on the fixture corpus uses no more schemas, collections, and generated values than the caps allow.
     - The 6-hour measurement on the Reference_Laptop with the default training configuration is made in 62; the default of `train.max_schemas` is provisional until that measurement.
     - _Requirements: 29.9_
+  - As built (2026-12-16, 33.5 to 33.8):
+    - The grid of a Learned_Threshold had a fixed number of steps; it is now the Resource_Parameter `train.grid_steps` (32).
+    - The stage seconds and the state reach the caller through an optional observer of `Trainer.run`. `TrainingData.written` counts the values generated for each schema, those of rejected attempts included.
+    - `empty_bundle` is written by `write_bundle`, so its identifier is new each time. Five assertions that named the old identifier, in `test_bundle.py`, `test_decide_context.py` and `test_run_metadata.py`, name the directory now; nothing else in those tests changed.
+    - The cache key of `tiny_bundle` also covers the versions of Python, numpy, scipy, scikit-learn and joblib, since a pickled model belongs to them. The cache is in `.pytest_cache`, the four newest bundles.
+    - The second and the third run of the reproducibility test are in processes of their own with other hash seeds, so a dependence on the order of a set would show. Nothing had to be repaired.
+    - With at most 12 documents per collection the fixture corpus has 7 Merge-or-Split examples, and that model is omitted for lack of a class. `tests/integration/test_training_run.py` is replaced by the three new files.
+    - Training the fixture corpus spends most of its time in featurization: 5.7 of 8 s for 75 collections with 4 workers at the default sizes.
+    - Checks: every test that uses a changed fixture or touched module, the integration tests, and Properties 8, 9, 32, 33 and 35, on CPython 3.11 and 3.14; `verify.py trace`. Of 23 mutants 22 are killed; the one left removes a flush of the console output. The whole suite and the proof gate were not run (checkpoint 34).
 
 - [ ] 34. Checkpoint (M3): the learning loop trains and serves Decision_Models
   - All unit, property, and integration tests pass, including Properties 33, 34, 35, and 38, the tiny training run, and the Trainer reproducibility test; `scripts/verify.py verify` passes; `scripts/verify.py trace` resolves the evidence of every criterion added in this milestone, with 22.7 carried by a primary row of method Checked.

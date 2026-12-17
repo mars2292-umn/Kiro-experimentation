@@ -46,6 +46,14 @@ A training run
     ``Trainer.run`` takes the stages of ``STAGES`` in order. Each works on one ``TrainingState``. The bundle is
     written by the last stage alone, so a run that fails leaves none, and the ``TrainingError`` names the stage.
     What is not produced is recorded with the reason, and the run goes on.
+
+Caps (29.9)
+    What a run costs is bounded by settings alone: ``train.max_schemas`` schemas, ``synth.collections_per_schema``
+    collections of each, the upper end of the distribution ``generator.size`` documents in each, and for one schema
+    ``synth.max_schema_nodes`` values, in documents that grow only to ``synth.max_nodes`` values and take at most
+    ``synth.doc_attempts`` attempts. The examples are the Judgment_Calls of those collections. A Learned_Threshold is
+    fitted by trying at most ``train.grid_steps`` + 3 values. ``run_counts`` gives what a run came to. The counts and
+    the seconds of the stages go to the observer of the run, not into the manifest, which equal runs share.
 """
 
 from __future__ import annotations
@@ -63,7 +71,7 @@ from jsinfer.config import registry, resources, thresholds
 from jsinfer.config.run_config import FILE, TECHNIQUES_PREFIX, ConfigError, Problem, RunConfiguration, default_settings, load_config_file, problems_of
 from jsinfer.core.determinism import digest, rng
 from jsinfer.core.paths import ELEM, ELEM_STEP, KEY, MAPVAL_STEP, ROOT, Path, key_step
-from jsinfer.core.workers import run_chunks
+from jsinfer.core.workers import run_chunks, stopwatch
 from jsinfer.decide.engine import Candidate, Decision, DecisionEngine, DecisionPoint
 from jsinfer.learn.bundle import (
     CORPUS_INDEX, SEMANTIC_CLASSIFIER, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact, write_bundle,
@@ -755,10 +763,26 @@ def _write_bundle(state: TrainingState) -> None:
     state.bundle_id = write_bundle(state.out_dir, state.artifacts, state.thresholds.values(), state.record)
 
 
+def run_counts(state: TrainingState) -> dict[str, int]:
+    """What the cost of a finished run comes from, by name."""
+    assert state.data is not None and state.examples is not None
+    return {
+        "schemas used": len(state.chosen) - len(state.data.exclusions),
+        "collections": len(state.data.collections),
+        "documents": sum(len(collection.documents) for collection in state.data.collections),
+        "values generated": sum(state.data.written.values()),
+        **{f"examples of {kind}": len(examples) for kind, examples in state.examples.kinds.items()},
+    }
+
+
+Observer = Callable[[str, float, TrainingState], None]
+"""Called after every stage with its name, the wall-clock seconds it took, and the state it left."""
+
+
 class Trainer:
     """Makes Model_Bundles. It holds no state."""
 
-    def run(self, cfg: TrainingConfig, out_dir: str | os.PathLike[str]) -> BundleId:
+    def run(self, cfg: TrainingConfig, out_dir: str | os.PathLike[str], observer: Observer | None = None) -> BundleId:
         """Train under ``cfg`` and write the Model_Bundle ``out_dir/<identifier>``; returns the identifier.
 
         Raises a ``TrainingError`` naming the stage that failed, with its error as the cause. No Model_Bundle, whole
@@ -767,9 +791,12 @@ class Trainer:
         state = TrainingState(cfg, FilePath(out_dir))
         for name, run in STAGES.items():
             try:
-                run(state)
+                with stopwatch() as watch:
+                    run(state)
             except TrainingError:
                 raise
             except Exception as error:
                 raise TrainingError(name, f"{type(error).__name__}: {error}") from error
+            if observer is not None:
+                observer(name, watch.seconds, state)
         return state.bundle_id

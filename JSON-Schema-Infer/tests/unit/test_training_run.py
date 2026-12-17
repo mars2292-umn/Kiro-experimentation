@@ -24,8 +24,9 @@ from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.learn.synth import Distribution, GeneratorConfig
 from jsinfer.learn.trainer import (
     CALIBRATE, STAGES, TRAINING_SETTINGS, KindExamples, Trainer, TrainingConfig, TrainingError, TrainingSetting, cap_schemas, handed_to_a_fit,
-    model_technique, register_setting, verify_inputs,
+    model_technique, register_setting, run_counts, verify_inputs,
 )  # fmt: skip
+from tests.conftest import REPO_ROOT
 
 INPUTS = {"corpus_manifest": "manifest.json", "schema_split": "split.json"}
 NEEDED = {f"inputs.{name}": value for name, value in INPUTS.items()}
@@ -340,6 +341,61 @@ def test_a_model_is_stored_calibrated_and_measured_before_and_after(tmp_path: Pa
     assert state.artifacts == {f"dm.{good}.synthetic": "calibrated"}
     assert state.metrics == {f"dm.{good}.synthetic": {"n_val": 2, "acc": 0.5, "macro_f1": 0.25, "ece_before": 0.2, "ece_after": 0.1}}
     assert [(one.artifact, one.reason) for one in state.omissions] == [(f"dm.{untrained}.synthetic", "not trained"), (f"dm.{uncalibrated}.synthetic", "not calibrated")]
+
+
+# --- what a run costs ---------------------------------------------------------------------------
+
+
+def test_the_observer_is_told_of_every_stage_and_the_manifest_is_not(here: Path) -> None:
+    told: list[tuple[str, float]] = []
+    identifier = Trainer().run(small(), here / "out", lambda name, seconds, _: told.append((name, seconds)))
+    assert [name for name, _ in told] == ORDER and all(seconds >= 0 for _, seconds in told) and sum(seconds for _, seconds in told) > 0
+    held = (here / "out" / identifier / "manifest.json").read_text()
+    assert "seconds" not in held and "values generated" not in held
+
+
+def test_the_observer_is_not_told_of_a_stage_that_fails(tmp_path: Path) -> None:
+    told: list[str] = []
+    with pytest.raises(TrainingError):
+        Trainer().run(TrainingConfig(NEEDED, tmp_path), tmp_path / "out", lambda name, *_: told.append(name))
+    assert told == []
+
+
+def test_the_counts_of_a_run(here: Path) -> None:
+    (here / "b.json").write_text('{"type": "string", "pattern": "[z-a]+"}')
+    (here / "a.json").write_text('{"type": "array", "items": {"type": "null"}, "minItems": 2, "maxItems": 2}')
+    states: list[Any] = []
+    cfg = small(inputs__schemas=["a", "b", "d"], resources__synth__collections_per_schema=2)
+    Trainer().run(cfg, here / "out", lambda *told: states.append(told[2]))
+    counts = run_counts(states[-1])
+    assert (counts["schemas used"], counts["collections"], counts["documents"]) == (2, 4, 8)
+    assert counts["values generated"] == 4 * 3 + states[-1].data.written["d"] and states[-1].data.written["d"] >= 4 * 2
+    assert {name: count for name, count in counts.items() if name.startswith("examples of ")} == {
+        f"examples of {kind}": len(states[-1].examples.kinds[kind]) for kind in JUDGMENT_CLASSES
+    }
+
+
+def test_a_run_stays_within_small_caps(monkeypatch) -> None:
+    """The fixture corpus under caps below what it takes without them."""
+    caps = {"train.max_schemas": 20, "synth.collections_per_schema": 2, "synth.max_schema_nodes": 250, "synth.max_nodes": 30, "synth.doc_attempts": 4}
+    settings = {
+        "inputs.corpus_manifest": "manifest.json", "inputs.schema_split": "split.json", "run.workers": 1,
+        "generator.size": {"distribution": "uniform", "low": 1, "high": 6}, "resources.train.grid_steps": 3, **{f"resources.{name}": cap for name, cap in caps.items()},
+    }  # fmt: skip
+    tried: list[int] = []
+    real = fitting.candidate_values
+    monkeypatch.setattr(fitting, "candidate_values", lambda *given: tried.append(len(real(*given))) or real(*given))
+    cfg = TrainingConfig(settings, REPO_ROOT / "tests" / "fixtures" / "corpus")
+    state = trainer.TrainingState(cfg, Path("unused"))
+    for name in ORDER[:-1]:
+        STAGES[name](state)
+    counts = run_counts(state)
+    assert len(state.chosen) == 20 and counts["schemas used"] <= 20 and counts["collections"] == 2 * counts["schemas used"]
+    assert state.data is not None and state.data.written.keys() == set(state.chosen)
+    assert all(written <= 250 for written in state.data.written.values()) and 250 in state.data.written.values()  # one schema meets its cap
+    assert counts["values generated"] == sum(state.data.written.values()) <= 20 * 250
+    assert all(len(collection.documents) <= 6 for collection in state.data.collections)
+    assert tried and max(tried) <= 3 + 3
 
 
 # --- the splits at the boundaries --------------------------------------------------------------

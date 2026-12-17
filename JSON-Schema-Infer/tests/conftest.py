@@ -73,8 +73,55 @@ def write_bundle(directory: Path, *, thresholds: dict | None = None, feature_spe
 
 @pytest.fixture
 def empty_bundle(tmp_path: Path) -> Path:
-    """A valid Model_Bundle with no artifacts and no Learned_Thresholds: every run on it uses the Fallback_Behaviors."""
-    return write_bundle(tmp_path / "empty-bundle", bundle_id="empty")
+    """A valid Model_Bundle with no artifacts and no Learned_Thresholds: every run on it uses the Fallback_Behaviors.
+
+    The bundle writer of the Trainer makes it.
+    """
+    from jsinfer.learn import bundle
+
+    manifest = bundle.TrainingManifest(training_config={}, seed=0, schema_split={"id": "none", "seed": 0}, schemas={"train": [], "val": []})
+    return tmp_path / bundle.write_bundle(tmp_path, {}, [], manifest)
+
+
+TINY_TRAINING = REPO_ROOT / "tests" / "fixtures" / "tiny-train.toml"
+_TINY_KEPT = 4  # the trained bundles kept in the cache, the newest
+
+
+def _tiny_key() -> str:
+    """A digest of everything ``tiny_bundle`` is made from: the fixture corpus, the configuration, the sources, and what runs them."""
+    import hashlib
+    from importlib.metadata import version
+
+    digest = hashlib.sha256(repr([sys.version, *(version(name) for name in ("numpy", "scipy", "scikit-learn", "joblib"))]).encode())
+    roots = (TINY_TRAINING.parent / "corpus", REPO_ROOT / "src" / "jsinfer")
+    files = [TINY_TRAINING, *(path for root in roots for path in sorted(root.rglob("*")) if path.is_file() and "__pycache__" not in path.parts)]
+    for path in files:
+        content = path.read_bytes()
+        digest.update(f"{path.relative_to(REPO_ROOT).as_posix()}\0{len(content)}\0".encode())
+        digest.update(content)
+    return digest.hexdigest()
+
+
+@pytest.fixture(scope="session")
+def tiny_bundle(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The Model_Bundle trained from the fixture corpus under ``tests/fixtures/tiny-train.toml``.
+
+    It is trained at most once per session, and not at all when pytest's cache has one made from the same content.
+    """
+    import shutil
+
+    from jsinfer.learn.trainer import Trainer, TrainingConfig
+
+    cache = getattr(request.config, "cache", None)
+    root = cache.mkdir("jsinfer-tiny-bundle") if cache is not None else tmp_path_factory.mktemp("tiny-bundle")
+    held = root / _tiny_key()
+    found = sorted(held.glob("bundle-*"))  # a bundle is there whole or not at all
+    if found:
+        return found[0]
+    others = sorted((path for path in root.iterdir() if path != held), key=lambda path: path.stat().st_mtime)
+    for old in others[: max(0, len(others) - _TINY_KEPT + 1)]:
+        shutil.rmtree(old, ignore_errors=True)
+    return held / Trainer().run(TrainingConfig.load(TINY_TRAINING), held)
 
 
 @pytest.fixture

@@ -51,7 +51,7 @@ def trained(tmp_path: Path) -> Path:
 
 def test_an_empty_bundle_is_valid_and_every_accessor_returns_missing(empty_bundle: Path) -> None:
     bundle = ModelBundle.open(empty_bundle, SPEC)
-    assert bundle.bundle_id == "empty" and bundle.artifact_names() == [] and bundle.threshold_names() == []
+    assert bundle.bundle_id == empty_bundle.name and bundle.artifact_names() == [] and bundle.threshold_names() == []
     for kind in registry.decision_point_kinds():
         for trained_with in ("synthetic", "weak"):
             assert bundle.decision_model(kind, trained_with) == Missing("missing")

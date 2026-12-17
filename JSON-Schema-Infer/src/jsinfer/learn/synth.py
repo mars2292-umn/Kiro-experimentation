@@ -313,6 +313,7 @@ class TrainingData:
 
     collections: tuple[GeneratedCollection, ...]
     exclusions: tuple[Exclusion, ...]
+    written: Mapping[str, int] = field(default_factory=dict)  # by schema: the values generated, those of rejected attempts included
 
 
 # ---------------------------------------------------------------------------
@@ -506,10 +507,10 @@ class _Writer:
         return self._count >= self._source.max_nodes
 
     def _value(self, nodes: list[SchemaNode], place: _Place) -> Any:
+        if self._source.written >= self._source.max_total:
+            raise _TooManyValues
         self._source.written += 1
         self._count += 1
-        if self._source.written > self._source.max_total:
-            raise _TooManyValues
         if len(place.path) > _NESTING:
             raise NoValue
         facets, followed, chosen = self._facets(nodes, place.followed)
@@ -813,26 +814,29 @@ class _Task:
     resources: Mapping[str, Any]
 
 
-def _generate(task: _Task) -> list[GeneratedCollection] | Exclusion:
-    """Every collection of one schema, or why there is none."""
+def _generate(task: _Task) -> tuple[list[GeneratedCollection] | Exclusion, int]:
+    """Every collection of one schema, or why there is none, and how many values were generated."""
     validator = Validator()
     try:
         document = json.loads(task.content)
         schema = load_schema(task.content)
     except SchemaLoadError as error:
         # What the Validator refuses to compile has that as its reason, also when the Schema_Loader refuses it.
-        return _uncompilable(task.schema_id, document, validator) or Exclusion(task.schema_id, UNLOADABLE, str(error))
+        return _uncompilable(task.schema_id, document, validator) or Exclusion(task.schema_id, UNLOADABLE, str(error)), 0
     except (ValueError, RecursionError) as error:
-        return Exclusion(task.schema_id, UNCOMPILABLE, f"not valid JSON: {error}")
+        return Exclusion(task.schema_id, UNCOMPILABLE, f"not valid JSON: {error}"), 0
     try:
         # Documents are checked against the schema as it was written, not against the model of it.
         source = _Source(task.schema_id, schema, document, task.index, task.resources, validator)
+    except SchemaExcluded as excluded:
+        return excluded.exclusion, 0
+    try:
         return [
             source.collection(k, task.split, sample_collection_params(schema, task.schema_id, k, task.cfg, task.seed), task.seed)
             for k in range(int(task.resources[SYNTH_COLLECTIONS]))
-        ]
+        ], source.written
     except SchemaExcluded as excluded:
-        return excluded.exclusion
+        return excluded.exclusion, source.written
 
 
 def _uncompilable(schema_id: str, document: Any, validator: Validator) -> Exclusion | None:
@@ -871,8 +875,9 @@ def generate_training_data(
     ]  # fmt: skip
     results = run_chunks(_generate, tasks, workers, "synthetic generation")
     return TrainingData(
-        collections=tuple(collection for result in results if not isinstance(result, Exclusion) for collection in result),
-        exclusions=tuple(result for result in results if isinstance(result, Exclusion)),
+        collections=tuple(collection for result, _ in results if not isinstance(result, Exclusion) for collection in result),
+        exclusions=tuple(result for result, _ in results if isinstance(result, Exclusion)),
+        written={schema_id: written for schema_id, (_, written) in zip(ids, results, strict=True)},
     )
 
 

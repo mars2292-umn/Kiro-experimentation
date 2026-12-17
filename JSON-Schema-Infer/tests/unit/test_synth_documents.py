@@ -273,6 +273,15 @@ def test_rejected_attempts_count_towards_the_total() -> None:
         generate(never, config(1), attempts=10, total=99)
 
 
+def test_the_values_generated_are_counted_by_schema_with_those_of_rejected_attempts(tmp_path: Path) -> None:
+    never = {"type": "array", "items": {"type": "null"}, "minItems": 9, "maxItems": 9, "not": {"type": "array"}}
+    schemas = {"broken": (TRAIN, {"pattern": "[z-a]+"}), "never": (TRAIN, never), "pair": (VAL, {"type": "array", "prefixItems": [{"type": "null"}, {"type": "null"}]})}
+    found = run(tmp_path, schemas)
+    documents = sum(len(collection.documents) for collection in found.collections)
+    # Ten values for each of the fifty attempts at the first document of `never`.
+    assert found.written == {"broken": 0, "never": 500, "pair": 3 * documents} and documents
+
+
 def test_a_schema_only_the_loader_refuses(tmp_path: Path) -> None:
     deep: Any = {}
     for _ in range(400):

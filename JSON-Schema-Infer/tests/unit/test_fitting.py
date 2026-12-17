@@ -10,6 +10,7 @@ from threadpoolctl import threadpool_info
 
 from jsinfer.bench.splits import HELDOUT, TRAIN, VAL
 from jsinfer.config import thresholds
+from jsinfer.config.resources import TRAIN_GRID_STEPS
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, VARIANT_ARI, ThresholdSpec, quantiles_of
 from jsinfer.core.determinism import canonical_bytes
@@ -106,6 +107,8 @@ def test_the_grid_has_the_quantiles_of_the_statistic() -> None:
     many = dataclasses.replace(examples(ONE), statistics={"x": list(range(1000, -1, -1))})
     found = quantiles_of("x")(many)
     assert len(found) == 33 and found[0] == 0 and found[16] == 500 and found[-1] == 1000 and found == sorted(found)  # noqa: PLR2004
+    fewer = dataclasses.replace(many, config=CONFIG.with_flags({TRAIN_GRID_STEPS: 4}))
+    assert quantiles_of("x")(fewer) == [0, 250, 500, 750, 1000]
     assert all(spec.grid is not None for spec in thresholds.THRESHOLDS.values())
 
 

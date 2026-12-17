@@ -48,7 +48,7 @@ def test_the_run_section_holds_the_metadata_of_the_run(empty_bundle: Path, monke
     config = configured(empty_bundle, seed=7)
     report = run_pipeline(ValueSource(DOCUMENTS), config).report
     run = report["run"]
-    assert (run["seed"], run["model_bundle"], run["workers"]) == (7, "empty", 1)
+    assert (run["seed"], run["model_bundle"], run["workers"]) == (7, empty_bundle.name, 1)
     assert run["jsinfer_version"] == jsinfer.__version__ and run["cpython_version"] == platform.python_version()
     installed = {str(found.metadata["Name"]).lower().replace("_", "-"): found.version for found in metadata.distributions()}
     assert run["packages"] == {name: installed[name] for name in LOCKED_PACKAGES if name in installed}  # one that is not installed is left out
@@ -70,7 +70,7 @@ def test_a_failed_run_carries_both_timestamps(empty_bundle: Path) -> None:
         run_pipeline(ValueSource([{1, 2}]), configured(empty_bundle))
     run = caught.value.partial_report["run"]
     assert TIMESTAMP.fullmatch(run["started"]) and TIMESTAMP.fullmatch(run["finished"])
-    assert run["model_bundle"] == "empty" and caught.value.partial_report["kernel"]["verified"] is kernel_stamp().verified
+    assert run["model_bundle"] == empty_bundle.name and caught.value.partial_report["kernel"]["verified"] is kernel_stamp().verified
 
 
 def test_the_kernel_section_is_the_stamp_of_the_installed_kernel(empty_bundle: Path) -> None:

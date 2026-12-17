@@ -44,6 +44,7 @@ SYNTH_MAX_NODES: Final = "synth.max_nodes"
 SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
 ECE_BINS: Final = "ece.bins"
 TRAIN_MAX_SCHEMAS: Final = "train.max_schemas"
+TRAIN_GRID_STEPS: Final = "train.grid_steps"
 
 
 @dataclass(frozen=True)
@@ -145,6 +146,8 @@ _count(SYNTH_MAX_SCHEMA_NODES, 200_000)
 _count(ECE_BINS, 15)
 # The training-split and validation-split schemas one training run uses, together.
 _count(TRAIN_MAX_SCHEMAS, 2_000)
+# The steps between the quantiles tried when a Learned_Threshold is fitted: one value more, and both ends of its range.
+_count(TRAIN_GRID_STEPS, 32)
 
 
 def spec(name: str) -> SettingSpec:

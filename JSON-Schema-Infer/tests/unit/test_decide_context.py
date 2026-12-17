@@ -46,10 +46,10 @@ def bound_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
 # --- 20.1 the context ----------------------------------------------------------------------------
 
 
-def test_make_ctx_without_arguments_uses_the_defaults_and_the_empty_bundle(make_ctx) -> None:
+def test_make_ctx_without_arguments_uses_the_defaults_and_the_empty_bundle(make_ctx, empty_bundle) -> None:
     ctx = make_ctx()
     assert Ctx is InferenceContext and isinstance(ctx, InferenceContext)
-    assert ctx.config == RunConfiguration() and ctx.registry is registry and ctx.bundle.bundle_id == "empty"
+    assert ctx.config == RunConfiguration() and ctx.registry is registry and ctx.bundle.bundle_id == empty_bundle.name
     assert isinstance(ctx.scorer, MDLScorer) and isinstance(ctx.engine, DecisionEngine) and ctx.engine.ctx is ctx
     assert ctx.scorer.validator is ctx.validator
     assert ctx.thresholds is not None and ctx.resources is not None and callable(ctx.in_effect)
@@ -68,11 +68,11 @@ def test_make_ctx_with_a_configuration_and_a_bundle(make_ctx, tmp_path: Path) ->
     assert make_ctx(config).rng("x").integers(1 << 30) != make_ctx().rng("x").integers(1 << 30)
 
 
-def test_stub_models_stand_in_for_the_bundles(make_ctx) -> None:
+def test_stub_models_stand_in_for_the_bundles(empty_bundle, make_ctx) -> None:
     model = Model()
     ctx = make_ctx(models={"dm.record_or_map.synthetic": model})
     assert ctx.bundle.decision_model("record_or_map") is model and not ctx.bundle.decision_model("record_or_map", "weak")
-    assert not ctx.bundle.decision_model("tuple_or_list") and ctx.bundle.bundle_id == "empty"
+    assert not ctx.bundle.decision_model("tuple_or_list") and ctx.bundle.bundle_id == empty_bundle.name
 
 
 # --- 20.2 in effect ------------------------------------------------------------------------------

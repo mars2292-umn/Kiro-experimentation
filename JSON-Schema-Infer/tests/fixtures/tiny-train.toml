@@ -1,0 +1,11 @@
+# The training configuration of the `tiny_bundle` fixture: the fixture corpus with small collections.
+[inputs]
+corpus_manifest = "corpus/manifest.json"
+schema_split = "corpus/split.json"
+
+[run]
+seed = 0
+workers = 4
+
+[generator]
+size = {distribution = "uniform", low = 1, high = 12}

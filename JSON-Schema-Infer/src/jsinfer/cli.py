@@ -16,6 +16,10 @@ What ``infer`` leaves in ``--out``
     ``report.json`` alone, with the report as far as it got; files of an
     earlier run stay. With status 2 nothing is written and no directory made.
 
+What ``train`` leaves in ``--out``
+    A successful run adds a Model_Bundle, the directory named in the last line it prints; those of earlier runs
+    stay. A failed run leaves no Model_Bundle. A schema that may not be trained on is a failed run (status 1).
+
 No command reads standard input.
 """
 
@@ -284,6 +288,41 @@ def run_certify(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_train(args: argparse.Namespace) -> int:
+    from jsinfer.learn.trainer import Trainer, TrainingConfig, TrainingError, TrainingState, run_counts
+
+    problems: list[Problem] = []
+    config: TrainingConfig | None = None
+    try:
+        config = TrainingConfig.load(args.config)
+    except ConfigError as error:
+        problems += error.problems
+    problems += _out_problems(args.out, [])
+    if problems or config is None:
+        raise ConfigError(problems)
+
+    final: list[TrainingState] = []
+
+    def tell(stage: str, seconds: float, state: TrainingState) -> None:
+        """A line as soon as a stage is done: a run can take hours."""
+        _print(f"{stage}: {seconds:.1f} s\n")
+        sys.stdout.flush()
+        final[:] = [state]
+
+    try:
+        identifier = Trainer().run(config, args.out, tell)
+    except TrainingError as error:
+        _complain(error)
+        return EXIT_FAILED
+    (state,) = final
+    lines = [f"{name}: {count}" for name, count in run_counts(state).items()]
+    for omission in sorted(state.omissions, key=lambda one: one.artifact):
+        counts = "" if omission.class_counts is None else f" ({', '.join(f'{name}: {count}' for name, count in omission.class_counts.items())})"
+        lines.append(f"omitted {omission.artifact}: {omission.reason}{counts}")
+    _print("".join(f"{line}\n" for line in [*lines, f"Model_Bundle: {identifier}"]))
+    return EXIT_OK
+
+
 def _list(lines: list[str], command: str) -> int:
     _print("".join(line + "\n" for line in lines))
     if not lines:
@@ -324,6 +363,11 @@ def build_parser() -> argparse.ArgumentParser:
     certify.add_argument("--set", dest="settings", action="append", default=[], type=lambda text: ("--set", text), metavar="KEY=VALUE",
                          help="workers=N or certify.max_rejections=N")  # fmt: skip
     certify.set_defaults(run=run_certify)
+
+    train = commands.add_parser("train", allow_abbrev=False, help="train a Model_Bundle from the schemas of a Schema_Split")
+    train.add_argument("-c", "--config", required=True, metavar="FILE", help="the training configuration (TOML)")
+    train.add_argument("--out", required=True, metavar="DIR", help="the directory the Model_Bundle is written into, as a directory of its own")
+    train.set_defaults(run=run_train)
 
     techniques = commands.add_parser("list-techniques", help="list every registered Technique with what it serves and requires")
     techniques.set_defaults(run=lambda args: _list(technique_lines(), args.command))

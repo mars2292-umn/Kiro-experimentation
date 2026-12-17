@@ -35,11 +35,16 @@ jsinfer infer data.jsonl more/ --out out     # schema.json, explanation.json, re
 jsinfer certify out/certificate.json --input data.jsonl more/ --out out     # checks the documents again with the Kernel alone
 jsinfer explain out/schema.json out/explanation.json /properties/id/type
 jsinfer list-techniques
+jsinfer train -c train.toml --out bundles    # a Model_Bundle: models and thresholds fitted to the schemas of a corpus
 ```
 
 Settings come from a TOML file (`-c FILE`) and from flags (`--set seed=7`,
 `--technique values.bounds=off`), which win over the file. Without `--out`
 the files go to the current directory and replace files of the same names.
+`tests/fixtures/tiny-train.toml` is a small training configuration; the
+docstring of `src/jsinfer/learn/trainer.py` describes every table of one. A run
+uses a trained bundle with `--set model_bundle=bundles/bundle-...`. A bundle
+holds pickled models, and loading one can run code: use only bundles you trust.
 
 ```python
 import jsinfer
