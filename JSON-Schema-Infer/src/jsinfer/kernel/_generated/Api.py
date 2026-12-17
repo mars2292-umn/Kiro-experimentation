@@ -14,6 +14,7 @@ import jsinfer.kernel._generated.Check as Check
 import jsinfer.kernel._generated.Naive as Naive
 import jsinfer.kernel._generated.Widen as Widen
 import jsinfer.kernel._generated.Canon as Canon
+import jsinfer.kernel._generated.Include as Include
 
 # Module: Api
 
@@ -140,6 +141,17 @@ class default__:
             return Result_Err((d_0_refused_).value)
         elif True:
             return Result_Ok(Canon.default__.Strip(root))
+
+    @staticmethod
+    def Includes(root, root_k, depth, comparisons):
+        d_0_refused_ = default__.Admit(root)
+        d_1_refused_k_ = default__.Admit(root_k)
+        if (d_0_refused_).is_Some:
+            return Result_Err((d_0_refused_).value)
+        elif (d_1_refused_k_).is_Some:
+            return Result_Err((d_1_refused_k_).value)
+        elif True:
+            return Result_Ok(Include.default__.Includes(depth, comparisons, root, root_k))
 
     @_dafny.classproperty
     def Version(instance):

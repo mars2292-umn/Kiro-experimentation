@@ -36,7 +36,8 @@ EM_MAX_ITER: Final = "variants.em_max_iter"
 EM_TOL: Final = "variants.em_tol"
 MAX_PASSES: Final = "soundness.max_passes"
 MAX_REJECTIONS: Final = "certify.max_rejections"
-SUBSCHEMA_TIMEOUT: Final = "subschema.timeout_s"
+SUBSCHEMA_COMPARISONS: Final = "subschema.comparisons"
+SUBSCHEMA_SAMPLES: Final = "subschema.samples"
 SYNTH_COLLECTIONS: Final = "synth.collections_per_schema"
 SYNTH_DOC_ATTEMPTS: Final = "synth.doc_attempts"
 SYNTH_MAX_DEPTH: Final = "synth.max_depth"
@@ -132,8 +133,10 @@ register(SettingSpec(EM_TOL, float, (1e-12, None), 1e-6))
 _count(MAX_PASSES, 5)
 # How many rejected documents the check of a Certificate reports.
 _count(MAX_REJECTIONS, 20)
-# How many seconds one inclusion check of the Subschema_Checker may take. The range is inclusive, as for the tolerance above.
-register(SettingSpec(SUBSCHEMA_TIMEOUT, float, (1e-12, None), 30.0))
+# One direction of the Subschema_Checker: the questions the Kernel's inclusion check asks, and the values proposed as
+# counterexamples when it does not show the inclusion.
+_count(SUBSCHEMA_COMPARISONS, 10_000)
+_count(SUBSCHEMA_SAMPLES, 2_000)
 # The Synthetic_Generator: the Document_Collections made of each schema; the candidates tried for one document; the
 # recursive references followed on the way to a value; the values after which a document gets no optional ones; and
 # the values, those of rejected candidates included, after which a schema is given up.

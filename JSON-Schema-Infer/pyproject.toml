@@ -21,7 +21,6 @@ dependencies = [
     "scikit-learn==1.9.1",
     "scipy==1.17.1",
     "datasketch==2.0.0",
-    "jsonsubschema==0.0.8",
 ]
 
 [project.scripts]
@@ -32,6 +31,7 @@ dev = [
     "pytest==9.2.0",
     "hypothesis==6.170.15",
     "regress==2026.9.1",
+    "jsonsubschema==0.0.8",
 ]
 
 [build-system]

@@ -254,4 +254,4 @@ def test_the_all_off_run_is_the_naive_merge_and_passes_the_cross_check(empty_bun
     cross_check_equal(result.document, json.loads(naive_merge_bytes(documents)))
     for other in (json.loads(naive_merge_bytes(documents[:3])), {**result.document, "required": ["id"]}):
         with pytest.raises(AssertionError):
-            cross_check_equal(result.document, other, subschema=False)
+            cross_check_equal(result.document, other, library=False)

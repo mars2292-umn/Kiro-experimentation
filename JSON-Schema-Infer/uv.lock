@@ -187,7 +187,6 @@ dependencies = [
     { name = "datasketch" },
     { name = "joblib" },
     { name = "jsonschema-rs" },
-    { name = "jsonsubschema" },
     { name = "numpy" },
     { name = "orjson" },
     { name = "scikit-learn" },
@@ -199,6 +198,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "jsonsubschema" },
     { name = "pytest" },
     { name = "regress" },
 ]
@@ -209,7 +209,6 @@ requires-dist = [
     { name = "datasketch", specifier = "==2.0.0" },
     { name = "joblib", specifier = "==1.6.0" },
     { name = "jsonschema-rs", specifier = "==0.61.2" },
-    { name = "jsonsubschema", specifier = "==0.0.8" },
     { name = "numpy", specifier = "==2.4.6" },
     { name = "orjson", specifier = "==3.13.0" },
     { name = "scikit-learn", specifier = "==1.9.1" },
@@ -221,6 +220,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = "==6.170.15" },
+    { name = "jsonsubschema", specifier = "==0.0.8" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "regress", specifier = "==2026.9.1" },
 ]

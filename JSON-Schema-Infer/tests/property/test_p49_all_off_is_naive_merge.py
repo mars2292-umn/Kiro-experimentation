@@ -1,9 +1,9 @@
 """Property 49: All Techniques off equals Naive_Merge (Requirements 28.5 and 34.4).
 
 The schema of a run with every Technique off is compared with
-``naive_merge`` of the same documents, as Schema_Models. Two checks that
-share no code with either follow: the Kernel's Widening check in both
-directions, and, in about one example in eight, jsonsubschema.
+``naive_merge`` of the same documents, as Schema_Models. Checks that share no
+code with either follow: the Kernel's Widening check in both directions, the
+Subschema_Checker, and, in about one example in eight, jsonsubschema.
 """
 
 from __future__ import annotations
@@ -41,4 +41,4 @@ def test_without_any_technique_the_schema_is_the_naive_merge(documents: list[Any
     for _, node in merged.nodes():
         held = node.kw["type"]
         assert not {"integer", "number"} <= set(held if isinstance(held, list) else [held])
-    cross_check_equal(result.document, node_to_document(merged.root), subschema=compared == 0)
+    cross_check_equal(result.document, node_to_document(merged.root), library=compared == 0)

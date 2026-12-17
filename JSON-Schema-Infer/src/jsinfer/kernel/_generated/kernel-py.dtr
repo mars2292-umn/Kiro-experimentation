@@ -32,6 +32,10 @@ rust-sync = false
 legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"
 rust-sync = false
+[options_by_module.Include]
+legacy-module-names = false
+python-module-name = "jsinfer.kernel._generated"
+rust-sync = false
 [options_by_module.Api]
 legacy-module-names = false
 python-module-name = "jsinfer.kernel._generated"

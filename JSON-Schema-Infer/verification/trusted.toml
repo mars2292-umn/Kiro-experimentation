@@ -14,13 +14,13 @@ escapes = []
 [[assumptions]]
 id = "dafny-verifier"
 assumes = "The Dafny verifier accepts a lemma only when the lemma holds."
-guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10"]
+guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11"]
 justification = "A proof is only as good as its checker. Dafny is pinned to one release (verification/toolchain.toml), and the mutation register shows that each theorem's proof fails when the code or the statement is broken."
 
 [[assumptions]]
 id = "z3-solver"
 assumes = "The Z3 solver reports a verification condition as valid only when it is valid."
-guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10"]
+guarantees = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11"]
 justification = "Dafny discharges its verification conditions with Z3. The solver is pinned to the version bundled with the pinned Dafny release, and each proof must pass under several solver seeds."
 
 [[assumptions]]

@@ -17,7 +17,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
         "variants.max_components": 10, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
-        "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.timeout_s": 30.0,
+        "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.comparisons": 10000, "subschema.samples": 2000,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
             "ece.bins": 15, "train.max_schemas": 2000, "train.grid_steps": 32,
         "workers": os.cpu_count() or 1,
@@ -25,11 +25,10 @@ def test_the_registered_parameters_and_their_defaults() -> None:
     assert set(registry.sample_params()) <= set(RESOURCES)
     for spec in RESOURCES.values():
         assert spec.problem(spec.default) is None
-        if spec.name not in ("variants.em_tol", "subschema.timeout_s"):
+        if spec.name != "variants.em_tol":
             assert spec.type is int and spec.range == (1, None)
-    for name in ("variants.em_tol", "subschema.timeout_s"):
-        positive = RESOURCES[name]
-        assert positive.type is float and positive.problem(0) is not None and positive.problem(-1e-3) is not None and positive.problem(0.5) is None
+    positive = RESOURCES["variants.em_tol"]
+    assert positive.type is float and positive.problem(0) is not None and positive.problem(-1e-3) is not None and positive.problem(0.5) is None
 
 
 def test_a_setting_spec_says_why_a_value_is_refused() -> None:

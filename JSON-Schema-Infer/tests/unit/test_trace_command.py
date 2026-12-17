@@ -94,16 +94,16 @@ def test_the_real_requirements_parse_to_the_full_criterion_list(verify) -> None:
         per_requirement.setdefault(criterion.requirement, []).append(criterion.number)
     assert sorted(per_requirement) == list(range(1, 40))
     assert all(numbers == list(range(1, len(numbers) + 1)) for numbers in per_requirement.values())
-    assert len(requirements.criteria) == 398
-    assert (len(per_requirement[1]), len(per_requirement[37]), len(per_requirement[39])) == (11, 10, 9)
+    assert len(requirements.criteria) == 400
+    assert (len(per_requirement[1]), len(per_requirement[37]), len(per_requirement[39])) == (11, 11, 9)
     for_all = [criterion.id for criterion in requirements.criteria if criterion.for_all]
     assert for_all == ["2.7", "2.8", "2.9", "2.13", "3.1", "3.5", "8.9", "14.3", "16.6", "25.7", "26.7", "26.8", "26.11", "27.4", "36.5"]
 
 
 def test_the_real_table_2_parses_into_ordered_methods_and_theorems(verify) -> None:
     requirements = verify.parse_requirements(verify.REQUIREMENTS_FILE)
-    assert len(requirements.table) == 19
-    assert sum(len(row.criteria) for row in requirements.table) == 39
+    assert len(requirements.table) == 20
+    assert sum(len(row.criteria) for row in requirements.table) == 40
 
     def row(criterion: str) -> tuple[tuple[str, ...], tuple[int, ...]]:
         found = requirements.row_of(criterion)
@@ -116,6 +116,7 @@ def test_the_real_table_2_parses_into_ordered_methods_and_theorems(verify) -> No
     assert row("14.4") == (("Property", "Proof"), (10,))
     assert row("27.6") == (("Property", "Static", "Proof"), (2,))
     assert row("28.5") == (("Property",), (2, 3))
+    assert row("31.7") == (("Property", "Proof"), (11, 1))
     assert row("29.9") == (("Measured",), ())
     assert requirements.row_of("1.1") is None
 

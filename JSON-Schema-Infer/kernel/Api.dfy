@@ -46,9 +46,10 @@ module Api {
   import N = Naive
   import W = Widen
   import K = Canon
+  import I = Include
 
   export
-    provides J, S, G, V, C, N, W, K
+    provides J, S, G, V, C, N, W, K, I
     reveals Error, Result
     provides Version
     provides WellFormedValue, WellFormedRoot, WellFormedKeywords
@@ -61,6 +62,7 @@ module Api {
     provides WidensIsInner, WidensIsSound
     provides KeywordCountIsInner, RemoveAtIsInner, IsMonotoneIsInner, RemovalIsProgress
     provides StripIsInner, StripIsNeutral
+    provides Includes, IncludesIsInner, IncludesIsSound, CounterexampleRefutes
 
   // The version of the Kernel's public surface. It changes when the meaning
   // of an entry point or the shape of a Kernel type changes.
@@ -218,6 +220,21 @@ module Api {
     if refused.Some? then Err(refused.value) else Ok(K.Strip(root))
   }
 
+  // ---------------------------------------------------------------------
+  // Inclusion
+  // ---------------------------------------------------------------------
+
+  // Whether the check shows that `root'` accepts every value `root` accepts.
+  // `depth` bounds a chain of questions and `comparisons` their number; a
+  // `false` says only that the check did not show it within the two.
+  function Includes(root: S.Root, root': S.Root, depth: nat, comparisons: nat): Result<bool>
+  {
+    var refused, refused' := Admit(root), Admit(root');
+    if refused.Some? then Err(refused.value)
+    else if refused'.Some? then Err(refused'.value)
+    else Ok(I.Includes(depth, comparisons, root, root'))
+  }
+
   // =====================================================================
   // Each entry point is the inner function when the checks pass
   // =====================================================================
@@ -331,6 +348,13 @@ module Api {
   {
   }
 
+  lemma IncludesIsInner(root: S.Root, root': S.Root, depth: nat, comparisons: nat)
+    requires S.WellFormedRoot(root) && G.Guarded(root)
+    requires S.WellFormedRoot(root') && G.Guarded(root')
+    ensures Includes(root, root', depth, comparisons) == Ok(I.Includes(depth, comparisons, root, root'))
+  {
+  }
+
   // =====================================================================
   // What an answer means
   // =====================================================================
@@ -419,6 +443,27 @@ module Api {
     K.AnnotationsNeutral(root, v, o);
   }
 
+  // K11 at the surface: a yes, under any limits, means every value the first
+  // document accepts, the second accepts.
+  lemma IncludesIsSound(root: S.Root, root': S.Root, depth: nat, comparisons: nat, v: J.Json, o: V.Oracles)
+    requires Includes(root, root', depth, comparisons) == Ok(true)
+    requires V.Valid(root, v, o)
+    ensures V.Valid(root', v, o)
+  {
+    I.IncludesSound(depth, comparisons, root, root', v, o);
+  }
+
+  // A value `Check` accepts for the first document and refuses for the second
+  // shows that the first is not included in the second.
+  lemma CounterexampleRefutes(root: S.Root, root': S.Root, v: J.Json, o: V.Oracles)
+    requires Check(root, v, o) == Ok(C.Accept)
+    requires Check(root', v, o).Ok? && Check(root', v, o) != Ok(C.Accept)
+    ensures V.Valid(root, v, o) && !V.Valid(root', v, o)
+    ensures forall depth, comparisons: nat :: Includes(root, root', depth, comparisons) == Ok(false)
+  {
+    I.CounterexampleRefutes(root, root', v, o);
+  }
+
   // ---------------------------------------------------------------------
   // Examples
   // ---------------------------------------------------------------------
@@ -448,6 +493,7 @@ module Api {
     ensures RemoveAt(Anything, ["minLength"]) == Err(BadPointer)
     ensures IsMonotone(Anything, ["minLength"]) == Err(BadPointer)
     ensures Widens(Anything, Loop) == Err(NotGuarded)
+    ensures Includes(Loop, Anything, 1, 1) == Err(NotGuarded)
     ensures Strip(Negative) == Err(NotWellFormed)
     ensures KeywordCount(Loop) == Err(NotGuarded)
   {
@@ -476,6 +522,7 @@ module Api {
   lemma ExampleAnswers(o: V.Oracles)
     ensures Check(Anything, J.Null, o) == Ok(C.Accept)
     ensures Widens(Anything, Anything) == Ok(true)
+    ensures Includes(Anything, Anything, 0, 0) == Ok(true)
     ensures KeywordCount(Anything) == Ok(0)
     ensures Strip(Anything) == Ok(Anything)
   {

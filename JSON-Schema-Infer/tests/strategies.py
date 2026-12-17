@@ -67,10 +67,11 @@ from hypothesis import strategies as st
 from jsinfer.config import registry, resources
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, default_settings
 from jsinfer.core.schema_model import SchemaModel, escape_token, node_from_document, node_to_document
-from jsinfer.io.subschema import Relation, SubschemaChecker
+from jsinfer.io.subschema import Relation, RelationName, SubschemaChecker
 from jsinfer.kernel import adapter
 from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.values.patterns import NAMED_CLASSES, SYNTAX_CHARACTERS, Alt, Ast, CharClass, Concat, Lit, Repeat, holds_nothing, repeat
+from tests.inclusion_crosscheck import LibraryChecker
 
 # ---------------------------------------------------------------------------
 # JSON values
@@ -254,7 +255,7 @@ def unsupported_schema_documents(draw: st.DrawFn) -> tuple[Any, str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Schema documents the Subschema_Checker can compare
+# Schema documents jsonsubschema can compare
 # ---------------------------------------------------------------------------
 
 _SCALAR_TYPES = ["null", "boolean", "string", "integer", "number"]
@@ -284,7 +285,7 @@ _LISTED = st.lists(st.sampled_from([None, 0, 1, 1.0, 2, 1.5, "a", "b", ""]), min
 
 @st.composite
 def _comparable(draw: st.DrawFn, names: list[str], depth: int) -> Any:
-    """A schema in which the Subschema_Checker finds nothing to refuse. It may refer to the entries ``names``."""
+    """A schema in which the scan of ``tests.inclusion_crosscheck`` finds nothing to refuse. It may refer to the entries ``names``."""
     below = lambda: _comparable(names, depth - 1)  # noqa: E731
     shapes = ["scalar", "boolean", "enum", "types", *(["ref"] if names else [])]
     shape = draw(st.sampled_from(shapes if depth == 0 else [*shapes, "object", "object", "array", "array", "tuple", "unique", "any", "all", "one", "not"]))
@@ -328,7 +329,7 @@ def _comparable(draw: st.DrawFn, names: list[str], depth: int) -> Any:
 
 @st.composite
 def comparable_schema_documents(draw: st.DrawFn, depth: int = 2) -> Any:
-    """A draft 2020-12 schema document that holds only what the Subschema_Checker supports, references and annotations included."""
+    """A draft 2020-12 schema document that holds only what jsonsubschema supports, references and annotations included."""
     names = draw(st.lists(st.sampled_from(_DEF_NAMES), max_size=2, unique=True))
     root = draw(_comparable(names, depth))
     if not isinstance(root, dict):
@@ -364,16 +365,19 @@ def unguarded_schema_documents(draw: st.DrawFn) -> tuple[Any, str, str]:
     return doc, first, cycle[(cycle.index(first) + 1) % len(cycle)]
 
 
-def cross_check_equal(a: Any, b: Any, *, subschema: bool = True) -> None:
-    """Assert that two schema documents accept the same values, by two ways that share no code with the Inferrer.
+def cross_check_equal(a: Any, b: Any, *, library: bool = True) -> None:
+    """Assert that two schema documents accept the same values, by ways that share no code with the Inferrer.
 
-    The Kernel's Widening check takes the change in both directions, and, with ``subschema``, the Subschema_Checker
-    reports them equivalent; that one takes a second, for its child processes.
+    The Kernel's Widening check takes the change in both directions, and the Subschema_Checker reports them
+    equivalent. With ``library``, so does jsonsubschema, which shares no code with the Kernel either; that takes a
+    second, for its child processes.
     """
     ours, theirs = adapter.to_root(a), adapter.to_root(b)
     assert adapter.widens(ours, theirs) and adapter.widens(theirs, ours)
-    if subschema:
-        assert SubschemaChecker().relation(a, b, timeout_s=120) == Relation.EQUIVALENT
+    found = SubschemaChecker().relation(a, b)
+    assert isinstance(found, Relation) and found.name is RelationName.EQUIVALENT
+    if library:
+        assert LibraryChecker().relation(a, b, timeout_s=120) == "equivalent"
 
 
 # ---------------------------------------------------------------------------

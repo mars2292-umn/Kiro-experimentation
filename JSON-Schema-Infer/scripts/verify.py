@@ -1159,7 +1159,7 @@ def check_escapes(found: Sequence[FoundEscape], register: TrustedRegister, kerne
 _REQUIREMENT_HEADING = re.compile(r"### Requirement (\d+):")
 _CRITERION_START = re.compile(r"(\d+)\. ")
 _CRITERION_ID = re.compile(r"[1-9]\d*\.[1-9]\d*")
-_THEOREM = re.compile(r"\bK(10|[1-9])\b")
+_THEOREM = re.compile(r"\bK(1[01]|[1-9])\b")
 TABLE_2 = "**Table 2"
 THEOREM_REQUIREMENT = 37  # theorem Kn is criterion 37.n
 

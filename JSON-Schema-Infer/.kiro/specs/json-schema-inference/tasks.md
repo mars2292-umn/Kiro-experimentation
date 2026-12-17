@@ -1886,11 +1886,11 @@ Conventions used by every task:
 
 ### M4: Harness
 
-- [ ] 65. Kernel inclusion check (K11) and the Subschema_Checker built on it
+- [x] 65. Kernel inclusion check (K11) and the Subschema_Checker built on it
   - This task was added after 29, so its number is out of order. It is done here, before the benchmarks that report the inclusion relation (39, 40), and it needs only 7, 24, and 29.
   - Aim: each direction of the relation gets one of three answers. `yes` is proven by the Kernel. `no` comes with a counterexample, a value the Kernel's `Check` accepts for one schema and rejects for the other. Everything else is `undecided`. No answer rests on jsonsubschema, which gives wrong answers (29) and stays in the tests only.
   - A prototype of the check (about 375 lines, outside the repository) was proven sound within the project's resource limit. On 48 inclusion questions from 12 hand-written truth schemas it settled 47 together with a counterexample search; the checker of 29 answered 16, and `Widens` with the same search settled 40.
-  - [ ] 65.1 Amend the requirements and the design (`.kiro/specs/json-schema-inference/requirements.md`, `.kiro/specs/json-schema-inference/design.md`)
+  - [x] 65.1 Amend the requirements and the design (`.kiro/specs/json-schema-inference/requirements.md`, `.kiro/specs/json-schema-inference/design.md`)
     - Glossary and related-work table: the Subschema_Checker decides inclusion with the Kernel and confirmed counterexamples; jsonsubschema is a cross-check in the tests.
     - 31.7: each direction is yes, no, or undecided. Both yes is equivalent; yes and no is subset or superset; both no is incomparable; any undecided direction makes the relation undecided, and the report keeps the answer of the other direction and the counterexamples found.
     - 31.8: unsupported covers a schema outside the Kernel_Fragment or not Guarded (with the construct and its pointer) and an internal error. The per-check time limit becomes a limit on comparisons and one on sampled values; reaching either gives undecided, so the answer does not depend on the speed of the machine.
@@ -1898,7 +1898,7 @@ Conventions used by every task:
     - Design: rewrite the Subschema_Checker section and its error-handling row, add `Include` to the Kernel module table and diagram and K11 to the theorem table, restate Property 54 for three answers, add Property 65 (65.6), and replace the jsonsubschema rows of the dependency table and of Open Decisions. Keep there the kinds of wrong answers (a) to (k) as the reason for the change.
     - `scripts/verify.py trace` still reads both files and lists the new criteria as pending.
     - _Requirements: 31.7, 31.8, 36.10, 39.5_
-  - [ ] 65.2 Write the inclusion check (`kernel/Include.dfy`, `kernel/Api.dfy`)
+  - [x] 65.2 Write the inclusion check (`kernel/Include.dfy`, `kernel/Api.dfy`)
     - Write `Includes(limit, a, b)` over two Guarded roots. It is total, answers yes or no-answer, and is bounded by a limit on depth and one on the total number of comparisons, so that nested `anyOf` and `allOf` cannot make it exponential.
     - Left side: unfold a `$ref`; every branch of `anyOf` or `oneOf` must be included; one included entry of `allOf` is enough.
     - Right side, keyword by keyword: unfold a `$ref`; every entry of `allOf`; some branch of `anyOf`; types, with `integer` inside `number`, and the values of `const` and `enum` against `type`; bounds; `required` and `dependentRequired`; `format` and `pattern` by equality; tuple and list positions against each other up to the greatest possible array length; `properties` and `additionalProperties`.
@@ -1906,7 +1906,7 @@ Conventions used by every task:
     - Answer yes whenever `Widens` does. A rule that is not settled gives no-answer, never a guess. A right `oneOf` with several branches waits for 51.16 and unequal Patterns wait for 61.8. `multipleOf` is outside the Kernel_Fragment and stays unsupported.
     - Unit tests through the compiled Python: one pair that is included and one near miss for every rule; both limits reached on a constructed schema; every function total on schemas of unusual shape.
     - _Requirements: 31.7, 36.10_
-  - [ ] 65.3 Prove the inclusion check sound
+  - [x] 65.3 Prove the inclusion check sound
     - **Kernel theorem K11: If `Includes` answers yes for Guarded roots a and b, under any limit, then every value a accepts is accepted by b, for every pair of one format oracle and one pattern oracle used for both.**
     - **Establishes: Requirements 37.11, 31.7**
     - Prove `Include.IncludesSound` by induction on the limit, with one lemma per group of keywords (types, plain bounds, arrays, objects). The rule for pairs already under comparison needs a second induction on the size of the value.
@@ -1914,14 +1914,14 @@ Conventions used by every task:
     - No `assume`, axiom, or extern. Split a lemma that comes near the resource limit; do not raise the limit.
     - Name beside the lemma the mutations for the register of 52.5: code mutations (one included branch of a left `anyOf` being enough; the array length off by one; the condition on `patternProperties` dropped from `additionalProperties`) and a statement mutation (a different oracle for each side), each with the lemma that must fail. Confirm by hand that each one fails.
     - Run `scripts/verify.py verify`, which regenerates the compiled Python and the verified-build stamp. Traceability: a primary Proof row for 37.11 and for 36.11, and a secondary Proof row for 31.7.
-  - [ ] 65.4 Add the adapter entry and the counterexample search (`src/jsinfer/kernel/adapter.py`, `src/jsinfer/io/counterexample.py`)
+  - [x] 65.4 Add the adapter entry and the counterexample search (`src/jsinfer/kernel/adapter.py`, `src/jsinfer/io/counterexample.py`)
     - Add `includes(a, b, limit) -> bool` to the adapter, with no logic of its own.
     - Write `find_counterexample(a, b, oracle, samples)`: it proposes values and returns the first one that `Check` accepts for a and rejects for b, or `None`. Nothing is proven about the proposals; only a value `Check` has confirmed is returned.
     - Proposals: values built from a and values built from b, each with 0 to 2 small edits; values at and just past every bound, length, and tuple end of either schema; every `enum` and `const` value; each optional field left out; one undeclared field added; unfolded recursive entries to a small depth. Filter with the Validator first when that is faster, then confirm with `Check`.
     - Randomness comes from `rng("counterexample", ...)` keyed by the two schemas, so the same pair gives the same answer on every run. Return the smallest counterexample among those found in the batch, for readability.
     - Unit tests: a counterexample for each keyword of the Kernel_Fragment; none returned for an included pair; a proposal only the Validator accepts is not returned; equal results under two hash seeds.
     - _Requirements: 31.7, 27.5_
-  - [ ] 65.5 Rebuild the Subschema_Checker and move jsonsubschema to the tests (`src/jsinfer/io/subschema.py`, `src/jsinfer/config/resources.py`, `tests/inclusion_crosscheck.py`, `pyproject.toml`, `uv.lock`)
+  - [x] 65.5 Rebuild the Subschema_Checker and move jsonsubschema to the tests (`src/jsinfer/io/subschema.py`, `src/jsinfer/config/resources.py`, `tests/inclusion_crosscheck.py`, `pyproject.toml`, `uv.lock`)
     - `SubschemaChecker.relation(inferred, truth) -> Relation | Undecided | Unsupported`: convert both schemas through the adapter, ask `Includes` for each direction, search for a counterexample where it gives no answer, and map the two answers as 31.7 says. The result holds both directions and any counterexample. The two steps are injectable for the tests.
     - Replace the Resource_Parameter `subschema.timeout_s` by `subschema.comparisons` and `subschema.samples`; set their defaults from measurements on the fixture below.
     - Move the keyword scan, the draft-04 shim, and the child-process runner of 29 to `tests/inclusion_crosscheck.py` with their unit tests. Move `jsonsubschema` from the runtime dependencies to the development group, update `uv.lock` and the locked-package list, and keep the lint that forbids importing it in `src/`.
@@ -1929,19 +1929,42 @@ Conventions used by every task:
     - Regression fixture: the 48 questions (12 truth schemas against the schemas inferred from 30 and 300 generated documents, both directions). At least 47 are settled, each `no` has its counterexample, and the known wrong answers of jsonsubschema are all answered correctly or left undecided.
     - Update the traceability rows of 31.7, 31.8, 28.5, and 29.3 whose tests moved or changed.
     - _Requirements: 31.7, 31.8, 28.5, 29.3_
-  - [ ] 65.6 Write property test for inclusion answers
+  - [x] 65.6 Write property test for inclusion answers
     - Generate pairs of Kernel_Fragment schemas: a schema with an edited copy, two unrelated schemas, and recursive ones. For a `yes`, no sampled value that the Validator accepts for the left schema is rejected for the right one. For a `no`, the Validator confirms the counterexample. The Kernel's answer is proven; the test ties the adapter and the search to it.
     - On a share of the examples also ask jsonsubschema. A pair it calls included for which a counterexample is confirmed is its defect and is only counted. A pair it calls included that stays undecided is printed, as a candidate for a missing rule.
     - **Property 65: Inclusion answers hold for values**
     - **Validates: Requirements 31.7, 36.11**
-  - [ ] 65.7 Update the property test for the inclusion relation mapping
+  - [x] 65.7 Update the property test for the inclusion relation mapping
     - Stubbed steps return generated pairs of the three answers; schemas with constructs outside the Kernel_Fragment are injected at random pointers.
     - **Property 54: Inclusion relation mapping**
     - **Validates: Requirements 31.7, 31.8**
-  - [ ] 65.8 Measure and close the easy gaps
+  - [x] 65.8 Measure and close the easy gaps
     - Repeat the two comparisons made with the prototype: the 48 questions, and 5,000 generated pairs in both directions (half of them object schemas, half mixed). Record per direction the share proven, refuted, and undecided, the slowest check, and the number of pairs only jsonsubschema shows included. The prototype left 419 such pairs on the mixed schemas.
     - Sort what stays undecided by the missing rule. Add each rule that is simple to state and prove, and repeat the proof gate; list the others in the as-built notes.
     - _Requirements: 31.7_
+  - As built (2026-12-16):
+    - `kernel/Include.dfy` asks whether a value that a *list* of schemas all accept is accepted by one more schema. An `allOf` or a `$ref` on the left adds to the list and an `anyOf` splits the question, so several left entries that only together give the right side need no rule of their own. `Includes` is yes whenever `Widens` is; that case is tried first and takes no comparison.
+    - Rules beyond 65.2, since the list made them short: a right `oneOf` with several branches (which 65.2 left for 51.16), a right or left `not` of any schema, `if`/`then`/`else` on either side, and object sizes that no object can have (`required` names against `maxProperties`). A question with the right side `false` is remembered like one with a reference, so a recursive schema that no finite value meets is shown to accept nothing.
+    - `IncludesSound` holds for every depth, every number of comparisons, and one pair of oracles for both sides. `Api` gained `Includes`; `Version` stays 0.1.0, since no existing entry changed its meaning. The highest resource use of one proof was 85.5 % of the limit (`EmptySound`); the lemma was then split, and the limit was not raised.
+    - The hand mutations fail where they should: one left `anyOf` branch being enough at `SplitAnySound`, an array one element shorter at `BeyondSound`, the condition on Patterns dropped from `additionalProperties` at `CertainOfSound`, and an oracle of its own for each side at `IncludesSound`. The head comment of `Include.dfy` names them for the register of 52.5.
+    - `includes(a, b, limit)` takes the pair (depth, comparisons). The depth is the constant `DEPTH` = 100 of `io/subschema.py` and no Resource_Parameter: it protects Python's recursion limit. One level of nesting takes about two questions.
+    - `find_counterexample` returns `Counterexample(value)` or `None`, because `null` can be the counterexample. It reuses the generators of `learn/synth_values.py`.
+    - Defaults, from the measurements: `subschema.comparisons` 10,000 and `subschema.samples` 2,000. Between 94 and 100 % of the refutations come within the first 64 proposals, and at least 99.95 % within 2,048.
+    - The 48 questions are all settled (13 yes, 35 no), in milliseconds each. The prototype settled 47, `Widens` with the search 40, and the checker of 29 answered 16.
+    - Generated pairs, both directions. No pair was left that only jsonsubschema shows included (419 with the prototype), and jsonsubschema missed 40 inclusions that hold.
+
+      | Schemas | Directions | Proven | Refuted | Undecided |
+      |---|---|---|---|---|
+      | Object schemas | 5,000 | 1,778 | 3,202 | 20 |
+      | Mixed schemas | 4,750 (125 pairs hold `multipleOf` and are unsupported) | 1,859 | 2,883 | 8 |
+
+      The slowest proof took 0.16 s and the slowest search 0.23 s.
+    - What stays undecided, by the missing rule: a Pattern against a property name or another Pattern (61.8); `uniqueItems` over fewer possible values than elements; a tuple position that accepts nothing as the end of the array; `maxProperties` from the number of names a closed object lists (the theorem does not assume distinct keys in the schema); `required` names counted across several `allOf` entries.
+    - The time for one wide object schema grows with the square of the number of its properties: 4.3 s for 1,000 and 36 s for 3,000, a third of it in `Widens`.
+    - The Validator cannot compile a schema nested more than about 60 `anyOf` levels deep, and a Pattern no engine compiles makes the search raise. Either is reported as `Unsupported` with cause `error`.
+    - The locked-package list lost jsonsubschema and the requirements only it had. The library runs in about one example in eight of Property 49 and one in sixteen of Property 65.
+    - `verify.py trace` read only K1 to K10 in the evidence cells of Table 2; it now reads K11 as well, which the new row for 31.7 names.
+    - Checks: `verify.py verify` with all 2,132 proofs (363 of them in `Include`, the highest at 48.9 % of the limit), the tests of the touched modules, the source lint, `verify.py trace`, and Property 65 at 5,000 examples. Of 48 mutants of the checker, the search, and the adapter entry, 46 are killed, 15 of them after tests were added. The other two make no answer wrong: the Validator's sorting of the proposals left out (`Check` confirms each one anyway), and the two digests swapped in the name of the stream. The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 35. Corpus loading, Schema_Split, and leakage checks
   - [ ] 35.1 Define the benchmark configuration and its Resource_Parameters (`src/jsinfer/bench/runner.py`, `src/jsinfer/config/resources.py`)
@@ -2789,6 +2812,7 @@ Conventions used by every task:
     - Name beside the lemmas the two mutations 52.5 enters in the mutation register: a code mutation (`Fold` accepting a taken name whose entry differs from the subschema) and a statement mutation (dropping from `RefFold` the hypothesis that the entry is identical to the subschema), each with the lemma that must fail.
     - Traceability: the primary rows of 8.2, 8.4, and 18.8 stay at Checked, with the final pass of 3.9 as evidence. Add secondary Proof rows naming `Canon.RefFold` for 8.2 and 8.4 and `Canon.AnyOfIntro` for 18.8. Run the verify command so the compiled Python is regenerated and the verified-build stamp is rewritten.
   - [ ] 51.16 Use disjointness in the inclusion check (`kernel/Include.dfy`)
+    - Note from 65: `Include.dfy` already has a rule for a right `oneOf` with several branches. It asks whether the left side together with each other branch accepts nothing, and all 48 fixture questions are settled. Before starting, check whether any pair `Disjoint` accepts is still left without an answer; if none is, this subtask needs no code.
     - Add the rule for a right-side `oneOf` with several branches: the left side is included in one branch, and `Disjoint` accepts every pair of branches, so that no second branch can match. Where it refuses a pair the rule gives no answer.
     - Re-prove `Include.IncludesSound` (K11) with K6 (`Disjoint.OneOfIsAnyOf`), and name one code mutation for the register (the pairwise check dropped). Run the verify command.
     - Unit tests: a Variant inside a `oneOf` of two closed Records (yes); the same with overlapping branches (no answer); the `oneOf` question of the 65.5 fixture is now settled, so all 48 are.

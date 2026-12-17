@@ -23,9 +23,7 @@ from jsinfer.io.load import SchemaLoader
 
 _K = _Api.default__
 VERSION = "".join(_K.Version.Elements)
-_EMPTY = _Schema.default__.EmptyKeywords
-_SOME = _Schema.Option_Some
-_seq = _dafny.SeqWithoutIsStrInference
+_EMPTY, _SOME, _seq = _Schema.default__.EmptyKeywords, _Schema.Option_Some, _dafny.SeqWithoutIsStrInference
 _ABSENT = (_Schema.Option_None(), _Schema.SchemaList_NoSchemas(), _Schema.PropertyList_NoProperties(), _Schema.PatternList_NoPatterns())
 _ANNOTATIONS = ("title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "$comment")
 _ROOT_ONLY = ("$defs", "$schema", "$id")
@@ -143,6 +141,7 @@ _string = (lambda v, h, d: _SOME(_text(v)), lambda x: _str(x))
 _strs = lambda x: [_str(n) for n in x.Elements]  # noqa: E731
 _one_or_all = lambda x: _strs(x)[0] if len(x) == 1 else _strs(x)  # noqa: E731
 _entries = lambda x: {_str(k): _document(s) for k, s in x.Elements}  # noqa: E731
+_needs = lambda x: {_str(k): _strs(needed) for k, needed in x.Elements}  # noqa: E731
 _CONVERT: dict[str, tuple[Any, Any]] = {
     "type": (lambda v, h, d: _SOME(_names([v] if isinstance(v, str) else v)), _one_or_all),
     "properties": (lambda v, h, d: _Schema.PropertyList_Properties(_keyed(v, h, d)), _entries),
@@ -158,10 +157,7 @@ _CONVERT: dict[str, tuple[Any, Any]] = {
     **dict.fromkeys(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"), _real_),
     **dict.fromkeys(("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"), _count),
     "uniqueItems": (lambda v, h, d: _SOME(_is(v, bool)), lambda x: x),
-    "dependentRequired": (
-        lambda v, h, d: _SOME(_seq([(_text(k), _names(v[k])) for k in sorted(_is(v, dict))])),
-        lambda x: {_str(k): _strs(needed) for k, needed in x.Elements},
-    ),
+    "dependentRequired": (lambda v, h, d: _SOME(_seq([(_text(k), _names(v[k])) for k in sorted(_is(v, dict))])), _needs),
     "$ref": (lambda v, h, d: _SOME(_ref(v, d)), lambda x: "#/$defs" + quote(_pointer([_str(x)]), safe="/~!$&'()*+,;=:@")),
 }
 
@@ -271,6 +267,10 @@ def check(root: Any, value: Any, oracle: Any) -> tuple[str, ...] | None:
 
 def widens(old: Any, new: Any) -> bool:
     return _ok(_K.Widens(old, new))
+
+
+def includes(a: Any, b: Any, limit: tuple[int, int]) -> bool:  # `limit`: a depth and a number of comparisons
+    return _ok(_K.Includes(a, b, *limit))
 
 
 def keyword_count(root: Any) -> int:
