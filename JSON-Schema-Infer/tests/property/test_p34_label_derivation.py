@@ -8,8 +8,9 @@ by one. ``derive_labels`` must give the same Paths and the same label for
 every kind at each of them, ``unknown`` where no sentence applies or two
 disagree.
 
-The clause on Judgment_Call accuracy (a schema against itself scores 1) needs
-the accuracy metric; task 37 adds it.
+The second test is the clause on Judgment_Call accuracy: a schema against
+itself scores 1 for every kind it has a known label of, and is undefined for
+the others.
 """
 
 from __future__ import annotations
@@ -22,7 +23,9 @@ from hypothesis import strategies as st
 
 from jsinfer.core.paths import ELEM_STEP, MAPVAL_STEP, Path, key_step
 from jsinfer.core.schema_model import SchemaModel, node_from_document, split_pointer
-from jsinfer.learn.labels import UNKNOWN, derive_labels
+from jsinfer.bench.metrics import judgment_accuracy
+from jsinfer.config.resources import SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
+from jsinfer.learn.labels import JUDGMENT_CLASSES, UNKNOWN, derive_labels
 from tests.strategies import supported_schema_documents
 
 
@@ -159,3 +162,15 @@ def test_each_path_has_the_labels_the_keywords_give_it(document: Any, max_depth:
     expand(document, document, (), max_depth, found)
     expected = {(path, kind): label for path, schemas in found.items() for kind, label in reference(document, schemas).items()}
     assert derive_labels(SchemaModel(node_from_document(document)), max_depth) == expected
+
+
+# Feature: json-schema-inference, Property 34: Label derivation is consistent
+@given(supported_schema_documents(), st.integers(0, 2), st.sampled_from([1, 3, 60]))
+def test_a_schema_against_itself_is_right_for_every_kind_it_labels(document: Any, max_depth: int, max_paths: int) -> None:
+    model = SchemaModel(node_from_document(document))
+    labels = derive_labels(model, max_depth, max_paths)
+    found = judgment_accuracy(model, model, {SYNTH_MAX_DEPTH: max_depth, SYNTH_MAX_NODES: max_paths})
+    assert list(found) == list(JUDGMENT_CLASSES)
+    for kind in JUDGMENT_CLASSES:
+        known = any(label != UNKNOWN for (_, of), label in labels.items() if of == kind)
+        assert found[kind] == (1.0 if known else None)

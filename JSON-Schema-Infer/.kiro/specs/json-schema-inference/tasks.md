@@ -2096,7 +2096,7 @@ Conventions used by every task:
     - A limit of the generator shows here. It does not aim at a `not`: it writes documents and keeps those the mutated schema accepts. So `violate-pattern` gives nothing when the generator's own strings all match the Pattern (lower-case letters against `^[a-z]+$`), `duplicate-element` gives nothing for arrays of free strings, and both do when the values repeat or miss by themselves (`^[0-9]{5}$`, arrays of booleans). `not: {multipleOf: k}` loads as a schema that accepts nothing. The benchmark will show how often these two operators are unproductive on the corpus; teaching the generator the three negated forms would be the remedy.
     - Checks: the tests of the module (124), Property 55 at 500 examples, the source lint, `verify.py trace`, and 49 mutants: 48 killed, and one that changes nothing (`<` for `<=` at the site limit, where choosing all of the sites gives all of them). The whole suite was not run; it runs at the checkpoint.
 
-- [ ] 37. Metrics and bootstrap statistics
+- [x] 37. Metrics and bootstrap statistics
   - [x] 37.1 Implement the verdict metrics (`src/jsinfer/bench/metrics.py`)
     - `recall(verdicts)`: accepted Positive_Documents divided by all Positive_Documents. `negative_rejection(verdicts)`: rejected Negative_Documents divided by all retained Negative_Documents. `harmonic(r, n)`: `2·r·n / (r + n)`, and 0 when both are 0.
     - Every verdict comes from the Validator with `format` asserted, whatever draft the evaluated schema declares, so a value that violates a declared Format counts as a rejection.
@@ -2125,21 +2125,21 @@ Conventions used by every task:
     - A schema that cannot be scored gives a missing value with the reason, not an error.
     - Unit tests: sizes of small schemas with and without `$defs`, and equal description lengths for a schema emitted by the Inferrer and the same schema read back from disk.
     - _Requirements: 35.7, 35.12_
-  - [ ] 37.5 Write property test for metric definitions
+  - [x] 37.5 Write property test for metric definitions
     - Generate verdict vectors (empty ones included), labeled negatives per operator, fold layouts, and Constraint sets; aggregate with `mean_defined` of 37.1.
     - **Property 53: Metric definitions**
     - **Validates: Requirements 31.3, 31.4, 31.5, 31.10, 31.14, 32.8, 33.7, 33.9**
-  - [ ] 37.6 Implement bootstrap intervals and the paired test (`src/jsinfer/bench/bootstrap.py`)
+  - [x] 37.6 Implement bootstrap intervals and the paired test (`src/jsinfer/bench/bootstrap.py`)
     - `mean_ci(values, resamples, rng)`: the mean of the values that are defined, the count of contributing values, and the 95% percentile bootstrap confidence interval over `bootstrap.resamples` seeded resamples. With fewer than two values the interval is marked not computable.
     - `paired_test(a, b, resamples, rng)`: over the pairs where both values are defined, the mean difference (first minus second), the 95% percentile bootstrap interval of the difference from resampling pairs, the two-sided p-value `min(1, 2·min(P*(Δ ≤ 0), P*(Δ ≥ 0)))`, and the number of pairs. With fewer than two pairs the test is marked not computable.
     - Draw resamples from `rng("bootstrap", metric, group, system)` so each reported interval is reproducible and independent of the order in which statistics are computed.
     - Unit tests: a constant sample (zero-width interval), one value, one pair, a hand-checked small sample under a fixed seed, and identical results on a rerun.
     - _Requirements: 35.1, 35.2_
-  - [ ] 37.7 Write property test for statistical summaries
+  - [x] 37.7 Write property test for statistical summaries
     - Generate samples and paired samples with missing entries and seeds. The expected-calibration-error clause exercises the ECE function of 32, which the calibration study of 53 reuses.
     - **Property 56: Statistical summaries**
     - **Validates: Requirements 21.5, 35.1, 35.2, 35.6**
-  - [ ] 37.8 Extend the property test for label derivation
+  - [x] 37.8 Extend the property test for label derivation
     - Add the second clause to the test written in 31: for any supported schema, the Judgment_Call accuracy of 37.2 of the schema against itself is 1 for every kind with at least one known label.
     - **Property 34: Label derivation is consistent**
     - **Validates: Requirements 22.4, 22.5, 31.9**
@@ -2153,6 +2153,12 @@ Conventions used by every task:
     - `schema_size` counts every member of every schema object as one keyword occurrence, whatever its name, and looks for subschemas where any draft puts them (`definitions`, `dependencies`, an array under `items`).
     - `description_length` takes the schema document and the collection as bytes or as a path, and returns the bits with the model and data parts, whether the schema was loaded in part, and what was left out.
     - Checks: the tests of the module (41), the source lint, `verify.py trace`, and 51 mutants, all killed. Property 53 comes with 37.5. The whole suite was not run; it runs at the checkpoint.
+  - As built (2026-12-17, 37.5 to 37.8):
+    - `mean_ci(values, resamples, generator)` and `paired_test(a, b, resamples, generator)` take the stream; `stream(seed, metric, group, system)` in `bench/bootstrap.py` makes it. The caller reads `bootstrap.resamples`.
+    - A value contributes when it is a finite number; `None` and `Unavailable` do not. With one value the mean is still given, and with one pair the difference; the interval and the p-value are `None` and `computable` is false.
+    - Each resample is one draw of n indices, so a result does not depend on how the resamples are batched. The percentiles are numpy's default, with linear interpolation. Resampled means are kept within the range of the values, so a constant sample has an interval of no width and equal samples a p-value of exactly 1.
+    - Property 53 is five tests in `test_p53_metric_definitions.py`, checked against exact fractions. Property 56 is three tests in `test_p56_statistical_summaries.py`; its ECE clause checks `expected_calibration_error` of 32 against a reference that fills every bin. The second clause of Property 34 is a second test in `test_p34_label_derivation.py`.
+    - Checks: the tests of both modules, Properties 34, 53 and 56 at 500 examples, the source lint, `verify.py trace`, and 26 mutants of `bootstrap.py`: 25 killed, and one that no test can tell apart (the mean without its clamp to the range of the values). The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 38. Run isolation, Baseline_Adapters (Naive_Merge, JSONoid and its variants), and certification of benchmark runs
   - [ ] 38.1 Build the measured child-process runner (`src/jsinfer/bench/measure.py`)
