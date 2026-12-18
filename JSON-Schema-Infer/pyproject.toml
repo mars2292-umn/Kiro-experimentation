@@ -21,6 +21,7 @@ dependencies = [
     "scikit-learn==1.9.1",
     "scipy==1.17.1",
     "datasketch==2.0.0",
+    "psutil==7.2.2",
 ]
 
 [project.scripts]

@@ -2161,7 +2161,7 @@ Conventions used by every task:
     - Checks: the tests of both modules, Properties 34, 53 and 56 at 500 examples, the source lint, `verify.py trace`, and 26 mutants of `bootstrap.py`: 25 killed, and one that no test can tell apart (the mean without its clamp to the range of the values). The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 38. Run isolation, Baseline_Adapters (Naive_Merge, JSONoid and its variants), and certification of benchmark runs
-  - [ ] 38.1 Build the measured child-process runner (`src/jsinfer/bench/measure.py`)
+  - [x] 38.1 Build the measured child-process runner (`src/jsinfer/bench/measure.py`)
     - `run_measured(argv, timeout_s, cwd, env)` starts one child process in its own session (`start_new_session=True`), waits for it, and returns the exit status, captured standard output and error, the wall-clock seconds from start until the process returns, and the peak resident memory in megabytes.
     - A psutil sampler thread sums the resident set size of the process and all its descendants at a fixed interval and keeps the maximum.
     - When the run exceeds `timeout_s`, kill the whole process group (`os.killpg`), confirm no process of the group remains, and return a timeout outcome.
@@ -2169,7 +2169,7 @@ Conventions used by every task:
     - This module is the only one under `bench/` that reads the clock; it is on the allow-list of the static source rules (10).
     - Unit tests with small Python child scripts: a normal exit, a non-zero exit with stderr, a child that spawns a grandchild and sleeps past the limit (both gone afterwards), and a child that allocates memory (peak above a floor).
     - _Requirements: 34.3, 34.7, 35.7_
-  - [ ] 38.2 Define the Baseline_Adapter protocol and the acceptance of returned schemas (`src/jsinfer/bench/baselines/base.py`)
+  - [x] 38.2 Define the Baseline_Adapter protocol and the acceptance of returned schemas (`src/jsinfer/bench/baselines/base.py`)
     - Define `BaselineAdapter` (`name`, `label`, `available()`, `run(docs_jsonl, out, timeout_s)`, `describe()`), `Availability` (available, or unavailable with the reason), `RunOutcome` (schema, timeout, or failure), and `BaselineInfo` (version or commit identifier, every configuration option and command-line argument passed, and the version of the language runtime).
     - `accept_output(raw, declared_or_configured_draft)` turns a run's output into an evaluated schema or a failure: the output must parse as one JSON document and be valid against the meta-schema of the draft its `$schema` declares, or of the output draft in the Baseline's configuration when `$schema` is absent. Otherwise the outcome is a failure carrying the exit status and the captured error output.
     - A schema in draft-04, draft-06, draft-07, or draft 2019-09 is translated to draft 2020-12 with the Schema_Loader and re-emitted; all metrics use the translated schema. Record with the result the source draft, each translated keyword, and each construct the Schema_Loader reports as unsupported.
@@ -2177,6 +2177,18 @@ Conventions used by every task:
     - `probe(adapters)` calls `available()` once when the benchmark begins and returns the unavailable systems with reasons; the harness runs none of them and carries them into every results file and summary table.
     - Unit tests with stub adapters: each failure kind, a draft-07 schema translated with its record, a schema with no `$schema` and a configured draft, and an unavailable adapter.
     - _Requirements: 34.1, 34.5, 34.6, 34.8, 34.11, 31.13_
+  - As built (2026-12-17, 38.1 and 38.2):
+    - psutil 7.2.2 is a dependency now, pinned in `pyproject.toml` and locked in `uv.lock`.
+    - `run_measured` returns a `Measured`: the status (`None` for a timeout), the output, the seconds, the peak memory and `timed_out`. The child reads no input, and its output goes to temporary files, so a process it leaves behind cannot hold the call on a pipe.
+    - Beyond the task, the process group is ended after every run, not only after a timeout: what a run that returned left behind would be at work during the next run. The call returns when no process of the group is running; processes that will not go within 10 s raise a `RuntimeError`.
+    - The memory is sampled every 20 ms. A child that ends before the first sample has a peak of 0, and a peak between two samples is not seen.
+    - The lock makes threads of one process wait for each other. It does not stop a second benchmark process on the same machine.
+    - A `RunOutcome` is a `Schema`, a `Timeout` or a `Failure`; `failure_kind(outcome)` gives the kind of 31.13 for each, `timeout` for a `Timeout`. Each carries the `Measurement` of its run.
+    - `accept_output(raw, configured_draft, exit_status, stderr)` is as the task says, with one check added: the returned schema must compile under its own draft. Without it a draft-07 schema with a reference that names nothing was translated to a schema that accepts everything, since the Schema_Loader leaves the reference out as unsupported.
+    - A `$schema` that names no supported draft is invalid output. A draft 2020-12 schema is evaluated as returned and is loaded only to record what the Schema_Loader does not support.
+    - A translated schema does not hold the constructs the Schema_Loader reports as unsupported (`multipleOf` among them), so it can accept more than the schema the Baseline wrote. They are in the record of each result (34.5).
+    - `outcome_of(measured, raw, timeout_s, configured_draft)` turns a measured child process and the schema file it wrote into the outcome; the adapters of 38.3 to 38.7 call it.
+    - Checks: the tests of both modules, the lock-file tests, the source lint, `verify.py trace`, and 41 mutants: 39 killed, two that change nothing (a process that has ended counted as a member of the group, which only waits for it to be reaped, and the configured draft unchecked where the meta-schema check refuses it with the same message). The whole suite was not run; it runs at the checkpoint.
   - [ ] 38.3 Implement the Naive_Merge Baseline_Adapter (`src/jsinfer/bench/baselines/naive.py`)
     - Run Naive_Merge (16) in a child process through `run_measured`: a module entry point reads the JSONL file with the Ingestor, calls `naive_merge`, and writes exactly one draft 2020-12 schema document.
     - `describe()` reports the jsinfer version, the arguments, and the CPython version. `available()` is always available.
