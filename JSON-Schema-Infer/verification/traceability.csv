@@ -1042,7 +1042,7 @@ criterion,method,evidence,primary
 34.7,Example,test:tests/unit/test_baseline_base.py::test_a_timeout_is_recorded_with_the_limit,no
 35.7,Example,test:tests/unit/test_measure.py::test_the_peak_memory_is_that_of_the_child_and_its_descendants,no
 34.1,Example,test:tests/unit/test_baseline_base.py::test_a_run_that_returns_a_schema,yes
-34.5,Example,test:tests/unit/test_baseline_base.py::test_a_draft_07_schema_is_translated_and_the_translation_is_recorded,yes
+34.5,Example,test:tests/unit/test_baseline_base.py::test_a_draft_07_schema_is_translated_and_the_translation_is_recorded,no
 34.5,Example,test:tests/unit/test_baseline_base.py::test_a_schema_without_a_declared_draft_is_read_as_the_configured_one,no
 34.6,Example,test:tests/unit/test_baseline_base.py::test_a_probe_asks_each_adapter_once_and_returns_the_unavailable_ones,yes
 34.8,Example,test:tests/unit/test_baseline_base.py::test_an_error_exit_carries_the_status_and_the_error_output,yes
