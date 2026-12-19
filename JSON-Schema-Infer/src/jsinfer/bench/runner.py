@@ -43,14 +43,27 @@
 
 A path is relative to the file. Whether a checkout, a Baseline or a file is there is not asked here but by the step
 that uses it. The split proportions are numbers here; the split step checks that they are proportions.
+
+The second half of the module is what every benchmark shares (Requirements 31.13, 34.2, 34.3, 34.7, 34.8, 35.7,
+35.12): the ``Result`` of one system on one dataset under one configuration, and ``run_combination``, which runs an
+adapter on a file of documents and evaluates the schema it returns. A metric of a result is a number, ``None`` for
+undefined (a zero denominator), or ``Missing`` with one of four reasons. A run without a schema has every metric
+missing, with the reason the run ended for.
+
+A result is written to ``<out>/<key>.json``, through a temporary file that is renamed, and holds ``"complete":
+true``. The key is a digest of the system, the dataset with its Dataset_Group, training size and fold, the
+configuration, and the seed. A system that cannot be started has nothing written: its results are made in memory
+by ``unavailable_result``.
 """
 
 from __future__ import annotations
 
+import inspect
+import json
 import os
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
@@ -58,7 +71,12 @@ import tomli_w
 
 from jsinfer.config import resources
 from jsinfer.config.run_config import DEFAULT_BUNDLE, load_config_file
+from jsinfer.bench.baselines.base import (
+    ERROR_EXIT, TIMEOUT, BaselineAdapter, BaselineInfo, Certification, Failure, RunOutcome, Schema, Timeout, Translation, UnavailableSystem,
+)  # fmt: skip
+from jsinfer.bench.metrics import Unavailable, Value
 from jsinfer.config.tables import REQUIRED, RESOURCES_TABLE, Setting, accepts, flatten, is_names, resolve, table_of
+from jsinfer.core.determinism import digest
 from jsinfer.io.validator import DRAFTS
 
 INFERRER, NAIVE_MERGE, JSONOID, RECG = "inferrer", "naive_merge", "jsonoid", "recg"
@@ -294,3 +312,241 @@ class BenchConfig:
     def resources(self) -> dict[str, int | float]:
         """Every Resource_Parameter but ``workers``."""
         return table_of(self.settings, RESOURCES_TABLE)
+
+
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+
+SCHEMA: Final = "schema"
+UNAVAILABLE: Final = "unavailable"
+ERROR: Final = "error"
+NOT_COMPUTABLE: Final = "metric not computable"
+MISSING_REASONS: Final = (UNAVAILABLE, TIMEOUT, ERROR, NOT_COMPUTABLE)
+"""Why a metric has no value (35.12). ``timeout`` is also the outcome and the failure kind of such a run."""
+
+RUNTIME: Final = "runtime_s"
+PEAK_MEMORY: Final = "peak_memory_mb"
+COST_METRICS: Final = (RUNTIME, PEAK_MEMORY)
+"""The two metrics ``run_combination`` takes from the measurement of the run (34.3, 35.7)."""
+
+RUNS_DIRECTORY: Final = "runs"
+FORMAT: Final = 1
+
+
+@dataclass(frozen=True)
+class Missing:
+    """A metric without a value, and why."""
+
+    reason: str
+    detail: str = ""
+    """The failure kind of the run, why the system is unavailable, or why the metric could not be computed."""
+
+    def __post_init__(self) -> None:
+        if self.reason not in MISSING_REASONS:
+            raise ValueError(f"{self.reason!r} is no reason for a missing metric; the reasons are {', '.join(MISSING_REASONS)}")
+
+
+MetricValue = float | None | Missing
+"""A number, undefined (``None``), or missing with the reason."""
+
+
+@dataclass(frozen=True)
+class Combination:
+    """What a system is run on: one Document_Collection of a dataset."""
+
+    dataset: str
+    """The identifier of the Held_Out_Schema or the Real_Dataset."""
+    group: str
+    """The Dataset_Group the result is aggregated in."""
+    seed: int
+    training_size: int | None = None
+    fold: int | None = None
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    """What the evaluation of a returned schema gives: the metrics by name, and what else is stored with the result."""
+
+    metrics: Mapping[str, Value]
+    details: Mapping[str, Any] = field(default_factory=dict)
+    """JSON values, as the inclusion relation with its counterexamples."""
+
+
+@dataclass(frozen=True)
+class Result:
+    """One system on one dataset under one configuration."""
+
+    system: str
+    label: str
+    combination: Combination
+    configuration: str
+    """The identifier of the Run_Configuration."""
+    outcome: str
+    """``schema``, ``timeout``, ``unavailable``, or the failure kind."""
+    metrics: Mapping[str, MetricValue]
+    detail: str = ""
+    """What the failure was, or why the system is unavailable."""
+    info: BaselineInfo | None = None
+    translation: Translation | None = None
+    repairs: tuple[str, ...] = ()
+    certification: Certification | None = None
+    seconds: float | None = None
+    peak_rss_mb: float | None = None
+    exit_status: int | None = None
+    stderr: str = ""
+    schema: Any = None
+    """The draft 2020-12 schema the metrics were computed for."""
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def key(self) -> str:
+        return result_key(self.system, self.combination, self.configuration)
+
+    def to_json(self) -> dict[str, Any]:
+        """The JSON object of the results file; ``complete`` is its last member."""
+        return {
+            "format": FORMAT, "key": self.key, "system": self.system, "label": self.label,
+            **asdict(self.combination), "configuration": self.configuration, "outcome": self.outcome, "detail": self.detail,
+            "info": None if self.info is None else {**asdict(self.info), "arguments": list(self.info.arguments), "options": dict(self.info.options)},
+            "translation": None if self.translation is None else _plain(asdict(self.translation)),
+            "repairs": list(self.repairs),
+            "certification": None if self.certification is None else asdict(self.certification),
+            "seconds": self.seconds, "peak_rss_mb": self.peak_rss_mb, "exit_status": self.exit_status, "stderr": self.stderr,
+            "metrics": {name: _metric_json(value) for name, value in self.metrics.items()},
+            "details": dict(self.details), "schema": self.schema, "complete": True,
+        }  # fmt: skip
+
+
+def _plain(value: Any) -> Any:
+    """Tuples as lists, all the way down."""
+    if isinstance(value, Mapping):
+        return {name: _plain(held) for name, held in value.items()}
+    return [_plain(held) for held in value] if isinstance(value, list | tuple) else value
+
+
+def _metric_json(value: MetricValue) -> dict[str, Any]:
+    if isinstance(value, Missing):
+        return {"missing": value.reason, "detail": value.detail}
+    return {"undefined": True} if value is None else {"value": value}
+
+
+def result_key(system: str, combination: Combination, configuration: str) -> str:
+    """The name of a result's file: a digest of the system, the dataset, the configuration, and the seed."""
+    return digest([system, combination.dataset, combination.group, combination.training_size, combination.fold, configuration, combination.seed])[:32]
+
+
+def result_file(out: Path, key: str) -> Path:
+    return out / f"{key}.json"
+
+
+def write_result(out: Path, result: Result) -> Path:
+    """Write a result where a restart looks for it. A file that is there is complete: it was renamed into place."""
+    out.mkdir(parents=True, exist_ok=True)
+    target = result_file(out, result.key)
+    partial = target.with_name(target.name + ".tmp")
+    partial.write_text(json.dumps(result.to_json(), ensure_ascii=False, allow_nan=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(partial, target)
+    return target
+
+
+def _all_missing(names: Sequence[str], reason: str, detail: str) -> dict[str, MetricValue]:
+    return dict.fromkeys(names, Missing(reason, detail))
+
+
+def metric_names(names: Sequence[str]) -> tuple[str, ...]:
+    """The metrics of a result: those of the evaluation, then the two of the run's cost."""
+    return (*(name for name in names if name not in COST_METRICS), *COST_METRICS)
+
+
+def configuration_of(adapter: BaselineAdapter) -> str:
+    """The identifier of the configuration a system runs under: the adapter's ``configuration``, or ``default``."""
+    return str(getattr(adapter, "configuration", "default"))
+
+
+def unavailable_result(system: UnavailableSystem, combination: Combination, names: Sequence[str], configuration: str = "default") -> Result:
+    """The result of a system that cannot be started: nothing ran, and every metric is missing for that reason (34.6)."""
+    return Result(
+        system.name, system.label, combination, configuration, UNAVAILABLE, _all_missing(metric_names(names), UNAVAILABLE, system.reason), system.reason
+    )
+
+
+def _run(adapter: BaselineAdapter, docs_jsonl: Path, directory: Path, timeout_s: float, exclude_ids: Sequence[str]) -> RunOutcome:
+    try:
+        if "exclude_ids" in inspect.signature(adapter.run).parameters:
+            return adapter.run(docs_jsonl, directory, timeout_s, exclude_ids=tuple(exclude_ids))  # type: ignore[call-arg]
+        return adapter.run(docs_jsonl, directory, timeout_s)
+    except OSError as error:  # the program went away after the probe, or the run's directory cannot be written
+        return Failure(ERROR_EXIT, f"the run could not be started: {type(error).__name__}: {error}")
+
+
+def run_combination(
+    adapter: BaselineAdapter, docs_jsonl: Path, combination: Combination, out: Path, timeout_s: float,
+    evaluate: Callable[[Schema], Evaluation], names: Sequence[str], exclude_ids: Sequence[str] = (),
+) -> Result:  # fmt: skip
+    """Run one system on a file of documents, evaluate the schema it returns, and write the result.
+
+    ``docs_jsonl`` is written once by the caller, so every system reads the same documents in the same order
+    (34.2). ``evaluate`` is the same function for every system of a dataset: the same Positive_Documents,
+    Negative_Documents and Validator. ``names`` are the metrics it gives; one it leaves out, or gives as
+    ``Unavailable``, is missing as not computable. ``exclude_ids`` reaches an adapter whose ``run`` takes it.
+
+    A timeout or a failure is a result like any other, with every metric missing (31.13): nothing is raised for
+    it, and the caller goes on with the next combination.
+    """
+    configuration = configuration_of(adapter)
+    key = result_key(adapter.name, combination, configuration)
+    outcome = _run(adapter, docs_jsonl, out / RUNS_DIRECTORY / key, timeout_s, exclude_ids)
+    names = metric_names(names)
+    cost = outcome.measurement
+    given: dict[str, Any] = {
+        "info": adapter.describe(), "seconds": None if cost is None else cost.seconds, "peak_rss_mb": None if cost is None else cost.peak_rss_mb,
+    }  # fmt: skip
+    if isinstance(outcome, Timeout):
+        detail = f"the run was ended after {outcome.timeout_s:g} seconds"
+        result = Result(adapter.name, adapter.label, combination, configuration, TIMEOUT, _all_missing(names, TIMEOUT, TIMEOUT), detail, stderr=outcome.stderr, **given)
+    elif isinstance(outcome, Failure):
+        result = Result(
+            adapter.name, adapter.label, combination, configuration, outcome.kind, _all_missing(names, ERROR, outcome.kind), outcome.detail,
+            repairs=outcome.repairs, certification=outcome.certification, exit_status=outcome.exit_status, stderr=outcome.stderr, **given,
+        )  # fmt: skip
+    else:
+        evaluation = evaluate(outcome)
+        computed: dict[str, Value] = {**evaluation.metrics}
+        if cost is not None:
+            computed |= {RUNTIME: cost.seconds, PEAK_MEMORY: cost.peak_rss_mb}
+        metrics: dict[str, MetricValue] = {}
+        for name in names:
+            value = computed.get(name, Unavailable("it was not computed"))
+            metrics[name] = Missing(NOT_COMPUTABLE, value.reason) if isinstance(value, Unavailable) else value
+        result = Result(
+            adapter.name, adapter.label, combination, configuration, SCHEMA, metrics, translation=outcome.translation, repairs=outcome.repairs,
+            certification=outcome.certification, schema=outcome.schema, details=evaluation.details, **given,
+        )  # fmt: skip
+    write_result(out, result)
+    return result
+
+
+@dataclass(frozen=True)
+class Excluded:
+    """A Held_Out_Schema or Real_Dataset a benchmark leaves out, or one document of a Real_Dataset."""
+
+    id: str
+    reason: str
+    detail: str = ""
+    document: str = ""
+    """The identifier of the document, for one left out of a Real_Dataset."""
+
+
+@dataclass(frozen=True)
+class ResultSet:
+    """What a benchmark gives."""
+
+    results: tuple[Result, ...]
+    """One per system and dataset of a Dataset_Group, the unavailable systems included."""
+    unavailable: tuple[UnavailableSystem, ...] = ()
+    excluded: tuple[Excluded, ...] = ()
+    datasets: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """What is recorded for each dataset that was evaluated, by its identifier, as JSON values."""
+    runs: tuple[Result, ...] = ()
+    """Every stored run when the results are made of several, as the folds of a Real_Dataset."""

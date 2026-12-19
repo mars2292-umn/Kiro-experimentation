@@ -48,6 +48,7 @@ from jsinfer.bench.baselines.naive import child_environment, read_schema
 from jsinfer.bench.measure import run_measured
 from jsinfer.bench.runner import INFERRER
 from jsinfer.config.run_config import ConfigError, RunConfiguration
+from jsinfer.core.determinism import digest
 from jsinfer.kernel.certify import CertifyError, CertifyResult
 from jsinfer.kernel.certify import certify as kernel_certify
 from jsinfer.learn.bundle import ModelBundle
@@ -85,10 +86,12 @@ class InferrerAdapter:
 
     def __init__(
         self, config: RunConfiguration, *, name: str = INFERRER, label: str = "jsinfer", cross_check: bool = True, certify_max_documents: int = 0,
-        certify: Certify = kernel_certify,
+        certify: Certify = kernel_certify, configuration: str | None = None,
     ) -> None:  # fmt: skip
         self.name, self.label = name, label
         self.config = config
+        # The identifier of the Run_Configuration in results: a digest of its settings unless a study names it.
+        self.configuration = configuration if configuration is not None else digest(config.settings())[:16]
         self.cross_check = cross_check
         self.certify_max_documents = certify_max_documents
         self._certify = certify

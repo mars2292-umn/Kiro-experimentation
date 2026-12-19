@@ -2229,8 +2229,8 @@ Conventions used by every task:
     - The real JSONoid run in `tests/integration/test_baseline_adapters.py` uses `JSINFER_JSONOID_JAR` and `JSINFER_JAVA`, or a jar and a JRE under `checkouts/`, and is skipped without them. It ran here against JSONoid 0.40.1 on Temurin 21.
     - Checks: the tests of the touched modules, the source lint, `verify.py trace`, and 49 mutants of the three adapters, all killed. The whole suite was not run; it runs at the checkpoint.
 
-- [ ] 39. Synthetic and real-data benchmarks
-  - [ ] 39.1 Define result records and the shared run step (`src/jsinfer/bench/runner.py`)
+- [x] 39. Synthetic and real-data benchmarks
+  - [x] 39.1 Define result records and the shared run step (`src/jsinfer/bench/runner.py`)
     - Define the result record of one (system, dataset, configuration) combination: the system name and label, the dataset identifier and Dataset_Group, the Run_Configuration identifier, the seed, the training size or fold, the outcome (schema, failure kind, timeout, or unavailable), the `BaselineInfo`, the draft-translation and repair records, the certification outcome, the runtime in seconds, the peak resident memory in megabytes, and every metric value.
     - Every metric value is a number, undefined (zero denominator), or missing with a reason (unavailable, timeout, error, or metric not computable). When a system returns no schema, every metric of the combination is missing with that reason.
     - `run_combination(adapter, docs_jsonl, …)` writes the training documents once to a JSONL file, so every system reads the same documents in the same order; runs the adapter with `bench.run_timeout_s`; and on a schema computes the metrics with the same Positive_Documents, Negative_Documents, and Validator settings for every system.
@@ -2238,14 +2238,14 @@ Conventions used by every task:
     - Write each result to `results/<hash>.json` through a temp file and an atomic rename, with a completion marker, where the hash covers the system, the dataset, the configuration, and the seed. A system the probe reported unavailable gets no stored file, since nothing ran; its unavailable records are created in memory for every combination and reach every results file and table. Reuse of stored results on restart is added in 53.
     - Unit tests with stub adapters: a schema, a failure, a timeout, and an unavailable system each produce the expected record, and the run continues past each.
     - _Requirements: 31.13, 34.2, 34.3, 34.7, 34.8, 35.7, 35.12_
-  - [ ] 39.2 Prepare the synthetic evaluation data (`src/jsinfer/bench/synthetic.py`)
+  - [x] 39.2 Prepare the synthetic evaluation data (`src/jsinfer/bench/synthetic.py`)
     - For each Held_Out_Schema not excluded from synthetic generation, generate with the Synthetic_Generator from the configured seed one training Document_Collection per configured training size, with the collection size fixed to that size.
     - Generate the configured count of held-out Positive_Documents from a separate stream, discarding any document equal as a parsed JSON value (numbers by Number_Value) to a document of any training collection of the same schema, and generating again within `bench.synth_attempts`.
     - Generate the Negative_Documents of the schema once with the Mutation_Operators (36). Use the same held-out Positive_Documents and the same retained Negative_Documents at every training size.
     - When the generator cannot produce every training collection and the full count of distinct held-out Positive_Documents within the attempt budget, exclude the Held_Out_Schema from the synthetic benchmark at every training size and record the exclusion with the reason.
     - Unit tests: disjointness on a schema with a tiny value space (forcing regeneration), the exclusion when the value space is too small, and identical data on a rerun.
     - _Requirements: 31.1, 31.11, 31.12_
-  - [ ] 39.3 Run and evaluate the synthetic benchmark (`src/jsinfer/bench/synthetic.py`)
+  - [x] 39.3 Run and evaluate the synthetic benchmark (`src/jsinfer/bench/synthetic.py`)
     - `Harness.synthetic(cfg)` loads the Schema_Split, runs the leakage check, probes the systems, and for each Held_Out_Schema and each training size runs the Inferrer under the default Run_Configuration and each Baseline not recorded as unavailable, one inferred schema per system, through `run_combination`.
     - Pass the identifiers of the Held_Out_Schema's near-duplicate group to the Inferrer adapter as `exclude_ids`.
     - For each inferred schema compute recall, the negative rejection rate, their harmonic mean, the per-operator rejection rates, Judgment_Call accuracy per kind, Constraint precision and recall per kind, the schema size, and the description length. Report every metric per training size.
@@ -2253,18 +2253,18 @@ Conventions used by every task:
     - A run that fails, times out, or fails certification leaves every metric of that system, schema, and size missing; the remaining combinations still run.
     - Integration test on a three-schema fixture corpus with the Inferrer, Naive_Merge, and one stub Baseline that fails: every metric is present for the systems that returned a schema, and missing with the failure kind for the stub.
     - _Requirements: 30.6, 30.7, 31.2, 31.3, 31.4, 31.6, 31.7, 31.8, 31.9, 31.10, 31.11, 31.13, 34.2_
-  - [ ] 39.4 Clean Real_Datasets and assign folds (`src/jsinfer/bench/real.py`)
+  - [x] 39.4 Clean Real_Datasets and assign folds (`src/jsinfer/bench/real.py`)
     - For each Real_Dataset, exclude and record (dataset identifier, document identifier, reason) every document or Negative_Document that cannot be parsed as JSON, every positive document the known schema rejects, and every Negative_Document the known schema accepts, with the Validator asserting `format`.
     - Exclude the Real_Dataset from all metrics, with its identifier and the reason, when the Validator cannot use its known schema, or when fewer than 2 positive documents remain (recording the remaining count). Continue with the remaining datasets.
     - Assign the n remaining positive documents to min(k, n) folds from a seeded permutation (`rng("real.folds", dataset_id)`) cut into parts whose sizes differ by at most one, so leave-one-out applies when n is less than k. The assignment is computed once per dataset and shared by the Inferrer and every Baseline.
     - When no Negative_Document remains after cleaning, generate Negative_Documents by applying the Mutation_Operators to the known schema, and record that the negatives were generated. When generation also yields none, mark the dataset's negative rejection rate and harmonic mean not available with the reason.
     - Unit tests: each exclusion reason, a dataset reduced to one document, n below k, n equal to k, a dataset with supplied negatives, one with generated negatives, and one with none.
     - _Requirements: 33.3, 33.4, 33.5, 33.8, 33.9_
-  - [ ] 39.5 Write property test for evaluation data preparation
+  - [x] 39.5 Write property test for evaluation data preparation
     - Generate Held_Out_Schemas with small and large value spaces, and Real_Datasets with planted unparseable documents, rejected positives, and accepted negatives, for several k and seeds.
     - **Property 52: Evaluation data preparation**
     - **Validates: Requirements 31.1, 33.3, 33.5**
-  - [ ] 39.6 Run and evaluate the real-data benchmark (`src/jsinfer/bench/real.py`)
+  - [x] 39.6 Run and evaluate the real-data benchmark (`src/jsinfer/bench/real.py`)
     - `Harness.real(cfg)` loads the Schema_Split and the Real_Datasets, runs the leakage check, probes the systems, and for each dataset and fold runs the Inferrer and each available Baseline on the documents outside the fold, in the same order for every system, through `run_combination`.
     - Pass to the Inferrer adapter as `exclude_ids` the near-duplicate group of the known schema, or the corpus schemas that were forced to the held-out split for it.
     - Compute per system and dataset the recall over the n positive documents, the negative rejection rate as the mean over folds, and their harmonic mean, plus the mean over folds of runtime, peak memory, schema size, and description length. Each Real_Dataset contributes exactly one result per system.
@@ -2272,6 +2272,14 @@ Conventions used by every task:
     - Record per dataset n, the number of folds, the number of documents excluded in cleaning, whether the Negative_Documents were supplied or generated, and the dataset's size group: 2, 3 to 5, 6 to 10, 11 to 30, or more than 30 positive documents.
     - Integration test on fixture datasets of 2, 4, and 12 documents with the Inferrer, Naive_Merge, and a stub Baseline that times out on one fold.
     - _Requirements: 30.6, 30.7, 33.3, 33.6, 33.7, 33.9, 33.10, 34.2, 35.12_
+    - As built (2026-12-18, 39.1 to 39.6):
+      - **Records.** `Result` holds a `Combination` (dataset, Dataset_Group, seed, training size, fold). A metric is a number, `None` (undefined) or `Missing(reason, detail)`; the reasons are `unavailable`, `timeout`, `error`, `metric not computable`, and the detail is the failure kind or why. The runtime and the peak memory are also the metrics `runtime_s` and `peak_memory_mb`, which `run_combination` adds for every system. The file is `<run.out>/<key>.json`, the key the first 32 hexadecimal digits of a digest over the system, the dataset, the Dataset_Group, the training size, the fold, the configuration and the seed; `"complete": true` is its last member. The directory of a run is `<run.out>/runs/<key>`, and the documents every system reads are under `<run.out>/data`.
+      - **`run_combination(adapter, docs_jsonl, combination, out, timeout_s, evaluate, names, exclude_ids)`.** The caller writes the file once and passes one `evaluate` for all systems. `exclude_ids` reaches an adapter whose `run` has that parameter. An `OSError` from an adapter is an error-exit failure; the `NotImplementedError` of the missing cross-check is still not caught.
+      - **The Harness** is `bench/harness.py`: `Harness(adapters=None).synthetic(cfg)` and `.real(cfg)` open the inputs with `open_benchmark`, so the leakage check comes first, and call `run_synthetic` and `run_real`. `adapters_of(cfg)` builds the systems of the configuration; ReCG has no adapter yet and is recorded as unavailable. The Inferrer adapter has a `configuration` identifier, `default` here and otherwise a digest of its settings.
+      - **Synthetic data.** The training collection of size n is collection n of the schema, so it does not change with the other configured sizes. The held-out documents come from collections 0, -1, -2, ... in blocks of 50, so that they are not all drawn with one collection's presence rates and array lengths; `bench.synth_attempts` counts the held-out documents drawn. The generator is given no value index, so a field takes values from its own subschema only. The ground truth of every comparison is the schema as the Schema_Loader re-emits it; a schema it only partly supports is excluded.
+      - **Synthetic metrics** are named `recall`, `negative_rejection`, `harmonic`, `rejection.<operator>`, `judgment.<kind>`, `constraint_precision.<kind>`, `constraint_recall.<kind>`, `schema_size`, `description_length`. The inclusion relation is stored under `details.inclusion`, with the answer of each direction and its counterexample. The Dataset_Group of a training size is `synthetic-<size>`.
+      - **Real data.** A document is identified by its file relative to the directory of the known schema, with `:<line>` in a newline-delimited file. Generated Negative_Documents are made from the re-emitted known schema and kept only when the known schema as written rejects them. Every fold is a stored run (`ResultSet.runs`); the one result per system and dataset (`ResultSet.results`, group `real`) is made from them in memory and has no file of its own. A mean over folds is missing when one fold has no value. For a known schema outside the corpus the Schema_Split does not record which schemas were held out for it, so every held-out schema is passed as `exclude_ids`, which includes them.
+      - **Not done here.** The report tables of 33.6 and 33.10 and the reuse of stored results are tasks 40 and 53. With `certify.cross_check = true`, the default, an Inferrer run still raises `NotImplementedError`; the tests set it to false.
 
 - [ ] 40. Ablation, reporting, and the bench CLI
   - [ ] 40.1 Aggregate results per system and Dataset_Group (`src/jsinfer/bench/reporting.py`)
