@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from jsinfer.bench.runner import SYSTEMS, BaselineSettings, BenchConfig, Checkout
+from jsinfer.bench.runner import SYSTEMS, BaselineSettings, Variant, BenchConfig, Checkout
 from jsinfer.config import resources
 from jsinfer.config.run_config import ConfigError
 
@@ -42,6 +42,14 @@ jar = "jsonoid.jar"
 sha256 = "%s"
 draft = "draft-07"
 args = ["--prop", "Simple"]
+release = "v0.40.1"
+java = "jre/bin/java"
+
+[baselines.jsonoid.variants.open]
+label = "JSONoid (open)"
+args = ["--additional-properties"]
+
+[baselines.jsonoid.variants.min]
 
 [baselines.recg]
 executable = "bin/recg"
@@ -79,7 +87,11 @@ def test_a_full_file_is_read_and_survives_a_round_trip(tmp_path: Path) -> None:
     assert config.checkout("jsonschemabench") == Checkout(Path("/data/bench"), "def")
     assert config.real_datasets == tmp_path / "datasets/manifest.json"
     assert (config.training_sizes, config.heldout_documents, config.folds, config.cross_check) == ((5, 50), 20, 3, False)
-    assert config.baseline("jsonoid") == BaselineSettings(None, tmp_path / "jsonoid.jar", "0a" * 32, "draft-07", ("--prop", "Simple"))
+    variants = (Variant("min"), Variant("open", "JSONoid (open)", ("--additional-properties",)))
+    assert config.baseline("jsonoid") == BaselineSettings(
+        None, tmp_path / "jsonoid.jar", "0a" * 32, "draft-07", ("--prop", "Simple"), "v0.40.1", str(tmp_path / "jre/bin/java"), variants
+    )
+    assert BenchConfig.from_tables({"baselines": {"jsonoid": {"java": "java"}}}, tmp_path).baseline("jsonoid").java == "java"  # a command stays one
     assert config.baseline("recg") == BaselineSettings(executable=tmp_path / "bin/recg")
     assert config.resources == {**BenchConfig().resources, "split.max_cutoff": 0.8, "mutation.target": 7}
     assert BenchConfig.from_tables(tomllib.loads(config.to_toml())) == config
@@ -113,6 +125,13 @@ def test_a_full_file_is_read_and_survives_a_round_trip(tmp_path: Path) -> None:
         ({"baselines": {"recg": {"sha256": "AB"}}}, "'sha256'"),
         ({"baselines": {"recg": {"draft": "draft-05"}}}, "'draft'"),
         ({"baselines": {"recg": {"args": "x"}}}, "'args'"),
+        ({"baselines": {"jsonoid": {"release": ""}}}, "'release'"),
+        ({"baselines": {"jsonoid": {"java": 3}}}, "'java'"),
+        ({"baselines": {"jsonoid": {"variants": ["a"]}}}, "not a table of variants"),
+        ({"baselines": {"jsonoid": {"variants": {"A b": {}}}}}, "the variant name 'A b'"),
+        ({"baselines": {"jsonoid": {"variants": {"a": {"extra_args": []}}}}}, "the variant 'a' is not a table of 'label' and 'args'"),
+        ({"baselines": {"jsonoid": {"variants": {"a": {"args": "x"}}}}}, "the variant 'a' needs"),
+        ({"baselines": {"jsonoid": {"variants": {"a": {"label": ""}}}}}, "the variant 'a' needs"),
         ({"baselines": {"recg": {"path": "x"}}}, "'path' is no setting of a Baseline"),
         ({"baselines": {"other": {}}}, "baselines.other"),
     ],

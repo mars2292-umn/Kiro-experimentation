@@ -107,6 +107,31 @@ class Measurement:
     peak_rss_mb: float
 
 
+CERTIFIED: Final = "certified"
+CERTIFICATION_FAILED_STATE: Final = "failed"
+CERTIFICATION_SKIPPED: Final = "skipped"
+NOT_CHECKED: Final = "not checked"
+
+
+@dataclass(frozen=True)
+class Certification:
+    """What the check of a run's Certificate gave (Requirement 38.7); stored with the run's result."""
+
+    state: str
+    """``certified``, ``failed`` or ``skipped``."""
+    documents: int = 0
+    """The documents checked, for a certified run; the documents of the collection, for a skipped one."""
+    schemas: int = 0
+    verdict_differences: int | str = NOT_CHECKED
+    """Between the Validator and the Kernel; ``not checked`` when the cross-check did not run, which is not 0."""
+    seconds: float = 0.0
+    """The wall-clock seconds of the check, which are no part of the run's runtime."""
+    cause: str = ""
+    """For a failed run, the cause ``certify`` reports."""
+    detail: str = ""
+    """For a failed run what was found, and for a skipped one why."""
+
+
 @dataclass(frozen=True)
 class Schema:
     """A run that returned a schema the benchmark can evaluate."""
@@ -117,6 +142,9 @@ class Schema:
     """The document as the system wrote it."""
     translation: Translation
     measurement: Measurement | None = None
+    certification: Certification | None = None
+    repairs: tuple[str, ...] = ()
+    """The JSON Pointers of what an adapter removed from the output before it was checked (34.12)."""
 
 
 @dataclass(frozen=True)
@@ -137,6 +165,8 @@ class Failure:
     exit_status: int | None = None
     stderr: str = ""
     measurement: Measurement | None = field(default=None)
+    certification: Certification | None = None
+    repairs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.kind not in FAILURE_KINDS or self.kind == TIMEOUT:

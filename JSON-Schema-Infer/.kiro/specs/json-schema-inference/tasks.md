@@ -2160,7 +2160,7 @@ Conventions used by every task:
     - Property 53 is five tests in `test_p53_metric_definitions.py`, checked against exact fractions. Property 56 is three tests in `test_p56_statistical_summaries.py`; its ECE clause checks `expected_calibration_error` of 32 against a reference that fills every bin. The second clause of Property 34 is a second test in `test_p34_label_derivation.py`.
     - Checks: the tests of both modules, Properties 34, 53 and 56 at 500 examples, the source lint, `verify.py trace`, and 26 mutants of `bootstrap.py`: 25 killed, and one that no test can tell apart (the mean without its clamp to the range of the values). The whole suite was not run; it runs at the checkpoint.
 
-- [ ] 38. Run isolation, Baseline_Adapters (Naive_Merge, JSONoid and its variants), and certification of benchmark runs
+- [x] 38. Run isolation, Baseline_Adapters (Naive_Merge, JSONoid and its variants), and certification of benchmark runs
   - [x] 38.1 Build the measured child-process runner (`src/jsinfer/bench/measure.py`)
     - `run_measured(argv, timeout_s, cwd, env)` starts one child process in its own session (`start_new_session=True`), waits for it, and returns the exit status, captured standard output and error, the wall-clock seconds from start until the process returns, and the peak resident memory in megabytes.
     - A psutil sampler thread sums the resident set size of the process and all its descendants at a fixed interval and keeps the maximum.
@@ -2189,19 +2189,19 @@ Conventions used by every task:
     - A translated schema does not hold the constructs the Schema_Loader reports as unsupported (`multipleOf` among them), so it can accept more than the schema the Baseline wrote. They are in the record of each result (34.5).
     - `outcome_of(measured, raw, timeout_s, configured_draft)` turns a measured child process and the schema file it wrote into the outcome; the adapters of 38.3 to 38.7 call it.
     - Checks: the tests of both modules, the lock-file tests, the source lint, `verify.py trace`, and 41 mutants: 39 killed, two that change nothing (a process that has ended counted as a member of the group, which only waits for it to be reaped, and the configured draft unchecked where the meta-schema check refuses it with the same message). The whole suite was not run; it runs at the checkpoint.
-  - [ ] 38.3 Implement the Naive_Merge Baseline_Adapter (`src/jsinfer/bench/baselines/naive.py`)
+  - [x] 38.3 Implement the Naive_Merge Baseline_Adapter (`src/jsinfer/bench/baselines/naive.py`)
     - Run Naive_Merge (16) in a child process through `run_measured`: a module entry point reads the JSONL file with the Ingestor, calls `naive_merge`, and writes exactly one draft 2020-12 schema document.
     - `describe()` reports the jsinfer version, the arguments, and the CPython version. `available()` is always available.
     - Integration test: the adapter's schema equals `naive_merge` called in process on the same documents.
     - _Requirements: 34.1, 34.2, 34.11_
-  - [ ] 38.4 Implement the Inferrer adapter (`src/jsinfer/bench/baselines/inferrer.py`)
+  - [x] 38.4 Implement the Inferrer adapter (`src/jsinfer/bench/baselines/inferrer.py`)
     - Run `python -m jsinfer infer docs.jsonl -c CONFIG --out DIR` in a child process through `run_measured`. The configuration file is the default Run_Configuration with the benchmark's seed and Model_Bundle, or an explicit Run_Configuration when a study supplies one.
     - Accept `exclude_ids` and write them to `corpus.exclude_ids`, so that the Corpus_Advisor uses no schema of the evaluated schema's near-duplicate group for suggestions or for the Nearest_Known_Schema.
     - Read the schema from `DIR/schema.json` and return it as the run's one schema. A non-zero exit, a missing schema file, or a schema the Validator cannot load is a failure with its kind, the exit status, and the captured error output.
     - `describe()` reports the jsinfer version, the effective Run_Configuration, the Model_Bundle identifier, and the CPython version.
     - Integration tests: a run on a small collection returns the schema the CLI writes; `exclude_ids` reaches the effective configuration; a forced stage error is recorded as a failure.
     - _Requirements: 30.6, 31.2, 31.13, 34.2, 34.11_
-  - [ ] 38.5 Certify each Inferrer benchmark run (`src/jsinfer/bench/baselines/inferrer.py`)
+  - [x] 38.5 Certify each Inferrer benchmark run (`src/jsinfer/bench/baselines/inferrer.py`)
     - After the timed section ends, call `certify(certificate, inputs, out_dir, cross_check=...)` (28), with cross-checking taken from the bench setting `certify.cross_check` of 35.1, on the run's Certificate, input file, and output directory, for every Inferrer run of the synthetic and real-data benchmarks (each training size and each fold). The certification time is not part of the run's measured runtime.
     - Store the outcome with the run's stored result, which is its resume record: certified, with the documents and schemas checked; failed, with the cause `certify` reports (input-digest, schema-digest, kernel-digest, document-count, covers, unsupported-schema, rejected-document, or verdict-difference); or skipped, because the training collection holds more documents than `bench.certify_max_documents` (no limit by default). For a certified run also store `CertifyResult.verdict_differences` (the number of verdict differences between the Validator and the Kernel when the cross-check ran; `None` is stored as "not checked", never as 0) and the wall-clock seconds the `CertifyResult` reports. For a failed run store what the `CertifyError` carries: the cause and, for `verdict-difference`, the number of differences.
     - Every run that returns a schema has a Certificate. A run whose covering schema is outside the Kernel_Fragment or not Guarded has already stopped with an internal error at stage `Soundness` (exit 1); 38.4 records it as an error-exit failure and it is not passed to `certify`.
@@ -2210,7 +2210,7 @@ Conventions used by every task:
     - Skip certification of a run whose training collection holds more documents than `bench.certify_max_documents` when that Resource_Parameter is set, and count the skipped runs separately from certified and failed runs.
     - Unit tests with an injected `certify` function: certified, failed (the run becomes a failure), a verdict difference, a run that exits 1 because its schema is outside the Kernel_Fragment (recorded as an error-exit failure and not passed to `certify`), cross-checking off, and a run above the document-count limit. Integration test: one real run on a small collection is certified.
     - _Requirements: 38.7, 31.13_
-  - [ ] 38.6 Implement the JSONoid Baseline_Adapter (`src/jsinfer/bench/baselines/jsonoid.py`)
+  - [x] 38.6 Implement the JSONoid Baseline_Adapter (`src/jsinfer/bench/baselines/jsonoid.py`)
     - Run `java -jar jsonoid.jar --random-seed S docs.jsonl -w out.json` through `run_measured`, with JSONoid's default property set and equivalence relation. The jar is pinned by release and SHA-256 in the benchmark configuration and lives outside the Python lock file.
     - `available()` reports unavailable, with the reason, when no Java runtime starts, the jar is missing, or the jar's SHA-256 differs from the pin. The harness then marks JSONoid unavailable in every results file and summary table and continues.
     - Support configured variants of JSONoid (other property sets or equivalence relations) as separate systems, each with its own name and label and its arguments recorded.
@@ -2218,6 +2218,16 @@ Conventions used by every task:
     - `describe()` reports the jar release and digest, every argument passed, and the Java runtime version. The output draft comes from the schema's `$schema`, or from the adapter's configuration when it is absent, and the schema goes through `accept_output`.
     - Unit tests on hand-written sample outputs: the `items: []` repair with its pointers, a draft translation, and each unavailable reason. Integration test: a real JSONoid run on a small collection, skipped when Java or the jar is absent.
     - _Requirements: 34.1, 34.5, 34.6, 34.8, 34.11, 34.12_
+  - As built (2026-12-18, 38.3 to 38.6):
+    - `NaiveMergeAdapter` runs `python -m jsinfer.bench.baselines.naive DOCS SCHEMA`. Every Python child gets a `PYTHONPATH` that starts with the directory of the running package, so it runs the same code as the harness.
+    - `InferrerAdapter(config, cross_check, certify_max_documents, certify)` takes the Run_Configuration; `default_configuration(seed, model_bundle, workers)` makes the default one. `run(docs, out, timeout_s, exclude_ids=())` writes `out/run-config.toml` and runs into `out/outputs`. `describe()` puts the Model_Bundle identifier among the options as `model_bundle_id`. The Inferrer is unavailable when its Model_Bundle cannot be opened.
+    - `Certification` (in `base.py`) is stored on the outcome: on the `Schema` of a certified or skipped run, and on the `Failure` of kind "certification failed". Its `verdict_differences` is a number or the text `not checked`. The document count for the limit is read from the run's Certificate.
+    - Beyond the task: a Certificate or input that `certify` cannot read (`ConfigError`) is a failed certification with the cause `unreadable`, which is no cause of `certify`, so that one such run does not end the benchmark. `NotImplementedError` is not caught, as the task says.
+    - `bench.toml` has three more settings of a Baseline: `release`, `java` (a path, or a command on the search path; `java` without it), and `variants`, a table by name with an optional `label` and `args`. `jsonoid_adapters(settings, seed)` gives JSONoid and one system `jsonoid-<variant>` per variant, whose arguments follow the Baseline's own. `run.systems` still names only `jsonoid`; the harness of 39 and 40 decides how the variants are listed.
+    - JSONoid is also unavailable when no jar is configured or the jar has no SHA-256 pin. `java -version` must exit 0: the macOS stub that only says where to get Java exits 1.
+    - The `items: []` repair looks at schema positions only, in the keywords of every draft; a property named `items` and the values of `enum`, `default` and `examples` are left alone. `Schema.returned` is JSONoid's output before the repair, and `repairs` holds the pointers on a `Schema` and on a `Failure` alike.
+    - The real JSONoid run in `tests/integration/test_baseline_adapters.py` uses `JSINFER_JSONOID_JAR` and `JSINFER_JAVA`, or a jar and a JRE under `checkouts/`, and is skipped without them. It ran here against JSONoid 0.40.1 on Temurin 21.
+    - Checks: the tests of the touched modules, the source lint, `verify.py trace`, and 49 mutants of the three adapters, all killed. The whole suite was not run; it runs at the checkpoint.
 
 - [ ] 39. Synthetic and real-data benchmarks
   - [ ] 39.1 Define result records and the shared run step (`src/jsinfer/bench/runner.py`)
