@@ -86,7 +86,7 @@ class InferrerAdapter:
 
     def __init__(
         self, config: RunConfiguration, *, name: str = INFERRER, label: str = "jsinfer", cross_check: bool = True, certify_max_documents: int = 0,
-        certify: Certify = kernel_certify, configuration: str | None = None,
+        certify: Certify | None = kernel_certify, configuration: str | None = None,
     ) -> None:  # fmt: skip
         self.name, self.label = name, label
         self.config = config
@@ -94,7 +94,9 @@ class InferrerAdapter:
         self.configuration = configuration if configuration is not None else digest(config.settings())[:16]
         self.cross_check = cross_check
         self.certify_max_documents = certify_max_documents
-        self._certify = certify
+        # Without a check, as in the ablation study, a run that returns a schema is not certified (Requirement 35.3).
+        self.certifies = certify is not None
+        self._certify = certify or kernel_certify
 
     def available(self) -> Availability:
         try:
@@ -118,7 +120,7 @@ class InferrerAdapter:
         measured = run_measured([sys.executable, *self.arguments(str(docs_jsonl), str(config), str(directory))], timeout_s, env=child_environment())
         outcome = outcome_of(measured, read_schema(directory / SCHEMA_FILE), timeout_s)
         # The timed section is over: the check of the Certificate is no part of the run's runtime.
-        return self.certified(outcome, docs_jsonl, directory) if isinstance(outcome, Schema) else outcome
+        return self.certified(outcome, docs_jsonl, directory) if isinstance(outcome, Schema) and self.certifies else outcome
 
     def certified(self, outcome: Schema, docs_jsonl: Path, directory: Path) -> RunOutcome:
         """The outcome of a run that returned a schema, with what the check of its Certificate gave."""

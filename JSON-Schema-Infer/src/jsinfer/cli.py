@@ -20,6 +20,16 @@ What ``train`` leaves in ``--out``
     A successful run adds a Model_Bundle, the directory named in the last line it prints; those of earlier runs
     stay. A failed run leaves no Model_Bundle. A schema that may not be trained on is a failed run (status 1).
 
+What ``split`` leaves
+    The Schema_Split file the configuration names, replaced if it exists, and with checkouts configured the corpus
+    manifest. When no Schema_Split can be made, because the proportions are not valid or a split would have no
+    schema, the status is 1 and no Schema_Split is written.
+
+What ``bench`` leaves in the configured output directory
+    The stored result of every run, and in a directory named as the study the results files (CSV and JSON) and the
+    summary tables (Markdown and LaTeX), each replaced if it exists. A Model_Bundle that may have been trained on
+    what the benchmark measures ends the command with status 1 before any system runs, and nothing is written.
+
 No command reads standard input.
 """
 
@@ -323,6 +333,73 @@ def run_train(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_split(args: argparse.Namespace) -> int:
+    from jsinfer.bench.corpus_loader import CorpusError, load_corpus
+    from jsinfer.bench.real import RealManifestError, load_real_datasets
+    from jsinfer.bench.runner import CHECKOUTS, BenchConfig
+    from jsinfer.bench.splits import SPLITS, CorpusManifest, SplitError, SplitFileError, build_split
+    from jsinfer.config.resources import defaults
+
+    config = BenchConfig.load(args.config)
+    checkouts = {name: config.checkout(name) for name in CHECKOUTS}
+    try:
+        if any(checkout is not None for checkout in checkouts.values()):
+            corpus = load_corpus(config.corpus_manifest, **checkouts)
+        else:
+            corpus = CorpusManifest.load(config.corpus_manifest)
+        real = load_real_datasets(config.real_datasets, corpus)
+        outside = [path.read_bytes() for path in real.outside()]
+        parameters = {**defaults(), **config.resources}
+        split = build_split(config.schema_split, corpus, parameters, config.seed, real.corpus_ids(), outside, config.workers)
+    except SplitError as error:
+        _complain(error)
+        return EXIT_FAILED
+    except (CorpusError, SplitFileError, RealManifestError) as error:
+        _complain(error)
+        return EXIT_USAGE
+    lines = [f"{name}: {len(split.ids(name))} schemas" for name in SPLITS]
+    _print("".join(f"{line}\n" for line in [*lines, f"Schema_Split: {config.schema_split}"]))
+    return EXIT_OK
+
+
+BENCH_STUDIES: Final = ("synthetic", "real", "ablation")
+
+
+def run_bench(args: argparse.Namespace) -> int:
+    from jsinfer.bench import reporting
+    from jsinfer.bench.harness import Harness
+    from jsinfer.bench.leakage import LeakageError
+    from jsinfer.bench.real import RealManifestError
+    from jsinfer.bench.runner import BenchConfig
+    from jsinfer.bench.splits import SplitFileError
+    from jsinfer.config.resources import BOOTSTRAP_RESAMPLES, defaults
+
+    config = BenchConfig.load(args.config)
+    resamples = int({**defaults(), **config.resources}[BOOTSTRAP_RESAMPLES])
+    harness = Harness()
+    try:
+        if args.study == "ablation":
+            study = harness.ablation(config)
+            report = reporting.build_report(config.seed, resamples, study.synthetic, study.real, study.configurations)
+        elif args.study == "real":
+            report = reporting.build_report(config.seed, resamples, real=harness.real(config))
+        else:
+            report = reporting.build_report(config.seed, resamples, synthetic=harness.synthetic(config))
+    except LeakageError as error:
+        _complain(f"the benchmark was not run:\n{error}")
+        return EXIT_FAILED
+    except (SplitFileError, RealManifestError, NotImplementedError) as error:
+        _complain(error)
+        return EXIT_USAGE
+    try:
+        written = reporting.write_report(config.out / args.study, report)
+    except OSError as error:
+        _complain(f"the results could not be written: {_why(error)}")
+        return EXIT_FAILED
+    _print("".join(f"{path}\n" for path in written))
+    return EXIT_OK
+
+
 def _list(lines: list[str], command: str) -> int:
     _print("".join(line + "\n" for line in lines))
     if not lines:
@@ -368,6 +445,15 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("-c", "--config", required=True, metavar="FILE", help="the training configuration (TOML)")
     train.add_argument("--out", required=True, metavar="DIR", help="the directory the Model_Bundle is written into, as a directory of its own")
     train.set_defaults(run=run_train)
+
+    split = commands.add_parser("split", allow_abbrev=False, help="make the Schema_Split of the corpus a benchmark configuration names")
+    split.add_argument("-c", "--config", required=True, metavar="FILE", help="the benchmark configuration (TOML)")
+    split.set_defaults(run=run_split)
+
+    bench = commands.add_parser("bench", allow_abbrev=False, help="run a benchmark and write its results files and summary tables")
+    bench.add_argument("study", choices=BENCH_STUDIES, metavar="STUDY", help=f"one of {', '.join(BENCH_STUDIES)}")
+    bench.add_argument("-c", "--config", required=True, metavar="FILE", help="the benchmark configuration (TOML)")
+    bench.set_defaults(run=run_bench)
 
     techniques = commands.add_parser("list-techniques", help="list every registered Technique with what it serves and requires")
     techniques.set_defaults(run=lambda args: _list(technique_lines(), args.command))

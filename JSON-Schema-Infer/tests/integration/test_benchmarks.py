@@ -19,6 +19,7 @@ from jsinfer.bench.runner import BenchConfig, Excluded, Missing, Result, ResultS
 from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEntry, Omitted, SchemaSplit, SplitEntry
 from jsinfer.bench.synthetic import METRICS, NOT_GENERATED, data_directory
 from jsinfer.io.validator import Validator
+from jsinfer.learn.mutations import OPERATOR_NAMES
 from jsinfer.learn.bundle import TrainingManifest, write_bundle
 
 ORDER = {
@@ -88,7 +89,16 @@ def test_the_synthetic_benchmark_on_three_held_out_schemas(tmp_path: Path) -> No
     config = configuration(tmp_path, training_sizes=[6, 25], heldout_documents=40)
     failing = Stub("failing", lambda number, limit: Failure("error exit", "the run exited with status 3", 3, "boom", Measurement(0.1, 5.0)))
     absent = Stub("absent", None, unavailable("not installed"))
+    absent.configuration = "elsewhere"  # type: ignore[attr-defined]
     found = Harness(systems(failing, absent)).synthetic(config)
+    assert {one.configuration for one in found.results if one.system == "absent"} == {"elsewhere"} and {one.configuration for one in found.results if one.system != "absent"} == {"default"}
+    by_operator = found.datasets["order"]["negatives_by_operator"]
+    assert sum(by_operator.values()) == found.datasets["order"]["negative_documents"] and list(by_operator) == list(OPERATOR_NAMES) and 0 in by_operator.values()
+    for one in found.results:
+        if one.system == "naive_merge" and one.combination.dataset == "order":  # what a schema lets through is not counted as rejected
+            counts = one.details["operators"]
+            assert {name: held["produced"] for name, held in counts.items()} == by_operator
+            assert sum(held["rejected"] for held in counts.values()) == round(one.metrics["negative_rejection"] * sum(by_operator.values())) < sum(by_operator.values())
 
     assert [(one.id, one.reason, one.detail) for one in found.excluded] == [("odd", NOT_GENERATED, "is partially supported")]
     assert [system.name for system in found.unavailable] == ["absent"] and found.runs == ()

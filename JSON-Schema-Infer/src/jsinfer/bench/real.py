@@ -46,12 +46,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from jsinfer.bench import metrics
-from jsinfer.bench.baselines.base import TIMEOUT, BaselineAdapter, Schema, probe
+from jsinfer.bench.baselines.base import TIMEOUT, BaselineAdapter, Schema, UnavailableSystem, probe
 from jsinfer.bench.corpus_loader import SCHEMASTORE
 from jsinfer.bench.metrics import Unavailable, Value
 from jsinfer.bench.runner import (
-    COST_METRICS, ERROR, NOT_COMPUTABLE, SCHEMA, Combination, Evaluation, Excluded, MetricValue, Missing, Result, ResultSet, metric_names,
-    run_combination, unavailable_result,
+    COST_METRICS, ERROR, NOT_COMPUTABLE, SCHEMA, Combination, Evaluation, Excluded, MetricValue, Missing, Result, ResultSet, configuration_of,
+    metric_names, run_combination, unavailable_result,
 )  # fmt: skip
 from jsinfer.bench.splits import HELDOUT, CorpusManifest, SchemaSplit
 from jsinfer.bench.synthetic import DESCRIPTION_LENGTH, HARMONIC, NEGATIVE_REJECTION, RECALL, SCHEMA_SIZE, data_directory, group_members, write_documents
@@ -481,7 +481,8 @@ def run_real(benchmark: Benchmark, adapters: Sequence[BaselineAdapter]) -> Resul
             files.append(write_documents(data_directory(config.out, dataset.id) / f"fold-{fold}.jsonl", outside))
         for adapter in adapters:
             if adapter.name in missing:
-                results.append(unavailable_result(missing[adapter.name], Combination(dataset.id, REAL_GROUP, config.seed), REAL_METRICS))
+                absent = UnavailableSystem(adapter.name, adapter.label, missing[adapter.name].reason)
+                results.append(unavailable_result(absent, Combination(dataset.id, REAL_GROUP, config.seed), REAL_METRICS, configuration_of(adapter)))
                 continue
             of_folds = []
             for fold, docs in enumerate(files):

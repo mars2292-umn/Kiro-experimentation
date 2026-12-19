@@ -153,7 +153,9 @@ def test_the_ground_truth_itself_has_every_metric_at_its_best(data: SyntheticDat
     assert found.metrics["judgment.closed_or_open_record"] == 1.0 and found.metrics["judgment.tuple_or_list"] is None
     assert found.metrics["constraint_precision.required"] == found.metrics["constraint_recall.required"] == 1.0
     assert found.metrics["constraint_recall.format"] is None and found.metrics["schema_size"] > 1 and found.metrics["description_length"] > 0
-    assert found.details == {"inclusion": {"relation": "equivalent", "inferred_in_truth": {"answer": "yes"}, "truth_in_inferred": {"answer": "yes"}}}
+    assert found.details["inclusion"] == {"relation": "equivalent", "inferred_in_truth": {"answer": "yes"}, "truth_in_inferred": {"answer": "yes"}}
+    counts = {name: sum(negative.operator == name for negative in data.negatives.negatives) for name in OPERATOR_NAMES}
+    assert found.details["operators"] == {name: {"produced": count, "rejected": count} for name, count in counts.items()} and sorted(found.details) == ["inclusion", "operators"]
 
 
 def test_a_schema_that_accepts_everything(data: SyntheticData, tmp_path: Path) -> None:

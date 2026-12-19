@@ -2281,8 +2281,8 @@ Conventions used by every task:
       - **Real data.** A document is identified by its file relative to the directory of the known schema, with `:<line>` in a newline-delimited file. Generated Negative_Documents are made from the re-emitted known schema and kept only when the known schema as written rejects them. Every fold is a stored run (`ResultSet.runs`); the one result per system and dataset (`ResultSet.results`, group `real`) is made from them in memory and has no file of its own. A mean over folds is missing when one fold has no value. For a known schema outside the corpus the Schema_Split does not record which schemas were held out for it, so every held-out schema is passed as `exclude_ids`, which includes them.
       - **Not done here.** The report tables of 33.6 and 33.10 and the reuse of stored results are tasks 40 and 53. With `certify.cross_check = true`, the default, an Inferrer run still raises `NotImplementedError`; the tests set it to false.
 
-- [ ] 40. Ablation, reporting, and the bench CLI
-  - [ ] 40.1 Aggregate results per system and Dataset_Group (`src/jsinfer/bench/reporting.py`)
+- [x] 40. Ablation, reporting, and the bench CLI
+  - [x] 40.1 Aggregate results per system and Dataset_Group (`src/jsinfer/bench/reporting.py`)
     - Group results into Dataset_Groups: the synthetic results at one training size, the Real_Dataset results, and each non-empty Real_Dataset size group.
     - For each metric, system, and Dataset_Group report the mean over the schemas or datasets that have a value, the count that contributed, and the bootstrap interval of 37.6. Exclude undefined and missing values from the mean and report next to it the count of undefined values and the count of missing values.
     - For each metric, Dataset_Group, and Baseline report the paired test of the Inferrer against the Baseline over the schemas or datasets for which both returned a schema and both have a value.
@@ -2291,7 +2291,7 @@ Conventions used by every task:
     - A Real_Dataset whose negative rejection rate and harmonic mean are not available is left out of those two aggregates and of their paired tests, and still contributes its recall.
     - Unit tests on hand-built result sets: skipped undefined and missing values with their counts, a pair dropped when one side timed out, a group with one contributing dataset (interval not computable), a dataset with no Negative_Documents, and the certification counts.
     - _Requirements: 31.11, 31.13, 31.14, 32.8, 33.9, 33.10, 34.9, 35.1, 35.2, 35.12, 38.7_
-  - [ ] 40.2 Write the CSV and JSON results files (`src/jsinfer/bench/reporting.py`)
+  - [x] 40.2 Write the CSV and JSON results files (`src/jsinfer/bench/reporting.py`)
     - Write per-schema, per-dataset, and aggregated results as CSV and as JSON from the same in-memory rows, so both formats hold identical values. Numbers use one canonical text form in both; undefined, missing (with its reason), not applicable, and not available are distinct literal values.
     - Every result row identifies the system, the dataset, the Run_Configuration, and the seed, and carries the Baseline's version or commit, its options and arguments, its runtime version, the source draft with translated keywords and unsupported constructs, and any repair pointers.
     - A system that was unavailable appears in every results file with the status unavailable and the reason; it is never omitted.
@@ -2299,7 +2299,7 @@ Conventions used by every task:
     - Write every file through a temp file and an atomic rename.
     - Unit tests: CSV and JSON parsed back to equal row sets, each special value round-tripped, and an unavailable system present in every file.
     - _Requirements: 33.10, 34.5, 34.6, 34.11, 35.7, 35.8_
-  - [ ] 40.3 Write the Markdown and LaTeX summary tables (`src/jsinfer/bench/reporting.py`)
+  - [x] 40.3 Write the Markdown and LaTeX summary tables (`src/jsinfer/bench/reporting.py`)
     - Render every summary table in Markdown and in LaTeX from one table model. Each table has a title constant in `reporting.py`, which the traceability check resolves as evidence for Measured criteria.
     - Order every summary output as follows: the Real_Dataset table, labeled the primary comparison; one table per non-empty Real_Dataset size group; then the synthetic tables, one per training size.
     - Add a Real_Dataset detail table: per dataset n, the number of folds, the documents excluded in cleaning, and whether the negatives were supplied or generated; and the number of Real_Datasets excluded for each reason.
@@ -2307,35 +2307,49 @@ Conventions used by every task:
     - Show next to every aggregate its contributing count and its undefined, missing, timeout, and failure counts. Show an unavailable system as a row marked unavailable in every table.
     - Unit tests: table order in both formats, the primary-comparison label, an unavailable row, and LaTeX escaping of system labels and dataset identifiers.
     - _Requirements: 31.7, 31.8, 32.8, 33.6, 33.10, 34.6, 35.7, 35.8, 38.7_
-  - [ ] 40.4 Implement the ablation study (`src/jsinfer/bench/studies.py`)
+  - [x] 40.4 Implement the ablation study (`src/jsinfer/bench/studies.py`)
     - `ablation_configs(default, registry)` creates one ablated Run_Configuration for each Technique enabled in the default Run_Configuration, with that Technique disabled.
     - When disabling a Technique leaves an enabled Technique without a prerequisite, also disable that Technique, and repeat to a fixed point. Record the complete set of disabled Techniques with each ablated configuration.
     - `Harness.ablation(cfg)` runs the Inferrer under the default and every ablated Run_Configuration on the same Document_Collections of the synthetic and real benchmarks with the same seed, through the Inferrer adapter with an explicit Run_Configuration.
     - Report, for each metric and Dataset_Group, the difference (ablated minus default) with the confidence interval and p-value of the paired test, and write the results with the CSV, JSON, Markdown, and LaTeX writers, each row naming the ablated Technique and the full disabled set. Ablation runs are not certified; 38.5 applies to the synthetic and real-data benchmarks only.
     - Unit tests: one configuration per enabled Technique, the transitive closure on a registry with a prerequisite chain, and every ablated configuration accepted by `RunConfiguration.resolve`.
     - _Requirements: 35.3, 35.10_
-  - [ ] 40.5 Write property test for study construction
+  - [x] 40.5 Write property test for study construction
     - Generate registries with random prerequisite graphs and default states. The contamination clause (corrupted documents at a configured rate, disjoint from the measurement negatives) is added to this test in 53 with the robustness study.
     - **Property 57: Study construction**
     - **Validates: Requirements 35.3, 35.4, 35.10**
-  - [ ] 40.6 Write property test for results serialization and aggregation
+  - [x] 40.6 Write property test for results serialization and aggregation
     - Generate result sets with numbers, undefined values, missing values with each reason, timeouts, failures, and unavailable systems across several Dataset_Groups.
     - **Property 58: Results serialization and aggregation**
     - **Validates: Requirements 34.9, 35.8, 35.12**
-  - [ ] 40.7 Add the `split` and `bench` commands to the CLI (`src/jsinfer/cli.py`)
+  - [x] 40.7 Add the `split` and `bench` commands to the CLI (`src/jsinfer/cli.py`)
     - `jsinfer split -c bench.toml` loads the corpus and the Real_Dataset definitions, builds the Schema_Split, and writes the split file. It exits non-zero without writing a split on invalid proportions or an empty split, with the offending values in the message.
     - `jsinfer bench {synthetic,real,ablation} -c bench.toml` runs the matching `Harness` method and writes the results files and summary tables to the configured output directory. The subcommands `robustness`, `calibration`, and `versioning` are added with their studies in 53 and 60.
     - A `LeakageError` exits non-zero before any system runs, prints every overlapping or unresolved identifier, and writes no metrics. A configuration error exits 2 with every problem listed.
     - No command prompts or reads standard input; a results file of the same name at the output location is replaced without confirmation.
     - Unit tests for argument parsing and each exit path, with the `Harness` methods stubbed.
     - _Requirements: 30.8, 30.10, 30.11, 35.8_
-  - [ ] 40.8 Add the benchmark smoke tests (`tests/bench_smoke/`)
+  - [x] 40.8 Add the benchmark smoke tests (`tests/bench_smoke/`)
     - Build a five-schema fixture corpus with hand-written schemas, test files, a catalog with one versioned entry, and a Real_Dataset manifest; no SchemaStore or JSONSchemaBench content.
     - Run `jsinfer split`, then `jsinfer bench synthetic`, `real`, and `ablation` end to end with the Inferrer, Naive_Merge, and stub Baselines that succeed, fail with a non-zero exit, return invalid output, time out, and report unavailable.
     - Assert the wiring: every system reads the same training file; runs execute one at a time; the stub failures appear with their kinds; the unavailable system is marked in every results file and table; the CSV and JSON files agree; the Markdown and LaTeX summaries exist with the Real_Dataset tables first.
     - Assert that a Model_Bundle whose training manifest lists a held-out schema makes each `bench` command abort before any run.
     - The fixture `bench.toml` sets `certify.cross_check` off, because `certify` raises `NotImplementedError` for the cross-check until 52. Assert that every Inferrer run of the synthetic and real-data benchmarks is certified and that the certification tables report the verdict differences as not checked, not as 0.
     - _Requirements: 34.1, 34.2, 34.3, 34.6, 34.7, 34.8, 35.8, 38.7_
+    - As built (2026-12-18, 40.1 to 40.8):
+      - **Systems and groups.** A system of a report is a system name with its Run_Configuration identifier, so the configurations of an ablation study are systems of their own. The Dataset_Groups are `synthetic-<size>`, `real`, and `real, <size group> documents`. Every other system is compared with the Inferrer under the default Run_Configuration; without it in a group there is no paired row.
+      - **`build_report(seed, resamples, synthetic, real, ablation)`** gives the rows; `write_report(directory, report)` writes them. Each interval and test has its own stream, `stream(seed, metric, group, system)`, the system of a test being `inferrer against <system>`.
+      - **Counts beside a mean.** `count`, `undefined`, `missing`, `not_available` (a Real_Dataset without Negative_Documents, counted apart from missing), `results`, `timeouts`, `failures`, and `missing_combinations` (the results of the system in the group without a schema, the unavailable ones included). A value recorded for a run that returned no schema is not used.
+      - **Mutation_Operators.** The synthetic benchmark now stores with each result the Negative_Documents each operator produced and how many the schema rejects (`details.operators`), and with each schema `negatives_by_operator`. The rate of a system is over the Negative_Documents of the schemas it returned a schema for (`judged`); `produced` is over all schemas of the group. The operators of the generated negatives of a Real_Dataset are not recorded, so the real groups have no operator rows.
+      - **Certification rows** are per Dataset_Group and system, over the stored runs (the folds of a Real_Dataset). The Inferrer has a row also when no run of it has a record. Verdict differences are `not checked` when no run was cross-checked.
+      - **Files.** `<run.out>/<study>/`: `per-schema`, `per-dataset`, `aggregates`, `paired`, `operators`, `inclusion`, `certification`, `datasets`, `excluded`, each as `.csv` and `.json`, and `summary.md`, `summary.tex`. The JSON file holds `columns` and `rows`; a number is a JSON number whose text is the text of the CSV cell (Python's shortest round-trip form). The literal values are `undefined`, `missing: <reason>`, `not applicable`, `not available`, `not computable` (a mean of no value, an interval or test of fewer than two) and `not checked`. Lists (arguments, options, translated keywords, repairs) are JSON text in one cell. For a Real_Dataset the draft, the translated keywords, the unsupported constructs and the repairs are those of all its folds.
+      - **Unavailable systems.** Every file with a `system` column has at least one row with the status `unavailable` for such a system; `datasets` and `excluded` have no system column. In the summaries every table with a system column ends with a row `<label> | unavailable (<reason>)`, and the two kinds of table without one carry a note. A system that is unavailable in one of the two benchmarks of a report is marked unavailable in all its tables.
+      - **Tables.** Order: the primary comparison, one table per size group, the Real_Datasets evaluated, those excluded by reason, then cost, paired comparison and certification per real group; then the synthetic tables per training size, the excluded Held_Out_Schemas, and per training size the operators, Judgment_Call accuracy, Constraint precision and recall, inclusion, cost, paired comparison and certification. Aggregate tables have one row per system and metric. LaTeX uses `longtable`.
+      - **Ablation.** `ablation_sets(states, registry)` is the closure on any registry; `ablation_configs(default, registry=None)` builds the Run_Configurations, which are checked against the registered Techniques. The configuration identifier is `without <technique>`. `Harness.ablation(cfg)` returns an `AblationRun` (configurations, synthetic and real results); its Inferrer adapters are made with `certify=None`, which `InferrerAdapter` now takes for "do not certify". The paired rows of an ablation are ablated minus default and carry the Technique and the disabled set.
+      - **CLI.** `split` loads the corpus from the configured checkouts (writing the manifest), or reads the manifest when none is configured. Exit status: 1 for a `SplitError` and for a `LeakageError`, 2 for a configuration error, for inputs that cannot be read, and for the `NotImplementedError` of the missing cross-check. `bench` prints the files it wrote.
+      - **Smoke tests.** The fixture is built by `tests/bench_smoke/fixture.py` in a temporary directory, as a SchemaStore checkout with a `REVISION` file. The test files of a schema make it a Real_Dataset and hold it out, so two of the five schemas have test files. The stubs are added to the systems of the configuration by replacing `harness.adapters_of`. The stub that times out has a limit of 1 second of its own. The suite takes about 3 minutes, most of it the 16 configurations of the ablation.
+      - **Not done here.** The trace rows of method Measured (`table:` evidence) belong to the Reference_Laptop benchmark. The robustness, calibration and versioning studies and the reuse of stored results are tasks 53 and 60.
+      - Checks: the tests of the touched modules, Properties 57 and 58 at 500 examples, the source lint, `verify.py trace`, the smoke tests, and hand mutants of the new code. The whole suite was not run; it runs at the checkpoint 41.
 
 - [ ] 41. Checkpoint (M4): the harness builds its split, checks leakage, runs the Inferrer, Naive_Merge, and JSONoid under identical conditions, and reports synthetic and real-data results
   - All unit, property, integration, and benchmark smoke tests pass; `scripts/verify.py verify` passes; `scripts/verify.py trace` passes with a row for every criterion of Requirements 30 to 33 and the criteria of Requirements 34, 35, and 38 this milestone implements.

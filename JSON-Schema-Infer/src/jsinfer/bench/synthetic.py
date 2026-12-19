@@ -30,9 +30,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from jsinfer.bench import metrics
-from jsinfer.bench.baselines.base import BaselineAdapter, Schema, probe
+from jsinfer.bench.baselines.base import BaselineAdapter, Schema, UnavailableSystem, probe
 from jsinfer.bench.metrics import CONSTRAINT_KINDS, Unavailable, Value
-from jsinfer.bench.runner import Combination, Evaluation, Excluded, Result, ResultSet, run_combination, unavailable_result
+from jsinfer.bench.runner import Combination, Evaluation, Excluded, Result, ResultSet, configuration_of, run_combination, unavailable_result
 from jsinfer.bench.splits import HELDOUT, SchemaSplit
 from jsinfer.config.resources import BENCH_SYNTH_ATTEMPTS, RUN_TIMEOUT_S, defaults
 from jsinfer.core.determinism import digest, sorted_canonical_bytes
@@ -62,6 +62,8 @@ NO_NEGATIVES: Final = "the Negative_Documents cannot be generated"
 RECALL, NEGATIVE_REJECTION, HARMONIC = "recall", "negative_rejection", "harmonic"
 SCHEMA_SIZE, DESCRIPTION_LENGTH = "schema_size", "description_length"
 INCLUSION: Final = "inclusion"
+OPERATORS: Final = "operators"
+"""In the details of a result: for each Mutation_Operator the Negative_Documents it produced and how many the schema rejects."""
 UNDECIDED, UNSUPPORTED = "undecided", "unsupported"
 METRICS: Final = (
     RECALL, NEGATIVE_REJECTION, HARMONIC,
@@ -181,7 +183,8 @@ def evaluate(
     r = metrics.recall(metrics.verdicts(schema, data.positives, validator))
     n = metrics.negative_rejection(accepted)
     found: dict[str, Value] = {RECALL: r, NEGATIVE_REJECTION: n, HARMONIC: metrics.harmonic(r, n)}
-    found |= {f"rejection.{name}": one.rate for name, one in metrics.per_operator(kept, accepted).items()}
+    by_operator = metrics.per_operator(kept, accepted)
+    found |= {f"rejection.{name}": one.rate for name, one in by_operator.items()}
     try:
         inferred = load_schema(schema)
     except (SchemaLoadError, RecursionError) as error:
@@ -194,7 +197,8 @@ def evaluate(
     found[SCHEMA_SIZE] = float(metrics.schema_size(schema))
     length = metrics.description_length(schema, docs_jsonl, resources)
     found[DESCRIPTION_LENGTH] = length if isinstance(length, Unavailable) else length.bits
-    return Evaluation(found, {INCLUSION: inclusion(checker or SubschemaChecker(validator=validator), schema, data.truth)})
+    counts = {name: {"produced": one.produced, "rejected": one.rejected} for name, one in by_operator.items()}
+    return Evaluation(found, {INCLUSION: inclusion(checker or SubschemaChecker(validator=validator), schema, data.truth), OPERATORS: counts})
 
 
 def group_members(split: SchemaSplit, schema_id: str) -> tuple[str, ...]:
@@ -252,6 +256,7 @@ def run_synthetic(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pre
         recorded[schema_id] = {
             "heldout_documents": len(data.positives), "negative_documents": len(data.negatives.negatives), "discarded": data.discarded,
             "unproductive_operators": [one.operator for one in data.negatives.unproductive], "near_duplicate_group": list(members),
+            "negatives_by_operator": {name: sum(one.operator == name for one in data.negatives.negatives) for name in OPERATOR_NAMES},
         }  # fmt: skip
         for size in config.training_sizes:
             combination = Combination(schema_id, group_of(size), config.seed, training_size=size)
@@ -262,7 +267,8 @@ def run_synthetic(benchmark: Benchmark, adapters: Sequence[BaselineAdapter], pre
 
             for adapter in adapters:
                 if adapter.name in missing:
-                    results.append(unavailable_result(missing[adapter.name], combination, METRICS))
+                    absent = UnavailableSystem(adapter.name, adapter.label, missing[adapter.name].reason)
+                    results.append(unavailable_result(absent, combination, METRICS, configuration_of(adapter)))
                 else:
                     results.append(run_combination(adapter, docs, combination, config.out, timeout, judged, METRICS, members))
     return ResultSet(tuple(results), tuple(missing.values()), tuple(left_out), recorded)
