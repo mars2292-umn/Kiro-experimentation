@@ -12,11 +12,19 @@ to emit for it are computed again here, from the definition: the fields that
 reach each other by selected rules are one set, each set gives one
 code-point cycle, and between two sets a rule is kept when no third set lies
 between them.
+
+Where Field_Groups meet the rules (task 43), a Variant with planted groups
+and planted implications goes through both steps. The cliques of the
+selected groups count as given: no rule repeats one, the rules with
+``required`` and the cliques derive every selected rule, none follows from
+the rest, and a set of mutually implying fields that no group touches still
+gives its one code-point cycle.
 """
 
 from __future__ import annotations
 
 import itertools
+import json
 from pathlib import Path
 from typing import Any
 
@@ -29,11 +37,12 @@ from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import SchemaNode, node_to_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
-from jsinfer.deps.cooccurrence import add_dependencies, reduce_rules
+from jsinfer.deps.cooccurrence import add_dependencies, given_entries, reduce_rules
 from jsinfer.learn.bundle import ModelBundle
+from jsinfer.structure import field_groups
 from jsinfer.structure.nodes import Built
 from tests.conftest import write_bundle
-from tests.strategies import implication_objects
+from tests.strategies import group_objects, implication_objects
 
 Pairs = set[tuple[str, str]]
 MIN_SUPPORTS, MIN_CONFIDENCES = (1, 2, 4), (0.0, 0.7, 0.8)
@@ -137,3 +146,65 @@ def test_emitted_rules_hold_and_are_irredundant(
         assert record.technique == "rules.cooccurrence" and record.support.consistent == record.support.total == len(objects)
         assert record.details["support_count"] == count[name]
         assert [rule["consequent"] for rule in record.details["rules"]] == entries[name] == sorted(entries[name])
+
+
+def analyzed(objects: list[dict[str, Any]], config: RunConfiguration, bundle: ModelBundle) -> tuple[Built, dict[str, Any]]:
+    """The Variant's node after the Field_Group step and the rules, and the report."""
+    ctx = make_context(config, bundle)
+    built = Built(SchemaNode(kw={"type": ["object"]}))
+    field_groups.add_dependencies(built, built.node, root_view(build_store(objects, 3), FlagSet()), ctx)
+    return built, ctx.report.build()
+
+
+# Feature: json-schema-inference, Property 19: Emitted rules hold and are irredundant
+@given(group_objects(implications=True) | implication_objects().map(lambda objects: objects * 6), st.booleans(), st.data())
+def test_rules_beside_field_groups_hold_and_are_irredundant(
+    bundles: dict[tuple[int, float], ModelBundle], objects: list[dict[str, Any]], mdl: bool, data: st.DataObject
+) -> None:
+    config = RunConfiguration.resolve({"fpgrowth.min_support": 1, **({} if mdl else {"techniques.decide.mdl": False})})
+    built, report = analyzed(objects, config, bundles[(1, 0.0)])
+    node = built.node
+    entries = node.kw.get("dependentRequired", {})
+    emitted = {(a, b) for a, needed in entries.items() for b in needed}
+    required = set(node.kw["required"])
+    groups = [group for entry in report["decisions"] if entry["kind"] == "field_groups" and entry["selected"] != "none" for group in json.loads(entry["selected"])]
+    cliques = {(a, b) for group in groups for a in group for b in group if a != b}
+    grouped = {name for group in groups for name in group}
+    selected = {
+        (entry["details"]["antecedent"], entry["details"]["consequent"])
+        for entry in report["decisions"] if entry["kind"] == "cooccurrence_rule" and entry["selected"] == "rule"
+    }  # fmt: skip
+
+    # Every entry holds on every object.
+    assert all(b in value for value in objects for a, b in emitted if a in value)
+    # The cliques are written whole, and what is left are the Co_Occurrence_Rules: none repeats a clique entry.
+    assert cliques <= emitted
+    rules = emitted - cliques
+    records = {constraint.item: record for constraint, record in built.records.items() if constraint.keyword == "dependentRequired"}
+    assert sorted(records) == sorted(entries)
+    for name, record in records.items():
+        own = sorted(b for a, b in rules if a == name)
+        if name in grouped:
+            # One entry and one record for the antecedent, which holds the group's record and the rules'.
+            assert record.technique == "groups.fpgrowth_slim" and name in record.details["group"]
+            assert [rule["consequent"] for rule in record.details.get("cooccurrence", {}).get("rules", [])] == own
+        else:
+            assert record.technique == "rules.cooccurrence" and [rule["consequent"] for rule in record.details["rules"]] == own
+
+    # The rules, with `required` and the cliques, derive every selected rule, and none follows from the rest.
+    assert selected <= closure(rules | cliques)
+    for pair in rules:
+        assert pair not in closure((rules - {pair}) | cliques) and pair[1] not in required
+    # A set of mutually implying fields that no group touches gives one cycle through its fields in code-point order.
+    implied = closure(selected | cliques)
+    fields = {name for pair in selected | cliques for name in pair}
+    for held in {frozenset({a} | {b for b in fields if (a, b) in implied and (b, a) in implied}) for a in fields}:
+        if len(held) > 1 and not held & grouped:
+            ordered = sorted(held)
+            assert {(a, b) for a, b in rules if a in held and b in held} == {(name, ordered[(at + 1) % len(ordered)]) for at, name in enumerate(ordered)}
+    # They are the canonical subset, whatever order the rules or the objects came in.
+    shuffled = data.draw(st.permutations(sorted(selected)), label="order")
+    assert reduce_rules(shuffled, sorted(required), given_entries(groups)) == sorted(rules)
+    order = data.draw(st.permutations(range(len(objects))), label="objects")
+    again, _ = analyzed([objects[at] for at in order], config, bundles[(1, 0.0)])
+    assert node_to_document(again.node) == node_to_document(node)

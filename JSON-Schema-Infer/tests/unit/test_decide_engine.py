@@ -258,8 +258,8 @@ def test_with_every_serving_technique_off_the_fallback_behavior_applies(make_ctx
 
 
 def test_the_default_registry_resolves_an_unbuilt_kind_by_its_fallback(make_ctx) -> None:
-    decision = resolve(make_ctx(), "field_groups", [C("g", "groups.fpgrowth_slim", S(1, 1))])
-    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("groups.fpgrowth_slim", "disabled"))
+    decision = resolve(make_ctx(), "exclusion_rule", [C("g", "rules.exclusion", S(1, 1))])
+    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("rules.exclusion", "disabled"))
 
 
 def test_no_candidate_means_the_fallback_behavior(make_ctx, all_techniques) -> None:

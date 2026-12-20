@@ -24,7 +24,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "ingest.chunk_size": 2000, "lsh.bands": 32, "minhash.perm": 128, "variants.em_max_iter": 100, "variants.em_tol": 1e-6,
         "variants.max_components": 10, "sample.bmf": 20000, "sample.changepoint": 20000, "sample.dbscan": 5000, "sample.fd": 100000,
         "sample.fpgrowth": 50000, "sample.hdbscan": 5000, "sample.lof": 20000, "sample.patterns": 20000, "sample.trees": 50000,
-        "patterns.max_alternatives": 4, "patterns.attempt_budget": 200,
+        "patterns.max_alternatives": 4, "patterns.attempt_budget": 200, "fpgrowth.min_support": 2, "fpgrowth.max_itemsets": 2_000,
         "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.comparisons": 10000, "subschema.samples": 2000,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
             "ece.bins": 15, "train.max_schemas": 2000, "train.grid_steps": 32,

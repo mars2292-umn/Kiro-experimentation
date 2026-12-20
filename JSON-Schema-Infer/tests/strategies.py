@@ -1568,3 +1568,36 @@ def implication_objects(draw: st.DrawFn, max_objects: int = 14) -> list[dict[str
             held |= {b for a, b in implied if a in held}
         objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
     return objects
+
+
+@st.composite
+def group_objects(draw: st.DrawFn, max_objects: int = 12, implications: bool = False) -> list[dict[str, Any]]:
+    """The objects of one Variant with planted add-on groups of fields.
+
+    Four to eight fields: some held by every object, one to three groups of
+    two or three of the others, and the rest single optional fields. Two
+    groups may share a field (overlapping groups). An object holds each
+    group or not; of a group planted as partial, one object in a few holds
+    only a part. Values may be ``null``. The objects are repeated a drawn
+    number of times, so that a group can pay for its entries in bits.
+
+    With ``implications``, up to four implications between optional fields
+    are planted as well and every object is closed under them. They may
+    chain, form cycles, and lead into or out of a group.
+    """
+    names = draw(st.lists(st.sampled_from(_FIELD_NAMES), min_size=4, max_size=8, unique=True))
+    base = names[: draw(st.integers(0, 2))]
+    others = names[len(base) :]
+    groups = draw(st.lists(st.lists(st.sampled_from(others), min_size=2, max_size=3, unique=True), min_size=1, max_size=3))
+    partial = [draw(st.integers(0, 3)) == 0 for _ in groups]
+    implied = draw(st.lists(st.tuples(st.sampled_from(others), st.sampled_from(others)), max_size=4)) if implications else []
+    objects = []
+    for _ in range(draw(st.integers(1, max_objects))):
+        held = {*base, *(name for name in others if not any(name in group for group in groups) and draw(st.booleans()))}
+        for group, breaks in zip(groups, partial, strict=True):
+            if draw(st.booleans()):
+                held |= set(draw(st.lists(st.sampled_from(group), min_size=1, unique=True))) if breaks and draw(st.integers(0, 2)) == 0 else set(group)
+        while any(a in held and b not in held for a, b in implied):
+            held |= {b for a, b in implied if a in held}
+        objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
+    return objects * draw(st.integers(1, 6))

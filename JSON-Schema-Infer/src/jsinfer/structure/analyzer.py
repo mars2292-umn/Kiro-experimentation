@@ -9,8 +9,8 @@ JSON types present there:
 3. **Scalars.** ``ValueInferrer.infer_scalar``.
 
 The three parts are laid out in one node (``_lay_out``), the walk recurses
-into each child view, and then each Record branch gets its ``required`` list
-and its Co_Occurrence_Rules. An empty view gives the schema ``{}``.
+into each child view, and then each Record branch gets its ``required`` list,
+its Field_Groups and its Co_Occurrence_Rules. An empty view gives the schema ``{}``.
 
 Layout of a Path that holds several types
     The keywords of different types share one schema object, as in
@@ -53,9 +53,10 @@ from jsinfer.core.views import FlagSet, View, ViewPart
 from jsinfer.core.workers import run_chunks, single_threaded
 from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
 from jsinfer.decide.engine import Decision, DecisionEngine
-from jsinfer.deps.cooccurrence import add_dependencies
+from jsinfer.deps.presence import presence
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.arrays import array_node, tuple_or_list
+from jsinfer.structure.field_groups import FieldGroup, add_dependencies, select_groups
 from jsinfer.structure.nodes import Built, type_record
 from jsinfer.structure.record_map import RecordMapOutcome, closed_or_open, map_node, record_or_map
 from jsinfer.structure.variants import VariantOutcome, find_variants, variant_nodes
@@ -170,10 +171,9 @@ class StructureAnalyzer:
         return _Step(_lay_out(view, objects, arrays, scalars), objects.branches if objects is not None else [])
 
     def _close(self, step: _Step, ctx: InferenceContext) -> None:
-        """What is mined on each Record branch after its children are inferred (9.1 to 9.9)."""
+        """What is mined on each Record branch after its children are inferred (6, and 9.1 to 9.9)."""
         for branch in step.branches:
-            groups = self._field_groups(branch, ctx)
-            add_dependencies(step.built, branch.node, branch.objects, ctx, groups, branch.index)
+            add_dependencies(step.built, branch.node, branch.objects, ctx, branch.index)
             self._exclusion_rules(branch, ctx)
 
     def _scalars(self, view: View, ctx: InferenceContext) -> _Scalars:
@@ -202,6 +202,12 @@ class StructureAnalyzer:
         branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(nodes, variants.views, strict=True))]
         return _Objects(built, branches, variants.decision if split else None)
 
+    def field_groups(self, variant: View, base: frozenset[str], ctx: InferenceContext, index: int = 0) -> list[FieldGroup]:
+        """The Field_Groups selected for a Variant whose Base_Fields are ``base`` (6): none, or those a Technique retains."""
+        held = presence(variant, index)
+        assert base == frozenset(held.required)
+        return list(select_groups(variant, held, ctx).groups)
+
     # --- the steps other tasks build -----------------------------------------------------------------
     # Each is the place its Technique works at, and does nothing while the Technique is not in effect.
 
@@ -212,11 +218,6 @@ class StructureAnalyzer:
     def _discriminator(self, objects: View, variants: VariantOutcome, ctx: InferenceContext) -> None:
         """A field whose value tells the Variants apart (10): its value groups replace the Variants."""
         call_point(ctx, "discriminator")
-
-    def _field_groups(self, branch: _Branch, ctx: InferenceContext) -> Sequence[Sequence[str]]:
-        """The sets of optional fields that come and go together (6), as the field sets the rules take as given."""
-        call_point(ctx, "field_groups")
-        return ()
 
     def _exclusion_rules(self, branch: _Branch, ctx: InferenceContext) -> None:
         """Fields that never occur together (11), mined after the Co_Occurrence_Rules."""

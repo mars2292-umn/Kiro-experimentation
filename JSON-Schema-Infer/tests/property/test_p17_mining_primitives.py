@@ -4,9 +4,9 @@ Each leg compares one mining primitive, on small generated inputs, with an
 exhaustive reference written here from the definition. This file holds one
 test; the legs are added by the tasks that build the primitives:
 
-* LSH candidate groups (task 22) and Co_Occurrence_Rule candidates (23);
-* FP-growth itemsets (43),
-  Exclusion_Rule candidates (45), and Key_Constraint, Reference_Constraint
+* LSH candidate groups (task 22), Co_Occurrence_Rule candidates (23) and
+  FP-growth itemsets (43);
+* Exclusion_Rule candidates (45), and Key_Constraint, Reference_Constraint
   and Functional_Dependency candidates (56).
 
 The LSH leg
@@ -26,6 +26,7 @@ The LSH leg
 
 from __future__ import annotations
 
+import itertools
 from fractions import Fraction
 from typing import Any
 
@@ -36,6 +37,7 @@ from jsinfer.core.observations import build_store
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.deps.cooccurrence import mine
 from jsinfer.deps.presence import presence
+from jsinfer.structure.field_groups import fpgrowth, mine_itemsets, transactions
 from jsinfer.structure.variants import lsh_groups, lsh_pairs
 from tests.strategies import implication_objects, key_set_collections
 
@@ -72,10 +74,25 @@ def reference_rules(objects: list[dict[str, Any]]) -> list[tuple[str, str]]:
     ]  # fmt: skip
 
 
+def reference_itemsets(objects: list[dict[str, Any]], min_support: int) -> list[tuple[tuple[str, ...], int]]:
+    """Every non-empty set of optional fields with the objects that hold all of it, kept when they are enough.
+
+    Descending support, then the larger set first, then code-point order of the sorted fields.
+    """
+    optional = sorted({key for value in objects for key in value if not all(key in other for other in objects)})
+    found = []
+    for size in range(1, len(optional) + 1):
+        for chosen in itertools.combinations(optional, size):
+            support = sum(1 for value in objects if all(key in value for key in chosen))
+            if support >= min_support:
+                found.append((chosen, support))
+    return sorted(found, key=lambda held: (-held[1], -len(held[0]), held[0]))
+
+
 # Feature: json-schema-inference, Property 17: Mining primitives equal brute-force references
-@given(key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1), implication_objects())
+@given(key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1), implication_objects(), st.integers(1, 4), st.integers(1, 70))
 def test_mining_primitives_equal_brute_force_references(
-    key_sets: list[frozenset[str]], threshold: Fraction, seed: int, objects: list[dict[str, Any]]
+    key_sets: list[frozenset[str]], threshold: Fraction, seed: int, objects: list[dict[str, Any]], min_support: int, most: int
 ) -> None:
     # --- LSH candidate groups (5.7) ---
     pairs = lsh_pairs(key_sets, MAX_PERM, MAX_PERM, seed)
@@ -86,3 +103,13 @@ def test_mining_primitives_equal_brute_force_references(
 
     # --- Co_Occurrence_Rule candidates, before the Support filter (9.3) ---
     assert mine(presence(root_view(build_store(objects, 3), FlagSet()))) == reference_rules(objects)
+
+    # --- FP-growth itemsets over the non-base key sets (6.3) ---
+    held = presence(root_view(build_store(objects, 3), FlagSet()))
+    rows = transactions(held)
+    assert sum(count for _, count in rows) == (len(objects) if held.optional else 0) and len({fields for fields, _ in rows}) == len(rows)
+    itemsets = reference_itemsets(objects, min_support)
+    assert fpgrowth(rows, min_support, 10_000) == itemsets
+    assert not any(name in held.required for fields, _ in itemsets for name in fields)
+    # A limit cuts the same list short, whatever the order of the rows, and the search says it was complete.
+    assert mine_itemsets(rows[::-1], min_support, most) == (itemsets[:most], True)

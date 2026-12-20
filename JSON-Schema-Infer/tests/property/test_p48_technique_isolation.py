@@ -12,6 +12,10 @@ Technique is, or ``withheld`` when the collection itself refuted a candidate
 With pattern induction disabled no induced Pattern is emitted, and where the
 step would have run its entry records the Fallback_Behavior, naming the
 Technique and ``disabled``.
+
+With ``groups.fpgrowth_slim`` disabled no Field_Group entry is emitted, no
+record names the Technique, and every ``field_groups`` entry records the
+Fallback_Behavior, which selects no groups.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, run, run_collections, 
 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 PATTERN = "values.pattern"
+GROUPS = "groups.fpgrowth_slim"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -110,6 +115,13 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
             if PATTERN in disabled:
                 assert entry["selected"] == "none" and details["fallback"]["reason"] == "disabled"
                 assert details["fallback"]["technique"] == (registry.decision_point(kind).serving[0] if kind in off else PATTERN)
+        if kind == "field_groups":
+            # Selected among no groups and the retained set while the Technique is on, the Fallback_Behavior while it is off.
+            assert (entry["method"] == "fallback" and "candidates" in entry and entry["selected"] == "none") == (GROUPS in disabled), entry
+            if GROUPS in disabled:
+                assert details["fallback"] == {"technique": GROUPS, "reason": "disabled"} and kind in off
+            else:
+                assert GROUPS in {candidate.get("technique") for candidate in entry["candidates"]}
         if kind in off:
             assert entry["method"] == "fallback" and "cutoff" not in entry, entry
             assert entry["selected"] == registry.decision_point(kind).fallback(None)
@@ -122,6 +134,7 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     for record in map(to_json, result.schema.provenance.values()):
         assert not disabled & set(named(record)), record
         assert PATTERN not in disabled or not record.get("details", {}).get("pattern_fragment")  # no induced Pattern
+        assert GROUPS not in disabled or "group" not in record.get("details", {})  # no Field_Group entry
         kind = record["technique"].removeprefix("fallback:")
         if kind in off and "resolution" in record:
             assert record["resolution"]["method"] == "fallback"

@@ -141,7 +141,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("variants.hdbscan", "must", implemented=True, sample_param="sample.hdbscan", thresholds=("hdbscan.min_cluster_size",)),
     technique("variants.bernoulli_mixture", "must", implemented=True),
     # Field groups
-    technique("groups.fpgrowth_slim", "should", sample_param="sample.fpgrowth"),
+    technique("groups.fpgrowth_slim", "should", implemented=True, sample_param="sample.fpgrowth"),
     technique("groups.bmf", "could", sample_param="sample.bmf"),
     # Structure
     # Hybrid partitioning is defined purely as an MDL comparison (4.5), hence the one prerequisite.

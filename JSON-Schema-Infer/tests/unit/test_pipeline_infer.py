@@ -83,7 +83,8 @@ def test_an_inference_error_of_a_stage_gets_the_report_of_the_run() -> None:
 
 
 def test_a_bundle_without_the_support_threshold_gives_no_rules_and_one_substitution(tmp_path: Path) -> None:
-    off = {"techniques__variants__bernoulli_mixture": False}
+    # One Variant, and no Field_Groups: the two fields would be one, whatever the thresholds.
+    off = {"techniques__variants__bernoulli_mixture": False, "techniques__groups__fpgrowth_slim": False}
     whole = run_pipeline(ValueSource(DOCUMENTS), configured(write_bundle(tmp_path / "whole", thresholds=RULES), **off))
     assert whole.document["dependentRequired"] == {"street": ["zip"], "zip": ["street"]}
     lacking = write_bundle(tmp_path / "lacking", thresholds={"cooccur.min_confidence": RULES["cooccur.min_confidence"]})

@@ -146,7 +146,10 @@ class RuleScores:
         return self._scorer.model_bits(self.node(rules)), bits
 
     def with_rule(self, antecedent: str, consequent: str) -> tuple[SchemaNode, Score]:
-        rules = {**self._given, antecedent: tuple(sorted({*self._given.get(antecedent, ()), consequent}))}
+        return self.with_rules({**self._given, antecedent: tuple(sorted({*self._given.get(antecedent, ()), consequent}))})
+
+    def with_rules(self, rules: Mapping[str, Sequence[str]]) -> tuple[SchemaNode, Score]:
+        """The subschema with these ``dependentRequired`` entries in place of the given ones, and its score."""
         model, data = self._exchanged(rules)
         base = self.without
         score = dataclasses.replace(base, model_bits=base.model_bits + (model - self._base[0]), data_bits=base.data_bits + (data - self._base[1]))

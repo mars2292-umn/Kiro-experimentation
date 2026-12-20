@@ -2445,25 +2445,25 @@ Conventions used by every task:
     - For keys, a candidate is scored as the Map node with the Constraint under `propertyNames`, on the objects. Latent-type detection is not a source for keys.
     - `values.pattern` is now registered as implemented, so it is enabled by default and every run induces Patterns. Tests changed for that: the two examples of an unimplemented Technique in `test_decide_context.py` now use `values.semantic_type`; `test_run_metadata.py` allows the read of `sample.patterns`; Property 41's reference count counts keys for `propertyNames`, as the design says.
 
-- [ ] 43. Field_Groups with FP-growth and Krimp-style selection
-  - [ ] 43.1 Compute Base_Fields per Variant and per family of Variants (`src/jsinfer/structure/field_groups.py`)
+- [x] 43. Field_Groups with FP-growth and Krimp-style selection
+  - [x] 43.1 Compute Base_Fields per Variant and per family of Variants (`src/jsinfer/structure/field_groups.py`)
     - `base_fields(variant)` returns the fields present in every non-flagged object of the Variant, from the presence bitsets of 23; `family_base_fields(branches)` returns the intersection over the Variants emitted as branches of one `anyOf` or `oneOf` at the Path.
     - Assert that every Base_Field of a Variant is in that Variant's `required` list, so every Base_Field of a family is under `required` in every branch of the family.
     - Unit tests: one Variant, two Variants with a shared base, a Variant with no base, and a field present with value `null` counting as present.
     - _Requirements: 6.1, 6.5_
-  - [ ] 43.2 Implement FP-growth over the non-base key sets (`src/jsinfer/structure/field_groups.py`)
+  - [x] 43.2 Implement FP-growth over the non-base key sets (`src/jsinfer/structure/field_groups.py`)
     - `fpgrowth(transactions, min_support, max_itemsets, max_size)` mines frequent key sets from the distinct non-base key sets of a Variant with their object counts; a key set is frequent when at least `fpgrowth.min_support` (register this Resource_Parameter, default 2) non-flagged objects of the Variant contain it. No mined key set contains a Base_Field.
     - Limit the result to `fpgrowth.max_itemsets` (register this Resource_Parameter, default 2,000) itemsets of at most 8 fields, enumerated in a canonical order (descending support, descending size, code-point order of the sorted fields), so truncation does not depend on document order.
     - When the Variant has more objects than `sample.fpgrowth`, mine a seeded uniform sample of exactly that many objects drawn with `rng("groups.fpgrowth_slim", path)`; record sampled and total counts for the Provenance_Record.
     - Unit tests: hand-computed itemsets on a small table, the support boundary, the size limit, and the truncation order.
     - _Requirements: 6.3, 26.4, 29.8_
-  - [ ] 43.3 Select candidate Field_Groups with a Krimp-style code table and apply the exclusion filters (`src/jsinfer/structure/field_groups.py`)
+  - [x] 43.3 Select candidate Field_Groups with a Krimp-style code table and apply the exclusion filters (`src/jsinfer/structure/field_groups.py`)
     - Start from the code table of single fields; consider frequent itemsets in the canonical order and accept one into the code table when the total description length of the Variant's key sets (code table plus cover) drops; the accepted itemsets of two or more fields are the Technique's candidate Field_Groups.
     - All-or-none filter: exclude a candidate when any non-flagged object of the Variant (all objects, not only the sample) contains at least one but not all of its members; record in the Inference_Report the candidate's fields, the Path, the producing Technique, and the number of violating objects.
     - Well-formedness filter, applied greedily by description-length gain: retain only groups with at least two fields, no Base_Field of the Variant, and no field shared with a group retained before it.
     - Unit tests: two planted groups recovered, a candidate broken by one object and reported, overlapping candidates resolved by gain, and a candidate containing a Base_Field dropped.
     - _Requirements: 6.3, 6.7, 6.8_
-  - [ ] 43.4 Resolve the `field_groups` Decision_Point, emit the groups, and wire the Technique into the walk (`src/jsinfer/structure/field_groups.py`, `src/jsinfer/structure/analyzer.py`, `src/jsinfer/deps/cooccurrence.py`, `src/jsinfer/mdl/scorer.py`)
+  - [x] 43.4 Resolve the `field_groups` Decision_Point, emit the groups, and wire the Technique into the walk (`src/jsinfer/structure/field_groups.py`, `src/jsinfer/structure/analyzer.py`, `src/jsinfer/deps/cooccurrence.py`, `src/jsinfer/mdl/scorer.py`)
     - `StructureAnalyzer.field_groups(variant, base, ctx)` resolves `field_groups` through the DecisionEngine among the empty set and the retained set of each enabled Field_Group Technique, selecting the alternative with the lowest total description length; the MDL_Scorer codes a Field_Group's presence once per object.
     - Emit each selected group as a complete clique: one `dependentRequired` entry per member, keyed by the member and listing every other member in code-point order, with a Provenance_Record naming `groups.fpgrowth_slim`.
     - Pass the selected cliques to co-occurrence mining as given rules that are not emitted again; when one antecedent has both a Field_Group entry and a Co_Occurrence_Rule entry, merge them into one `dependentRequired[k]` Constraint whose Provenance_Record combines both records.
@@ -2471,26 +2471,36 @@ Conventions used by every task:
     - Set `groups.fpgrowth_slim` to implemented (superlinear, sample parameter `sample.fpgrowth`). With no Field_Group Technique enabled, the Fallback_Behavior selects no Field_Groups at every Path: every non-base field is optional and no `dependentRequired` entry comes from a Field_Group; the decision entry records the Fallback_Behavior.
     - Unit tests: the empty set winning, a group winning, the merged entry with co-occurrence, and the Fallback_Behavior with its record.
     - _Requirements: 6.2, 6.6, 6.9, 9.5_
-  - [ ] 43.5 Write property test for Field_Group well-formedness
+  - [x] 43.5 Write property test for Field_Group well-formedness
     - Generate collections with planted add-on groups, partial groups, and overlapping groups; read the selected groups from the decision entries and the emitted `dependentRequired` cliques.
     - **Property 13: Field_Groups are well-formed and hold**
     - **Validates: Requirements 6.5, 6.6, 6.7, 6.8**
-  - [ ] 43.6 Extend the property test for mining primitives
+  - [x] 43.6 Extend the property test for mining primitives
     - Add the FP-growth leg: for any small generated object set and minimum support, the frequent itemsets equal those of an exhaustive subset enumeration.
     - **Property 17: Mining primitives equal brute-force references**
     - **Validates: Requirements 5.7, 6.3, 9.3, 11.1, 12.1, 12.2, 12.3, 12.4**
-  - [ ] 43.7 Extend the property test for emitted rules
+  - [x] 43.7 Extend the property test for emitted rules
     - Add collections where Field_Groups and Co_Occurrence_Rules meet: every `dependentRequired` entry holds on all non-flagged objects, the emitted Co_Occurrence_Rules together with `required` and the Field_Group cliques derive every selected rule, and none is derivable from the rest. Plant sets of mutually implying fields, some of them overlapping a Field_Group: the cliques count as given, and each remaining maximal set of mutually implying fields contributes exactly one cycle through its fields in code-point order (9.5), whatever the document order.
     - **Property 19: Emitted rules hold and are irredundant**
     - **Validates: Requirements 9.5, 9.6, 11.5, 11.6, 12.6, 12.7, 12.8**
-  - [ ] 43.8 Extend the property test for Technique isolation
+  - [x] 43.8 Extend the property test for Technique isolation
     - Add `groups.fpgrowth_slim` to the toggled set: with it off, no Field_Group entry is emitted, no record names it, and `field_groups` records its Fallback_Behavior.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
-  - [ ] 43.9 Extend the property test for required fields
+  - [x] 43.9 Extend the property test for required fields
     - Add the Base_Field clause: the fields under `required` in each Variant's subschema equal `base_fields(variant)` of 43.1, and every field of `family_base_fields` is under `required` in every branch of the family.
     - **Property 18: Required means always present**
     - **Validates: Requirements 6.1, 9.1, 9.2, 9.7**
+  - As built (2026-12-20):
+    - The module is `src/jsinfer/structure/field_groups.py`. Its `add_dependencies` gives a Variant's node its `required` list, its Field_Groups and its Co_Occurrence_Rules, in that order, and is what the walk calls for each final branch. `deps/cooccurrence.py` already took the cliques as given and merged the entries; it gained `RuleScores.with_rules`. The MDL_Scorer already coded a Field_Group's presence once, so `mdl/scorer.py` is unchanged.
+    - `fpgrowth` is an FP-tree with conditional trees. It keeps the supports of the best `fpgrowth.max_itemsets` itemsets found and does not look below the last of them, which leaves the result unchanged. It stops once more than 32,000 itemsets (or 16 times `fpgrowth.max_itemsets`) are at or above that support, and then returns the best of those found: a set of fields that always occur together has as many frequent subsets as it has subsets. `mine_itemsets` returns the itemsets and whether the search was complete. The code table stops after 200,000 transaction covers. Both limits depend on the transactions only; the decision details hold `itemset_search_stopped` or `code_table_stopped` when one was reached.
+    - The code table is plain Krimp without pruning: cover order is larger itemsets first, then higher support, then code-point order. The gain of a group is the bits its acceptance saved.
+    - A deviation from the task text: when the all-or-none filter excludes an accepted itemset, the code table is built a second time from the itemsets that no object of the Variant breaks, and what it accepts are the candidates. Without this, a group x, y beside a field b that every object with x and y holds is never found: the first table accepts {b, x, y}, which keeps {x, y} out, and the filter then excludes {b, x, y}. The excluded itemsets of the first table are the ones reported.
+    - The `field_groups` Decision_Point arises where a Variant has two or more non-base fields. With the Technique off its entry records the Fallback_Behavior. With the Technique on and nothing retained there is one alternative and no entry is written. The outcome of the retained set is the JSON array of its field arrays, on one line.
+    - `field_groups` is not an always-MDL kind: with `decide.mdl` disabled the retained set is selected by priority (26.7), as the engine does for every other kind without its own criterion.
+    - Variant grouping runs first, so on a collection where it splits the objects by their add-on groups, each Variant holds the group's fields in every object and they are Base_Fields. Field_Groups appear where the Variants are merged or grouping is off.
+    - `groups.fpgrowth_slim` is now registered as implemented, so it is enabled by default. `groups.bmf` in effect without its step still raises `NotImplementedError`. Tests changed for that: the unbuilt kind in `test_decide_engine.py` is now `exclusion_rule`; `test_pipeline_infer.py` turns the Technique off where it tests a missing co-occurrence threshold; `test_resources.py` lists the two new defaults.
+    - Property 13 is `tests/property/test_p13_field_groups.py`; the planted collections are `group_objects` in `tests/strategies.py`. Property 19 has a second test for the Variants where groups and rules meet.
 
 - [ ] 44. Tagged_Unions with per-field decision trees
   - [ ] 44.1 Implement the categorical decision tree with MDL growth and pruning (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/mdl/scorer.py`)
