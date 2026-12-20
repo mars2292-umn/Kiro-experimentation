@@ -112,6 +112,11 @@ DEPENDENT_REQUIRED_F1: Final = "F1 of emitted `dependentRequired` against the so
 register(ThresholdSpec("cooccur.min_support", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (1, 1_000_000), integer=True, grid=quantiles_of("cooccur.min_support")))
 register(ThresholdSpec("cooccur.min_confidence", "rules.cooccurrence", "cooccurrence_rule", DEPENDENT_REQUIRED_F1, (0.0, 1.0), grid=quantiles_of("cooccur.min_confidence")))
 
+# Tagged_Unions (Requirement 10 criteria 3 to 5): the share of a Path's objects a value group of the Discriminator needs
+# for a branch of its own. A share is above 0.
+TAGGED_UNION_F1: Final = "F1 of emitted Discriminator branches against the source schema"
+register(ThresholdSpec("tagged.branch_support", "rules.decision_trees", "discriminator", TAGGED_UNION_F1, (1e-9, 1.0), grid=quantiles_of("tagged.branch_support")))
+
 
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""

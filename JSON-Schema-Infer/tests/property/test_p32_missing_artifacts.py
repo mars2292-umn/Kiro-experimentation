@@ -30,6 +30,7 @@ from tests.pipeline_runs import JUDGMENTS, VALID_THRESHOLDS, Model, artifact, ru
 BAD: dict[str, list[Any]] = {
     "lsh.keyset_jaccard": [-0.1, 1.5, "0.5"], "dbscan.eps": [0, 1.01, None], "dbscan.min_samples": [0, 2.5, True],
     "hdbscan.min_cluster_size": [1, 2.5, "2"], "cooccur.min_support": [0, 1.5, -1], "cooccur.min_confidence": [-1, 1.0001, [0.5]],
+    "tagged.branch_support": [0, 1.2, "0.2"],
 }  # fmt: skip
 """Values outside the admissible range, or no number at all. ``None`` is what an absent value reads as."""
 
@@ -112,5 +113,5 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
     assert result.schema is not None
     assert not {record.technique for record in result.schema.provenance.values()} & lacking.keys()
     assert not {entry["name"] for entry in result.report["thresholds"]} & {name for name, state in states.items() if state != "valid"}
-    if "rules.cooccurrence" in lacking:
+    if "rules.cooccurrence" in lacking and not enabled["groups.fpgrowth_slim"]:  # a Field_Group is written under the same keyword
         assert b'"dependentRequired"' not in result.schema_bytes

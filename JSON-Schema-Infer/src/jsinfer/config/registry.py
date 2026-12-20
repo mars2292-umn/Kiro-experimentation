@@ -151,7 +151,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("structure.array_grammar", "could"),
     # Inter-field rules
     technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),
-    technique("rules.decision_trees", "should", sample_param="sample.trees"),
+    technique("rules.decision_trees", "should", implemented=True, sample_param="sample.trees", thresholds=("tagged.branch_support",)),
     technique("rules.exclusion", "should"),
     technique("rules.keys", "could"),
     technique("rules.fd_ind", "could", sample_param="sample.fd"),
@@ -212,6 +212,7 @@ TIE_RULES: tuple[str, ...] = (
     "no_pattern_then_fewer_subpatterns",
     "open",
     "nearest_observed_extreme",
+    "smallest_name",
     "widening",
 )
 """The names of the description-length tie rules a requirement mandates.
@@ -383,6 +384,8 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         serving=("rules.decision_trees",),
         fallback_doc="none",
         fallback=constant("none"),
+        tie_rule="smallest_name",
+        always_mdl=True,
     ),
     DecisionPointSpec(
         kind="exclusion_rule",

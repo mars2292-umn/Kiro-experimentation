@@ -16,6 +16,10 @@ Technique and ``disabled``.
 With ``groups.fpgrowth_slim`` disabled no Field_Group entry is emitted, no
 record names the Technique, and every ``field_groups`` entry records the
 Fallback_Behavior, which selects no groups.
+
+With ``rules.decision_trees`` disabled no branch is constrained by a
+Discriminator, no record names the Technique, and every ``discriminator``
+entry records the Fallback_Behavior, which selects no Discriminator.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, run, run_collections, 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 PATTERN = "values.pattern"
 GROUPS = "groups.fpgrowth_slim"
+TREES = "rules.decision_trees"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -122,6 +127,13 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
                 assert details["fallback"] == {"technique": GROUPS, "reason": "disabled"} and kind in off
             else:
                 assert GROUPS in {candidate.get("technique") for candidate in entry["candidates"]}
+        if kind == "discriminator":
+            # Compared by description length while the Technique is on; where no candidate may compete nothing is selected and no fallback is named.
+            if TREES in disabled:
+                assert (entry["method"], entry["selected"]) == ("fallback", "none") and kind in off
+                assert details == {"fallback": {"technique": TREES, "reason": "disabled"}}
+            else:
+                assert "fallback" not in details and details["candidates"] and (entry["method"] == "mdl") == (entry["selected"] != "none")
         if kind in off:
             assert entry["method"] == "fallback" and "cutoff" not in entry, entry
             assert entry["selected"] == registry.decision_point(kind).fallback(None)
@@ -135,6 +147,7 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
         assert not disabled & set(named(record)), record
         assert PATTERN not in disabled or not record.get("details", {}).get("pattern_fragment")  # no induced Pattern
         assert GROUPS not in disabled or "group" not in record.get("details", {})  # no Field_Group entry
+        assert TREES not in disabled or "discriminator" not in record.get("details", {})  # no branch of a Discriminator
         kind = record["technique"].removeprefix("fallback:")
         if kind in off and "resolution" in record:
             assert record["resolution"]["method"] == "fallback"

@@ -64,6 +64,7 @@ def test_list_thresholds_of_the_default_bundle_exits_zero(tmp_path: Path) -> Non
     names = [line.split("\t")[0] for line in result.stdout.splitlines()]
     assert result.returncode == 0 and names == [
         "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard",
+        "tagged.branch_support",
     ]  # fmt: skip
     assert all("bundle=" in line for line in result.stdout.splitlines())
     files = opened(result)

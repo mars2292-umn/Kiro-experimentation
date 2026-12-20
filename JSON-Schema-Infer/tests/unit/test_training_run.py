@@ -235,7 +235,7 @@ def test_a_failure_while_the_bundle_is_written_leaves_nothing(here: Path, monkey
 def small(**settings: Any) -> TrainingConfig:
     """A run on the five small schemas, with no artifact that takes long."""
     off = {f"techniques.{model_technique(kind)}": False for kind in JUDGMENT_CLASSES}
-    off |= {f"techniques.{name}": False for name in ("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "rules.cooccurrence")}
+    off |= {f"techniques.{name}": False for name in ("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "rules.cooccurrence", "rules.decision_trees")}
     given = {name.replace("__", "."): value for name, value in settings.items()}
     return TrainingConfig({**NEEDED, "run.workers": 1, "generator.size": {"distribution": "constant", "value": 2}, **off, **given}, Path.cwd())
 

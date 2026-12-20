@@ -63,6 +63,8 @@ PATTERNS_MAX_ALTERNATIVES: Final = "patterns.max_alternatives"
 PATTERNS_ATTEMPT_BUDGET: Final = "patterns.attempt_budget"
 FPGROWTH_MIN_SUPPORT: Final = "fpgrowth.min_support"
 FPGROWTH_MAX_ITEMSETS: Final = "fpgrowth.max_itemsets"
+TREES_MAX_DEPTH: Final = "trees.max_depth"
+TREES_MAX_VALUES: Final = "trees.max_values"
 
 
 @dataclass(frozen=True)
@@ -152,6 +154,9 @@ _count(PATTERNS_ATTEMPT_BUDGET, 200)
 # Field_Groups: the objects of a Variant that hold a key set for it to be frequent, and the frequent key sets kept.
 _count(FPGROWTH_MIN_SUPPORT, 2)
 _count(FPGROWTH_MAX_ITEMSETS, 2_000)
+# The decision trees of the Discriminator search: the splits on the way to a leaf, and the values of a feature that may be tested.
+_count(TREES_MAX_DEPTH, 4)
+_count(TREES_MAX_VALUES, 32)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
 _count(MAX_PASSES, 5)
 # How many rejected documents the check of a Certificate reports.

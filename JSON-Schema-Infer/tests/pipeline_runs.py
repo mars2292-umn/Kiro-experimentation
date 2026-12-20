@@ -28,7 +28,7 @@ from jsinfer.decide.context import make_context
 from jsinfer.pipeline import infer
 from jsinfer.pipeline.infer import Emission, InferenceResult, ValueSource, run_pipeline
 from jsinfer.structure.analyzer import StructureAnalyzer
-from tests.strategies import document_collections, json_values, setting_values, variant_collections
+from tests.strategies import document_collections, json_values, setting_values, tagged_objects, variant_collections
 
 JUDGMENTS = {
     "decide.dm_record_map": "record_or_map", "decide.dm_closed_record": "closed_or_open_record", "decide.dm_tuple_list": "tuple_or_list",
@@ -38,7 +38,7 @@ JUDGMENTS = {
 
 VALID_THRESHOLDS: dict[str, float] = {
     "lsh.keyset_jaccard": 0.5, "dbscan.eps": 0.5, "dbscan.min_samples": 2, "hdbscan.min_cluster_size": 2,
-    "cooccur.min_support": 2, "cooccur.min_confidence": 0.8,
+    "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2,
 }  # fmt: skip
 
 
@@ -92,7 +92,8 @@ def run_collections() -> st.SearchStrategy[list[Any]]:
     arbitrary = st.lists(json_values(max_leaves=6, max_depth=2), min_size=1, max_size=12)
     repeated = st.tuples(st.lists(json_values(max_leaves=5, max_depth=1), min_size=1, max_size=5), st.integers(2, 10)).map(lambda held: held[0] * held[1])
     variants = variant_collections(max_objects=12).map(lambda held: held[0])
-    return st.one_of(document_collections(max_size=50), _linked(), variants, arbitrary, repeated)
+    tagged = tagged_objects(max_per_value=6).map(lambda held: held[0])
+    return st.one_of(document_collections(max_size=50), _linked(), variants, tagged, arbitrary, repeated)
 
 
 def _record_of(keyword: str) -> ProvenanceRecord:

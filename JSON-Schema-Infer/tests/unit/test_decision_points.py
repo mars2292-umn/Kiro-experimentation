@@ -85,6 +85,7 @@ TIE_RULE = {
     "closed_or_open_enum": "open",
     "bound": "nearest_observed_extreme",
     "value_exception": "widening",
+    "discriminator": "smallest_name",
 }
 
 SERVES_NOTHING = "corpus.nearest_schema"

@@ -43,11 +43,13 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
 def test_the_registry_holds_what_the_techniques_name() -> None:
     assert sorted(thresholds.THRESHOLDS) == [
         "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "hdbscan.min_cluster_size", "lsh.keyset_jaccard",
+        "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
     assert named == sorted(thresholds.THRESHOLDS)
     for name, held in thresholds.THRESHOLDS.items():
         kind, objective = ("cooccurrence_rule", "F1 of emitted `dependentRequired` against the source schema") if name.startswith("cooccur.") else (
+            "discriminator", "F1 of emitted Discriminator branches against the source schema") if name.startswith("tagged.") else (
             "variant_grouping", "adjusted Rand index of the grouping against the ground-truth branches")  # fmt: skip
         assert name in registry.TECHNIQUES[held.technique].thresholds and (held.decision_point, held.objective) == (kind, objective)
     assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
@@ -154,4 +156,5 @@ def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: P
         ("cooccur.min_confidence", "rules.cooccurrence", None, "missing"), ("cooccur.min_support", "rules.cooccurrence", None, "missing"),
         ("dbscan.eps", "variants.dbscan", None, "missing"), ("dbscan.min_samples", "variants.dbscan", None, "missing"),
         ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
+        ("tagged.branch_support", "rules.decision_trees", None, "missing"),
     ]  # fmt: skip

@@ -2502,22 +2502,22 @@ Conventions used by every task:
     - `groups.fpgrowth_slim` is now registered as implemented, so it is enabled by default. `groups.bmf` in effect without its step still raises `NotImplementedError`. Tests changed for that: the unbuilt kind in `test_decide_engine.py` is now `exclusion_rule`; `test_pipeline_infer.py` turns the Technique off where it tests a missing co-occurrence threshold; `test_resources.py` lists the two new defaults.
     - Property 13 is `tests/property/test_p13_field_groups.py`; the planted collections are `group_objects` in `tests/strategies.py`. Property 19 has a second test for the Variants where groups and rules meet.
 
-- [ ] 44. Tagged_Unions with per-field decision trees
-  - [ ] 44.1 Implement the categorical decision tree with MDL growth and pruning (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/mdl/scorer.py`)
+- [x] 44. Tagged_Unions with per-field decision trees
+  - [x] 44.1 Implement the categorical decision tree with MDL growth and pruning (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/mdl/scorer.py`)
     - `fit_tree(features, target, ctx)` builds a tree of binary splits `P == v` over categorical features, where each feature is one scalar sibling property and an absent property is its own category; only the `trees.max_values` most frequent values of a feature may be tested, and depth is limited by `trees.max_depth` (register both Resource_Parameters, defaults 32 and 4).
     - Add the tree's description length to the MDL_Scorer, built from the primitive codes of 19: per internal node one kind bit plus `UNI(#features) + UNI(#testable values)`, per leaf one kind bit plus `CAT(target class counts)` over its objects, added with the scorer's order-independent summation.
     - Grow greedily, taking at each leaf the split with the largest decrease and stopping when no split lowers the description length; then post-prune bottom-up, collapsing a split whenever collapsing lowers it. The retained splits are those left after pruning, so each one lowers the total compared with the same tree without it.
     - Scan candidate splits in canonical order (property name, then canonical value order), so ties and results do not depend on document order.
     - Unit tests: a perfectly predictive property, a noisy property whose split is pruned, the depth limit, the value limit, and a constant target (no split).
     - _Requirements: 10.2_
-  - [ ] 44.2 Train the trees at each object Path and report Discriminator candidates (`src/jsinfer/deps/tagged_unions.py`)
+  - [x] 44.2 Train the trees at each object Path and report Discriminator candidates (`src/jsinfer/deps/tagged_unions.py`)
     - At each object Path, train on the non-flagged objects one tree per field-presence target (a field present in at least one but not every non-flagged object at the Path) and, where the Structure_Analyzer split the objects into two or more Variants, one tree with Variant membership as the target.
     - When the Path has more objects than `sample.trees`, train on a seeded uniform sample of exactly that many drawn with `rng("rules.decision_trees", path)` and record sampled and total counts.
     - Derive the value groups of each tested property over all trees at the Path: a maximal set of its observed values that no retained split separates (each tested value alone, all untested values together).
     - Report a property as a Discriminator candidate when a retained split tests it, it is present in every non-flagged object at the Path (all objects, not only the sample), and all its values there are JSON strings, integers, or booleans; record each candidate in the Inference_Report with the description length the MDL_Scorer assigns to the Path's non-flagged objects partitioned by the candidate's value groups.
     - Unit tests: a `type` property that predicts three optional fields, a predictive property missing from one object (not a candidate), a property with a non-integral number value (not a candidate), and value groups from two retained splits.
     - _Requirements: 10.1, 10.2, 26.4, 29.8_
-  - [ ] 44.3 Select the Discriminator and register the branch-support threshold (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/learn/trainer.py`)
+  - [x] 44.3 Select the Discriminator and register the branch-support threshold (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/learn/trainer.py`)
     - Register the Learned_Threshold `tagged.branch_support` with its `ThresholdSpec`: Technique `rules.decision_trees`, Decision_Point `discriminator`, admissible range (0, 1], candidate grid (quantiles of the observed value-group Support ratios plus the range ends), and the objective name `tagged_union_f1`.
     - Add the objective function `tagged_union_f1` to the `OBJECTIVES` registry of the Trainer (32): F1 of the Tagged_Union branches against the source schema. Build its `ValidationExamples` from validation-split collections only, one (collection, Path, truth) triple per object Path whose source schema has Discriminator branches, with the source branches' Discriminator values as truth; for a threshold value the function takes the dedicated value groups that the candidates of 44.2 yield at the Path and compares them with the truth, so it needs no emitted schema.
     - A candidate is eligible when at least one of its value groups has a Support ratio (non-flagged objects at the Path carrying a value of the group, divided by the non-flagged objects at the Path) at or above the threshold.
@@ -2525,7 +2525,7 @@ Conventions used by every task:
     - With `rules.decision_trees` disabled, or the threshold missing or invalid in the Model_Bundle, report no candidates and select no Discriminator at any Path, so no Discriminator-constrained branch is emitted and the Path is emitted as the Variants of Requirement 5; record the Fallback_Behavior and, for a missing or invalid threshold, the substitution with its reason.
     - Unit tests: two candidates with different description lengths, a tie broken by name, no eligible candidate, and the disabled and missing-threshold cases, and `fit_threshold` returning a record for `tagged.branch_support` on the fixture corpus.
     - _Requirements: 10.3, 10.6, 20.6, 20.7_
-  - [ ] 44.4 Emit the Tagged_Union branches and wire Discriminator detection into the walk (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/structure/analyzer.py`)
+  - [x] 44.4 Emit the Tagged_Union branches and wire Discriminator detection into the walk (`src/jsinfer/deps/tagged_unions.py`, `src/jsinfer/structure/analyzer.py`)
     - Run detection at the Discriminator call point of the walk (25), after Merge-or-Split and before the branches' children are inferred; when a Discriminator is selected its value groups replace the Variant branches, and each branch's children are inferred from the view of the objects carrying the group's values. The search reads sibling values before the children's value-level flags are known; document this approximation in the module.
     - Emit one dedicated branch per value group whose Support ratio meets `tagged.branch_support`: the Discriminator constrained with `const` (single value) or `enum` (several), and `required` listing the Base_Fields plus every field present in all non-flagged objects carrying a value of the group.
     - Emit one fallback branch that requires only the Base_Fields for all below-threshold groups, with the Discriminator constrained by `enum` to their values. When the Value_Inferrer does not judge the Discriminator's Path a Closed_Enum, emit the fallback branch even with no below-threshold group and constrain its Discriminator to every value not assigned to a dedicated branch, as `not: {"enum": [dedicated values]}` in place of the `enum`; that inner `enum` shares the Discriminator's Provenance_Record. An empty fallback branch still records its `properties` and `required` entries.
@@ -2533,14 +2533,24 @@ Conventions used by every task:
     - Each branch Constraint carries the Discriminator's Provenance_Record with `details.branch` naming its value group; at a mixed-type node the remaining-types branch takes the Discriminator decision's record. Set `rules.decision_trees` to implemented (superlinear, sample parameter `sample.trees`, threshold `tagged.branch_support`).
     - Unit tests: three dedicated branches, a below-threshold group folded into the fallback, the open-enum fallback with `not`, a multi-value group emitted with `enum`, and each object matching exactly one branch under the Validator.
     - _Requirements: 10.4, 10.5, 10.7, 10.8, 5.5_
-  - [ ] 44.5 Write property test for Tagged_Union exactness
+  - [x] 44.5 Write property test for Tagged_Union exactness
     - Generate collections with a planted Discriminator, rare Discriminator values, an open Discriminator value set, and decoy properties; run with `structure.shared_defs` and `structure.recursion` off so branches are read at their own Path.
     - **Property 20: Tagged unions are exact**
     - **Validates: Requirements 10.1, 10.2, 10.4, 10.5, 10.7, 10.8**
-  - [ ] 44.6 Extend the property test for Technique isolation
+  - [x] 44.6 Extend the property test for Technique isolation
     - Add `rules.decision_trees` to the toggled set: with it off, no Discriminator-constrained branch is emitted, no record names it, and `discriminator` records its Fallback_Behavior.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
+  - As built (2026-12-20):
+    - The tree grows by the bits of the target classes (`CAT` per leaf) and is pruned by the full length (`MDLScorer.tree_bits`): a split is kept only when the tree with it is shorter. A field's own tree does not use the field as a feature.
+    - The objective registry is in `src/jsinfer/learn/fitting.py`, where the other objectives are, not in `trainer.py`. The objective is registered under the text "F1 of emitted Discriminator branches against the source schema" (constant `TAGGED_UNION_F1`), as the other objectives are named by their description. Its examples mine the candidates without Variants, so the Variant-membership tree takes no part in fitting.
+    - A source schema declares a Discriminator where two or more object branches of one `anyOf` or `oneOf` each fix the same property by `const` or `enum` to values no other branch names; the first such property in code-point order is the truth.
+    - A `discriminator` entry is written where there is a candidate (all candidates listed, with `eligible`), and with the Technique not in effect where a tree could have been trained. Where there are candidates and none is eligible the entry selects nothing and names no fallback.
+    - The Closed_Enum judgment of the Discriminator is the Value_Inferrer's over all objects of the Path, taken without recording; `details.closed_enum` of the branch records holds it. Values seen once each usually leave the set open, so rare values go to a fallback with `not` more often than to one with `enum`.
+    - The fallback branch is never closed and gets no Field_Groups or rules. The untested values of a Discriminator are one value group, which becomes one dedicated branch with an `enum` when it reaches the threshold.
+    - With a Model_Bundle that lacks `tagged.branch_support` (the default bundle does) the Technique is not in effect: runs gain `discriminator` fallback entries and one substitution, and no branch changes.
+    - `_unrecorded` of `values/inferrer.py` is now `unrecorded`; the tie rule `smallest_name` is new in the engine; `VALID_THRESHOLDS` of the test runs holds the new threshold, so the whole-run properties exercise the step.
+    - Property 20 reads the Closed_Enum judgment from the branch records, and checks the clause on the splits on `fit_tree` (a tree with a split is shorter than the single leaf; a tree of one split has the length computed in the test).
 
 - [ ] 45. Exclusion mining
   - [ ] 45.1 Mine maximal Exclusion_Rule candidates (`src/jsinfer/deps/exclusions.py`)

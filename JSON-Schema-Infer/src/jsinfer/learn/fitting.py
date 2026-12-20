@@ -24,6 +24,13 @@ The objectives
     examples together. Where no schema declares an entry that could be found, there is no example: every value
     would score 0.
 
+    *Tagged_Unions.* An example is a Path of a collection at which the schema has an ``anyOf`` or ``oneOf`` whose
+    object branches each fix one common property to values of their own (``const`` or ``enum``), and the documents
+    hold an object. The trees are trained on the objects once. For a value, the candidate that would be selected
+    gives its dedicated value groups, and the F1 compares them, over all examples together, with the value sets of
+    the declared branches as the objects show them. No Variant tree is trained here: the Variants depend on other
+    Learned_Thresholds.
+
 What does not depend on the value (the flattened objects, their signatures, the description lengths, the mined and
 judged rules) is kept in ``ValidationExamples.cache``.
 """
@@ -41,7 +48,7 @@ from jsinfer.bench.splits import VAL
 from jsinfer.config import thresholds
 from jsinfer.config.resources import CHUNK_SIZE, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
-from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, VARIANT_ARI, ThresholdSpec
+from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import Path
 from jsinfer.core.provenance import laplace
@@ -52,6 +59,7 @@ from jsinfer.decide.context import InferenceContext, make_context
 from jsinfer.decide.engine import MDL_TECHNIQUE
 from jsinfer.deps.cooccurrence import MIN_CONFIDENCE, MIN_SUPPORT, Pair, cooccurrence, derives, mine, reduce_rules, select, supported
 from jsinfer.deps.presence import Presence, presence
+from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, DiscriminatorCandidate, mine_candidates
 from jsinfer.io.load import load_schema
 from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
 from jsinfer.learn.labels import SchemaGraph
@@ -380,3 +388,114 @@ def dependent_required_f1(val: ValidationExamples, spec: ThresholdSpec, value: f
 
 
 register_objective(DEPENDENT_REQUIRED_F1, dependent_required_f1, _cooccurrence_examples)
+
+
+# ---------------------------------------------------------------------------
+# Tagged_Unions
+# ---------------------------------------------------------------------------
+
+ValueSet = frozenset[tuple[str, Any]]
+"""Discriminator values, each with the name of its type, so that ``1`` and ``true`` differ."""
+
+
+@dataclass(frozen=True, eq=False)
+class _Union:
+    """The objects of an example, and the Discriminator the schema declares for them with the values of each branch."""
+
+    objects: View
+    name: str
+    branches: tuple[ValueSet, ...]  # of the declared values, those some object holds; a branch none of whose values occurs is left out
+
+
+def _keyed(values: Iterable[Any]) -> ValueSet:
+    return frozenset((type(value).__name__, value) for value in values)
+
+
+def _fixed_values(graph: SchemaGraph, branch: Any, name: str) -> ValueSet | None:
+    """The values a branch fixes the property to, by ``const`` or ``enum`` of strings, integers and booleans."""
+    for node in graph.about(branch):
+        held = node.kw.get("properties", {}).get(name) if node.boolean is None else None
+        for below in graph.about(held) if held is not None else ():
+            values = [below.kw["const"]] if "const" in below.kw else below.kw.get("enum")
+            if values and all(isinstance(value, str | int) for value in values):
+                return _keyed(values)
+    return None
+
+
+def declared_discriminator(graph: SchemaGraph, nodes: Sequence[Any]) -> tuple[str, tuple[ValueSet, ...]] | None:
+    """The Discriminator branches the schema declares at a Path: the first property, in code-point order, that
+    each of two or more object branches of one ``anyOf`` or ``oneOf`` fixes to values no other branch names."""
+    for node in nodes:
+        for keyword in ("anyOf", "oneOf"):
+            branches = [branch for branch in node.kw.get(keyword, ()) if graph.describes_object(branch)] if node.boolean is None else []
+            if len(branches) < 2:  # noqa: PLR2004
+                continue
+            names = sorted({name for branch in branches for about in graph.about(branch) if about.boolean is None for name in about.kw.get("properties", {})})
+            for name in names:
+                fixed = [_fixed_values(graph, branch, name) for branch in branches]
+                if all(held is not None for held in fixed) and sum(len(held) for held in fixed if held) == len(frozenset().union(*(held or () for held in fixed))):
+                    return name, tuple(held for held in fixed if held is not None)
+    return None
+
+
+def _tagged_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per collection and Path where the schema declares Discriminator branches and the documents hold an object."""
+    examples = []
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        graph = SchemaGraph(load_schema(collection.schema))
+        nodes = graph.walk(int(config.resources[SYNTH_MAX_DEPTH]), int(config.resources[SYNTH_MAX_NODES]))
+        values = observed_values(schema_paths(collection.labels), collection.values())
+        for path in sorted(nodes):
+            objects = [value for value in values.get(path, ()) if isinstance(value, dict)]
+            declared = declared_discriminator(graph, nodes[path]) if objects else None
+            if declared is None:
+                continue
+            name, branches = declared
+            seen = _keyed(value[name] for value in objects if name in value and isinstance(value[name], str | int))
+            examples.append(ValidationExample(collection, path, _Union(_view_of(objects, path, config), name, tuple(held & seen for held in branches if held & seen))))
+    val = ValidationExamples(tuple(examples), config, training_data, {BRANCH_SUPPORT: []})
+    # The grid: the Support ratios of the value groups the trees give. They do not depend on the value tried.
+    for number in range(len(val)):
+        val.statistics[BRANCH_SUPPORT].extend(group.ratio for candidate in _tagged_candidates(val, number) for group in candidate.groups)  # type: ignore[attr-defined]
+    return val
+
+
+def _tagged_candidates(val: ValidationExamples, number: int) -> tuple[DiscriminatorCandidate, ...]:
+    """The Discriminator candidates of one example, mined once."""
+    key = (BRANCH_SUPPORT, number)
+    if key not in val.cache:
+        spec = thresholds.spec(BRANCH_SUPPORT)
+        ctx = _trial(val, {BRANCH_SUPPORT: spec.admissible[1]}, {spec.technique: True})
+        with single_threaded():
+            val.cache[key] = mine_candidates(val[number].truth.objects, (), ctx).candidates
+    return val.cache[key]
+
+
+def tagged_union_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of the dedicated value groups against the declared Discriminator branches, over all examples together.
+
+    For each example the candidate with the lowest description length among those with a value group at or above
+    ``value`` is taken, the smallest name on a tie, as the Decision_Point selects it; its groups at or above
+    ``value`` are what would be emitted as dedicated branches. A group is correct when it is the Discriminator the
+    schema declares and holds exactly the observed values of one declared branch.
+    """
+    declared = emitted = correct = 0
+    for number, example in enumerate(val):
+        truth = example.truth
+        declared += len(truth.branches)
+        eligible = [candidate for candidate in _tagged_candidates(val, number) if candidate.eligible(value)]
+        if not eligible:
+            continue
+        selected = min(eligible, key=lambda candidate: (candidate.score.total, candidate.name))
+        groups = [_keyed(group.values) for group in selected.groups if group.ratio >= value]
+        emitted += len(groups)
+        correct += sum(1 for group in groups if selected.name == truth.name and group in truth.branches)
+    if not correct:
+        return 0.0
+    recall, precision = correct / declared, correct / emitted
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(TAGGED_UNION_F1, tagged_union_f1, _tagged_examples)

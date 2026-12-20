@@ -664,8 +664,10 @@ def invalid_settings(draw: st.DrawFn) -> tuple[str, Any, str]:
     if kind == "technique":
         return TECHNIQUES_PREFIX + draw(st.sampled_from(["nope.x", "values.typo", "decide", "structure.records"])), draw(st.booleans()), kind
     if kind == "range":
-        name = draw(st.sampled_from(["seed", *sorted(resources.RESOURCES)]))
-        return name, draw(st.integers(-(10**6), -1 if name == "seed" else 0)), kind
+        # The integer parameters with a least value and no greatest one: the message then names the least value.
+        least = {name: int(spec.range[0]) for name, spec in resources.RESOURCES.items() if spec.type is int and spec.range[0] is not None and spec.range[1] is None}
+        name = draw(st.sampled_from(["seed", *sorted(least)]))
+        return name, draw(st.integers(-(10**6), -1 if name == "seed" else least[name] - 1)), kind
     name = draw(st.sampled_from(sorted(default_settings())))
     # None and a dict are of no setting's type; text is the type of two settings and a list that of one.
     wrong = [None, {"a": 1}, 1.5] if name in ("model_bundle", "input.ordering_key", "corpus.exclude_ids") else _WRONG_TYPES
@@ -1601,3 +1603,46 @@ def group_objects(draw: st.DrawFn, max_objects: int = 12, implications: bool = F
             held |= {b for a, b in implied if a in held}
         objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
     return objects * draw(st.integers(1, 6))
+
+
+_DISCRIMINATOR_VALUES: list[list[Any]] = [["circle", "square", "line", "dot"], [1, 2, 3, 4], [True, False], ["a", 1, "b", 2]]
+
+
+@st.composite
+def tagged_objects(draw: st.DrawFn, max_per_value: int = 10) -> tuple[list[dict[str, Any]], str]:
+    """The objects of a Path with a planted Discriminator, and the Discriminator's name.
+
+    The property ``type`` holds one of two to four values (strings, integers
+    or booleans). Each value has fields of its own, which an object with the
+    value always holds; two values may share a field. Up to two fields are
+    held by every object. Up to two decoy properties hold values that do not
+    depend on ``type``, and a decoy may be absent from some objects. The
+    objects are repeated a drawn number of times.
+
+    Then, by draws: up to two rare values of ``type``, in one or two objects
+    each, and an open value set, six further values seen once each. Those
+    objects hold the fields of every object and decoys only.
+    """
+    name = "type"
+    values = draw(st.sampled_from(_DISCRIMINATOR_VALUES))
+    values = values[: draw(st.integers(2, len(values)))]
+    names = draw(st.lists(st.sampled_from(_FIELD_NAMES), min_size=3, max_size=8, unique=True))
+    base = names[: draw(st.integers(0, 2))]
+    decoys = draw(st.lists(st.sampled_from(["decoy", "flag"]), max_size=2, unique=True))
+    own = [draw(st.lists(st.sampled_from(names[len(base) :]), min_size=1, max_size=2, unique=True)) for _ in values]
+
+    def filled(value: Any, fields: list[str]) -> dict[str, Any]:
+        held: dict[str, Any] = {name: value, **{field: draw(st.integers(0, 3)) for field in [*base, *fields]}}
+        for decoy in decoys:
+            if decoy == "flag" or draw(st.booleans()):
+                held[decoy] = draw(st.sampled_from([True, False, "u", "v"]))
+        return held
+
+    objects = [filled(value, fields) for value, fields in zip(values, own, strict=True) for _ in range(draw(st.integers(2, max_per_value)))]
+    objects = objects * draw(st.integers(1, 3))
+    rare = ["rare", "odd"] if isinstance(values[0], str) else [90, 91]
+    for value in rare[: draw(st.integers(0, 2))]:
+        objects += [filled(value, []) for _ in range(draw(st.integers(1, 2)))]
+    if draw(st.booleans()):
+        objects += [filled(f"open{number}" if isinstance(values[0], str) else 100 + number, []) for number in range(6)]
+    return draw(st.permutations(objects)), name

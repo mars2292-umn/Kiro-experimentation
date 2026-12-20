@@ -347,6 +347,19 @@ class MDLScorer:
         names = sorted(properties) if properties is not None else [view.store.keys[key] for key in stats.key_ids.tolist()]
         return self._presence(objects, names, set(required), _implications(rules))
 
+    def tree_bits(self, testable: Sequence[int], leaves: Sequence[Sequence[int]], n_features: int) -> float:
+        """The description length of a decision tree over categorical features.
+
+        ``testable`` holds, for each split, how many values of its feature
+        may be tested, and ``leaves`` the target class counts of each leaf.
+        A split costs one bit to say that it is one, ``UNI(#features)`` and
+        ``UNI(#testable values)``; a leaf costs one bit and ``CAT`` of its
+        class counts. The sum does not depend on the order of either list.
+        """
+        terms = [1.0 + UNI(n_features) + UNI(count) for count in testable]
+        terms += [1.0 + CAT(counts) for counts in leaves]
+        return math.fsum(terms)
+
     def expected_exception_bits(self, f1: int, singleton_rows: View) -> float:
         """``f1`` times the mean universal cost of the singleton rows: the Good-Turing charge of a closed candidate.
 

@@ -189,6 +189,11 @@ def tie_nearest_observed_extreme(candidate: Candidate, dp: DecisionPoint) -> Any
     return (0, abs(exact(limit) - exact(dp.details["extreme"])))
 
 
+def tie_smallest_name(candidate: Candidate, dp: DecisionPoint) -> Any:
+    """The property whose name comes first in code-point order."""
+    return candidate.label
+
+
 def tie_widening(candidate: Candidate, dp: DecisionPoint) -> Any:
     return 1 if candidate.bears_exceptions else 0
 
@@ -200,6 +205,7 @@ TIE_RULES: Final[dict[str, Callable[[Candidate, DecisionPoint], Any]]] = {
     "no_pattern_then_fewer_subpatterns": tie_no_pattern_then_fewer_subpatterns,
     "open": _tie_outcome("open"),
     "nearest_observed_extreme": tie_nearest_observed_extreme,
+    "smallest_name": tie_smallest_name,
     "widening": tie_widening,
 }
 """The function behind each tie-rule name of the registry."""

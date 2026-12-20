@@ -54,12 +54,13 @@ from jsinfer.core.workers import run_chunks, single_threaded
 from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
 from jsinfer.decide.engine import Decision, DecisionEngine
 from jsinfer.deps.presence import presence
+from jsinfer.deps.tagged_unions import TaggedUnion, discriminator, finish, tagged_nodes
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.arrays import array_node, tuple_or_list
 from jsinfer.structure.field_groups import FieldGroup, add_dependencies, select_groups
 from jsinfer.structure.nodes import Built, type_record
 from jsinfer.structure.record_map import RecordMapOutcome, closed_or_open, map_node, record_or_map
-from jsinfer.structure.variants import VariantOutcome, find_variants, variant_nodes
+from jsinfer.structure.variants import find_variants, variant_nodes
 from jsinfer.values.inferrer import ValueInferrer
 
 if TYPE_CHECKING:
@@ -81,13 +82,23 @@ class _Branch:
     index: int
 
 
+@dataclass(frozen=True, eq=False)
+class _Tagged:
+    """A Tagged_Union whose branches are completed once their children are inferred."""
+
+    union: TaggedUnion
+    base: tuple[str, ...]  # the Base_Fields of the Path: what every object there holds
+    total: int  # the rows of the Path, among which the Support of a branch is counted
+
+
 @dataclass
 class _Objects:
     """The object part of a Path."""
 
     built: Built
     branches: list[_Branch] = field(default_factory=list)  # one per Variant of a Record; none for a Map
-    split: Decision | None = None  # the Merge-or-Split decision, when it left two or more Variants
+    split: Decision | None = None  # the decision that left two or more branches: Merge-or-Split, or the Discriminator's
+    tagged: _Tagged | None = None  # the Tagged_Union of the Path, when a Discriminator was selected
 
 
 @dataclass
@@ -104,6 +115,7 @@ class _Step:
 
     built: Built
     branches: list[_Branch] = field(default_factory=list)
+    tagged: _Tagged | None = None
 
 
 class StructureAnalyzer:
@@ -168,13 +180,17 @@ class StructureAnalyzer:
         objects = self._objects(view.of_type(JType.OBJECT), len(view), ctx) if n_objects else None
         arrays = self._arrays(view.of_type(JType.ARRAY), ctx) if n_arrays else None
         scalars = self._scalars(view, ctx) if n_objects + n_arrays < len(view) else None
-        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches if objects is not None else [])
+        if objects is None:
+            return _Step(_lay_out(view, objects, arrays, scalars))
+        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged)
 
     def _close(self, step: _Step, ctx: InferenceContext) -> None:
         """What is mined on each Record branch after its children are inferred (6, and 9.1 to 9.9)."""
         for branch in step.branches:
             add_dependencies(step.built, branch.node, branch.objects, ctx, branch.index)
             self._exclusion_rules(branch, ctx)
+        if step.tagged is not None:
+            finish(step.built, step.tagged.union, step.tagged.base, step.tagged.total)
 
     def _scalars(self, view: View, ctx: InferenceContext) -> _Scalars:
         found = ValueInferrer().infer_scalar(view, ctx)
@@ -195,7 +211,13 @@ class StructureAnalyzer:
             return _Objects(map_node(objects, outcome, ctx))
         closed_or_open(objects, outcome, ctx)
         variants = find_variants(objects, ctx)
-        self._discriminator(objects, variants, ctx)
+        union = discriminator(objects, variants.views, ctx)
+        if union is not None:
+            # The value groups of the Discriminator replace the Variants. The fallback branch, the last when there
+            # is one, is not mined: it requires the Base_Fields of the Path only.
+            built = tagged_nodes(objects, outcome, union, total)
+            branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(union.nodes, union.views, strict=False)) if index < len(union.dedicated)]
+            return _Objects(built, branches, union.decision, _Tagged(union, presence(objects).required, total))
         built = variant_nodes(objects, outcome, variants, total)
         split = len(variants.views) > 1
         nodes = built.node.kw["anyOf"] if split else [built.node]
@@ -214,10 +236,6 @@ class StructureAnalyzer:
     def _hybrid_partition(self, objects: View, outcome: RecordMapOutcome, ctx: InferenceContext) -> None:
         """Part of the keys are fields and the others data (4.5): a partition that replaces the Record-or-Map outcome."""
         call_point(ctx, "record_map_partition")
-
-    def _discriminator(self, objects: View, variants: VariantOutcome, ctx: InferenceContext) -> None:
-        """A field whose value tells the Variants apart (10): its value groups replace the Variants."""
-        call_point(ctx, "discriminator")
 
     def _exclusion_rules(self, branch: _Branch, ctx: InferenceContext) -> None:
         """Fields that never occur together (11), mined after the Co_Occurrence_Rules."""

@@ -233,7 +233,7 @@ def _apply(bound: BoundDecision, kw: dict[str, Any], records: dict[str, Provenan
         kw[bound.keyword], records[bound.keyword] = bound.limit, bound.record
 
 
-def _unrecorded(ctx: InferenceContext) -> InferenceContext:
+def unrecorded(ctx: InferenceContext) -> InferenceContext:
     """The same context writing to a report of its own, for a decision that is tried and not kept."""
     shadow = replace(ctx, report=ReportBuilder())
     shadow.engine = DecisionEngine(shadow)
@@ -292,7 +292,7 @@ class ValueInferrer:
 
         def open_bounds() -> dict[str, Any]:
             # What the open Path would hold, found without recording: a Closed_Enum decides no bound.
-            return {bound.keyword: bound.limit for bound in bounds(_unrecorded(ctx)) if bound.limit is not None}
+            return {bound.keyword: bound.limit for bound in bounds(unrecorded(ctx)) if bound.limit is not None}
 
         enum: EnumDecision = decide_enum(scalars, typed[0], ctx, shared=shared, open_bounds=open_bounds)
         if enum.closed and enum.keyword is not None and enum.record is not None:
