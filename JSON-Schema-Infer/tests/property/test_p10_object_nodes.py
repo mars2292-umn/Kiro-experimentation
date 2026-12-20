@@ -21,8 +21,10 @@ them gives, against the decisions its own report records. Two more stubs
 keep all objects at one Path and in one node: arrays are Lists, and Variants
 merge (Properties 14, 11 and 12 cover the other outcomes).
 
-The hybrid clause and the ``propertyNames`` clause have no producer yet: the
-test checks that neither keyword is emitted, and tasks 47 and 42 extend it.
+A Map may hold a key Constraint under ``propertyNames``: it accepts every
+key of every object at the Path, and a Record holds none. The hybrid clause
+has no producer yet: the test checks that ``patternProperties`` is not
+emitted, and task 47 extends it.
 """
 
 from __future__ import annotations
@@ -92,10 +94,11 @@ def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: An
     """The Record, Map and closed-Record clauses on an emitted object node; returns the class the report gives it."""
     here = {entry["kind"]: entry for entry in decisions if entry["path"] == "$[*]"}
     kind = here["record_or_map"]["selected"] if keys else "record"
-    assert "patternProperties" not in node and "propertyNames" not in node
+    assert "patternProperties" not in node and ("propertyNames" not in node or kind == "map")
     compiled = ctx.validator.compile(node)
     assert all(ctx.validator.is_valid(compiled, value) for value in objects)
     if kind == "map":
+        check_names(node, ctx, keys)
         assert isinstance(node["additionalProperties"], dict) and "properties" not in node and "required" not in node
         assert "closed_or_open_record" not in here
         return kind
@@ -107,6 +110,15 @@ def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: An
     for value in objects[:3]:
         assert ctx.validator.is_valid(compiled, {**value, "not-observed": 0}) == (not closed)
     return kind
+
+
+def check_names(node: dict[str, Any], ctx: Any, keys: list[str]) -> None:
+    """The Map clause on key Constraints: a ``propertyNames`` Constraint accepts every key of every object at the Path."""
+    if "propertyNames" in node:
+        names = node["propertyNames"]
+        assert len(names) == 1 and set(names) <= {"format", "pattern"}
+        compiled = ctx.validator.compile(names)
+        assert all(ctx.validator.is_valid(compiled, key) for key in keys), (names, keys)
 
 
 # Feature: json-schema-inference, Property 10: Object nodes match their classification
@@ -152,7 +164,8 @@ def test_object_nodes_match_their_classification(
     node, document = built.node, node_to_document(built.node)
     compiled = ctx.validator.compile(document)
     assert all(ctx.validator.is_valid(compiled, value) for value in objects)
-    assert "patternProperties" not in document and "propertyNames" not in document and "required" not in document
+    assert "patternProperties" not in document and "required" not in document
+    assert "propertyNames" not in document or not outcome.is_record
 
     if outcome.is_record:
         # `properties` lists exactly the observed keys, each inferred from the values of that key.
@@ -197,8 +210,11 @@ def test_object_nodes_match_their_classification(
         assert entry_of(ctx, "closed_or_open_record") is None
         sizes = [len(value) for value in objects]
         assert document.get("minProperties", 0) <= min(sizes) and document.get("maxProperties", max(sizes)) >= max(sizes)
-    # Every Constraint of the node has its record.
-    assert {constraint.keyword for constraint in built.records} == set(node.kw)
+        check_names(document, ctx, keys)
+    # Every Constraint of the node has its record, and the one inside `propertyNames` shares that of `propertyNames`.
+    assert {constraint.keyword for constraint in built.records if constraint.nid == node.nid} == set(node.kw)
+    inside = [record for constraint, record in built.records.items() if constraint.nid != node.nid]
+    assert len(inside) == ("propertyNames" in node.kw) and all(record is built.records[next(c for c in built.records if c.keyword == "propertyNames")] for record in inside)
 
     # The walk and the whole run on the same documents.
     values = {f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}

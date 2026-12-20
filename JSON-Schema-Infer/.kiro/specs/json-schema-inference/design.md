@@ -157,7 +157,7 @@ src/jsinfer/
                          # arrays.py, shared_defs.py
   deps/                  # presence.py, cooccurrence.py, tagged_unions.py, exclusions.py, keys.py
   values/                # inferrer.py, types.py, latent.py, formats.py, semantic.py,
-                         # patterns.py (safe regex AST + induction), enums.py, bounds.py
+                         # patterns.py (safe regex AST), induction.py (pattern induction), enums.py, bounds.py
   robust/                # outliers.py, versions.py
   corpus/                # normalize.py, index.py, advisor.py
   learn/                 # features.py (shared featurizers), decision_models.py, labeling_functions.py,
@@ -356,12 +356,24 @@ The enum is decided after the string Constraint so that the open candidate is co
 
 Format checks run once per distinct value through cached validators `{"format": f}` with `validate_formats=True`. A `hostname` candidate also needs one satisfying string with two or more labels and a letter in the last one (13.10): single-label hostnames are ordinary words, and `1.5`, `1.2.3` and `192.168.0.1` satisfy the Format without being domain names, so they are no evidence of it. The rule rides in a spare bit of the cached verdict mask, so it costs nothing extra.
 
-**Pattern induction** (`values/patterns.py`) is FlashProfile-style:
+**Pattern induction** (`values/induction.py`) is FlashProfile-style. It is a module of its own because `values/patterns.py`, the safe regex AST, imports no other module and no regex engine.
 
 - Each string is tokenized into atoms: maximal runs of `[0-9]`, `[a-z]`, `[A-Z]`, and single literal characters. Strings are grouped into profiles by atom-class sequence.
 - Each profile yields sub-patterns at increasing generality: exact run lengths, then `{min,max}` ranges, then class widening (`[0-9]` or `[a-z]` → `[A-Za-z]` → `[0-9A-Za-z]`), then `+`.
 - Profiles are merged greedily by smallest DL increase until at most `patterns.max_alternatives` remain.
 - Every candidate is checked against all distinct values with the Validator (14.7). Induction stops at `patterns.attempt_budget` candidates (14.8).
+
+As built, a **rung** is a class level (as observed, letters widened, letters and digits widened), a way of writing run lengths (exact, range, `+`), and a limit on the sub-patterns; `induce_at(strings, rung)` is a function of the set of strings alone, which is what Document_Support re-runs on the other folds. The rungs in order:
+
+1. Exact lengths at the observed classes: one group per class sequence and vector of run lengths. While there are more groups than the limit, the two groups of one class sequence whose union costs least (its part of `M_re` plus its strings under the character code, minus the same for the two) are merged, their lengths becoming a range. The rung is taken with the limit `patterns.max_alternatives` and then with each smaller limit down to 1, so candidates of fewer sub-patterns compete too. It gives no Pattern for more than 64 groups (the merge is quadratic; the range rung covers such strings).
+2. `{min,max}` ranges at each of the three class levels: one sub-pattern per class sequence at that level.
+3. `+` at each of the three class levels.
+
+A rung gives no Pattern when the strings have more class sequences at its level than its limit: literals are never generalized, so sub-patterns of different class sequences are merged only by the wider class levels. At a wider level neighbouring runs of one class are one run, so a string still splits in one way. A run longer than 1,000 is written `+`, to stay inside the fragment, and a string holding a lone surrogate has no Pattern. Candidates that print alike are evaluated once.
+
+Selection (14.2) offers the retained, non-withheld candidates and the candidate "no Pattern", which holds the type and the length bounds the Path would get without a Pattern. The entry of the decision carries `step: pattern induction`, the number of candidates evaluated, the sample when one was drawn, and `attempt_budget_exhausted` when the budget ended the induction. With `values.pattern` not in effect the entry is the Fallback_Behavior with the indicator `values.pattern` (a Decision_Point may name the serving Technique whose step it is, `DecisionPoint.absent`); with no serving Technique in effect it is the kind's one fallback entry, naming the first of them. Re-induction in the soundness stage (`reinduce`) takes the candidate with the lowest description length over the strings alone, fewer sub-patterns and then the earlier rung on a tie, and has no "no Pattern" option: removal is the table's next row.
+
+For the keys of a Map (4.4), `key_constraint` runs Format detection and then induction over the keys, each key counted once per object that holds it, and scores a candidate as the Map node with the Constraint under `propertyNames`, so the keys are coded under it.
 
 Patterns are printed from a **safe regex AST**:
 

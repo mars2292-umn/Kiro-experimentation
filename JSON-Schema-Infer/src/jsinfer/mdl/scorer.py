@@ -474,6 +474,19 @@ class MDLScorer:
             return STR(source if isinstance(source, str) else str(source))
         return self._regex_model(ast)
 
+    def regex_bits(self, ast: patterns.Ast) -> float:
+        """``M_re`` of a safe-regex AST."""
+        return self._regex_model(ast)
+
+    def run_bits(self, token: patterns.Ast, run: int) -> float:
+        """The bits of a run of ``run`` characters under a literal, a class, or a repetition of a class."""
+        return self._run_bits(token, "0" * run)
+
+    def pattern_bits(self, source: str, strings: Mapping[str, int]) -> float:
+        """The description length of the strings, each with its count, under a Pattern alone: ``M_re`` and the character code."""
+        node = SchemaNode(kw={"pattern": source})
+        return math.fsum((self._pattern_model(source), *(count * self._string_bits(node, text) for text, count in strings.items())))
+
     def _regex_model(self, ast: patterns.Ast) -> float:
         choices = patterns.alternatives(ast)
         terms = [LN0(len(choices))]

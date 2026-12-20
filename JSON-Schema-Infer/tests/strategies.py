@@ -1351,6 +1351,11 @@ _SCALAR_FAMILIES: dict[str, st.SearchStrategy[Any]] = {
          "123e4567-e89b-12d3-a456-426614174000", "P3DT4H", "PT0S", "256.1.1.1"]
     ),  # fmt: skip
     "text": json_strings,
+    # Planted string shapes, for pattern induction: one profile, a few profiles, and literals outside ASCII.
+    "codes": st.builds("{}{}-{:03d}".format, st.sampled_from("ABCXYZ"), st.sampled_from("ABCXYZ"), st.integers(0, 999)),
+    "identifiers": st.builds("{}{}".format, st.sampled_from(["u", "usr_", "ID"]), st.integers(0, 99999)),
+    "mixed profiles": st.sampled_from(["A1", "b-2", "C_3x", "dd", "E.5", "10x", "x10", "a-b-c", "Q", "7"]) | st.builds("{}:{}".format, st.integers(0, 23), st.integers(10, 59)),
+    "non-ASCII literals": st.builds("{}{}{}".format, st.sampled_from(["ñ", "é-", "日本", "\u2028", "😀", "№ "]), st.integers(0, 500), st.sampled_from(["", "x", "é"])),
 }
 
 
@@ -1375,13 +1380,42 @@ def scalar_documents(draw: st.DrawFn, families: Sequence[str] | None = None) -> 
     return [draw(st.lists(st.sampled_from(pool), max_size=5)) for _ in range(n_documents)]
 
 
-VALUE_TECHNIQUES = ("values.latent_type", "values.format", "values.enum_estimation", "values.bounds")
+VALUE_TECHNIQUES = ("values.latent_type", "values.format", "values.pattern", "values.enum_estimation", "values.bounds")
 
 
 @st.composite
 def value_technique_states(draw: st.DrawFn) -> dict[str, bool]:
-    """A state of the four value Techniques, as settings."""
+    """A state of the five value Techniques, as settings."""
     return {f"techniques.{technique}": draw(st.booleans()) for technique in VALUE_TECHNIQUES}
+
+
+_KEY_FAMILIES: dict[str, st.SearchStrategy[str]] = {
+    "identifiers": st.builds("k{:04d}".format, st.integers(0, 9999)),
+    "codes": _SCALAR_FAMILIES["codes"],
+    "uuids": st.uuids().map(str),
+    "dates": st.dates().map(str),
+    "words": st.sampled_from(["alpha", "beta", "gamma", "delta", "x", "www"]),
+    "hosts": st.sampled_from(["example.org", "www.example.org", "a.b", "alpha"]),
+    "mixed": _SCALAR_FAMILIES["mixed profiles"],
+    "non-ASCII": _SCALAR_FAMILIES["non-ASCII literals"],
+    "text": json_strings,
+}
+
+
+@st.composite
+def keyed_documents(draw: st.DrawFn) -> list[list[dict[str, int]]]:
+    """Documents that are arrays of objects whose keys come from one or two families of strings: the keys of a Map Path.
+
+    The keys are patterned (identifiers, codes), satisfy a Format, or have no
+    common shape. One collection in a few has a single document, and one in
+    a few repeats every object in a second document.
+    """
+    names = draw(st.lists(st.sampled_from(sorted(_KEY_FAMILIES)), min_size=1, max_size=2, unique=True))
+    one = st.dictionaries(st.one_of([_KEY_FAMILIES[name] for name in names]), st.integers(0, 3), max_size=4)
+    documents = [draw(st.lists(one, min_size=1, max_size=4)) for _ in range(draw(st.sampled_from([1, 2, 3, 5, 8])))]
+    if draw(st.integers(0, 3)) == 0:
+        documents.append([value for document in documents for value in document])
+    return documents
 
 
 @st.composite

@@ -8,6 +8,10 @@ A Technique that is disabled may be named in a fallback indicator and nowhere
 else. The reason a fallback indicator gives is ``disabled`` when every serving
 Technique is, or ``withheld`` when the collection itself refuted a candidate
 (Document_Support), which the entry then lists.
+
+With pattern induction disabled no induced Pattern is emitted, and where the
+step would have run its entry records the Fallback_Behavior, naming the
+Technique and ``disabled``.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from tests.conftest import write_bundle
 from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, run, run_collections, run_settings
 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
+PATTERN = "values.pattern"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -99,6 +104,12 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     for entry in result.report["decisions"]:
         assert not disabled & set(named(entry)), entry
         kind, details = entry["kind"], entry["details"]
+        if details.get("step") == "pattern induction":
+            # The pattern-selection decision: by description length while the Technique is on, its Fallback_Behavior while it is off.
+            assert kind == "string_constraint" and (entry["method"] == "fallback") == (PATTERN in disabled)
+            if PATTERN in disabled:
+                assert entry["selected"] == "none" and details["fallback"]["reason"] == "disabled"
+                assert details["fallback"]["technique"] == (registry.decision_point(kind).serving[0] if kind in off else PATTERN)
         if kind in off:
             assert entry["method"] == "fallback" and "cutoff" not in entry, entry
             assert entry["selected"] == registry.decision_point(kind).fallback(None)
@@ -110,6 +121,7 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
     recorded: Counter[str] = Counter()
     for record in map(to_json, result.schema.provenance.values()):
         assert not disabled & set(named(record)), record
+        assert PATTERN not in disabled or not record.get("details", {}).get("pattern_fragment")  # no induced Pattern
         kind = record["technique"].removeprefix("fallback:")
         if kind in off and "resolution" in record:
             assert record["resolution"]["method"] == "fallback"

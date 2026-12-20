@@ -77,7 +77,7 @@ def test_identifier_keyed_objects_are_a_map(make_ctx) -> None:
     built = map_node(rows, outcome, ctx)
     document = node_to_document(built.node)
     assert document["type"] == ["object"] and document["additionalProperties"] == {}
-    assert "properties" not in document and "required" not in document and "propertyNames" not in document
+    assert "properties" not in document and "required" not in document
     assert document["minProperties"] == 3  # every object holds three keys
     (slot,) = built.slots
     assert (slot.keyword, slot.item, len(slot.view)) == ("additionalProperties", None, 24) and slot.held() is built.node.kw["additionalProperties"]

@@ -168,7 +168,9 @@ def map_node(view: View, outcome: RecordMapOutcome, ctx: InferenceContext) -> Bu
     """The node of a Map: one value schema under ``additionalProperties``, no ``properties`` or ``required`` (4.3).
 
     ``minProperties`` and ``maxProperties`` are decided over the key counts
-    of the objects (16.5). No ``propertyNames`` is emitted yet.
+    of the objects (16.5). A Format or Pattern inferred from the keys is
+    emitted under ``propertyNames`` (4.4): the keyword and the one inside it
+    share the record of the one decision.
     """
     if outcome.decision is None or outcome.kind != MAP:
         raise ValueError("a Map node is built for a Path classified as Map")
@@ -179,6 +181,13 @@ def map_node(view: View, outcome: RecordMapOutcome, ctx: InferenceContext) -> Bu
     built.record(node, "type", type_record(n))
     built.slots.append(Slot(node, "additionalProperties", None, objects.child_map()))
     built.record(node, "additionalProperties", outcome.decision.template.record(Support(n, n), details={"judgment": MAP}))
+    names = ValueInferrer().key_constraint(objects, ctx)
+    if names is not None:
+        constraint, record = names
+        inner = SchemaNode(kw={constraint.keyword: constraint.value})
+        node.kw["propertyNames"] = inner
+        built.record(node, "propertyNames", record)
+        built.record(inner, constraint.keyword, record)
     for bound in ValueInferrer().decide_map_bounds(objects, ctx):
         if bound.limit is not None and bound.record is not None:
             node.kw[bound.keyword] = bound.limit

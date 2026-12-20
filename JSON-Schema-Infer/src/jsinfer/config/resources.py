@@ -59,6 +59,8 @@ MUTATION_TARGET: Final = "mutation.target"
 MUTATION_ATTEMPTS: Final = "mutation.attempts"
 MUTATION_SITE_LIMIT: Final = "mutation.site_limit"
 CERTIFY_MAX_DOCUMENTS: Final = "bench.certify_max_documents"
+PATTERNS_MAX_ALTERNATIVES: Final = "patterns.max_alternatives"
+PATTERNS_ATTEMPT_BUDGET: Final = "patterns.attempt_budget"
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,9 @@ _count(MAX_COMPONENTS, 10)
 _count(EM_MAX_ITER, 100)
 # A positive number: the range is inclusive, so its lower end is the smallest tolerance accepted.
 register(SettingSpec(EM_TOL, float, (1e-12, None), 1e-6))
+# Pattern induction: the most sub-patterns of an induced Pattern, and the candidate Patterns evaluated at one Path.
+_count(PATTERNS_MAX_ALTERNATIVES, 4)
+_count(PATTERNS_ATTEMPT_BUDGET, 200)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
 _count(MAX_PASSES, 5)
 # How many rejected documents the check of a Certificate reports.

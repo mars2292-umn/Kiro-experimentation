@@ -68,6 +68,8 @@ class Count:
                 self.visit(branch, value, f"{at}/anyOf/{index}")
         if isinstance(value, dict):
             for key, member in value.items():
+                if "propertyNames" in schema:  # the keys are what a key Constraint is evaluated on
+                    self.visit(schema["propertyNames"], key, f"{at}/propertyNames")
                 if key in schema.get("properties", {}):
                     self.visit(schema["properties"][key], member, f"{at}/properties/{escape_token(key)}")
                 elif "additionalProperties" in schema:
@@ -87,6 +89,8 @@ class Count:
             owner, last = owner.rsplit("/", 1)
         kinds = self.seen.get(owner, {})
         total = next((kinds.get(kind, 0) for kind, keywords in SPEAKS.items() if last in keywords), sum(kinds.values()))
+        if last == "propertyNames":  # its Support counts the keys, as the Constraint inside it does
+            total = sum(self.seen.get(pointer, {}).values())
         consistent = sum(self.seen.get(pointer, {}).values()) if last == "anyOf" else total
         return {"consistent": consistent, "total": total, "ratio": consistent / total if total else 1.0}
 

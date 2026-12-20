@@ -2385,14 +2385,14 @@ Conventions used by every task:
 
 ### M5: Should
 
-- [ ] 42. FlashProfile-style pattern induction
-  - [ ] 42.1 Tokenize strings into atoms and group them into profiles (`src/jsinfer/values/patterns.py`)
+- [x] 42. FlashProfile-style pattern induction
+  - [x] 42.1 Tokenize strings into atoms and group them into profiles (`src/jsinfer/values/patterns.py`)
     - `tokenize(s)` splits a string into atoms: maximal runs of `[0-9]`, of `[a-z]`, and of `[A-Z]`, and every other character (non-ASCII and astral characters included) as a single literal atom.
     - `profiles(values)` groups the distinct strings of a view by their atom-class sequence and holds, per profile, the multiset of run lengths at each position and the count of strings, in canonical (code-point) order so the result does not depend on document order.
     - Build each profile's sub-pattern as a safe regex AST from 18, so every induced Pattern lies in the Pattern_Fragment: only the classes `[0-9]`, `[a-z]`, `[A-Z]`, `[A-Za-z]`, `[0-9A-Za-z]`; literals escaped by the printer; quantifiers only on a class or a `(?:…)` group; adjacent atoms with overlapping classes merged, so a string's decomposition under a sub-pattern is unique.
     - Unit tests: empty string, a string of literals only, astral characters, line terminators, mixed-case runs, and two strings with equal class sequences landing in one profile.
     - _Requirements: 14.1, 14.5_
-  - [ ] 42.2 Generate candidate Patterns by specificity rung, check them, and enforce the attempt budget (`src/jsinfer/values/patterns.py`)
+  - [x] 42.2 Generate candidate Patterns by specificity rung, check them, and enforce the attempt budget (`src/jsinfer/values/patterns.py`)
     - `induce(values, ctx)` yields candidates at increasing generality, each rung applied to every profile: exact run lengths; `{min,max}` length ranges; class widening (`[0-9]` or `[a-z]` to `[A-Za-z]` to `[0-9A-Za-z]`); then `+`. Each candidate is a disjunction of sub-patterns printed by the safe regex printer as `^(?:alt1|…|altk)$(?!\n)`.
     - When a rung has more profiles than `patterns.max_alternatives` (register this Resource_Parameter, default 4), merge profiles greedily by the smallest increase in description length (the MDL_Scorer's `M_re` and pattern character code from 19) until at most that many sub-patterns remain; a candidate never has more.
     - Check every candidate against all distinct non-flagged strings at the Path with `Validator.matches_pattern`; discard a candidate that fails any string and record the Path, the candidate, and the number of non-matching strings in the Inference_Report.
@@ -2400,14 +2400,14 @@ Conventions used by every task:
     - When the Path has more distinct strings than `sample.patterns`, induce from a seeded uniform sample of exactly that many, drawn with `rng("values.pattern", path)` through the sampling utility of 10; candidates induced from the sample are still checked against every distinct non-flagged string, and the sampled and total counts go into the Provenance_Record.
     - Unit tests: one profile, several profiles merged down to the maximum, a candidate discarded by the Validator, the budget reached after N candidates, and a sampled Path whose candidate fails an unsampled string.
     - _Requirements: 14.1, 14.4, 14.7, 14.8, 26.4, 29.8_
-  - [ ] 42.3 Add the induced-Pattern family to Document_Support (`src/jsinfer/decide/support.py`)
+  - [x] 42.3 Add the induced-Pattern family to Document_Support (`src/jsinfer/decide/support.py`)
     - `pattern_support(view_or_keys, candidates, ctx)` orders the non-flagged documents that hold induction strings at the Path by the sorted tuple of the strings each holds (never by document index) and deals them round-robin into `min(3, documents)` folds.
     - For each fold and each candidate's rung, induce the Pattern at that rung from the strings held by the other folds. Withhold the candidate when the strings come from a single document, when the fold's induction yields no Pattern, or when the induced Pattern fails a string held only by that fold; record the Path, the candidate, and the facts `documents`, `fold`, `held_out`, and `unmatched`.
     - When no fold holds a string that no other fold holds, withhold every induced candidate at the Path and record each with `documents`, `held_out: 0`, and `untested: true`.
     - Return the facts as the `withheld` mapping of each `Candidate`, so the DecisionEngine of 20 leaves withheld candidates out of every resolution step and lists them in the decision's `details["withheld"]` in the Inference_Report.
     - Unit tests: one document, two documents with identical strings, a fold whose held-out string breaks the exact-length rung but not the range rung, and equal results for a permuted document order.
     - _Requirements: 14.9, 14.10, 27.6_
-  - [ ] 42.4 Select the Pattern at scalar Paths and wire induction into the Value_Inferrer (`src/jsinfer/values/inferrer.py`, `src/jsinfer/values/patterns.py`, `src/jsinfer/decide/relax.py`)
+  - [x] 42.4 Select the Pattern at scalar Paths and wire induction into the Value_Inferrer (`src/jsinfer/values/inferrer.py`, `src/jsinfer/values/patterns.py`, `src/jsinfer/decide/relax.py`)
     - Run induction at the pattern-induction step of `infer_scalar` (21), after the string Constraint (Format or Closed_Enum) is selected and before bounds: only where the Path has at least one non-flagged string, no selected Format, and is not a Closed_Enum.
     - Resolve pattern selection (kind `string_constraint`) through the DecisionEngine over the retained, non-withheld candidates plus the "no Pattern" candidate, by minimum description length from the MDL_Scorer whatever the state of `decide.mdl` (the kind's `always_mdl` flag, set in 20); ties follow the kind's registered tie rule, "no Pattern, then fewer sub-patterns", which 20 implements.
     - The emitted `pattern` Constraint carries a Provenance_Record with the producing Technique `values.pattern`, the rejected candidates with their scores, and `details.pattern_fragment = true`. Only Validator-checked candidates reach selection, so every emitted Pattern matches every non-flagged string at its Path.
@@ -2415,25 +2415,35 @@ Conventions used by every task:
     - Set the `values.pattern` registry entry to implemented (superlinear, sample parameter `sample.patterns`, no Learned_Threshold). With the Technique disabled, emit no induced Pattern at any Path and leave the Patterns from latent-type detection and the Semantic_Type_Classifier unchanged; record the Fallback_Behavior in the decision entry.
     - Unit tests: tie between a candidate and no Pattern, tie between candidates with different sub-pattern counts, a Path with a selected Format, a Closed_Enum Path, the disabled Technique, all candidates withheld, and a re-induced Pattern recorded as kind (b).
     - _Requirements: 14.1, 14.2, 14.3, 14.6, 3.3, 3.5_
-  - [ ] 42.5 Infer key Constraints for Map Paths and emit them under `propertyNames` (`src/jsinfer/values/inferrer.py`, `src/jsinfer/structure/record_map.py`)
+  - [x] 42.5 Infer key Constraints for Map Paths and emit them under `propertyNames` (`src/jsinfer/values/inferrer.py`, `src/jsinfer/structure/record_map.py`)
     - `ValueInferrer.key_constraint(keys, ctx)` treats the keys of the non-flagged objects at a Map Path as strings. While `values.format` is enabled, produce Format candidates as for values (a `hostname` candidate needs one satisfying key with a `.`), withhold any that rejects a key, and select by description length. When no key Format is selected and `values.pattern` is enabled, run pattern induction, the Validator check, Document_Support, and pattern selection over the keys.
     - When a Format or Pattern is selected, the Map node gets `propertyNames: {"format": …}` or `{"pattern": …}`, and every key of every non-flagged object at the Path satisfies it under the Validator. With both Techniques disabled, or nothing selected, the Map node has no `propertyNames`.
     - The `propertyNames` keyword and the keyword inside it have separate pointers and share one Provenance_Record, whose Support counts the keys of the non-flagged objects (total) and the keys the subschema accepts (consistent); the key of a flagged member is part of its Flagged_Item and is not counted.
     - The MDL_Scorer codes each Map key under the `propertyNames` subschema as a string when one is present.
     - Unit tests: UUID keys, date keys, keys with no common shape (no `propertyNames`), single-label keys (no `hostname`), one flagged object whose keys do not count, and each Technique disabled.
     - _Requirements: 4.4, 14.1, 14.3, 14.7, 13.10_
-  - [ ] 42.6 Extend the property test for value Constraint soundness
+  - [x] 42.6 Extend the property test for value Constraint soundness
     - Add collections with planted string shapes (codes, identifiers, mixed profiles, non-ASCII literals) and Maps with patterned keys; assert every emitted induced `pattern`, including one under `propertyNames`, accepts every non-flagged string or key at its Path under the Validator, and that no induced Pattern appears on a Path with a selected Format or a Closed_Enum.
     - **Property 23: Value Constraints are sound**
     - **Validates: Requirements 13.6, 13.8, 14.1, 14.3, 14.7, 15.3, 16.6, 24.5**
-  - [ ] 42.7 Extend the property test for object node classification
+  - [x] 42.7 Extend the property test for object node classification
     - Add the Map clause for key Constraints: any `propertyNames` Constraint on a Map node accepts every key of every non-flagged object at the Path.
     - **Property 10: Object nodes match their classification**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 4.9**
-  - [ ] 42.8 Extend the property test for Technique isolation
+  - [x] 42.8 Extend the property test for Technique isolation
     - Add `values.pattern` to the toggled set: with it off, no Provenance_Record names it, no induced Pattern is emitted, and the pattern-selection decision records its Fallback_Behavior.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
+  - As built (2026-12-20):
+    - Induction is in `src/jsinfer/values/induction.py`, not in `values/patterns.py`: the test of 18 keeps the safe regex AST free of other modules and of any regex engine. The AST module is unchanged.
+    - A rung is a class level, a way of writing run lengths, and a limit on the sub-patterns. The exact rung starts from one group per vector of run lengths and is the only one that merges; it is taken at each limit from `patterns.max_alternatives` down to 1 and gives no Pattern for more than 64 groups. The range and `+` rungs each run at the three class levels. A rung has no Pattern when the strings have more atom-class sequences at its level than its limit, since literals are never generalized. With the defaults a Path has at most 10 candidates, so `patterns.attempt_budget` (200) ends an induction only when it is set low. The design has the rungs in full.
+    - The exhausted budget and the sample are recorded in the details of the pattern-selection decision (`attempt_budget_exhausted`, `sample`), beside `step: pattern induction` and the number of candidates evaluated.
+    - `pattern_support` takes the view of the string rows, or the keys of each document for a Map Path. A single document is the general case with one fold: nothing is left to induce from, so every candidate is withheld with `fold: 0` and all its strings unmatched.
+    - Criterion 14.10 withholds more than single-document Paths: when every string is held by two documents that land in different folds, no fold holds a string of its own, and no Pattern is emitted. A collection in which each value occurs exactly twice is such a case.
+    - `DecisionPoint` has a new field `absent`, the serving Technique whose step the Decision_Point is: the Fallback_Behavior's indicator then names `values.pattern` and not the first serving Technique. With no serving Technique in effect the indicator names the first, as before.
+    - `reinduce` selects by description length over the strings alone (`MDLScorer.pattern_bits`). It is passed to the soundness stage by the pipeline.
+    - For keys, a candidate is scored as the Map node with the Constraint under `propertyNames`, on the objects. Latent-type detection is not a source for keys.
+    - `values.pattern` is now registered as implemented, so it is enabled by default and every run induces Patterns. Tests changed for that: the two examples of an unimplemented Technique in `test_decide_context.py` now use `values.semantic_type`; `test_run_metadata.py` allows the read of `sample.patterns`; Property 41's reference count counts keys for `propertyNames`, as the design says.
 
 - [ ] 43. Field_Groups with FP-growth and Krimp-style selection
   - [ ] 43.1 Compute Base_Fields per Variant and per family of Variants (`src/jsinfer/structure/field_groups.py`)

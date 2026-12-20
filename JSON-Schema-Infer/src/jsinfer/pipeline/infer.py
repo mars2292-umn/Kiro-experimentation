@@ -63,6 +63,7 @@ from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
+from jsinfer.values.induction import reinduce
 
 __all__ = [
     "LOCKED_PACKAGES", "STAGES", "Ctx", "Emission", "InferenceContext", "InferenceResult", "JsonlSource", "StageRunner", "ValueSource", "infer",
@@ -303,7 +304,7 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
 
 def _make_sound(covers: list[tuple[SchemaModel, Sequence[int]]], docs: DocumentStore, ctx: Ctx) -> list[Sound]:
     """The soundness stage: the models every document validates against, then the final Provenance_Records of each."""
-    sounds = run_soundness(covers, docs, ctx.flags, ctx)
+    sounds = run_soundness(covers, docs, ctx.flags, ctx, inducer=lambda strings: reinduce(strings, ctx))
     workers, size = int(ctx.resources.read(resources.WORKERS)), int(ctx.resources.read(resources.CHUNK_SIZE))
     for sound, (_, indices) in zip(sounds, covers, strict=True):
         finalize_provenance(sound.model, docs, ctx.flags, indices=indices, workers=workers, chunk_size=size, enabled=ctx.enabled)

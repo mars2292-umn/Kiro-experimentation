@@ -8,6 +8,10 @@ leave-one-document-out test in closed form, over the ``doc`` field of the
 Observations: it returns ``None`` when the candidate is supported, and
 otherwise the facts to record with the withheld candidate.
 
+An induced Pattern closes the set of shapes a string may have. Its test
+(``pattern_support``) holds out a fold of documents at a time, since the
+Pattern of the remaining strings has to be induced again.
+
 Document_Support is a validation and not a Technique: it has no registry
 entry and no toggle, and it is never applied to the ``type`` and
 ``required`` Baseline_Rules. With a single document every closing candidate
@@ -16,9 +20,9 @@ is withheld; for a bound, every candidate but omitting it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from fractions import Fraction
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
@@ -27,10 +31,15 @@ from jsinfer.core.jsonvalue import JType, canonical_value, value_order
 from jsinfer.core.views import View
 from jsinfer.mdl.codes import exact
 from jsinfer.mdl.scorer import values_of
+from jsinfer.values import induction, patterns
+
+if TYPE_CHECKING:
+    from jsinfer.decide.context import InferenceContext
 
 Facts = dict[str, Any]
 MINIMUM: Final = "minimum"
 MAXIMUM: Final = "maximum"
+PATTERN_FOLDS: Final = 3
 
 
 def _documents(view: View) -> int:
@@ -114,3 +123,54 @@ def bound_support(
     if covered:
         return None
     return {"documents": documents, "leave_one_out_value": limit}
+
+
+def strings_by_document(view: View) -> dict[int, set[str]]:
+    """The strings each document holds among the string rows of ``view``."""
+    held: dict[int, set[str]] = {}
+    values = view.store.values
+    for doc, value_id in zip(view.array("doc").tolist(), view.array("value").tolist(), strict=True):
+        held.setdefault(doc, set()).add(values[value_id])
+    return held
+
+
+def pattern_support(
+    held: View | Mapping[int, Collection[str]], candidates: Sequence[induction.Induced], ctx: InferenceContext
+) -> dict[str, Facts | None]:
+    """Induced Patterns over the strings the documents hold at a Path: the facts of each withheld one, by its Pattern.
+
+    ``held`` is the view of the string rows, or the strings (the keys, at a
+    Map Path) of each document. The documents are ordered by the sorted
+    tuple of the strings each holds, never by their index, and dealt
+    round-robin into ``min(3, documents)`` folds. For each fold that holds a
+    string no other fold holds, the Pattern of the candidate's rung is
+    induced from the strings of the other folds. The candidate is supported
+    iff every such Pattern exists and matches every string only its fold
+    holds. When no fold holds a string of its own, nothing can be held out
+    and every candidate is withheld as untested.
+    """
+    by_document = strings_by_document(held) if isinstance(held, View) else held
+    documents = sorted(tuple(sorted(set(strings))) for strings in by_document.values() if strings)
+    count = min(PATTERN_FOLDS, len(documents))
+    folds = [{text for strings in documents[index::count] for text in strings} for index in range(count)]
+    tested: list[tuple[int, set[str], set[str]]] = []  # a fold, the strings only it holds, the strings of the others
+    for index, own in enumerate(folds):
+        others: set[str] = set().union(*(fold for other, fold in enumerate(folds) if other != index))
+        if own - others:
+            tested.append((index, own - others, others))
+    if not tested:
+        return {candidate.pattern: {"documents": len(documents), "held_out": 0, "untested": True} for candidate in candidates}
+    induced: dict[tuple[int, induction.Rung], patterns.Ast | None] = {}
+    found: dict[str, Facts | None] = {}
+    for candidate in candidates:
+        facts: Facts | None = None
+        for index, alone, others in tested:
+            if (index, candidate.rung) not in induced:
+                induced[index, candidate.rung] = induction.induce_at(others, candidate.rung, ctx.scorer)  # type: ignore[arg-type]
+            ast = induced[index, candidate.rung]
+            unmatched = len(alone) if ast is None else sum(1 for text in alone if patterns.match(ast, text) is None)
+            if unmatched:
+                facts = {"documents": len(documents), "fold": index, "held_out": len(alone), "unmatched": unmatched}
+                break
+        found[candidate.pattern] = facts
+    return found

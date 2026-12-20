@@ -1,16 +1,21 @@
 """Property 23: Value Constraints are sound (Requirements 13.6, 13.8, 14.1, 14.3, 14.7, 15.3, 16.6, 24.5).
 
 The Observations of a scalar Path are generated as documents that are
-arrays of scalars, the four value Techniques are switched on and off at
+arrays of scalars, the five value Techniques are switched on and off at
 random, and ``infer_scalar`` runs. Every emitted ``format``, ``pattern``,
 ``enum`` or ``const`` and bound, each as a schema of its own and all of them
 together, must accept every value of the Path under the Validator with
 formats asserted. At most one of ``format`` and ``pattern`` is emitted, and
-a disabled Technique emits nothing.
+a disabled Technique emits nothing. The collections hold planted string
+shapes (codes, identifiers, mixed profiles, literals outside ASCII): an
+induced Pattern lies in the Pattern_Fragment, and none stands on a Path with
+a selected Format or a Closed_Enum.
 
-The clauses on induced Patterns, on ``propertyNames`` and
-``patternProperties`` keys and on accepted corpus suggestions have no
-producer yet; the tasks that add them extend this test.
+The second test does the same for the keys of a Map Path: the Format or
+Pattern ``key_constraint`` gives for ``propertyNames`` accepts every key.
+
+The clauses on ``patternProperties`` keys and on accepted corpus suggestions
+have no producer yet; the tasks that add them extend this test.
 """
 
 from __future__ import annotations
@@ -29,8 +34,9 @@ from jsinfer.decide.context import make_context
 from jsinfer.io.validator import Validator
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.values.inferrer import ValueInferrer
+from jsinfer.values.patterns import in_fragment
 from tests.conftest import write_bundle
-from tests.strategies import scalar_documents, value_technique_states
+from tests.strategies import keyed_documents, scalar_documents, value_technique_states
 
 VALIDATOR = Validator()
 BOUNDS = ("minimum", "maximum", "minLength", "maxLength")
@@ -69,8 +75,41 @@ def test_value_constraints_are_sound(bundle: ModelBundle, documents: list[list[A
         if not state[f"techniques.{technique}"]:
             assert keyword not in document
     if not state["techniques.values.latent_type"] and not state["techniques.values.format"]:
-        assert "format" not in document and "pattern" not in document
+        assert "format" not in document
+    if "pattern" in document:
+        producer = found.records["pattern"].technique
+        assert producer in ("values.latent_type", "values.pattern") and state[f"techniques.{producer}"]
+        if producer == "values.pattern":
+            # An induced Pattern: in the fragment, and never beside a Format or on a Closed_Enum.
+            assert in_fragment(document["pattern"]) and found.records["pattern"].details["pattern_fragment"] is True
+            assert "format" not in document and not found.closed_enum
+            strings = {value for value in values if isinstance(value, str)}
+            assert strings and all(VALIDATOR.matches_pattern(document["pattern"], text) for text in strings)
     if found.closed_enum:
         assert ("enum" in document or "const" in document) and not any(keyword in document for keyword in BOUNDS)
     if "format" in document:
         assert "minLength" not in document and "maxLength" not in document
+
+
+# Feature: json-schema-inference, Property 23: Value Constraints are sound
+@given(keyed_documents(), value_technique_states())
+def test_a_key_constraint_accepts_every_key(bundle: ModelBundle, documents: list[list[dict[str, int]]], state: dict[str, bool]) -> None:
+    keys = sorted({key for document in documents for value in document for key in value})
+    ctx = make_context(RunConfiguration.resolve(state), bundle)
+    view = root_view(build_store(documents, 3), FlagSet()).elements()
+    found = ValueInferrer().key_constraint(view, ctx)
+    if found is None:
+        return
+    constraint, record = found
+    assert keys and constraint.keyword in ("format", "pattern")
+    assert record.technique == constraint.technique == {"format": "values.format", "pattern": "values.pattern"}[constraint.keyword]
+    assert state[f"techniques.{record.technique}"]
+    names = VALIDATOR.compile({constraint.keyword: constraint.value})
+    for key in keys:
+        assert VALIDATOR.is_valid(names, key), (constraint, key)
+    # As the Map emits it: every object is valid under `propertyNames`.
+    whole = VALIDATOR.compile({"propertyNames": {constraint.keyword: constraint.value}})
+    assert all(VALIDATOR.is_valid(whole, value) for document in documents for value in document)
+    if constraint.keyword == "pattern":
+        assert in_fragment(constraint.value) and record.details["pattern_fragment"] is True
+        assert record.support.total == sum(len(value) for document in documents for value in document)

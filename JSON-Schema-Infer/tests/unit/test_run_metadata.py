@@ -62,7 +62,8 @@ def test_every_section_is_written_as_canonical_json(empty_bundle: Path) -> None:
     report = run_pipeline(ValueSource(DOCUMENTS), configured(empty_bundle)).report
     assert tuple(json.loads(report.to_bytes())) == SECTIONS and json.loads(report.to_bytes()) == report.to_json()
     assert {entry["name"] for entry in report["resources"]} >= {"ingest.chunk_size", "soundness.max_passes", "workers"}
-    assert not any(entry["name"].startswith("sample.") for entry in report["resources"])  # no Technique that samples ran
+    # Pattern induction ran, and read its sample size; no other Technique that samples did.
+    assert {entry["name"] for entry in report["resources"] if entry["name"].startswith("sample.")} <= {"sample.patterns"}
 
 
 def test_a_failed_run_carries_both_timestamps(empty_bundle: Path) -> None:

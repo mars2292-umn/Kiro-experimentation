@@ -112,7 +112,7 @@ def test_a_pattern_outside_the_fragment_is_marked_and_an_uncompilable_one_withhe
 
 def test_the_two_sources_are_registered_in_priority_order() -> None:
     assert [technique for technique, _ in inferrer.SOURCES] == ["values.latent_type", "values.format"]
-    assert inferrer.INDUCTION_SOURCES == []
+    assert [technique for technique, _ in inferrer.KEY_SOURCES] == ["values.format"]
 
 
 # --- 21.10 infer_scalar --------------------------------------------------------------------------
@@ -168,7 +168,7 @@ def test_an_open_path_keeps_type_format_and_bounds(make_ctx) -> None:
 
 
 def test_the_disabled_techniques_leave_the_type_alone(make_ctx) -> None:
-    ctx = make_ctx(off("values.enum_estimation", "values.latent_type", "values.format", "values.bounds"))
+    ctx = make_ctx(off("values.enum_estimation", "values.latent_type", "values.format", "values.pattern", "values.bounds"))
     found = infer(ctx, DATES * 20 + [1, 2, 3] * 20)
     assert node_to_document(found.node) == {"type": ["integer", "string"]} and found.latent_type is None and set(found.records) == {"type"}
     assert {entry["method"] for entry in ctx.report.build()["decisions"]} == {"fallback"}

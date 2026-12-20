@@ -91,12 +91,16 @@ class DecisionPoint:
     """A place where the Inferrer chooses: its kind, its Path, and what the caller wants in the report entry.
 
     ``details`` may hold what a tie rule reads: ``extreme``, the observed
-    extreme of a ``bound`` Decision_Point.
+    extreme of a ``bound`` Decision_Point. ``absent`` names the serving
+    Technique whose step the Decision_Point is, where that Technique is not in
+    effect while another serving one is: the Fallback_Behavior's indicator
+    then names it, and not the first serving Technique.
     """
 
     kind: str
     path: Path
     details: Mapping[str, Any] = field(default_factory=dict)
+    absent: str | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -386,7 +390,7 @@ class DecisionEngine:
         entries = tuple(CandidateScore(c.technique, c.label) for c in offered)
         if selected is None:
             entries = (*entries, CandidateScore(None, constant))
-        first = spec.serving[0]
+        first = dp.absent or spec.serving[0]
         reason = WITHHELD if withheld else self._state(first, dp.kind)[1]
         # No indicator when the first serving Technique is in effect and simply offered nothing.
         fallback = FallbackInfo(first, reason) if reason is not None else None
