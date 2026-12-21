@@ -10463,3 +10463,41 @@ find = "          (rdw b.mem (a6.r 0 + 4#32) = rdw a6.mem (a6.r 0 + 4#32) → c.
 replace = "          (rdw b.mem (a6.r 0 + 4#32) = rdw b.mem (a6.r 0 + 4#32) → c.r 1 = a.r 1) ∧"
 expect = ["Sched/SvcCall.lean"]
 prover = "lean"
+
+# 2026-12-21 (audit of 2026-12-20, M6): the certificate's nodes joined to
+# the bodies' calls (crates/rsk-link/src/join_v.rs).
+[[mutation]]
+id = "link-join-direct-targets-not-compared"
+kills = "body_check (R37.1; audit of 2026-12-20, M6): a function whose start is a direct target of the body is one of the node's followed calls or panic edges (`calls` in `body_joined`)"
+file = "crates/rsk-link/src/join_v.rs"
+find = "        if targets_x(&b.direct, starts[c]) || (b.indirect && holds_x(&b.candidates, c)) {"
+replace = "        if b.indirect && holds_x(&b.candidates, c) {"
+expect = ["join_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-join-candidates-not-compared"
+kills = "body_check (R37.1; audit of 2026-12-20, M6): a candidate of a body's followed indirect call is one of the node's followed calls or panic edges (`calls` in `body_joined`)"
+file = "crates/rsk-link/src/join_v.rs"
+find = "        if targets_x(&b.direct, starts[c]) || (b.indirect && holds_x(&b.candidates, c)) {"
+replace = "        if targets_x(&b.direct, starts[c]) {"
+expect = ["join_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-join-panic-edge-taken-as-followed"
+kills = "body_check (R37.1; audit of 2026-12-20, M6): a call the node lists nowhere is refused (`covered`)"
+file = "crates/rsk-link/src/join_v.rs"
+find = "            if !(holds_x(&g[i].walked, c) || holds_x(&g[i].cut, c)) {"
+replace = "            if false {"
+expect = ["join_v.rs"]
+package = "rsk-link"
+
+[[mutation]]
+id = "link-join-one-start-per-node-not-checked"
+kills = "join_check (R37.1; audit of 2026-12-20, M6): one start address and one body per node (`joined`)"
+file = "crates/rsk-link/src/join_v.rs"
+find = "    if starts.len() != n || bodies.len() != n {"
+replace = "    if bodies.len() != n {"
+expect = ["join_v.rs"]
+package = "rsk-link"

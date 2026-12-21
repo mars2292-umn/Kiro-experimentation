@@ -5,8 +5,8 @@
 //! calls from a bounded function, the frames add up to no more than the
 //! usage the walk reported for it, with the panic path charged once.
 //!
-//! What stays outside: the frame of each function and its set of callees
-//! (the disassembly and the call graph's construction, `thumb`, `graph`),
+//! What stays outside: the frame of each function (the disassembly, `thumb`; its callees are joined
+//! to the bodies by `join_v::join_check` since 2026-12-21), which bodies have a followed indirect call (`graph`),
 //! the frame model itself (the sum of a body's stack-pointer decrements),
 //! and the per-region composition of `stack::bounds`.
 

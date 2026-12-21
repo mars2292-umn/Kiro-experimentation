@@ -23,6 +23,7 @@ pub mod demangle;
 pub mod flow;
 pub mod flow_v;
 pub mod graph;
+pub mod join_v;
 pub mod scan;
 pub mod stack;
 pub mod targets_v;

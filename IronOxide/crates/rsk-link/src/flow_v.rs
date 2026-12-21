@@ -34,7 +34,7 @@
 //!   address (`decoded`; a pc-relative load as `thumb::resolved` reads it).
 //!
 //! Taken as given: the functions named in `noreturn` do not return; a call returns with SP
-//! as it was; control that leaves the body is the call graph's.
+//! as it was; control that leaves the body is the call graph's (joined to the certificate's nodes by `join_v`).
 
 use crate::thumb::{Decoded, Effect, FpClass, Insn};
 use vstd::prelude::*;

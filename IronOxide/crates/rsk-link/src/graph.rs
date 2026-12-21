@@ -631,12 +631,7 @@ impl CallGraph {
     pub fn callees(&self, i: usize) -> Option<Vec<usize>> {
         let f = &self.functions[i];
         let mut out: Vec<usize> = f.direct.iter().filter_map(|a| self.index_of(*a)).collect();
-        if self.fetch_probes.contains(&i) {
-            // The one indirect call is the refused fetch: no callee.
-        } else if f.indirect_sites > 0 || (f.indirect_branches > 0 && !self.returns_from_exception(i)) {
-            let own = self.section_of.get(i).map(String::as_str).unwrap_or("");
-            let embedded: Vec<usize> = self.embedded.iter().filter(|w| table_readable(own, &w.0)).map(|w| w.2).collect();
-            let candidates = crate::targets_v::candidates_of(&self.taken, &self.table_targets, &embedded);
+        if let Some(candidates) = self.indirect_candidates(i) {
             if candidates.is_empty() {
                 return None;
             }
@@ -647,6 +642,33 @@ impl CallGraph {
         // A self edge (`bl` to the function's own entry) stays: it is direct
         // recursion, which `visit` reports (PR-17; found by conf-PR-17-lk).
         Some(out)
+    }
+
+    /// The candidates of function `i`'s indirect calls and branches
+    /// (`targets_v::candidates_of`), `None` when it has none the graph
+    /// follows: no indirect site, the one refused fetch of an isolation
+    /// probe, or only the exception return of a stub.
+    fn indirect_candidates(&self, i: usize) -> Option<Vec<usize>> {
+        let f = &self.functions[i];
+        if self.fetch_probes.contains(&i) || !(f.indirect_sites > 0 || (f.indirect_branches > 0 && !self.returns_from_exception(i))) {
+            return None;
+        }
+        let own = self.section_of.get(i).map(String::as_str).unwrap_or("");
+        let embedded: Vec<usize> = self.embedded.iter().filter(|w| table_readable(own, &w.0)).map(|w| w.2).collect();
+        Some(crate::targets_v::candidates_of(&self.taken, &self.table_targets, &embedded))
+    }
+
+    /// What each body can pass control to, for the join of the
+    /// certificate's nodes to the bodies (`join_v`; audit of 2026-12-20,
+    /// M6): its direct targets as `bound_v::direct_of` gave them, and the
+    /// candidates of its followed indirect calls.
+    fn bodies(&self) -> Vec<crate::join_v::Body> {
+        (0..self.functions.len())
+            .map(|i| {
+                let candidates = self.indirect_candidates(i);
+                crate::join_v::Body { direct: self.functions[i].direct.clone(), indirect: candidates.is_some(), candidates: candidates.unwrap_or_default() }
+            })
+            .collect()
     }
 
     /// Whether the `bx Rm` of function `i` is an exception return and not
@@ -690,7 +712,16 @@ impl CallGraph {
         // (`cert::theorem_walk_within_usage`,
         // `theorem_one_panic_within_total`). A refused certificate is a
         // defect of the walk: no function keeps a bound.
-        let refused = !crate::cert::check(&self.certificate(&usage, &reason, &panics), panic_usage);
+        // Audit of 2026-12-20 (M6): and the nodes are joined to the bodies
+        // (`join_v::join_check`): every function a bounded body can pass
+        // control to, by a direct target or as a candidate of an indirect
+        // call, is one of its node's followed calls or panic edges, so the
+        // theorems speak of the calls the bodies make
+        // (`join_v::theorem_calls_within_usage`). The start addresses are
+        // read from the functions in the nodes' order.
+        let nodes = self.certificate(&usage, &reason, &panics);
+        let starts: Vec<u32> = self.functions.iter().map(|f| f.address).collect();
+        let refused = !crate::cert::check(&nodes, panic_usage) || !crate::join_v::join_check(&nodes, &starts, &self.bodies());
         if refused {
             for r in reason.iter_mut() {
                 if r.is_none() {
