@@ -263,8 +263,14 @@ fn locality_on_the_demo() {
             assert!(r - x.r >= 300, "{} lost no deferred dispatch of part1.log", x.id);
         }
     }
-    // Adding the first FPU-using Task to a set changes every O_i by exactly
-    // Δ_fp_save + Δ_fp_restore (600 placeholder cycles), nothing else.
+    // Adding the first FPU-using Task to a set changes every O_i by a whole
+    // number of Δ_fp_save + Δ_fp_restore (60 placeholder cycles): one for
+    // each Kernel entry O_i counts and the one R29.3 always held; and B_i
+    // by one at most (the entry that ends a blocking Job, or the Kernel's
+    // own). Until 2026-12-20 the pair was charged once a Job (600
+    // placeholder cycles then) and the assertion was `q.o == p.o + 600`,
+    // B_i unchanged: R29.3 as amended charges it with every entry (the
+    // audit of 2026-12-20, H4).
     let mut no_fpu = m.clone();
     for x in &mut no_fpu.tasks {
         x.fpu = false;
@@ -272,8 +278,9 @@ fn locality_on_the_demo() {
     let plain = inputs::prepare(&no_fpu, &w, &t, &manifest, &dev()).unwrap().tasks;
     let with = inputs::prepare(&m, &w, &t, &manifest, &dev()).unwrap().tasks;
     for (p, q) in plain.iter().zip(with.iter()) {
-        assert_eq!(q.o, p.o + 600, "{}", p.id);
-        assert_eq!((q.c, q.b, q.j), (p.c, p.b, p.j));
+        assert!(q.o >= p.o + 60 * 4 && (q.o - p.o) % 60 == 0, "{}: {} against {}", p.id, q.o, p.o);
+        assert!(q.b == p.b || q.b == p.b + 60, "{}: {} against {}", p.id, q.b, p.b);
+        assert_eq!((q.c, q.j), (p.c, p.j));
     }
 }
 

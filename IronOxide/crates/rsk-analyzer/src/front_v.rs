@@ -656,6 +656,134 @@ pub fn params(ps: &Vec<Par>, hk: u64) -> (p: Params)
     }
 }
 
+// ------------------------------------------------ the whole Kernel entry --
+
+/// What a Kernel entry takes outside the part its Kernel_Timing_Parameter
+/// measures (R29.3 as amended on 2026-12-20; the audit of that day, H4).
+/// A parameter of an entry kind is the largest execution of the entry's
+/// Rust half, between its two charge points. The exception's stacking and
+/// unstacking and the assembly stub on either side are Δ_entry, and, in a
+/// set with an FPU-using Task, the stacking of the floating-point context
+/// (Δ_fp_save + Δ_fp_restore). Where the entry interrupts a Job of the
+/// analysed Priority or above, that time is on the Job's account; where it
+/// interrupts a lower Job or the idle activity while the analysed Job
+/// waits, nothing else counts it. It is charged with every entry.
+pub open spec fn entry_overhead(raw: Params, any_fpu: bool) -> int {
+    raw.entry as int + (if any_fpu { raw.fp_save as int + raw.fp_restore as int } else { 0 })
+}
+
+/// The parameters the analysis is made with: every parameter that is the
+/// bound of one Kernel entry (a dispatch, a Job end, a timer entry, a lock,
+/// an unlock, the entry that finds an Overrun, an intake, an Endpoint send
+/// and receive, a stop, a restart, and the hold L_kernel) is the measured
+/// one plus `entry_overhead`. The others are as measured: Δ_release,
+/// Δ_wake, Δ_enforce, Δ_hm and Δ_stamp are work inside one of those
+/// entries, and J_rel and the housekeeping period are not durations of an
+/// entry.
+pub open spec fn charged_ok(raw: Params, any_fpu: bool, p: Params) -> bool {
+    let e = entry_overhead(raw, any_fpu);
+    &&& p.dispatch as int == raw.dispatch as int + e
+    &&& p.complete as int == raw.complete as int + e
+    &&& p.timer as int == raw.timer as int + e
+    &&& p.lock_in as int == raw.lock_in as int + e
+    &&& p.lock_out as int == raw.lock_out as int + e
+    &&& p.detect as int == raw.detect as int + e
+    &&& p.irq as int == raw.irq as int + e
+    &&& p.send as int == raw.send as int + e
+    &&& p.recv as int == raw.recv as int + e
+    &&& p.restart as int == raw.restart as int + e
+    &&& p.stop as int == raw.stop as int + e
+    &&& p.l_kernel as int == raw.l_kernel as int + e
+    &&& p.release == raw.release
+    &&& p.wake == raw.wake
+    &&& p.fp_save == raw.fp_save
+    &&& p.fp_restore == raw.fp_restore
+    &&& p.enforce == raw.enforce
+    &&& p.hm == raw.hm
+    &&& p.stamp == raw.stamp
+    &&& p.entry == raw.entry
+    &&& p.j_rel == raw.j_rel
+    &&& p.hk_period == raw.hk_period
+}
+
+/// Every charged parameter is within `u64`.
+pub open spec fn charge_fits(raw: Params, any_fpu: bool) -> bool {
+    let e = entry_overhead(raw, any_fpu);
+    &&& raw.dispatch as int + e <= terms::u64_max()
+    &&& raw.complete as int + e <= terms::u64_max()
+    &&& raw.timer as int + e <= terms::u64_max()
+    &&& raw.lock_in as int + e <= terms::u64_max()
+    &&& raw.lock_out as int + e <= terms::u64_max()
+    &&& raw.detect as int + e <= terms::u64_max()
+    &&& raw.irq as int + e <= terms::u64_max()
+    &&& raw.send as int + e <= terms::u64_max()
+    &&& raw.recv as int + e <= terms::u64_max()
+    &&& raw.restart as int + e <= terms::u64_max()
+    &&& raw.stop as int + e <= terms::u64_max()
+    &&& raw.l_kernel as int + e <= terms::u64_max()
+}
+
+/// `a + b`, or `None` above `u64`.
+fn plus(a: u64, b: u64) -> (r: Option<u64>)
+    ensures
+        r is Some ==> r.unwrap() as int == a as int + b as int,
+        r is None ==> a as int + b as int > terms::u64_max(),
+{
+    if a > u64::MAX - b { None } else { Some(a + b) }
+}
+
+/// The parameters with the whole entry charged (`charged_ok`), or `None`
+/// when one of them exceeds `u64`.
+pub fn charged(raw: Params, any_fpu: bool) -> (r: Option<Params>)
+    ensures
+        r is Some ==> charged_ok(raw, any_fpu, r.unwrap()),
+        r is None ==> !charge_fits(raw, any_fpu),
+{
+    let fp = if any_fpu {
+        match plus(raw.fp_save, raw.fp_restore) { Some(v) => v, None => return None }
+    } else {
+        0
+    };
+    let e = match plus(raw.entry, fp) { Some(v) => v, None => return None };
+    let dispatch = match plus(raw.dispatch, e) { Some(v) => v, None => return None };
+    let complete = match plus(raw.complete, e) { Some(v) => v, None => return None };
+    let timer = match plus(raw.timer, e) { Some(v) => v, None => return None };
+    let lock_in = match plus(raw.lock_in, e) { Some(v) => v, None => return None };
+    let lock_out = match plus(raw.lock_out, e) { Some(v) => v, None => return None };
+    let detect = match plus(raw.detect, e) { Some(v) => v, None => return None };
+    let irq = match plus(raw.irq, e) { Some(v) => v, None => return None };
+    let send = match plus(raw.send, e) { Some(v) => v, None => return None };
+    let recv = match plus(raw.recv, e) { Some(v) => v, None => return None };
+    let restart = match plus(raw.restart, e) { Some(v) => v, None => return None };
+    let stop = match plus(raw.stop, e) { Some(v) => v, None => return None };
+    let l_kernel = match plus(raw.l_kernel, e) { Some(v) => v, None => return None };
+    Some(Params { dispatch, complete, timer, lock_in, lock_out, detect, irq, send, recv, restart, stop, l_kernel, ..raw })
+}
+
+/// Some Task of the model uses the FPU (what `resolve` returns as
+/// `any_fpu`).
+pub open spec fn fpu_spec(f: Front) -> bool {
+    exists|j: int| 0 <= j < f.tasks@.len() && (#[trigger] f.tasks@[j]).fpu
+}
+
+pub fn any_fpu_of(f: &Front) -> (r: bool)
+    ensures r == fpu_spec(*f),
+{
+    let mut i: usize = 0;
+    while i < f.tasks.len()
+        invariant
+            i <= f.tasks@.len(),
+            forall|j: int| 0 <= j < i ==> !(#[trigger] f.tasks@[j]).fpu,
+        decreases f.tasks@.len() - i,
+    {
+        if f.tasks[i].fpu {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 } // verus!
 
 verus! {
@@ -3033,9 +3161,12 @@ pub enum Outcome {
     Done(Analysed),
 }
 
-/// The inputs passed the first gate and `p` holds their parameters.
+/// The inputs passed the first gate and `p` holds their parameters with
+/// the whole entry charged (`charged_ok`; until 2026-12-20 `p` held them
+/// as the records give them).
 pub open spec fn gate_passed(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Opts, required: Seq<String>, implemented: Seq<char>, hk: u64, p: Params) -> bool {
-    screen_ok(f, recs, t, b, o, required, implemented) && params_ok(t.parameters@, hk, p)
+    screen_ok(f, recs, t, b, o, required, implemented)
+        && exists|raw: Params| #[trigger] params_ok(t.parameters@, hk, raw) && charged_ok(raw, fpu_spec(f), p)
 }
 
 /// The analysis is that of the inputs: they pass the first gate; the
@@ -3072,7 +3203,9 @@ pub open spec fn outcome_ok(f: Front, recs: Seq<Rec>, t: Timing, b: Build, o: Op
         Outcome::Inadmissible(res, rule, at) => (exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res))
             && !terms::inputs_admissible(res.tasks@, res.sites@, res.windows@),
         Outcome::DispatchOverHold => exists|p: Params| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && !terms::params_admissible(p),
-        Outcome::Overflow => exists|p: Params, res: Resolved, i: int| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res)
+        // 2026-12-20: or a parameter with its entry charged exceeds u64.
+        Outcome::Overflow => (screen_ok(f, recs, t, b, o, required, implemented) && exists|raw: Params| #[trigger] params_ok(t.parameters@, hk, raw) && !charge_fits(raw, fpu_spec(f)))
+            || exists|p: Params, res: Resolved, i: int| #[trigger] gate_passed(f, recs, t, b, o, required, implemented, hk, p) && resolved_ok(f, recs, b, o, p, res)
             && 0 <= i < res.tasks@.len() && !#[trigger] terms::terms_fit(res.tasks@, res.sites@, p, res.any_fpu, i),
         Outcome::Chain(e) => screen_ok(f, recs, t, b, o, required, implemented) && chain_refusal_true(e, f),
         Outcome::Done(a) => ties_ok(f) && analysed_ok(f, recs, t, b, o, required, implemented, hk, a),
@@ -3090,7 +3223,12 @@ pub fn run(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, required
     if findings.len() != 0 {
         return Outcome::Findings(findings);
     }
-    let p = params(&t.parameters, hk);
+    let raw = params(&t.parameters, hk);
+    let p = match charged(raw, any_fpu_of(f)) {
+        Some(p) => p,
+        None => return Outcome::Overflow,
+    };
+    assert(params_ok(t.parameters@, hk, raw) && charged_ok(raw, fpu_spec(*f), p));
     assert(gate_passed(*f, recs@, *t, *b, *o, required@, implemented@, hk, p));
     let resolved = match resolve(f, recs, b, o, p) {
         Ok(r) => r,

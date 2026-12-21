@@ -400,10 +400,21 @@ pub mod placeholders {
                 .iter()
                 .map(|s| KernelTimingParameter {
                     symbol: s.to_string(),
+                    // 2026-12-20 (the user's decision): the Analyzer charges
+                    // every Kernel entry its parameter and the entry's
+                    // overhead, Δ_entry and the floating-point pair
+                    // (`front_v::charged`). The nominal values of a whole
+                    // entry stay what they were (300 cycles, L_kernel 2000,
+                    // a stop or restart 5000) in a set with an FPU-using
+                    // Task: the overhead is 60 + 30 + 30, and the entry
+                    // kinds' own parameters are lower by that.
                     cycles: match *s {
-                        "l_kernel" => 2000,
+                        "l_kernel" => 1880,
                         "j_rel" => 500,
-                        "delta_restart" | "delta_stop" => 5000,
+                        "delta_restart" | "delta_stop" => 4880,
+                        "delta_entry" => 60,
+                        "delta_fp_save" | "delta_fp_restore" => 30,
+                        "delta_dispatch" | "delta_complete" | "delta_timer" | "delta_lock_in" | "delta_lock_out" | "delta_detect" | "delta_irq" | "delta_send" | "delta_recv" => 180,
                         _ => 300,
                     },
                     method: "placeholder".into(),

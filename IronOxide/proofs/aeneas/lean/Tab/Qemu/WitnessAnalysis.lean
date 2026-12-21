@@ -1,5 +1,6 @@
 import Tab.Qemu.WitnessJob
 import Rta.Eval
+import Sched.Charged
 open Aeneas Aeneas.Std Result ControlFlow Compute
 
 /-! # The Analyzer's answer on this configuration, evaluated in Lean (2026-12-16)
@@ -18,6 +19,10 @@ for the QEMU demo (`p1-demo`):
   periods, deadlines and Ceilings are those of the generated `CONFIG`
   (`tasks_config`, `windows_config`, `ceil_config`); the sites' WCETs, the
   endpoint costs and the timing parameters are not in it.
+  Since 2026-12-20 the parameters are the charged ones (`charged_Q`:
+  every entry's parameter with Δ_entry and the floating-point pair,
+  `Sched/Charged.lean`); the bounds changed with them (Task 0: 249,220
+  ticks, 250,000 before).
 - `witness_analysis`: **the compiled analysis returns on them, and its
   seven verdicts are these response bounds, all schedulable**. Evaluated by
   the Lean kernel through `analyse_all_eq` (`Rta/Eval.lean`). The bounds
@@ -65,13 +70,26 @@ def windowsQ : alloc.vec.Vec Window := mkv [⟨250000#u64, 250000#u64⟩, ⟨500
   ⟨625000#u64, 625000#u64⟩, ⟨2500000#u64, 2500000#u64⟩] (by decide)
 
 def paramsQ : rsk_analyzer.terms.Params :=
-  ⟨300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 300#u64,
-    300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 2000#u64, 500#u64, 5000#u64, 5000#u64, 300#u64,
+  ⟨300#u64, 300#u64, 300#u64, 300#u64, 300#u64, 30#u64, 30#u64, 300#u64, 300#u64, 300#u64,
+    300#u64, 300#u64, 300#u64, 300#u64, 60#u64, 2000#u64, 500#u64, 5000#u64, 5000#u64, 300#u64,
     300#u64, 2000000#u64⟩
 
+/-- The placeholder Kernel_Timing_Parameters as the records give them
+(`placeholders::make` since 2026-12-20): the Rust half of an entry 180
+ticks, Δ_entry 60, Δ_fp_save and Δ_fp_restore 30 each. -/
+def rawQ : rsk_analyzer.terms.Params :=
+  ⟨300#u64, 180#u64, 180#u64, 300#u64, 180#u64, 30#u64, 30#u64, 180#u64, 180#u64, 180#u64,
+    300#u64, 300#u64, 180#u64, 300#u64, 60#u64, 1880#u64, 500#u64, 4880#u64, 4880#u64, 180#u64,
+    180#u64, 2000000#u64⟩
+
+/-- `paramsQ` is `rawQ` with the whole entry charged (the set has an
+FPU-using Task): what the Analyzer analyses with since 2026-12-20. -/
+theorem charged_Q : Charged rawQ true paramsQ := by
+  constructor <;> decide
+
 /-- The response bounds (in ticks of 40 ns) and the verdicts. -/
-def boundsQ : List (Nat × Bool) := [(250000, true), (293900, true), (304000, true),
-  (912300, true), (320700, true), (354800, true), (922100, true)]
+def boundsQ : List (Nat × Bool) := [(249220, true), (291560, true), (300880, true),
+  (901380, true), (316800, true), (350120, true), (910400, true)]
 
 def verdictsQ (r : Option (alloc.vec.Vec rsk_analyzer.terms.Derived × alloc.vec.Vec Verdict ×
     alloc.vec.Vec (alloc.vec.Vec rsk_analyzer.terms.TermOf) × alloc.vec.Vec Bool)) :
@@ -99,11 +117,11 @@ theorem witness_analysis : ∃ ds vs tss quiet,
     obtain ⟨ds, vs, tss, quiet⟩ := r
     exact ⟨ds, vs, tss, quiet, rsk_analyzer.analyse_all_eq hr, hv⟩
 
-/-- The verdict of Task 0: a response bound of 250,000 ticks, its
+/-- The verdict of Task 0: a response bound of 249,220 ticks, its
 deadline. -/
 theorem verdict0 {vs : alloc.vec.Vec Verdict}
     (h : vs.val.map (fun v => (v.r.val, v.schedulable)) = boundsQ) :
-    ∃ v, vs.val[0]? = some v ∧ v.r.val = 250000 ∧ v.schedulable = true := by
+    ∃ v, vs.val[0]? = some v ∧ v.r.val = 249220 ∧ v.schedulable = true := by
   have h0 := congrArg (fun l => l[0]?) h
   simp only [List.getElem?_map, boundsQ, List.getElem?_cons_zero, Option.map_eq_some_iff,
     Prod.mk.injEq] at h0

@@ -728,3 +728,10 @@ file = "Sched/HeldEvent.lean"
 witness = "witness_Pended"
 witness_file = "Tab/Qemu/WitnessHeld.lean"
 on = "the QEMU demo's validated CONFIG and the Kernel states `init`, `start`, a timer event at time 0, the dispatch of Task 1 and `settle` return: Task 0's dispatch pending while Task 1's Job is on top; a sequence of calls the structure admits, not the order the entry cores make them in"
+
+[[structure]]
+name = "Charged"
+file = "Sched/Charged.lean"
+witness = "charged_Q"
+witness_file = "Tab/Qemu/WitnessAnalysis.lean"
+on = "the placeholder Kernel_Timing_Parameters of the QEMU demo (a set with an FPU-using Task): the parameters the analysis is evaluated with are the records' with Δ_entry and the floating-point pair on every entry"
