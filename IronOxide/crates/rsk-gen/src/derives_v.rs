@@ -10,7 +10,7 @@
 //! | `partition_from` | Partition `i` has the declared name, crate, Criticality_Level, responses, MIT threshold, region sizes, peripherals and Release_Signals, the index `i`, and as its Tasks and Resources the runs of global indices that follow those of the Partitions before it |
 //! | `task_from` | the Task at global index `first_task(i) + k` is Task `k` of Partition `i`: its name and identifier, Priority, FPU flag, raised signals and state; the Target's dispatch line of its index (DD-01); its Budget the declared one in cycles rounded up, its deadline, period or MIT in ticks rounded down, its offset to the nearest tick (R21.2, R29.8; `derive_v::rounded`, `rounded_nearest`); its kind, MIT policy and Release_Source the declared ones, an interrupt with the line of the Target's peripheral of that name; its Resources the global indices of the ones it lists, ascending |
 //! | `resource_from` | the Resource at `first_resource(i) + k` is Resource `k` of Partition `i`, its accessors exactly the Tasks that list it, ascending, and its Ceiling the greatest Priority among them (R23.1, `derive_v::is_ceiling`) |
-//! | `endpoint_from` | each Endpoint has the declared name, type, Protocol, capacity and payload; each role its name, operations and validation functions and the global index of the Task it is bound to; `validates[r][f]` exactly when role `r` declares a validation function and `f` is of another Partition of lower Criticality_Level (R42.4); `release[r]` exactly when the role's Task is released by this role; each role's gates the declared `after`, then at most the Endpoint that releases its Task |
+//! | `endpoint_from` | each Endpoint has the declared name, type, Protocol, capacity and payload; each role its name, operations and validation functions and the global index of the Task it is bound to; `validates[r][f]` exactly when role `r` declares a validation function for a message it receives from `f` (`received`; on the plain form the payload, from the other role) and `f` is of another Partition of lower Criticality_Level (R42.4; audit of 2026-12-20, M2: what a role of a Protocol-governed Endpoint receives is the derivation's, rendered from the Protocol_Checker's tables, and is not compared with the Protocol here); `release[r]` exactly when the role's Task is released by this role; each role's gates the declared `after`, then at most the Endpoint that releases its Task |
 //! | `chain_from` | each chain's Tasks are the declared ones by global index, each hop the first Endpoint with a role of both its Tasks, the deadline in ticks rounded down (R41.4) |
 //! | `ppi_from` | each fixed PPI channel has its position as its number, and each register the declared peripheral and offset, the address the Target's window base of that peripheral plus the offset, and as owner the first Partition that lists the peripheral (PM33) |
 //! | `scalars_from` | the variant, the safe state, the log capacity, the floating-point setting, the operating duration in ticks rounded down; the timed-event slots a plan of `derive_v::plan_ok` for the Tasks that have a release event (R9.4) |
@@ -1059,6 +1059,63 @@ pub open spec fn up(g: Generated, x: GenEndpoint, r: int, f: int) -> bool {
     a != b && crate::image_v::level_code(g.partitions@[a as int].level) < crate::image_v::level_code(g.partitions@[b as int].level)
 }
 
+/// Entry `k` of what a role receives comes from role `f` and has a
+/// validation function among `v` (audit of 2026-12-20, M2).
+pub open spec fn entry_validated(v: Seq<(Option<String>, String)>, rec: Seq<(Option<String>, usize)>, f: int, k: int) -> bool {
+    0 <= k < rec.len() && rec[k].1 == f && has_validator(v, rec[k].0)
+}
+
+/// A validation function among `v` is for the message `l` (a label, or
+/// the plain form's payload).
+pub open spec fn has_validator(v: Seq<(Option<String>, String)>, l: Option<String>) -> bool {
+    exists|j: int| 0 <= j < v.len() && opt_text((#[trigger] v[j]).0, l)
+}
+
+/// The role declares a validation function for a message it receives from
+/// role `f`.
+pub open spec fn validated_from(v: Seq<(Option<String>, String)>, rec: Seq<(Option<String>, usize)>, f: int) -> bool {
+    exists|k: int| #[trigger] entry_validated(v, rec, f, k)
+}
+
+fn has_validator_x(v: &Vec<(Option<String>, String)>, l: &Option<String>) -> (r: bool)
+    ensures r == has_validator(v@, *l),
+{
+    let mut j: usize = 0;
+    while j < v.len()
+        invariant j <= v@.len(), forall|q: int| 0 <= q < j ==> !opt_text((#[trigger] v@[q]).0, *l),
+        decreases v@.len() - j,
+    {
+        if opt_text_eq(&v[j].0, l) {
+            return true;
+        }
+        j += 1;
+    }
+    false
+}
+
+fn validated_from_x(v: &Vec<(Option<String>, String)>, rec: &Vec<(Option<String>, usize)>, f: usize) -> (r: bool)
+    ensures r == validated_from(v@, rec@, f as int),
+{
+    let mut k: usize = 0;
+    while k < rec.len()
+        invariant k <= rec@.len(), forall|q: int| 0 <= q < k ==> !entry_validated(v@, rec@, f as int, q),
+        decreases rec@.len() - k,
+    {
+        if rec[k].1 == f && has_validator_x(v, &rec[k].0) {
+            assert(entry_validated(v@, rec@, f as int, k as int));
+            return true;
+        }
+        k += 1;
+    }
+    false
+}
+
+/// What a role of a plain Endpoint of two roles receives: the payload,
+/// from the other role.
+pub open spec fn plain_received(rec: Seq<(Option<String>, usize)>, r: int) -> bool {
+    rec.len() == 1 && rec[0].0 is None && rec[0].1 == 1 - r
+}
+
 /// The gates of a role: the declared `after`, then at most the Endpoint
 /// whose arrival releases the role's Task.
 pub open spec fn after_from(declared: Seq<String>, derived: Seq<String>, source: Option<ReleaseSource>) -> bool {
@@ -1077,7 +1134,8 @@ pub open spec fn role_from(d: Declaration, g: Generated, ed: EndpointDecl, x: Ge
     &&& x.ops@[r] == rd.ops
     &&& validators_same(rd.validate@, x.validators@[r]@)
     &&& x.validates@[r]@.len() == x.roles@.len()
-    &&& (forall|f: int| 0 <= f < x.roles@.len() ==> #[trigger] x.validates@[r]@[f] == (rd.validate@.len() > 0 && up(g, x, r, f)))
+    &&& (forall|f: int| 0 <= f < x.roles@.len() ==> #[trigger] x.validates@[r]@[f] == (up(g, x, r, f) && validated_from(rd.validate@, x.received@[r]@, f)))
+    &&& (ed.protocol is None && ed.roles@.len() == 2 ==> plain_received(x.received@[r]@, r))
     &&& x.release@[r] == (src_ep(g.tasks@[ti as int].source) == Some((x.name@, x.roles@[r].0@)))
     &&& after_from(rd.after@, x.after@[r]@, g.tasks@[ti as int].source)
 }
@@ -1096,6 +1154,7 @@ pub open spec fn endpoint_from(d: Declaration, g: Generated, e: int, x: GenEndpo
     &&& x.ops@.len() == n
     &&& x.validators@.len() == n
     &&& x.validates@.len() == n
+    &&& x.received@.len() == n
     &&& x.release@.len() == n
     &&& x.after@.len() == n
     &&& forall|r: int| 0 <= r < n ==> #[trigger] role_from(d, g, ed, x, r)
@@ -1117,6 +1176,7 @@ fn role_check(d: &Declaration, g: &Generated, ed: &EndpointDecl, x: &GenEndpoint
         x.ops@.len() == ed.roles@.len(),
         x.validators@.len() == ed.roles@.len(),
         x.validates@.len() == ed.roles@.len(),
+        x.received@.len() == ed.roles@.len(),
         x.release@.len() == ed.roles@.len(),
         x.after@.len() == ed.roles@.len(),
         forall|q: int| 0 <= q < x.roles@.len() ==> (#[trigger] x.roles@[q]).1 < g.tasks@.len() && g.tasks@[x.roles@[q].1 as int].partition < g.partitions@.len(),
@@ -1131,7 +1191,12 @@ fn role_check(d: &Declaration, g: &Generated, ed: &EndpointDecl, x: &GenEndpoint
     if !validators_eq(&rd.validate, &x.validators[r]) || x.validates[r].len() != n {
         return false;
     }
-    let declares = rd.validate.len() > 0;
+    if ed.protocol.is_none() && n == 2 {
+        let rec = &x.received[r];
+        if !(rec.len() == 1 && rec[0].0.is_none() && rec[0].1 == 1 - r) {
+            return false;
+        }
+    }
     let pa = g.tasks[ti].partition;
     let la = crate::image_v::level_of_x(&g.partitions[pa].level);
     let mut f: usize = 0;
@@ -1145,15 +1210,15 @@ fn role_check(d: &Declaration, g: &Generated, ed: &EndpointDecl, x: &GenEndpoint
             la == crate::image_v::level_code(g.partitions@[pa as int].level),
             x.validates@.len() == n,
             x.validates@[r as int]@.len() == n,
-            declares == (rd.validate@.len() > 0),
+            x.received@.len() == n,
             forall|q: int| 0 <= q < x.roles@.len() ==> (#[trigger] x.roles@[q]).1 < g.tasks@.len() && g.tasks@[x.roles@[q].1 as int].partition < g.partitions@.len(),
-            forall|q: int| 0 <= q < f ==> #[trigger] x.validates@[r as int]@[q] == (declares && up(*g, *x, r as int, q)),
+            forall|q: int| 0 <= q < f ==> #[trigger] x.validates@[r as int]@[q] == (up(*g, *x, r as int, q) && validated_from(rd.validate@, x.received@[r as int]@, q)),
         decreases n - f,
     {
         assert(x.roles@[f as int].1 < g.tasks@.len());
         let pb = g.tasks[x.roles[f].1].partition;
         let lb = crate::image_v::level_of_x(&g.partitions[pb].level);
-        if x.validates[r][f] != (declares && pa != pb && la < lb) {
+        if x.validates[r][f] != (pa != pb && la < lb && validated_from_x(&rd.validate, &x.received[r], f)) {
             return false;
         }
         f += 1;
@@ -1203,7 +1268,7 @@ fn endpoint_check(d: &Declaration, g: &Generated, e: usize, x: &GenEndpoint) -> 
     if !(x.name == ed.name && x.index == e && x.ty == ed.ty && opt_text_eq(&ed.protocol, &x.protocol) && x.capacity == ed.capacity && x.payload == ed.payload) {
         return false;
     }
-    if !(x.roles.len() == n && x.ops.len() == n && x.validators.len() == n && x.validates.len() == n && x.release.len() == n && x.after.len() == n) {
+    if !(x.roles.len() == n && x.ops.len() == n && x.validators.len() == n && x.validates.len() == n && x.received.len() == n && x.release.len() == n && x.after.len() == n) {
         return false;
     }
     let mut q: usize = 0;
@@ -1231,6 +1296,7 @@ fn endpoint_check(d: &Declaration, g: &Generated, e: usize, x: &GenEndpoint) -> 
             x.ops@.len() == n,
             x.validators@.len() == n,
             x.validates@.len() == n,
+            x.received@.len() == n,
             x.release@.len() == n,
             x.after@.len() == n,
             forall|u: int| 0 <= u < n ==> (#[trigger] x.roles@[u]).1 < g.tasks@.len() && g.tasks@[x.roles@[u].1 as int].partition < g.partitions@.len(),

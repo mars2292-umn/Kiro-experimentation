@@ -714,7 +714,7 @@ pub fn partition_source(g: &Generated, p: usize) -> String {
         // Endpoint's receive outcome, required open by the gated operations.
         for e in gating_endpoints(g, t) {
             let _ = writeln!(s, "        /// The gate of this Job's receive on Endpoint `{e}` (task 21.6, A-P8): the operations of the roles declared `after = {e}` require it open.");
-            let _ = writeln!(s, "        pub {e}_gate: ::rsk::Gate,");
+            let _ = writeln!(s, "        pub {e}_gate: ::rsk::Gate<super::rsk_roles::{}::Arrival>,", crate::roles::gate_module(g, &e, Some(t)));
         }
         let _ = writeln!(s, "    }}");
     }

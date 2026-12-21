@@ -1,0 +1,9 @@
+[package]
+name = "api_gate_forged"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rsk = { path = "../../../../crates/rsk" }
+api_decl_gate = { path = "../decl_gate" }

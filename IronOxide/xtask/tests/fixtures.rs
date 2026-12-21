@@ -314,7 +314,10 @@ fn kani_run_with_a_failed_unwinding_assertion_is_rejected() {
 /// defined layout (the derive's own error naming R42.1), and, since task
 /// 21.6 (R41.3, A-P8), an `after` gating of Protocol roles that is cyclic,
 /// names the role's own Endpoint, or names a plain Endpoint (the
-/// Generator's rejection, a compile error of the member's own `rsk::app!`).
+/// Generator's rejection, a compile error of the member's own `rsk::app!`),
+/// and, since the audit of 2026-12-20 (M1), a gate offered another
+/// Endpoint's receive (E0271) or evidence of the Partition's own making
+/// (E0451).
 /// Each member is checked with `cargo check` from the vendored sources.
 #[test]
 fn api_misuse_is_rejected_by_the_type_system() {
@@ -356,6 +359,10 @@ fn api_misuse_is_rejected_by_the_type_system() {
         ("api_gating_cycle", &["[R41.3]", "cyclic", "`ping`", "`pong`"]),
         ("api_gating_self", &["[R41.3]", "cannot gate itself"]),
         ("api_gating_plain", &["[R41.3]", "plain Endpoint"]),
+        // Audit of 2026-12-20 (M1; A-P8): a gate opens on a receive on its
+        // own Endpoint only, and on no evidence of the Partition's making.
+        ("api_gate_wrong", &["error[E0271]", "type mismatch resolving `<RecvS1 as Received>::Endpoint == Arrival`"]),
+        ("api_gate_forged", &["error[E0451]", "field `of` of struct `Receipt` is private"]),
         // R17.5 (2026-11-16): a buffer lent to EasyDMA is reached through
         // `DmaBuf::bytes` alone, and a transfer is one value.
         ("api_dma_private", &["error[E0616]", "field `bytes` of struct `DmaBuf` is private", "error[E0425]", "cannot find function `dma_request` in crate `rsk`", "error[E0624]", "method `lend` is private"]),

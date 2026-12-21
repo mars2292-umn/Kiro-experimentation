@@ -34,6 +34,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "api_decl_gate"
+version = "0.1.0"
+dependencies = [
+ "rsk",
+]
+
+[[package]]
 name = "api_dma_moved"
 version = "0.1.0"
 dependencies = [
@@ -52,6 +59,22 @@ name = "api_escape"
 version = "0.1.0"
 dependencies = [
  "api_decl",
+ "rsk",
+]
+
+[[package]]
+name = "api_gate_forged"
+version = "0.1.0"
+dependencies = [
+ "api_decl_gate",
+ "rsk",
+]
+
+[[package]]
+name = "api_gate_wrong"
+version = "0.1.0"
+dependencies = [
+ "api_decl_gate",
  "rsk",
 ]
 

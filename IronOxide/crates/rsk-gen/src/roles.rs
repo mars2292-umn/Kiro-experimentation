@@ -122,6 +122,15 @@ pub fn states_for(checked: &rsk_protocol::Checked, role: &str) -> Vec<RoleState>
     }
 }
 
+/// The module of the role that Task `task` plays on Endpoint `endpoint`
+/// (`<endpoint>_<role>`): where the marker of a gate of that Endpoint is
+/// (audit of 2026-12-20, M1). A gating Endpoint is one of the Task's own
+/// (`validate.rs`, R41.3).
+pub(crate) fn gate_module(g: &Generated, endpoint: &str, task: Option<usize>) -> String {
+    let role = g.endpoints.iter().find(|x| x.name == endpoint).and_then(|x| x.roles.iter().find(|(_, t)| Some(*t) == task)).map(|(r, _)| r.clone()).unwrap_or_default();
+    format!("{endpoint}_{role}")
+}
+
 pub fn type_name(role: &str) -> String {
     let mut c = role.chars();
     match c.next() {
@@ -148,7 +157,10 @@ pub fn module(g: &Generated, e: &GenEndpoint, role: &str) -> String {
     // every operation takes their gates with the App_Prover precondition
     // that each is open (a receive on that Endpoint completed in this Job).
     let gates: Vec<String> = e.after.get(ri).cloned().unwrap_or_default();
-    let gate_params: String = gates.iter().map(|x| format!(", gate_{x}: &::rsk::Gate")).collect();
+    // Audit of 2026-12-20 (M1): each gate is typed by the marker of the
+    // role this Task plays on the gating Endpoint.
+    let task = e.roles.get(ri).map(|(_, t)| *t);
+    let gate_params: String = gates.iter().map(|x| format!(", gate_{x}: &::rsk::Gate<super::{}::Arrival>", gate_module(g, x, task))).collect();
     // A-P2 (2026-11-09): an accepted send handed the Kernel the label's
     // index as the message's first word (`rsk::channel::sent`, established
     // by `send_words`' contract; proven here because `w[0]` is the label).
@@ -199,6 +211,8 @@ pub fn module(g: &Generated, e: &GenEndpoint, role: &str) -> String {
     }
     let _ = writeln!(s, "        /// A state marker: whether dropping a role value in the state is a Protocol violation (R41.2: not at an end or a recursion state).");
     let _ = writeln!(s, "        pub trait Tag {{ const REPORT_ON_DROP: bool; }}");
+    let _ = writeln!(s, "        /// The marker of this role's receives: the type of the gates they open (task 21.6, A-P8).");
+    let _ = writeln!(s, "        pub struct Arrival;");
     for (i, st) in sts.iter().enumerate() {
         let report = !st.rec_head && !matches!(st.kind, Kind::End);
         let _ = writeln!(s, "        pub struct S{i};");
@@ -284,7 +298,7 @@ pub fn module(g: &Generated, e: &GenEndpoint, role: &str) -> String {
                 }
                 let _ = writeln!(s, "        }}");
                 let _ = writeln!(s, "        /// A completed receive in this state: the evidence that opens a gate (task 21.6, A-P8).");
-                let _ = writeln!(s, "        impl ::rsk::Received for RecvS{i} {{}}");
+                let _ = writeln!(s, "        impl ::rsk::Received for RecvS{i} {{ type Endpoint = Arrival; fn receipt(&self) -> ::rsk::Receipt<Arrival> {{ ::rsk::Receipt::generated() }} }}");
                 let _ = writeln!(s, "        impl {ty}<S{i}> {{");
                 let _ = writeln!(s, "            /// Receives the next message from `{from}`, or `Err` with the role when none is delivered (R40.4): a label the state does not expect is a reported Protocol violation that leaves the state as it is (R41.2), a payload the validation function rejects is the sender's reported fault (R42.4), a peer-state change resets the role (R42.3).");
                 gate_requires(&mut s);

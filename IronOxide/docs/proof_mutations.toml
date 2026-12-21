@@ -5404,10 +5404,38 @@ package = "rsk-gen"
 
 [[mutation]]
 id = "derives-validates-without-a-validation-function"
-kills = "role_check (R42.4; 2026-11-29): `validates[r][f]` only when role `r` declares a validation function (`role_from`)"
+kills = "role_check (R42.4; 2026-11-29, restated 2026-12-21): `validates[r][f]` only when role `r` declares a validation function for a message it receives from `f` (`role_from`)"
 file = "crates/rsk-gen/src/derives_v.rs"
-find = "        if x.validates[r][f] != (declares && pa != pb && la < lb) {"
+find = "        if x.validates[r][f] != (pa != pb && la < lb && validated_from_x(&rd.validate, &x.received[r], f)) {"
 replace = "        if x.validates[r][f] != (pa != pb && la < lb) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+# 2026-12-21 (audit of 2026-12-20, M2): the table names the senders of validated messages.
+[[mutation]]
+id = "derives-validates-for-every-lower-role"
+kills = "role_check (R42.4; audit of 2026-12-20, M2): `validates[r][f]` needs a validation function for a message received from `f`, not any validation function of the role (the rule until 2026-12-21; `validated_from` in `role_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if x.validates[r][f] != (pa != pb && la < lb && validated_from_x(&rd.validate, &x.received[r], f)) {"
+replace = "        if x.validates[r][f] != (pa != pb && la < lb && rd.validate.len() > 0) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-validated-from-any-sender"
+kills = "validated_from_x (R42.4; audit of 2026-12-20, M2): the validated message comes from the role asked about (`entry_validated`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if rec[k].1 == f && has_validator_x(v, &rec[k].0) {"
+replace = "        if has_validator_x(v, &rec[k].0) {"
+expect = ["derives_v.rs"]
+package = "rsk-gen"
+
+[[mutation]]
+id = "derives-plain-received-not-compared"
+kills = "role_check (R42.4; audit of 2026-12-20, M2): a role of a plain Endpoint receives the payload from the other role (`plain_received` in `role_from`)"
+file = "crates/rsk-gen/src/derives_v.rs"
+find = "        if !(rec.len() == 1 && rec[0].0.is_none() && rec[0].1 == 1 - r) {"
+replace = "        if false {"
 expect = ["derives_v.rs"]
 package = "rsk-gen"
 

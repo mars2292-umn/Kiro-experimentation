@@ -23,6 +23,8 @@ pub mod rsk_roles {
         const _: () = assert!(::core::mem::size_of::<u32>() <= 4 * PW, "the payload of `Rep` exceeds Endpoint `relay`'s declared payload less its label word (R38.1)");
         /// A state marker: whether dropping a role value in the state is a Protocol violation (R41.2: not at an end or a recursion state).
         pub trait Tag { const REPORT_ON_DROP: bool; }
+        /// The marker of this role's receives: the type of the gates they open (task 21.6, A-P8).
+        pub struct Arrival;
         pub struct S0;
         impl Tag for S0 { const REPORT_ON_DROP: bool = false; }
         pub struct S1;
@@ -54,7 +56,7 @@ pub mod rsk_roles {
             Stop(Sink<S2>),
         }
         /// A completed receive in this state: the evidence that opens a gate (task 21.6, A-P8).
-        impl ::rsk::Received for RecvS0 {}
+        impl ::rsk::Received for RecvS0 { type Endpoint = Arrival; fn receipt(&self) -> ::rsk::Receipt<Arrival> { ::rsk::Receipt::generated() } }
         impl Sink<S0> {
             /// Receives the next message from `ctl`, or `Err` with the role when none is delivered (R40.4): a label the state does not expect is a reported Protocol violation that leaves the state as it is (R41.2), a payload the validation function rejects is the sender's reported fault (R42.4), a peer-state change resets the role (R42.3).
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Ok(RecvS0::Req(..)) => ::rsk::channel::received(ID, PEER_CTL, ROLE, LABEL_REQ), Ok(RecvS0::Stop(..)) => ::rsk::channel::received(ID, PEER_CTL, ROLE, LABEL_STOP), Err(_) => true }))]
@@ -149,6 +151,8 @@ pub mod rsk_roles {
         const _: () = assert!(::core::mem::size_of::<u32>() <= 4 * PW, "the payload of `Rep` exceeds Endpoint `report`'s declared payload less its label word (R38.1)");
         /// A state marker: whether dropping a role value in the state is a Protocol violation (R41.2: not at an end or a recursion state).
         pub trait Tag { const REPORT_ON_DROP: bool; }
+        /// The marker of this role's receives: the type of the gates they open (task 21.6, A-P8).
+        pub struct Arrival;
         pub struct S0;
         impl Tag for S0 { const REPORT_ON_DROP: bool = false; }
         pub struct S1;
@@ -179,7 +183,7 @@ pub mod rsk_roles {
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::requires((*gate_relay)@))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Ok(_) => ::rsk::channel::sent(ID, ROLE, PEER_SINK, LABEL_REQ), Err(_) => true }))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Err(NotSent::PeerChanged(_)) => ::rsk::channel::peer_told(ID, ROLE), _ => ::rsk::channel::not_told(ID, ROLE) }))]
-            pub fn send_req(self, m: u32, gate_relay: &::rsk::Gate) -> Result<Ctl<S1>, NotSent<S0>> {
+            pub fn send_req(self, m: u32, gate_relay: &::rsk::Gate<super::relay_sink::Arrival>) -> Result<Ctl<S1>, NotSent<S0>> {
                 let mut w = [0u32; W];
                 w[0] = LABEL_REQ;
                 let p = ::rsk::words::message_to_words::<u32, PW>(&m);
@@ -199,7 +203,7 @@ pub mod rsk_roles {
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::requires((*gate_relay)@))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Ok(_) => ::rsk::channel::sent(ID, ROLE, PEER_SINK, LABEL_STOP), Err(_) => true }))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Err(NotSent::PeerChanged(_)) => ::rsk::channel::peer_told(ID, ROLE), _ => ::rsk::channel::not_told(ID, ROLE) }))]
-            pub fn send_stop(self, gate_relay: &::rsk::Gate) -> Result<Ctl<S2>, NotSent<S0>> {
+            pub fn send_stop(self, gate_relay: &::rsk::Gate<super::relay_sink::Arrival>) -> Result<Ctl<S2>, NotSent<S0>> {
                 let mut w = [0u32; W];
                 w[0] = LABEL_STOP;
                 match raw().send_words(PEER_SINK, &w) {
@@ -215,13 +219,13 @@ pub mod rsk_roles {
             Rep(u32, Ctl<S0>),
         }
         /// A completed receive in this state: the evidence that opens a gate (task 21.6, A-P8).
-        impl ::rsk::Received for RecvS1 {}
+        impl ::rsk::Received for RecvS1 { type Endpoint = Arrival; fn receipt(&self) -> ::rsk::Receipt<Arrival> { ::rsk::Receipt::generated() } }
         impl Ctl<S1> {
             /// Receives the next message from `sink`, or `Err` with the role when none is delivered (R40.4): a label the state does not expect is a reported Protocol violation that leaves the state as it is (R41.2), a payload the validation function rejects is the sender's reported fault (R42.4), a peer-state change resets the role (R42.3).
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::requires((*gate_relay)@))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Ok(RecvS1::Rep(..)) => ::rsk::channel::received(ID, PEER_SINK, ROLE, LABEL_REP), Err(_) => true }))]
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Err(NotReceived::PeerChanged(_)) => ::rsk::channel::peer_told(ID, ROLE), _ => ::rsk::channel::not_told(ID, ROLE) }))]
-            pub fn try_recv(self, gate_relay: &::rsk::Gate) -> Result<RecvS1, NotReceived<S1>> {
+            pub fn try_recv(self, gate_relay: &::rsk::Gate<super::relay_sink::Arrival>) -> Result<RecvS1, NotReceived<S1>> {
                 match raw().recv_words(PEER_SINK) {
                     Ok(None) | Err(::rsk::RecvError::Rejected) => Err(NotReceived::Empty(self)),
                     Err(::rsk::RecvError::PeerChanged) => Err(NotReceived::PeerChanged(self.advance::<S0>())),
@@ -287,6 +291,8 @@ pub mod rsk_roles {
         const _: () = assert!(::core::mem::size_of::<u32>() <= 4 * PW, "the payload of `Ack` exceeds Endpoint `triangle`'s declared payload less its label word (R38.1)");
         /// A state marker: whether dropping a role value in the state is a Protocol violation (R41.2: not at an end or a recursion state).
         pub trait Tag { const REPORT_ON_DROP: bool; }
+        /// The marker of this role's receives: the type of the gates they open (task 21.6, A-P8).
+        pub struct Arrival;
         pub struct S0;
         impl Tag for S0 { const REPORT_ON_DROP: bool = false; }
         pub struct S1;
@@ -318,7 +324,7 @@ pub mod rsk_roles {
             Done(Sink<S2>),
         }
         /// A completed receive in this state: the evidence that opens a gate (task 21.6, A-P8).
-        impl ::rsk::Received for RecvS0 {}
+        impl ::rsk::Received for RecvS0 { type Endpoint = Arrival; fn receipt(&self) -> ::rsk::Receipt<Arrival> { ::rsk::Receipt::generated() } }
         impl Sink<S0> {
             /// Receives the next message from `mid`, or `Err` with the role when none is delivered (R40.4): a label the state does not expect is a reported Protocol violation that leaves the state as it is (R41.2), a payload the validation function rejects is the sender's reported fault (R42.4), a peer-state change resets the role (R42.3).
             #[cfg_attr(creusot, ::rsk::creusot_std::macros::ensures(match result { Ok(RecvS0::Fwd(..)) => ::rsk::channel::received(ID, PEER_MID, ROLE, LABEL_FWD), Ok(RecvS0::Done(..)) => ::rsk::channel::received(ID, PEER_MID, ROLE, LABEL_DONE), Err(_) => true }))]
@@ -462,7 +468,7 @@ pub mod rsk_ctx {
         /// Per-Task state `triangle_acks` (PR-25).
         pub triangle_acks: ::rsk::PerTask<'static, u32>,
         /// The gate of this Job's receive on Endpoint `relay` (task 21.6, A-P8): the operations of the roles declared `after = relay` require it open.
-        pub relay_gate: ::rsk::Gate,
+        pub relay_gate: ::rsk::Gate<super::rsk_roles::relay_sink::Arrival>,
     }
     /// The Context of Task `part2.sampler` (Priority 1).
     pub struct Sampler {

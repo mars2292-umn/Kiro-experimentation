@@ -771,6 +771,38 @@ pub(crate) mod tests {
         assert!(errs.iter().any(|e| e.rule == "R41.3" && e.message.contains("plain Endpoint")), "{errs:?}");
     }
 
+    /// Audit of 2026-12-20 (M2; R42.4): `validates[r][f]` is set for the
+    /// roles `r` receives a validated message from, not for every role of
+    /// lower Criticality_Level once `r` validates something. `a` (level A)
+    /// validates `Data` from `b` (level C); `c` (level B) sends it a `Tick`
+    /// with no payload, and the Kernel must not accept a rejection report
+    /// of `a` against `c`.
+    #[test]
+    fn r42_4_validates_names_the_senders_of_validated_messages_only() {
+        use crate::decl::{EndpointDecl, ProtocolDecl, RoleDecl};
+        let role = |role: &str, partition: &str, task: &str, validate: Vec<(Option<String>, String)>| RoleDecl { role: role.into(), partition: partition.into(), task: task.into(), validate, ops: 2, after: vec![] };
+        let mut d = demo();
+        d.partitions.push(partition("part2", Level::B, vec![periodic("filter", 25, 3, &[])], vec![]));
+        d.endpoints.push(EndpointDecl { name: "plain".into(), ty: "u32".into(), protocol: None, roles: vec![role("hi", "part0", "sensor", vec![(None, "crate::ok".into())]), role("lo", "part1", "log", vec![])], capacity: 1, payload: 4 });
+        d.protocols.push(ProtocolDecl { name: "Fan".into(), text: "Data(u32): b -> a; Tick(): c -> a; end".into() });
+        d.endpoints.push(EndpointDecl {
+            name: "fan".into(),
+            ty: String::new(),
+            protocol: Some("Fan".into()),
+            roles: vec![role("a", "part0", "control", vec![(Some("Data".into()), "crate::ok".into())]), role("b", "part1", "log", vec![]), role("c", "part2", "filter", vec![])],
+            capacity: 1,
+            payload: 8,
+        });
+        let g = generate(&d).expect("accepted");
+        let e = g.endpoints.iter().find(|e| e.name == "fan").expect("derived");
+        assert_eq!(e.received, vec![vec![(Some("Data".to_string()), 1)], vec![], vec![]]);
+        assert_eq!(e.validates, vec![vec![false, true, false], vec![false; 3], vec![false; 3]]);
+        // The plain form is as before: the higher role validates the payload from the other.
+        let p = g.endpoints.iter().find(|e| e.name == "plain").expect("derived");
+        assert_eq!(p.received, vec![vec![(None, 1)], vec![(None, 0)]]);
+        assert_eq!(p.validates, vec![vec![false, true], vec![false, false]]);
+    }
+
     /// Task 21.7 (R41.3; the independent review's finding 3): a Task released
     /// by a message arrival awaits it before every operation. Its role on the
     /// releasing Endpoint must begin with a receive, and the releasing

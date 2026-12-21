@@ -94,8 +94,13 @@ pub struct GenEndpoint {
     /// Per role (declaration order), the validation functions `(label,
     /// path)` of task 21.4 (R42.4).
     pub validators: Vec<Vec<(Option<String>, String)>>,
-    /// R42.4 (audit finding 2): `validates[r][f]`: role `r` declares a
-    /// validation function and role `f` is of another Partition of lower
+    /// Per role, what it receives with a payload: `(label, sender's role
+    /// index)`, the label `None` for the plain form's payload (audit of
+    /// 2026-12-20, M2).
+    pub received: Vec<Vec<(Option<String>, usize)>>,
+    /// R42.4 (audit finding 2; audit of 2026-12-20, M2): `validates[r][f]`:
+    /// role `r` declares a validation function for a message it receives
+    /// from role `f` (`received`), and `f` is of another Partition of lower
     /// Criticality_Level (`EndpointCfg::validates`: the edges on which the
     /// Kernel accepts a rejection report).
     pub validates: Vec<Vec<bool>>,
@@ -477,10 +482,53 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
         };
         let validators = e.roles.iter().map(|r| r.validate.clone()).collect();
         let level = |r: &crate::decl::RoleDecl| decl.partitions.iter().find(|p| p.name == r.partition).map(|p| p.level.code()).expect("validated");
+        // Audit of 2026-12-20 (M2): what each role receives with a payload
+        // and from which role. The plain form: the payload, from the other
+        // role. The Protocol form: the labels with a payload of the role's
+        // receive states, as rendered from the Protocol_Checker's verified
+        // tables.
+        let received: Vec<Vec<(Option<String>, usize)>> = e
+            .roles
+            .iter()
+            .enumerate()
+            .map(|(ri, r)| match &e.protocol {
+                None if e.roles.len() == 2 => vec![(None, 1 - ri)],
+                None => Vec::new(),
+                Some(_) => {
+                    let mut out: Vec<(Option<String>, usize)> = Vec::new();
+                    for (_, states) in verified_states.iter().filter(|(name, _)| *name == r.role) {
+                        for state in states {
+                            if let crate::roles::Kind::Recv { from, branches } = &state.kind {
+                                let Some(fi) = e.roles.iter().position(|q| q.role == *from) else { continue };
+                                for (label, payload, _) in branches {
+                                    let entry = (Some(label.clone()), fi);
+                                    if payload.is_some() && !out.contains(&entry) {
+                                        out.push(entry);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
+            })
+            .collect();
+        // `validates[r][f]`: role `r` declares a validation function for a
+        // message it receives from role `f`, a role of another Partition of
+        // lower Criticality_Level. Until the audit of 2026-12-20 (M2) the
+        // flag was set for every such `f` once `r` declared any function,
+        // also for a role that sends `r` nothing with a payload.
         let validates: Vec<Vec<bool>> = e
             .roles
             .iter()
-            .map(|r| e.roles.iter().map(|f| !r.validate.is_empty() && r.partition != f.partition && level(r) < level(f)).collect())
+            .enumerate()
+            .map(|(ri, r)| {
+                e.roles
+                    .iter()
+                    .enumerate()
+                    .map(|(fi, f)| r.partition != f.partition && level(r) < level(f) && received[ri].iter().any(|(l, from)| *from == fi && r.validate.iter().any(|(vl, _)| vl == l)))
+                    .collect()
+            })
             .collect();
         let ops = e.roles.iter().map(|r| r.ops).collect();
         // Task 21.7 (R41.3): the explicit `after` edges, plus the implicit one
@@ -502,7 +550,7 @@ pub fn derive(decl: &Declaration, target: &'static Target) -> Result<Generated, 
             })
             .collect();
         let gating_rank = gating_rank(decl, &e.name);
-        endpoints.push(GenEndpoint { name: e.name.clone(), index: ei, ty: e.ty.clone(), protocol: e.protocol.clone(), k, channels, configurations, projections, locals, verified_states, labels, after, gating_rank, capacity: e.capacity, payload: e.payload, roles, release, validators, validates, ops, storage });
+        endpoints.push(GenEndpoint { name: e.name.clone(), index: ei, ty: e.ty.clone(), protocol: e.protocol.clone(), k, channels, configurations, projections, locals, verified_states, labels, after, gating_rank, capacity: e.capacity, payload: e.payload, roles, release, validators, received, validates, ops, storage });
         storage += (e.roles.len() * e.roles.len()) as u32 * e.capacity as u32 * e.payload as u32; // task 21.7: one channel per ordered pair, the diagonal unused
     }
     let endpoint_storage_bytes = storage;

@@ -404,7 +404,7 @@ def ENDPOINT_4 : rsk_kernel.arch.cm4.plan.EndpointCfg :=
     storage := 160#u32,
     validates :=
       (Array.make 4#usize [
-        Array.make 4#usize [ false, true, true, false ], a1,
+        Array.make 4#usize [ false, false, true, false ], a1,
         Array.make 4#usize [ false, true, false, false ], a2
         ])
   }

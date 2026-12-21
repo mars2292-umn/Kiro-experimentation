@@ -504,8 +504,9 @@ impl<'a> Linter<'a> {
     }
 
     /// R17.5 (audit of 2026-12-03): the constructors named `generated`
-    /// (`rsk::DmaChannel::generated`, `rsk::PeekCell::generated`) are the
-    /// Generator's. A Task that made an EasyDMA channel of its own could
+    /// (`rsk::DmaChannel::generated`, `rsk::PeekCell::generated`, and since
+    /// the audit of 2026-12-20, M1, `rsk::Receipt::generated`, the evidence
+    /// that opens a gate, A-P8) are the Generator's. A Task that made an EasyDMA channel of its own could
     /// pair its channel's index with another address, and `reclaim` would
     /// then take its evidence of the stop from that address. The check is
     /// on the file's tokens, so that a macro's body, an alias of the type

@@ -104,6 +104,12 @@ fn r17_5_generated_constructors_are_the_generators() {
     expect("dma_channel_forged.rs", &[("R17.5", 5), ("R17.5", 6), ("R17.5", 7), ("R17.5", 8)]);
 }
 
+/// Audit of 2026-12-20 (M1; A-P8): nor is the receipt that opens a gate.
+#[test]
+fn r17_5_a_receipt_is_the_generators() {
+    expect("receipt_forged.rs", &[("R17.5", 7)]);
+}
+
 #[test]
 fn pr05_pr17_pr18() {
     expect("statics_recursion_dyn.rs", &[("PR-21", 3), ("PR-05", 5), ("PR-05", 6), ("PR-05", 8), ("PR-17", 11), ("PR-18", 18), ("PR-18", 22), ("PR-17", 28)]);

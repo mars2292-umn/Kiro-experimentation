@@ -55,7 +55,7 @@ mod spec {
     // operations' contracts (closed at construction, open after `open`,
     // read by `is_open`) are proven of their bodies by the App_Prover
     // (2026-11-26, `proofs/creusot-rsk`), no longer trusted.
-    impl View for super::Gate {
+    impl<E> View for super::Gate<E> {
         type ViewTy = bool;
         #[logic(open(crate))]
         fn view(self) -> bool {
@@ -1233,17 +1233,40 @@ verus! {
 /// variant marks a taken slot.
 /// Task 21.6 (R41.3, A-P8): the record, within one Job, of a completed
 /// receive on a gating Endpoint. A role declared `after = E` takes
-/// `&Gate` on every operation, with the App_Prover precondition that the
+/// `&Gate<..>` on every operation, with the App_Prover precondition that the
 /// gate is open; only a receive outcome of `E`'s role (a value of its
 /// generated `RecvS*` type, which implements `Received`) opens it, and
 /// every Job starts with it closed (the generated Context constructs it
 /// so, and the body's precondition states it). A body that operates on
 /// the gated role before `E`'s receive fails its proof.
-pub struct Gate {
+///
+/// Audit of 2026-12-20 (M1): `E` is the generated marker of the gating
+/// role (`rsk_roles::<endpoint>_<role>::Arrival`). A gate opens on a
+/// `Received` of the same marker only, so another Endpoint's receive does
+/// not compile as its evidence; and the evidence is a `Receipt<E>`, which
+/// only generated code makes (`Receipt::generated`, an identifier the
+/// Profile_Lint refuses in Partition code), so a type of the Partition's
+/// own that implements `Received` has no receipt to give.
+pub struct Gate<E> {
     open: bool,
+    of: core::marker::PhantomData<E>,
 }
 
-impl Gate {
+/// The evidence of one completed receive on the role marked `E`.
+pub struct Receipt<E> {
+    of: core::marker::PhantomData<E>,
+}
+
+impl<E> Receipt<E> {
+    /// The Generator's: called by the generated `RecvS*` types only
+    /// (the Profile_Lint refuses the name in Partition code).
+    #[doc(hidden)]
+    pub const fn generated() -> (r: Receipt<E>) {
+        Receipt { of: core::marker::PhantomData }
+    }
+}
+
+impl<E> Gate<E> {
     /// The gate's state: what the App_Prover's contracts call its view.
     pub closed spec fn opened(&self) -> bool {
         self.open
@@ -1251,17 +1274,19 @@ impl Gate {
 
     /// Closed: no receive has completed in this Job.
     #[cfg_attr(feature = "creusot", creusot_std::macros::ensures(result@ == false))]
-    pub const fn closed() -> (g: Gate)
+    pub const fn closed() -> (g: Gate<E>)
         ensures !g.opened(),
     {
-        Gate { open: false }
+        Gate { open: false, of: core::marker::PhantomData }
     }
 
-    /// Opens the gate on the evidence of a completed receive.
+    /// Opens the gate on the evidence of a completed receive on its own
+    /// Endpoint: the outcome's receipt is taken before the gate opens.
     #[cfg_attr(feature = "creusot", creusot_std::macros::ensures((^self)@ == true))]
-    pub fn open<W: Received>(&mut self, _witness: &W)
+    pub fn open<W: Received<Endpoint = E>>(&mut self, witness: &W)
         ensures final(self).opened(),
     {
+        let _receipt: Receipt<E> = witness.receipt();
         self.open = true;
     }
 
@@ -1274,8 +1299,14 @@ impl Gate {
     }
 }
 
-/// A completed receive's outcome (the generated `RecvS*` enums).
-pub trait Received {}
+/// A completed receive's outcome (the generated `RecvS*` enums): the role
+/// it was received on, and its receipt.
+pub trait Received {
+    /// The marker of the role the receive was made on.
+    type Endpoint;
+    /// The receipt of this receive.
+    fn receipt(&self) -> Receipt<Self::Endpoint>;
+}
 
 } // verus!
 
