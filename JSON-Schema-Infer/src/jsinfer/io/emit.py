@@ -239,6 +239,37 @@ def emit_schema(model: SchemaModel, inline_provenance: bool = False) -> bytes:
     return SchemaEmitter().emit(model, inline_provenance=inline_provenance)
 
 
+def _without_provenance(node: SchemaNode) -> SchemaNode:
+    """The node without ``x-provenance``, at every depth. A property of that name stays."""
+    if node.boolean is not None:
+        return node
+    kw: dict[str, Any] = {}
+    for keyword, value in node.kw.items():
+        if keyword == PROVENANCE_KEYWORD:
+            continue
+        if keyword in SUBSCHEMA_KEYWORDS and isinstance(value, SchemaNode):
+            kw[keyword] = _without_provenance(value)
+        elif keyword in SUBSCHEMA_LIST_KEYWORDS and isinstance(value, list):
+            kw[keyword] = [_without_provenance(member) for member in value]
+        elif keyword in SUBSCHEMA_DICT_KEYWORDS and isinstance(value, dict):
+            kw[keyword] = {name: _without_provenance(member) for name, member in value.items()}
+        else:
+            kw[keyword] = value
+    return SchemaNode(kw=kw)
+
+
+def subschema_bytes(node: SchemaNode) -> bytes:
+    """The canonical bytes of a subschema: its layout, with no ``$schema`` and no ``x-provenance``.
+
+    Two subschemas have the same bytes exactly when their Constraints are identical (8.1): the layout has one
+    form for each schema, and Provenance_Records are no part of it.
+    """
+    document = SchemaEmitter().layout(_without_provenance(node))[0]
+    if isinstance(document, dict):
+        document.pop("$schema", None)
+    return canonical_dumps(document)
+
+
 # ---------------------------------------------------------------------------
 # The last clean pass, and the check before a run's schema is written
 # ---------------------------------------------------------------------------

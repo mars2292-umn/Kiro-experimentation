@@ -27,6 +27,7 @@ import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Final
+from urllib.parse import quote, unquote
 
 from jsinfer.core.jsonvalue import value_order
 
@@ -160,6 +161,30 @@ def unescape_token(token: str) -> str:
     return parts[0] + "".join(("~" if part[0] == "0" else "/") + part[1:] for part in parts[1:])
 
 
+_DEFS: Final = "#/$defs/"
+_FRAGMENT_SAFE: Final = "~!$&'()*+,;=:@"  # what a URI fragment may hold besides letters, digits and `-._`; `/` is escaped before
+
+
+def definition_ref(name: str) -> str:
+    """The ``$ref`` to the entry ``name`` of the root ``$defs``.
+
+    The name is one JSON Pointer token (``~`` as ``~0``, ``/`` as ``~1``), percent-encoded as a URI fragment
+    needs. An empty name is a trailing empty token: ``#/$defs/``.
+    """
+    return _DEFS + quote(escape_token(name), safe=_FRAGMENT_SAFE)
+
+
+def definition_name(reference: Any) -> str | None:
+    """The name of the root ``$defs`` entry a ``$ref`` value names; ``None`` for any other value."""
+    if not isinstance(reference, str) or not reference.startswith(_DEFS):
+        return None
+    try:
+        token = unquote(reference[len(_DEFS) :], errors="strict")
+        return None if "/" in token else unescape_token(token)
+    except ValueError:
+        return None
+
+
 def join_pointer(pointer: str, *tokens: str | int) -> str:
     """``pointer`` extended by the tokens, each escaped."""
     return pointer + "".join("/" + escape_token(str(token)) for token in tokens)
@@ -262,6 +287,11 @@ class SchemaModel:
     # Keywords whose meaning in the declared draft has no exact draft 2020-12 form, as (pointer in the source,
     # keyword); not compared. Today: `type` naming `integer` in a draft-04 schema.
     approximated: list[tuple[str, str]] = field(default_factory=list)
+    # What the walk analyzed each node from, by node id (`structure.nodes.Analyzed`): its view and the report entries its
+    # analysis recorded. Not compared.
+    sites: dict[int, Any] = field(default_factory=dict)
+    # The Shared_Definitions the Inferrer made, by their name under the root `$defs` (`structure.nodes.Definition`). Not compared.
+    definitions: dict[str, Any] = field(default_factory=dict)
 
     @property
     def fully_supported(self) -> bool:

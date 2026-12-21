@@ -214,6 +214,7 @@ TIE_RULES: tuple[str, ...] = (
     "nearest_observed_extreme",
     "smallest_name",
     "widening",
+    "inline",
 )
 """The names of the description-length tie rules a requirement mandates.
 
@@ -378,6 +379,9 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         serving=("structure.shared_defs", "structure.recursion"),
         fallback_doc="inline",
         fallback=constant("inline"),
+        # Extraction is defined by description length alone (8.1, 8.2), and equal lengths leave the subschema inline (8.6).
+        tie_rule="inline",
+        always_mdl=True,
     ),
     DecisionPointSpec(
         kind="cooccurrence_rule",

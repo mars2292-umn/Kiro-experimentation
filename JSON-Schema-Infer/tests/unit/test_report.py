@@ -270,3 +270,33 @@ def test_absorbing_a_conflicting_read_is_an_error() -> None:
     theirs.threshold_read("t", 2, "b")
     with pytest.raises(ValueError, match="read as"):
         ours.absorb(theirs)
+
+
+def test_entries_recorded_between_two_marks_are_forgotten_and_no_others() -> None:
+    builder, path = ReportBuilder(), parse("$.a")
+    builder.rejected("enum", path, "kept", "first")
+    first = builder.mark()
+    builder.rejected("enum", path, "dropped", "second")
+    builder.soundness("removed", path, {"keyword": "pattern"})
+    last = builder.mark()
+    builder.rejected("enum", path, "kept too", "third")
+    assert first == (0, 0, 1, 0, 0) and last == (0, 0, 2, 1, 0)
+    assert builder.forget_between(first, last) == 2 and builder.forget_between(first, last) == 0
+    report = builder.build()
+    # The entries are found by when they were recorded: the others at the same Path stay.
+    assert sorted(entry["candidate"] for entry in report["rejected"]) == ["kept", "kept too"] and report["soundness"] == []
+    assert builder.mark() == (0, 0, 3, 1, 0), "a mark taken before stays a mark of the same place"
+
+
+def test_absorbing_returns_the_mark_the_units_entries_start_at() -> None:
+    whole, unit, path = ReportBuilder(), ReportBuilder(), parse("$.a")
+    whole.rejected("enum", path, "ours", "first")
+    low = unit.mark()
+    unit.rejected("enum", path, "theirs", "second")
+    high = unit.mark()
+    unit.rejected("enum", path, "theirs too", "third")
+    start = whole.absorb(unit)
+    assert start == (0, 0, 1, 0, 0)
+    shifted = [tuple(a + b for a, b in zip(start, mark, strict=True)) for mark in (low, high)]
+    assert whole.forget_between(*shifted) == 1
+    assert sorted(entry["candidate"] for entry in whole.build()["rejected"]) == ["ours", "theirs too"]

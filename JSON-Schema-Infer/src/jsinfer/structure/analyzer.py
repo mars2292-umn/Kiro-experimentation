@@ -12,6 +12,25 @@ The three parts are laid out in one node (``_lay_out``), the walk recurses
 into each child view, and then each Record branch gets its ``required`` list,
 its Field_Groups and its Co_Occurrence_Rules. An empty view gives the schema ``{}``.
 
+Recursion (8.4)
+    Before the objects of a Path are analyzed, ``find_recursion`` looks for a
+    step below them whose objects are the same subschema again. When there is
+    one, the body of a Shared_Definition is inferred here from the objects of
+    every level, and the object part of the Path is a reference to it; so is
+    the object part of the step inside the body. A reference is an empty
+    schema object while the walk runs, which accepts every value, and becomes
+    a ``$ref`` when ``infer`` puts the definitions under the root ``$defs``.
+    Beside values of other types a reference is one branch of an ``anyOf``.
+    A body in which no reference came to stand (its step turned out to be a
+    Map, say) is dropped with the entries it recorded, and the Path is
+    analyzed as any other.
+
+What the walk keeps
+    While ``structure.shared_defs`` or ``structure.recursion`` is enabled,
+    every node inferred from a view is listed with that view and the report
+    entries its analysis recorded (``Built.analyzed``, then
+    ``SchemaModel.sites``): the Shared_Definition pass works from them.
+
 Layout of a Path that holds several types
     The keywords of different types share one schema object, as in
     Naive_Merge, unless one of two things forces an ``anyOf``: the objects
@@ -33,7 +52,7 @@ Parallel work
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path as FilePath
 from typing import TYPE_CHECKING, Any, Final
@@ -47,20 +66,21 @@ from jsinfer.core.jsonvalue import JType, type_names
 from jsinfer.core.observations import ObservationStore
 from jsinfer.core.paths import Path
 from jsinfer.core.provenance import ProvenanceRecord, Support
-from jsinfer.core.report import ReportBuilder
+from jsinfer.core.report import Mark, ReportBuilder
 from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, walk
 from jsinfer.core.views import FlagSet, View, ViewPart
 from jsinfer.core.workers import run_chunks, single_threaded
 from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
 from jsinfer.deps.exclusions import emit_exclusions, exclusions
-from jsinfer.decide.engine import Decision, DecisionEngine
+from jsinfer.decide.engine import Decision, DecisionEngine, RecordTemplate
 from jsinfer.deps.presence import presence
 from jsinfer.deps.tagged_unions import TaggedUnion, discriminator, finish, tagged_nodes
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.arrays import array_node, tuple_or_list
 from jsinfer.structure.field_groups import FieldGroup, dependencies, select_groups
-from jsinfer.structure.nodes import Built, type_record
+from jsinfer.structure.nodes import Analyzed, Built, Definition, Reference, Slot, type_record
 from jsinfer.structure.record_map import RecordMapOutcome, closed_or_open, map_node, record_or_map
+from jsinfer.structure.shared_defs import RECURSION, SHARED_DEFS, Recursion, find_recursion, install
 from jsinfer.structure.variants import find_variants, variant_nodes
 from jsinfer.values.inferrer import ValueInferrer
 
@@ -70,6 +90,7 @@ if TYPE_CHECKING:
 STAGE: Final = "Structure_Analyzer"
 REMAINING_TYPES: Final = "remaining_types"
 CLOSED_ENUM: Final = "closed_enum"
+RECURSIVE: Final = "recursion"
 
 _SHARED_FILE: Final = "shared.joblib"
 
@@ -92,6 +113,17 @@ class _Tagged:
     total: int  # the rows of the Path, among which the Support of a branch is counted
 
 
+@dataclass(frozen=True)
+class _Inside:
+    """Where the walk is, with respect to the recursions whose bodies it is inferring."""
+
+    targets: Mapping[Path, Recursion] = field(default_factory=dict)  # the Paths whose objects are a reference to a definition
+    bodies: frozenset[Path] = frozenset()  # the Paths a body is being inferred at: no recursion is looked for there again
+
+
+_OUTSIDE: Final = _Inside()
+
+
 @dataclass
 class _Objects:
     """The object part of a Path."""
@@ -101,6 +133,7 @@ class _Objects:
     split: Decision | None = None  # the decision that left two or more branches: Merge-or-Split, or the Discriminator's
     tagged: _Tagged | None = None  # the Tagged_Union of the Path, when a Discriminator was selected
     record: _Record | None = None  # what the Exclusion_Rules of a Record Path are mined from; None for a Map
+    reference: Recursion | None = None  # the recursion whose definition the object part refers to; the node is then empty
 
 
 @dataclass(frozen=True, eq=False)
@@ -144,24 +177,48 @@ class StructureAnalyzer:
 
         The child views of the root node are analyzed as work units, in at most ``workers`` processes.
         """
+        first = ctx.report.mark()
         with single_threaded():
-            step = self._open(view, ctx)
+            step = self._open(view, ctx, _OUTSIDE)
         for slot, below in zip(step.built.slots, self._below([slot.view for slot in step.built.slots], ctx), strict=True):
-            slot.fill(below.node)
-            step.built.records.update(below.records)
+            self._fill(step, slot, below)
         with single_threaded():
             self._close(step, ctx)
-        return SchemaModel(step.built.node, provenance=dict(step.built.records))
+        built = self._analyzed(step, view, first, ctx)
+        model = SchemaModel(built.node, provenance=dict(built.records), sites=dict(built.analyzed))
+        install(model, built.definitions)
+        return model
 
-    def walk(self, view: View, ctx: InferenceContext) -> Built:
-        """The node of ``view`` with every descendant, and the records of their Constraints."""
-        step = self._open(view, ctx)
+    def walk(self, view: View, ctx: InferenceContext, inside: _Inside = _OUTSIDE) -> Built:
+        """The node of ``view`` with every descendant, the records of their Constraints, what each node was analyzed
+        from, and the recursive definitions found on the way, which the caller puts under ``$defs``."""
+        first = ctx.report.mark()
+        step = self._open(view, ctx, inside)
         for slot in step.built.slots:
-            below = self.walk(slot.view, ctx)
-            slot.fill(below.node)
-            step.built.records.update(below.records)
+            self._fill(step, slot, self.walk(slot.view, ctx, inside))
         self._close(step, ctx)
-        return Built(step.built.node, step.built.records)
+        return self._analyzed(step, view, first, ctx)
+
+    @staticmethod
+    def _fill(step: _Step, slot: Slot, below: Built) -> None:
+        slot.fill(below.node)
+        step.built.records.update(below.records)
+        step.built.analyzed.update(below.analyzed)
+        step.built.definitions.extend(below.definitions)
+
+    @staticmethod
+    def _analyzed(step: _Step, view: View, first: Mark, ctx: InferenceContext) -> Built:
+        """The finished node of a view, listed with the view and the entries recorded since ``first``.
+
+        The list is what the Shared_Definition pass works from, and it is kept only while one of its two Techniques
+        is enabled: it holds the rows of every view, which a run without them has no use for.
+        """
+        built = step.built
+        if ctx.enabled(SHARED_DEFS) or ctx.enabled(RECURSION):
+            built.analyzed[built.node.nid] = Analyzed(view, (first, ctx.report.mark()))
+            for branch in step.branches:
+                built.analyzed.setdefault(branch.node.nid, Analyzed(branch.objects))
+        return Built(built.node, built.records, analyzed=built.analyzed, definitions=built.definitions)
 
     # --- the top-level Paths ------------------------------------------------------------------------
 
@@ -179,19 +236,19 @@ class StructureAnalyzer:
             done = run_chunks(_analyze_unit, [(file, view.path, view.parts) for view in views], workers, STAGE)
         out = []
         for built, report in done:
-            ctx.report.absorb(report)
-            out.append(_renumbered(built))
+            start = ctx.report.absorb(report)
+            out.append(_renumbered(built, start, views[0]))
         return out
 
     # --- one Path -----------------------------------------------------------------------------------
 
-    def _open(self, view: View, ctx: InferenceContext) -> _Step:
+    def _open(self, view: View, ctx: InferenceContext, inside: _Inside = _OUTSIDE) -> _Step:
         """Resolve the Decision_Points of one Path and lay out its node; the children are left to the slots."""
         if len(view) == 0:
             return _Step(Built(SchemaNode()))
         kinds = view.array("jtype")
         n_objects, n_arrays = int((kinds == int(JType.OBJECT)).sum()), int((kinds == int(JType.ARRAY)).sum())
-        objects = self._objects(view.of_type(JType.OBJECT), len(view), ctx) if n_objects else None
+        objects = self._objects(view.of_type(JType.OBJECT), len(view), ctx, inside) if n_objects else None
         arrays = self._arrays(view.of_type(JType.ARRAY), ctx) if n_arrays else None
         scalars = self._scalars(view, ctx) if n_objects + n_arrays < len(view) else None
         if objects is None:
@@ -222,8 +279,36 @@ class StructureAnalyzer:
         self._array_pattern(arrays, ctx)
         return array_node(arrays, outcome, ctx)
 
-    def _objects(self, objects: View, total: int, ctx: InferenceContext) -> _Objects:
+    def _recursive(self, objects: View, ctx: InferenceContext, inside: _Inside) -> _Objects | None:
+        """The object part of a Path at which a recursion starts (8.4): a reference to the definition, whose body is
+        inferred here from the objects of every level. ``None`` when no recursion starts at the Path."""
+        start = ctx.report.mark()
+        recursion = find_recursion(objects, ctx)
+        if recursion is None:
+            return None
+        within = _Inside({**inside.targets, **recursion.targets()}, inside.bodies | {objects.path})
+        body = self.walk(recursion.union, ctx, within)
+        if not recursion.references:
+            # The step is no position of the body (a Map took its place, say), so nothing would refer to the definition.
+            ctx.report.forget_between(start, ctx.report.mark())
+            return None
+        node = SchemaNode()
+        recursion.references.insert(0, Reference(node, objects.path, len(objects)))
+        definition = Definition(body.node, recursion.references, recursion.sites, RECURSION, recursion.template)
+        return _Objects(Built(node, body.records, analyzed=body.analyzed, definitions=[*body.definitions, definition]), reference=recursion)
+
+    def _objects(self, objects: View, total: int, ctx: InferenceContext, inside: _Inside = _OUTSIDE) -> _Objects:
         """The object part of a Path that holds ``total`` values."""
+        if objects.path in inside.targets:
+            # The objects one step into a recursive definition are described by the definition itself.
+            recursion = inside.targets[objects.path]
+            reference = Reference(SchemaNode(), objects.path, len(objects))
+            recursion.references.append(reference)
+            return _Objects(Built(reference.node), reference=recursion)
+        if objects.path not in inside.bodies:
+            recursive = self._recursive(objects, ctx, inside)
+            if recursive is not None:
+                return recursive
         outcome = record_or_map(objects, ctx)
         self._hybrid_partition(objects, outcome, ctx)
         if not outcome.is_record:
@@ -271,12 +356,13 @@ class StructureAnalyzer:
 def _lay_out(view: View, objects: _Objects | None, arrays: Built | None, scalars: _Scalars | None) -> Built:
     """One node from the parts of a Path (see the module docstring)."""
     split = objects.split if objects is not None else None
+    reference = objects.reference if objects is not None else None  # a `$ref` shares its schema object with no keyword
     enum = scalars.enum if scalars is not None and (objects is not None or arrays is not None) else None
     kinds = view.array("jtype")
 
     sharing: list[Built] = []
     shared = np.zeros(len(kinds), dtype=bool)  # the rows whose types share one schema object
-    if objects is not None and split is None:
+    if objects is not None and split is None and reference is None:
         sharing.append(objects.built)
         shared |= kinds == int(JType.OBJECT)
     if arrays is not None:
@@ -286,24 +372,32 @@ def _lay_out(view: View, objects: _Objects | None, arrays: Built | None, scalars
         sharing.append(scalars.built)
         shared |= kinds < int(JType.ARRAY)
     rest = _share(sharing, kinds[shared]) if sharing else None
-    if split is None and enum is None:
+    if split is None and enum is None and reference is None:
         assert rest is not None  # the view holds a value
         return rest
+    if reference is not None and rest is None and enum is None:
+        assert objects is not None
+        return objects.built  # objects only: the reference is the node of the Path
 
     built = objects.built if objects is not None and split is not None else Built(SchemaNode(kw={"anyOf": []}))
 
-    def add(branch: Built, rows: np.ndarray, name: str, decided: Decision | ProvenanceRecord) -> None:
+    def add(branch: Built, rows: np.ndarray, name: str, decided: Decision | RecordTemplate | ProvenanceRecord) -> None:
         details = {"branch": name, "types": type_names(_types(rows))}
         support = Support(len(rows), len(kinds))
-        record = decided.template.record(support, details=details) if isinstance(decided, Decision) else replace(decided, support=support, details=details)
+        if isinstance(decided, ProvenanceRecord):
+            record = replace(decided, support=support, details=details)
+        else:
+            record = (decided.template if isinstance(decided, Decision) else decided).record(support, details=details)
         built.record(built.node, "anyOf", record, item=len(built.node.kw["anyOf"]))
         built.node.kw["anyOf"].append(branch.node)
         built.absorb(branch)
 
+    if reference is not None and objects is not None:
+        add(objects.built, kinds[kinds == int(JType.OBJECT)], RECURSIVE, reference.template)
     if enum is not None and scalars is not None:
         add(scalars.built, kinds[kinds < int(JType.ARRAY)], CLOSED_ENUM, enum)
     if rest is not None:
-        decided = split if split is not None else enum
+        decided = split if split is not None else reference.template if reference is not None else enum
         assert decided is not None
         add(rest, kinds[shared], REMAINING_TYPES, decided)
     return built
@@ -348,7 +442,10 @@ _held: dict[str, _Shared] = {}  # what this process works on, by the file it was
 
 
 def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, ReportBuilder]:
-    """Analyze one view in a worker process. The entries it records go into a report of its own."""
+    """Analyze one view in a worker process. The entries it records go into a report of its own.
+
+    The views the nodes were analyzed from travel back as their Paths and rows, without the store.
+    """
     file, path, parts = unit
     if file not in _held:
         _held.clear()
@@ -356,12 +453,26 @@ def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, 
     shared, report = _held[file], ReportBuilder()
     ctx = make_context(shared.config, shared.bundle, report, in_effect=answered(shared.answers))
     ctx.flags = shared.flags
-    return StructureAnalyzer().walk(View(path, parts, shared.store, shared.flags, shared.flags.epoch), ctx), report
+    built = StructureAnalyzer().walk(View(path, parts, shared.store, shared.flags, shared.flags.epoch), ctx)
+    built.analyzed = {nid: replace(held, view=(held.view.path, held.view.parts)) for nid, held in built.analyzed.items()}  # type: ignore[arg-type]
+    return built, report
 
 
-def _renumbered(built: Built) -> Built:
-    """The result of another process under node ids of this one: an id is unique only in the process that gave it."""
+def _renumbered(built: Built, start: Mark, like: View) -> Built:
+    """The result of another process as this one holds it.
+
+    The nodes get ids of this process: an id is unique only in the process that gave it. The views are views of
+    this process's store again (``like`` is one of them), and the marks of the unit's report are marks of the
+    run's, which took the unit's entries from ``start`` on.
+    """
     ids: dict[int, int] = {}
-    for _, node in walk(built.node):
-        ids[node.nid] = node.nid = SchemaNode().nid
-    return Built(built.node, {replace(constraint, nid=ids[constraint.nid]): record for constraint, record in built.records.items()})
+    for tree in (built.node, *(definition.body for definition in built.definitions)):
+        for _, node in walk(tree):
+            ids[node.nid] = node.nid = SchemaNode().nid
+    analyzed = {}
+    for nid, held in built.analyzed.items():
+        path, parts = held.view  # type: ignore[misc]
+        entries = None if held.entries is None else tuple(tuple(a + b for a, b in zip(start, mark, strict=True)) for mark in held.entries)
+        analyzed[ids[nid]] = Analyzed(View(path, parts, like.store, like.flags, like.flags.epoch), entries)  # type: ignore[arg-type]
+    records = {replace(constraint, nid=ids[constraint.nid]): record for constraint, record in built.records.items()}
+    return Built(built.node, records, analyzed=analyzed, definitions=built.definitions)

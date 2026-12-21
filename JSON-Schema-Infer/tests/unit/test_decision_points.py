@@ -86,6 +86,7 @@ TIE_RULE = {
     "bound": "nearest_observed_extreme",
     "value_exception": "widening",
     "discriminator": "smallest_name",
+    "shared_definition": "inline",
 }
 
 SERVES_NOTHING = "corpus.nearest_schema"

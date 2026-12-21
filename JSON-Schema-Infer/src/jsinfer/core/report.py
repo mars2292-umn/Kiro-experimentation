@@ -105,6 +105,13 @@ def _entry_order(entry: tuple[Path | None, str, dict[str, Any]]) -> tuple[int, P
     return (0 if path is None else 1, () if path is None else path, kind, sorted_canonical_bytes(body))
 
 
+Mark = tuple[int, ...]
+"""A place in the recording order of a builder's entries per Path: how many each section held, in ``PATH_SECTIONS`` order."""
+
+PATH_SECTIONS: Final = ("outliers", "decisions", "rejected", "soundness", "nearest")
+"""The sections whose entries are collected per Path."""
+
+
 class ReportBuilder:
     """Collects the entries of a run's Inference_Report, in any order."""
 
@@ -115,9 +122,8 @@ class ReportBuilder:
         self._thresholds: dict[str, dict[str, Any]] = {}
         self._resources: dict[str, dict[str, Any]] = {}
         self._substitutions: dict[tuple[str, str, str], Substitution] = {}
-        self._entries: dict[str, list[tuple[Path | None, str, dict[str, Any]]]] = {
-            "outliers": [], "decisions": [], "rejected": [], "soundness": [], "nearest": [],
-        }  # fmt: skip
+        # In recording order. A forgotten entry leaves `None` at its place, so that a mark taken earlier stays valid.
+        self._entries: dict[str, list[tuple[Path | None, str, dict[str, Any]] | None]] = {section: [] for section in PATH_SECTIONS}
         self._versions: dict[str, Any] = {}
         self._kernel: dict[str, Any] = {}
         self._outliers_abandoned: str | None = None
@@ -212,6 +218,24 @@ class ReportBuilder:
             body["details"] = dict(details)
         self._add("rejected", path, kind, body)
 
+    def mark(self) -> Mark:
+        """The place the next entry per Path is recorded at. Two marks delimit what was recorded between them."""
+        return tuple(len(self._entries[section]) for section in PATH_SECTIONS)
+
+    def forget_between(self, first: Mark, last: Mark) -> int:
+        """Forget the entries per Path recorded from ``first`` up to ``last``; returns how many there were.
+
+        This is how the entries of a subschema that is not emitted are removed: by when they were recorded, never
+        by their Path, where other entries may stand that are to stay. Marks taken before or after stay valid.
+        """
+        forgotten = 0
+        for section, start, stop in zip(PATH_SECTIONS, first, last, strict=True):
+            held = self._entries[section]
+            for at in range(start, min(stop, len(held))):
+                forgotten += held[at] is not None
+                held[at] = None
+        return forgotten
+
     def outlier(self, kind: str, path: Path | None, body: Mapping[str, Any]) -> None:
         """A Flagged_Item: a flagged document (no Path) or a flagged value at a Path."""
         self._add("outliers", path, kind, body)
@@ -240,12 +264,14 @@ class ReportBuilder:
 
     # --- entries collected elsewhere ------------------------------------------------------------
 
-    def absorb(self, other: ReportBuilder) -> None:
+    def absorb(self, other: ReportBuilder) -> Mark:
         """Take what a work unit recorded in a builder of its own: the reads, the substitutions and the entries per Path.
 
         What was read or substituted in several units is listed once. The facts of the run as a whole (its
-        metadata, timings, versions, status) are recorded by the run and never by a unit.
+        metadata, timings, versions, status) are recorded by the run and never by a unit. Returns the mark the
+        unit's entries start at here: a mark of the unit's builder, shifted by it, is a mark of this one.
         """
+        start = self.mark()
         for mine, theirs, what in (
             (self._thresholds, other._thresholds, "Learned_Threshold"), (self._resources, other._resources, "Resource_Parameter"),
         ):  # fmt: skip
@@ -255,6 +281,7 @@ class ReportBuilder:
             self.substitution(substitution)
         for section, entries in other._entries.items():
             self._entries[section] += entries
+        return start
 
     # --- timings and status ---------------------------------------------------------------------
 
@@ -274,7 +301,7 @@ class ReportBuilder:
 
     def _listed(self, section: str) -> list[dict[str, Any]]:
         out = []
-        for path, kind, body in sorted(self._entries[section], key=_entry_order):
+        for path, kind, body in sorted((entry for entry in self._entries[section] if entry is not None), key=_entry_order):
             entry: dict[str, Any] = {"kind": kind}
             if path is not None:
                 entry["path"] = render(path)

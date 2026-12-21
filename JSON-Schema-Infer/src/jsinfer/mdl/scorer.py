@@ -53,7 +53,7 @@ import numpy as np
 
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.jsonvalue import JType, canonical_value
-from jsinfer.core.schema_model import BOUND_KEYWORDS, SchemaNode, node_to_document
+from jsinfer.core.schema_model import BOUND_KEYWORDS, SchemaNode, definition_name, node_to_document
 from jsinfer.core.stats import view_stats
 from jsinfer.core.views import View, member_positions
 from jsinfer.io.validator import CompileError, Validator
@@ -551,13 +551,14 @@ class MDLScorer:
 
     def _resolve(self, node: SchemaNode, context: _Context) -> SchemaNode:
         seen = 0
-        while node.boolean is None and isinstance(node.kw.get("$ref"), str) and UNCOSTED_KEYWORDS.issuperset(set(node.kw) - {"$ref"}) and seen < 64:
+        # `$defs` beside a `$ref` holds the definitions and constrains nothing: a root that is a reference is its target.
+        while node.boolean is None and isinstance(node.kw.get("$ref"), str) and UNCOSTED_KEYWORDS.issuperset(set(node.kw) - {"$ref", "$defs"}) and seen < 64:
             target, seen = node.kw["$ref"], seen + 1
             defs = context.root.kw.get("$defs") if context.root.boolean is None else None
             if target == "#":
                 node = context.root
-            elif target.startswith("#/$defs/") and isinstance(defs, dict) and target[8:] in defs:
-                node = defs[target[8:]]
+            elif isinstance(defs, dict) and definition_name(target) in defs:
+                node = defs[definition_name(target)]
             else:
                 return _TRUE  # a reference the scorer cannot follow constrains nothing here
         return node

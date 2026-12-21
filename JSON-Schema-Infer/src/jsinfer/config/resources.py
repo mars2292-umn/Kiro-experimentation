@@ -67,6 +67,9 @@ TREES_MAX_DEPTH: Final = "trees.max_depth"
 TREES_MAX_VALUES: Final = "trees.max_values"
 EXCLUSION_MAX_MEMBERS: Final = "exclusion.max_members"
 EXCLUSION_MAX_CLIQUES: Final = "exclusion.max_cliques"
+SHARED_DEFS_MAX_SITES: Final = "shared_defs.max_sites"
+SHARED_DEFS_MAX_ROUNDS: Final = "shared_defs.max_rounds"
+SHARED_DEFS_MAX_MERGES: Final = "shared_defs.max_merges"
 
 
 @dataclass(frozen=True)
@@ -163,6 +166,12 @@ _count(TREES_MAX_VALUES, 32)
 # cliques of the never-co-occur graph are exponential in the members.
 _count(EXCLUSION_MAX_MEMBERS, 64)
 _count(EXCLUSION_MAX_CLIQUES, 2_000)
+# Shared_Definitions: the sites of one candidate subschema that are replaced, the rounds of equivalence extraction (each
+# indexes the model again, so that a subschema holding an extracted one can be extracted in turn), and the cross-Path
+# merges made in one model.
+_count(SHARED_DEFS_MAX_SITES, 64)
+_count(SHARED_DEFS_MAX_ROUNDS, 32)
+_count(SHARED_DEFS_MAX_MERGES, 16)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
 _count(MAX_PASSES, 5)
 # How many rejected documents the check of a Certificate reports.

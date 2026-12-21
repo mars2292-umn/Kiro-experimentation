@@ -207,6 +207,7 @@ TIE_RULES: Final[dict[str, Callable[[Candidate, DecisionPoint], Any]]] = {
     "nearest_observed_extreme": tie_nearest_observed_extreme,
     "smallest_name": tie_smallest_name,
     "widening": tie_widening,
+    "inline": _tie_outcome("inline"),
 }
 """The function behind each tie-rule name of the registry."""
 
