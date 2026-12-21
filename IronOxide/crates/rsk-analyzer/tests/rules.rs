@@ -791,7 +791,7 @@ fn measured_j_rel(hash: &str, max: u64, cycles: u64) -> KernelTiming {
 fn task_19_3_measured_parameters_of_a_listed_hil_build_replace_placeholders() {
     let m = model();
     let mut manifest = manifest(&m);
-    manifest["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": "0x1"}]);
+    manifest["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": m.config_checksum.clone()}]);
     for (max, cycles, exit) in [(320u64, 400u64, EXIT_PASS), (5000, 6250, EXIT_FAIL)] {
         let (w, mut t) = placeholders::make(&m, HASH, "off");
         let taken = t.overlay(&measured_j_rel("sha256:hil", max, cycles));
@@ -809,6 +809,57 @@ fn task_19_3_measured_parameters_of_a_listed_hil_build_replace_placeholders() {
         let unlisted = manifest.as_object().map(|o| { let mut o = o.clone(); o.remove("hil_binaries"); serde_json::Value::Object(o) }).unwrap();
         let r = rejections_of(&m, &w, &t, &unlisted, &dev());
         assert_rejects(&r, "R28.3", "sha256:hil");
+    }
+}
+
+/// R28.3 (audit of 2026-12-20, M9): measured Kernel_Timing_Parameters of
+/// a HIL build of another configuration are refused unless that
+/// configuration is named, and those of a HIL build with no checksum in
+/// the manifest are refused. Until 2026-12-21 the test above had the
+/// build's checksum as "0x1", not the model's, and passed.
+#[test]
+fn r28_3_measured_parameters_are_of_the_analysed_configuration_or_a_named_one() {
+    let m = model();
+    let (w, mut t) = placeholders::make(&m, HASH, "off");
+    t.overlay(&measured_j_rel("sha256:hil", 320, 400));
+    t.binary_hash = "sha256:hil".into();
+    let with = |checksum: serde_json::Value| {
+        let mut v = manifest(&m);
+        v["hil_binaries"] = serde_json::json!([{"package": "p1-demo", "target": "p1-demo (nrf52840, cycles)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": checksum}]);
+        v
+    };
+    assert!(rejections_of(&m, &w, &t, &with(serde_json::json!(m.config_checksum)), &dev()).is_empty());
+    let other = with(serde_json::json!("0x1"));
+    let r = rejections_of(&m, &w, &t, &other, &dev());
+    assert_rejects(&r, "R28.3", "--measured-on 0x1");
+    let named = Options { measured_on: vec!["0x1".into()], ..dev() };
+    assert!(rejections_of(&m, &w, &t, &other, &named).is_empty());
+    let r = rejections_of(&m, &w, &t, &with(serde_json::Value::Null), &dev());
+    assert_rejects(&r, "R28.3", "no Generated_Config checksum");
+    assert_rejects(&rejections_of(&m, &w, &t, &with(serde_json::Value::Null), &named), "R28.3", "no Generated_Config checksum");
+}
+
+/// R34.6 (audit of 2026-12-20, M9): a record's bound is at least its
+/// observed maximum with the margin it states, rounded up; the maximum
+/// alone is not enough.
+#[test]
+fn r34_6_a_bound_below_the_maximum_with_its_stated_margin_is_rejected() {
+    let m = model();
+    // 320 observed with 25 %: 400 is the least bound.
+    for (cycles, ok) in [(400u64, true), (399, false), (320, false), (401, true)] {
+        let (w, mut t) = placeholders::make(&m, HASH, "off");
+        t.overlay(&measured_j_rel(HASH, 320, cycles));
+        let r = rejections_of(&m, &w, &t, &manifest(&m), &dev());
+        assert_eq!(r.is_empty(), ok, "{cycles}: {r:?}");
+        if !ok {
+            assert_rejects(&r, "R13.4", "stated margin of 25 %");
+        }
+    }
+    // Rounded up: 321 with 25 % is 401.25, so 402.
+    for (cycles, ok) in [(402u64, true), (401, false)] {
+        let (w, mut t) = placeholders::make(&m, HASH, "off");
+        t.overlay(&measured_j_rel(HASH, 321, cycles));
+        assert_eq!(rejections_of(&m, &w, &t, &manifest(&m), &dev()).is_empty(), ok, "{cycles}");
     }
 }
 

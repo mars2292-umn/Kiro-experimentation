@@ -1909,6 +1909,24 @@ pub open spec fn stop_seq<T: Tables>(tables: &T, p: int, n: int) -> Seq<(int, in
     }
 }
 
+/// R17.5, R17.6 (2026-12-21; audit of 2026-12-20, M7): what stopping
+/// Partition `p`'s transfers programs over the first `n` channels of the
+/// table: the address 0 and the length 0 on each channel of `p`, in table
+/// order, and nothing on a channel of another Partition. Until this date
+/// a stopped channel kept its address and length: a restarted Partition,
+/// whose buffers are no longer lent (R14.5), could start the channel
+/// again over bytes its Tasks read.
+pub open spec fn disarm_seq<T: Tables>(tables: &T, p: int, n: int) -> Seq<(int, int, int, int)>
+    decreases n,
+{
+    if n <= 0 {
+        Seq::empty()
+    } else {
+        let d = spec_dma_of(tables, n - 1);
+        disarm_seq(tables, p, n - 1) + (if d.partition as int == p { seq![(d.ptr as int, 0int, d.maxcnt as int, 0int)] } else { Seq::empty() })
+    }
+}
+
 /// R17.6: what `apply_core` applies for Partition `p`: when its stop mark
 /// was taken, the stop of every one of its channels (`stop_seq`); then,
 /// when its re-initialization mark was taken, the re-initialization of
@@ -1942,6 +1960,63 @@ pub proof fn lemma_segs_prefix<T: Tables>(tables: &T, a: Seq<bool>, b: Seq<bool>
     }
 }
 
+/// Stops one EasyDMA channel (R17.6): its shortcuts cleared when it has
+/// a shortcut register, then a stop request on each stop register it has
+/// (`stop_one`). The body `dma_stop_partition` had inline until
+/// 2026-12-21.
+#[inline(always)]
+#[verifier::spinoff_prover]
+#[verifier::rlimit(100)]
+fn dma_stop_channel<A: KernelArch>(hw: &mut A, d: &DmaCfg)
+    ensures
+        final(hw).hw().stops == old(hw).hw().stops + stop_one(*d),
+        final(hw).hw().dma == old(hw).hw().dma,
+        final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
+{
+    let ghost hi = hw.hw();
+    let ghost mut added: Seq<(int, int)> = Seq::empty();
+    if d.shorts != 0 {
+        hw.apply(Action::DmaShortsOff(d.shorts));
+        proof {
+            added = added.push((stop_shorts(), d.shorts as int));
+        }
+    }
+    assert(hw.hw().stops =~= hi.stops + added);
+    if d.stops[0] != 0 {
+        hw.apply(Action::DmaStop(d.stops[0]));
+        proof {
+            added = added.push((stop_request(), d.stops[0] as int));
+        }
+    }
+    assert(hw.hw().stops =~= hi.stops + added);
+    if d.stops[1] != 0 {
+        hw.apply(Action::DmaStop(d.stops[1]));
+        proof {
+            added = added.push((stop_request(), d.stops[1] as int));
+        }
+    }
+    assert(hw.hw().stops =~= hi.stops + added);
+    assert(added =~= stop_one(*d));
+}
+
+/// Disarms one EasyDMA channel (R17.5; audit of 2026-12-20, M7): its
+/// address and length are programmed with 0, so a start task written
+/// after the stop moves nothing.
+#[inline(always)]
+#[verifier::spinoff_prover]
+fn dma_clear_channel<A: KernelArch>(hw: &mut A, d: &DmaCfg)
+    ensures
+        final(hw).hw().stops == old(hw).hw().stops,
+        final(hw).hw().dma == old(hw).hw().dma.push((d.ptr as int, 0int, d.maxcnt as int, 0int)),
+        final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
+        final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
+        final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
+{
+    hw.apply(Action::DmaProgram(d.ptr, 0, d.maxcnt, 0));
+}
+
 /// Triggers the stop tasks of every EasyDMA channel of Partition `p`
 /// (R17.6), each peripheral's SHORTS register cleared first: with an
 /// END_START shortcut set, the END event the stop raises would start the
@@ -1959,6 +2034,9 @@ fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
         // R17.6 (2026-12-03): every channel of the Partition is stopped,
         // and no other.
         final(hw).hw().stops == old(hw).hw().stops + stop_seq(tables, p as int, spec_dma_count_of(tables)),
+        // R17.5 (2026-12-21): and every channel of the Partition is
+        // disarmed, and no other.
+        final(hw).hw().dma == old(hw).hw().dma + disarm_seq(tables, p as int, spec_dma_count_of(tables)),
         final(hw).hw().basepri == old(hw).hw().basepri, final(hw).hw().view == old(hw).hw().view,
         final(hw).hw().primask == old(hw).hw().primask && final(hw).hw().primask_cleared == old(hw).hw().primask_cleared && final(hw).hw().watchdog_fed == old(hw).hw().watchdog_fed && final(hw).hw().kernel_exceptions_level0 == old(hw).hw().kernel_exceptions_level0 && final(hw).hw().prigroup_all_preempt == old(hw).hw().prigroup_all_preempt,
         final(hw).hw().pending == old(hw).hw().pending, final(hw).hw().enabled == old(hw).hw().enabled,
@@ -1971,48 +2049,33 @@ fn dma_stop_partition<A: KernelArch, T: Tables>(hw: &mut A, tables: &T, p: u8)
             hw.hw().pending == h0.pending, hw.hw().enabled == h0.enabled,
             i <= n, n as int == spec_dma_count_of(tables),
             hw.hw().stops == h0.stops + stop_seq(tables, p as int, i as int),
+            hw.hw().dma == h0.dma + disarm_seq(tables, p as int, i as int),
         decreases n - i,
     {
         let d = tables.dma(i);
         let ghost hi = hw.hw();
         let ghost before = stop_seq(tables, p as int, i as int);
-        let ghost mut added: Seq<(int, int)> = Seq::empty();
+        let ghost dbefore = disarm_seq(tables, p as int, i as int);
         if d.partition == p {
-            if d.shorts != 0 {
-                hw.apply(Action::DmaShortsOff(d.shorts));
-                proof {
-                    added = added.push((stop_shorts(), d.shorts as int));
-                }
-            }
-            assert(hw.hw().stops =~= hi.stops + added);
-            if d.stops[0] != 0 {
-                hw.apply(Action::DmaStop(d.stops[0]));
-                proof {
-                    added = added.push((stop_request(), d.stops[0] as int));
-                }
-            }
-            assert(hw.hw().stops =~= hi.stops + added);
-            if d.stops[1] != 0 {
-                hw.apply(Action::DmaStop(d.stops[1]));
-                proof {
-                    added = added.push((stop_request(), d.stops[1] as int));
-                }
-            }
-            assert(hw.hw().stops =~= hi.stops + added);
-            assert(added =~= stop_one(d));
+            dma_stop_channel(hw, &d);
+            dma_clear_channel(hw, &d);
         }
         proof {
             assert(d == spec_dma_of(tables, i as int));
             let step = if d.partition as int == p as int { stop_one(d) } else { Seq::<(int, int)>::empty() };
-            assert(added =~= step);
+            let dstep = if d.partition as int == p as int { seq![(d.ptr as int, 0int, d.maxcnt as int, 0int)] } else { Seq::<(int, int, int, int)>::empty() };
             assert(stop_seq(tables, p as int, i as int + 1) == before + step);
+            assert(disarm_seq(tables, p as int, i as int + 1) == dbefore + dstep);
             assert(hw.hw().stops =~= hi.stops + step);
+            assert(hw.hw().dma =~= hi.dma + dstep);
             assert((h0.stops + before) + step =~= h0.stops + (before + step));
+            assert((h0.dma + dbefore) + dstep =~= h0.dma + (dbefore + dstep));
         }
         i += 1;
     }
     proof {
         assert(h0.stops + stop_seq(tables, p as int, 0) =~= h0.stops);
+        assert(h0.dma + disarm_seq(tables, p as int, 0) =~= h0.dma);
     }
 }
 

@@ -206,6 +206,79 @@ impl Job {
     }
 }
 
+/// What a run of the proofs that must fail showed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MustFail {
+    /// The prover reported a goal as not proved and proved no member whole.
+    Refused,
+    /// The run succeeded or reported its files proved.
+    Proved,
+    /// The run failed otherwise (a build error, a crash, a missing tool).
+    NotJudged,
+}
+
+/// R41.3: the judgement of the must-fail run from its result and text:
+/// `why3find` reports a refused goal as "proof failed" and a proved set
+/// of files as "Proved (".
+pub fn must_fail_judgement(run_ok: bool, text: &str) -> MustFail {
+    if run_ok || text.contains("Proved (") {
+        MustFail::Proved
+    } else if text.contains("proof failed") {
+        MustFail::Refused
+    } else {
+        MustFail::NotJudged
+    }
+}
+
+/// The axioms the Lean project may declare: those of the table
+/// translations (`Tab/<Configuration>/Tables.lean`), which Aeneas emits
+/// for `UnsafeCell` and the Endpoint storage's base address.
+pub const LEAN_AXIOMS: [&str; 3] = ["core.cell.UnsafeCell", "core.cell.UnsafeCell.new", "rsk_kernel.arch.cm4.unsafe_module.hw.EndpointStorage.base"];
+
+/// The declarations of the Lean project's own sources (not its packages)
+/// that take something on trust: every `axiom` but those of `LEAN_AXIOMS`
+/// in a table translation, every `opaque`, and every use of
+/// `native_decide` or `bv_decide`. The build reports `sorry` itself.
+pub fn lean_trusted(dir: &Path) -> Vec<String> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for p in entries {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if p.is_dir() {
+                if !name.starts_with('.') {
+                    walk(&p, root, out);
+                }
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "lean") {
+                continue;
+            }
+            let rel = p.strip_prefix(root).unwrap_or(&p).display().to_string();
+            let table = rel.starts_with("Tab/") && rel.ends_with("/Tables.lean");
+            let Ok(text) = std::fs::read_to_string(&p) else { continue };
+            for (n, line) in text.lines().enumerate() {
+                let code = line.split("--").next().unwrap_or("");
+                let mut words = code.split_whitespace().skip_while(|w| ["private", "protected", "noncomputable", "unsafe", "partial", "public"].contains(w) || w.starts_with("@["));
+                match (words.next(), words.next()) {
+                    (Some("axiom"), Some(name)) if !(table && LEAN_AXIOMS.contains(&name)) => out.push(format!("{rel}:{}: axiom {name}", n + 1)),
+                    (Some("axiom"), None) => out.push(format!("{rel}:{}: axiom", n + 1)),
+                    (Some("opaque"), name) => out.push(format!("{rel}:{}: opaque {}", n + 1, name.unwrap_or(""))),
+                    _ => {}
+                }
+                for tactic in ["native_decide", "bv_decide"] {
+                    if code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == tactic) {
+                        out.push(format!("{rel}:{}: {tactic}", n + 1));
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
 /// The verdict of a step of the job: a failure when it added a diagnostic;
 /// inconclusive when it did not run what it is for; a pass otherwise.
 fn step_verdict(failed: bool, not_run: bool) -> Verdict {
@@ -215,6 +288,49 @@ fn step_verdict(failed: bool, not_run: bool) -> Verdict {
         Verdict::Inconclusive
     } else {
         Verdict::Pass
+    }
+}
+
+#[cfg(test)]
+mod judgement_tests {
+    use super::*;
+
+    #[test]
+    fn r41_3_only_a_goal_the_prover_refused_is_a_refusal() {
+        assert_eq!(must_fail_judgement(false, "lib.rs\", line 14, characters 1-37: proof failed\nError: 1 unproved file"), MustFail::Refused);
+        assert_eq!(must_fail_judgement(false, "error[E0432]: unresolved import\nerror: could not compile"), MustFail::NotJudged);
+        assert_eq!(must_fail_judgement(false, "cannot run cargo: No such file or directory"), MustFail::NotJudged);
+        assert_eq!(must_fail_judgement(true, "Proved (1 files)"), MustFail::Proved);
+        assert_eq!(must_fail_judgement(false, "Proved (1 files)\nproof failed"), MustFail::Proved);
+    }
+
+    #[test]
+    fn the_lean_gate_names_what_is_taken_on_trust() {
+        let dir = std::env::temp_dir().join(format!("xtask-lean-trusted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Tab/Qemu")).unwrap();
+        std::fs::create_dir_all(dir.join("Sched")).unwrap();
+        std::fs::create_dir_all(dir.join(".lake/packages/x")).unwrap();
+        std::fs::write(dir.join("Tab/Qemu/Tables.lean"), "axiom core.cell.UnsafeCell (T : Type) : Type\n@[rust_fun \"x\"]\naxiom core.cell.UnsafeCell.new\n  {T : Type} : T\naxiom other.thing : True\n").unwrap();
+        std::fs::write(dir.join("Sched/A.lean"), "-- an axiom in a comment, and native_decide in one\ntheorem t : True := by trivial\naxiom core.cell.UnsafeCell.new : True\nprivate opaque f : Nat\ntheorem u : 1 = 1 := by native_decide\n").unwrap();
+        std::fs::write(dir.join(".lake/packages/x/B.lean"), "axiom of_a_package : True\n").unwrap();
+        let found = lean_trusted(&dir);
+        assert_eq!(
+            found,
+            vec![
+                "Sched/A.lean:3: axiom core.cell.UnsafeCell.new".to_string(),
+                "Sched/A.lean:4: opaque f".to_string(),
+                "Sched/A.lean:5: native_decide".to_string(),
+                "Tab/Qemu/Tables.lean:5: axiom other.thing".to_string(),
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_lean_project_takes_nothing_on_trust_but_the_tables_axioms() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("proofs").join("aeneas").join("lean");
+        assert_eq!(lean_trusted(&dir), Vec::<String>::new());
     }
 }
 
@@ -539,6 +655,10 @@ pub fn run(root: &Path, options: Options) -> bool {
         None => ("unknown".to_string(), "unversioned".to_string()),
     };
     let mut store = Store::new(&evidence_dir, Revision::of(root), &profile_version);
+    let cleared = store.clear_items();
+    if cleared > 0 {
+        report.note(format!("{cleared} Evidence_Items of earlier runs removed from the store: the store holds this run's items only"));
+    }
     job.flush(&mut report, "check-build-manifest", "Build_Manifest", &["R33.3", "R59.2"], vec![]);
 
     // ----------------------------------------------- 6. post-build checks
@@ -1223,7 +1343,7 @@ fn rebuild_step(root: &Path, target_dir: &Path, store: &mut Store, manifest_id: 
     let command = "cargo xtask rebuild-check".to_string();
     let (verdict, notes) = match rebuild_applicable(&revision) {
         Err(why) => {
-            report.note(format!("R59.3: the rebuild comparison is not made: {why}"));
+            report.not_run(format!("R59.3: the rebuild comparison is not made: {why}"));
             (Verdict::Inconclusive, vec![why])
         }
         Ok(()) => {
@@ -1461,7 +1581,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
     // before and after every run, any why3find left from an earlier run is
     // ended first, and the run is bounded (a fresh session proves the
     // demo's 14 files in seconds; the bound is generous).
-    let _ = Command::new("pkill").args(["-f", "why3find"]).status();
+    crate::cmd::end_named_under("why3find", &ws.root);
     creusot_session_clear(&dir);
     // The runs: the QEMU pair (the workspace's default members, one
     // `cargo creusot`), then each HIL-configuration member by name
@@ -1516,7 +1636,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
             // The session is cleared between runs (the translation too
             // before the first of a configuration); the build directory was
             // cleared once above, so every member's translation is fresh.
-            let _ = Command::new("pkill").args(["-f", "why3find"]).status();
+            crate::cmd::end_named_under("why3find", &ws.root);
             creusot_session_clear_keeping_translation(&dir, keep_translation);
             let command = format!("(cd proofs/creusot && {})", cmd.display());
             let (mut run_ok, mut text, timed_out) = run_once(cmd);
@@ -1526,7 +1646,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
                 // suite's job): ended, cleared, and run once more; a fresh run proves
                 // the files in about a minute, so a second bound reached is the verdict.
                 report.warn(format!("App_Prover: `cargo creusot` for {label} ({set}) reached its bound once (why3find hung); the session was cleared and the run repeated"));
-                let _ = Command::new("pkill").args(["-f", "why3find"]).status();
+                crate::cmd::end_named_under("why3find", &ws.root);
                 // A run that translates is repeated from nothing: the translated
                 // files are emitted by the compilation, so with `verif` cleared
                 // and the build directory kept the repeat had "No files to
@@ -1557,20 +1677,27 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
     // obligation would be vacuous).
     let negative = ws.root.join("proofs").join("creusot-negative");
     if negative.join("Cargo.toml").is_file() {
-        let _ = Command::new("pkill").args(["-f", "why3find"]).status();
+        crate::cmd::end_named_under("why3find", &ws.root);
         creusot_session_clear(&negative);
         let mut cmd = Cmd::cargo().arg("creusot").args(SET_A).args(["--", "--offline"]).cwd(&negative);
         let command = format!("(cd proofs/creusot-negative && {})", cmd.display());
         let (run_ok, text, _) = run_once(&mut cmd);
-        let refused = !run_ok && !text.contains("Proved (");
+        // A refusal is the prover's own: a goal it reports as not proved.
+        // A build error or a crash is neither a proof nor a refusal (until
+        // 2026-12-21 any failed run counted as one; audit of 2026-12-20, M9).
+        let judgement = must_fail_judgement(run_ok, &text);
+        let refused = judgement == MustFail::Refused;
         texts.push(format!("=== {command}\n{text}"));
         commands.push(command);
         creusot_session_clear(&negative);
         if refused {
             verdicts.push(format!("proofs that must fail (proofs/creusot-negative): refused as required ({})", verdict_of(&text)));
-        } else {
+        } else if judgement == MustFail::Proved {
             ok = false;
             verdicts.push("proofs that must fail (proofs/creusot-negative): PROVED, the obligation is vacuous".to_string());
+        } else {
+            ok = false;
+            verdicts.push("proofs that must fail (proofs/creusot-negative): the run failed without a refusal by the prover (no goal reported as not proved): not judged".to_string());
         }
     }
     // 2026-11-26: the Partition API's own bodies, in proofs/creusot-rsk
@@ -1579,7 +1706,7 @@ fn app_prover(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id:
     // The step passes only when Creusot proves the member.
     let api = ws.root.join("proofs").join("creusot-rsk");
     if api.join("Cargo.toml").is_file() {
-        let _ = Command::new("pkill").args(["-f", "why3find"]).status();
+        crate::cmd::end_named_under("why3find", &ws.root);
         creusot_session_clear(&api);
         let mut cmd = Cmd::cargo().arg("creusot").args(["--", "--offline"]).cwd(&api);
         let command = format!("(cd proofs/creusot-rsk && {})", cmd.display());
@@ -1656,7 +1783,7 @@ fn hil_spike(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate
             report.note(format!("HIL spike `{bin}` passed on {} ({}; {:.1}s)", crate::hil::CHIP, probe.probe, run.seconds));
             Verdict::Pass
         } else if locked {
-            report.warn(format!("HIL spike `{bin}`: the board's access port is locked (APPROTECT); unlock it once with `probe-rs run --allow-erase-all` (see {log_name})"));
+            report.not_run(format!("HIL spike `{bin}`: the board's access port is locked (APPROTECT); unlock it once with `probe-rs run --allow-erase-all` (see {log_name})"));
             Verdict::Inconclusive
         } else {
             report.error(Rule::Step, None, format!("HIL spike `{bin}` failed on {} (see {log_name})", crate::hil::CHIP));
@@ -2209,6 +2336,7 @@ fn hil_rig(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate::
     let verdict = if out.ok() {
         Verdict::Pass
     } else if out.locked {
+        report.not_run("HIL_Rig: the board's access port is locked: the self-test judged nothing");
         Verdict::Inconclusive
     } else {
         Verdict::Fail
@@ -2239,7 +2367,7 @@ fn hil_rig(ws: &Workspace, rig: Option<&rsk_hil::config::Rig>, builds: &[crate::
 fn aeneas_evaluation(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manifest_id: &str, report: &mut Report) -> Vec<String> {
     let dir = ws.root.join("proofs").join("aeneas").join("lean");
     if !dir.join("lakefile.lean").is_file() {
-        report.note("Aeneas: no Lean project at proofs/aeneas/lean");
+        report.not_run("Aeneas: no Lean project at proofs/aeneas/lean: the Aeneas evaluation's proofs were not checked");
         return vec![];
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
@@ -2261,7 +2389,13 @@ fn aeneas_evaluation(ws: &Workspace, sandbox: &Sandbox, store: &mut Store, manif
     let _ = store.write_artifact("aeneas.log", &text);
     // Lean prints the name in quotes or, since 4.2x, in backticks.
     let sorries = text.matches("declaration uses 'sorry'").count() + text.matches("declaration uses `sorry`").count();
-    let ok = ok && sorries == 0;
+    // 2026-12-21 (audit of 2026-12-20, M9): the gate also refuses what the
+    // sources take on trust beyond the table translations' three axioms.
+    let trusted = lean_trusted(&dir);
+    for t in &trusted {
+        report.error(Rule::Step, None, format!("Aeneas evaluation: taken on trust in the Lean sources: {t}"));
+    }
+    let ok = ok && sorries == 0 && trusted.is_empty();
     if ok {
         report.note(format!("R46.1: Aeneas evaluation: the Lean proofs over the control law's translation and over the Analyzer's response-time fixed point (the Verus-erased build, verification_plan.md 7.2) and the response-time bound over a run of the Kernel's scheduler as extracted (7.3) and the multiparty progress theorem on rsk-protocol's acceptance check as extracted (5.20) check ({lean_version}; {lake_version})"));
     } else {
@@ -2313,10 +2447,10 @@ fn uppaal_corpus(ws: &Workspace, store: &mut Store, manifest_id: &str, report: &
         report.error(Rule::Step, Some(ws.rel(&committed)), "lists no cross-check; run `cargo xtask uppaal-corpus`");
         Verdict::Fail
     } else if !current {
-        report.warn("UPPAAL corpus: the committed report was written from other sources than this tree's (its `Inputs` digest differs): the item is inconclusive until `cargo xtask uppaal-corpus` is run");
+        report.not_run("UPPAAL corpus: the committed report was written from other sources than this tree's (its `Inputs` digest differs): the item is inconclusive until `cargo xtask uppaal-corpus` is run");
         Verdict::Inconclusive
     } else if outcome.verifier.is_none() {
-        report.warn(format!("UPPAAL corpus: verifyta was not installed where the report was written; {} models exported, no cross-check run (ORQ-22): the item is inconclusive", outcome.models));
+        report.not_run(format!("UPPAAL corpus: verifyta was not installed where the report was written; {} models exported, no cross-check run (ORQ-22): the item is inconclusive", outcome.models));
         Verdict::Inconclusive
     } else if not_run + inconclusive > 0 {
         report.not_run(format!("UPPAAL corpus: {} of {} cross-checks not run or inconclusive (R31.9)", not_run + inconclusive, outcome.models));
@@ -2362,6 +2496,9 @@ fn analyzer_run(ws: &Workspace, target_dir: &Path, hil_builds: &[crate::hil::Hil
         let Some(app_dir) = ws.packages.values().find(|p| p.name == binary.package).and_then(|p| p.dir.parent().map(Path::to_path_buf)) else { continue };
         let model = app_dir.join("gen").join("task_model.json");
         if !model.is_file() || !manifest_file.is_file() {
+            // Named since 2026-12-21 (audit of 2026-12-20, M9): the binary
+            // was not analysed.
+            report.note(format!("Analyzer: `{}` not analysed: {}", binary.target_name, if model.is_file() { "no Build_Manifest" } else { "no Task_Model" }));
             continue;
         }
         let out_dir = store.dir.join(format!("rta-{}", binary.target_name));
@@ -2412,7 +2549,7 @@ fn analyzer_run(ws: &Workspace, target_dir: &Path, hil_builds: &[crate::hil::Hil
         }
     }
     if commands.is_empty() {
-        report.note("Analyzer: no Flight_Build binary with a Task_Model and a Build_Manifest");
+        report.not_run("Analyzer: no Flight_Build binary with a Task_Model and a Build_Manifest: nothing was analysed");
     }
     commands.extend(analyzer_measured_runs(ws, target_dir, hil_builds, sandbox, store, manifest_id, &manifest_file, report));
     rig_record_items(ws, store, manifest_id, &manifest_file, report);
@@ -2534,6 +2671,9 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, hil_builds: &[crate
             .arg("--timing")
             .arg(record);
         let cmd = extra_records.iter().fold(cmd, |c, r| c.arg("--timing").arg(r));
+        // The further configurations' records are of other configurations
+        // than the analysed one, and are named as such (2026-12-21).
+        let cmd = crate::hil::measured_on_of(&manifest_value, &extra_records).iter().fold(cmd, |c, m| c.arg("--measured-on").arg(m));
         let cmd = match &wcet_record {
             Some(w) => cmd.arg("--wcet").arg(w),
             None => cmd,

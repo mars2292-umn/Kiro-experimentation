@@ -428,8 +428,11 @@ pub fn run(inputs: &Inputs<'_>) -> Outcome {
                 out.step("WCRT of the protected Partition (R18.8)", all_ok, parts.join("; "));
                 // R19.3: the stormed source costs one intake per MIT window
                 // (DD-06), whatever its event rate: the intake count over
-                // the run is at most ceil(t / MIT) plus the first.
-                let windows = inputs.duration_secs * 1000 / spec.mit_ms + 1;
+                // the run is at most ceil(t / MIT) plus the first. (Until
+                // 2026-12-21 the count here was floor(t / MIT) + 1, one
+                // more than that where t is a whole number of windows;
+                // audit of 2026-12-20, M9.)
+                let windows = (inputs.duration_secs * 1000).div_ceil(spec.mit_ms);
                 let ts = st.tasks.get(spec.storm_task as usize);
                 let (n, max, sum) = ts.map(|x| (x.intake_count as u64, x.intake_max_cycles, x.intake_sum_cycles)).unwrap_or((0, 0, 0));
                 // R13.4: no observed run of the handler above the exported
@@ -674,9 +677,14 @@ pub fn run(inputs: &Inputs<'_>) -> Outcome {
                 late_text.push(format!("{:.0} µs at {:.3} s{what}", l, s as f64 / inputs.samplerate_hz as f64));
             }
             let late_ok = late == 0 || (kernel_misses == 0 && late_within_stamp) || !inputs.timing_bounds;
+            // The least answered pulses: the rig's floor (that of a 200 ms
+            // run) or nine tenths of the pulses of this run's duration at
+            // the stimulus period, whichever is more (audit of 2026-12-20,
+            // M9: until 2026-12-21 the floor alone, whatever the duration).
+            let least = least_matched(rig.expect.min_matched, inputs.duration_secs, rig.expect.period_ms);
             out.step(
                 "loopback over the run",
-                a.matched() >= rig.expect.min_matched && late_ok && a.unanswered_in_window == 0 && (stamp_within || !inputs.timing_bounds),
+                a.matched() >= least && late_ok && a.unanswered_in_window == 0 && (stamp_within || !inputs.timing_bounds),
                 format!(
                     "{} stimulus pulses answered (target counted {}; {} rises and {} response edges in the capture); latency {} to {} µs, median {} µs, {late} later than {} ms{}; {} unanswered inside the run{}",
                     a.matched(),
@@ -751,6 +759,14 @@ pub fn run(inputs: &Inputs<'_>) -> Outcome {
         Err(e) => out.step("capture", false, e),
     }
     out
+}
+
+/// The least answered stimulus pulses of a run of `duration_secs`: the
+/// rig's floor, or nine tenths of the pulses the stimulus sends in that
+/// time, whichever is more.
+pub fn least_matched(floor: usize, duration_secs: u64, period_ms: u64) -> usize {
+    let sent = (duration_secs * 1000).checked_div(period_ms).unwrap_or(0);
+    floor.max((sent * 9 / 10) as usize)
 }
 
 /// The interference scenarios of the run as the records state them
@@ -854,4 +870,19 @@ pub fn render(rig: &Rig, inputs: &Inputs<'_>, out: &Outcome) -> String {
         s.push_str("\n```\n");
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_least_answered_pulses_grow_with_the_run() {
+        // The rig's floor for a run shorter than it covers.
+        assert_eq!(least_matched(9, 0, 18), 9);
+        // Three minutes and 61 minutes at 18 ms: 10,000 and 203,333 pulses.
+        assert_eq!(least_matched(9, 180, 18), 9_000);
+        assert_eq!(least_matched(9, 3660, 18), 182_999);
+        assert_eq!(least_matched(9, 180, 0), 9);
+    }
 }

@@ -241,6 +241,16 @@ pub fn prepare(
             }
         }
     }
+    // The same of the Kernel_Timing_Parameters (audit of 2026-12-20, M9;
+    // 2026-12-21): until then a set measured on any HIL build of the
+    // manifest was taken, whatever configuration that build was of. With
+    // several `--timing` files the set carries the last file's binary;
+    // `main` asks this of each file that gives a value.
+    if timing.parameters.iter().any(|p| p.method == "measured") && !build.hashes.contains(&timing.binary_hash) {
+        if let Err(why) = timing_configuration(manifest, &timing.binary_hash, &model.config_checksum, &options.measured_on) {
+            early.push(reject("R28.3", why));
+        }
+    }
     if !early.is_empty() {
         return Err(early);
     }
@@ -304,13 +314,13 @@ pub fn prepare(
             // (R34.6: a measured WCET is the maximum observed and a margin).
             front_v::Finding::RecObserved(i) => {
                 let r = &wcet.records[i];
-                reject("R34.6", format!("WCET_Record `{}` ({}): observed {} cycles exceed its own bound {} cycles", r.item, r.method, r.measured.as_ref().map_or(0, |m| m.max_observed), r.wcet_cycles))
+                reject("R34.6", format!("WCET_Record `{}` ({}): observed {} cycles with its stated margin of {} % exceed its own bound {} cycles", r.item, r.method, r.measured.as_ref().map_or(0, |m| m.max_observed), r.measured.as_ref().map_or(0, |m| m.margin_percent), r.wcet_cycles))
             }
             front_v::Finding::TimingBinary => reject("R28.3", format!("the Kernel_Timing_Parameters' binary hash {} is not in the Build_Manifest", timing.binary_hash)),
             front_v::Finding::TimingIcache => reject("R28.3", format!("the Kernel_Timing_Parameters' icache `{}` differs from the build's `{icache}`", timing.icache)),
             front_v::Finding::Observed(i) => {
                 let p = &timing.parameters[i];
-                reject("R13.4", format!("Kernel_Timing_Parameter `{}`: observed {} cycles exceed its bound {} cycles", p.symbol, p.measured.as_ref().map_or(0, |m| m.max_observed), p.cycles))
+                reject("R13.4", format!("Kernel_Timing_Parameter `{}`: observed {} cycles with its stated margin of {} % exceed its bound {} cycles", p.symbol, p.measured.as_ref().map_or(0, |m| m.max_observed), p.measured.as_ref().map_or(0, |m| m.margin_percent), p.cycles))
             }
             front_v::Finding::TimingClock => reject("R28.3", format!("the Kernel_Timing_Parameters' clock {} Hz differs from the model's {cpu_hz} Hz", timing.clock_hz)),
             front_v::Finding::Missing => reject("R13.3", format!("Kernel_Timing_Parameters without a WCET_Record: {}", timing.missing().join(", "))),
@@ -617,4 +627,24 @@ pub fn utilization_percent(tasks: &[AnalysedTask]) -> u64 {
 /// The Task_Model's Tasks in the analysed order (for the UPPAAL export).
 pub fn model_tasks(model: &TaskModel) -> &[Task] {
     &model.tasks
+}
+
+/// R28.3, R33.4: whether Kernel_Timing_Parameters measured on the binary
+/// `hash` may be taken for the configuration `model_checksum`: when the
+/// binary is a HIL build the Build_Manifest lists, that build's
+/// Generated_Config checksum is the Task_Model's, or is one of those
+/// named with `--measured-on`. A binary the manifest does not list as a
+/// HIL build is not judged here (`front_v::screen` refuses one that is
+/// no build of the manifest).
+pub fn timing_configuration(manifest: &serde_json::Value, hash: &str, model_checksum: &str, measured_on: &[String]) -> Result<(), String> {
+    let hil = manifest.get("hil_binaries").and_then(|b| b.as_array());
+    let Some(of_build) = hil.into_iter().flatten().find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(hash)) else { return Ok(()) };
+    let name = of_build.get("target").and_then(|t| t.as_str()).unwrap_or("?");
+    match of_build.get("config_checksum").and_then(|c| c.as_str()) {
+        None => Err(format!("the Kernel_Timing_Parameters were measured on the HIL build `{name}`, for which the Build_Manifest gives no Generated_Config checksum: they cannot be shown to be of the analysed configuration ({model_checksum})")),
+        Some(c) if c != model_checksum && !measured_on.iter().any(|m| m == c) => Err(format!(
+            "the Kernel_Timing_Parameters were measured on the HIL build `{name}`, whose Generated_Config checksum {c} is not the Task_Model's {model_checksum} (a build of another configuration is accepted only when named: --measured-on {c})"
+        )),
+        Some(_) => Ok(()),
+    }
 }

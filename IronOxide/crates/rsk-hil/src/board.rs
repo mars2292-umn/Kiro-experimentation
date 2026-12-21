@@ -157,23 +157,38 @@ impl Target<'_> {
             Ok(c) => c,
             Err(e) => return Run { ok: false, seconds: 0.0, log: format!("cannot run probe-rs: {e}"), command, timed_out: false },
         };
+        // The pipes are read while the child runs: a child that filled one
+        // (some 64 KB of console output) blocked on it until the timeout,
+        // and the run was reported as timed out (audit of 2026-12-20, M9;
+        // until 2026-12-21 they were read after the child ended).
+        let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                if let Some(mut p) = pipe {
+                    let _ = std::io::Read::read_to_end(&mut p, &mut buf);
+                }
+                buf
+            })
+        };
+        let out_thread = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
+        let err_thread = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>));
         let mut timed_out = false;
-        loop {
+        let status = loop {
             match child.try_wait() {
-                Ok(Some(_)) => break,
+                Ok(Some(status)) => break Ok(status),
                 Ok(None) if start.elapsed().as_secs() >= timeout_secs => {
                     let _ = child.kill();
                     timed_out = true;
-                    break;
+                    break child.wait();
                 }
                 Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-                Err(_) => break,
+                Err(e) => break Err(e),
             }
-        }
-        let output = child.wait_with_output();
+        };
         let seconds = start.elapsed().as_secs_f64();
-        let (status, mut log) = match output {
-            Ok(o) => (o.status.code(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),
+        let (stdout, stderr) = (out_thread.join().unwrap_or_default(), err_thread.join().unwrap_or_default());
+        let (status, mut log) = match status {
+            Ok(st) => (st.code(), format!("{}{}", String::from_utf8_lossy(&stdout), String::from_utf8_lossy(&stderr))),
             Err(e) => (None, format!("probe-rs failed: {e}")),
         };
         log = strip_ansi(&log);

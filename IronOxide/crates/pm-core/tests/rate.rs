@@ -881,3 +881,35 @@ fn the_magnet_during_fallback_paces_at_the_magnet_rate() {
         assert_eq!(w[1] - w[0], 600_000, "{ventricular:?}");
     }
 }
+
+/// PM17.7, PM5.8 (audit of 2026-12-20, M9): at ERT the Mode in force is the
+/// depleted one, which tracks nothing, and the Atrial Tachycardia Response
+/// is off in it: a Fallback under way when the level comes in paces at the
+/// LRL, not at the Fallback interval.
+#[test]
+fn a_depleted_battery_during_fallback_paces_at_the_lrl() {
+    let p = atr_set(10, 5);
+    let r = run(p, 20, |_| 0, &atrial(1_000_000, 20_000_000, 300_000));
+    let mut s = r.state;
+    assert_eq!(s.atr.phase, AtrPhase::Fallback);
+    let params = *s.params();
+    s = step_armed(&params, &s, Event::Tick { now: Micros(20_000_000), activity: 0, magnet: false, battery: Battery::Ert, link_up: false }).0;
+    let mut ventricular = Vec::new();
+    for _ in 0..8 {
+        let pending = s.chamber[1].pending;
+        assert!(pending.armed, "a ventricular Pace is pending");
+        assert!(!s.chamber[0].pending.armed || !s.params().mode.paces(A), "no atrial Pace in the depleted Mode");
+        let params = *s.params();
+        s = step_armed(&params, &s, Event::Paced { chamber: V, at: pending.at }).0;
+        if s.battery_in_force == Battery::Ert {
+            ventricular.push(pending.at.0);
+        }
+    }
+    assert_eq!(s.battery_in_force, Battery::Ert);
+    assert_eq!(s.params().mode, Mode::VVI);
+    assert!(!s.params().atr);
+    assert!(ventricular.len() >= 3, "{ventricular:?}");
+    for w in ventricular[1..].windows(2) {
+        assert_eq!(w[1] - w[0], 1_000_000, "{ventricular:?}");
+    }
+}

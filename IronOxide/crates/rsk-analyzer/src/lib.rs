@@ -196,6 +196,13 @@ pub fn analyze_binary(
         let line = "[R28.8] the binary's RSK_CONFIG_IMAGE does not hold the analysed Tasks' Priorities: the analysis is of another configuration".to_string();
         return stopped("REJECTED", EXIT_REJECTED, "input rejected", vec![line], names, profile);
     }
+    // 2026-12-21 (audit of 2026-12-20, M9): and the Ceilings the blocking
+    // terms were computed from (`image_v::ceilings_agree`, verified).
+    let ceilings: Vec<u8> = model.resources.iter().map(|r| r.ceiling).collect();
+    if config_image.is_some_and(|image| !image_v::ceilings_agree(prepared.task_in.len(), &ceilings, image)) {
+        let line = "[R28.8] the binary's RSK_CONFIG_IMAGE does not hold the analysed Resources' Ceilings: the analysis is of another configuration".to_string();
+        return stopped("REJECTED", EXIT_REJECTED, "input rejected", vec![line], names, profile);
+    }
     let utilization_percent = inputs::utilization_percent(&prepared.tasks);
     // R29.9, R29.5 and the chains' verdicts are `front_v::judge`'s (verified,
     // 2026-11-29); this function words them.

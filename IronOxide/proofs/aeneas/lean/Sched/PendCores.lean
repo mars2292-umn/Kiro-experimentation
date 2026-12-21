@@ -126,6 +126,24 @@ theorem rearm_compare_pk [PSpec ai pv] {hw hw' : A} {at_ : U64}
 
 pk_reg rearm_compare_pk
 
+/-- The stop requests of one channel (2026-12-21: its own function). -/
+theorem dma_stop_channel_pk [PSpec ai pv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_stop_channel ai hw d = ok hw') : PK D pv hw' hw := by
+  unfold arch.cm4.entry.dma_stop_channel at h
+  peel h
+  pk_core h
+
+pk_reg dma_stop_channel_pk
+
+/-- The disarm of one channel (2026-12-21; R17.5). -/
+theorem dma_clear_channel_pk [PSpec ai pv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_clear_channel ai hw d = ok hw') : PK D pv hw' hw := by
+  unfold arch.cm4.entry.dma_clear_channel at h
+  peel h
+  pk_core h
+
+pk_reg dma_clear_channel_pk
+
 theorem dma_stop_partition_loop_pk [PSpec ai pv] {hw hw' : A} {p : U8} {n i : Usize}
     (h : arch.cm4.entry.dma_stop_partition_loop ai ti hw tables p n i = ok hw') : PK D pv hw' hw := by
   unfold arch.cm4.entry.dma_stop_partition_loop at h

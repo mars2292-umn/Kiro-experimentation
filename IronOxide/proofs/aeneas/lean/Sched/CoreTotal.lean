@@ -501,6 +501,22 @@ Kernel's invariant (2026-12-03). -/
   unfold arch.cm4.entry.endpoint_reinit
   ctac
 
+-- FN arch.cm4.entry.dma_stop_channel
+@[step] theorem dma_stop_channel_t [HwT ai] (hw : A) (d : arch.cm4.plan.DmaCfg) :
+    arch.cm4.entry.dma_stop_channel ai hw d ⦃ r => True ⦄ := by
+  unfold arch.cm4.entry.dma_stop_channel
+  ctac
+  all_goals first
+    | (scalar_tac; done)
+    | (simp_all; done)
+    | (simp_all; scalar_tac)
+
+-- FN arch.cm4.entry.dma_clear_channel
+@[step] theorem dma_clear_channel_t [HwT ai] (hw : A) (d : arch.cm4.plan.DmaCfg) :
+    arch.cm4.entry.dma_clear_channel ai hw d ⦃ r => True ⦄ := by
+  unfold arch.cm4.entry.dma_clear_channel
+  ctac
+
 -- FN arch.cm4.entry.dma_stop_partition_loop
 @[step] theorem dma_stop_partition_loop_t [HwT ai] [TabT ti TN TP] (hw : A) (tables : T) (p : U8) (n i : Usize) :
     arch.cm4.entry.dma_stop_partition_loop ai ti hw tables p n i ⦃ r => True ⦄ := by

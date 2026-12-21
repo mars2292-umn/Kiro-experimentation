@@ -174,6 +174,29 @@ impl Store {
         }
     }
 
+    /// Removes the Evidence_Items of earlier runs from the directory
+    /// (files of the items' schema; logs and the Build_Manifest stay);
+    /// returns how many. Until 2026-12-21 nothing removed an item, so one
+    /// that no step writes any more stayed with its old verdict (audit of
+    /// 2026-12-20, M9).
+    pub fn clear_items(&self) -> usize {
+        let mut n = 0;
+        for f in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let path = f.path();
+            if path.extension().is_none_or(|x| x != "json") {
+                continue;
+            }
+            let is_item = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .is_some_and(|v| v.get("schema").and_then(Value::as_str) == Some(SCHEMA));
+            if is_item && std::fs::remove_file(&path).is_ok() {
+                n += 1;
+            }
+        }
+        n
+    }
+
     pub fn item_path(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.json"))
     }
@@ -222,4 +245,24 @@ pub fn covered_criteria(dir: &Path) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+
+    #[test]
+    fn r50_the_items_of_an_earlier_run_are_removed_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("xtask-evidence-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old-item.json"), format!("{{\"schema\": \"{SCHEMA}\", \"id\": \"old-item\", \"verdict\": \"pass\"}}")).unwrap();
+        std::fs::write(dir.join("build-manifest.json"), "{\"schema\": \"rsk-build-manifest/1\"}").unwrap();
+        std::fs::write(dir.join("aeneas.log"), "log").unwrap();
+        let store = Store::new(&dir, Revision { commit: "abc".into(), dirty: false, tracked: true }, "0.7");
+        assert_eq!(store.clear_items(), 1);
+        assert!(!dir.join("old-item.json").exists());
+        assert!(dir.join("build-manifest.json").exists() && dir.join("aeneas.log").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

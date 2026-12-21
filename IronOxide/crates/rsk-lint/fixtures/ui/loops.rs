@@ -107,7 +107,7 @@ fn advancing(n: u32) {
         i += 1;
     }
     // Accepted: an arm that advances and an arm that leaves; a write of
-    // the limit; `wrapping_add`; `<=` counts one more.
+    // the limit; `wrapping_add` by 1 under `<`; `<=` counts one more.
     while i < 16 {
         match n {
             0 => i += 1,

@@ -15,6 +15,99 @@ struct FnCtx {
     bounds: Vec<(String, String, bool)>,
     used: Vec<String>,
     is_method: bool,
+    /// The names the function binds (parameters, `let`, patterns), and
+    /// for each whether every binding of it starts at a value that is
+    /// not below zero (`Locals`), with the place of the binding.
+    locals: Vec<(String, bool, (usize, usize))>,
+}
+
+/// The bindings of a function (audit of 2026-12-20, M9). A derived bound
+/// reads names: one in capitals is taken for a compile-time constant, and
+/// a counter is taken to start at zero or above. Both are checked against
+/// what the function itself binds: a bound that names a local is not a
+/// constant, and a counter is counted from a start that is visibly not
+/// negative (an integer literal without a sign, an unsigned type on the
+/// binding, or a cast to one).
+#[derive(Default)]
+struct Locals {
+    found: Vec<(String, bool, (usize, usize))>,
+}
+
+impl Locals {
+    fn unsigned(ty: &syn::Type) -> bool {
+        matches!(ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| matches!(s.ident.to_string().as_str(), "u8" | "u16" | "u32" | "u64" | "u128" | "usize")))
+    }
+    fn not_negative(e: &Expr) -> bool {
+        match e {
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(_), .. }) => true,
+            Expr::Cast(c) => Self::unsigned(&c.ty),
+            Expr::Paren(p) => Self::not_negative(&p.expr),
+            _ => false,
+        }
+    }
+    fn names(p: &syn::Pat, out: &mut Vec<(String, (usize, usize))>) {
+        struct N<'a>(&'a mut Vec<(String, (usize, usize))>);
+        impl<'ast, 'a> Visit<'ast> for N<'a> {
+            fn visit_pat_ident(&mut self, p: &'ast syn::PatIdent) {
+                let at = p.ident.span().start();
+                self.0.push((p.ident.to_string(), (at.line, at.column)));
+                visit::visit_pat_ident(self, p);
+            }
+        }
+        N(out).visit_pat(p);
+    }
+    fn bind(&mut self, p: &syn::Pat, good: bool) {
+        // `x` or `x: T` alone binds one name whose start is known; any
+        // other pattern binds its names with a start this reads nothing of.
+        let (inner, typed) = match p {
+            syn::Pat::Type(t) => (&*t.pat, Self::unsigned(&t.ty)),
+            other => (other, false),
+        };
+        let simple = matches!(inner, syn::Pat::Ident(i) if i.subpat.is_none() && i.by_ref.is_none());
+        let mut names = Vec::new();
+        Self::names(p, &mut names);
+        for (n, at) in names {
+            self.found.push((n, simple && (good || typed), at));
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Locals {
+    fn visit_local(&mut self, l: &'ast syn::Local) {
+        let good = l.init.as_ref().is_some_and(|i| i.diverge.is_none() && Self::not_negative(&i.expr));
+        self.bind(&l.pat, good);
+        visit::visit_local(self, l);
+    }
+    fn visit_fn_arg(&mut self, a: &'ast syn::FnArg) {
+        if let syn::FnArg::Typed(t) = a {
+            let whole = syn::Pat::Type(t.clone());
+            self.bind(&whole, false);
+        }
+        visit::visit_fn_arg(self, a);
+    }
+    fn visit_arm(&mut self, a: &'ast syn::Arm) {
+        self.bind(&a.pat, false);
+        visit::visit_arm(self, a);
+    }
+    fn visit_expr_for_loop(&mut self, f: &'ast syn::ExprForLoop) {
+        self.bind(&f.pat, false);
+        visit::visit_expr_for_loop(self, f);
+    }
+    fn visit_expr_let(&mut self, l: &'ast syn::ExprLet) {
+        self.bind(&l.pat, false);
+        visit::visit_expr_let(self, l);
+    }
+    fn visit_expr_closure(&mut self, c: &'ast syn::ExprClosure) {
+        for p in &c.inputs {
+            self.bind(p, false);
+        }
+        visit::visit_expr_closure(self, c);
+    }
+}
+
+/// The identifiers of a bound's text.
+fn idents_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty() && !w.chars().next().is_some_and(|c| c.is_ascii_digit())).map(str::to_string).collect()
 }
 
 pub struct Linter<'a> {
@@ -24,6 +117,9 @@ pub struct Linter<'a> {
     fns: Vec<FnCtx>,
     pub findings: Vec<Finding>,
     pub loops: Vec<LoopRecord>,
+    /// Application code of this file names one of the Kernel's two loop
+    /// functions otherwise than by a call through a path (`kernel_names`).
+    own_idle: bool,
 }
 
 fn line_of<T: Spanned>(t: &T) -> usize {
@@ -112,8 +208,8 @@ fn bounded_condition(e: &Expr, out: &mut Vec<(String, String, Option<String>)>) 
 /// leaves the loop (audit of 2026-12-03: `while i < N` was taken as
 /// bounded by `N` with no look at the body). Read on the syntax: each
 /// path through the body reaches an increment of `i` by an integer
-/// literal above zero (`i += k`, `i = i + k`, `i = i.wrapping_add(k)`,
-/// `i = i.saturating_add(k)`), a write of the limit itself (`i = N`
+/// literal above zero (`i += k`, `i = i + k`, and under `i < N`
+/// `i = i.saturating_add(k)` and `i = i.wrapping_add(1)`), a write of the limit itself (`i = N`
 /// under `i < N`), a `break` or a `return`, with no `continue` before
 /// it. The body's tokens hold no other write of `i`, no `&mut i`, no
 /// `let i`, and no macro other than an assertion that is given `i`.
@@ -132,13 +228,28 @@ fn advances(body: &syn::Block, i: &str, limit: Option<&str>) -> bool {
             _ => false,
         }
     }
+    fn one(e: &Expr) -> bool {
+        match e {
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(n), .. }) => n.base10_parse::<u128>().is_ok_and(|v| v == 1),
+            Expr::Paren(p) => one(&p.expr),
+            _ => false,
+        }
+    }
     /// A write that never lowers the counter below its next value.
     fn good_write(e: &Expr, i: &str, limit: Option<&str>) -> bool {
         match e {
             Expr::Binary(b) if matches!(b.op, syn::BinOp::AddAssign(_)) => is(&b.left, i) && step(&b.right),
             Expr::Assign(a) if is(&a.left, i) => match &*a.right {
                 Expr::Binary(b) if matches!(b.op, syn::BinOp::Add(_)) => (is(&b.left, i) && step(&b.right)) || (is(&b.right, i) && step(&b.left)),
-                Expr::MethodCall(m) if m.method == "wrapping_add" || m.method == "saturating_add" => is(&m.receiver, i) && m.args.len() == 1 && step(&m.args[0]),
+                // `saturating_add` under `i < N` only: under `i <= N` it
+                // stays at the type's largest value and the loop never
+                // ends. `wrapping_add` under `i < N` and by 1 only: a
+                // larger step can wrap past the limit to a small value,
+                // and under `i <= MAX` every value passes. Until
+                // 2026-12-21 both were admitted in every form (audit of
+                // 2026-12-20, M9).
+                Expr::MethodCall(m) if m.method == "saturating_add" => limit.is_some() && is(&m.receiver, i) && m.args.len() == 1 && step(&m.args[0]),
+                Expr::MethodCall(m) if m.method == "wrapping_add" => limit.is_some() && is(&m.receiver, i) && m.args.len() == 1 && one(&m.args[0]),
                 r => limit.is_some_and(|l| text(r) == l),
             },
             _ => false,
@@ -252,6 +363,13 @@ fn advances(body: &syn::Block, i: &str, limit: Option<&str>) -> bool {
                         *opaque = true;
                     }
                 }
+                // `ref mut` anywhere in the body: a binding by mutable
+                // reference whose subject is written elsewhere than after
+                // the keywords (`let ref mut j = i`), so the counter may
+                // be written through it (audit of 2026-12-20, M9).
+                proc_macro2::TokenTree::Ident(id) if id == "ref" && matches!(ts.get(k + 1), Some(proc_macro2::TokenTree::Ident(m)) if m == "mut") => {
+                    *opaque = true;
+                }
                 _ => {}
             }
         }
@@ -296,11 +414,16 @@ fn bounded_iterator(e: &Expr) -> Option<String> {
     match e {
         Expr::Paren(p) => bounded_iterator(&p.expr),
         Expr::Reference(r) => bounded_iterator(&r.expr),
-        Expr::Range(r) => match (&r.start, &r.end) {
-            (Some(s), Some(end)) if constant_expr(s) && constant_expr(end) => Some(if text(s) == "0" { text(end) } else { format!("{} - {}", text(end), text(s)) }),
-            (None, Some(end)) if constant_expr(end) => Some(text(end)),
-            _ => None,
-        },
+        // An inclusive range has one iteration more (until 2026-12-21
+        // `0..=N` was given the bound `N`; audit of 2026-12-20, M9).
+        Expr::Range(r) => {
+            let one_more = |b: String| if matches!(r.limits, syn::RangeLimits::Closed(_)) { format!("({b}) + 1") } else { b };
+            match (&r.start, &r.end) {
+                (Some(s), Some(end)) if constant_expr(s) && constant_expr(end) => Some(one_more(if text(s) == "0" { text(end) } else { format!("{} - {}", text(end), text(s)) })),
+                (None, Some(end)) if constant_expr(end) => Some(one_more(text(end))),
+                _ => None,
+            }
+        }
         Expr::Array(a) => Some(a.elems.len().to_string()),
         Expr::MethodCall(m) if matches!(m.method.to_string().as_str(), "iter" | "iter_mut" | "into_iter" | "rev") && m.args.is_empty() => bounded_iterator(&m.receiver),
         Expr::Path(_) if constant_expr(e) => Some(format!("{}.len()", text(e))),
@@ -486,7 +609,7 @@ impl syn::parse::Parse for Bound {
 
 impl<'a> Linter<'a> {
     pub fn new(file: &str, scope: Scope, items: &'a [CoreItem]) -> Linter<'a> {
-        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new() }
+        Linter { file: file.to_string(), scope, items, fns: Vec::new(), findings: Vec::new(), loops: Vec::new(), own_idle: false }
     }
 
     pub fn run(&mut self, file: &syn::File) {
@@ -497,6 +620,9 @@ impl<'a> Linter<'a> {
         // use them); no Task's code is in it.
         if matches!(self.scope, Scope::Application) && !self.file.replace('\\', "/").contains("crates/rsk/src/") {
             self.generated_constructors(file.to_token_stream());
+        }
+        if matches!(self.scope, Scope::Application) {
+            self.kernel_names(file.to_token_stream());
         }
         for item in &file.items {
             self.visit_item(item);
@@ -518,6 +644,34 @@ impl<'a> Linter<'a> {
                 proc_macro2::TokenTree::Group(g) => self.generated_constructors(g.stream()),
                 proc_macro2::TokenTree::Ident(id) if id == "generated" => {
                     self.err("R17.5", id.span().start().line, "`generated`: a constructor of the Generator's (an EasyDMA channel or a handle of generated code) named in Partition code; a Task names a channel by a constant of `rsk_target::DMA`".to_string());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// PR-16 (audit of 2026-12-20, M9): `loop { wait_for_interrupt() }`
+    /// and `loop { safe_state_idle() }` are exempt from a bound by the
+    /// name of the function called, which is the Kernel's. Until
+    /// 2026-12-21 a function of that name defined by the Application gave
+    /// the same exemption. In Application code the two names are therefore
+    /// written only as a call through a path (`hw::safe_state_idle()`): a
+    /// definition, an alias, a binding or a bare call is reported, and the
+    /// file then has no loop exempt by name. As for `generated`, the check
+    /// is on the file's tokens. Not covered: a function of that name in a
+    /// crate the Application depends on, called through its path.
+    fn kernel_names(&mut self, tokens: TokenStream) {
+        let ts: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+        for (k, t) in ts.iter().enumerate() {
+            match t {
+                proc_macro2::TokenTree::Group(g) => self.kernel_names(g.stream()),
+                proc_macro2::TokenTree::Ident(id) if id == "wait_for_interrupt" || id == "safe_state_idle" => {
+                    let colon = |n: usize| k.checked_sub(n).and_then(|x| ts.get(x)).is_some_and(|t| matches!(t, proc_macro2::TokenTree::Punct(p) if p.as_char() == ':'));
+                    let called = matches!(ts.get(k + 1), Some(proc_macro2::TokenTree::Group(g)) if g.delimiter() == proc_macro2::Delimiter::Parenthesis);
+                    if !(colon(1) && colon(2) && called) {
+                        self.own_idle = true;
+                        self.err("PR-16", id.span().start().line, format!("`{id}` is the Kernel's function, by whose name a loop is exempt from a bound: Application code names it only as a call through a path, and defines, aliases or binds nothing of that name (R35.1)"));
+                    }
                 }
                 _ => {}
             }
@@ -548,7 +702,7 @@ impl<'a> Linter<'a> {
             }
             bounds.push((label, expr, ok));
         }
-        self.fns.push(FnCtx { name: name.to_string(), bounds, used: Vec::new(), is_method });
+        self.fns.push(FnCtx { name: name.to_string(), bounds, used: Vec::new(), is_method, locals: Vec::new() });
     }
 
     fn leave_fn(&mut self, line: usize) {
@@ -559,6 +713,23 @@ impl<'a> Linter<'a> {
                 }
             }
         }
+    }
+
+    /// Whether the bound `text` names nothing the function binds itself: a
+    /// local in capitals is no compile-time constant.
+    fn names_no_local(&self, text: &str) -> bool {
+        let Some(f) = self.fns.last() else { return true };
+        !idents_of(text).iter().any(|w| f.locals.iter().any(|(n, _, _)| n == w))
+    }
+
+    /// Whether the counter `i` is bound in the function before the loop
+    /// at `at` (line, column), and every such binding of that name starts
+    /// at a value that is visibly not negative. A binding written after
+    /// the loop is not in scope at it.
+    fn starts_not_negative(&self, i: &str, at: (usize, usize)) -> bool {
+        let Some(f) = self.fns.last() else { return false };
+        let mut of_i = f.locals.iter().filter(|(n, _, place)| n == i && *place < at).peekable();
+        of_i.peek().is_some() && of_i.all(|(_, good, _)| *good)
     }
 
     /// A loop outside `verus!`. `attrs` are the loop expression's own
@@ -764,18 +935,33 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
 
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
         self.enter_fn(&f.sig.ident.to_string(), &f.attrs, false, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        let mut locals = Locals::default();
+        locals.visit_item_fn(f);
+        if let Some(ctx) = self.fns.last_mut() {
+            ctx.locals = locals.found;
+        }
         visit::visit_item_fn(self, f);
         self.leave_fn(line_of(&f.sig.ident));
     }
 
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
         self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        let mut locals = Locals::default();
+        locals.visit_impl_item_fn(f);
+        if let Some(ctx) = self.fns.last_mut() {
+            ctx.locals = locals.found;
+        }
         visit::visit_impl_item_fn(self, f);
         self.leave_fn(line_of(&f.sig.ident));
     }
 
     fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
         self.enter_fn(&f.sig.ident.to_string(), &f.attrs, true, f.sig.asyncness.is_some(), line_of(&f.sig.ident));
+        let mut locals = Locals::default();
+        locals.visit_trait_item_fn(f);
+        if let Some(ctx) = self.fns.last_mut() {
+            ctx.locals = locals.found;
+        }
         visit::visit_trait_item_fn(self, f);
         self.leave_fn(line_of(&f.sig.ident));
     }
@@ -798,7 +984,7 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     }
 
     fn visit_expr_for_loop(&mut self, e: &'ast syn::ExprForLoop) {
-        let derived = bounded_iterator(&e.expr);
+        let derived = bounded_iterator(&e.expr).filter(|b| self.names_no_local(b));
         self.record_loop("for", e.label.as_ref(), &e.attrs, derived, false, line_of(&e.for_token));
         visit::visit_expr_for_loop(self, e);
     }
@@ -806,7 +992,8 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
     fn visit_expr_while(&mut self, e: &'ast syn::ExprWhile) {
         let mut counters = Vec::new();
         bounded_condition(&e.cond, &mut counters);
-        let derived = counters.into_iter().find(|(i, _, limit)| advances(&e.body, i, limit.as_deref())).map(|(_, b, _)| b);
+        let at = e.while_token.span.start();
+        let derived = counters.into_iter().find(|(i, b, limit)| self.starts_not_negative(i, (at.line, at.column)) && self.names_no_local(b) && advances(&e.body, i, limit.as_deref())).map(|(_, b, _)| b);
         self.record_loop("while", e.label.as_ref(), &e.attrs, derived, false, line_of(&e.while_token));
         visit::visit_expr_while(self, e);
     }
@@ -815,8 +1002,12 @@ impl<'ast, 'a> Visit<'ast> for Linter<'a> {
         // `loop {}` after a diverging call, the idle loop (R7.6), and the
         // safe-state loop that feeds the watchdog (ORQ-31): the unbounded
         // loops PR-16 admits.
+        // The exemption by name is not given in a file of Application
+        // code that names either function as its own (`kernel_names`;
+        // audit of 2026-12-20, M9).
         let exempt = e.body.stmts.is_empty()
-            || (e.body.stmts.len() == 1
+            || (!self.own_idle
+                && e.body.stmts.len() == 1
                 && matches!(&e.body.stmts[0], syn::Stmt::Expr(Expr::Call(c), _) if matches!(&*c.func, Expr::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "wait_for_interrupt" || s.ident == "safe_state_idle"))));
         self.record_loop("loop", e.label.as_ref(), &e.attrs, None, exempt, line_of(&e.loop_token));
         visit::visit_expr_loop(self, e);

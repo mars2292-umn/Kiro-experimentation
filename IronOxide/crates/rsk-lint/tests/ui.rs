@@ -45,17 +45,50 @@ fn pr09_async() {
 /// annotated and derived loops are accepted.
 #[test]
 fn pr16_loops() {
-    let r = expect("loops.rs", &[("PR-16", 7), ("PR-16", 10), ("PR-16", 11), ("PR-16", 55), ("PR-16", 59), ("PR-16", 69), ("PR-16", 87), ("PR-16", 92), ("PR-16", 95), ("PR-16", 99), ("PR-16", 105), ("PR-16", 135), ("PR-16", 143), ("PR-16", 144)]);
+    // 2026-12-21 (audit of 2026-12-20, M9): lines 49, 50 and 81 are
+    // reported too. Until then the loop of line 49 was exempt by the name
+    // of the function it calls although the file defines that function
+    // itself (line 81, called bare at line 50).
+    let r = expect("loops.rs", &[("PR-16", 7), ("PR-16", 10), ("PR-16", 11), ("PR-16", 49), ("PR-16", 50), ("PR-16", 55), ("PR-16", 59), ("PR-16", 69), ("PR-16", 81), ("PR-16", 87), ("PR-16", 92), ("PR-16", 95), ("PR-16", 99), ("PR-16", 105), ("PR-16", 135), ("PR-16", 143), ("PR-16", 144)]);
     let kinds: Vec<(&str, Option<&str>)> = r.loops.iter().map(|l| (l.kind, l.bound.as_deref())).collect();
     assert!(kinds.contains(&("annotated", Some("N * 2"))) && kinds.contains(&("annotated", Some("3"))));
     assert!(kinds.contains(&("derived", Some("N"))) && kinds.contains(&("derived", Some("10_000"))) && kinds.contains(&("derived", Some("3"))));
-    assert_eq!(kinds.iter().filter(|(k, _)| *k == "exempt").count(), 3);
+    assert_eq!(kinds.iter().filter(|(k, _)| *k == "exempt").count(), 2);
+    // An inclusive range counts one more than its end.
+    assert!(kinds.contains(&("derived", Some("(u32::MAX) + 1"))));
     // Audit of 2026-12-03: the counters that advance on every pass, and
     // `<=` counted as one more than its constant.
     for b in ["16", "32", "64", "100"] {
         assert!(kinds.contains(&("derived", Some(b))), "{b}");
     }
     assert!(!kinds.contains(&("derived", Some("8"))));
+}
+
+/// R35.1 (audit of 2026-12-20, M9): the six forms that were given a
+/// derived bound they do not have: a counter bound by `ref mut`, a
+/// wrapping or saturating step under `<=` (and a wrapping step above 1
+/// under `<`), a counter started below zero
+/// or at an unknown signed value, an inclusive range counted one short, a
+/// loop exempt by the name of a function of the Task's own, and a local
+/// in capitals read as a constant.
+#[test]
+fn pr16_derived_bounds_are_not_given_where_they_do_not_hold() {
+    let r = expect("loop_holes.rs", &[("PR-16", 7), ("PR-16", 16), ("PR-16", 20), ("PR-16", 27), ("PR-16", 31), ("PR-16", 41), ("PR-16", 44), ("PR-16", 45), ("PR-16", 52), ("PR-16", 55), ("PR-16", 77)]);
+    let kinds: Vec<(usize, &str, Option<&str>)> = r.loops.iter().map(|l| (l.line, l.kind, l.bound.as_deref())).collect();
+    assert!(kinds.contains(&(37, "derived", Some("(10u32) + 1"))), "{kinds:?}");
+    assert!(kinds.contains(&(38, "derived", Some("(N) + 1"))), "{kinds:?}");
+    for (line, b) in [(62, "16"), (66, "32"), (70, "64")] {
+        assert!(kinds.contains(&(line, "derived", Some(b))), "{line}: {kinds:?}");
+    }
+    assert!(!kinds.iter().any(|(_, k, _)| *k == "exempt"));
+}
+
+/// R35.1: the Kernel's two loop functions called through a path keep the
+/// exemption in Application code (a system crate's safe state).
+#[test]
+fn pr16_the_kernels_loops_called_through_a_path_stay_exempt() {
+    let r = expect("loop_kernel_names.rs", &[]);
+    assert_eq!(r.loops.iter().filter(|l| l.kind == "exempt").count(), 2);
 }
 
 /// R35.2: a loop whose App_Prover `variant` (direct or under `cfg_attr(creusot, ..)`, of the form `<bound> - <count>`) states the loop's Loop_Bound_Annotation is recorded with that proof; a variant stating another bound, or not of that form, is reported naming PR-16; a loop without a variant is recorded without a proof.

@@ -33,6 +33,14 @@ pub open spec fn observed_of(m: Option<wc::Measured>) -> Option<u64> {
     }
 }
 
+/// The margin stated with that maximum, in percent (0 with none).
+pub open spec fn margin_of(m: Option<wc::Measured>) -> u64 {
+    match m {
+        Some(x) => x.margin_percent,
+        None => 0,
+    }
+}
+
 /// `v` holds what the checks read of the WCET_Record `r`.
 pub open spec fn rec_is(r: wc::WcetRecord, v: Rec) -> bool {
     &&& v.item@ == r.item@
@@ -42,6 +50,7 @@ pub open spec fn rec_is(r: wc::WcetRecord, v: Rec) -> bool {
     &&& v.clock_hz == r.clock_hz
     &&& v.icache@ == r.icache@
     &&& v.observed == observed_of(r.measured)
+    &&& v.margin == margin_of(r.measured)
 }
 
 pub fn recs_of(w: &wc::WcetSet) -> (out: Vec<Rec>)
@@ -65,6 +74,10 @@ pub fn recs_of(w: &wc::WcetSet) -> (out: Vec<Rec>)
                 Some(m) => Some(m.max_observed),
                 None => None,
             },
+            margin: match &r.measured {
+                Some(m) => m.margin_percent,
+                None => 0,
+            },
         });
         i += 1;
     }
@@ -77,6 +90,7 @@ pub open spec fn par_is(p: wc::KernelTimingParameter, v: Par) -> bool {
     &&& v.cycles == p.cycles
     &&& v.method@ == p.method@
     &&& v.observed == observed_of(p.measured)
+    &&& v.margin == margin_of(p.measured)
 }
 
 pub open spec fn timing_is(t: wc::KernelTiming, v: Timing) -> bool {
@@ -104,6 +118,10 @@ pub fn timing_of(t: &wc::KernelTiming) -> (v: Timing)
             observed: match &p.measured {
                 Some(m) => Some(m.max_observed),
                 None => None,
+            },
+            margin: match &p.measured {
+                Some(m) => m.margin_percent,
+                None => 0,
             },
         });
         i += 1;

@@ -179,7 +179,7 @@ pub fn admitted(m: &[u32; PROGRAM_WORDS]) -> bool {
     } else {
         return false;
     };
-    let mut k = first;
+    let mut k: usize = first;
     #[cfg_attr(creusot, creusot_std::macros::variant(WORDS@ - k@))]
     #[cfg_attr(creusot, creusot_std::macros::invariant(k@ <= 29))]
     while k < WORDS {

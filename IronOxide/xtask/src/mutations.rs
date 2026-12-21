@@ -419,7 +419,7 @@ pub fn run(root: &Path, only: Option<&str>, report: &mut Report) -> bool {
             // (the copy carries the main tree's `verif` and `.why3find`), the
             // member built from the mutated tree's crates.
             let proofs = tree.join("proofs").join("creusot");
-            let _ = std::process::Command::new("pkill").args(["-f", "why3find"]).status();
+            crate::cmd::end_named_under("why3find", &tree);
             crate::verify::creusot_session_clear(&proofs);
             Cmd::cargo().args(["creusot", "-p", &m.package, "--", "--offline"]).cwd(&proofs)
         } else {

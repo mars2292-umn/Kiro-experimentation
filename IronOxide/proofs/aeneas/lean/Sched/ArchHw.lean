@@ -180,6 +180,24 @@ theorem rearm_compare_hq [HSpec ai hv] {hw hw' : A} {at_ : U64}
 
 hq_reg rearm_compare_hq
 
+/-- The stop requests of one channel (2026-12-21: its own function). -/
+theorem dma_stop_channel_hq [HSpec ai hv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_stop_channel ai hw d = ok hw') : HQ hv hw' hw := by
+  unfold arch.cm4.entry.dma_stop_channel at h
+  peel h
+  hq_core h
+
+hq_reg dma_stop_channel_hq
+
+/-- The disarm of one channel (2026-12-21; R17.5). -/
+theorem dma_clear_channel_hq [HSpec ai hv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_clear_channel ai hw d = ok hw') : HQ hv hw' hw := by
+  unfold arch.cm4.entry.dma_clear_channel at h
+  peel h
+  hq_core h
+
+hq_reg dma_clear_channel_hq
+
 theorem dma_stop_partition_loop_hq [HSpec ai hv] {hw hw' : A} {tables : T} {p : U8} {n i : Usize}
     (h : arch.cm4.entry.dma_stop_partition_loop ai ti hw tables p n i = ok hw') : HQ hv hw' hw := by
   unfold arch.cm4.entry.dma_stop_partition_loop at h
@@ -454,6 +472,8 @@ macro_rules | `(tactic| hq_one) => `(tactic| exact HQ.of_eq (HSpec.copy_in (by a
 macro_rules | `(tactic| hq_one) => `(tactic| exact HQ.of_eq (HSpec.copy_out (by assumption)))
 macro_rules | `(tactic| hq_one) => `(tactic| exact arm_compare_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact rearm_compare_hq (by assumption))
+macro_rules | `(tactic| hq_one) => `(tactic| exact dma_stop_channel_hq (by assumption))
+macro_rules | `(tactic| hq_one) => `(tactic| exact dma_clear_channel_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact dma_stop_partition_loop_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact dma_stop_partition_hq (by assumption))
 macro_rules | `(tactic| hq_one) => `(tactic| exact apply_core_loop0_hq (by assumption))
@@ -630,6 +650,24 @@ theorem rearm_compare_hb [HSpec ai hv] {hw hw' : A} {at_ : U64}
   all_goals (hb_close; done)
 
 hb_reg rearm_compare_hb
+
+/-- The stop requests of one channel (2026-12-21: its own function). -/
+theorem dma_stop_channel_hb [HSpec ai hv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_stop_channel ai hw d = ok hw') : HB hv hw' hw := by
+  unfold arch.cm4.entry.dma_stop_channel at h
+  peel h
+  all_goals (hb_close; done)
+
+hb_reg dma_stop_channel_hb
+
+/-- The disarm of one channel (2026-12-21; R17.5). -/
+theorem dma_clear_channel_hb [HSpec ai hv] {hw hw' : A} {d : arch.cm4.plan.DmaCfg}
+    (h : arch.cm4.entry.dma_clear_channel ai hw d = ok hw') : HB hv hw' hw := by
+  unfold arch.cm4.entry.dma_clear_channel at h
+  peel h
+  all_goals (hb_close; done)
+
+hb_reg dma_clear_channel_hb
 
 theorem dma_stop_partition_loop_hb [HSpec ai hv] {hw hw' : A} {tables : T} {p : U8} {n i : Usize}
     (h : arch.cm4.entry.dma_stop_partition_loop ai ti hw tables p n i = ok hw') : HB hv hw' hw := by

@@ -187,6 +187,13 @@ fn main() -> ExitCode {
                     }
                     rsk_analyzer::copy_v::Label::Of(_) | rsk_analyzer::copy_v::Label::Placeholders => {}
                 }
+                // 2026-12-21 (audit of 2026-12-20, M9): and it is of the
+                // analysed configuration, or of one named with
+                // `--measured-on`.
+                if let Err(why) = rsk_analyzer::inputs::timing_configuration(&manifest, &measured.binary_hash, &model.config_checksum, &options.measured_on) {
+                    eprintln!("rsk-analyzer: rejected input: [R28.3] {}: {why}", path.display());
+                    return ExitCode::from(EXIT_REJECTED);
+                }
                 t.binary_hash = measured.binary_hash.clone();
                 t.target = measured.target.clone();
                 t.clock_hz = measured.clock_hz;
@@ -198,6 +205,14 @@ fn main() -> ExitCode {
         let wcet_name = if wcet_names.is_empty() { "<placeholders>".to_string() } else { format!("<placeholders> + {}", wcet_names.join(" + ")) };
         (PathBuf::from(wcet_name), PathBuf::from(timing_name), rsk_model::print(&w), rsk_model::print(&t))
     } else {
+        // Without `--placeholders` one file of each is the whole input: a
+        // second was dropped without a word until 2026-12-21 (audit of
+        // 2026-12-20, M9), so an analysis could be read as made on records
+        // it never took.
+        if wcet.len() > 1 || timing.len() > 1 {
+            eprintln!("rsk-analyzer: rejected input: more than one `--wcet` or `--timing` file is taken only with `--placeholders` (each then replaces the placeholders of its items); without it exactly one of each is the input");
+            return ExitCode::from(EXIT_REJECTED);
+        }
         let (Some(wcet_p), Some(timing_p)) = (wcet.into_iter().next(), timing.into_iter().next()) else {
             return usage();
         };

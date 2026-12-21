@@ -161,8 +161,12 @@ pub fn measure(ws: &Workspace, rig: &rsk_hil::config::Rig, set: &str, scenario: 
         _ => crate::hil::build_with(ws, BIN, &features, &target_dir, None, report),
     };
     let Some(build) = build else { return false };
-    let Some(model) = crate::hil::task_model(ws, BIN, "nrf52840") else {
-        return fail(report, "no Task_Model of the pulse generator's board variant: run `cargo xtask gen`".into());
+    // The Task_Model of the variant this build is made from (until
+    // 2026-12-21 the board variant's whatever the build; audit of
+    // 2026-12-20, M9).
+    let variant = crate::hil::link_variant(BIN, &features);
+    let Some(model) = crate::hil::task_model(ws, BIN, &variant) else {
+        return fail(report, format!("no Task_Model of the pulse generator's variant `{variant}`: run `cargo xtask gen`"));
     };
     let target = rsk_hil::board::Target { chip: &rig.chip, serial: &rig.target.serial };
     let scratch = target_dir.join("probe-read.bin");
@@ -512,6 +516,14 @@ pub fn analyze(ws: &Workspace, report: &mut Report) -> bool {
         }
     }
     manifest["hil_binaries"] = serde_json::Value::Array(hil);
+    // The Kernel_Timing_Parameters' builds as well (2026-12-21: the
+    // Analyzer asks the same of them; rsk's cycle test is of another
+    // Application's configuration, taken for Δ_entry on purpose).
+    for c in crate::hil::measured_on_of(&manifest, &timings) {
+        if !measured_on.iter().any(|m| *m == c) {
+            measured_on.push(c);
+        }
+    }
     let out = rig_dir(&ws.root).join("task_9_8_analysis");
     let _ = std::fs::create_dir_all(&out);
     let manifest_path = out.join("build-manifest.json");

@@ -336,8 +336,13 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                     d.push(Diagnostic::new("R22.1", field("budget"), "the Budget must be at least one CPU cycle"));
                     None
                 }
-                Some((c, _)) if c > u32::MAX as u64 => {
-                    d.push(Diagnostic::new("R22.1", field("budget"), "the Budget exceeds 2^32 - 1 CPU cycles"));
+                // The Kernel's count of a Job's cycles saturates at
+                // 2^32 - 1 and an Overrun is a count above the Budget
+                // (R18.2), so a Budget of exactly 2^32 - 1 could never be
+                // overrun. It was admitted until 2026-12-21 (audit of
+                // 2026-12-20, M9).
+                Some((c, _)) if c >= u32::MAX as u64 => {
+                    d.push(Diagnostic::new("R22.1", field("budget"), "the Budget exceeds 2^32 - 2 CPU cycles (the Kernel's count stops at 2^32 - 1, which a Budget must leave room for: R18.2)"));
                     None
                 }
                 Some((c, _)) => Some(c),
@@ -773,6 +778,18 @@ pub fn validate(decl: &Declaration) -> Result<&'static Target, Vec<Diagnostic>> 
                             None => d.push(Diagnostic::new("PM33.2", cref(), format!("peripheral `{}` is owned by no Partition: every peripheral ppi channel `{}` names must be listed in the `peripherals` of one Partition", r.peripheral, c.name))),
                         }
                     }
+                }
+                // R17.5, R17.6 (audit of 2026-12-20, M9; 2026-12-21): a
+                // task of an EasyDMA-capable peripheral triggered by
+                // hardware is a start the Kernel neither mediates nor
+                // stops: it would run a transfer after the stop of a
+                // reclaim or of the Partition's end.
+                if what == "a task" && p.easy_dma {
+                    d.push(Diagnostic::new(
+                        "R17.5",
+                        cref(),
+                        format!("ppi channel `{}` triggers a task of `{}`, an EasyDMA-capable peripheral: its transfers are started through the Kernel's service alone (R17.5, R17.6)", c.name, r.peripheral),
+                    ));
                 }
                 if r.offset % 4 != 0 || r.offset >= p.window_size || !range.contains(&r.offset) {
                     d.push(Diagnostic::new(

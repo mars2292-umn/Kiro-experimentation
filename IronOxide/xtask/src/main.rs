@@ -1018,6 +1018,11 @@ fn measured_wcrt_step(ws: &xtask::workspace::Workspace, _bin: &str, variant: &st
     for r in &extra {
         cmd = cmd.arg("--timing").arg(r);
     }
+    // The further configurations' records are named as measured on
+    // other configurations (2026-12-21; audit of 2026-12-20, M9).
+    for m in xtask::hil::measured_on_of(&value, &extra) {
+        cmd = cmd.arg("--measured-on").arg(m);
+    }
     let cmd = cmd.arg("--wcet").arg(&wcet).arg("--out").arg(&out_dir);
     let (status, text) = match cmd.output(None) {
         Ok(o) => (o.status.code().unwrap_or(3), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),

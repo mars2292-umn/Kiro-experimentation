@@ -99,7 +99,11 @@ pub fn fold(kept: Option<WcetSet>, new: WcetSet) -> (WcetSet, bool) {
                             a.scenarios.push(s.clone());
                         }
                     }
-                    q.wcet_cycles = q.wcet_cycles.max(r.wcet_cycles);
+                    // The larger bound, and at least the merged maximum
+                    // with the merged margin (R34.6; 2026-12-21: the two
+                    // could come from different runs, and the record then
+                    // stated a margin its bound did not have).
+                    q.wcet_cycles = q.wcet_cycles.max(r.wcet_cycles).max(crate::kernel_timing::bound(a.max_observed, a.margin_percent));
                     q.conditions = r.conditions.clone();
                     if a.runs >= PAR_02_RUNS {
                         q.conditions.retain(|c| !c.contains("below PAR-02"));

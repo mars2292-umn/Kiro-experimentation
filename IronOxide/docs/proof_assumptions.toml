@@ -1564,7 +1564,7 @@ evidence = "Test builds only (`hw-dt`); crates/rsk-kernel/unsafe_justifications.
 file = "crates/rsk/src/lib.rs"
 construct = "#[verifier::external_body]"
 item = "k_dma_disarm"
-why = "The EasyDMA disarm supervisor call: one call of a stub of the Kernel_Unsafe_Module whose body is inline assembly; its specification is the trusted call specification, as for the other supervisor calls (the call issued SVC 11 with the channel in R0 and returned whether the reply word was 0)."
+why = "The EasyDMA disarm supervisor call: one call of a stub of the Kernel_Unsafe_Module whose body is inline assembly; its specification is the trusted call specification, as for the other supervisor calls (the call issued SVC 11 with the channel in R0 and returned whether the reply word was 0; since 2026-12-21 it also appends the call to the ghost call record, `Call::Disarm`, as the register writes do, so that the order of the disarm and the stop is stated)."
 evidence = "What the Kernel's handler leaves in the reply word is proven on the Kernel's side (`svc_served`: 0 exactly when `dma_disarm_accepts`; `dma_disarm_core` programs the channel's two registers with 0 and nothing else). crates/rsk-kernel/unsafe_justifications.toml UJ-065."
 
 [[assumption]]

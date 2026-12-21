@@ -383,6 +383,33 @@ pub fn fresh_timing_records(root: &Path, manifest: &serde_json::Value) -> (Vec<P
     (fresh, stale)
 }
 
+/// The Generated_Config checksums of the HIL builds the Kernel_Timing
+/// records `records` were measured on, as the Build_Manifest gives them:
+/// what `--measured-on` names when a record of another configuration is
+/// passed to the Analyzer on purpose (the cycle test's Δ_entry; since
+/// 2026-12-21 the Analyzer refuses such a record unless it is named,
+/// audit of 2026-12-20, M9).
+pub fn measured_on_of(manifest: &serde_json::Value, records: &[PathBuf]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in records {
+        let Some(hash) = std::fs::read_to_string(r).ok().and_then(|t| rsk_model::read_kernel_timing(&t).ok()).map(|t| t.binary_hash) else { continue };
+        let checksum = manifest
+            .get("hil_binaries")
+            .and_then(|b| b.as_array())
+            .into_iter()
+            .flatten()
+            .find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(hash.as_str()))
+            .and_then(|b| b.get("config_checksum"))
+            .and_then(|c| c.as_str());
+        if let Some(c) = checksum {
+            if !out.iter().any(|o| o == c) {
+                out.push(c.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// The committed WCET_Record set of `variant` when every record's binary
 /// the Build_Manifest lists (task 19.1, R33.4), else why not.
 pub fn fresh_wcet_records(root: &Path, manifest: &serde_json::Value, variant: &str) -> Result<Option<PathBuf>, String> {
@@ -520,14 +547,7 @@ fn build_inner(ws: &Workspace, bin: &str, features: &str, target_dir: &Path, san
 /// a binary without one (the stimulus Application) is not checked.
 fn link_check(ws: &Workspace, bin: &str, features: &str, elf: &Path, report: &mut Report) -> bool {
     let Some(app_dir) = ws.packages.values().find(|p| p.name == bin).and_then(|p| p.dir.parent().map(Path::to_path_buf)) else { return true };
-    let variant = features
-        .split(',')
-        .find_map(|f| MEASUREMENTS.iter().find(|m| m.feature == f).map(|m| m.variant.to_string()))
-        .or_else(|| features.split(',').any(|f| f == "response").then(|| format!("{VARIANT}_response")))
-        .or_else(|| features.split(',').any(|f| f == "isolation").then(|| format!("{VARIANT}_isolation")))
-        .or_else(|| features.split(',').any(|f| f == "cycles-fpu").then(|| format!("{VARIANT}_cycles_fpu")))
-        .or_else(|| features.split(',').any(|f| f == "cycles").then(|| format!("{VARIANT}_cycles")))
-        .unwrap_or_else(|| VARIANT.to_string());
+    let variant = link_variant(bin, features);
     let model = app_dir.join(format!("gen-{variant}")).join("task_model.json");
     let Ok(model_text) = std::fs::read_to_string(&model) else { return true };
     let Ok(bytes) = std::fs::read(elf) else { return true };
@@ -546,6 +566,30 @@ fn link_check(ws: &Workspace, bin: &str, features: &str, elf: &Path, report: &mu
             false
         }
     }
+}
+
+/// The pulse generator's features that select a declaration variant of
+/// their own, the more specific first (`rig-stop` builds with `rig`).
+pub const PACEMAKER_VARIANTS: &[(&str, &str)] = &[("rig-stop", "nrf52840_rig_stop"), ("rig", "nrf52840_rig"), ("coverage", "nrf52840_coverage"), ("measure", "nrf52840_measure"), ("sweep", "nrf52840_sweep")];
+
+/// The declaration variant a HIL build of `bin` with `features` is made
+/// from: the pulse generator's own table for it (until 2026-12-21 its
+/// builds were all checked against `gen-nrf52840`, whose checksums,
+/// operating duration and, for the coverage build, layout are another
+/// variant's; audit of 2026-12-20, M9), else the demo's.
+pub fn link_variant(bin: &str, features: &str) -> String {
+    let has = |name: &str| features.split(',').any(|f| f == name);
+    if bin == crate::pm_measure::BIN {
+        return PACEMAKER_VARIANTS.iter().find(|(f, _)| has(f)).map(|(_, v)| v.to_string()).unwrap_or_else(|| VARIANT.to_string());
+    }
+    features
+        .split(',')
+        .find_map(|f| MEASUREMENTS.iter().find(|m| m.feature == f).map(|m| m.variant.to_string()))
+        .or_else(|| has("response").then(|| format!("{VARIANT}_response")))
+        .or_else(|| has("isolation").then(|| format!("{VARIANT}_isolation")))
+        .or_else(|| has("cycles-fpu").then(|| format!("{VARIANT}_cycles_fpu")))
+        .or_else(|| has("cycles").then(|| format!("{VARIANT}_cycles")))
+        .unwrap_or_else(|| VARIANT.to_string())
 }
 
 /// The fetch probes the Link_Checker is told of for a HIL build with these
@@ -661,6 +705,37 @@ pub fn target_serial(rig: Option<&Rig>) -> Option<String> {
         None => {
             let list = rsk_hil::probes::list().ok()?;
             (list.len() == 1).then(|| list[0].id.clone())
+        }
+    }
+}
+
+#[cfg(test)]
+mod link_variant_tests {
+    use super::*;
+
+    #[test]
+    fn a_hil_build_is_checked_against_its_own_declaration_variant() {
+        let pm = crate::pm_measure::BIN;
+        assert_eq!(link_variant(pm, "nrf52840,trace-ram"), "nrf52840");
+        assert_eq!(link_variant(pm, "nrf52840,measure,inject"), "nrf52840_measure");
+        assert_eq!(link_variant(pm, "nrf52840,coverage"), "nrf52840_coverage");
+        assert_eq!(link_variant(pm, "nrf52840,rig"), "nrf52840_rig");
+        assert_eq!(link_variant(pm, "nrf52840,rig,rig-stop"), "nrf52840_rig_stop");
+        assert_eq!(link_variant(pm, "nrf52840,sweep"), "nrf52840_sweep");
+        // The demo's mapping is as it was.
+        assert_eq!(link_variant("p1-demo", "nrf52840,trace-ram"), "nrf52840");
+        assert_eq!(link_variant("p1-demo", "nrf52840,timing-short"), "nrf52840_timing_short");
+        assert_eq!(link_variant("p1-demo", "nrf52840,plain-measure,measure"), "nrf52840_measure");
+        assert_eq!(link_variant("p1-demo", "nrf52840,isolation"), "nrf52840_isolation");
+        assert_eq!(link_variant("p1-demo", "nrf52840,cycles-fpu,cycles"), "nrf52840_cycles_fpu");
+        assert_eq!(link_variant("p1-demo", "nrf52840,measure"), "nrf52840");
+    }
+
+    #[test]
+    fn every_pacemaker_variant_named_has_a_generated_model() {
+        let apps = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("apps").join("pacemaker");
+        for (_, v) in PACEMAKER_VARIANTS {
+            assert!(apps.join(format!("gen-{v}")).join("task_model.json").is_file(), "{v}");
         }
     }
 }

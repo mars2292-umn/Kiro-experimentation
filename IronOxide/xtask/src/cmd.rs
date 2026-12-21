@@ -178,8 +178,8 @@ impl Cmd {
 
     /// Runs to completion, capturing stdout and stderr, but at most
     /// `timeout_secs`: a command that has not completed by then is killed
-    /// (with the processes of the names in `also_kill`, for children that
-    /// outlive their parent) and the result is an error naming the
+    /// (with the processes of the names in `also_kill` that work under
+    /// this command's directory, for children that outlive their parent) and the result is an error naming the
     /// timeout. For tools that can hang without failing (why3find's
     /// session lock, 2026-11-02).
     pub fn output_timeout(&self, sandbox: Option<&Sandbox>, timeout_secs: u64, also_kill: &[&str]) -> io::Result<Output> {
@@ -215,8 +215,11 @@ impl Cmd {
             if start.elapsed().as_secs() >= timeout_secs {
                 let _ = child.kill();
                 let _ = child.wait();
-                for name in also_kill {
-                    let _ = Command::new("pkill").args(["-f", name]).status();
+                let under = self.cwd.clone().or_else(|| std::env::current_dir().ok());
+                if let Some(under) = under {
+                    for name in also_kill {
+                        end_named_under(name, &under);
+                    }
                 }
                 break None;
             }
@@ -267,5 +270,67 @@ pub fn stdout_of(cmd: &Cmd) -> Result<String, String> {
             out.status,
             String::from_utf8_lossy(&out.stderr).trim()
         ))
+    }
+}
+
+/// The working directory of process `pid`, where the system tells it.
+fn cwd_of(pid: u32) -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
+        return Some(p);
+    }
+    let out = Command::new("lsof").args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix('n').map(std::path::PathBuf::from))
+}
+
+/// The processes whose command line contains `name` and whose working
+/// directory is `under` or below it, this process excluded.
+pub fn named_under(name: &str, under: &std::path::Path) -> Vec<u32> {
+    let under = under.canonicalize().unwrap_or_else(|_| under.to_path_buf());
+    let Ok(out) = Command::new("ps").args(["-axo", "pid=,command="]).output() else { return vec![] };
+    let me = std::process::id();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let (pid, command) = l.split_once(' ')?;
+            let pid: u32 = pid.parse().ok()?;
+            (pid != me && command.contains(name)).then_some(pid)
+        })
+        .filter(|pid| cwd_of(*pid).is_some_and(|d| d.canonicalize().unwrap_or(d).starts_with(&under)))
+        .collect()
+}
+
+/// Ends the processes of `named_under(name, under)`: what an earlier run
+/// of this tree's own left behind. Until 2026-12-21 this was `pkill -f
+/// <name>`, which also ended the runs of other trees and other sessions
+/// (audit of 2026-12-20, M9).
+pub fn end_named_under(name: &str, under: &std::path::Path) {
+    for pid in named_under(name, under) {
+        let _ = Command::new("kill").arg(pid.to_string()).status();
+    }
+}
+
+#[cfg(test)]
+mod end_named_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_processes_under_the_directory_are_ended() {
+        let base = std::env::temp_dir().join(format!("xtask-end-named-{}", std::process::id()));
+        let (mine, other) = (base.join("mine"), base.join("other"));
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let mark = format!("xtask-end-named-mark-{}", std::process::id());
+        let spawn = |dir: &std::path::Path| Command::new("sh").args(["-c", &format!("sleep 30; : {mark}")]).current_dir(dir).spawn().unwrap();
+        let (mut a, mut b) = (spawn(&mine), spawn(&other));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(named_under(&mark, &mine), vec![a.id()]);
+        end_named_under(&mark, &mine);
+        let _ = a.wait();
+        assert!(named_under(&mark, &mine).is_empty());
+        assert_eq!(named_under(&mark, &other), vec![b.id()], "a process of another directory is left running");
+        let _ = b.kill();
+        let _ = b.wait();
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

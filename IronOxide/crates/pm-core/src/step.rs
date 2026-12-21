@@ -1305,6 +1305,11 @@ fn in_force(st: &State) -> Params {
     let low = matches!(st.battery_in_force, Battery::Ert | Battery::Erp | Battery::Tripped);
     if low {
         p.mode = depleted(p.mode);
+        // PM17.7, PM5.8 (audit of 2026-12-20, M9): the Mode a depleted
+        // battery leaves tracks nothing, so the Atrial Tachycardia
+        // Response is off in it. Left on, a Fallback under way at ERT
+        // paced VVI at the Fallback interval, faster than the LRL.
+        p.atr = false;
     }
     if matches!(st.therapy, Therapy::Magnet) {
         p.mode = asynchronous(p.mode);

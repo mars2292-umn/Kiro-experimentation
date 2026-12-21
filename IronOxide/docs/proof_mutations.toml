@@ -2520,8 +2520,8 @@ harness = "any_operation_from_any_state_keeps_the_bytes_out_of_reach"
 id = "kani-dma-reclaim-without-the-stop"
 kills = "any_operation_from_any_state_keeps_the_bytes_out_of_reach (R17.5; 2026-11-21): `reclaim` releases the buffer only when the transfer's peripheral is not enabled or reports STOPPED"
 file = "crates/rsk/src/lib.rs"
-find = "        if stopped {\n            // The channel's address"
-replace = "        if stopped || true {\n            // The channel's address"
+find = "        if stopped {\n            self.lent = 0;\n"
+replace = "        if stopped || true {\n            self.lent = 0;\n"
 expect = ["VERIFICATION:- FAILED"]
 package = "rsk"
 prover = "kani"
@@ -3954,8 +3954,8 @@ package = "rsk"
 id = "rsk-reclaim-without-the-stop"
 kills = "DmaBuf::reclaim (rsk, 2026-11-26; R17.5): the buffer stops being lent only on the evidence that its peripheral is not enabled or reported STOPPED (stop_evidence)"
 file = "crates/rsk/src/lib.rs"
-find = "        if stopped {\n            // The channel's address"
-replace = "        if stopped || transfer.stop_requested {\n            // The channel's address"
+find = "        if stopped {\n            self.lent = 0;\n"
+replace = "        if stopped || transfer.stop_requested {\n            self.lent = 0;\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -8401,10 +8401,10 @@ package = "rsk-kernel"
 
 [[mutation]]
 id = "rsk-reclaim-without-the-disarm"
-kills = "DmaBuf::reclaim (rsk, 2026-12-03; R17.5): the buffer is released only after the disarm of its channel was issued"
+kills = "DmaBuf::reclaim (rsk, 2026-12-03; R17.5; restated 2026-12-21 with the disarm made first): the disarm of an accepted transfer's channel is issued"
 file = "crates/rsk/src/lib.rs"
-find = "            let _ = k_dma_disarm(transfer.channel);\n"
-replace = ""
+find = "        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());\n"
+replace = "        let armed = trace_start();\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -8534,7 +8534,7 @@ package = "rsk-kernel"
 id = "dma-stop-skips-the-second-stop-register"
 kills = "dma_stop_partition's contract, `stop_seq` (arch/cm4/entry.rs, 2026-12-04; R17.6): stopping a Partition's transfers applies a stop request on each stop register of each of its channels, in table order"
 file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
-find = "                hw.apply(Action::DmaStop(d.stops[1]));\n"
+find = "        hw.apply(Action::DmaStop(d.stops[1]));\n"
 replace = ""
 expect = ["entry.rs"]
 package = "rsk-kernel"
@@ -8622,10 +8622,10 @@ package = "rsk"
 
 [[mutation]]
 id = "rsk-reclaim-polls-before-the-stop"
-kills = "DmaBuf::reclaim's contract, `stopped_in_order` (rsk, 2026-12-04; R17.5): the evidence that releases the buffer is read after the stop's four writes"
+kills = "DmaBuf::reclaim's contract, `disarmed_then_stopped` (rsk, 2026-12-04, restated 2026-12-21; R17.5): the evidence that releases the buffer is read after the stop's four writes"
 file = "crates/rsk/src/lib.rs"
-find = "        let trace = transfer.request_stop(trace_start());\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n        proof {\n            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);\n        }\n        if stopped {"
-replace = "        let (stopped, trace) = transfer.stopped(trace_start());\n        let _trace = transfer.request_stop(trace);\n        transfer.stop_requested = true;\n        proof {\n            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);\n        }\n        if stopped {"
+find = "        let trace = transfer.request_stop(armed);\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n"
+replace = "        let (stopped, trace) = transfer.stopped(armed);\n        let _trace = transfer.request_stop(trace);\n        transfer.stop_requested = true;\n"
 expect = ["lib.rs"]
 package = "rsk"
 
@@ -8881,8 +8881,8 @@ package = "rsk-confcheck"
 id = "front-record-observed-above-its-own-bound-passes"
 kills = "screen (R28.4, R34.6; 2026-12-06, the audit's finding 64): no finding exactly when `screen_ok`, which asks every record's observed maximum to be within its own bound (`ok_rec_observed`)"
 file = "crates/rsk-analyzer/src/front_v.rs"
-find = "                if seen > recs[i].wcet {\n                    out.push(Finding::RecObserved(i));"
-replace = "                if seen > recs[i].wcet && i > 0 {\n                    out.push(Finding::RecObserved(i));"
+find = "                if !margin_ok(seen, recs[i].margin, recs[i].wcet) {\n                    out.push(Finding::RecObserved(i));"
+replace = "                if !margin_ok(seen, recs[i].margin, recs[i].wcet) && i > 0 {\n                    out.push(Finding::RecObserved(i));"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
 
@@ -10501,3 +10501,72 @@ find = "    if starts.len() != n || bodies.len() != n {"
 replace = "    if bodies.len() != n {"
 expect = ["join_v.rs"]
 package = "rsk-link"
+
+# Audit of 2026-12-20, M7 (2026-12-21): the disarm before the stop.
+
+[[mutation]]
+id = "rsk-reclaim-disarms-after-the-evidence"
+kills = "DmaBuf::reclaim's contract, `disarmed_then_stopped` (rsk, 2026-12-21; R17.5; audit of 2026-12-20, M7): the channel is disarmed before the stop's writes and the evidence, not after them (the order until that date)"
+file = "crates/rsk/src/lib.rs"
+find = "        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());\n        let trace = transfer.request_stop(armed);\n        transfer.stop_requested = true;\n        let (stopped, _trace) = transfer.stopped(trace);\n"
+replace = "        let trace = transfer.request_stop(trace_start());\n        transfer.stop_requested = true;\n        let (stopped, trace) = transfer.stopped(trace);\n        let (_, _trace) = k_dma_disarm(transfer.channel, trace);\n"
+expect = ["lib.rs"]
+package = "rsk"
+
+[[mutation]]
+id = "kernel-partition-stop-without-the-disarm"
+kills = "dma_stop_partition's contract (rsk-kernel entry.rs, 2026-12-21; R17.5, R17.6; audit of 2026-12-20, M7): every channel of a stopped Partition has its address and length programmed with 0 (`disarm_seq`)"
+file = "crates/rsk-kernel/src/arch/cm4/entry.rs"
+find = "            dma_stop_channel(hw, &d);\n            dma_clear_channel(hw, &d);\n"
+replace = "            dma_stop_channel(hw, &d);\n"
+expect = ["entry.rs"]
+package = "rsk-kernel"
+
+# Audit of 2026-12-20, M9 (2026-12-21): a record's stated margin.
+
+[[mutation]]
+id = "front-record-margin-not-read"
+kills = "screen (R34.6; 2026-12-21): a record's bound is at least its observed maximum with the margin it states (`rec_bounded`, `with_margin`), not the maximum alone"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if !margin_ok(seen, recs[i].margin, recs[i].wcet) {\n                    out.push(Finding::RecObserved(i));"
+replace = "                if seen > recs[i].wcet {\n                    out.push(Finding::RecObserved(i));"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-parameter-margin-not-read"
+kills = "screen (R13.4, R34.6; 2026-12-21): a Kernel_Timing_Parameter's bound is at least its observed maximum with the margin it states (`par_bounded`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if !margin_ok(seen, t.parameters[i].margin, t.parameters[i].cycles) {\n                    out.push(Finding::Observed(i));"
+replace = "                if seen > t.parameters[i].cycles {\n                    out.push(Finding::Observed(i));"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-margin-decided-on-the-maximum-alone"
+kills = "margin_ok's contract (front_v.rs, 2026-12-21; R34.6): its result is `with_margin`"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "    over <= have\n}"
+replace = "    over <= have || true\n}"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+# Audit of 2026-12-20, M9 (2026-12-21): the Ceilings against the binary.
+
+[[mutation]]
+id = "analyzer-image-resource-count-unchecked"
+kills = "image_v::ceilings_agree (2026-12-21; R28.8, R29.2): an image with another number of Resources is refused"
+file = "crates/rsk-analyzer/src/image_v.rs"
+find = "    if declared != n as u64 {\n"
+replace = "    if declared < n as u64 {\n"
+expect = ["image_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "analyzer-image-ceiling-not-compared"
+kills = "image_v::ceilings_agree (2026-12-21; R28.8, R29.2): an image in which a Resource's Ceiling differs from the analysed one is refused"
+file = "crates/rsk-analyzer/src/image_v.rs"
+find = "        if image[at] != ceilings[k] {\n"
+replace = "        if image[at] != ceilings[k] && k > 0 {\n"
+expect = ["image_v.rs"]
+package = "rsk-analyzer"

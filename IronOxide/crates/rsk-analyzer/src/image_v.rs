@@ -11,6 +11,13 @@
 //! with its own tables at boot (R12.3). `lib::analyze_binary` refuses a
 //! binary that disagrees.
 //!
+//! 2026-12-21 (audit of 2026-12-20, M9): the Ceilings as well
+//! (`ceilings_agree`): the blocking term (R29.2) is computed from them,
+//! and until this date only the Config_Checker compared the binary's.
+//! Their place in the image (after the Tasks, two bytes per Resource of
+//! which the first is the Ceiling) is restated here and joined to the
+//! Kernel's image by no proof.
+//!
 //! The image's order is restated here (the three counts as `u32`, then 33
 //! bytes per Task of which the first is the Priority); that it is the
 //! Kernel's is proven in Lean (`Sched/PrioImage.lean`, against
@@ -77,6 +84,69 @@ pub fn priorities_agree(tasks: &Vec<TaskIn>, image: &[u8]) -> (r: bool)
     true
 }
 
+/// The second count of the image (the Resources), least significant byte
+/// first.
+pub open spec fn count_at_4(b: Seq<u8>) -> int {
+    b[4] as int + 256 * b[5] as int + 65536 * b[6] as int + 16777216 * b[7] as int
+}
+
+/// The bytes of one Resource: its Ceiling, then its Partition.
+pub const RESOURCE: usize = 2;
+
+/// The image of `nt` Tasks has these Resources: their number, and each
+/// one's Ceiling (2026-12-21; audit of 2026-12-20, M9). The Resources
+/// follow the Tasks.
+pub open spec fn has_ceilings(nt: int, ceilings: Seq<u8>, b: Seq<u8>) -> bool {
+    &&& b.len() >= HEAD + TASK * nt + RESOURCE * ceilings.len()
+    &&& count_at_4(b) == ceilings.len()
+    &&& forall|r: int| 0 <= r < ceilings.len() ==> b[HEAD + TASK * nt + RESOURCE * r] == #[trigger] ceilings[r]
+}
+
+/// **Whether the image holds the analysed Resources' Ceilings**, each at
+/// its index after `nt` Tasks, and no other number of Resources. The
+/// blocking term of a Task is computed from them (R29.2).
+pub fn ceilings_agree(nt: usize, ceilings: &Vec<u8>, image: &[u8]) -> (r: bool)
+    ensures r == has_ceilings(nt as int, ceilings@, image@),
+{
+    let n = ceilings.len();
+    if image.len() < HEAD {
+        return false;
+    }
+    if nt > (image.len() - HEAD) / TASK {
+        assert(HEAD + TASK * nt > image@.len());
+        return false;
+    }
+    let base = HEAD + TASK * nt;
+    if n > (image.len() - base) / RESOURCE {
+        return false;
+    }
+    let declared = image[4] as u64 + 256 * (image[5] as u64) + 65536 * (image[6] as u64) + 16777216 * (image[7] as u64);
+    if declared != n as u64 {
+        return false;
+    }
+    let mut k: usize = 0;
+    let mut at: usize = base;
+    while k < n
+        invariant
+            k <= n,
+            n == ceilings@.len(),
+            base == HEAD + TASK * nt,
+            at == base + RESOURCE * k,
+            base + RESOURCE * n <= image@.len(),
+            forall|j: int| 0 <= j < k ==> image@[HEAD + TASK * nt + RESOURCE * j] == #[trigger] ceilings@[j],
+        decreases n - k,
+    {
+        assert(base + RESOURCE * (k + 1) <= image@.len());
+        if image[at] != ceilings[k] {
+            assert(image@[HEAD + TASK * (nt as int) + RESOURCE * (k as int)] != ceilings@[k as int]);
+            return false;
+        }
+        k += 1;
+        at += RESOURCE;
+    }
+    true
+}
+
 } // verus!
 
 #[cfg(test)]
@@ -106,5 +176,26 @@ mod tests {
         }
         assert!(!priorities_agree(&vec![task(5), task(2)], &image()[..77]));
         assert!(!priorities_agree(&vec![], &[]));
+    }
+
+    #[test]
+    fn r28_8_the_images_ceilings_are_the_analysed_ones() {
+        // Two Tasks, then two Resources of Ceilings 5 and 4 (each followed
+        // by its Partition).
+        let mut b = vec![2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0];
+        b.extend([0; 66]);
+        b.extend([5, 0, 4, 1]);
+        b.extend([0; 40]);
+        assert!(ceilings_agree(2, &vec![5, 4], &b));
+        for wrong in [vec![4, 5], vec![5], vec![5, 3], vec![5, 4, 0], vec![]] {
+            assert!(!ceilings_agree(2, &wrong, &b), "{wrong:?}");
+        }
+        assert!(!ceilings_agree(1, &vec![5, 4], &b));
+        assert!(!ceilings_agree(2, &vec![5, 4], &b[..81]));
+        assert!(!ceilings_agree(0, &vec![], &[]));
+        // No Resource: the count is 0 and nothing follows the Tasks.
+        let mut none = vec![1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        none.extend([0; 33]);
+        assert!(ceilings_agree(1, &vec![], &none));
     }
 }

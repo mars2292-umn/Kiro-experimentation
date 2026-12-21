@@ -364,7 +364,8 @@ pub fn fold(kept: Option<KernelTiming>, new: KernelTiming) -> (KernelTiming, boo
                             a.scenarios.push(s.clone());
                         }
                     }
-                    q.cycles = q.cycles.max(p.cycles);
+                    // As `wcet_records::fold` (R34.6; 2026-12-21).
+                    q.cycles = q.cycles.max(p.cycles).max(bound(a.max_observed, a.margin_percent));
                 }
                 _ => {
                     if p.cycles >= q.cycles {

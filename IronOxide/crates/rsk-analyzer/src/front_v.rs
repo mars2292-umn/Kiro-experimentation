@@ -276,6 +276,8 @@ pub struct Rec {
     pub icache: String,
     /// The observed maximum of a record that carries measurements.
     pub observed: Option<u64>,
+    /// The margin stated with that maximum, in percent (0 with none).
+    pub margin: u64,
 }
 
 /// A Kernel_Timing_Parameter.
@@ -284,6 +286,8 @@ pub struct Par {
     pub cycles: u64,
     pub method: String,
     pub observed: Option<u64>,
+    /// The margin stated with that maximum, in percent (0 with none).
+    pub margin: u64,
 }
 
 /// The Kernel_Timing_Parameter set's own fields.
@@ -944,8 +948,38 @@ pub open spec fn ok_binary(t: Timing, b: Build) -> bool {
 /// Until 2026-12-06 the gate asked this of the Kernel_Timing_Parameters
 /// alone, and a measured record of 100 cycles with 30,000 observed was
 /// compared with the Budget as 100.
+///
+/// 2026-12-21 (audit of 2026-12-20, M9; R34.6): and of at least that
+/// maximum with the margin the record states, rounded up to a cycle
+/// (`with_margin`). Until then the margin was read by nothing: a record
+/// stating 25 % over an observed 1,000 cycles passed with a bound of 1,000.
 pub open spec fn rec_bounded(r: Rec) -> bool {
-    r.observed is Some ==> r.observed.unwrap() <= r.wcet
+    r.observed is Some ==> with_margin(r.observed.unwrap(), r.margin, r.wcet)
+}
+
+/// R34.6: `bound` is at least `max * (1 + margin / 100)` rounded up to a
+/// whole cycle (a whole `bound` is at least the rounded value exactly when
+/// it is at least the unrounded one).
+pub open spec fn with_margin(max: u64, margin: u64, bound: u64) -> bool {
+    max as int * (100 + margin as int) <= bound as int * 100
+}
+
+/// Decides `with_margin` without leaving 128 bits.
+pub fn margin_ok(max: u64, margin: u64, bound: u64) -> (r: bool)
+    ensures r == with_margin(max, margin, bound),
+{
+    if max > bound {
+        assert(max as int * (100 + margin as int) > bound as int * 100) by (nonlinear_arith)
+            requires max as int > bound as int, margin as int >= 0, bound as int >= 0;
+        return false;
+    }
+    let room = bound - max;
+    assert(max as int * margin as int <= 0xffff_ffff_ffff_ffff * 0xffff_ffff_ffff_ffff) by (nonlinear_arith)
+        requires 0 <= max as int <= 0xffff_ffff_ffff_ffff, 0 <= margin as int <= 0xffff_ffff_ffff_ffff;
+    let over = max as u128 * margin as u128;
+    let have = room as u128 * 100;
+    assert((max as int * (100 + margin as int) <= bound as int * 100) == (max as int * margin as int <= (bound as int - max as int) * 100)) by (nonlinear_arith);
+    over <= have
 }
 
 pub open spec fn ok_rec_observed(recs: Seq<Rec>) -> bool {
@@ -953,8 +987,9 @@ pub open spec fn ok_rec_observed(recs: Seq<Rec>) -> bool {
 }
 
 /// R13.4: an observed maximum does not exceed the parameter's bound.
+/// Since 2026-12-21 with the stated margin, as `rec_bounded`.
 pub open spec fn par_bounded(p: Par) -> bool {
-    p.observed is Some ==> p.observed.unwrap() <= p.cycles
+    p.observed is Some ==> with_margin(p.observed.unwrap(), p.margin, p.cycles)
 }
 
 pub open spec fn ok_observed(ps: Seq<Par>) -> bool {
@@ -1170,7 +1205,7 @@ pub fn screen(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, requi
     {
         match recs[i].observed {
             Some(seen) => {
-                if seen > recs[i].wcet {
+                if !margin_ok(seen, recs[i].margin, recs[i].wcet) {
                     out.push(Finding::RecObserved(i));
                 }
             }
@@ -1198,7 +1233,7 @@ pub fn screen(f: &Front, recs: &Vec<Rec>, t: &Timing, b: &Build, o: &Opts, requi
     {
         match t.parameters[i].observed {
             Some(seen) => {
-                if seen > t.parameters[i].cycles {
+                if !margin_ok(seen, t.parameters[i].margin, t.parameters[i].cycles) {
                     out.push(Finding::Observed(i));
                 }
             }
@@ -2552,7 +2587,7 @@ mod tests {
     }
 
     fn rec(item: &str, wcet: u64, method: &str) -> Rec {
-        Rec { item: item.into(), wcet, method: method.into(), binary_hash: "h".into(), clock_hz: 64, icache: "off".into(), observed: None }
+        Rec { item: item.into(), wcet, method: method.into(), binary_hash: "h".into(), clock_hz: 64, icache: "off".into(), observed: None, margin: 0 }
     }
 
     #[test]

@@ -344,11 +344,16 @@ fn k_dma(i: u8, ptr: u32, len: u32) -> (ok: bool)
 #[inline(always)]
 #[verifier::external_body]
 #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
-fn k_dma_disarm(i: u8) -> (ok: bool)
-    ensures exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_DMA_DISARM, i as u32, r1, r2, out) && ok == (out == 0),
+fn k_dma_disarm(i: u8, tr: Tracked<Trace>) -> (r: (bool, Tracked<Trace>))
+    requires performed(tr@.calls()),
+    ensures exists|r1: u32, r2: u32, out: u32| #[trigger] svc_ret(SVC_DMA_DISARM, i as u32, r1, r2, out) && r.0 == (out == 0),
+        // 2026-12-21 (audit of 2026-12-20, M7): the call is the record's newest.
+        r.1@.calls() == tr@.calls().push(Call::Disarm { channel: i }),
+        performed(r.1@.calls()),
+    opens_invariants none
     no_unwind
 {
-    stubs::svc_dma_disarm(i)
+    (stubs::svc_dma_disarm(i), tr)
 }
 
 #[inline(always)]
@@ -408,14 +413,16 @@ pub uninterp spec fn reg_ret(addr: u32, value: u32) -> bool;
 
 /// One call of the library, as a [`Trace`] records it (2026-12-04): a
 /// register write through the Kernel (the EasyDMA supervisor call in its
-/// register-write form) or a register read.
+/// register-write form), a register read, or (2026-12-21) the EasyDMA
+/// disarm supervisor call.
 pub ghost enum Call {
     Write { channel: u8, offset: u32, value: u32 },
     Read { addr: u32, value: u32 },
+    Disarm { channel: u8 },
 }
 
 /// This Job made these calls, in this order. Uninterpreted: only the
-/// trusted specifications of `trace_start`, `k_dma_write` and `k_read`
+/// trusted specifications of `trace_start`, `k_dma_write`, `k_dma_disarm` and `k_read`
 /// establish it, of a trace that starts empty and gains each call as it
 /// is made (R17.5: the audit's finding that `stop_issued` and
 /// `stop_evidence` had no order).
@@ -1742,29 +1749,39 @@ impl<const N: usize> DmaBuf<N> {
             // The stop of an accepted transfer was requested.
             !(r is Err && r->Err_0 is NotThisBuffer) ==> stop_issued(transfer.channel_spec()),
             // R17.5 (audit of 2026-12-03): a buffer is released only after
-            // the disarm of its channel was issued.
-            r is Ok ==> disarm_issued(transfer.channel_spec()),
+            // the disarm of its channel was issued. Since 2026-12-21 the
+            // disarm of every accepted transfer is issued, released or not.
+            !(r is Err && r->Err_0 is NotThisBuffer) ==> disarm_issued(transfer.channel_spec()),
             // 2026-12-04 (the audit's finding on the order): the buffer is
             // released only on evidence read after the stop's four writes,
             // which were made in their order: the shortcuts off, the
             // STOPPED event cleared, the END event cleared, the STOP task.
-            r is Ok ==> stopped_in_order(transfer.channel_spec(), transfer.window_spec()),
+            // 2026-12-21 (audit of 2026-12-20, M7): and the disarm is
+            // made before all of them (`disarmed_then_stopped`). Until
+            // then it was made after the evidence was read, and a start
+            // task written between the two by another Task of the
+            // Partition ran a transfer over the buffer being released.
+            r is Ok ==> disarmed_then_stopped(transfer.channel_spec(), transfer.window_spec()),
     {
         if self.lent == 0 || transfer.buffer != self.address() {
             return Err(DmaReclaimError::NotThisBuffer(transfer));
         }
         let mut transfer = transfer;
-        let trace = transfer.request_stop(trace_start());
+        // The channel's address and length are cleared first: a transfer
+        // started on the channel from here on moves nothing (R17.5), so
+        // that the evidence read below is of the last transfer over these
+        // bytes. A transfer under way is ended by the stop; that it keeps
+        // the address and length it started with is the vendor's
+        // statement (the two registers are read at the start task), which
+        // no rule of the Hardware_Model states.
+        let (_, armed) = k_dma_disarm(transfer.channel, trace_start());
+        let trace = transfer.request_stop(armed);
         transfer.stop_requested = true;
         let (stopped, _trace) = transfer.stopped(trace);
         proof {
-            lemma_stopped_in_order(_trace@.calls(), transfer.channel, transfer.window, stopped);
+            lemma_disarmed_then_stopped(_trace@.calls(), transfer.channel, transfer.window, stopped);
         }
         if stopped {
-            // The channel's address and length are cleared before the
-            // bytes are reachable again: a transfer started on the channel
-            // afterwards moves nothing (R17.5).
-            let _ = k_dma_disarm(transfer.channel);
             self.lent = 0;
             Ok(())
         } else {
@@ -1967,6 +1984,45 @@ pub open spec fn stop_then_rest(calls: Seq<Call>, channel: u8, window: u32) -> b
     &&& calls.len() > 4
     &&& calls.take(4) == stop_calls(channel)
     &&& exists|k: int| 4 <= k < calls.len() && rest_read(#[trigger] calls[k], window)
+}
+
+/// R17.5 with the disarm's place (2026-12-21; audit of 2026-12-20, M7):
+/// this Job made a sequence of calls that begins with the disarm of
+/// `channel`, then the stop's four writes in their order, and has after
+/// them a read that shows the peripheral of `window` at rest. So from
+/// before the stop to the reading that releases a buffer the channel's
+/// address and length are 0 unless a transfer was requested anew
+/// (`lend`, which the Kernel serves for a buffer of the Partition).
+pub open spec fn disarmed_then_stopped(channel: u8, window: u32) -> bool {
+    exists|calls: Seq<Call>| #[trigger] performed(calls) && disarm_stop_rest(calls, channel, window)
+}
+
+pub open spec fn disarm_stop_rest(calls: Seq<Call>, channel: u8, window: u32) -> bool {
+    &&& calls.len() > 5
+    &&& calls[0] == Call::Disarm { channel }
+    &&& calls.subrange(1, 5) == stop_calls(channel)
+    &&& exists|k: int| 5 <= k < calls.len() && rest_read(#[trigger] calls[k], window)
+}
+
+proof fn lemma_disarmed_then_stopped(calls: Seq<Call>, channel: u8, window: u32, stopped: bool)
+    requires
+        performed(calls),
+        calls.len() >= 5,
+        calls.take(5) == seq![Call::Disarm { channel }] + stop_calls(channel),
+        stopped ==> exists|k: int| 5 <= k < calls.len() && rest_read(#[trigger] calls[k], window),
+    ensures stopped ==> disarmed_then_stopped(channel, window),
+{
+    if stopped {
+        let head = seq![Call::Disarm { channel }] + stop_calls(channel);
+        assert(calls[0] == calls.take(5)[0] && head[0] == Call::Disarm { channel });
+        assert(calls.subrange(1, 5) =~= stop_calls(channel)) by {
+            assert forall|j: int| 0 <= j < 4 implies calls.subrange(1, 5)[j] == stop_calls(channel)[j] by {
+                assert(calls[j + 1] == calls.take(5)[j + 1]);
+                assert(head[j + 1] == stop_calls(channel)[j]);
+            }
+        }
+        assert(disarm_stop_rest(calls, channel, window));
+    }
 }
 
 proof fn lemma_stopped_in_order(calls: Seq<Call>, channel: u8, window: u32, stopped: bool)
@@ -2216,9 +2272,9 @@ impl<const N: usize> DmaRef<'_, N> {
         self.buf.lend(channel)
     }
 
-    /// Takes this buffer's transfer back: requests its stop and, once the
-    /// peripheral reports it stopped, has the Kernel disarm the channel
-    /// and makes the bytes reachable again (R17.5).
+    /// Takes this buffer's transfer back: has the Kernel disarm the
+    /// channel, requests the stop and, once the peripheral reports it
+    /// stopped, makes the bytes reachable again (R17.5).
     #[cfg_attr(feature = "creusot", creusot_std::macros::trusted)]
     pub fn reclaim(&mut self, transfer: DmaTransfer) -> Result<(), DmaReclaimError> {
         self.buf.reclaim(transfer)

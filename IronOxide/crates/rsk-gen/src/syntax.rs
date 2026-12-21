@@ -954,6 +954,33 @@ mod tests {
         assert_eq!(rules(&format!("{DEMO}\nppi c (event = CMSDK_DUALTIMER[0x140], task = CMSDK_DUALTIMER[0x030]);")), vec![("PM33.1".to_string(), "app".to_string())]);
     }
 
+    /// R22.1, R18.2 (audit of 2026-12-20, M9): a Budget of 2^32 - 1 cycles,
+    /// which the Kernel's saturating count can never exceed, is refused;
+    /// one cycle less is not refused by this rule.
+    #[test]
+    fn r22_1_a_budget_the_count_cannot_exceed_is_refused() {
+        let with = |cycles: &str| DEMO.replace("budget = 39.ms()", &format!("budget = {cycles}.cycles()"));
+        assert_ne!(with("1"), DEMO);
+        let budget_rule = |cycles: &str| {
+            let parsed = parse_app(with(cycles).parse().unwrap()).unwrap();
+            crate::generate(&parsed.decl).err().unwrap_or_default().iter().any(|e| e.rule == "R22.1" && e.item.to_string().ends_with("log.budget") && e.message.contains("2^32 - 2"))
+        };
+        assert!(budget_rule("4294967295"));
+        assert!(!budget_rule("4294967294"));
+    }
+
+    /// R17.5, R17.6 (audit of 2026-12-20, M9): a channel's task or fork
+    /// is no task of an EasyDMA-capable peripheral; an event of one is
+    /// allowed.
+    #[test]
+    fn r17_5_a_ppi_channel_triggers_no_task_of_an_easydma_peripheral() {
+        let demo = |channels: &str| ppi_demo(channels).replace("peripherals = [TIMER1, GPIOTE];", "peripherals = [TIMER1, GPIOTE, SPIM0];");
+        let item = |n: &str| format!("ppi {n}");
+        assert_eq!(rules(&demo("ppi c (event = TIMER1[0x140], task = SPIM0[0x010]);")), vec![("R17.5".to_string(), item("c"))]);
+        assert_eq!(rules(&demo("ppi c (event = TIMER1[0x140], task = GPIOTE[0x030], fork = SPIM0[0x010]);")), vec![("R17.5".to_string(), item("c"))]);
+        assert_eq!(rules(&demo("ppi c (event = SPIM0[0x118], task = GPIOTE[0x030]);")), vec![]);
+    }
+
     /// PM33.1: the surface errors of a channel are reported by the parser.
     #[test]
     fn pm33_1_surface_errors() {
