@@ -153,16 +153,19 @@ def test_the_stages_run_in_order_and_are_all_timed(monkeypatch: pytest.MonkeyPat
 
 def test_without_their_techniques_outliers_and_versions_fall_back_at_the_root(empty_bundle: Path) -> None:
     result = run_pipeline(ValueSource(DOCUMENTS), configured(empty_bundle))
-    for kind, outcome, first in (("document_outlier", "not_flagged", "robust.isolation_forest"), ("version_split", "single_schema", "robust.change_point")):
+    # The outlier Techniques are implemented and enabled; the empty bundle holds no Learned_Threshold for them.
+    for kind, outcome, first, reason in (
+        ("document_outlier", "not_flagged", "robust.isolation_forest", "missing-threshold"), ("version_split", "single_schema", "robust.change_point", "disabled"),
+    ):  # fmt: skip
         (entry,) = [entry for entry in result.report["decisions"] if entry["kind"] == kind]
         assert (entry["path"], entry["method"], entry["selected"]) == ("$", "fallback", outcome)
-        assert entry["details"]["fallback"] == {"technique": first, "reason": "disabled"}
+        assert entry["details"]["fallback"] == {"technique": first, "reason": reason}
     assert result.report["outliers"] == {"items": []} and result.report["versions"] == {"change_point_detection": "not applied"}
     assert result.versions == () and result.combined is None and result.diffs == () and result.schema is not None
 
 
 @pytest.mark.parametrize(("technique", "stage"), [
-    ("robust.isolation_forest", "Outlier_Detector"), ("robust.change_point", "Version_Detector"),
+    ("robust.change_point", "Version_Detector"),
     ("rules.keys", "Structure_Analyzer"), ("rules.fd_ind", "Structure_Analyzer"), ("corpus.nearest_schema", "Schema_Emitter"),
 ])  # fmt: skip
 def test_an_implemented_technique_without_its_step_fails_the_run(monkeypatch: pytest.MonkeyPatch, empty_bundle: Path, technique: str, stage: str) -> None:

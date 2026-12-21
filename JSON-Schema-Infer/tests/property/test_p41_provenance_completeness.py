@@ -72,36 +72,41 @@ class Count:
         whole = {"$defs": self.defs, **branch} if isinstance(branch, dict) and self.defs else branch
         return self.validator.is_valid(self.validator.compile(whole), value)
 
-    def visit(self, schema: Any, value: Any, at: str) -> None:
+    def visit(self, schema: Any, value: Any, at: str, where: str = "", skip: frozenset[str] = frozenset()) -> None:
+        """Count a value, at the pointer ``where`` of its document; the values at the ``skip`` pointers (the document's
+        Flagged_Items) and beneath them are not counted."""
+        if where in skip:
+            return
         kinds = self.seen.setdefault(at, {})
         kinds[kind_of(value)] = kinds.get(kind_of(value), 0) + 1
         if isinstance(schema, bool):
             return
         if "$ref" in schema:  # the entry is evaluated on the values of every site that refers to it
             name = definition_name(schema["$ref"])
-            self.visit(self.defs[name], value, f"/$defs/{escape_token(name)}")
+            self.visit(self.defs[name], value, f"/$defs/{escape_token(name)}", where, skip)
         for index, branch in enumerate(schema.get("anyOf", [])):
             if self.accepts(branch, value):
-                self.visit(branch, value, f"{at}/anyOf/{index}")
+                self.visit(branch, value, f"{at}/anyOf/{index}", where, skip)
         if isinstance(value, dict):
             for key, member in value.items():
+                below = f"{where}/{escape_token(key)}"
                 if "propertyNames" in schema:  # the keys are what a key Constraint is evaluated on
                     self.visit(schema["propertyNames"], key, f"{at}/propertyNames")
                 matched = [pattern for pattern in schema.get("patternProperties", {}) if self.validator.matches_pattern(pattern, key)]
                 if key in schema.get("properties", {}):
-                    self.visit(schema["properties"][key], member, f"{at}/properties/{escape_token(key)}")
+                    self.visit(schema["properties"][key], member, f"{at}/properties/{escape_token(key)}", below, skip)
                 elif matched:  # a partitioned object: its Map entries are those the Pattern matches
                     for pattern in matched:
-                        self.visit(schema["patternProperties"][pattern], member, f"{at}/patternProperties/{escape_token(pattern)}")
+                        self.visit(schema["patternProperties"][pattern], member, f"{at}/patternProperties/{escape_token(pattern)}", below, skip)
                 elif "additionalProperties" in schema:
-                    self.visit(schema["additionalProperties"], member, f"{at}/additionalProperties")
+                    self.visit(schema["additionalProperties"], member, f"{at}/additionalProperties", below, skip)
         if isinstance(value, list):
             prefix = schema.get("prefixItems", [])
             for index, element in enumerate(value):
                 if index < len(prefix):
-                    self.visit(prefix[index], element, f"{at}/prefixItems/{index}")
+                    self.visit(prefix[index], element, f"{at}/prefixItems/{index}", f"{where}/{index}", skip)
                 elif "items" in schema:
-                    self.visit(schema["items"], element, f"{at}/items")
+                    self.visit(schema["items"], element, f"{at}/items", f"{where}/{index}", skip)
 
     def support(self, pointer: str) -> dict[str, Any]:
         """The Support of the Constraint at a pointer: every value counted is consistent, except under a branch."""
@@ -128,7 +133,8 @@ def keyword_of(pointer: str) -> str:
 def test_every_constraint_has_one_sound_record(
     bundle: str, documents: list[Any], values: dict[str, Any], models: dict[str, Any], tight: bool, data: st.DataObject
 ) -> None:  # fmt: skip
-    result = run(documents, {**values, "model_bundle": bundle}, models, change=(lambda model: tighten(model.root, data)) if tight else None).result
+    done = run(documents, {**values, "model_bundle": bundle}, models, change=(lambda model: tighten(model.root, data)) if tight else None)
+    result = done.result
     assert result.schema is not None
     places = constraint_places(json.loads(result.schema_bytes))
     records = {result.pointers[constraint]: to_json(record) for constraint, record in result.schema.provenance.items()}
@@ -169,8 +175,12 @@ def test_every_constraint_has_one_sound_record(
 
     # Every Support, against the count made here.
     count = Count(Validator(), defs)
-    for value in documents:
-        count.visit(document, value, "")
+    # A Support is counted on what the schema was inferred from: not a Flagged_Item (a document, or a value and what it holds).
+    skipped: dict[int, set[str]] = {}
+    for item in result.report["outliers"]["items"]:
+        skipped.setdefault(item["document"], set()).add(item["pointer"])
+    for index, value in enumerate(documents):
+        count.visit(document, value, "", "", frozenset(skipped.get(index, ())))
     assert {pointer: record["support"] for pointer, record in records.items()} == {pointer: count.support(pointer) for pointer in places}
 
     # The outcome of every Judgment_Call stands on the Constraint it led to, and the statistics on every Closed_Enum.

@@ -12,8 +12,11 @@ document, or has a flagged ancestor (Requirement 17.4). The first two are
 filtered at each step; the third follows, because a child is in a view only
 when its parent is in the view it was derived from. A view is a snapshot
 under the flags of the moment: it records the ``FlagSet`` epoch it was taken
-at, and after a flag is added the views are derived again from
-``root_view``.
+at. A flag added later makes it stale only when it leaves out one of the
+view's own rows (the row, its document, or an ancestor of it); ``refreshed``
+gives the view without those rows. Flags elsewhere, on the values below its
+rows or at other Paths, leave it current: the walk raises flags at the Path
+it is working on (17.2, 17.3), and what it holds of other Paths stays good.
 """
 
 from __future__ import annotations
@@ -42,7 +45,12 @@ class FlagSet:
     def __init__(self) -> None:
         self._documents: set[int] = set()
         self._items: dict[ShapePath, set[int]] = {}
+        self._log: list[tuple[ShapePath | None, np.ndarray]] = []  # what each epoch added: documents (no column) or rows of a column
         self.epoch = 0
+
+    def _added(self, column: ShapePath | None, new: list[int]) -> None:
+        self._log.append((column, np.array(sorted(new), dtype=np.int64)))
+        self.epoch += 1
 
     def flag_document(self, doc: int) -> bool:
         """Flag a document; returns whether that changed anything."""
@@ -50,21 +58,29 @@ class FlagSet:
         if doc in self._documents:
             return False
         self._documents.add(doc)
-        self.epoch += 1
+        self._added(None, [doc])
         return True
 
     def flag_item(self, column: ShapePath, row: int) -> bool:
         """Flag one row of a column; returns whether that changed anything."""
-        rows = self._items.setdefault(tuple(column), set())
-        if int(row) in rows:
-            return False
-        rows.add(int(row))
-        self.epoch += 1
-        return True
+        return self.flag_items(column, [row]) == 1
 
     def flag_items(self, column: ShapePath, rows: Iterable[int]) -> int:
-        """Flag several rows of a column; returns how many were not flagged before."""
-        return sum(1 for row in rows if self.flag_item(column, row))
+        """Flag several rows of a column; returns how many were not flagged before. One call is one epoch."""
+        held = self._items.setdefault(tuple(column), set())
+        new = sorted({int(row) for row in rows} - held)
+        if new:
+            held.update(new)
+            self._added(tuple(column), new)
+        return len(new)
+
+    def since(self, epoch: int) -> list[tuple[ShapePath | None, np.ndarray]]:
+        """What was flagged after ``epoch``: sorted document indices (no column) or sorted rows of a column, in order."""
+        return self._log[epoch:]
+
+    def n_items(self) -> int:
+        """How many Flagged_Items there are: the flagged documents and the flagged rows."""
+        return len(self._documents) + sum(len(rows) for rows in self._items.values())
 
     def documents(self) -> np.ndarray:
         """The flagged document indices, sorted."""
@@ -108,13 +124,46 @@ class View:
     store: ObservationStore = field(repr=False)
     flags: FlagSet = field(repr=False)
     epoch: int = 0  # the epoch of `flags` when the view was taken
+    _checked: list[int] = field(default_factory=list, repr=False)  # the last epoch the view was found current at
 
     def __len__(self) -> int:
         return sum(len(part.rows) for part in self.parts)
 
     def is_current(self) -> bool:
-        """Whether no flag was added since the view was taken."""
-        return self.epoch == self.flags.epoch
+        """Whether no flag added since the view was taken leaves out one of its rows."""
+        known = max(self.epoch, self._checked[0] if self._checked else 0)
+        if known == self.flags.epoch:
+            return True
+        if self._left_out(known).any():
+            return False
+        self._checked[:] = [self.flags.epoch]
+        return True
+
+    def _left_out(self, epoch: int) -> np.ndarray:
+        """For each row, part after part, whether a flag added after ``epoch`` leaves it out: its own, its document's, or an ancestor's."""
+        added = self.flags.since(epoch)
+        found = []
+        for part in self.parts:
+            out = np.zeros(len(part.rows), dtype=bool)
+            docs: np.ndarray | None = None
+            for column, new in added:
+                if column is None:
+                    docs = self.store.column(part.column).doc[part.rows].astype(np.int64) if docs is None else docs
+                    out |= _member(docs, new)
+                elif part.column[: len(column)] == column:
+                    rows, at = part.rows, part.column
+                    while len(at) > len(column):  # up to the rows of the flagged column
+                        rows, at = self.store.column(at).parent[rows].astype(np.int64), at[:-1]
+                    out |= _member(rows, new)
+            found.append(out)
+        return np.concatenate(found) if found else np.zeros(0, dtype=bool)
+
+    def refreshed(self) -> View:
+        """The view under the flags as they are now: without the rows a flag added since leaves out."""
+        if self.epoch == self.flags.epoch:
+            return self
+        kept = self.subset(~self._left_out(self.epoch))
+        return View(self.path, kept.parts, self.store, self.flags, self.flags.epoch)
 
     # --- the rows ----------------------------------------------------------------------------
 

@@ -2732,14 +2732,14 @@ Conventions used by every task:
     - Property 23 has its own test for the `patternProperties` clause (about one drawn case in nine reaches the form). Properties 41 and 16 and `constraint_places` follow `patternProperties`. Property 48 also learned that a `variant_grouping` entry with an `origin` is the cross-Path Techniques' grouping of 46, not a decision of the Variant Techniques; the new set of toggles drew that case.
     - Cost: up to `hybrid.max_fields` (64) further scorings at each object Path, about a second at a Path with 190 keys.
 
-- [ ] 48. Outlier detection and MDL exception encoding
-  - [ ] 48.1 Compute document features for outlier scoring (`src/jsinfer/robust/outliers.py`, `src/jsinfer/config/resources.py`)
+- [x] 48. Outlier detection and MDL exception encoding
+  - [x] 48.1 Compute document features for outlier scoring (`src/jsinfer/robust/outliers.py`, `src/jsinfer/config/resources.py`)
     - `document_features(store, ctx)` returns one row per parsed document: raw key-path presence and type bits hashed into `outliers.hash_dims` buckets with BLAKE2b; size, depth, key count, and array count; mean and maximum type rarity `−log2 P(type | path)`; and the maximum robust z-score (median and MAD) of numbers and of string lengths.
     - Register the Resource_Parameter `outliers.hash_dims` (integer ≥ 1, default 256).
     - Sort the rows canonically before any fit and map scores back to document indices afterwards, so a fit does not depend on document order.
     - Unit tests: a document with a unique key, a document with a rare type at a common Path, an extreme number, and equal features for a permuted collection.
     - _Requirements: 17.1_
-  - [ ] 48.2 Score documents with Isolation Forest and Local Outlier Factor and flag them (`src/jsinfer/robust/outliers.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/config/resources.py`, `src/jsinfer/learn/trainer.py`)
+  - [x] 48.2 Score documents with Isolation Forest and Local Outlier Factor and flag them (`src/jsinfer/robust/outliers.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/config/resources.py`, `src/jsinfer/learn/trainer.py`)
     - `OutlierDetector.document_scores(store, ctx)` computes, for each enabled Technique, an anomaly score `−score_samples(X)` for every parsed document (larger is more anomalous): `IsolationForest` with `iforest.n_estimators` trees and `random_state` from `rng("robust.isolation_forest")`; `LocalOutlierFactor(novelty=True)` with `lof.n_neighbors`, fitted on a seeded uniform sample of exactly `sample.lof` documents drawn with `rng("robust.lof")` when the document count exceeds it, and scored on every document; record the sampled and total counts.
     - Register the Resource_Parameter `iforest.n_estimators` (integer ≥ 1, default 200).
     - Register the Learned_Thresholds `iforest.score`, `lof.score`, and `lof.n_neighbors` (integer) with their `ThresholdSpec`s: Techniques `robust.isolation_forest` and `robust.lof`, Decision_Point `document_outlier`, admissible ranges, candidate grids, and the objective name `outlier_flag_f1`.
@@ -2748,45 +2748,56 @@ Conventions used by every task:
     - Set `robust.isolation_forest` and `robust.lof` to implemented (`robust.lof` superlinear with sample parameter `sample.lof`).
     - Unit tests with stub scores: the strict inequality at the threshold, one Technique enabled, both enabled with one firing, and a missing threshold; and `fit_threshold` returning a record for each of the three thresholds on the fixture corpus.
     - _Requirements: 17.1, 20.6, 26.4, 29.8_
-  - [ ] 48.3 Apply document flags in the pipeline and record Flagged_Items (`src/jsinfer/pipeline/infer.py`, `src/jsinfer/robust/outliers.py`, `src/jsinfer/core/report.py`)
+  - [x] 48.3 Apply document flags in the pipeline and record Flagged_Items (`src/jsinfer/pipeline/infer.py`, `src/jsinfer/robust/outliers.py`, `src/jsinfer/core/report.py`)
     - Run the Outlier_Detector as its own timed stage after flattening and before the Version_Detector; put the flagged documents into the run's `FlagSet`, so every view, every statistic, and every Support count excludes the Observations of a Flagged_Item, of a flagged document, and of any row with a flagged ancestor, while the other values of a document with a flagged value stay in Constraint inference.
     - Write one Inference_Report entry per Flagged_Item: the document index; the Path (the root Path for a whole document); each flagging Technique with its score and the value it was compared against (anomaly score and Learned_Threshold); and the list of Constraints it would have loosened or the Variant it would have added, empty when neither (48.6 fills the list for flagged documents).
     - Abandonment: when at least one document is parsed and the Flagged_Items would make every parsed document a Flagged_Document, discard every Flagged_Item, include every Observation of every parsed document in Constraint inference, and record in the Inference_Report that outlier exclusion was abandoned and how many Flagged_Items were discarded.
     - Fallback_Behaviors: with Isolation Forest and Local Outlier Factor both disabled, every parsed document takes part in Constraint inference and only values flagged by MDL exception encoding are excluded; with all three robustness Techniques disabled, every Observation takes part and the report lists zero Flagged_Items. The `document_outlier` decision is recorded at `$` either way.
     - Integration tests: a collection with two planted corrupt documents that are flagged and excluded from Support; all documents flagged and the abandonment record; all three Techniques off.
     - _Requirements: 17.4, 17.5, 17.6, 17.7, 17.9, 27.8_
-  - [ ] 48.4 Offer value-level exception candidates (`src/jsinfer/values/inferrer.py`, `src/jsinfer/values/formats.py`, `src/jsinfer/values/bounds.py`)
+  - [x] 48.4 Offer value-level exception candidates (`src/jsinfer/values/inferrer.py`, `src/jsinfer/values/formats.py`, `src/jsinfer/values/bounds.py`)
     - When `robust.mdl_exceptions` is in effect, the Value_Inferrer builds candidates with a non-empty `rejects` row set at each Path: for the type set, one `value_exception` decision whose exception candidates each omit one observed JSON type and reject its rows; at `string_constraint`, a Format or induced Pattern candidate that fails some strings is offered with those rows as `rejects` in place of being withheld or discarded; at `bound`, the ladder candidate computed without the single most extreme distinct value, rejecting the rows that hold it.
     - The DecisionEngine's handling of candidates with `rejects` (dropping them while the Technique is not in effect, the MDL-step tie to widening, the exception check after a Decision_Model or priority step, the recorded method, Confidence, and cut-off) is the one built in 20; this task produces the candidates and consumes the rejected rows the engine's `Decision` returns.
     - When the `Decision` returns rejected rows, they become Flagged_Items in the `FlagSet` before the Path's remaining decisions run, so later decisions, child views, and Support counts exclude them; the Flagged_Item's report entry records `robust.mdl_exceptions`, the two description lengths in bits, and the Constraints of the widening candidate that the item would have loosened.
     - Set `robust.mdl_exceptions` to implemented. With it disabled no candidate carries `rejects`, and every value of every document not flagged by Isolation Forest or Local Outlier Factor takes part in Constraint inference (the Fallback_Behavior "widen" of `value_exception`).
     - Integration tests of the Value_Inferrer and the DecisionEngine together: one string among ten thousand integers flagged, two of five values being strings widened, a Format failing one string in a large view, a tie resolved to widening, the check after a stub Decision_Model step, and the disabled Technique.
     - _Requirements: 17.2, 17.4, 17.5, 17.8_
-  - [ ] 48.5 Offer structural-form exception candidates (`src/jsinfer/structure/variants.py`, `src/jsinfer/structure/analyzer.py`)
+  - [x] 48.5 Offer structural-form exception candidates (`src/jsinfer/structure/variants.py`, `src/jsinfer/structure/analyzer.py`)
     - When `robust.mdl_exceptions` is in effect, for each structural form (Object_Signature) among the non-flagged objects at a Record Path, in canonical order, resolve one `value_exception` decision between the widening candidate (the Path's object schema with a Variant for the form) and the exception candidate (the schema without the form, rejecting every object of that form), scored locally from per-signature counts so the cost is linear in the distinct signatures.
     - When the exception candidate has the strictly smaller description length, every object of the form becomes a Flagged_Item before Variant grouping runs; ties add the Variant. The report entry records the two description lengths in bits and the Variant the form would have added.
     - Flags raised here affect only the subtree of the flagged objects, so the single top-down pass stays consistent.
     - Unit tests: one malformed object among thousands flagged, a form held by a tenth of the objects given its Variant, and a tie.
     - _Requirements: 17.3, 17.4, 17.5_
-  - [ ] 48.6 Complete the Flagged_Item records after inference and re-check abandonment (`src/jsinfer/pipeline/infer.py`, `src/jsinfer/pipeline/soundness.py`)
+  - [x] 48.6 Complete the Flagged_Item records after inference and re-check abandonment (`src/jsinfer/pipeline/infer.py`, `src/jsinfer/pipeline/soundness.py`)
     - After the walk, repeat the abandonment test with the value-level flags included: when every parsed document is a Flagged_Document, discard every Flagged_Item, infer the segment again with an empty `FlagSet` and no exception candidates offered, and record the abandonment and the discarded count.
     - Flagged_Documents stay out of the soundness validation of 24, and their indices reach the Certificate of 28 through the run's `FlagSet`.
     - After the last clean validation pass, validate each flagged document against its covering schema with the Validator and list the pointers of the failing Constraints as the Constraints it would have loosened; a flagged document that validates gets an empty list. This step writes only to the Inference_Report and changes no Constraint, so the clean-pass digest the Schema_Emitter compares stays valid.
     - Unit tests: the loosened-Constraint list of a flagged document with an out-of-range value, and value-level flags that cover every document.
     - _Requirements: 17.5, 17.9, 3.2, 3.9_
-  - [ ] 48.7 Write property test for outlier bookkeeping
+  - [x] 48.7 Write property test for outlier bookkeeping
     - Drive the detector with generated anomaly scores and thresholds through a stub scorer, and run full inference on collections with planted corrupt documents and values.
     - **Property 27: Outlier bookkeeping**
     - **Validates: Requirements 17.1, 17.4, 17.5, 17.9**
-  - [ ] 48.8 Extend the property test for soundness on non-flagged documents
+  - [x] 48.8 Extend the property test for soundness on non-flagged documents
     - Add collections with rare outlier documents and values and Run_Configurations that toggle the three robustness Techniques: every document that is not a Flagged_Document validates, Flagged_Documents are left out of the validation, and the validated count equals parsed documents minus Flagged_Documents.
     - **Property 7: Soundness on non-flagged documents**
     - **Validates: Requirements 3.1, 3.2, 3.3, 3.7, 3.9, 8.3**
-  - [ ] 48.9 Extend the property test for Technique isolation
+  - [x] 48.9 Extend the property test for Technique isolation
     - Add `robust.isolation_forest`, `robust.lof`, and `robust.mdl_exceptions` to the toggled set: with all three off the report lists zero Flagged_Items; with a subset off no Flagged_Item entry and no record names a disabled Technique, and `document_outlier` and `value_exception` record their Fallback_Behaviors.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
 
+  - As built (2026-12-21):
+    - The detector is `src/jsinfer/robust/outliers.py`; the value steps are in `values/inferrer.py` (`decide_type_exception`, the rejecting Format candidates) and `values/bounds.py`, the form step is `structure/variants.py::form_exceptions`. Design, "Outlier_Detector and Version_Detector", says how each works.
+    - Deviations from the task text, each for a measured reason:
+      - `exceptions.max_share` (Resource_Parameter, default 0.01) bounds what one rejecting candidate may set aside. Without it three arrays among twenty values, and the single extreme of small collections, were flagged: an item too rare to pay for its own schema is cheaper as an exception whatever its share.
+      - The bound candidate must be shorter than every ladder limit, the withheld ones included; and the ladder now rounds a float through its shortest decimal (0.03 was rounded as the double just below it, which let the candidate pass Document_Support by accident).
+      - Integers and numbers are one kind in the type step: a float among integers was otherwise always flagged, the number code being much longer than the integer code.
+      - A structural form is compared with merging as well as with a Variant of its own, and only the `exceptions.max_forms` rarest forms are judged.
+      - Bound exceptions exist for numbers only (not lengths or counts), and no rejecting candidate is built at a union of Paths (a recursion body, a Shared_Definition inferred from its sites) or for induced Patterns.
+      - `ReportBuilder.forget_between` no longer forgets outlier entries: a Flagged_Item stays flagged when a subschema's entries are replaced.
+    - Known consequences: a flagged member leaves its object without that key, so the key is no longer `required` at the Path (the views' existing semantics of 17.4); one null among a few hundred strings is flagged by a margin of hundredths of a bit; the default Model_Bundle holds none of the three Learned_Thresholds, so Isolation Forest and Local Outlier Factor take no part until a bundle is trained; the bundle trained from the fixture corpus fits them at an F1 of about 0.4 and flags 36 of the 50 documents of `tests/integration/test_train_tiny.py`.
+    - Tested: the new unit, integration and Property 27 tests, the test files of the changed modules, and the property tests that use the run helpers of `tests/pipeline_runs.py`, which now draw outlier collections and the new Resource_Parameters. Properties 19, 20 and 63 run with the three Techniques off (their statements are about every document given); Properties 32 and 41 leave the Flagged_Items out of what they check. A Local Outlier Factor fitted on a sample of one document gives every document the factor 1. The whole suites, the nightly profile and the benchmarks were not run to the end.
 - [ ] 49. Weak supervision
   - [ ] 49.1 Implement the Labeling_Functions (`src/jsinfer/learn/labeling_functions.py`)
     - Define `LabelingFunction` with `id` (unique), `kind` (the Judgment_Call kind), `source` (the named heuristic), `thresholds` (the names of the Learned_Thresholds it reads), and `vote(features, thresholds) -> int`, which returns a class index of its kind or `ABSTAIN` (-1). Class 0 is the first outcome of the kind: Record, Closed (Record), Tuple, Closed (Enum), Merge.

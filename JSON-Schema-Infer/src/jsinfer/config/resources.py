@@ -38,6 +38,10 @@ MAX_PASSES: Final = "soundness.max_passes"
 MAX_REJECTIONS: Final = "certify.max_rejections"
 SUBSCHEMA_COMPARISONS: Final = "subschema.comparisons"
 SUBSCHEMA_SAMPLES: Final = "subschema.samples"
+OUTLIERS_HASH_DIMS: Final = "outliers.hash_dims"
+IFOREST_N_ESTIMATORS: Final = "iforest.n_estimators"
+EXCEPTIONS_MAX_FORMS: Final = "exceptions.max_forms"
+EXCEPTIONS_MAX_SHARE: Final = "exceptions.max_share"
 SYNTH_COLLECTIONS: Final = "synth.collections_per_schema"
 SYNTH_DOC_ATTEMPTS: Final = "synth.doc_attempts"
 SYNTH_MAX_DEPTH: Final = "synth.max_depth"
@@ -177,6 +181,14 @@ _count(SHARED_DEFS_MAX_ROUNDS, 32)
 _count(SHARED_DEFS_MAX_MERGES, 16)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
 _count(MAX_PASSES, 5)
+# The Outlier_Detector (17): the buckets the key paths and types of a document are hashed into, the trees of the
+# Isolation Forest, and the most structural forms of one Path that are judged as exceptions (the rarest ones). The
+# last is the largest share of the values of a Path that one candidate may set aside: description length alone
+# sets aside whatever is too rare to pay for its own schema, which in a small collection is a tenth of the values.
+_count(OUTLIERS_HASH_DIMS, 256)
+_count(IFOREST_N_ESTIMATORS, 200)
+_count(EXCEPTIONS_MAX_FORMS, 16)
+register(SettingSpec(EXCEPTIONS_MAX_SHARE, float, (1e-9, 0.5), 0.01))
 # How many rejected documents the check of a Certificate reports.
 _count(MAX_REJECTIONS, 20)
 # One direction of the Subschema_Checker: the questions the Kernel's inclusion check asks, and the values proposed as

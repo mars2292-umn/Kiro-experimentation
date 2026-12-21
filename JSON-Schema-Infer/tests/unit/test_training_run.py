@@ -15,7 +15,7 @@ from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, ManifestEn
 from jsinfer.config import registry, resources
 from jsinfer.config.resources import TRAIN_MAX_SCHEMAS
 from jsinfer.config.run_config import ConfigError
-from jsinfer.config.thresholds import THRESHOLDS
+from jsinfer.config.thresholds import LOF_NEIGHBORS_GRID, THRESHOLDS
 from jsinfer.learn import decision_models, fitting, trainer
 from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission, TrainingManifest
 from jsinfer.learn.decision_models import ModelMetrics
@@ -235,7 +235,7 @@ def test_a_failure_while_the_bundle_is_written_leaves_nothing(here: Path, monkey
 def small(**settings: Any) -> TrainingConfig:
     """A run on the five small schemas, with no artifact that takes long."""
     off = {f"techniques.{model_technique(kind)}": False for kind in JUDGMENT_CLASSES}
-    off |= {f"techniques.{name}": False for name in ("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "rules.cooccurrence", "rules.decision_trees", "rules.exclusion")}
+    off |= {f"techniques.{name}": False for name in ("variants.minhash_lsh", "variants.dbscan", "variants.hdbscan", "rules.cooccurrence", "rules.decision_trees", "rules.exclusion", "robust.isolation_forest", "robust.lof")}
     given = {name.replace("__", "."): value for name, value in settings.items()}
     return TrainingConfig({**NEEDED, "run.workers": 1, "generator.size": {"distribution": "constant", "value": 2}, **off, **given}, Path.cwd())
 
@@ -395,7 +395,8 @@ def test_a_run_stays_within_small_caps(monkeypatch) -> None:
     assert all(written <= 250 for written in state.data.written.values()) and 250 in state.data.written.values()  # one schema meets its cap
     assert counts["values generated"] == sum(state.data.written.values()) <= 20 * 250
     assert all(len(collection.documents) <= 6 for collection in state.data.collections)
-    assert tried and max(tried) <= 3 + 3
+    # Three steps give four quantiles, and the two ends of the range; `lof.n_neighbors` has a grid of its own, of five sizes.
+    assert tried and max(tried) <= len(LOF_NEIGHBORS_GRID) + 2 and sorted(set(tried))[-2] <= 3 + 3
 
 
 # --- the splits at the boundaries --------------------------------------------------------------

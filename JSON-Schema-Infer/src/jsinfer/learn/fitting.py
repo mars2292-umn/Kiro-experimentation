@@ -47,21 +47,24 @@ judged rules) is kept in ``ValidationExamples.cache``.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
 
+import numpy as np
 from sklearn.metrics import adjusted_rand_score
 
 from jsinfer.bench.splits import VAL
 from jsinfer.config import registry, thresholds
-from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
+from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
-from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
+from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import Path
 from jsinfer.core.provenance import laplace
+from jsinfer.core.sampling import sample_indices
 from jsinfer.core.schema_model import split_pointer
 from jsinfer.core.views import FlagSet, View, root_view
 from jsinfer.core.workers import single_threaded
@@ -72,9 +75,14 @@ from jsinfer.deps import exclusions
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, DiscriminatorCandidate, mine_candidates
 from jsinfer.io.load import load_schema
+from jsinfer.io.validator import CompileError
 from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
 from jsinfer.learn.labels import SchemaGraph
+from jsinfer.learn.mutations import negatives
 from jsinfer.learn.trainer import observed_values, schema_paths
+from jsinfer.robust.outliers import (
+    IFOREST_SCORE, ISOLATION_FOREST, LOF, LOF_NEIGHBORS, LOF_SCORE, SAMPLE_LOF, canonical_order, document_features, isolation_forest_scores, lof_scores,
+)  # fmt: skip
 from jsinfer.structure.variants import (
     DBSCAN_EPS, DBSCAN_MIN_SAMPLES, HDBSCAN_MIN_CLUSTER_SIZE, KEYSET_JACCARD, TECHNIQUES, GroupingLengths, Signatures, jaccard_distances, object_signatures,
 )  # fmt: skip
@@ -601,3 +609,108 @@ def exclusion_rule_f1(val: ValidationExamples, spec: ThresholdSpec, value: float
 
 
 register_objective(EXCLUSION_RULE_F1, exclusion_rule_f1, _exclusion_examples)
+
+
+# ---------------------------------------------------------------------------
+# Document outliers
+# ---------------------------------------------------------------------------
+
+CORRUPT_ONE_IN: Final = 10
+"""A validation collection gets one corrupt document for every ten of its own, and at least one."""
+OUTLIER_EXAMPLES: Final = "train.outlier_examples"  # the purpose of the stream that picks and places the corrupt documents
+
+
+@dataclass(frozen=True, eq=False)
+class _Corrupted:
+    """A collection with corrupt documents among its own: the features of all, and which are the corrupt ones."""
+
+    rows: np.ndarray  # the features of the documents, in canonical order
+    order: np.ndarray  # the document of each row
+    corrupt: np.ndarray  # by document: whether it was injected
+    state: int  # the random state of the Isolation Forest
+    fitted_on: np.ndarray  # the rows Local Outlier Factor is fitted on
+
+
+def _outlier_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per validation collection for which the Mutation_Operators give a Negative_Document: the collection
+    with such documents injected at seeded places, the injected indices being the truth (29.8)."""
+    ctx = make_context(config)
+    examples = []
+    for collection in collections:
+        if collection.split != VAL or len(collection.documents) < 2:  # noqa: PLR2004
+            continue
+        try:
+            pool = [negative.document for negative in negatives(json.loads(collection.schema), collection.schema_id, config.seed, config.resources).negatives]
+        except CompileError:
+            continue
+        if not pool:
+            continue
+        documents = collection.values()
+        rng = ctx.rng(OUTLIER_EXAMPLES, collection.schema_id, collection.k)
+        count = min(len(pool), max(1, len(documents) // CORRUPT_ONE_IN))
+        chosen = sorted(rng.choice(len(pool), size=count, replace=False).tolist())
+        total = len(documents) + count
+        spots = set(rng.choice(total, size=count, replace=False).tolist())
+        own, injected = iter(documents), iter(pool[index] for index in chosen)
+        mixed = [next(injected) if index in spots else next(own) for index in range(total)]
+        features = document_features(build_store(mixed, int(config.resources[CHUNK_SIZE])), ctx)
+        order = canonical_order(features)
+        corrupt = np.zeros(total, dtype=bool)
+        corrupt[sorted(spots)] = True
+        state = int(ctx.rng(ISOLATION_FOREST).integers(0, 2**31 - 1))
+        fitted_on, _ = sample_indices(total, int(config.resources[SAMPLE_LOF]), ctx.rng(LOF))
+        examples.append(ValidationExample(collection, (), _Corrupted(features[order], order, corrupt, state, np.asarray(fitted_on, dtype=np.int64))))
+    val = ValidationExamples(tuple(examples), config, training_data, {}, {})
+    low, high = thresholds.spec(LOF_NEIGHBORS).admissible
+    pooled = {
+        IFOREST_SCORE: [float(score) for number in range(len(val)) for score in _outlier_scores(val, number, ISOLATION_FOREST, 0)],
+        # The grid of `lof.score` serves every neighbourhood size tried: it holds the scores under each of them.
+        LOF_SCORE: [
+            float(score) for number in range(len(val)) for size in sorted({int(low), int(high), *LOF_NEIGHBORS_GRID})
+            for score in _outlier_scores(val, number, LOF, size)
+        ],
+    }  # fmt: skip
+    return replace(val, statistics=pooled)
+
+
+def _outlier_scores(val: ValidationExamples, number: int, technique: str, neighbors: int) -> np.ndarray:
+    """The anomaly score of each document of an example under a Technique, by document; found once and kept."""
+    key = (number, technique, neighbors)
+    if key not in val.cache:
+        truth: _Corrupted = val[number].truth
+        if technique == ISOLATION_FOREST:
+            found = isolation_forest_scores(truth.rows, int(val.config.resources[IFOREST_N_ESTIMATORS]), truth.state)
+        else:
+            found = lof_scores(truth.rows, neighbors, truth.fitted_on)
+        scores = np.empty(len(found), dtype=np.float64)
+        scores[truth.order] = found
+        val.cache[key] = scores
+    return val.cache[key]  # type: ignore[no-any-return]
+
+
+def _flag_f1(val: ValidationExamples, technique: str, neighbors: int, cut: float) -> float:
+    injected = flagged = correct = 0
+    for number, example in enumerate(val):
+        above = _outlier_scores(val, number, technique, neighbors) > cut
+        injected, flagged, correct = injected + int(example.truth.corrupt.sum()), flagged + int(above.sum()), correct + int((above & example.truth.corrupt).sum())
+    if not correct:
+        return 0.0
+    recall, precision = correct / injected, correct / flagged
+    return 2 * precision * recall / (precision + recall)
+
+
+def outlier_flag_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of flagging the injected documents, over all examples together: a document is flagged when its score
+    strictly exceeds the cut-off (17.1).
+
+    ``lof.n_neighbors`` is fitted before ``lof.score``: each neighbourhood size is judged at the cut-off that serves
+    it best, and the cut-off is then fitted under the size chosen.
+    """
+    if spec.name == IFOREST_SCORE:
+        return _flag_f1(val, ISOLATION_FOREST, 0, value)
+    if spec.name == LOF_NEIGHBORS:
+        return max(_flag_f1(val, LOF, int(value), cut) for cut in candidate_values(thresholds.spec(LOF_SCORE), val))
+    return _flag_f1(val, LOF, int(companions[LOF_NEIGHBORS]), value)
+
+
+register_objective(OUTLIER_FLAG_F1, outlier_flag_f1, _outlier_examples)

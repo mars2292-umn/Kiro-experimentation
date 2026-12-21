@@ -61,6 +61,7 @@ from jsinfer.kernel.certify import certificate as certificate_of
 from jsinfer.kernel.stamp import kernel_stamp
 from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
+from jsinfer.robust.outliers import OutlierDetector, abandon, apply_document_flags, flagged_documents
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
 from jsinfer.structure.shared_defs import SharedDefinitionPass
@@ -278,9 +279,12 @@ def _flatten(docs: DocumentStore, ctx: Ctx) -> ObservationStore:
 
 
 def _detect_outliers(store: ObservationStore, ctx: Ctx) -> None:
-    """Flag the documents that do not belong (17.1). No Technique does yet, and then no document is flagged (17.7)."""
-    call_point(ctx, "document_outlier")
-    ctx.engine.resolve(DecisionPoint("document_outlier", ROOT), [], root_view(store, ctx.flags))  # type: ignore[union-attr]
+    """Flag the documents that do not belong (17.1): the ones a score of Isolation Forest or Local Outlier Factor puts
+    above its Learned_Threshold. With both Techniques off no document is flagged (17.7), and ``document_outlier``
+    records that; when every document would be flagged, none is, and the report says so (17.9)."""
+    detector = OutlierDetector()
+    flagged = detector.flags_from_scores(detector.document_scores(store, ctx), ctx)
+    apply_document_flags(detector, flagged, store.n_docs, ctx)
 
 
 def _detect_versions(store: ObservationStore, ctx: Ctx) -> list[Sequence[int]]:
@@ -291,12 +295,25 @@ def _detect_versions(store: ObservationStore, ctx: Ctx) -> list[Sequence[int]]:
     return [range(store.n_docs)]
 
 
-def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) -> list[SchemaModel]:
+def _walk(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) -> list[SchemaModel]:
     models = []
     for _ in segments:  # one segment, every document; the version task takes the rows of each segment here
         view: View = root_view(store, ctx.flags)
         model = StructureAnalyzer().infer(view, ctx)
         models.append(SharedDefinitionPass().run(model, model.sites, ctx))
+    return models
+
+
+def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ctx) -> list[SchemaModel]:
+    """The schema of each segment. When the values and forms flagged on the way (17.2, 17.3), with the flagged
+    documents, leave no document that holds no Flagged_Item, every flag is discarded and the schema is inferred
+    once more from every Observation, with no candidate that rejects rows (17.9)."""
+    first = ctx.report.mark()
+    models = _walk(store, segments, ctx)
+    if ctx.flags.n_items() and len(flagged_documents(store, ctx.flags)) >= store.n_docs:
+        ctx.report.forget_between(first, ctx.report.mark())
+        abandon(ctx)
+        models = _walk(store, segments, ctx)
     for kind in ("key", "reference", "fd"):
         call_point(ctx, kind)
     return models
@@ -321,6 +338,11 @@ def _emit(sound: Sound, ingested: IngestResult, ctx: Ctx) -> tuple[bytes, bytes,
     records = ExplanationFile({pointers[constraint]: sound.model.provenance[constraint] for constraint in sorted(pointers, key=lambda c: pointers[c])})
     places = flagged_places(ingested.store, ctx.flags)
     flagged = [index for index in range(len(ingested.store)) if places.is_flagged_document(index)]
+    if places.whole:
+        # What each flagged whole document would have loosened (17.5): the Constraints of the emitted schema it fails.
+        compiled = ctx.validator.compile(document)
+        for index in sorted(places.whole):
+            ctx.report.would_loosen(index, sorted({error.keyword_location for error in ctx.validator.errors(compiled, ingested.store[index])}))
     certificate = certificate_of(ingested, ctx.config.input, flagged, SCHEMA_FILE, written, document)
     return written, explanation, certificate, document, pointers, records
 

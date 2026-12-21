@@ -43,7 +43,7 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
 def test_the_registry_holds_what_the_techniques_name() -> None:
     assert sorted(thresholds.THRESHOLDS) == [
         "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
-        "lsh.keyset_jaccard", "tagged.branch_support",
+        "iforest.score", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
     assert named == sorted(thresholds.THRESHOLDS)
@@ -51,10 +51,14 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
         kind, objective = ("cooccurrence_rule", "F1 of emitted `dependentRequired` against the source schema") if name.startswith("cooccur.") else (
             "discriminator", "F1 of emitted Discriminator branches against the source schema") if name.startswith("tagged.") else (
             "exclusion_rule", "F1 of emitted Exclusion_Rules against the source schema") if name.startswith("exclusion.") else (
+            "document_outlier", "F1 of flagging the corrupt documents") if name.startswith(("iforest.", "lof.")) else (
             "variant_grouping", "adjusted Rand index of the grouping against the ground-truth branches")  # fmt: skip
         assert name in registry.TECHNIQUES[held.technique].thresholds and (held.decision_point, held.objective) == (kind, objective)
     assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
     assert thresholds.spec("dbscan.min_samples").problem(2.5) == "invalid" and thresholds.spec("hdbscan.min_cluster_size").problem(1) == "invalid"
+    assert thresholds.spec("lof.n_neighbors").problem(0) == "invalid" and thresholds.spec("lof.n_neighbors").problem(20) is None
+    assert thresholds.spec("iforest.score").problem(1.5) == "invalid" and thresholds.spec("lof.score").problem(-1.0) == "invalid"
+    assert thresholds.spec("lof.n_neighbors").grid(None) == list(thresholds.LOF_NEIGHBORS_GRID)
 
 
 def test_registration_checks_the_spec(registered) -> None:
@@ -157,6 +161,8 @@ def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: P
         ("cooccur.min_confidence", "rules.cooccurrence", None, "missing"), ("cooccur.min_support", "rules.cooccurrence", None, "missing"),
         ("dbscan.eps", "variants.dbscan", None, "missing"), ("dbscan.min_samples", "variants.dbscan", None, "missing"),
         ("exclusion.min_confidence", "rules.exclusion", None, "missing"),
-        ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
+        ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("iforest.score", "robust.isolation_forest", None, "missing"),
+        ("lof.n_neighbors", "robust.lof", None, "missing"), ("lof.score", "robust.lof", None, "missing"),
+        ("lsh.keyset_jaccard", "variants.minhash_lsh", None, "missing"),
         ("tagged.branch_support", "rules.decision_trees", None, "missing"),
     ]  # fmt: skip

@@ -54,7 +54,7 @@ from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure import field_groups
 from jsinfer.structure.nodes import Built
 from tests.conftest import write_bundle
-from tests.pipeline_runs import PATH_BY_PATH, VALID_THRESHOLDS, run
+from tests.pipeline_runs import KEEP_ALL, PATH_BY_PATH, VALID_THRESHOLDS, run
 from tests.strategies import MDL_OFF, exclusive_objects, group_objects, implication_objects
 
 Pairs = set[tuple[str, str]]
@@ -242,7 +242,7 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
     exclusion_bundles: dict[float, str], planted: tuple[list[dict[str, Any]], list[tuple[str, ...]]], least: float, mdl: bool, groups: bool
 ) -> None:
     objects, _ = planted
-    off = {**PATH_BY_PATH, **({} if mdl else MDL_OFF)}
+    off = {**PATH_BY_PATH, **KEEP_ALL, **({} if mdl else MDL_OFF)}
     values = {"model_bundle": exclusion_bundles[least], "workers": 1, **off, **({} if groups else {"techniques.groups.fpgrowth_slim": False})}
     result = run(objects, values).result
     document = result.document

@@ -95,5 +95,9 @@ def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> Non
     for name, held in found.items():
         if name.startswith(("cooccur.", "exclusion.")):
             assert isinstance(held, Omission) and held.artifact == name
+        elif name.startswith(("iforest.", "lof.")):
+            # One example per validation collection the Mutation_Operators give a Negative_Document for.
+            collections = sum(1 for c in data.collections if c.split == VAL)
+            assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and 0 < held.n_examples <= collections
         else:
             assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and held.n_examples == len(places) > 0

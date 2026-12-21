@@ -45,8 +45,9 @@ from jsinfer.core.views import View, member_positions
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
 from jsinfer.learn.features import featurize
 from jsinfer.mdl.codes import CAT, LN0, UNI
-from jsinfer.mdl.scorer import KEYWORDS, MDLScorer, Score
+from jsinfer.mdl.scorer import KEYWORDS, MDLScorer, Score, universal_bits
 from jsinfer.pipeline.naive_merge import naive_node
+from jsinfer.robust.outliers import EXCEPTION_KIND, EXCEPTIONS, WIDEN, exceptions_fallback, exceptions_offered, few, flag_rows
 from jsinfer.structure.nodes import Built
 from jsinfer.structure.record_map import RecordMapOutcome, record_node
 
@@ -206,6 +207,83 @@ def split_candidate(signatures: Signatures, labels: Sequence[int], scorer: MDLSc
     of_object = np.asarray(labels, dtype=np.int64)[signatures.of_object]
     node = SchemaNode(kw={"anyOf": [naive_node(objects.subset(of_object == group)) for group in range(len(set(labels)))]})
     return node, scorer.score(node, objects, assignments={node.nid: of_object})
+
+
+# --- structural forms as exceptions (17.3) -------------------------------------------------------
+
+FORM_STEP: Final = "form"
+FLAG_FORM: Final = "flag"
+OWN_VARIANT: Final = "variant"
+
+
+def form_exceptions(objects: View, ctx: InferenceContext) -> View:
+    """Flag-or-keep for the rare structural forms of a Record Path (17.3); returns the objects without the flagged ones.
+
+    A form is an Object_Signature. The forms held by few enough of the objects still there (``exceptions.max_share``) are taken rarest
+    first (ties in canonical order), at most ``exceptions.max_forms`` of them, one ``value_exception`` decision
+    each, and never the last form of the Path. Keeping a form is scored as the cheaper of the two ways the walk can
+    keep it: a Variant of its own beside the other objects, or one schema for all of them (the Naive_Merge schema
+    in each case, as in Variant grouping). Flagging it is the schema of the other objects with the form's objects
+    coded as exceptions, ``CAT(kept, flagged) + sum U(object)``. A tie keeps the form.
+
+    While the Technique is not in effect the Fallback_Behavior, widen, is recorded where the step would have decided.
+    """
+    signatures = object_signatures(objects)
+    if len(signatures) < 2:  # noqa: PLR2004
+        return objects
+    if not exceptions_offered(objects, ctx):
+        exceptions_fallback(objects, ctx, FORM_STEP)
+        return objects
+    if not any(few(count, len(signatures.objects), ctx) for count in signatures.counts):
+        return objects
+    engine, scorer = ctx.engine, ctx.scorer
+    assert engine is not None and scorer is not None
+    cap = int(ctx.resources.value(resources.EXCEPTIONS_MAX_FORMS))
+    scores: dict[tuple[int, ...], Score] = {}
+
+    def score(members: Sequence[int]) -> Score:
+        key = tuple(sorted(members))
+        if key not in scores:
+            rows = signatures.objects.subset(signatures.rows(key))
+            scores[key] = scorer.score(naive_node(rows), rows)
+        return scores[key]
+
+    alive = list(range(len(signatures)))
+    rarest = sorted(alive, key=lambda index: (signatures.counts[index], index))
+    kept, flagged = signatures.objects, False
+    for tried, index in enumerate(rarest):
+        n, count = sum(signatures.counts[at] for at in alive), signatures.counts[index]
+        if len(alive) < 2 or not few(count, n, ctx):  # noqa: PLR2004
+            break
+        if tried == cap:
+            break
+        rest = [at for at in alive if at != index]
+        others, own, merged = score(rest), score([index]), score(alive)
+        split = CAT((n - count, count))
+        variant = Score(_SPLIT_OVERHEAD + LN0(2) + others.model_bits + own.model_bits, split + others.data_bits + own.data_bits, 0.0, 0, n)
+        keep, kept_as = (merged, MERGED) if merged.total <= variant.total else (variant, OWN_VARIANT)
+        rows = signatures.rows([index])
+        exception_bits = split + universal_bits(signatures.objects.subset(rows))
+        flag = Score(others.model_bits, others.data_bits + exception_bits, exception_bits, count, n)
+        details = {
+            "step": FORM_STEP, "form": [list(pair) for pair in signatures.entries[index]], "objects": count, "of": n, "kept_as": kept_as,
+            "lengths": {MERGED: merged.total, OWN_VARIANT: variant.total}, "forms": len(signatures), "cap": cap, "cap_reached": len(rarest) > cap,
+        }  # fmt: skip
+        candidates = [
+            Candidate(EXCEPTIONS, (0,), None, WIDEN, score=keep),
+            Candidate(EXCEPTIONS, (1,), None, FLAG_FORM, rejects=member_rows(kept, signatures.objects, rows), score=flag),
+        ]
+        decision = engine.resolve(DecisionPoint(EXCEPTION_KIND, objects.path, details), candidates, kept)
+        if len(decision.rejects):
+            kept, flagged = flag_rows(kept, decision.rejects, ctx, decision, variant={"form": details["form"], "objects": count}), True
+            alive = rest
+    return kept if flagged else objects
+
+
+def member_rows(view: View, of: View, mask: np.ndarray) -> np.ndarray:
+    """The positions in ``view`` of the rows of ``of`` under ``mask``; both are of one column, and ``view`` holds them."""
+    (part,), (whole,) = view.parts, of.parts
+    return np.flatnonzero(np.isin(part.rows, whole.rows[mask]))
 
 
 # --- MinHash and LSH (5.7) -----------------------------------------------------------------------

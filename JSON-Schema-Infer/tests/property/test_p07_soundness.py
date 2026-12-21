@@ -5,7 +5,15 @@ Decision_Models, samples smaller than the collection and one to three
 validation passes. A schema inferred from the documents seldom rejects one,
 so in half the runs over-tight Constraints are put into the Structure_Analyzer's
 model: the run must then relax them, or remove them past the pass limit. Some
-documents may be flagged; task 48 supplies the detected ones.
+documents are flagged in place of the Outlier_Detector stage in part of the
+runs. In the others the stage runs, and in all of them the walk may set
+values and structural forms aside (Requirement 17): part of the collections
+hold one or two documents that do not belong among many of one shape, the
+three robustness Techniques are toggled with the others, and the share of
+the values a candidate may set aside is drawn. A Flagged_Document, one that
+is flagged or holds a flagged value, is left out of validation; every other
+document is accepted, and the validated count is the parsed documents less
+the Flagged_Documents.
 
 Each document is validated here with a Validator of the test's own, with
 ``format`` asserted, against the emitted bytes.
@@ -70,14 +78,22 @@ def changed(node: SchemaNode, data: st.DataObject) -> SchemaNode:
 def test_every_document_that_is_not_flagged_is_accepted(
     bundles: dict[bool, str], documents: list[Any], values: dict[str, Any], models: dict[str, Any], full: bool, tight: bool, data: st.DataObject
 ) -> None:  # fmt: skip
-    flagged = sorted(data.draw(st.sets(st.integers(0, len(documents) - 1), max_size=min(2, len(documents) - 1)), label="flagged"))
+    given = sorted(data.draw(st.sets(st.integers(0, len(documents) - 1), max_size=min(2, len(documents) - 1)), label="flagged"))
     done = run(
-        documents, {**values, "model_bundle": bundles[full]}, models, flagged=flagged, change=(lambda model: tighten(model.root, data)) if tight else None,
+        documents, {**values, "model_bundle": bundles[full]}, models, flagged=given, change=(lambda model: tighten(model.root, data)) if tight else None,
     )  # fmt: skip
-    result, kept = done.result, [index for index in range(len(documents)) if index not in flagged]
+    result = done.result
+    # The Flagged_Documents: those given, or those the Outlier_Detector flagged, and those that hold a value the walk set aside.
+    flagged = list(done.emission.flagged)
+    items = result.report["outliers"]["items"]
+    abandoned = "abandoned" in result.report["outliers"]
+    assert flagged == sorted({*([] if abandoned else given), *(entry["document"] for entry in items)}) and len(flagged) < len(documents)
+    assert flagged == json.loads(result.certificate)["flagged"]
+    assert not abandoned or (not items and flagged == [])
+    kept = [index for index in range(len(documents)) if index not in flagged]
 
     # One document per value, in order, and the emitted schema accepts every one that is not flagged.
-    assert list(done.emission.docs) == documents and list(done.emission.flagged) == flagged
+    assert list(done.emission.docs) == documents
     validator = Validator()
     compiled = validator.compile(json.loads(result.schema_bytes))
     assert all(validator.is_valid(compiled, documents[index]) for index in kept)

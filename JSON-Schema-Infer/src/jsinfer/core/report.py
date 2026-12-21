@@ -24,7 +24,7 @@ as the Resource_Parameter ``workers``, in the ``resources`` section.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -127,6 +127,7 @@ class ReportBuilder:
         self._versions: dict[str, Any] = {}
         self._kernel: dict[str, Any] = {}
         self._outliers_abandoned: str | None = None
+        self._outliers_discarded: int | None = None
         self._timings: dict[str, list[float]] = {}
         self._status: dict[str, Any] | None = None
 
@@ -227,9 +228,12 @@ class ReportBuilder:
 
         This is how the entries of a subschema that is not emitted are removed: by when they were recorded, never
         by their Path, where other entries may stand that are to stay. Marks taken before or after stay valid.
+        The entries of Flagged_Items are not among them: ``forget_outliers`` is what discards those.
         """
         forgotten = 0
         for section, start, stop in zip(PATH_SECTIONS, first, last, strict=True):
+            if section == "outliers":
+                continue  # a Flagged_Item stays flagged, and keeps its entry, whatever becomes of the subschema (17.5)
             held = self._entries[section]
             for at in range(start, min(stop, len(held))):
                 forgotten += held[at] is not None
@@ -240,9 +244,27 @@ class ReportBuilder:
         """A Flagged_Item: a flagged document (no Path) or a flagged value at a Path."""
         self._add("outliers", path, kind, body)
 
-    def outliers_abandoned(self, reason: str) -> None:
-        """Outlier detection was abandoned, and why."""
+    def outliers_abandoned(self, reason: str, discarded: int | None = None) -> None:
+        """Outlier exclusion was abandoned, why, and how many Flagged_Items were discarded (17.9).
+
+        A run that abandons twice (the flagged documents, then the flagged values) reports the sum of what it discarded.
+        """
         self._outliers_abandoned = reason
+        if discarded is not None:
+            self._outliers_discarded = (self._outliers_discarded or 0) + discarded
+
+    def would_loosen(self, document: int, pointers: Sequence[str]) -> None:
+        """Set, on the entry of a flagged whole document, the Constraints it would have loosened (17.5)."""
+        for entry in self._entries["outliers"]:
+            if entry is not None and entry[1] == "document" and entry[2].get("document") == document:
+                entry[2]["loosened"] = list(pointers)
+
+    def forget_outliers(self) -> int:
+        """Forget every Flagged_Item recorded so far; returns how many there were. Marks taken earlier stay valid."""
+        held = self._entries["outliers"]
+        forgotten = sum(1 for entry in held if entry is not None)
+        held[:] = [None] * len(held)
+        return forgotten
 
     def soundness(self, kind: str, path: Path | None, body: Mapping[str, Any]) -> None:
         """An entry of the soundness loop: the counts of a version, a removed Constraint, a relaxation."""
@@ -316,6 +338,8 @@ class ReportBuilder:
         outliers: dict[str, Any] = {"items": self._listed("outliers")}
         if self._outliers_abandoned is not None:
             outliers["abandoned"] = self._outliers_abandoned
+        if self._outliers_discarded is not None:
+            outliers["discarded"] = self._outliers_discarded
         substitutions = [
             {"name": s.name, "technique": s.technique, "kind": s.kind, "reason": s.reason, "fallback": s.fallback}
             for s in (self._substitutions[triple] for triple in sorted(self._substitutions))

@@ -31,6 +31,7 @@ BAD: dict[str, list[Any]] = {
     "lsh.keyset_jaccard": [-0.1, 1.5, "0.5"], "dbscan.eps": [0, 1.01, None], "dbscan.min_samples": [0, 2.5, True],
     "hdbscan.min_cluster_size": [1, 2.5, "2"], "cooccur.min_support": [0, 1.5, -1], "cooccur.min_confidence": [-1, 1.0001, [0.5]],
     "tagged.branch_support": [0, 1.2, "0.2"], "exclusion.min_confidence": [-0.5, 1.5, "0.9"],
+    "iforest.score": [-0.1, 1.5, "0.6"], "lof.score": [-1, "2", None], "lof.n_neighbors": [0, 2.5, True],
 }  # fmt: skip
 """Values outside the admissible range, or no number at all. ``None`` is what an absent value reads as."""
 
@@ -72,13 +73,15 @@ def test_a_missing_artifact_gives_the_fallback_and_one_substitution(
             artifacts={artifact(kind): f"models/{kind}.joblib" for kind in foreign}, feature_spec={"version": "other", "entries": {}},
         )  # fmt: skip
         stubs = {artifact(kind): Model(*state) for kind, state in models.items() if not isinstance(state, str)}
-        result = run(documents, {**values, "model_bundle": str(bundle)}, stubs).result
+        done = run(documents, {**values, "model_bundle": str(bundle)}, stubs)
+    result = done.result
 
     # The run completed, and its schema is sound.
     assert result.report["status"] == {"state": "ok"}
     validator = Validator()
     compiled = validator.compile(json.loads(result.schema_bytes))
-    assert all(validator.is_valid(compiled, document) for document in documents)
+    flagged = set(done.emission.flagged)
+    assert all(validator.is_valid(compiled, document) for index, document in enumerate(documents) if index not in flagged)
 
     # One substitution for each thing an enabled Technique lacks, with the reason, and no other.
     enabled = dict(result.config.techniques)

@@ -81,8 +81,8 @@ from jsinfer.structure.field_groups import FieldGroup, dependencies, select_grou
 from jsinfer.structure.nodes import Analyzed, Built, Definition, Reference, Slot, type_record
 from jsinfer.structure.record_map import closed_or_open, map_node, partition, partition_closed_or_open, partition_node, record_or_map
 from jsinfer.structure.shared_defs import RECURSION, SHARED_DEFS, Recursion, find_recursion, install
-from jsinfer.structure.variants import find_variants, variant_nodes
-from jsinfer.values.inferrer import ValueInferrer
+from jsinfer.structure.variants import find_variants, form_exceptions, variant_nodes
+from jsinfer.values.inferrer import ValueInferrer, decide_type_exception
 
 if TYPE_CHECKING:
     from jsinfer.decide.context import InferenceContext
@@ -163,6 +163,7 @@ class _Step:
     branches: list[_Branch] = field(default_factory=list)
     tagged: _Tagged | None = None
     record: _Record | None = None
+    view: View | None = None  # the view the node stands for: the one given, without the rows flagged at its Path (17.2, 17.3)
 
 
 class StructureAnalyzer:
@@ -184,7 +185,7 @@ class StructureAnalyzer:
             self._fill(step, slot, below)
         with single_threaded():
             self._close(step, ctx)
-        built = self._analyzed(step, view, first, ctx)
+        built = self._analyzed(step, step.view or view, first, ctx)
         model = SchemaModel(built.node, provenance=dict(built.records), sites=dict(built.analyzed))
         install(model, built.definitions)
         return model
@@ -197,7 +198,7 @@ class StructureAnalyzer:
         for slot in step.built.slots:
             self._fill(step, slot, self.walk(slot.view, ctx, inside))
         self._close(step, ctx)
-        return self._analyzed(step, view, first, ctx)
+        return self._analyzed(step, step.view or view, first, ctx)
 
     @staticmethod
     def _fill(step: _Step, slot: Slot, below: Built) -> None:
@@ -228,14 +229,18 @@ class StructureAnalyzer:
         if workers == 1 or len(views) < 2 or type(ctx.engine) is not DecisionEngine:  # noqa: PLR2004
             return run_chunks(lambda view: self.walk(view, ctx), views, 1, STAGE)
         answers = every_answer(ctx.in_effect, ctx.registry)  # type: ignore[arg-type]
-        shared = _Shared(views[0].store, views[0].flags, ctx.config, ctx.bundle, answers)
+        shared = _Shared(views[0].store, views[0].flags, ctx.config, ctx.bundle, answers, ctx.exceptions_off)
         # The store is written once and mapped by every worker, not sent along with each unit.
         with tempfile.TemporaryDirectory(prefix="jsinfer-", ignore_cleanup_errors=True) as directory:
             file = str(FilePath(directory) / _SHARED_FILE)
             joblib.dump(shared, file)
             done = run_chunks(_analyze_unit, [(file, view.path, view.parts) for view in views], workers, STAGE)
         out = []
-        for built, report in done:
+        for _, _, raised in done:
+            # What the units flagged (17.2, 17.3), unit after unit: the flags of the run are the same with any number of workers.
+            for column, rows in raised:
+                views[0].flags.flag_items(column, rows)
+        for built, report, _ in done:
             start = ctx.report.absorb(report)
             out.append(_renumbered(built, start, views[0]))
         return out
@@ -246,15 +251,19 @@ class StructureAnalyzer:
         """Resolve the Decision_Points of one Path and lay out its node; the children are left to the slots."""
         if len(view) == 0:
             return _Step(Built(SchemaNode()))
+        view = decide_type_exception(view, ctx)
         kinds = view.array("jtype")
         n_objects, n_arrays = int((kinds == int(JType.OBJECT)).sum()), int((kinds == int(JType.ARRAY)).sum())
         objects = self._objects(view.of_type(JType.OBJECT), len(view), ctx, inside) if n_objects else None
         arrays = self._arrays(view.of_type(JType.ARRAY), ctx) if n_arrays else None
         scalars = self._scalars(view, ctx) if n_objects + n_arrays < len(view) else None
+        # The object and scalar parts may have flagged rows of their own (a structural form, a string, a number).
+        view = view.refreshed()
+        n_objects = int((view.array("jtype") == int(JType.OBJECT)).sum())
         if objects is None:
-            return _Step(_lay_out(view, objects, arrays, scalars))
+            return _Step(_lay_out(view, objects, arrays, scalars), view=view)
         record = replace(objects.record, mixed=n_objects < len(view)) if objects.record is not None else None
-        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged, record)
+        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged, record, view)
 
     def _close(self, step: _Step, ctx: InferenceContext) -> None:
         """What is mined after the children are inferred: on each Record branch its dependencies (6, and 9.1 to
@@ -309,7 +318,18 @@ class StructureAnalyzer:
             recursive = self._recursive(objects, ctx, inside)
             if recursive is not None:
                 return recursive
+        first = ctx.report.mark()
         outcome = record_or_map(objects, ctx)
+        if outcome.is_record:
+            decided = ctx.report.mark()
+            kept = form_exceptions(objects, ctx)
+            if kept is not objects:
+                # Objects of a form were flagged (17.3): the Path is decided again on the others, and what was
+                # decided with them is forgotten. The entries of the form step stay.
+                ctx.report.forget_between(first, decided)
+                total -= len(objects) - len(kept)
+                objects = kept
+                outcome = record_or_map(objects, ctx)
         hybrid = partition(objects, outcome, ctx)
         if hybrid is not None:
             # Part of the keys are fields and the others data (4.5): one object schema, on which nothing more is mined.
@@ -437,15 +457,18 @@ class _Shared:
     config: RunConfiguration
     bundle: ModelBundle
     answers: dict[tuple[str, str], Answer]  # which Techniques are in effect, as the run found out at its start
+    exceptions_off: bool = False  # the run abandoned outlier exclusion (17.9)
 
 
 _held: dict[str, _Shared] = {}  # what this process works on, by the file it was read from
 
 
-def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, ReportBuilder]:
+def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, ReportBuilder, list[tuple[Any, list[int]]]]:
     """Analyze one view in a worker process. The entries it records go into a report of its own.
 
-    The views the nodes were analyzed from travel back as their Paths and rows, without the store.
+    The views the nodes were analyzed from travel back as their Paths and rows, without the store, and with them
+    what the unit flagged: the columns and their rows. The flags of other units are of other rows, and a worker
+    that keeps them from one unit to the next decides nothing differently for it.
     """
     file, path, parts = unit
     if file not in _held:
@@ -453,10 +476,11 @@ def _analyze_unit(unit: tuple[str, Path, tuple[ViewPart, ...]]) -> tuple[Built, 
         _held[file] = joblib.load(file, mmap_mode="r")
     shared, report = _held[file], ReportBuilder()
     ctx = make_context(shared.config, shared.bundle, report, in_effect=answered(shared.answers))
-    ctx.flags = shared.flags
-    built = StructureAnalyzer().walk(View(path, parts, shared.store, shared.flags, shared.flags.epoch), ctx)
+    ctx.flags, ctx.exceptions_off = shared.flags, shared.exceptions_off
+    before = shared.flags.epoch
+    built = StructureAnalyzer().walk(View(path, parts, shared.store, shared.flags, before), ctx)
     built.analyzed = {nid: replace(held, view=(held.view.path, held.view.parts)) for nid, held in built.analyzed.items()}  # type: ignore[arg-type]
-    return built, report
+    return built, report, [(column, rows.tolist()) for column, rows in shared.flags.since(before)]
 
 
 def _renumbered(built: Built, start: Mark, like: View) -> Built:

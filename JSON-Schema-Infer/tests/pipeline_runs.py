@@ -28,6 +28,7 @@ from jsinfer.decide.context import make_context
 from jsinfer.pipeline import infer
 from jsinfer.pipeline.infer import Emission, InferenceResult, ValueSource, run_pipeline
 from jsinfer.learn.trainer import CROSS_PATH_TECHNIQUES
+from jsinfer.robust.outliers import KIND, SCORE_THRESHOLD, OutlierDetector
 from jsinfer.structure.shared_defs import SharedDefinitionPass
 from tests.strategies import document_collections, json_values, schema_object_pointers, setting_values, shared_collections, tagged_objects, variant_collections
 
@@ -40,11 +41,15 @@ JUDGMENTS = {
 VALID_THRESHOLDS: dict[str, float] = {
     "lsh.keyset_jaccard": 0.5, "dbscan.eps": 0.5, "dbscan.min_samples": 2, "hdbscan.min_cluster_size": 2,
     "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2, "exclusion.min_confidence": 0.9,
+    "iforest.score": 0.6, "lof.score": 2.0, "lof.n_neighbors": 3,
 }  # fmt: skip
 
 
 PATH_BY_PATH: Final = {TECHNIQUES_PREFIX + technique: False for technique in CROSS_PATH_TECHNIQUES}
 """The settings of a run whose structure is read Path by Path: no Shared_Definition and no recursive one."""
+
+KEEP_ALL: Final = {TECHNIQUES_PREFIX + technique: False for technique in ("robust.isolation_forest", "robust.lof", "robust.mdl_exceptions")}
+"""The settings of a run that flags nothing: for a test whose statement is about every document it gave."""
 
 
 class Model:
@@ -80,6 +85,9 @@ def run_settings(draw: st.DrawFn) -> dict[str, Any]:
         **values, resources.MINHASH_PERM: perm, resources.LSH_BANDS: draw(st.sampled_from([1, 4, 8])), "variants.em_max_iter": draw(st.integers(1, 30)),
         "variants.max_components": draw(st.integers(1, 4)), "ingest.chunk_size": draw(st.integers(1, 60)),
         "soundness.max_passes": draw(st.integers(1, 3)), "workers": 1,
+        # At the default share a candidate sets nothing aside among fewer than a hundred values.
+        resources.EXCEPTIONS_MAX_SHARE: draw(st.sampled_from([0.01, 0.1, 0.5])), resources.EXCEPTIONS_MAX_FORMS: draw(st.sampled_from([1, 16])),
+        resources.IFOREST_N_ESTIMATORS: draw(st.sampled_from([5, 20])), resources.OUTLIERS_HASH_DIMS: draw(st.sampled_from([8, 64])),
     }  # fmt: skip
 
 
@@ -92,6 +100,26 @@ def _linked(draw: st.DrawFn) -> list[Any]:
     return [{"of": document} for document in documents] if draw(st.booleans()) else documents
 
 
+ODD: Final = (
+    {"zzz": [[1], [2]], "yyy": {"a": {"b": 1}}, "more": None}, {"id": "text", "name": "n1", "score": 3}, {"id": 1, "name": "n2", "score": 10**9},
+    {"id": 2, "name": None, "score": 1}, {"id": 3, "name": "n3", "score": 2, "at": "not a date"}, [1, 2, 3], "text",
+)  # fmt: skip
+"""Documents that do not belong among those of ``outlier_collections``: another shape, another type, a number far from the others."""
+
+
+@st.composite
+def outlier_collections(draw: st.DrawFn) -> list[Any]:
+    """Many documents of one shape, and one or two that do not belong (Requirement 17)."""
+    n = draw(st.integers(10, 45))
+    dated = draw(st.booleans())
+    documents: list[Any] = [
+        {"id": index, "name": f"n{index % 5}", "score": index % 10, **({"at": f"2024-01-{1 + index % 28:02d}"} if dated else {})} for index in range(n)
+    ]  # fmt: skip
+    for odd in draw(st.lists(st.sampled_from(ODD), min_size=1, max_size=2)):
+        documents.insert(draw(st.integers(0, len(documents))), odd)
+    return documents
+
+
 def run_collections() -> st.SearchStrategy[list[Any]]:
     """Document_Collections of at most 50 shallow documents: records, Variants, linked fields, arbitrary values, documents seen several times,
     and documents with one substructure at several Paths, near-duplicates of it, and recursive trees."""
@@ -100,7 +128,7 @@ def run_collections() -> st.SearchStrategy[list[Any]]:
     variants = variant_collections(max_objects=12).map(lambda held: held[0])
     tagged = tagged_objects(max_per_value=6).map(lambda held: held[0])
     shared = shared_collections().map(lambda held: held[0])
-    return st.one_of(document_collections(max_size=50), _linked(), variants, tagged, arbitrary, repeated, shared)
+    return st.one_of(document_collections(max_size=50), _linked(), variants, tagged, arbitrary, repeated, shared, outlier_collections())
 
 
 def _record_of(keyword: str) -> ProvenanceRecord:
@@ -124,9 +152,12 @@ class Run:
 def run(
     documents: Iterable[Any], values: Mapping[str, Any], models: Mapping[str, Any] | None = None, *,
     flagged: Iterable[int] = (), change: Callable[[SchemaModel], None] | None = None, files: Sequence[str] | None = None,
+    scores: Mapping[str, Any] | None = None,
 ) -> Run:  # fmt: skip
     """One run under ``values``. ``models`` are Decision_Models by artifact name that stand in for the bundle's.
-    With ``files`` the run reads those inputs, and ``documents`` is not used."""
+    With ``files`` the run reads those inputs, and ``documents`` is not used. ``flagged`` documents are put into
+    the run's FlagSet in place of the Outlier_Detector stage; ``scores`` are anomaly scores by Technique that
+    stand in for the ones the stage computes, for the Techniques in effect."""
     thresholds_read: dict[str, Any] = {}
     resources_read: dict[str, Any] = {}
     tokens: list[Any] = []
@@ -168,6 +199,9 @@ def run(
         patches.append(mock.patch.object(infer, "make_context", context))
     if flagged:
         patches.append(mock.patch.object(infer, "_detect_outliers", detect))
+    if scores is not None:
+        stub = lambda self, store, ctx: {name: np.asarray(scores[name], dtype=np.float64) for name in SCORE_THRESHOLD if ctx.in_effect(name, KIND)[0]}  # noqa: E731
+        patches.append(mock.patch.object(OutlierDetector, "document_scores", stub))
     for patch in patches:
         patch.start()
     try:

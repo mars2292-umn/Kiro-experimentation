@@ -40,6 +40,15 @@ schema under ``additionalProperties``. No record names the Technique, and
 every ``record_map_partition`` entry records the Fallback_Behavior, which
 partitions nothing. The Technique is never on without its prerequisite
 ``decide.mdl``.
+
+The three robustness Techniques (Requirement 17) are toggled with the others,
+on collections part of which hold documents that do not belong. With all
+three disabled the report holds no Flagged_Item. With Isolation Forest and
+Local Outlier Factor disabled no whole document is flagged, with MDL
+exception encoding disabled no value is, and the entry of a Flagged_Item names
+no disabled Technique. ``document_outlier`` is recorded once, at the root
+Path, and it and every ``value_exception`` entry record the Fallback_Behavior
+while no Technique that serves the kind is enabled.
 """
 
 from __future__ import annotations
@@ -71,6 +80,8 @@ EXCLUSION = "rules.exclusion"
 SHARED = "structure.shared_defs"
 RECURSION = "structure.recursion"
 HYBRID = "structure.hybrid_record_map"
+SCORES = ("robust.isolation_forest", "robust.lof")
+EXCEPTIONS = "robust.mdl_exceptions"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -183,6 +194,19 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
             check_fallback(kind, details.get("fallback"), "withheld" in details)
             fallen[kind] += 1
             withheld_at.setdefault(kind, set()).add("withheld" in details)
+
+    # Flagged_Items (17.6 to 17.8): none of a disabled Technique, and the two kinds record their Fallback_Behaviors.
+    items = result.report["outliers"]["items"]
+    for item in items:
+        assert not disabled & {reason["technique"] for reason in item["techniques"]}, item
+        assert item["kind"] == ("value" if {reason["technique"] for reason in item["techniques"]} == {EXCEPTIONS} else "document"), item
+    assert not disabled >= {*SCORES, EXCEPTIONS} or (items == [] and "abandoned" not in result.report["outliers"])
+    assert not disabled >= set(SCORES) or not [item for item in items if item["kind"] == "document"]
+    assert EXCEPTIONS not in disabled or not [item for item in items if item["kind"] == "value"]
+    (outlier,) = [entry for entry in result.report["decisions"] if entry["kind"] == "document_outlier"]
+    assert outlier["path"] == "$" and (outlier["method"] == "fallback") == ("fallback" in outlier["details"])
+    assert ("document_outlier" in off) == (disabled >= set(SCORES)) and ("value_exception" in off) == (EXCEPTIONS in disabled)
+    assert EXCEPTIONS in disabled or not [entry for entry in result.report["decisions"] if entry["kind"] == "value_exception" and entry["method"] == "fallback"]
 
     assert result.schema is not None
     recorded: Counter[str] = Counter()

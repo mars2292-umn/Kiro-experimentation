@@ -180,6 +180,7 @@ class InferenceContext:
     flags: FlagSet = field(default_factory=FlagSet)  # the Flagged_Items of the run
     docs: DocumentStore | None = None  # the documents, once ingested
     stages: StageRunner | None = None  # the stage runner of the pipeline; None outside a pipeline run
+    exceptions_off: bool = False  # outlier exclusion was abandoned (17.9): no candidate that rejects rows is built
 
     def enabled(self, technique: str) -> bool:
         """Whether the Run_Configuration enables the Technique, whatever Decision_Point it is asked at."""

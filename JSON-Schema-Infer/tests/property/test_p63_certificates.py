@@ -31,7 +31,7 @@ from jsinfer.core.schema_model import split_pointer
 from jsinfer.io.ingest import documents_to_jsonl, sha256
 from jsinfer.io.validator import Validator
 from tests.conftest import REPO_ROOT, write_bundle
-from tests.pipeline_runs import VALID_THRESHOLDS, run_collections, run_settings
+from tests.pipeline_runs import KEEP_ALL, VALID_THRESHOLDS, run_collections, run_settings
 
 ODD: list[Any] = ["an odd string", -98765.5, [["odd"]]]
 """The documents added and flagged. A schema of the others rejects at least one of them, unless it takes every type."""
@@ -112,7 +112,7 @@ def test_a_certificate_checks_exactly_when_its_claim_holds(
     source = folder / "in.jsonl"
     source.write_bytes(documents_to_jsonl(held))
     for runner, workers, name in zip(setting.runners, (1, 2), ("first", "second"), strict=True):
-        runner.run(input=str(source), flagged=flagged, out=str(folder / name), values={**values, "model_bundle": setting.bundle, "workers": workers})
+        runner.run(input=str(source), flagged=flagged, out=str(folder / name), values={**values, **KEEP_ALL, "model_bundle": setting.bundle, "workers": workers})
     out = folder / "first"
     certificate = (out / "certificate.json").read_bytes()
     assert certificate == (folder / "second/certificate.json").read_bytes()

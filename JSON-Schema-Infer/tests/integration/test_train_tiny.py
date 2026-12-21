@@ -140,9 +140,13 @@ def test_runs_with_and_without_the_models_are_sound_and_certified(tmp_path: Path
         for file, content in result.files().items():
             (out / file).write_bytes(content)
         checked = certify(out / "certificate.json", [data], out, workers=1)
-        assert (checked.documents, checked.flagged) == (len(DOCUMENTS), 0)
+        # The tiny bundle holds outlier Learned_Thresholds, fitted on very little: its run sets documents aside. The empty one flags none.
+        flagged = json.loads(result.certificate)["flagged"]
+        assert (checked.documents, checked.flagged) == (len(DOCUMENTS) - len(flagged), len(flagged)) and len(flagged) < len(DOCUMENTS)
+        assert name == "tiny" or flagged == []
+        assert flagged == sorted({item["document"] for item in result.report["outliers"]["items"]})
         compiled = validator.compile(result.document)
-        assert all(validator.is_valid(compiled, document) for document in DOCUMENTS)
+        assert all(validator.is_valid(compiled, document) for index, document in enumerate(DOCUMENTS) if index not in flagged)
         assert jsinfer.infer_files([data], config).schema_bytes == result.schema_bytes
 
     sources = {name: [entry["cutoff"]["source"] for entry in result.report["decisions"] if entry.get("cutoff")] for name, result in found.items()}

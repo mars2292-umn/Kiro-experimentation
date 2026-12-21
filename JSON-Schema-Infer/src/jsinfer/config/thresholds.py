@@ -121,6 +121,14 @@ register(ThresholdSpec("tagged.branch_support", "rules.decision_trees", "discrim
 EXCLUSION_RULE_F1: Final = "F1 of emitted Exclusion_Rules against the source schema"
 register(ThresholdSpec("exclusion.min_confidence", "rules.exclusion", "exclusion_rule", EXCLUSION_RULE_F1, (0.0, 1.0), grid=quantiles_of("exclusion.min_confidence")))
 
+# The Outlier_Detector (Requirement 17 criterion 1): the anomaly score above which a document is flagged, for each of
+# the two Techniques, and the neighbourhood of the Local Outlier Factor. An Isolation Forest score lies in (0, 1].
+OUTLIER_FLAG_F1: Final = "F1 of flagging the corrupt documents"
+LOF_NEIGHBORS_GRID: Final = (5, 10, 20, 35, 50)
+register(ThresholdSpec("iforest.score", "robust.isolation_forest", "document_outlier", OUTLIER_FLAG_F1, (0.0, 1.0), grid=quantiles_of("iforest.score")))
+register(ThresholdSpec("lof.score", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (0.0, 1e9), grid=quantiles_of("lof.score")))
+register(ThresholdSpec("lof.n_neighbors", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (1, 1_000), integer=True, grid=lambda val: list(LOF_NEIGHBORS_GRID)))
+
 
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""

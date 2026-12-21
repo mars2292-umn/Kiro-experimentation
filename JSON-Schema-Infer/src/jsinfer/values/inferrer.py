@@ -26,6 +26,26 @@ A string-candidate source is a function ``source(strings, ctx)`` from the
 distinct strings of the Path, with their counts, to the candidates it
 offers; it is asked only while its Technique is in effect.
 
+Exceptions (17.2), while MDL exception encoding is in effect and the view is
+of one column (``robust.outliers.exceptions_offered``):
+
+- ``decide_type_exception``, which the walk calls before anything else is
+  decided at a Path that holds two or more kinds of value: for each kind
+  held by few enough of the values (``exceptions.max_share``), the candidate that flags the
+  values of the kind competes with widening, both scored as Naive_Merge
+  schemas. Integers and numbers are one kind here: an integer is a number,
+  and their mix is no anomaly;
+- in step 3, a candidate that rejects few enough of the strings is not
+  left out: it is offered as a candidate that rejects those rows, beside
+  the ones that reject nothing, or beside no Constraint when there are none;
+- in step 7, the candidate of ``bounds`` that sets the most extreme number
+  aside.
+
+The rows of a selected candidate become Flagged_Items at once
+(``robust.outliers.flag_rows``), and what is decided after it at the Path
+is decided without them. ``ScalarNode.flagged`` tells the walk that its
+view has lost rows.
+
 ``key_constraint`` does steps 2 to 4 and 6 for the keys of a Map Path, with
 Format detection as the one source, and gives the Constraint the Map emits
 under ``propertyNames``. ``decide_array_bounds`` and ``decide_map_bounds``
@@ -41,7 +61,7 @@ from typing import TYPE_CHECKING, Any, Final
 import numpy as np
 
 from jsinfer.config.resources import PATTERNS_ATTEMPT_BUDGET
-from jsinfer.core.jsonvalue import JType
+from jsinfer.core.jsonvalue import JType, type_names
 from jsinfer.core.provenance import ProvenanceRecord, Support, laplace
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.schema_model import SchemaNode
@@ -49,6 +69,7 @@ from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, DecisionEngine, DecisionPoint
 from jsinfer.io.validator import CompileError
 from jsinfer.decide.support import pattern_support
+from jsinfer.robust.outliers import EXCEPTION_KIND, EXCEPTIONS, WIDEN, exceptions_fallback, exceptions_offered, few, flag_rows
 from jsinfer.values import formats, induction, latent
 from jsinfer.values.bounds import BoundDecision, decide_bounds
 from jsinfer.values.enums import EnumDecision, decide_enum
@@ -127,6 +148,43 @@ class ScalarNode:
     records: dict[str, ProvenanceRecord]  # the record of each keyword of `node`
     closed_enum: bool = False  # the walk gives a Closed_Enum a branch of its own beside arrays or objects
     latent_type: str | None = None
+    flagged: bool = False  # rows of the view became Flagged_Items on the way
+
+
+TYPE_STEP: Final = "type"
+_KIND_OF: Final = np.array([int(JType.NUMBER) if kind is JType.INTEGER else int(kind) for kind in JType], dtype=np.int64)
+"""By JType, the kind of value the type step tells apart: an integer is a number."""
+
+
+def decide_type_exception(view: View, ctx: InferenceContext) -> View:
+    """Flag-or-widen for the kinds of value at a Path (17.2); returns the view without the rows it flagged.
+
+    Nothing is decided at a Path of one kind, and nothing when no kind is held by few enough of the values.
+    While the Technique is not in effect the Fallback_Behavior, widen, is recorded where it would have decided.
+    """
+    from jsinfer.pipeline.naive_merge import naive_node  # the pipeline package imports this module
+
+    kinds = _KIND_OF[view.array("jtype").astype(np.int64)]
+    present, counts = np.unique(kinds, return_counts=True)
+    if len(present) < 2:  # noqa: PLR2004
+        return view
+    if not exceptions_offered(view, ctx):
+        exceptions_fallback(view, ctx, TYPE_STEP)
+        return view
+    rare = [(int(kind), int(count)) for kind, count in zip(present.tolist(), counts.tolist(), strict=True) if few(int(count), len(kinds), ctx)]
+    if not rare:
+        return view
+    engine = ctx.engine
+    assert engine is not None
+    names = {kind: type_names([JType(kind)])[0] for kind in present.tolist()}
+    candidates = [Candidate(EXCEPTIONS, (0,), naive_node(view), WIDEN)]
+    for kind, _ in rare:
+        candidates.append(Candidate(EXCEPTIONS, (1, kind), naive_node(view.subset(kinds != kind)), f"flag: {names[kind]}", rejects=np.flatnonzero(kinds == kind)))
+    held = {names[kind]: int(count) for kind, count in zip(present.tolist(), counts.tolist(), strict=True)}
+    decision = engine.resolve(DecisionPoint(EXCEPTION_KIND, view.path, {"step": TYPE_STEP, "values": held}), candidates, view)
+    if len(decision.rejects):
+        return flag_rows(view, decision.rejects, ctx, decision, loosened=["type"])
+    return view
 
 
 def collect_candidates(strings: Strings, ctx: InferenceContext, sources: list[tuple[str, Source]]) -> list[StringCandidate]:
@@ -152,6 +210,14 @@ def rejected_count(candidate: StringCandidate, strings: Strings, ctx: InferenceC
         return sum(strings.values())
 
 
+def _failing_rows(candidate: StringCandidate, view: View, ctx: InferenceContext) -> np.ndarray:
+    """The positions of the string rows of ``view`` that the candidate rejects."""
+    check = ctx.validator.satisfies_format if candidate.keyword == "format" else ctx.validator.matches_pattern
+    ids = view.array("value")
+    failing = [value_id for value_id in np.unique(ids).tolist() if not check(candidate.value, view.store.values[value_id])]
+    return np.flatnonzero(np.isin(ids, failing))
+
+
 def select_string_constraint(
     view: View, strings: Strings, ctx: InferenceContext, sources: list[tuple[str, Source]] | None = None, wrap: Wrap = _string_node
 ) -> tuple[StringCandidate, ProvenanceRecord] | None:
@@ -160,30 +226,58 @@ def select_string_constraint(
     ``view`` holds the rows the candidates are scored on: the string rows,
     or the objects of a Map Path when the strings are their keys.
     """
+    return _select_string(view, strings, ctx, SOURCES if sources is None else sources, wrap, exceptions=False)[0]
+
+
+def _select_string(
+    view: View, strings: Strings, ctx: InferenceContext, sources: list[tuple[str, Source]], wrap: Wrap, *, exceptions: bool
+) -> tuple[tuple[StringCandidate, ProvenanceRecord] | None, View]:
+    """Steps 3 and 4, and the view the selection leaves: without the rows a selected candidate rejects.
+
+    With ``exceptions``, ``view`` holds the string rows themselves, and a candidate that rejects few enough
+    of them is offered as rejecting them (17.2).
+    """
     engine = ctx.engine
     assert engine is not None
-    sources = SOURCES if sources is None else sources
     survivors: list[StringCandidate] = []
+    failing: list[tuple[StringCandidate, int]] = []
     for candidate in collect_candidates(strings, ctx, sources):
         rejected = rejected_count(candidate, strings, ctx)
         if rejected:
-            ctx.report.rejected(
-                candidate.keyword, view.path, candidate.value, REJECTS_STRINGS, details={"technique": candidate.technique, "rejected_strings": rejected, **candidate.details}
-            )  # fmt: skip
+            failing.append((candidate, rejected))
         else:
             survivors.append(candidate)
-    if not survivors:
+    n = sum(strings.values())
+    bearing = [candidate for candidate, rejected in failing if exceptions and few(rejected, n, ctx)]
+
+    def left_out(selected: StringCandidate | None) -> None:
+        for candidate, rejected in failing:
+            if candidate is not selected:
+                ctx.report.rejected(
+                    candidate.keyword, view.path, candidate.value, REJECTS_STRINGS, details={"technique": candidate.technique, "rejected_strings": rejected, **candidate.details}
+                )  # fmt: skip
+
+    if not survivors and not bearing:
+        left_out(None)
         if not any(ctx.in_effect(technique, KIND)[0] for technique, _ in sources) and sources is not KEY_SOURCES:  # type: ignore[misc]
             engine.resolve(DecisionPoint(KIND, view.path), [], view)  # the Fallback_Behavior: none
-        return None
+        return None, view
     offered = [Candidate(c.technique, (c.keyword, c.value), wrap({c.keyword: c.value}), c.label) for c in survivors]
+    offered += [Candidate(c.technique, (c.keyword, c.value), wrap({c.keyword: c.value}), c.label, rejects=_failing_rows(c, view, ctx)) for c in bearing]
+    if not survivors:
+        offered.insert(0, Candidate(None, (), wrap({}), NONE))  # what the rejecting candidates compete with: no Constraint
     decision = engine.resolve(DecisionPoint(KIND, view.path), offered, view)
-    selected = next(c for c in survivors if c.label == decision.outcome)
+    selected = next((c for c in [*survivors, *bearing] if c.label == decision.outcome), None)
+    left_out(selected)
+    if selected is None:
+        return None, view
+    if len(decision.rejects):
+        view = flag_rows(view, decision.rejects, ctx, decision, loosened=[selected.keyword])
+        n = len(view)
     details: dict[str, Any] = dict(selected.details)
     if selected.keyword == "pattern" and not in_fragment(selected.value):
         details["pattern_fragment"] = False
-    n = sum(strings.values())
-    return selected, decision.template.record(Support(n, n), details=details)
+    return (selected, decision.template.record(Support(n, n), details=details)), view
 
 
 def select_induced_pattern(
@@ -257,19 +351,25 @@ class ValueInferrer:
         kw: dict[str, Any] = {"type": typed[0]}
         records: dict[str, ProvenanceRecord] = {"type": typed[1]}
 
+        exceptions = exceptions_offered(view, ctx)
+        flagged = False
         string_rows = scalars.of_type(JType.STRING)
         strings = _strings(string_rows)
         latent_type: str | None = None
         selected: StringCandidate | None = None
         shared: dict[str, Any] = {}
         if strings:
+            chosen, kept = _select_string(string_rows, strings, ctx, SOURCES, _string_node, exceptions=exceptions)
+            if kept is not string_rows:
+                # The selected Format or Pattern set strings aside: what follows is decided without them.
+                flagged, string_rows, scalars = True, kept, scalars.refreshed()
+                strings = _strings(string_rows)
             n = len(string_rows)
             if ctx.in_effect(latent.TECHNIQUE, KIND)[0]:  # type: ignore[misc]
                 latent_type = latent.latent_type(strings, ctx.validator)
             if latent_type is not None:
                 kw[latent.ANNOTATION] = latent_type
                 records[latent.ANNOTATION] = ProvenanceRecord(latent.TECHNIQUE, Support(n, n), laplace(n, n))
-            chosen = select_string_constraint(string_rows, strings, ctx)
             if chosen is not None:
                 selected = chosen[0]
                 kw[selected.keyword], records[selected.keyword] = selected.value, chosen[1]
@@ -277,12 +377,12 @@ class ValueInferrer:
 
         numbers = scalars.subset(np.isin(scalars.array("jtype"), (int(JType.INTEGER), int(JType.NUMBER))))
 
-        def bounds(within: InferenceContext) -> list[BoundDecision]:
+        def bounds(within: InferenceContext, exceptions: bool = False) -> list[BoundDecision]:
             """The bounds of the Path when it is not a Closed_Enum, decided and recorded in ``within``."""
             found: list[BoundDecision] = []
             if len(numbers):
                 quantities = [view.store.values[value_id] for value_id in numbers.array("value").tolist()]
-                found += decide_bounds(quantities, numbers.array("doc").tolist(), "number", within, path=view.path)
+                found += decide_bounds(quantities, numbers.array("doc").tolist(), "number", within, path=view.path, exceptions=exceptions)
             if strings and not (selected is not None and selected.keyword == "format"):
                 # Under a Pattern of the fragment the strings are coded by their decomposition, not by their length.
                 coded = not (selected is not None and in_fragment(selected.value))
@@ -304,9 +404,16 @@ class ValueInferrer:
                 if chosen is not None:
                     selected = chosen[0]
                     kw[selected.keyword], records[selected.keyword] = selected.value, chosen[1]
-            for bound in bounds(ctx):
+            for bound in bounds(ctx, exceptions):
+                if bound.rejected:
+                    flag_rows(numbers, bound.rejected, ctx, bound.decision, loosened=[bound.keyword])
+                    flagged = True
                 _apply(bound, kw, records)
-        return ScalarNode(SchemaNode(kw=kw), records, enum.closed, latent_type)
+        if flagged:
+            retyped = type_constraint(scalars.refreshed())
+            assert retyped is not None  # a candidate that rejects rows leaves rows
+            kw["type"], records["type"] = retyped
+        return ScalarNode(SchemaNode(kw=kw), records, enum.closed, latent_type, flagged)
 
     def key_constraint(self, view: View, ctx: InferenceContext) -> tuple[StringCandidate, ProvenanceRecord] | None:
         """The Format or Pattern of the keys of the non-flagged objects of a Map Path, with its record, or ``None``.

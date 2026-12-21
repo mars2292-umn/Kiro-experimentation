@@ -15,6 +15,7 @@ from jsinfer.core.report import ReportBuilder
 OTHER_RANGES = {
     "variants.em_tol": (1e-12, None), "split.train": (None, None), "split.val": (None, None), "split.heldout": (None, None),
     "split.max_cutoff": (1e-6, 1.0), "nearest.ref_depth": (0, None), "bench.run_timeout_s": (1e-3, None), "bench.certify_max_documents": (0, None),
+    "exceptions.max_share": (1e-9, 0.5),
 }  # fmt: skip
 """The parameters that are no count from 1 up."""
 
@@ -27,6 +28,7 @@ def test_the_registered_parameters_and_their_defaults() -> None:
         "patterns.max_alternatives": 4, "patterns.attempt_budget": 200, "fpgrowth.min_support": 2, "fpgrowth.max_itemsets": 2_000,
         "trees.max_depth": 4, "trees.max_values": 32, "exclusion.max_members": 64, "exclusion.max_cliques": 2_000,
         "shared_defs.max_sites": 64, "shared_defs.max_rounds": 32, "shared_defs.max_merges": 16, "hybrid.max_fields": 64,
+        "outliers.hash_dims": 256, "iforest.n_estimators": 200, "exceptions.max_forms": 16, "exceptions.max_share": 0.01,
         "soundness.max_passes": 5, "certify.max_rejections": 20, "subschema.comparisons": 10000, "subschema.samples": 2000,
         "synth.collections_per_schema": 3, "synth.doc_attempts": 50, "synth.max_depth": 6, "synth.max_nodes": 2000, "synth.max_schema_nodes": 200000,
             "ece.bins": 15, "train.max_schemas": 2000, "train.grid_steps": 32,

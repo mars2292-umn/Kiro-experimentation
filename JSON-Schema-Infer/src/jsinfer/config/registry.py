@@ -163,9 +163,9 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("values.enum_estimation", "must", implemented=True),
     technique("values.bounds", "must", implemented=True),
     # Robustness
-    technique("robust.isolation_forest", "should"),
-    technique("robust.lof", "should", sample_param="sample.lof"),
-    technique("robust.mdl_exceptions", "should"),
+    technique("robust.isolation_forest", "should", implemented=True, thresholds=("iforest.score",)),
+    technique("robust.lof", "should", sample_param="sample.lof", implemented=True, thresholds=("lof.n_neighbors", "lof.score")),
+    technique("robust.mdl_exceptions", "should", implemented=True),
     technique("robust.change_point", "could", sample_param="sample.changepoint"),
     # Decisions
     technique("decide.mdl", "must", implemented=True),
