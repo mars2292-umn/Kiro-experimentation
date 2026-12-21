@@ -2418,9 +2418,17 @@ expect = ["entry.rs", "postcondition not satisfied"]
 id = "intake-attributed-to-partition-zero"
 kills = "KernelOps::intake's outcome on the bound Kernel (R10.5, R10.7; 2026-11-21): the event's violation is attributed to the source Partition the caller named"
 file = "crates/rsk-kernel/src/arch/bound.rs"
-find = "            self.kernel.intake(&self.cfg, t, source_partition, now, offender);\n"
-replace = "            self.kernel.intake(&self.cfg, t, 0, now, offender);\n"
+find = "            self.kernel.intake(&self.cfg, t, source_partition, at, offender);\n"
+replace = "            self.kernel.intake(&self.cfg, t, 0, at, offender);\n"
 expect = ["bound.rs", "postcondition not satisfied"]
+
+[[mutation]]
+id = "intake-late-event-at-the-given-instant"
+kills = "KernelOps::intake on the bound Kernel (audit of 2026-12-20, H6; K-36): an event after the Operating_Duration is taken in at the duration's end, the Kernel logic's intake being called within it"
+file = "crates/rsk-kernel/src/arch/bound.rs"
+find = "            let at = if now > self.cfg.operating_duration { self.cfg.operating_duration } else { now };\n"
+replace = "            let at = now;\n"
+expect = ["bound.rs", "precondition not satisfied"]
 
 [[mutation]]
 id = "message-copy-writes-zero"
@@ -5002,11 +5010,20 @@ expect = ["front_v.rs"]
 package = "rsk-analyzer"
 
 [[mutation]]
+id = "front-site-cost-without-the-unlock-entry"
+kills = "resolve_task (R29.2 as amended 2026-12-20; audit H7): a site on a Resource costs its WCET and both the lock's and the unlock's entry (`cs_site_ok`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "            Some(v) => match plus(v, p.lock_out) {\n"
+replace = "            Some(v) => match plus(v, 0) {\n"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
 id = "front-site-ceiling-is-zero"
 kills = "resolve_task (R29.2; 2026-11-29): a site carries the Ceiling of its Resource (`cs_site_ok`); with 0 it would block no Task"
 file = "crates/rsk-analyzer/src/front_v.rs"
-find = "        sites.push(Site { task: i, ceiling: f.resources[res].ceiling, wcet: recs[k].wcet, endpoint: false });"
-replace = "        sites.push(Site { task: i, ceiling: 0, wcet: recs[k].wcet, endpoint: false });"
+find = "        sites.push(Site { task: i, ceiling: f.resources[res].ceiling, wcet, endpoint: false });"
+replace = "        sites.push(Site { task: i, ceiling: 0, wcet, endpoint: false });"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
 
@@ -10059,8 +10076,8 @@ prover = "lean"
 id = "lean-timing-bound-one-less"
 kills = "copy_analysis (Tab/Qemu/WitnessAnalysis.lean, 2026-12-16): the response bounds are the ones the compiled analysis returns, to the tick"
 file = "proofs/aeneas/lean/Tab/Qemu/WitnessAnalysis.lean"
-find = "[(249220, true), (291560, true), (300880, true),\n"
-replace = "[(249220, true), (291560, true), (300879, true),\n"
+find = "[(249820, true), (292160, true), (300880, true),\n"
+replace = "[(249820, true), (292160, true), (300879, true),\n"
 expect = ["Tab/Qemu/WitnessAnalysis.lean"]
 prover = "lean"
 
@@ -10093,10 +10110,10 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-timing-bound-tighter-than-the-verdict"
-kills = "Met (Tab/Qemu/WitnessTiming.lean, 2026-12-16): the bound the theorems give is the Analyzer's 249,220 ticks (250,000 until 2026-12-20), not one less"
+kills = "Met (Tab/Qemu/WitnessTiming.lean, 2026-12-16): the bound the theorems give is the Analyzer's 249,820 ticks (250,000 until 2026-12-20), not one less"
 file = "proofs/aeneas/lean/Tab/Qemu/WitnessTiming.lean"
-find = "x.jl 0 = some a ∧ x.now < a + 249220\n"
-replace = "x.jl 0 = some a ∧ x.now < a + 249219\n"
+find = "x.jl 0 = some a ∧ x.now < a + 249820\n"
+replace = "x.jl 0 = some a ∧ x.now < a + 249819\n"
 expect = ["Tab/Qemu/WitnessTiming.lean"]
 prover = "lean"
 

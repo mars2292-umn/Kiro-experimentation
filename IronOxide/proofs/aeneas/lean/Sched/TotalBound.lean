@@ -162,15 +162,17 @@ theorem bintake_total (t sp off : U8) (now : U64) (hb : BT b) :
     · split
       · step as ⟨ tc, htc ⟩
         split
-        · split
+        · refine WP.spec_bind (Pₘ := fun n : U64 => n.val ≤ 4611686018427387904) ?_ (fun n hn => ?_)
+          · split
+            · exact (WP.spec_ok _).mpr (by omega)
+            · exact (WP.spec_ok _).mpr (by scalar_tac)
           · refine WP.spec_bind (Pₘ := fun o : U8 => o.val < NT.val) ?_ (fun o ho => ?_)
             · split
               · exact (WP.spec_ok _).mpr (by scalar_tac)
               · exact (WP.spec_ok _).mpr (by scalar_tac)
-            · refine WP.spec_bind (intake_kt b.kernel b.cfg t sp o now hb.kt hb.ct (by scalar_tac)
-                (by scalar_tac) ho (by scalar_tac)) (fun k hk => ?_)
+            · refine WP.spec_bind (intake_kt b.kernel b.cfg t sp o n hb.kt hb.ct (by scalar_tac)
+                (by scalar_tac) ho hn) (fun k hk => ?_)
               exact (WP.spec_ok _).mpr ⟨hk, rfl⟩
-          · exact (WP.spec_ok _).mpr ⟨hb.kt, rfl⟩
         · exact (WP.spec_ok _).mpr ⟨hb.kt, rfl⟩
       · exact (WP.spec_ok _).mpr ⟨hb.kt, rfl⟩
     · exact (WP.spec_ok _).mpr ⟨hb.kt, rfl⟩) (fun _ h => ((bound_intake_bp h).kr hb.ok).1)

@@ -18,7 +18,7 @@ Read in full: `docs/verification_plan.md` (its dated history and sections 5 and 
 
 | Section | Area | Identifiers |
 |---|---|---|
-| 1 | The Kernel (flight code) | K-1 to K-35 |
+| 1 | The Kernel (flight code) | K-1 to K-36 |
 | 2 | Hardware_Model, Target tables, layout | HM-1 to HM-7 |
 | 3 | Partition API | API-1 to API-5 |
 | 4 | Build-time tools | GEN-1 to 3, CC-1 to 4, LK-1 to 7, AN-1 to 4, PC-1 to 2, LT-1 to 2 |
@@ -208,6 +208,12 @@ All found by reading unless noted.
 - *What:* the entry that pends a dispatch disarms the executing Job's Budget event. When a response then dropped that Release before the vector was taken, the event was armed again from the Job's remaining Budget at its last charge. An intake takes no charge, so the cycles run since were not subtracted: the event, and the report of an Overrun, came late by them. The account itself was right, and the next charge counted them.
 - *Corrected:* `settle` keeps the disarmed event in its slot (`Slots::hold`) and arms it again as it was (`Slots::restore`).
 - *Assured now:* Verus, `settle`'s contract, with three mutants; Lean, `withdrawn_event_restored` (`Sched/Withdrawn.lean`) on the extracted code, with one mutant, and `held_or_put_back`, `withdrawal_restores` and `entries_leave_slot` (`Sched/HeldEvent.lean`), by which no entry in between touches the slot, with three; a host test (`a_withdrawn_dispatch_leaves_the_budget_event_where_it_was_r18_2`, rsk-loom). Not run on the rig.
+
+**K-36. An interrupt source's event after the operating duration left its vector enabled (2026-12-20).**
+- *Found by:* reading (the audit of 2026-12-20, H6), then the entry cores run on the host with the demo's configuration. Not seen on a board.
+- *What:* `Bound::intake` did nothing for an event later than the operating duration and recorded no mask, where `timer_event` and `observe` read such a time as the end of the duration. The entry then cleared the pending bit and enabled the source's vector again. The source's Task is never released after the duration, so nothing clears the source's event: the vector pends again at once. Intake vectors and the time base are at one level, so the lower exception number is taken first. On the nRF52840 configurations of the demo and of the pacemaker the source (IRQ 6) is below the time base (IRQ 8), and one event of the source after the duration, before the timer entry of its end is taken, could keep that entry from running: no safe state, and by reading no watchdog feed either. On QEMU the time base has the lower number.
+- *Corrected:* `Bound::intake` takes an event after the operating duration in at the duration's end, as the other two do. The Kernel logic then makes no Release (its Job could not complete within the duration, R10.1 read with R9.9) and leaves the source masked (DD-06), so the entry leaves the vector disabled. A Release_Signal raise and an Endpoint send that releases go through the same function, so after the duration they too are taken in at its end (by reading; the test covers the interrupt's entry).
+- *Assured now:* Verus, `spec_intake_of` restated (the outcome of the Kernel logic's intake at the given instant, or at the duration's end when the instant is later; before, "unchanged" in the second case); Lean, the regenerated translation and `bound_intake` (`Sched/Endpoint.lean`) with the lemmas over it; a host test on the entry cores (`an_intake_after_the_operating_duration_leaves_its_source_masked`, `arch/cm4/chain_test.rs`): at 5,000,000, 5,000,001 and 6,000,000 ticks the vector is left disabled, the source masked, no dispatch pended, and the next timer entry enters the safe state. One mutant (`intake-late-event-at-the-given-instant`). Not run on the rig; the flight binaries change.
 
 ## 2. The Hardware_Model, the Target tables and the layout
 

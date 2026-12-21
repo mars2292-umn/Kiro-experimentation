@@ -772,7 +772,7 @@ theorem bintake_hi {t sp off : U8} {now : U64} (hw : CfgW cfg0) (hr : RelOk cfg0
     HI cfg0 b' := by
   have hwb : CfgW b.cfg := by rw [hi.1]; exact hw
   have hrb : RelOk b.cfg := by rw [hi.1]; exact hr
-  obtain ⟨hc, e | ⟨off1, hk⟩⟩ := bound_intake h
+  obtain ⟨hc, e | ⟨_, off1, _, hk⟩⟩ := bound_intake h
   · exact hi.same hc e
   · exact hi.kp hc (intake_kp hwb hrb hk)
 

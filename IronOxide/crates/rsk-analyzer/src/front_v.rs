@@ -1531,13 +1531,25 @@ pub open spec fn window_ticks(t: TaskF) -> u64 {
     }
 }
 
-/// Site `s` of Task `i` (R28.2, R29.2): the WCET of the site's record and
-/// the Ceiling of its Resource.
-pub open spec fn cs_site_ok(f: Front, recs: Seq<Rec>, b: Build, o: Opts, i: int, sites: Seq<Site>, site_rec: Seq<usize>, site_res: Seq<usize>, s: int) -> bool {
+/// Site `s` of Task `i` (R28.2, R29.2): the WCET of the site's record with
+/// the lock's two Kernel entries, and the Ceiling of its Resource.
+///
+/// 2026-12-20 (the audit of that day, H7; R29.2 amended): a site's record
+/// is the execution from the lock's return to the unlock's entry. While
+/// the Critical_Section blocks a higher Task, the unlock's entry is still
+/// to come, and the lock's own entry may be in progress when that Task
+/// arrives; the run of the timing proof spends both from the section's
+/// allowance (`Sched/Run.lean`, `lock` and `unlock`). Until this date the
+/// site's WCET was the record's alone. `p` holds the charged parameters,
+/// so each of the two is a whole entry.
+pub open spec fn cs_site_ok(f: Front, recs: Seq<Rec>, b: Build, o: Opts, p: Params, i: int, sites: Seq<Site>, site_rec: Seq<usize>, site_res: Seq<usize>, s: int) -> bool {
     let t = f.tasks@[i];
     &&& picked(recs, b, f.cpu_hz, o, t.cs_sites@[s]@, site_rec[s] as int)
     &&& res_first(f, t.partition@, t.cs_sites@[s]@, site_res[s] as int)
-    &&& sites[s] == Site { task: i as usize, ceiling: f.resources@[site_res[s] as int].ceiling, wcet: recs[site_rec[s] as int].wcet, endpoint: false }
+    &&& sites[s].task == i as usize
+    &&& sites[s].ceiling == f.resources@[site_res[s] as int].ceiling
+    &&& sites[s].wcet as int == recs[site_rec[s] as int].wcet as int + p.lock_in as int + p.lock_out as int
+    &&& !sites[s].endpoint
 }
 
 /// Endpoint role `r` of Task `i` (R40.2): its operations per Job and its
@@ -1570,7 +1582,7 @@ pub open spec fn one_ok(f: Front, recs: Seq<Rec>, b: Build, o: Opts, p: Params, 
     &&& x.site_res@.len() == t.cs_sites@.len()
     &&& x.ops@.len() == t.endpoint_roles@.len()
     &&& x.sites@.len() == t.cs_sites@.len() + 2 * t.endpoint_roles@.len()
-    &&& forall|s: int| 0 <= s < t.cs_sites@.len() ==> #[trigger] cs_site_ok(f, recs, b, o, i, x.sites@, x.site_rec@, x.site_res@, s)
+    &&& forall|s: int| 0 <= s < t.cs_sites@.len() ==> #[trigger] cs_site_ok(f, recs, b, o, p, i, x.sites@, x.site_rec@, x.site_res@, s)
     &&& forall|r: int| 0 <= r < t.endpoint_roles@.len() ==> #[trigger] role_ok(f, p, i, x.sites@, x.ops@, r)
     &&& forall|k: int| 0 <= k < x.sites@.len() ==> (#[trigger] x.sites@[k]).task == i
 }
@@ -1590,6 +1602,9 @@ pub enum Refusal {
     NoSiteRecord(usize, usize),
     /// R28.1: the Task's site names no Resource of its Partition.
     NoResource(usize, usize),
+    /// R29.6: the Task's site (the second index) with the lock's two
+    /// entries exceeds 64 bits.
+    SiteCost(usize, usize),
     /// R29.6: the Task's Endpoint cost, its period, its deadline.
     EndpointCost(usize),
     Period(usize),
@@ -1616,6 +1631,9 @@ pub open spec fn refusal_true(x: Refusal, f: Front, recs: Seq<Rec>, b: Build, o:
             && forall|j: int| !cand(recs, b, f.cpu_hz, o.allow_placeholders, f.tasks@[i as int].cs_sites@[s as int]@, j),
         Refusal::NoResource(i, s) => i < n && s < f.tasks@[i as int].cs_sites@.len()
             && forall|q: int| !res_match(f, f.tasks@[i as int].partition@, f.tasks@[i as int].cs_sites@[s as int]@, q),
+        Refusal::SiteCost(i, s) => i < n && s < f.tasks@[i as int].cs_sites@.len()
+            && exists|k: int| #[trigger] picked(recs, b, f.cpu_hz, o, f.tasks@[i as int].cs_sites@[s as int]@, k)
+                && recs[k].wcet as int + p.lock_in as int + p.lock_out as int > terms::u64_max(),
         Refusal::EndpointCost(i) => i < n && exists|ops: Seq<u64>, m: int| #[trigger] cost_over(f, p, i as int, ops, m),
         Refusal::Period(i) => i < n && f.tick_hz > 0 && (window_ticks(f.tasks@[i as int]) as int * f.cpu_hz as int) / (f.tick_hz as int) > terms::u64_max(),
         Refusal::Deadline(i) => i < n && f.tick_hz > 0 && (f.tasks@[i as int].deadline_ticks as int * f.cpu_hz as int) / (f.tick_hz as int) > terms::u64_max(),
@@ -1657,7 +1675,7 @@ pub fn resolve_task(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts, p: Params, 
             sites@.len() == s,
             site_rec@.len() == s,
             site_res@.len() == s,
-            forall|q: int| 0 <= q < s ==> #[trigger] cs_site_ok(*f, recs@, *b, *o, i as int, sites@, site_rec@, site_res@, q),
+            forall|q: int| 0 <= q < s ==> #[trigger] cs_site_ok(*f, recs@, *b, *o, p, i as int, sites@, site_rec@, site_res@, q),
             forall|k: int| 0 <= k < sites@.len() ==> (#[trigger] sites@[k]).task == i,
         decreases ncs - s,
     {
@@ -1672,13 +1690,20 @@ pub fn resolve_task(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts, p: Params, 
         let ghost old_sites = sites@;
         let ghost old_rec = site_rec@;
         let ghost old_res = site_res@;
-        sites.push(Site { task: i, ceiling: f.resources[res].ceiling, wcet: recs[k].wcet, endpoint: false });
+        let wcet = match plus(recs[k].wcet, p.lock_in) {
+            Some(v) => match plus(v, p.lock_out) {
+                Some(w) => w,
+                None => return Err(Refusal::SiteCost(i, s)),
+            },
+            None => return Err(Refusal::SiteCost(i, s)),
+        };
+        sites.push(Site { task: i, ceiling: f.resources[res].ceiling, wcet, endpoint: false });
         site_rec.push(k);
         site_res.push(res);
         proof {
-            assert forall|q: int| 0 <= q < s + 1 implies #[trigger] cs_site_ok(*f, recs@, *b, *o, i as int, sites@, site_rec@, site_res@, q) by {
+            assert forall|q: int| 0 <= q < s + 1 implies #[trigger] cs_site_ok(*f, recs@, *b, *o, p, i as int, sites@, site_rec@, site_res@, q) by {
                 if q < s {
-                    assert(cs_site_ok(*f, recs@, *b, *o, i as int, old_sites, old_rec, old_res, q));
+                    assert(cs_site_ok(*f, recs@, *b, *o, p, i as int, old_sites, old_rec, old_res, q));
                 }
             }
         }
@@ -1700,7 +1725,7 @@ pub fn resolve_task(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts, p: Params, 
             site_rec@.len() == ncs,
             site_res@.len() == ncs,
             cost as int == ops_sum(ops@, r as int) * terms::endpoint_op(p),
-            forall|q: int| 0 <= q < ncs ==> #[trigger] cs_site_ok(*f, recs@, *b, *o, i as int, sites@, site_rec@, site_res@, q),
+            forall|q: int| 0 <= q < ncs ==> #[trigger] cs_site_ok(*f, recs@, *b, *o, p, i as int, sites@, site_rec@, site_res@, q),
             forall|q: int| 0 <= q < r ==> #[trigger] role_ok(*f, p, i as int, sites@, ops@, q),
             forall|q: int| 0 <= q < r ==> role_ops(*f, (#[trigger] t.endpoint_roles@[q])@, ops@[q]),
             forall|k: int| 0 <= k < sites@.len() ==> (#[trigger] sites@[k]).task == i,
@@ -1735,8 +1760,8 @@ pub fn resolve_task(f: &Front, recs: &Vec<Rec>, b: &Build, o: &Opts, p: Params, 
         };
         ops.push(n);
         proof {
-            assert forall|q: int| 0 <= q < ncs implies #[trigger] cs_site_ok(*f, recs@, *b, *o, i as int, sites@, site_rec@, site_res@, q) by {
-                assert(cs_site_ok(*f, recs@, *b, *o, i as int, old_sites, site_rec@, site_res@, q));
+            assert forall|q: int| 0 <= q < ncs implies #[trigger] cs_site_ok(*f, recs@, *b, *o, p, i as int, sites@, site_rec@, site_res@, q) by {
+                assert(cs_site_ok(*f, recs@, *b, *o, p, i as int, old_sites, site_rec@, site_res@, q));
             }
             assert forall|q: int| 0 <= q < r + 1 implies #[trigger] role_ok(*f, p, i as int, sites@, ops@, q) by {
                 if q < r {

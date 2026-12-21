@@ -185,19 +185,23 @@ theorem KStep.svc_recv {cfg : logic.Config NT NR NP} {P : Params} (x : KSt NT NR
 /-! ## The interface's `intake` call for `Bound` -/
 
 /-- `Bound`'s `intake` is `Kernel::intake` on its Kernel state (the
-offender replaced by the Task when out of range), or nothing. -/
+offender replaced by the Task when out of range), or nothing. The instant
+it hands on is the one it was given, or the operating duration when that is
+sooner (since 2026-12-20, the audit's H6: until then an event after the
+operating duration was nothing). -/
 theorem bound_intake {b b' : _root_.rsk_kernel.arch.bound.Bound NT NR NP NL NS NE}
     {t sp off : U8} {now : U64}
     (h : _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake b t sp now off
       = ok b') :
     b'.cfg = b.cfg ∧
     (b'.kernel = b.kernel ∨
-      ∃ off1, logic.kernel.Kernel.intake b.kernel b.cfg t sp now off1 = ok b'.kernel) := by
+      ∃ now1 off1, now1.val = min now.val b.cfg.operating_duration.val ∧
+        logic.kernel.Kernel.intake b.kernel b.cfg t sp now1 off1 = ok b'.kernel) := by
   unfold _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake at h
   peel h
   all_goals first
-    | exact ⟨rfl, Or.inr ⟨_, by assumption⟩⟩
     | exact ⟨rfl, Or.inl rfl⟩
+    | (refine ⟨rfl, Or.inr ⟨_, _, ?_, by assumption⟩⟩; scalar_tac)
 
 /-- `Kernel::intake` reads the time base, serves the Task's deadline slot
 when it is armed and due, and hands the event to `intake_release`. -/
@@ -231,15 +235,16 @@ theorem KStep.bound_intake_run {cfg : logic.Config NT NR NP} {P : Params}
     (h : _root_.rsk_kernel.arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake b t sp now off
       = ok b') :
     b'.kernel = x.k ∨
-    ∃ y off1, KStep cfg P x y ∧
-      (logic.kernel.Kernel.intake_release y.k cfg t sp now off1 = ok b'.kernel ∨
+    ∃ y now1 off1, now1.val = min now.val cfg.operating_duration.val ∧ KStep cfg P x y ∧
+      (logic.kernel.Kernel.intake_release y.k cfg t sp now1 off1 = ok b'.kernel ∨
        ∃ sd k2, logic.kernel.Kernel.deadline_miss y.k cfg t sd = ok k2 ∧
-         logic.kernel.Kernel.intake_release k2 cfg t sp now off1 = ok b'.kernel) := by
-  obtain ⟨_, e | ⟨off1, hi⟩⟩ := bound_intake h
+         logic.kernel.Kernel.intake_release k2 cfg t sp now1 off1 = ok b'.kernel) := by
+  obtain ⟨_, e | ⟨now1, off1, hn, hi⟩⟩ := bound_intake h
   · exact Or.inl (by rw [e, hb])
   · rw [hb, hc] at hi
+    rw [hc] at hn
     obtain ⟨k1, k2, hobs, hk2, hrel⟩ := kernel_intake_cases hi
-    refine Or.inr ⟨_, off1, KStep.observed x now k1 hobs, ?_⟩
+    refine Or.inr ⟨_, now1, off1, hn, KStep.observed x now1 k1 hobs, ?_⟩
     rcases hk2 with e | ⟨sd, hd⟩
     · subst e; exact Or.inl hrel
     · exact Or.inr ⟨sd, k2, hd, hrel⟩

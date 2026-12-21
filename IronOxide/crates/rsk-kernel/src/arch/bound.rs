@@ -554,10 +554,11 @@ pub trait KernelOps: Sized {
             final(self).spec_intake_of(old(self), t as int, source_partition as int, offender as int, now);
     /// `self` is `old` after the Release_Source event of Task `t` at `now`,
     /// attributed to `source_partition`, a threshold response being for
-    /// `offender`: for a Sporadic_Task of the configuration within the
-    /// Operating_Duration, the outcome the Kernel logic proves of its
-    /// intake (an overdue deadline of `t` served first, R9.6, then the MIT
-    /// decision of R10.1 to R10.3 for `t` alone); otherwise `old` unchanged.
+    /// `offender`: for a Sporadic_Task of the configuration, the outcome
+    /// the Kernel logic proves of its intake (an overdue deadline of `t`
+    /// served first, R9.6, then the MIT decision of R10.1 to R10.3 for `t`
+    /// alone) at `now`, or at the end of the Operating_Duration when `now`
+    /// is after it (audit of 2026-12-20, H6); otherwise `old` unchanged.
     spec fn spec_intake_of(&self, old: &Self, t: int, source_partition: int, offender: int, now: u64) -> bool;
     fn timer_event(&mut self, now: u64, running_cycles: u32)
         requires old(self).inv(),
@@ -1109,24 +1110,36 @@ impl<const NT: usize, const NR: usize, const NP: usize, const NL: usize, const N
     }
 
     open spec fn spec_intake_of(&self, old: &Self, t: int, source_partition: int, offender: int, now: u64) -> bool {
-        if 0 <= t < NT && 0 <= source_partition < NP && old.cfg.tasks[t].kind == KIND_SPORADIC && now <= old.cfg.operating_duration {
+        if 0 <= t < NT && 0 <= source_partition < NP && old.cfg.tasks[t].kind == KIND_SPORADIC {
             let off = if 0 <= offender < NT { offender } else { t };
+            // Audit of 2026-12-20 (H6): an event after the Operating_Duration
+            // is taken in at its end, as `timer_event` and `observe` read
+            // the time, so that it makes no Release (R10.1 with R9.9) and
+            // its source is left masked (DD-06).
+            // (Two clauses and no conditional term: the instant stands in
+            // the quantifiers' triggers.)
+            let end = old.cfg.operating_duration;
             &&& self.cfg == old.cfg
-            &&& exists|m: Kernel<NT, NR, NP, NL, NS, NE>| #[trigger] m.overdue_deadline_served(&old.kernel, &old.cfg, t, now)
+            &&& now <= end ==> exists|m: Kernel<NT, NR, NP, NL, NS, NE>| #[trigger] m.overdue_deadline_served(&old.kernel, &old.cfg, t, now)
                     && self.kernel.intake_outcome(&m, &old.cfg, t, source_partition, off, now)
+            &&& now > end ==> exists|m: Kernel<NT, NR, NP, NL, NS, NE>| #[trigger] m.overdue_deadline_served(&old.kernel, &old.cfg, t, end)
+                    && self.kernel.intake_outcome(&m, &old.cfg, t, source_partition, off, end)
         } else {
             *self == *old
         }
     }
 
+    // The limit is for the mutant that names another Partition: with the
+    // default it runs out before the postcondition is refuted.
+    #[verifier::rlimit(100)]
     fn intake(&mut self, t: u8, source_partition: u8, now: u64, offender: u8) {
         if (t as usize) < NT
             && (source_partition as usize) < NP
             && self.cfg.tasks[t as usize].kind == KIND_SPORADIC
-            && now <= self.cfg.operating_duration
         {
+            let at = if now > self.cfg.operating_duration { self.cfg.operating_duration } else { now };
             let offender = if (offender as usize) < NT { offender } else { t };
-            self.kernel.intake(&self.cfg, t, source_partition, now, offender);
+            self.kernel.intake(&self.cfg, t, source_partition, at, offender);
         }
     }
 

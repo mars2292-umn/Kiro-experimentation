@@ -235,9 +235,9 @@ theorem btake_stop_dma_now {p : U8} {v : Bool} (h : arch.bound.Bound.Insts.Rsk_k
 it had and the one it was given. -/
 theorem bintake_now {t sp off : U8} {now : U64} (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake b t sp now off = ok b') :
     b'.kernel.now.val ≤ max b.kernel.now.val now.val := by
-  obtain ⟨_, e | ⟨off1, hk⟩⟩ := bound_intake h
+  obtain ⟨_, e | ⟨now1, off1, hn, hk⟩⟩ := bound_intake h
   · rw [e]; omega
-  · rw [intake_reading hk]
+  · rw [intake_reading hk]; omega
 
 /-- So does its `timer_event` (the reading it hands on is the one it was
 given, or the operating duration when that is sooner). -/

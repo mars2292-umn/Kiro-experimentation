@@ -29,7 +29,7 @@
       "period_cycles": 250000,
       "deadline_cycles": 250000,
       "c_cycles": 25000,
-      "b_cycles": 212500,
+      "b_cycles": 213100,
       "b_source": "part0.sensor#cs:state",
       "o_cycles": 7920,
       "j_cycles": 500,
@@ -89,9 +89,9 @@
           "cycles": 300
         }
       ],
-      "r_cycles": 249220,
+      "r_cycles": 249820,
       "schedulable": true,
-      "slack_cycles": 780,
+      "slack_cycles": 180,
       "wcet_provenance": [
         "part0.control: 25000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)",
         "part0.control#cs:state: 25000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)",
@@ -106,7 +106,7 @@
       "period_cycles": 500000,
       "deadline_cycles": 500000,
       "c_cycles": 7500,
-      "b_cycles": 212500,
+      "b_cycles": 213100,
       "b_source": "part0.sensor#cs:state",
       "o_cycles": 5820,
       "j_cycles": 500,
@@ -160,9 +160,9 @@
           "cycles": 300
         }
       ],
-      "r_cycles": 291560,
+      "r_cycles": 292160,
       "schedulable": true,
-      "slack_cycles": 208440,
+      "slack_cycles": 207840,
       "wcet_provenance": [
         "part0.echo: 7500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)"
       ]
@@ -277,9 +277,9 @@
         },
         {
           "task": "part2.filter",
-          "e_cycles": 46420,
+          "e_cycles": 47020,
           "jobs": 2,
-          "cycles": 92840
+          "cycles": 94040
         },
         {
           "task": "part2.sampler (intake, R19.2)",
@@ -294,9 +294,9 @@
           "cycles": 300
         }
       ],
-      "r_cycles": 901380,
+      "r_cycles": 902580,
       "schedulable": true,
-      "slack_cycles": 98620,
+      "slack_cycles": 97420,
       "wcet_provenance": [
         "part1.log: 150000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)"
       ]
@@ -372,7 +372,7 @@
       "period_cycles": 625000,
       "deadline_cycles": 625000,
       "c_cycles": 20000,
-      "b_cycles": 12500,
+      "b_cycles": 13100,
       "b_source": "part2.sampler#cs:stats",
       "o_cycles": 6120,
       "j_cycles": 500,
@@ -420,9 +420,9 @@
           "cycles": 300
         }
       ],
-      "r_cycles": 350120,
+      "r_cycles": 350720,
       "schedulable": true,
-      "slack_cycles": 274880,
+      "slack_cycles": 274280,
       "wcet_provenance": [
         "part2.filter: 20000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)",
         "part2.filter#cs:stats: 20000 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)"
@@ -473,9 +473,9 @@
         },
         {
           "task": "part2.filter",
-          "e_cycles": 46420,
+          "e_cycles": 47020,
           "jobs": 2,
-          "cycles": 92840
+          "cycles": 94040
         },
         {
           "task": "Kernel housekeeping (R19.2)",
@@ -484,9 +484,9 @@
           "cycles": 300
         }
       ],
-      "r_cycles": 910400,
+      "r_cycles": 911600,
       "schedulable": true,
-      "slack_cycles": 1589600,
+      "slack_cycles": 1588400,
       "wcet_provenance": [
         "part2.sampler: 12500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)",
         "part2.sampler#cs:stats: 12500 cycles (placeholder, rsk-analyzer placeholders, conditions: placeholder: no measurement)"
@@ -513,13 +513,13 @@
         "part0.control",
         "part1.log"
       ],
-      "bound_cycles": 2150600,
+      "bound_cycles": 2152400,
       "deadline_cycles": 2500000,
       "result": "PASS",
       "terms": [
-        "R of `part0.control`: 249220 cycles",
+        "R of `part0.control`: 249820 cycles",
         "T of `part1.log` (a Periodic_Task samples the Endpoint once per period): 1000000 cycles",
-        "R of `part1.log`: 901380 cycles"
+        "R of `part1.log`: 902580 cycles"
       ]
     }
   ]

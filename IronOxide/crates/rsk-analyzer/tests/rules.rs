@@ -345,8 +345,12 @@ fn r29_2_blocking_is_the_longest_lower_priority_critical_section_with_a_ceiling_
     // its placeholder WCET, the Budget of 8.5 ms = 212,500 cycles (8.75 ms
     // before task 21.6 added `control`'s `report` role, 8.7 ms until the
     // Kernel-level terms of 2026-11-14).
-    assert_eq!((by("part0.control").b, by("part0.control").b_source.as_str()), (212_500, "part0.sensor#cs:state"));
-    assert_eq!(by("part0.echo").b, 212_500);
+    // Since 2026-12-20 (R29.2 as amended; the audit of that day, H7) a
+    // Resource site blocks for its WCET and the lock's two Kernel entries,
+    // each a whole entry of 300 placeholder cycles: 213,100 (212,500 until
+    // then).
+    assert_eq!((by("part0.control").b, by("part0.control").b_source.as_str()), (213_100, "part0.sensor#cs:state"));
+    assert_eq!(by("part0.echo").b, 213_100);
     // sensor itself and the Tasks below the Ceiling's reach with no lower
     // locker: the Kernel-level terms (L_kernel 2,000 or the stop/restart
     // work 5,000 of R14.10, whichever is larger).
@@ -358,8 +362,10 @@ fn r29_2_blocking_is_the_longest_lower_priority_critical_section_with_a_ceiling_
     // 300 + 300.
     assert_eq!((by("part1.log").b, by("part1.log").b_source.as_str()), (13_100, "part2.sampler#cs:stats"));
     // Within part2 the same site blocks filter (P3) for its placeholder
-    // WCET, the Budget of 500 us = 12,500 cycles.
-    assert_eq!((by("part2.filter").b, by("part2.filter").b_source.as_str()), (12_500, "part2.sampler#cs:stats"));
+    // WCET, the Budget of 500 us = 12,500 cycles; since 2026-12-20 (audit
+    // H7, R29.2 amended) the site also carries its lock and unlock entries,
+    // charged whole: 13,100.
+    assert_eq!((by("part2.filter").b, by("part2.filter").b_source.as_str()), (13_100, "part2.sampler#cs:stats"));
     // pulse (part1, P4) is above every Ceiling that a lower Task of another
     // Partition can raise (part2's is 3); sampler is the lowest Task.
     assert_eq!(by("part1.pulse").b, 5_000);
@@ -390,14 +396,21 @@ fn r29_3_the_kernel_overhead_of_a_job_sums_the_table_13_1_terms() {
     // vector taken a second time with nothing to dispatch (300): 8,400;
     // and since 2026-12-10 Δ_dispatch with the Health_Monitor response (the
     // stub entry a Job-ending response owes, 300): 8,700.
-    assert_eq!(by("part0.control").o, 8_700);
+    // Since 2026-12-20 (R29.3 as amended; the audit of that day, H4) every
+    // Kernel entry is charged its parameter and the entry's overhead, and
+    // the placeholders keep a whole entry at 300 cycles (the parameter 180,
+    // Δ_entry 60, Δ_fp_save and Δ_fp_restore 30 each): the sum above stands
+    // but for its single Δ_entry and FP pair, 120 where they were 900:
+    // 7,920.
+    assert_eq!(by("part0.control").o, 7_920);
     // echo (sporadic, deferral policy, no Critical_Section, no Endpoint):
     // five timed events (deadline, Budget, unmask, deferral, a blocking
     // Job's Budget event: 1,500), no lock and Endpoint terms, plus Δ_irq
     // and Δ_stamp: 4,500; five Tasks of a lower Priority (1,500): 6,000;
     // its own vector's second entry (300): 6,300; the stub entry a
     // Job-ending response owes (300): 6,600.
-    assert_eq!(by("part0.echo").o, 6_600);
+    // 5,820 since 2026-12-20, as above.
+    assert_eq!(by("part0.echo").o, 5_820);
     // log (periodic, no Critical_Section): 3,600, plus its roles' declared
     // operations (`telemetry` sink `ops = 4`, `pingpong` sink `ops = 2`, a
     // receive and a reply per Job, since task 21.6 `relay` ctl, one
@@ -405,7 +418,10 @@ fn r29_3_the_kernel_overhead_of_a_job_sums_the_table_13_1_terms() {
     // 2,700): 6,300; one Task of a lower Priority (300): 6,600; its own
     // vector's second entry (300): 6,900; the stub entry a Job-ending
     // response owes (300): 7,200.
-    assert_eq!(by("part1.log").o, 7_200);
+    // 6,420 since 2026-12-20 (audit H4, R29.3 amended): every entry is
+    // charged its parameter and the entry's overhead, and the placeholders
+    // were rebalanced with it, as above.
+    assert_eq!(by("part1.log").o, 6_420);
     // J is J_rel for every Task (Table 13-1).
     assert!(p.tasks.iter().all(|x| x.j == 500));
 }
@@ -862,7 +878,9 @@ fn task_19_1_a_measured_critical_section_record_replaces_the_placeholder_blockin
     let a = analyze(&m, &w, &t, &manifest, names(), &dev());
     assert_eq!(a.exit, EXIT_PASS, "{:?}", a.report.rejections);
     let control = &a.report.tasks[0];
-    assert_eq!(control.b_cycles, 20_000, "{}", control.b_source);
+    // The record's 20,000 cycles and the lock's two entries (R29.2 as
+    // amended on 2026-12-20: 300 placeholder cycles each).
+    assert_eq!(control.b_cycles, 20_600, "{}", control.b_source);
     assert!(a.report.statements.iter().any(|s| s.contains("measured WCET_Records of the HIL build `p1-demo (nrf52840, stress-short)`")), "{:?}", a.report.statements);
     let sensor = a.report.tasks.iter().find(|t| t.id == "part0.sensor").unwrap();
     assert!(sensor.wcet_provenance.iter().any(|p| p.starts_with(site) && p.contains("measured")), "{:?}", sensor.wcet_provenance);
@@ -918,7 +936,11 @@ fn r40_2_endpoint_operations_are_kernel_level_critical_sections() {
 fn r40_2_the_demo_charges_the_declared_operations_per_job() {
     let m = model();
     let (w, mut t) = placeholders::make(&m, HASH, "off");
-    let op = |t: &KernelTiming, s: &str| t.parameters.iter().find(|p| p.symbol == s).unwrap().cycles;
+    // An operation's entry is charged whole since 2026-12-20 (R29.3 as
+    // amended): the parameter, Δ_entry and, the demo having an FPU-using
+    // Task, the floating-point pair.
+    let raw = |t: &KernelTiming, s: &str| t.parameters.iter().find(|p| p.symbol == s).unwrap().cycles;
+    let op = |t: &KernelTiming, s: &str| raw(t, s) + raw(t, "delta_entry") + raw(t, "delta_fp_save") + raw(t, "delta_fp_restore");
     let base = inputs::prepare(&m, &w, &t, &manifest(&m), &dev()).unwrap().tasks;
     let log = base.iter().find(|x| x.id == "part1.log").unwrap();
     assert_eq!(log.endpoint_cost, 9 * op(&t, "delta_send").max(op(&t, "delta_recv")));
@@ -934,7 +956,9 @@ fn r40_2_the_demo_charges_the_declared_operations_per_job() {
     }
     let heavy = inputs::prepare(&m, &w, &t, &manifest(&m), &dev()).unwrap().tasks;
     let sensor = heavy.iter().find(|x| x.id == "part0.sensor").unwrap();
-    assert_eq!(sensor.b, 1_000_000);
+    // Since 2026-12-20 (audit H4) the operation is charged whole: the
+    // parameter and the entry's overhead.
+    assert_eq!(sensor.b, op(&t, "delta_send"));
     assert!(sensor.b_source.contains("part1.log:endpoint:") && sensor.b_source.contains(":send"), "{}", sensor.b_source);
 }
 

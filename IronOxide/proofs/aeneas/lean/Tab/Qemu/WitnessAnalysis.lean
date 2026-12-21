@@ -30,7 +30,8 @@ for the QEMU demo (`p1-demo`):
   (`tests/golden/p1-demo.report.json`).
 - the side conditions of the theorems on these inputs (`hlenQ` … `hLQ`),
   with `lockQ` as the bounds on the run's Critical_Sections: each site's
-  own WCET.
+  own WCET, which since 2026-12-20 holds the section's lock and unlock
+  entries, charged whole (R29.2 as amended; audit H7).
 
 The timing data are placeholders, as the report says of itself: the
 bounds are no statement about a board. One configuration. No `sorry`. -/
@@ -55,13 +56,13 @@ def tasksQ : alloc.vec.Vec TaskIn := mkv [
 def opQ (t : Usize) : Site := ⟨t, 255#u8, 300#u64, true⟩
 
 def sitesL : List Site :=
-  [⟨0#usize, 7#u8, 25000#u64, false⟩, ⟨0#usize, 7#u8, 25000#u64, false⟩]
+  [⟨0#usize, 7#u8, 25600#u64, false⟩, ⟨0#usize, 7#u8, 25600#u64, false⟩]
     ++ List.replicate 8 (opQ 0#usize)
-    ++ [⟨2#usize, 7#u8, 212500#u64, false⟩, ⟨2#usize, 7#u8, 212500#u64, false⟩]
+    ++ [⟨2#usize, 7#u8, 213100#u64, false⟩, ⟨2#usize, 7#u8, 213100#u64, false⟩]
     ++ List.replicate 8 (opQ 3#usize)
-    ++ [⟨5#usize, 3#u8, 20000#u64, false⟩]
+    ++ [⟨5#usize, 3#u8, 20600#u64, false⟩]
     ++ List.replicate 6 (opQ 5#usize)
-    ++ [⟨6#usize, 3#u8, 12500#u64, false⟩]
+    ++ [⟨6#usize, 3#u8, 13100#u64, false⟩]
 
 def sitesQ : alloc.vec.Vec Site := mkv sitesL (by decide)
 
@@ -88,8 +89,8 @@ theorem charged_Q : Charged rawQ true paramsQ := by
   constructor <;> decide
 
 /-- The response bounds (in ticks of 40 ns) and the verdicts. -/
-def boundsQ : List (Nat × Bool) := [(249220, true), (291560, true), (300880, true),
-  (901380, true), (316800, true), (350120, true), (910400, true)]
+def boundsQ : List (Nat × Bool) := [(249820, true), (292160, true), (300880, true),
+  (902580, true), (316800, true), (350720, true), (911600, true)]
 
 def verdictsQ (r : Option (alloc.vec.Vec rsk_analyzer.terms.Derived × alloc.vec.Vec Verdict ×
     alloc.vec.Vec (alloc.vec.Vec rsk_analyzer.terms.TermOf) × alloc.vec.Vec Bool)) :
@@ -121,7 +122,7 @@ theorem witness_analysis : ∃ ds vs tss quiet,
 deadline. -/
 theorem verdict0 {vs : alloc.vec.Vec Verdict}
     (h : vs.val.map (fun v => (v.r.val, v.schedulable)) = boundsQ) :
-    ∃ v, vs.val[0]? = some v ∧ v.r.val = 249220 ∧ v.schedulable = true := by
+    ∃ v, vs.val[0]? = some v ∧ v.r.val = 249820 ∧ v.schedulable = true := by
   have h0 := congrArg (fun l => l[0]?) h
   simp only [List.getElem?_map, boundsQ, List.getElem?_cons_zero, Option.map_eq_some_iff,
     Prod.mk.injEq] at h0
@@ -181,8 +182,8 @@ theorem hprioQ {g} (hg : CONFIG = ok g) (k : Nat) (t : TaskIn) (h : tasksQ.val[k
 /-- The bounds on the run's Critical_Sections: the WCET of the Task's site
 on that Resource. -/
 def lockQ (k r : Nat) : Nat :=
-  if k = 0 ∧ r < 2 then 25000 else if k = 2 ∧ r < 2 then 212500
-  else if k = 5 ∧ r = 2 then 20000 else if k = 6 ∧ r = 2 then 12500 else 0
+  if k = 0 ∧ r < 2 then 25600 else if k = 2 ∧ r < 2 then 213100
+  else if k = 5 ∧ r = 2 then 20600 else if k = 6 ∧ r = 2 then 13100 else 0
 
 theorem hLQ {g} (hg : CONFIG = ok g) (i : Nat) (ti : TaskIn) (k r : Nat)
     (hi : tasksQ.val[i]? = some ti) (hk : k < (7#usize : Usize).val)
@@ -214,13 +215,13 @@ theorem hLQ {g} (hg : CONFIG = ok g) (i : Nat) (ti : TaskIn) (k r : Nat)
   · obtain ⟨rfl, rfl⟩ := h6
     rw [(hprioQ hg 6 _ rfl).2] at hlt
     exact Or.inr ⟨27, _, _, rfl, rfl, hlt, by simpa using hle, by
-      have e : lockQ 6 2 = 12500 := by decide
+      have e : lockQ 6 2 = 13100 := by decide
       have d : paramsQ.detect.val = 300 ∧ paramsQ.enforce.val = 300 := by decide
       unfold candidateOf
       rw [e, d.1, d.2]
       split
-      · show 12500 ≤ 12500 + 300 + 300; omega
-      · exact le_refl 12500⟩
+      · show 13100 ≤ 12500 + 300 + 300; omega
+      · exact le_refl 13100⟩
   · left; unfold lockQ; rw [ite_eq_right h0, ite_eq_right h2, ite_eq_right h5, ite_eq_right h6]
 
 /-- Task 0 has two lock sites. -/

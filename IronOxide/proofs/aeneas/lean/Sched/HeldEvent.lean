@@ -588,7 +588,7 @@ theorem wr_npath (hb : IsBoundT ki) {l : Lbl} {b b' : arch.bound.Bound NT NR NP 
     cases h with
     | intake _ _ t sp now off h =>
       rw [hb.intake] at h
-      obtain ⟨hc, e | ⟨off1, hk⟩⟩ := bound_intake h
+      obtain ⟨hc, e | ⟨_, off1, _, hk⟩⟩ := bound_intake h
       · exact ⟨hc, by rw [e]; exact .done _⟩
       · exact ⟨hc, intake_npath hk⟩
   obtain ⟨hc, h⟩ := wr_kw hb h

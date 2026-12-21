@@ -213,7 +213,7 @@ theorem bsettle_tr {b b' : arch.bound.Bound NT NR NP NL NS NE} {p : Option U8 ×
 theorem bintake_tr {b b' : arch.bound.Bound NT NR NP NL NS NE} {t sp off : U8} {now : U64}
     (h : arch.bound.Bound.Insts.Rsk_kernelArchBoundKernelOps.intake b t sp now off = ok b') :
     Tr b b' := by
-  obtain ⟨hc, e | ⟨off1, hi⟩⟩ := bound_intake h
+  obtain ⟨hc, e | ⟨_, off1, _, hi⟩⟩ := bound_intake h
   · exact Tr.same hc e
   · obtain ⟨k1, k2, hobs, hk2, hrel⟩ := kernel_intake_cases hi
     refine ⟨hc, ?_⟩

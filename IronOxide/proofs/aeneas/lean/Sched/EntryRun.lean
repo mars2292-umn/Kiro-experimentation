@@ -399,7 +399,7 @@ theorem wr_kw (hb : IsBoundT ki) {l : Lbl} {b b' : arch.bound.Bound NT NR NP NL 
       exact ⟨rfl, Or.inr ⟨_, _, hk⟩⟩
   | intake _ _ t sp now off h =>
     rw [hb.intake] at h
-    obtain ⟨hc, e | ⟨off1, hi⟩⟩ := bound_intake h
+    obtain ⟨hc, e | ⟨_, off1, _, hi⟩⟩ := bound_intake h
     · exact ⟨hc, Or.inl e⟩
     · obtain ⟨k1, k2, hobs, hk2, hrel⟩ := kernel_intake_cases hi
       exact ⟨hc, Or.inr ⟨_, _, _, _, k1, k2, hobs, hk2, hrel⟩⟩

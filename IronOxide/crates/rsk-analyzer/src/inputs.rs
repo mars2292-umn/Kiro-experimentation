@@ -338,6 +338,7 @@ pub fn prepare(
             front_v::Refusal::NoResource(i, s) => {
                 reject("R28.1", format!("Critical_Section site `{}` names no Resource of Partition `{}`", model.tasks[i].cs_sites[s], model.tasks[i].partition))
             }
+            front_v::Refusal::SiteCost(i, s) => reject("R29.6", format!("the Critical_Section site `{}` of `{}` with Δ_lock_in and Δ_lock_out exceeds u64", model.tasks[i].cs_sites.get(s).map(String::as_str).unwrap_or("?"), id(i))),
             front_v::Refusal::EndpointCost(i) => reject("R29.6", format!("the Endpoint operation cost of `{}` exceeds u64", id(i))),
             front_v::Refusal::Period(i) => reject("R29.6", format!("period overflow for `{}`", id(i))),
             front_v::Refusal::Deadline(i) => reject("R29.6", format!("deadline overflow for `{}`", id(i))),

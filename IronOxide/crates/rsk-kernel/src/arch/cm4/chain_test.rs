@@ -410,3 +410,65 @@ fn the_stale_vectors_entry_arms_the_budget_compare_again() {
     assert!(at < others, "the Budget event is the earliest again");
     assert_eq!(hw.compare, Some(at));
 }
+
+/// Hardware that keeps whether `pulse`'s source vector (26) is enabled and
+/// whether `pulse`'s dispatch vector was pended.
+struct MaskHw {
+    base: SeqHw,
+    enabled: bool,
+    pended: bool,
+}
+
+impl KernelArch for MaskHw {
+    fn apply(&mut self, a: Action) {
+        match a {
+            Action::Enable(26) => self.enabled = true,
+            Action::Disable(26) => self.enabled = false,
+            Action::Pend(n) if n == 36 + PULSE as u16 => self.pended = true,
+            _ => {}
+        }
+    }
+    fn svc_clear_pending(&mut self) {}
+    fn stacking_fault_discard(&mut self) {}
+    fn copy_in(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn copy_out(&mut self, _dst: u32, _src: u32, _len: u32) -> u32 {
+        0
+    }
+    fn now(&self) -> u64 {
+        self.base.now
+    }
+    fn cycles(&self) -> u32 {
+        self.base.cycles
+    }
+    fn boot_checks(&self, _expect: &BootExpect) -> u32 {
+        0
+    }
+    fn boot_info(&self) -> u32 {
+        0
+    }
+}
+
+/// The audit of 2026-12-20 (H6): an event of an interrupt Release_Source
+/// after the Operating_Duration (5,000,000 ticks here), before the timer
+/// entry of its end is taken, makes no Release and leaves the source's
+/// vector disabled (R10.1 with R9.9, DD-06). Until that day the entry
+/// enabled the vector again, and a source that stays asserted on a vector
+/// taken before the time base's could keep the end's entry from running.
+#[test]
+fn an_intake_after_the_operating_duration_leaves_its_source_masked() {
+    for at in [5_000_001u64, 5_000_000, 6_000_000] {
+        let (mut k, base, mut state, plan_f) = preempted_once(SEQ_RAM[1] + 2048);
+        let mut hw = MaskHw { base, enabled: true, pended: false };
+        hw.base.now = at;
+        let (_, safe) = irq_entry_core(&mut k, &mut hw, &SeqTables, &mut state, 26, plan_f.psp, plan_f.control, 0xFFFF_FFFD);
+        assert!(!safe, "the safe state is the timer entry's to enter");
+        assert!(!hw.enabled, "the source's vector is left disabled at {at}");
+        assert!(k.source_masked(PULSE), "the source is recorded masked at {at}");
+        assert!(!hw.pended, "no Release of `pulse` at {at}");
+        // The timer entry of the end then enters the safe state.
+        let (_, safe) = timer_core(&mut k, &mut hw, &SeqTables, &mut state);
+        assert!(safe, "the end of the Operating_Duration at {at}");
+    }
+}
