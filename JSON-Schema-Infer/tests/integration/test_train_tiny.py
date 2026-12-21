@@ -82,7 +82,9 @@ def test_each_threshold_has_its_whole_record_or_a_reason(bundle: ModelBundle, ma
 
 
 def test_the_other_artifacts_are_there_and_whole_or_omitted_with_a_reason(bundle: ModelBundle, manifest: TrainingManifest) -> None:
-    # All of them are omitted until their stages are more than placeholders (49, 50 and 57).
+    # The Corpus_Index and the Semantic_Type_Classifier are omitted until their stages are more than placeholders (50 and 57).
+    # The label models and the weakly supervised Decision_Models are omitted here because this configuration does not
+    # enable weak supervision; `test_train_weak.py` trains with it.
     omitted = omissions(manifest)
     for name in ("corpus.index", "semantic_type", *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES)):
         assert (name in manifest.artifacts) != (name in omitted), name

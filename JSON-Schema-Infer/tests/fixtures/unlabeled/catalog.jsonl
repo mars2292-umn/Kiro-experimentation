@@ -1,0 +1,30 @@
+{"sku": "sku-0", "price": 0.0, "by_region": {"r0": 0}, "dims": [0], "status": "retired"}
+{"sku": "sku-1", "price": 1.5, "by_region": {"r7": 0, "r8": 1}, "dims": [1, 2], "status": "active"}
+{"sku": "sku-2", "price": 3.0, "by_region": {"r14": 0, "r15": 1, "r16": 2}, "dims": [2, 3, 4], "status": "retired"}
+{"sku": "sku-3", "price": 4.5, "by_region": {"r21": 0, "r22": 1, "r0": 2, "r1": 3}, "dims": [3], "status": "active"}
+{"sku": "sku-4", "price": 6.0, "by_region": {"r5": 0, "r6": 1, "r7": 2, "r8": 3, "r9": 4}, "dims": [4, 5], "status": "retired"}
+{"sku": "sku-5", "price": 7.5, "by_region": {"r12": 0}, "dims": [5, 6, 7], "status": "active"}
+{"sku": "sku-6", "price": 9.0, "by_region": {"r19": 0, "r20": 1}, "dims": [6], "status": "retired"}
+{"sku": "sku-7", "price": 10.5, "by_region": {"r3": 0, "r4": 1, "r5": 2}, "dims": [7, 8], "status": "active"}
+{"sku": "sku-8", "price": 12.0, "by_region": {"r10": 0, "r11": 1, "r12": 2, "r13": 3}, "dims": [8, 9, 10], "status": "retired"}
+{"sku": "sku-9", "price": 13.5, "by_region": {"r17": 0, "r18": 1, "r19": 2, "r20": 3, "r21": 4}, "dims": [9], "status": "active"}
+{"sku": "sku-10", "price": 15.0, "by_region": {"r1": 0}, "dims": [10, 11], "status": "retired"}
+{"sku": "sku-11", "price": 16.5, "by_region": {"r8": 0, "r9": 1}, "dims": [11, 12, 13], "status": "active"}
+{"sku": "sku-12", "price": 18.0, "by_region": {"r15": 0, "r16": 1, "r17": 2}, "dims": [12], "status": "retired"}
+{"sku": "sku-13", "price": 19.5, "by_region": {"r22": 0, "r0": 1, "r1": 2, "r2": 3}, "dims": [13, 14], "status": "active"}
+{"sku": "sku-14", "price": 21.0, "by_region": {"r6": 0, "r7": 1, "r8": 2, "r9": 3, "r10": 4}, "dims": [14, 15, 16], "status": "retired"}
+{"sku": "sku-15", "price": 22.5, "by_region": {"r13": 0}, "dims": [15], "status": "active"}
+{"sku": "sku-16", "price": 24.0, "by_region": {"r20": 0, "r21": 1}, "dims": [16, 17], "status": "retired"}
+{"sku": "sku-17", "price": 25.5, "by_region": {"r4": 0, "r5": 1, "r6": 2}, "dims": [17, 18, 19], "status": "active"}
+{"sku": "sku-18", "price": 27.0, "by_region": {"r11": 0, "r12": 1, "r13": 2, "r14": 3}, "dims": [18], "status": "retired"}
+{"sku": "sku-19", "price": 28.5, "by_region": {"r18": 0, "r19": 1, "r20": 2, "r21": 3, "r22": 4}, "dims": [19, 20], "status": "active"}
+{"sku": "sku-20", "price": 30.0, "by_region": {"r2": 0}, "dims": [20, 21, 22], "status": "retired"}
+{"sku": "sku-21", "price": 31.5, "by_region": {"r9": 0, "r10": 1}, "dims": [21], "status": "active"}
+{"sku": "sku-22", "price": 33.0, "by_region": {"r16": 0, "r17": 1, "r18": 2}, "dims": [22, 23], "status": "retired"}
+{"sku": "sku-23", "price": 34.5, "by_region": {"r0": 0, "r1": 1, "r2": 2, "r3": 3}, "dims": [23, 24, 25], "status": "active"}
+{"sku": "sku-24", "price": 36.0, "by_region": {"r7": 0, "r8": 1, "r9": 2, "r10": 3, "r11": 4}, "dims": [24], "status": "retired"}
+{"sku": "sku-25", "price": 37.5, "by_region": {"r14": 0}, "dims": [25, 26], "status": "active"}
+{"sku": "sku-26", "price": 39.0, "by_region": {"r21": 0, "r22": 1}, "dims": [26, 27, 28], "status": "retired"}
+{"sku": "sku-27", "price": 40.5, "by_region": {"r5": 0, "r6": 1, "r7": 2}, "dims": [27], "status": "active"}
+{"sku": "sku-28", "price": 42.0, "by_region": {"r12": 0, "r13": 1, "r14": 2, "r15": 3}, "dims": [28, 29], "status": "retired"}
+{"sku": "sku-29", "price": 43.5, "by_region": {"r19": 0, "r20": 1, "r21": 2, "r22": 3, "r0": 4}, "dims": [29, 30, 31], "status": "active"}

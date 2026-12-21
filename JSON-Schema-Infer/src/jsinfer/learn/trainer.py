@@ -62,7 +62,10 @@ Weak supervision (Requirement 23)
     file), leaves out what the Evaluation_Harness is evaluated on, and records the Judgment_Calls of each collection
     and of seeded slices of it under the configuration of the oracle runs, with no label (``record_unlabeled``).
     ``weak_labels`` makes the vote matrix of a kind, fits the label model on it, and keeps as weak examples the
-    rows with one most probable class.
+    rows with one most probable class. A kind with a weak example gets its label model in the Model_Bundle and a
+    second Decision_Model, fitted to the training-split examples and the weak ones; both models of a kind are
+    calibrated and measured on the same validation-split examples. ``labeling_statistics`` gives what the manifest
+    says of each Labeling_Function.
 
 Caps (29.9)
     What a run costs is bounded by settings alone: ``train.max_schemas`` schemas, ``synth.collections_per_schema``
@@ -502,12 +505,9 @@ class TrainingConfig:
 
     @property
     def weak_supervision(self) -> bool:
-        """Whether the weak supervision Technique is enabled in this training configuration (23.2, 23.4).
-
-        Once the Technique is one a run can enable, switching it off in the table ``techniques`` disables it here too.
-        """
-        technique = registry.TECHNIQUES[WEAK_SUPERVISION_TECHNIQUE]
-        return self.settings["weak_supervision.enabled"] and (self.techniques[technique.id] or not technique.implemented)
+        """Whether the weak supervision Technique is enabled in this training configuration (23.2, 23.4): by
+        ``[weak_supervision] enabled``, unless the Technique is switched off in the table ``techniques``."""
+        return self.settings["weak_supervision.enabled"] and self.techniques[WEAK_SUPERVISION_TECHNIQUE]
 
     def _file(self, name: str) -> FilePath | None:
         given = self.settings[name]
@@ -613,7 +613,6 @@ UNREADABLE: Final = "its documents cannot be read"
 NO_DOCUMENT: Final = "holds no parseable document"
 ALL_REAL: Final = "every document of it is a document of a Real_Dataset"
 NO_WEAK_EXAMPLE: Final = "weak supervision gave no weakly labeled example of the kind"
-WEAK_MODEL_PENDING: Final = "the Trainer does not train the weakly supervised Decision_Models yet"
 _NOT_READ: Final = ("the file cannot be read", "the directory cannot be read")  # how the Ingestor describes an input it could not open
 
 
@@ -798,6 +797,45 @@ def weak_labels(
     return WeakLabels(kind, votes, model, posteriors, rows, features[rows], posteriors[rows].argmax(axis=1).astype(np.int64), top[rows])
 
 
+def _share(count: int, of: int) -> float | None:
+    return count / of if of else None
+
+
+def labeling_statistics(
+    functions: Sequence[LabelingFunction], votes: np.ndarray | None, estimated: Sequence[float] | None, val_votes: np.ndarray, val_targets: np.ndarray
+) -> list[dict[str, Any]]:  # fmt: skip
+    """What the training manifest records of each Labeling_Function of one kind (23.5).
+
+    ``votes`` are those at the recorded Judgment_Calls of the kind (a row each, a column per function, -1 for an
+    abstention), None when none was recorded; ``estimated`` the accuracies of the fitted label model, None without
+    one; ``val_votes`` and ``val_targets`` the votes and the labels at the labeled validation-split examples.
+
+    coverage      the share of the recorded Judgment_Calls at which the function votes
+    conflict      the share of those at which another function of the kind votes another outcome
+    est_acc       the accuracy the label model estimates
+    measured_acc  the share of its votes at the validation-split examples that are the label
+
+    Each is None where it is not defined: no Judgment_Call recorded, no vote there, no label model, no vote at a
+    labeled validation-split example.
+    """
+    held = np.asarray(votes if votes is not None else np.zeros((0, len(functions))), dtype=np.int64).reshape(-1, len(functions))
+    val_votes = np.asarray(val_votes, dtype=np.int64).reshape(-1, len(functions))
+    val_targets = np.asarray(val_targets, dtype=np.int64)
+    rows = []
+    for column, function in enumerate(functions):
+        own, others = held[:, column], np.delete(held, column, axis=1)
+        voted = own >= 0
+        differs = ((others >= 0) & (others != own[:, None])).any(axis=1) & voted
+        checked = val_votes[:, column] >= 0
+        rows.append({
+            "id": function.id, "kind": function.kind, "source": function.source,
+            "coverage": _share(int(voted.sum()), len(held)), "conflict": _share(int(differs.sum()), int(voted.sum())),
+            "est_acc": None if estimated is None else float(estimated[column]),
+            "measured_acc": _share(int((val_votes[checked, column] == val_targets[checked]).sum()), int(checked.sum())),
+        })  # fmt: skip
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # The training run
 # ---------------------------------------------------------------------------
@@ -832,6 +870,8 @@ class TrainingState:
     unlabeled: UnlabeledRead | None = None  # with weak supervision on
     weak: dict[JudgmentKind, WeakLabels] = field(default_factory=dict)  # for each kind with a recorded Judgment_Call
     models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # trained, not calibrated
+    weak_models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # the weakly supervised ones, likewise
+    labeling: list[dict[str, Any]] = field(default_factory=list)  # the statistics of the Labeling_Functions
     artifacts: dict[str, Any] = field(default_factory=dict)  # what the Model_Bundle is to hold, by name
     thresholds: dict[str, ThresholdRecord] = field(default_factory=dict)
     metrics: dict[str, dict[str, Any]] = field(default_factory=dict)  # by the name of the model
@@ -937,28 +977,45 @@ def _weak_supervision(state: TrainingState) -> None:
     recorded = record_unlabeled(state.unlabeled.collections, cfg.slice_sizes, cfg.slices_per_size, cfg.seed, cfg.workers, config)
     cuts = {name: held.value for name, held in state.thresholds.items() if name.startswith(LABELING_PREFIX)}
     limit, tolerance = int(cfg.resources[resources.DS_MAX_ITER]), float(cfg.resources[resources.DS_TOL])
-    for kind, names in artifacts.items():
-        features = recorded_features(recorded, kind)
-        if len(features):
-            state.weak[kind] = weak_labels(kind, features, functions_of(kind), cuts, limit, tolerance)
-        reason = WEAK_MODEL_PENDING if kind in state.weak and len(state.weak[kind]) else NO_WEAK_EXAMPLE
-        state.omissions += [Omission(name, reason) for name in names]
+    assert state.examples is not None and state.split is not None
+    for kind, (label_model, weak_model) in artifacts.items():
+        functions, features = functions_of(kind), recorded_features(recorded, kind)
+        found = weak_labels(kind, features, functions, cuts, limit, tolerance) if len(features) else None
+        if found is not None:
+            state.weak[kind] = found
+        if found is not None and len(found):
+            state.artifacts[label_model] = found.model.to_json()
+        else:
+            # The weak model of a kind with weak examples is trained with the other models, or omitted there.
+            state.omissions += [Omission(label_model, NO_WEAK_EXAMPLE), Omission(weak_model, NO_WEAK_EXAMPLE)]
+        val = handed_to_a_fit(state.examples.kinds[kind].part(VAL), VAL, state.split)
+        state.labeling += labeling_statistics(
+            functions, None if found is None else found.votes, None if found is None else found.model.accuracies().tolist(),
+            vote_matrix(functions, val.features, cuts), val.targets,
+        )  # fmt: skip
 
 
 @stage(TRAIN_MODELS)
 def _train_models(state: TrainingState) -> None:
-    from jsinfer.learn.decision_models import train_decision_model  # noqa: PLC0415 - it imports the examples from here
+    from jsinfer.learn.decision_models import WeakExamples, train_decision_model  # noqa: PLC0415 - it imports the examples from here
 
     for kind, examples in state.examples.kinds.items():  # type: ignore[union-attr]
+        labeled = state.weak.get(kind)
+        weak = WeakExamples(labeled.features, labeled.targets, labeled.weights) if labeled is not None and len(labeled) else None
         if not state.cfg.techniques[model_technique(kind)]:
             state.omissions.append(Omission(decision_model_artifact(kind, "synthetic"), TECHNIQUE_OFF))
+            state.omissions += [Omission(decision_model_artifact(kind, "weak"), TECHNIQUE_OFF)] if weak is not None else []
             continue
         handed_to_a_fit(examples.part(TRAIN), TRAIN, state.split)  # type: ignore[arg-type]
-        found = train_decision_model(kind, examples, state.cfg.seed)
-        if isinstance(found, Omission):
-            state.omissions.append(found)
-        else:
-            state.models[kind] = found
+        # The weak examples join the training-split ones of the second model alone (23.4).
+        fits = [(state.models, train_decision_model(kind, examples, state.cfg.seed))]
+        if weak is not None:
+            fits.append((state.weak_models, train_decision_model(kind, examples, state.cfg.seed, weak)))
+        for models, found in fits:
+            if isinstance(found, Omission):
+                state.omissions.append(found)
+            else:
+                models[kind] = found
 
 
 @stage(TRAIN_SEMANTIC)
@@ -970,13 +1027,15 @@ def _train_semantic(state: TrainingState) -> None:
 def _calibrate(state: TrainingState) -> None:
     from jsinfer.learn.decision_models import calibrate, validation_metrics  # noqa: PLC0415 - as above
 
-    for kind, model in state.models.items():
+    # Both models of a kind on the validation-split examples alone, so that they are measured on the same data.
+    trained = [(kind, "synthetic", model) for kind, model in state.models.items()] + [(kind, "weak", model) for kind, model in state.weak_models.items()]
+    for kind, trained_with, model in trained:
         val = handed_to_a_fit(state.examples.kinds[kind].part(VAL), VAL, state.split)  # type: ignore[union-attr, arg-type]
         found = calibrate(model, val)
         if isinstance(found, Omission):
             state.omissions.append(found)
             continue
-        name = decision_model_artifact(kind, "synthetic")
+        name = decision_model_artifact(kind, trained_with)
         state.artifacts[name] = found
         state.metrics[name] = asdict(validation_metrics(model, found, val, int(state.cfg.resources[resources.ECE_BINS])))
 
@@ -1015,6 +1074,8 @@ def _write_manifest(state: TrainingState) -> None:
         unlabeled_collections=[collection.id for collection in unlabeled.collections] if unlabeled is not None else [],
         ws_excluded=[{"id": identifier, "reason": reason} for identifier, reason in unlabeled.excluded] if unlabeled is not None else [],
         ws_removed_docs=unlabeled.removed if unlabeled is not None else 0,
+        labeling_functions=state.labeling,
+        ws_examples={kind: len(state.weak[kind]) if kind in state.weak else 0 for kind in JUDGMENT_CLASSES} if unlabeled is not None else {},
     )  # fmt: skip
 
 

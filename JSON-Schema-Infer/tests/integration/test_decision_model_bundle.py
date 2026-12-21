@@ -77,7 +77,10 @@ def test_the_class_of_the_model_is_selected_and_recorded(tmp_path: Path) -> None
     assert set(scores) == {"record", "map"} and sum(scores.values()) == pytest.approx(1) and scores["map"] > 0.9
     assert found["cutoff"]["source"] == "Decision_Model comparison" and found["cutoff"]["scores"] == scores
     assert found["details"]["decision_model"] == ARTIFACT
-    assert found["details"]["fallback"] == {"technique": "decide.weak_supervision", "reason": "disabled"}  # of the choice of the model, not of the call
+    # Of the choice of the model, not of the call: weak supervision is on and this bundle has no weakly supervised model.
+    assert found["details"]["fallback"] == {"technique": "decide.weak_supervision", "reason": "missing-model"}
+    off = decision(run(bundle(tmp_path / "off", model), decide__weak_supervision=False))
+    assert off["details"]["fallback"] == {"technique": "decide.weak_supervision", "reason": "disabled"} and off["details"]["decision_model"] == ARTIFACT
     document = result.document
     assert "properties" not in document and isinstance(document["additionalProperties"], dict)
     record = to_json(next(held for constraint, held in result.schema.provenance.items() if constraint.keyword == "additionalProperties"))  # type: ignore[union-attr]

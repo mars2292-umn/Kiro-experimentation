@@ -434,9 +434,11 @@ def test_generated_collections_have_what_the_objectives_need() -> None:
     assert load_schema(held[1].schema).root.kw["required"] == ["in"]
     found = fit_thresholds(held, CONFIG, "data")
     assert set(found) == set(thresholds.THRESHOLDS)
-    # Those of the Labeling_Functions are the Trainer's to fit, whatever the Run_Configuration: here their Technique is off.
-    labeling = {name for name, spec in thresholds.THRESHOLDS.items() if spec.trainer_only}
-    assert all(found.pop(name) == Omission(name, TECHNIQUE_OFF) for name in labeling)
+    # Those of the Labeling_Functions are fitted for the Trainer alone, or omitted for want of examples; with their Technique off, for that.
+    labeling = sorted(name for name, spec in thresholds.THRESHOLDS.items() if spec.trainer_only)
+    assert all(isinstance(held_, ThresholdRecord) or held_.reason != TECHNIQUE_OFF for held_ in (found.pop(name) for name in labeling))
+    off = fit_thresholds(held, CONFIG.with_flags({"techniques.decide.weak_supervision": False}), "data", labeling)
+    assert off == {name: Omission(name, TECHNIQUE_OFF) for name in labeling}
     for name, record_ in found.items():
         # The corrupt documents of a schema are not all far from its own: the three outlier Learned_Thresholds are fitted, at what F1 there is.
         least = 0.0 if thresholds.spec(name).objective == thresholds.OUTLIER_FLAG_F1 else 0.9

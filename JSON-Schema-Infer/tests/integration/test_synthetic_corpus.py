@@ -96,7 +96,7 @@ def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> Non
     places = {(c.schema_id, c.k, choice.path) for c in data.collections if c.split == VAL for choice in c.choices}
     for name, held in found.items():
         if THRESHOLDS[name].trainer_only:
-            assert held == Omission(name, TECHNIQUE_OFF)  # the weak supervision Technique is off in the oracle runs
+            assert isinstance(held, ThresholdRecord) or (held.artifact == name and held.reason != TECHNIQUE_OFF)  # see the next test
         elif name.startswith(("cooccur.", "exclusion.")):
             assert isinstance(held, Omission) and held.artifact == name
         elif name.startswith(("iforest.", "lof.")):

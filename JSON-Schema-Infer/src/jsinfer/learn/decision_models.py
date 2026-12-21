@@ -10,6 +10,10 @@ every validation-split example the same class has learned nothing that tells the
 run decides by description length.
 ``validation_metrics`` compares the two on the same examples.
 
+With ``weak`` examples, ``train_decision_model`` fits the weakly supervised model of the kind: the same estimator,
+on the training-split examples at weight 1 and the weak ones at the probability of their label (23.4). It is
+calibrated and measured like the other, on the validation-split examples alone.
+
 Fitting and predicting run on one OpenMP thread, so a model and its probabilities are the same on every machine with
 the same packages, whatever the number of cores.
 """
@@ -30,7 +34,7 @@ from jsinfer.bench.splits import TRAIN, VAL
 from jsinfer.config.resources import ECE_BINS, defaults
 from jsinfer.core.determinism import rng
 from jsinfer.core.workers import single_threaded
-from jsinfer.learn.bundle import Omission, decision_model_artifact
+from jsinfer.learn.bundle import SYNTHETIC_AND_WEAK, Omission, decision_model_artifact
 from jsinfer.learn.features import FEATURE_VERSION
 from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind
 
@@ -51,7 +55,7 @@ class DecisionModel:
     """The probabilities of the two classes of a Judgment_Call kind, from its feature vector."""
 
     kind: JudgmentKind
-    trained_with: str  # ``synthetic``
+    trained_with: str  # ``synthetic``, or ``synthetic+weak``
     feature_version: str
     classifier: Any  # fitted to the targets 0 and 1, the places of the classes in the class order of the kind
 
@@ -60,25 +64,54 @@ class DecisionModel:
         with single_threaded():
             return np.asarray(self.classifier.predict_proba(np.atleast_2d(x)), dtype=np.float64)
 
+    @property
+    def artifact(self) -> str:
+        """Its name in a Model_Bundle."""
+        return decision_model_artifact(self.kind, self.trained_with)
 
-def train_decision_model(kind: JudgmentKind, examples: KindExamples, seed: int) -> DecisionModel | Omission:
-    """The Decision_Model of a kind, fitted to the training-split examples only, or why there is none."""
+
+@dataclass(frozen=True, eq=False)
+class WeakExamples:
+    """The weakly labeled examples of a kind: a row each, its class by its place in the class order, and its weight."""
+
+    features: np.ndarray
+    targets: np.ndarray
+    weights: np.ndarray  # the probability the label model gives the class, in (0, 1]
+
+    def __len__(self) -> int:
+        return len(self.targets)
+
+
+def train_decision_model(kind: JudgmentKind, examples: KindExamples, seed: int, weak: WeakExamples | None = None) -> DecisionModel | Omission:
+    """The Decision_Model of a kind, fitted to the training-split examples only, or why there is none.
+
+    With ``weak``, the weakly supervised one: the weak examples join the training-split examples, which weigh 1
+    each. The counts of the classes are then of both together, and so is what is asked of them. The seed of the fit
+    and the settings of the estimator are those of the synthetic-only model.
+    """
     if examples.kind != kind:
         raise ValueError(f"the examples are of {examples.kind}, not of {kind}")
-    train = examples.part(TRAIN)
-    counts = train.class_counts()
-    if len(train) == 0:
+    train, classes = examples.part(TRAIN), JUDGMENT_CLASSES[kind]
+    features, targets, weights = train.features, train.targets, None
+    if weak is not None:
+        if weak.features.shape != (len(weak), train.features.shape[1]) or len(weak.weights) != len(weak):
+            raise ValueError(f"the weak examples of {kind} are not rows of {train.features.shape[1]} features with a class and a weight each")
+        features, targets = np.concatenate([train.features, weak.features]), np.concatenate([train.targets, weak.targets])
+        weights = np.concatenate([np.ones(len(train), dtype=np.float64), np.asarray(weak.weights, dtype=np.float64)])
+    counts = {name: int((targets == place).sum()) for place, name in enumerate(classes)}
+    if len(targets) == 0:
         reason = NO_TRAINING_EXAMPLE
-    elif any(counts[name] == 0 for name in JUDGMENT_CLASSES[kind]):
+    elif any(counts[name] == 0 for name in classes):
         reason = ONE_CLASS
     elif len(examples.part(VAL)) == 0:
         reason = NO_VALIDATION_EXAMPLE
     else:
         state = int(rng(seed, FIT_PURPOSE, kind).integers(0, 2**32))
         with single_threaded():
-            classifier = HistGradientBoostingClassifier(random_state=state, early_stopping=False).fit(train.features, train.targets)
-        return DecisionModel(kind, SYNTHETIC, FEATURE_VERSION, classifier)
-    return Omission(decision_model_artifact(kind, SYNTHETIC), reason, counts)
+            estimator = HistGradientBoostingClassifier(random_state=state, early_stopping=False)
+            classifier = estimator.fit(features, targets) if weights is None else estimator.fit(features, targets, sample_weight=weights)
+        return DecisionModel(kind, SYNTHETIC if weak is None else SYNTHETIC_AND_WEAK, FEATURE_VERSION, classifier)
+    return Omission(decision_model_artifact(kind, SYNTHETIC if weak is None else SYNTHETIC_AND_WEAK), reason, counts)
 
 
 def _validation(examples: KindExamples, kind: JudgmentKind) -> KindExamples:
@@ -95,7 +128,7 @@ def calibrate(model: DecisionModel, val_examples: KindExamples) -> DecisionModel
     val = _validation(val_examples, model.kind)
     counts = val.class_counts()
     if min(counts.values()) == 0:
-        return Omission(decision_model_artifact(model.kind, SYNTHETIC), ONE_VALIDATION_CLASS, counts)
+        return Omission(model.artifact, ONE_VALIDATION_CLASS, counts)
     rows = np.arange(len(val))
     with single_threaded():
         # One fold of everything: a frozen model is the same in every fold, and the default five would need five
@@ -103,7 +136,7 @@ def calibrate(model: DecisionModel, val_examples: KindExamples) -> DecisionModel
         calibrated = CalibratedClassifierCV(FrozenEstimator(model.classifier), method="sigmoid", cv=[(rows, rows)], ensemble=False)
         found = replace(model, classifier=calibrated.fit(val.features, val.targets))
     if len(np.unique(found.predict_proba(val.features).argmax(axis=1))) == 1:
-        return Omission(decision_model_artifact(model.kind, SYNTHETIC), ONE_ANSWER, counts)
+        return Omission(model.artifact, ONE_ANSWER, counts)
     return found
 
 

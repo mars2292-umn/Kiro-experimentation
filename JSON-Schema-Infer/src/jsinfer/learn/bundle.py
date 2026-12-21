@@ -65,6 +65,7 @@ if TYPE_CHECKING:
 MISSING, CHECKSUM, FEATURE_SPEC = "missing", "checksum", "feature-spec"
 CAUSES: Final = (MISSING, CHECKSUM, FEATURE_SPEC)
 TRAINED_WITH: Final = ("synthetic", "weak")
+SYNTHETIC_AND_WEAK: Final = "synthetic+weak"  # what a `weak` Decision_Model was trained with, and another name to ask for it by
 SEMANTIC_CLASSIFIER: Final = "semantic_type"
 CORPUS_INDEX: Final = "corpus.index"
 SEMANTIC_MAPPING: Final = "semantic_mapping"
@@ -90,9 +91,13 @@ class Missing:
 
 
 def decision_model_artifact(kind: str, trained_with: str) -> str:
-    """The name of the Decision_Model of a Judgment_Call kind: ``dm.<kind>.synthetic`` or ``dm.<kind>.weak``."""
+    """The name of the Decision_Model of a Judgment_Call kind: ``dm.<kind>.synthetic`` or ``dm.<kind>.weak``.
+
+    ``trained_with`` is ``synthetic``, or ``weak`` (also written ``synthetic+weak``) for the weakly supervised one.
+    """
     if kind not in registry.decision_point_kinds():
         raise KeyError(f"{kind!r} is not a Decision_Point kind")
+    trained_with = "weak" if trained_with == SYNTHETIC_AND_WEAK else trained_with
     if trained_with not in TRAINED_WITH:
         raise KeyError(f"a Decision_Model is trained with one of {', '.join(TRAINED_WITH)}, not {trained_with!r}")
     return f"dm.{kind}.{trained_with}"
@@ -237,6 +242,16 @@ class ModelBundle:
         if ours is None or ours != theirs:
             return Missing(FEATURE_SPEC)
         return self._load(SEMANTIC_CLASSIFIER)
+
+    def label_model(self, kind: str) -> Any:
+        """The label model of a Judgment_Call kind as the JSON value the Trainer wrote, or ``Missing``. No run reads it."""
+        path = self._verified(f"label_model.{kind}")
+        if isinstance(path, Missing):
+            return path
+        try:
+            return json.loads(path.read_bytes())
+        except ValueError:
+            return Missing(CHECKSUM)
 
     def corpus_index(self) -> Path | Missing:
         """The file of the Corpus_Index, verified, or ``Missing``. The Corpus_Advisor opens it."""

@@ -1,5 +1,5 @@
 """Weak supervision in the Trainer: the Labeling_Function thresholds, the unlabeled collections, and the weak examples
-(tasks 49.2, 49.4 and 49.5)."""
+(tasks 49.2, 49.4 and 49.5), the models a training run stores (49.6) and the statistics of the Labeling_Functions (49.7)."""
 
 from __future__ import annotations
 
@@ -15,17 +15,17 @@ from jsinfer.bench.real import RealDataset, RealDatasets
 from jsinfer.bench.splits import TRAIN, VAL
 from jsinfer.config.run_config import ConfigError
 from jsinfer.config.thresholds import LABELING_VOTES, THRESHOLDS
-from jsinfer.learn import trainer
-from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
+from jsinfer.learn import decision_models, trainer
+from jsinfer.learn.bundle import TECHNIQUE_OFF, Missing, ModelBundle, Omission
 from jsinfer.learn.features import feature_spec
 from jsinfer.learn.fitting import NO_EXAMPLE, ONE_CLASS, ThresholdRecord, fit_thresholds, labeling_validation
-from jsinfer.learn.label_model import ABSTAIN
+from jsinfer.learn.label_model import ABSTAIN, DawidSkene
 from jsinfer.learn.labeling_functions import LabelingFunction, functions_of
 from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.learn.trainer import (
-    ALL_REAL, NO_DOCUMENT, NO_IDENTIFIER, NO_LOCATION, NO_WEAK_EXAMPLE, REAL_IDENTIFIER, REPEATED, STAGES, UNREADABLE, WEAK_MODEL_PENDING, WEAK_SUPERVISION,
+    ALL_REAL, NO_DOCUMENT, NO_IDENTIFIER, NO_LOCATION, NO_WEAK_EXAMPLE, REAL_IDENTIFIER, REPEATED, STAGES, UNREADABLE, WEAK_SUPERVISION,
     WHOLE, KindExamples, Trainer, TrainingConfig, TrainingError, Unlabeled, oracle_configuration, read_unlabeled, record_unlabeled, recorded_features,
-    slices_of, weak_labels,
+    labeling_statistics, slices_of, weak_labels,
 )  # fmt: skip
 from tests.unit.test_training_run import NEEDED, inputs, manifest_of, small
 
@@ -274,6 +274,7 @@ def test_a_training_run_with_weak_supervision_records_what_it_read(tmp_path: Pat
     cfg = small(
         generator__size={"distribution": "constant", "value": 30}, weak_supervision__enabled=True, weak_supervision__unlabeled_manifest="unlabeled.json", weak_supervision__real_datasets_manifest="real.json",
         weak_supervision__slice_sizes=[2], weak_supervision__slices_per_size=1, resources__ds__max_iter=7,
+        techniques__decide__dm_tuple_list=True, techniques__decide__dm_closed_enum=True,
     )  # fmt: skip
     states = {}
     identifier = Trainer().run(cfg, tmp_path / "out", lambda name, seconds, state: states.update({name: state}))
@@ -298,16 +299,44 @@ def test_a_training_run_with_weak_supervision_records_what_it_read(tmp_path: Pat
 
     # The Judgment_Calls of the collections, voted on with those cut-offs and labeled by a model of the kind.
     assert state.weak and all(labels.model.max_iter == 7 and labels.model.n_iter <= 7 for labels in state.weak.values())  # noqa: PLR2004
+    functions = {one["id"]: one for one in held.labeling_functions}
+    assert sorted(functions) == sorted(function.id for kind in JUDGMENT_CLASSES for function in functions_of(kind))
+    assert held.ws_examples == {kind: len(state.weak[kind]) if kind in state.weak else 0 for kind in JUDGMENT_CLASSES}
     for kind in JUDGMENT_CLASSES:
         labels = state.weak.get(kind)
-        reason = WEAK_MODEL_PENDING if labels is not None and len(labels) else NO_WEAK_EXAMPLE
-        assert omitted[f"label_model.{kind}"]["reason"] == omitted[f"dm.{kind}.weak"]["reason"] == reason
+        label_model, weak_model = f"label_model.{kind}", f"dm.{kind}.weak"
+        if labels is not None and len(labels):
+            # The label model is in the Model_Bundle as fitted; the second Decision_Model is there, or omitted with what stopped its fit.
+            assert label_model not in omitted and DawidSkene.from_json(bundle.label_model(kind)) == labels.model
+            assert held.artifacts[label_model]["path"] == f"models/label_model.{kind}.json"
+            assert (weak_model in held.artifacts) != (weak_model in omitted) and (weak_model in held.artifacts) == (weak_model in held.metrics)
+            assert weak_model not in omitted or omitted[weak_model]["reason"] != NO_WEAK_EXAMPLE
+            # With the Decision_Model Technique of the kind off, neither model of the kind is trained.
+            assert (omitted.get(weak_model, {}).get("reason") == TECHNIQUE_OFF) == (kind not in ("tuple_or_list", "closed_or_open_enum"))
+        else:
+            assert omitted[label_model]["reason"] == omitted[weak_model]["reason"] == NO_WEAK_EXAMPLE
+            assert bundle.label_model(kind) == Missing("missing") and bundle.decision_model(kind, "synthetic+weak") == Missing("missing")
+        for column, function in enumerate(functions_of(kind)):
+            entry = functions[function.id]
+            assert (entry["kind"], entry["source"]) == (kind, function.source)
+            assert (entry["coverage"] is None) == (labels is None) == (entry["est_acc"] is None)
+            if labels is not None:
+                assert entry["coverage"] == (labels.votes[:, column] != ABSTAIN).mean() and entry["est_acc"] == labels.model.accuracies()[column]
+                assert (entry["conflict"] is None) == (entry["coverage"] == 0)
         if labels is not None:
             assert labels.votes.shape == (len(labels.posteriors), len(functions_of(kind))) and len(labels.votes) > 0
             # A function whose cut-off was omitted abstained at every Judgment_Call.
             for column, function in enumerate(functions_of(kind)):
                 assert all(name in bundle.threshold_names() for name in function.thresholds) or set(labels.votes[:, column].tolist()) == {ABSTAIN}
     assert any(len(labels) for labels in state.weak.values())
+    # Some function voted at a labeled validation-split example, and one that could not vote has no measured accuracy.
+    assert any(entry["measured_acc"] is not None for entry in functions.values()) and functions["key_set_jaccard"]["measured_acc"] is None
+    stored = [kind for kind in JUDGMENT_CLASSES if f"dm.{kind}.weak" in held.artifacts]
+    for kind in stored:
+        weak, synthetic = bundle.decision_model(kind, "synthetic+weak"), bundle.decision_model(kind)
+        assert weak.trained_with == "synthetic+weak" and weak is bundle.decision_model(kind, "weak") and synthetic.trained_with == "synthetic"
+        # Both are measured on the validation-split examples alone, the same ones.
+        assert held.metrics[f"dm.{kind}.weak"]["n_val"] == held.metrics[f"dm.{kind}.synthetic"]["n_val"] == len(state.examples.kinds[kind].part(VAL))
 
 
 def test_a_training_run_without_weak_supervision_reads_nothing_and_omits_its_artifacts(tmp_path: Path, monkeypatch) -> None:
@@ -318,3 +347,81 @@ def test_a_training_run_without_weak_supervision_reads_nothing_and_omits_its_art
     assert (held.unlabeled_collections, held.ws_excluded, held.ws_removed_docs) == ([], [], 0)
     omitted = {one["artifact"]: one["reason"] for one in held.omitted_artifacts}
     assert all(omitted[name] == TECHNIQUE_OFF for name in (*LABELING, *(f"label_model.{kind}" for kind in JUDGMENT_CLASSES), *(f"dm.{kind}.weak" for kind in JUDGMENT_CLASSES)))
+    assert (held.labeling_functions, held.ws_examples) == ([], {})
+
+
+def test_the_technique_switched_off_disables_weak_supervision_in_a_training_run() -> None:
+    table = {"weak_supervision.enabled": True, "weak_supervision.unlabeled_manifest": "u.json", "weak_supervision.real_datasets_manifest": "r.json"}
+    assert TrainingConfig({**NEEDED, **table}).weak_supervision
+    assert not TrainingConfig({**NEEDED, **table, "techniques.decide.weak_supervision": False}).weak_supervision
+    assert not TrainingConfig(NEEDED).weak_supervision  # on in the table `techniques` by default, and not enabled here
+
+
+# --- the weakly supervised Decision_Model (49.6) ---------------------------------------------------
+
+
+def test_the_weak_examples_join_the_training_split_alone_at_their_weights(monkeypatch) -> None:
+    kind = "tuple_or_list"
+    width = feature_spec()["entries"][kind]["dimension"]
+    rows = np.zeros((8, width))
+    rows[:, 0] = [0, 1, 0, 1, 0, 1, 0, 1]
+    held = KindExamples(kind, rows, ("tuple", "list") * 4, (TRAIN,) * 4 + (VAL,) * 4, ("s",) * 8, (0,) * 8)
+    weak = decision_models.WeakExamples(np.full((3, width), 2.0), np.array([1, 1, 0]), np.array([0.9, 0.6, 0.75]))
+    seen: list[tuple[Any, ...]] = []
+
+    class Stub:
+        def __init__(self, **settings: Any) -> None:
+            self.settings = settings
+
+        def fit(self, x: np.ndarray, y: np.ndarray, sample_weight: np.ndarray | None = None) -> Stub:
+            seen.append((self.settings, x.tolist(), y.tolist(), None if sample_weight is None else sample_weight.tolist()))
+            return self
+
+    monkeypatch.setattr(decision_models, "HistGradientBoostingClassifier", Stub)
+    plain, joined = decision_models.train_decision_model(kind, held, 4), decision_models.train_decision_model(kind, held, 4, weak)
+    assert (plain.trained_with, plain.artifact, joined.trained_with, joined.artifact) == ("synthetic", f"dm.{kind}.synthetic", "synthetic+weak", f"dm.{kind}.weak")
+    (settings, x, y, weights), (again, x2, y2, weights2) = seen
+    assert settings == again and weights is None and (x, y) == (rows[:4].tolist(), [0, 1, 0, 1])  # the same estimator and seed
+    assert x2 == [*rows[:4].tolist(), *weak.features.tolist()] and y2 == [0, 1, 0, 1, 1, 1, 0] and weights2 == [1.0, 1.0, 1.0, 1.0, 0.9, 0.6, 0.75]
+
+    # What is asked of the examples is asked of both together, and the counts are theirs.
+    one_class = KindExamples(kind, rows, ("tuple",) * 8, held.splits, held.schema_ids, held.collections)
+    assert isinstance(decision_models.train_decision_model(kind, one_class, 4, weak), decision_models.DecisionModel)
+    omitted = decision_models.train_decision_model(kind, one_class, 4, decision_models.WeakExamples(weak.features[2:], weak.targets[2:], weak.weights[2:]))
+    assert (omitted.artifact, omitted.reason, omitted.class_counts) == (f"dm.{kind}.weak", decision_models.ONE_CLASS, {"tuple": 5, "list": 0})
+    with pytest.raises(ValueError, match="weak examples"):
+        decision_models.train_decision_model(kind, held, 4, decision_models.WeakExamples(np.zeros((2, width + 1)), np.array([0, 1]), np.array([1.0, 1.0])))
+
+
+def test_a_weak_model_is_calibrated_and_omitted_under_its_own_name() -> None:
+    kind = "tuple_or_list"
+    rows = np.zeros((80, feature_spec()["entries"][kind]["dimension"]))
+    rows[:, 0] = np.tile([1.0, 30.0], 40)
+    held = KindExamples(kind, rows, ("tuple", "list") * 40, (TRAIN,) * 40 + (VAL,) * 40, ("s",) * 80, (0,) * 80)
+    weak = decision_models.WeakExamples(rows[:6], np.array([0, 1] * 3), np.full(6, 0.8))
+    model = decision_models.train_decision_model(kind, held, 0, weak)
+    found = decision_models.calibrate(model, held.part(VAL))
+    assert found.trained_with == "synthetic+weak" and found.predict_proba(rows[40:42]).argmax(axis=1).tolist() == [0, 1]
+    one = KindExamples(kind, rows[:4], ("tuple",) * 4, (VAL,) * 4, ("s",) * 4, (0,) * 4)
+    assert decision_models.calibrate(model, one).artifact == f"dm.{kind}.weak"
+
+
+# --- the statistics of the Labeling_Functions (49.7) -----------------------------------------------
+
+
+def test_the_statistics_of_small_vote_matrices() -> None:
+    votes = np.array([[0, 0, ABSTAIN], [0, 1, ABSTAIN], [1, ABSTAIN, ABSTAIN], [ABSTAIN, 1, ABSTAIN], [1, 0, ABSTAIN]])
+    val_votes, val_targets = np.array([[0, ABSTAIN, ABSTAIN], [1, 1, ABSTAIN], [1, ABSTAIN, ABSTAIN], [0, 0, ABSTAIN]]), np.array([0, 0, 1, 0])
+    first, second, silent = labeling_statistics(STUBS, votes, [0.9, 0.6, 0.5], val_votes, val_targets)
+    assert first == {"id": "stub0", "kind": KIND, "source": "a stub", "coverage": 0.8, "conflict": 0.5, "est_acc": 0.9, "measured_acc": 0.75}
+    assert (second["coverage"], second["conflict"], second["est_acc"], second["measured_acc"]) == (0.8, 0.5, 0.6, 0.5)
+    # One that never votes covers nothing, and neither rate is defined for it.
+    assert (silent["coverage"], silent["conflict"], silent["est_acc"], silent["measured_acc"]) == (0.0, None, 0.5, None)
+
+    # No Judgment_Call recorded: no coverage, no conflict rate, and no label model to estimate with.
+    for entry in labeling_statistics(STUBS, None, None, val_votes, val_targets):
+        assert (entry["coverage"], entry["conflict"], entry["est_acc"]) == (None, None, None)
+    for entry in labeling_statistics(STUBS, votes, None, np.zeros((0, 3)), np.zeros(0)):
+        assert entry["measured_acc"] is None and entry["est_acc"] is None and entry["coverage"] is not None
+    alone = labeling_statistics(STUBS[:1], votes[:, :1], [0.7], val_votes[:, :1], val_targets)
+    assert alone[0]["conflict"] == 0.0  # no other function to differ from

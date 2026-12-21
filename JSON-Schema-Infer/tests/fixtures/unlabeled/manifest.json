@@ -1,0 +1,12 @@
+{
+  "collections": [
+    {
+      "id": "logs",
+      "documents": "logs.jsonl"
+    },
+    {
+      "id": "catalog",
+      "documents": "catalog.jsonl"
+    }
+  ]
+}

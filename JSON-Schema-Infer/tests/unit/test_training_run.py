@@ -433,5 +433,5 @@ def test_a_matrix_of_the_other_split_stops_the_stage(tmp_path: Path, monkeypatch
 def test_a_technique_without_a_stage_is_an_error(tmp_path: Path) -> None:
     state = trainer.TrainingState(TrainingConfig(NEEDED), tmp_path)
     with pytest.raises(NotImplementedError, match=r"variants\.dbscan"):
-        state.without(("decide.weak_supervision", "variants.dbscan"), ("x",))
+        state.without(("corpus.name_suggest", "variants.dbscan"), ("x",))
     assert state.omissions == []

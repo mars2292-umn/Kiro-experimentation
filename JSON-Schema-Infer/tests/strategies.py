@@ -1784,3 +1784,23 @@ def shared_collections(draw: st.DrawFn, max_documents: int = 10, max_depth: int 
         for more in draw(st.lists(st.integers(1, 3), min_size=1, max_size=3))
     ]  # fmt: skip
     return documents, deeper, max(depths)
+
+
+@st.composite
+def vote_matrices(draw: st.DrawFn, max_rows: int = 12, max_functions: int = 5, n_classes: int = 2, functions: int | None = None) -> list[list[int]]:
+    """The votes of Labeling_Functions: a row per example, a column per function, a class index or -1 for an abstention.
+
+    Any shape from no row at all, rows in which every function abstains, functions that never vote, and functions
+    that agree with a hidden class more or less often. ``functions`` fixes the number of columns.
+    """
+    columns = functions if functions is not None else draw(st.integers(1, max_functions))
+    hidden = draw(st.lists(st.integers(0, n_classes - 1), max_size=max_rows))
+    silent = draw(st.sets(st.integers(0, columns - 1)))
+    rows = []
+    for truth in hidden:
+        if draw(st.integers(0, 5)) == 0:
+            rows.append([-1] * columns)
+            continue
+        vote = st.sampled_from([truth, truth, truth, -1, *range(n_classes)])
+        rows.append([-1 if column in silent else draw(vote) for column in range(columns)])
+    return rows
