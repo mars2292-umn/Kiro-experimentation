@@ -674,9 +674,17 @@ const fn is_pvc(p: &Params, st: &State) -> bool {
 // 2026-12-11: the staged set is as it was (for `sets_single` through the step).
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
 #[inline(always)]
-fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bool) {
+fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bool, again: bool) {
     let ch = &mut st.chamber[Chamber::V.index()];
-    if ch.seen {
+    // `again`: the event was applied already and is applied once more under
+    // another set of parameters (`switched`, at the report of a Pace that
+    // was accounted). What an event does once to the record of the cycles
+    // is not done again: the cycle's length, ATR's counts and the PVARP
+    // Extension's two flags stand as the first application left them
+    // (finding B55, 2026-12-20: the cycle was recorded as 0, so Rate
+    // Smoothing down gave the URL interval and Dynamic AV its minimum, and
+    // ATR counted the event twice).
+    if ch.seen && !again {
         st.last_cycle = v.elapsed_since(ch.last);
         st.cycle_known = true;
     }
@@ -694,15 +702,19 @@ fn ventricular_event(p: &Params, st: &mut State, v: Micros, paced: bool, pvc: bo
         // interval begins hysteresis, a Pace ends it.
         st.hysteresis_active = !paced && p.hrl != 0 && matches!(p.mode.response, Response::Inhibited | Response::Tracked);
     }
-    atr_ventricular(p, st, v);
+    if !again {
+        atr_ventricular(p, st, v);
+    }
     let e = escape(p, st, v);
     st.chamber[Chamber::V.index()].pending = if paces_v { Pending::at(v.plus(e)) } else { Pending::NONE };
     st.atrial_since_ventricular = false;
     if ventricular_based(p) {
         // Property P8: not in two successive cycles.
         // Table 19-3: PVARP Extension is the tracking Modes'.
-        let extend = pvc && p.mode.tracks() && p.pvarp_extension != 0 && !st.pvarp_extended;
-        st.pvarp_extended_last_cycle = st.pvarp_extended;
+        let extend = if again { st.pvarp_extended } else { pvc && p.mode.tracks() && p.pvarp_extension != 0 && !st.pvarp_extended };
+        if !again {
+            st.pvarp_extended_last_cycle = st.pvarp_extended;
+        }
         st.pvarp_extended = extend;
         let pvarp = if extend { p.pvarp.saturating_add(p.pvarp_extension) } else { p.pvarp };
         st.chamber[Chamber::A.index()].refractory_until = v.plus(pvarp);
@@ -887,12 +899,13 @@ fn atr_atrial(st: &mut State, a: Micros) -> bool {
 #[cfg_attr(creusot, creusot_std::macros::ensures(!(p.mode.paces == Chambers::V || p.mode.paces == Chambers::Both) ==> (^st).chamber@[1] == (*st).chamber@[1]))]
 #[cfg_attr(creusot, creusot_std::macros::ensures((^st).staged == (*st).staged))]
 #[inline(always)]
-fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: bool) {
+fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: bool, again: bool) {
     let based = ventricular_based(p);
     let delay = if paced { paced_av(p, st) } else { sensed_av(p, st) };
     let ch = &mut st.chamber[Chamber::A.index()];
-    // The atrial cycle, for an atrial Mode's Rate Smoothing.
-    let cycle = if ch.seen { Some(a.elapsed_since(ch.last)) } else { None };
+    // The atrial cycle, for an atrial Mode's Rate Smoothing; not of an
+    // event applied once more (`again`, as in `ventricular_event`).
+    let cycle = if ch.seen && !again { Some(a.elapsed_since(ch.last)) } else { None };
     ch.seen = true;
     ch.last = a;
     ch.last_paced = paced;
@@ -957,8 +970,8 @@ fn atrial_event(p: &Params, st: &mut State, a: Micros, paced: bool, starts_av: b
 #[inline(always)]
 fn apply_pace(p: &Params, st: &mut State, c: Chamber, at: Micros) {
     match c {
-        Chamber::A => atrial_event(p, st, at, true, true),
-        Chamber::V => ventricular_event(p, st, at, true, false),
+        Chamber::A => atrial_event(p, st, at, true, true, false),
+        Chamber::V => ventricular_event(p, st, at, true, false, false),
     }
 }
 
@@ -1432,7 +1445,7 @@ fn waiting(st: &State) -> bool {
 // ventricular Pace pending in a Mode that paces the ventricle).
 #[cfg_attr(creusot, creusot_std::macros::ensures(sets_single(*st) ==> sets_single(^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(pair_inv(result, ^st)))]
-fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params {
+fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool, again: bool) -> Params {
     // PM14.6 to PM14.8: a ventricular event at which ATR Duration is out
     // with the tachycardia still there begins Fallback, and one at which
     // the tachycardia has ended ends it; the Mode changes at that event
@@ -1440,7 +1453,12 @@ fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params
     // later, and DDD paced the atrium in the cycle between). `waiting`
     // foresees both, so that the event comes here. `atr_ventricular`,
     // called for the event below, then finds the phase as it is to be.
-    if matches!(chamber, Chamber::V) && st.own().atr && st.own().mode.tracks() {
+    //
+    // `again` (finding B55, 2026-12-20): the event is a Pace that was
+    // accounted before its report. `atr_ventricular` ran for it then, and
+    // moved the phase if the count was out; deciding here once more would
+    // begin Fallback one cycle early, from an interval of zero.
+    if !again && matches!(chamber, Chamber::V) && st.own().atr && st.own().mode.tracks() {
         // The count of a silent cycle that this event ends is
         // `atr_ventricular`'s, below; only what comes of it is decided here.
         if !matches!(st.atr.phase, AtrPhase::Idle) && over(&st.atr) {
@@ -1459,10 +1477,10 @@ fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool) -> Params
     st.chamber[Chamber::V.index()].pending = Pending::NONE;
     st.atrial_since_ventricular = false;
     match chamber {
-        Chamber::V => ventricular_event(&np, st, at, paced, false),
+        Chamber::V => ventricular_event(&np, st, at, paced, false, again),
         Chamber::A => {
             let starts_av = (paced && np.mode.paces(Chamber::A)) || (!paced && np.mode.tracks());
-            atrial_event(&np, st, at, paced, starts_av);
+            atrial_event(&np, st, at, paced, starts_av, again);
         }
     }
     tick(&np, st, at);
@@ -1602,7 +1620,7 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
             // PM5.5: the pending ventricular Pace is cancelled; the
             // cycle starts again from the Sense.
             let pvc = is_pvc(p, &st);
-            ventricular_event(p, &mut st, at, false, pvc);
+            ventricular_event(p, &mut st, at, false, pvc, false);
             if pvc {
                 out.markers.augmentation = Some((Marker::Pvc, at));
             }
@@ -1610,11 +1628,11 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
         (Response::Inhibited, Chamber::A) => {
             // PM5.5: the pending atrial Pace is cancelled. In DDI
             // the ventricular Pace stays where it was.
-            atrial_event(p, &mut st, at, false, false);
+            atrial_event(p, &mut st, at, false, false, false);
         }
         (Response::Tracked, Chamber::A) => {
             // PM5.6: a ventricular Pace one AV delay after it.
-            atrial_event(p, &mut st, at, false, true);
+            atrial_event(p, &mut st, at, false, true, false);
         }
         _ => {
             // A Mode that senses the Chamber and does not respond
@@ -1799,7 +1817,7 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
             let expected = ch.unconfirmed || (ch.pending.armed && at.is_at_or_after(ch.pending.at));
             if st.change_waiting && is_timing(p, chamber) {
                 // The State machine: the change in force from this event.
-                let np = switched(&mut st, chamber, at, true);
+                let np = switched(&mut st, chamber, at, true, ch.unconfirmed);
                 st.chamber[chamber.index()].unconfirmed = false;
                 arm_difference(&np, &before, &st, &mut out);
                 set_pace(&mut out, chamber, arm_from(&np, &st, chamber));
@@ -1861,7 +1879,7 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
             if before.change_waiting && is_timing(p, chamber) && p.mode.senses(chamber) && !blanked(&before, chamber, at) && !refractory(p, &before, chamber, at) {
                 // The State machine: the change in force from this Sense.
                 let mut st = before;
-                let np = switched(&mut st, chamber, at, false);
+                let np = switched(&mut st, chamber, at, false, false);
                 arm_difference(&np, &before, &st, &mut out);
                 set_marker(&mut out, chamber, Marker::Sense { refractory: false }, at);
                 return (st, out);

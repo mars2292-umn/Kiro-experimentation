@@ -206,3 +206,46 @@ fn pacing_goes_on_when_a_change_takes_force_at_an_accounted_ventricular_pace() {
     assert!(a >= 4 && v >= 4, "atrial {a}, ventricular {v}");
     assert!(!s.chamber[0].unconfirmed && !s.chamber[1].unconfirmed);
 }
+
+/// Finding B55 (the audit of 2026-12-20, H1): a change of State that comes
+/// into force at the report of a Pace already accounted applies the event
+/// under the new parameters without recording a second cycle of length
+/// zero. With Rate Smoothing down, the next escape interval was the URL
+/// interval (500 ms here) where the cycle before was 1 s: the next Pace was
+/// pending at 3,500,000 µs with the change and at 4,000,000 µs without it.
+fn next_pace_after_an_accounted_pace(mode: Mode, program_between: bool) -> (u64, u32) {
+    let c = if mode == Mode::AAI { Chamber::A } else { Chamber::V };
+    let k = c.index();
+    let set = Params { mode, rate_smoothing_down: 3, url: interval_of_ppm(120), ..Params::NOMINAL };
+    let mut s = State { therapy: Therapy::Permanent, programmed: true, permanent: set, ..State::POWER_ON_RESET };
+    let mut go = |s: &mut State, e: Event, live: [bool; 2]| {
+        let p = *s.params();
+        let (n, _) = step(&p, s, e, live);
+        *s = n;
+    };
+    go(&mut s, tick(0), [false, false]);
+    go(&mut s, Event::Paced { chamber: c, at: Micros(1_000_000) }, [false, false]);
+    go(&mut s, Event::Paced { chamber: c, at: Micros(2_000_000) }, [false, false]);
+    if program_between {
+        go(&mut s, Event::Command(Command::Program(Params { amplitude: [40, 40], ..set })), [true, true]);
+        assert!(s.change_waiting);
+    }
+    // A tick 100 µs into the pulse accounts the Pace before its report.
+    let mut live = [false, false];
+    live[k] = true;
+    go(&mut s, tick(3_000_100), live);
+    assert!(s.chamber[k].unconfirmed);
+    go(&mut s, Event::Paced { chamber: c, at: Micros(3_000_000) }, [false, false]);
+    assert!(!s.change_waiting);
+    (s.chamber[k].pending.at.0, s.last_cycle)
+}
+
+#[test]
+fn a_change_at_an_accounted_pace_records_no_second_cycle() {
+    for mode in [Mode::VVI, Mode::AAI, Mode::DDD] {
+        let plain = next_pace_after_an_accounted_pace(mode, false);
+        let changed = next_pace_after_an_accounted_pace(mode, true);
+        assert_eq!(changed, plain, "{mode:?}");
+        assert_eq!(plain, (4_000_000, 1_000_000), "{mode:?}");
+    }
+}
