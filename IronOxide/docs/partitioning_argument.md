@@ -78,12 +78,12 @@ Beyond items 1 to 4 of the memory list:
 
 ## 4. Open findings that touch the claims
 
-From `docs/audit_2026-12-20.md`. None of these has been closed.
+From `docs/audit_2026-12-20.md`. The chain backlog was closed on 2026-12-21; the others are open.
 
 | Finding | Touches | Effect |
 |---|---|---|
 | Lock entries per Job (M9, a finding) | Time, T7 and T8 | The analysis counts one lock and unlock pair per Resource a Task uses. Jobs in the tree lock a Resource more than once. Nothing proved or checked makes the count hold, so the overhead term can be short by the extra entries |
-| Chain backlog (M9, traced) | Time, T7 | Where a channel holds more than one message and the receiver takes fewer per Job than can wait, the end-to-end bound of a chain is short by the backlog. No chain or Protocol channel in the tree has that shape. The rule has not been changed |
+| Chain backlog (M9, closed 2026-12-21) | Time, T7 | Where a channel holds more than one message and the receiver takes fewer per Job than can wait, the end-to-end bound of a chain was short by the backlog. The Analyzer now takes the receiver's period or MIT ceil(k / r) times (R41.4 amended; `front_v::hop_waits`, Verus). It supposes that a Job of the receiving role takes its r messages when they wait, which nothing checks. No chain in the tree changed its bound |
 | Two free entry kinds (item 4 above) | Time, T8 | The reported bound omits their cost |
 | Machine-level stack bound (M5) | Memory, item 5 | Partly extended on 2026-12-21; conditional branches in 32 bits, stores with writeback and calls are still outside the machine-level theorem |
 | Rig records are of earlier binaries | Both | The Kernel and the Partition API changed on 2026-12-21 (M7). No rig run has been made since, and no full verification job has run on the present tree |
@@ -241,7 +241,7 @@ Audit low items: the ELF one-image check ignores physical addresses; a symbol lo
 
 ### Open findings that touch it
 
-Audit M9, traced and not changed: a chain through a channel that holds more than one message can have a backlog its end-to-end bound omits (section 4). Audit low items: a role above 1 is mis-addressed by the plain send and receive; the checker's reported configuration count is the untrusted explorer's.
+Audit M9, closed 2026-12-21: a chain's bound counts the messages that can wait ahead on a hop (section 4), supposing a Job of the receiving role takes its declared operations' worth when they wait. Audit low items: a role above 1 is mis-addressed by the plain send and receive; the checker's reported configuration count is the untrusted explorer's.
 
 ## 11. The assembly and the hardware interface do what the model says
 

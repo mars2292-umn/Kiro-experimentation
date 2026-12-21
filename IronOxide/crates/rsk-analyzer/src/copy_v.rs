@@ -309,6 +309,7 @@ pub open spec fn endpoint_is(e: tm::Endpoint, v: EpF) -> bool {
     &&& v.roles@.len() == e.roles@.len()
     &&& forall|i: int| 0 <= i < v.roles@.len() ==> role_is(e.roles@[i], #[trigger] v.roles@[i])
     &&& v.protocol == (e.protocol is Some)
+    &&& v.capacity == e.capacity
     &&& v.channels@.len() == e.channels@.len()
     &&& forall|i: int| 0 <= i < v.channels@.len() ==> (#[trigger] v.channels@[i]).from@ == e.channels@[i].from@
             && v.channels@[i].to@ == e.channels@[i].to@ && v.channels@[i].k == e.channels@[i].k
@@ -401,7 +402,7 @@ fn endpoint_of(e: &tm::Endpoint) -> (v: EpF)
         channels.push(ChanF { from: e.channels[i].from.clone(), to: e.channels[i].to.clone(), k: e.channels[i].k });
         i += 1;
     }
-    EpF { id: e.id.clone(), cores: bytes(&e.cores), roles, protocol: e.protocol.is_some(), channels }
+    EpF { id: e.id.clone(), cores: bytes(&e.cores), roles, protocol: e.protocol.is_some(), capacity: e.capacity, channels }
 }
 
 fn chain_of(c: &tm::Chain) -> (v: ChainF)

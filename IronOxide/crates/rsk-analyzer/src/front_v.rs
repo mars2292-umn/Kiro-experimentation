@@ -342,6 +342,8 @@ pub struct EpF {
     pub roles: Vec<RoleF>,
     /// Governed by a Protocol (otherwise the plain form, a channel each way).
     pub protocol: bool,
+    /// The messages a channel of the Endpoint holds.
+    pub capacity: u32,
     /// The directed channels the model lists (Protocol form only).
     pub channels: Vec<ChanF>,
 }
@@ -2289,11 +2291,123 @@ pub fn flows_fx(ep: &EpF, from: &String, to: &String) -> (r: bool)
     false
 }
 
+/// The Endpoint has a role of that name held by the Task.
+pub open spec fn named(ep: EpF, role: Seq<char>, task: Seq<char>) -> bool {
+    exists|r: int| 0 <= r < ep.roles@.len() && (#[trigger] ep.roles@[r]).role@ == role && ep.roles@[r].task@ == task
+}
+
+fn named_x(ep: &EpF, role: &String, task: &String) -> (r: bool)
+    ensures r == named(*ep, role@, task@),
+{
+    let mut i: usize = 0;
+    while i < ep.roles.len()
+        invariant i <= ep.roles@.len(), forall|q: int| 0 <= q < i ==> !((#[trigger] ep.roles@[q]).role@ == role@ && ep.roles@[q].task@ == task@),
+        decreases ep.roles@.len() - i,
+    {
+        if ep.roles[i].role == *role && ep.roles[i].task == *task {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The largest bound among the first `n` listed channels that run from a
+/// role of the first Task to a role of the second.
+pub open spec fn chan_max(ep: EpF, from: Seq<char>, to: Seq<char>, n: int) -> int
+    decreases n,
+{
+    if n <= 0 {
+        0
+    } else {
+        let m = chan_max(ep, from, to, n - 1);
+        let ch = ep.channels@[n - 1];
+        if named(ep, ch.from@, from) && named(ep, ch.to@, to) && ch.k as int > m { ch.k as int } else { m }
+    }
+}
+
+/// The messages that can wait on a hop (audit of 2026-12-20, M9): for a
+/// Protocol the largest bound of a channel from the first Task's roles to
+/// the second's (R41.1), for the plain form the Endpoint's capacity.
+pub open spec fn hop_k(ep: EpF, from: Seq<char>, to: Seq<char>) -> int {
+    if ep.protocol { chan_max(ep, from, to, ep.channels@.len() as int) } else { ep.capacity as int }
+}
+
+/// The fewest operations per Job among the first `n` roles the Task holds;
+/// below zero when it holds none of them.
+pub open spec fn ops_min(ep: EpF, task: Seq<char>, n: int) -> int
+    decreases n,
+{
+    if n <= 0 {
+        -1
+    } else {
+        let m = ops_min(ep, task, n - 1);
+        let r = ep.roles@[n - 1];
+        if r.task@ == task && (m < 0 || (r.ops as int) < m) { r.ops as int } else { m }
+    }
+}
+
+/// R41.4 as amended 2026-12-21: the receiving Task's periods or MITs a
+/// message on the hop can wait. With k messages that can wait and r
+/// operations per Job of the receiving role, ceil(k / r), and at least
+/// one; zero when the role has no operation per Job (nothing is taken).
+pub open spec fn hop_waits(ep: EpF, from: Seq<char>, to: Seq<char>) -> int {
+    let k = hop_k(ep, from, to);
+    let r = ops_min(ep, to, ep.roles@.len() as int);
+    if r <= 0 { 0 } else if k <= r { 1 } else { (k + r - 1) / r }
+}
+
+pub fn hop_waits_x(ep: &EpF, from: &String, to: &String) -> (w: u64)
+    ensures w as int == hop_waits(*ep, from@, to@),
+{
+    let mut k: u32 = ep.capacity;
+    if ep.protocol {
+        k = 0;
+        let mut c: usize = 0;
+        while c < ep.channels.len()
+            invariant c <= ep.channels@.len(), k as int == chan_max(*ep, from@, to@, c as int),
+            decreases ep.channels@.len() - c,
+        {
+            if named_x(ep, &ep.channels[c].from, from) && named_x(ep, &ep.channels[c].to, to) && ep.channels[c].k > k {
+                k = ep.channels[c].k;
+            }
+            c += 1;
+        }
+    }
+    let mut r: Option<u32> = None;
+    let mut i: usize = 0;
+    while i < ep.roles.len()
+        invariant
+            i <= ep.roles@.len(),
+            match r {
+                Some(v) => v as int == ops_min(*ep, to@, i as int),
+                None => ops_min(*ep, to@, i as int) < 0,
+            },
+        decreases ep.roles@.len() - i,
+    {
+        if ep.roles[i].task == *to {
+            let o = ep.roles[i].ops;
+            r = match r {
+                Some(v) => Some(if o < v { o } else { v }),
+                None => Some(o),
+            };
+        }
+        i += 1;
+    }
+    match r {
+        None => 0,
+        Some(0) => 0,
+        Some(r) => if k <= r { 1 } else { (k as u64 + r as u64 - 1) / (r as u64) },
+    }
+}
+
 /// One chain resolved (R41.4): its Tasks in order, by index, and its
-/// deadline in cycles.
+/// deadline in cycles; since 2026-12-21, per hop, the periods or MITs of
+/// the receiving Task a message can wait (`hop_waits`).
 pub struct ChainOut {
     pub tasks: Vec<usize>,
     pub deadline: u64,
+    pub waits: Vec<u64>,
 }
 
 /// The first Endpoint of the hop's id connects its two Tasks and carries
@@ -2313,11 +2427,20 @@ pub open spec fn hop_ok(f: Front, c: int, tasks: Seq<usize>, h: int) -> bool {
     &&& exists|e: int| #[trigger] connected(f, hop, e)
 }
 
+/// The hop's count of waits is `hop_waits` of the first Endpoint of the
+/// hop's id.
+pub open spec fn wait_ok(f: Front, c: int, waits: Seq<u64>, h: int) -> bool {
+    let hop = f.chains@[c].hops@[h];
+    exists|e: int| #[trigger] ep_first(f, hop.endpoint@, e) && waits[h] as int == hop_waits(f.endpoints@[e], hop.from@, hop.to@)
+}
+
 pub open spec fn chain_ok(f: Front, c: int, x: ChainOut) -> bool {
     let ch = f.chains@[c];
     &&& ch.hops@.len() >= 1
     &&& x.tasks@.len() == ch.hops@.len() + 1
     &&& forall|h: int| 0 <= h < ch.hops@.len() ==> #[trigger] hop_ok(f, c, x.tasks@, h)
+    &&& x.waits@.len() == ch.hops@.len()
+    &&& forall|h: int| 0 <= h < ch.hops@.len() ==> #[trigger] wait_ok(f, c, x.waits@, h)
     &&& f.tick_hz > 0
     &&& x.deadline as int == (ch.deadline_ticks as int * f.cpu_hz as int) / (f.tick_hz as int)
 }
@@ -2394,6 +2517,7 @@ pub fn resolve_chains(f: &Front) -> (r: Result<Vec<ChainOut>, ChainRefusal>)
     {
         let nh = f.chains[c].hops.len();
         let mut tasks: Vec<usize> = Vec::new();
+        let mut waits: Vec<u64> = Vec::new();
         let mut h: usize = 0;
         while h < nh
             invariant
@@ -2403,6 +2527,8 @@ pub fn resolve_chains(f: &Front) -> (r: Result<Vec<ChainOut>, ChainRefusal>)
                 h == 0 ==> tasks@.len() == 0,
                 h > 0 ==> tasks@.len() == h + 1,
                 forall|q: int| 0 <= q < h ==> #[trigger] hop_ok(*f, c as int, tasks@, q),
+                waits@.len() == h,
+                forall|q: int| 0 <= q < h ==> #[trigger] wait_ok(*f, c as int, waits@, q),
             decreases nh - h,
         {
             let ghost hop = f.chains@[c as int].hops@[h as int];
@@ -2447,12 +2573,22 @@ pub fn resolve_chains(f: &Front) -> (r: Result<Vec<ChainOut>, ChainRefusal>)
                 return Err(ChainRefusal::Broken(c, h));
             }
             tasks.push(to);
+            let ghost old_waits = waits@;
+            waits.push(hop_waits_x(&f.endpoints[e], &f.chains[c].hops[h].from, &f.chains[c].hops[h].to));
             proof {
                 assert forall|q: int| 0 <= q < h + 1 implies #[trigger] hop_ok(*f, c as int, tasks@, q) by {
                     if q < h {
                         assert(hop_ok(*f, c as int, old_tasks, q));
                         assert(tasks@[q] == old_tasks[q]);
                         assert(tasks@[q + 1] == old_tasks[q + 1]);
+                    }
+                }
+                assert forall|q: int| 0 <= q < h + 1 implies #[trigger] wait_ok(*f, c as int, waits@, q) by {
+                    if q < h {
+                        assert(wait_ok(*f, c as int, old_waits, q));
+                        assert(waits@[q] == old_waits[q]);
+                    } else {
+                        assert(ep_first(*f, hop.endpoint@, e as int));
                     }
                 }
             }
@@ -2465,7 +2601,7 @@ pub fn resolve_chains(f: &Front) -> (r: Result<Vec<ChainOut>, ChainRefusal>)
             Some(v) => v,
             None => return Err(ChainRefusal::Deadline(c)),
         };
-        out.push(ChainOut { tasks, deadline });
+        out.push(ChainOut { tasks, deadline, waits });
         c += 1;
     }
     Ok(out)
@@ -2614,8 +2750,8 @@ mod tests {
             tasks: vec![],
             resources: vec![],
             endpoints: vec![
-                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "tx".into(), task: "t".into(), ops: 3 }], protocol: false, channels: vec![] },
-                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "rx".into(), task: "u".into(), ops: 5 }], protocol: false, channels: vec![] },
+                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "tx".into(), task: "t".into(), ops: 3 }], protocol: false, capacity: 1, channels: vec![] },
+                EpF { id: "e".into(), cores: vec![0, 0], roles: vec![RoleF { role: "rx".into(), task: "u".into(), ops: 5 }], protocol: false, capacity: 1, channels: vec![] },
             ],
             chains: vec![],
         };
@@ -3391,8 +3527,13 @@ pub open spec fn resp(v: terms::Verdict, over: bool) -> TaskJudged {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gap {
     Nothing,
-    /// Δ_stamp, a period or an MIT, in cycles.
+    /// Δ_stamp, in cycles.
     Term(u64),
+    /// A period or an MIT in cycles, and the number of them a message on
+    /// the hop can wait (`hop_waits`, at least one).
+    Waits(u64, u64),
+    /// The receiving role has no operation per Job: no bound.
+    Idle,
     /// The Task discards arrivals inside its MIT: no bound.
     Discards,
     /// The Task is not released by the hop's Endpoint: no bound.
@@ -3403,6 +3544,10 @@ pub enum Gap {
 /// before a later Periodic_Task its period (it samples the Endpoint once
 /// per period); before a Sporadic_Task released by the hop's Endpoint
 /// under `defer` its MIT; any other Sporadic_Task leaves the chain
+/// unbounded. Amended 2026-12-21 (audit of 2026-12-20, M9; until then one
+/// period or MIT whatever the channel held): the period or the MIT is
+/// taken as many times as a message on the hop can wait (`hop_waits`),
+/// and a receiving role with no operation per Job leaves the chain
 /// unbounded.
 pub open spec fn gap(f: Front, a: Analysed, c: int, pos: int) -> Gap {
     let ti = a.chains@[c].tasks@[pos] as int;
@@ -3410,24 +3555,28 @@ pub open spec fn gap(f: Front, a: Analysed, c: int, pos: int) -> Gap {
     let row = a.resolved.tasks@[ti];
     if pos == 0 {
         if t.source_interrupt { Gap::Term(a.params.stamp) } else { Gap::Nothing }
-    } else if row.periodic {
-        Gap::Term(a.resolved.windows@[ti].period)
-    } else if t.source_endpoint is Some && t.source_endpoint.unwrap()@ == f.chains@[c].hops@[pos - 1].endpoint@ {
-        if row.defer { Gap::Term(a.resolved.windows@[ti].period) } else { Gap::Discards }
     } else {
-        Gap::NotReleased
+        let m = a.chains@[c].waits@[pos - 1];
+        if row.periodic {
+            if m == 0 { Gap::Idle } else { Gap::Waits(a.resolved.windows@[ti].period, m) }
+        } else if t.source_endpoint is Some && t.source_endpoint.unwrap()@ == f.chains@[c].hops@[pos - 1].endpoint@ {
+            if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else { Gap::Waits(a.resolved.windows@[ti].period, m) }
+        } else {
+            Gap::NotReleased
+        }
     }
 }
 
 pub open spec fn gap_value(g: Gap) -> int {
     match g {
         Gap::Term(v) => v as int,
+        Gap::Waits(p, m) => p as int * m as int,
         _ => 0,
     }
 }
 
 pub open spec fn gap_unbounded(g: Gap) -> bool {
-    g is Discards || g is NotReleased
+    g is Discards || g is NotReleased || g is Idle
 }
 
 /// The sum of the first `n` Tasks' terms of chain `c`.
@@ -3442,12 +3591,15 @@ pub open spec fn chain_sum(f: Front, a: Analysed, over: bool, c: int, n: int) ->
 }
 
 /// One term of a chain's bound, for the report: 0 Δ_stamp, 1 an MIT, 2 a
-/// period, 3 a response time; the Task; the cycles.
+/// period, 3 a response time; the Task; the cycles (for an MIT or a
+/// period all of them, `u64::MAX` when they do not fit); how many MITs or
+/// periods the term is (1 for the other kinds).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChainTerm {
     pub kind: u8,
     pub task: usize,
     pub value: u64,
+    pub times: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -3545,12 +3697,41 @@ fn add_opt(acc: Option<u64>, v: u64) -> (r: Option<u64>)
     }
 }
 
+/// The product, or `None` when it does not fit 64 bits.
+fn times_opt(p: u64, m: u64) -> (r: Option<u64>)
+    ensures
+        match r {
+            Some(v) => v as int == p as int * m as int,
+            None => p as int * m as int > u64::MAX,
+        },
+{
+    assert(0 <= p as int * m as int <= 0xFFFF_FFFF_FFFF_FFFF * 0xFFFF_FFFF_FFFF_FFFF) by (nonlinear_arith)
+        requires 0 <= p as int <= 0xFFFF_FFFF_FFFF_FFFF, 0 <= m as int <= 0xFFFF_FFFF_FFFF_FFFF;
+    assert(0xFFFF_FFFF_FFFF_FFFF * 0xFFFF_FFFF_FFFF_FFFF < 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF) by (compute);
+    let w = p as u128 * m as u128;
+    if w > u64::MAX as u128 { None } else { Some(w as u64) }
+}
+
 proof fn lemma_chain_sum_grows(f: Front, a: Analysed, over: bool, c: int, n: int)
     ensures chain_sum(f, a, over, c, n) <= chain_sum(f, a, over, c, n + 1), chain_sum(f, a, over, c, n) >= 0,
     decreases n,
 {
+    let g = gap(f, a, c, n);
+    assert(gap_value(g) >= 0) by {
+        if let Gap::Waits(p, m) = g {
+            assert(p as int * m as int >= 0) by (nonlinear_arith)
+                requires p as int >= 0, m as int >= 0;
+        }
+    }
     if n > 0 {
         lemma_chain_sum_grows(f, a, over, c, n - 1);
+        let g1 = gap(f, a, c, n - 1);
+        assert(gap_value(g1) >= 0) by {
+            if let Gap::Waits(p, m) = g1 {
+                assert(p as int * m as int >= 0) by (nonlinear_arith)
+                    requires p as int >= 0, m as int >= 0;
+            }
+        }
     }
 }
 
@@ -3626,7 +3807,7 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
     {
         let nt = a.chains[c].tasks.len();
         let nh = f.chains[c].hops.len();
-        if nt == 0 || nt - 1 != nh {
+        if nt == 0 || nt - 1 != nh || a.chains[c].waits.len() != nh {
             proof {
                 if judgeable(*f, *a) {
                     assert(chain_ok(*f, c as int, a.chains@[c as int]));
@@ -3646,6 +3827,7 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
                 nt == a.chains@[c as int].tasks@.len(),
                 nh == f.chains@[c as int].hops@.len(),
                 nt - 1 == nh,
+                a.chains@[c as int].waits@.len() == nh,
                 pos <= nt,
                 n == f.tasks@.len(),
                 n == a.verdicts@.len(),
@@ -3679,17 +3861,20 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
             let period = a.resolved.windows[ti].period;
             let g = if pos == 0 {
                 if f.tasks[ti].source_interrupt { Gap::Term(a.params.stamp) } else { Gap::Nothing }
-            } else if row.periodic {
-                Gap::Term(period)
             } else {
-                let by_hop = match &f.tasks[ti].source_endpoint {
-                    Some(x) => *x == f.chains[c].hops[pos - 1].endpoint,
-                    None => false,
-                };
-                if by_hop {
-                    if row.defer { Gap::Term(period) } else { Gap::Discards }
+                let m = a.chains[c].waits[pos - 1];
+                if row.periodic {
+                    if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }
                 } else {
-                    Gap::NotReleased
+                    let by_hop = match &f.tasks[ti].source_endpoint {
+                        Some(x) => *x == f.chains[c].hops[pos - 1].endpoint,
+                        None => false,
+                    };
+                    if by_hop {
+                        if !row.defer { Gap::Discards } else if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }
+                    } else {
+                        Gap::NotReleased
+                    }
                 }
             };
             assert(g == gap(*f, *a, c as int, pos as int));
@@ -3700,8 +3885,21 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
             }
             match g {
                 Gap::Term(v) => {
-                    terms_out.push(ChainTerm { kind: if pos == 0 { 0 } else if row.periodic { 2 } else { 1 }, task: ti, value: v });
+                    terms_out.push(ChainTerm { kind: 0, task: ti, value: v, times: 1 });
                     acc = add_opt(acc, v);
+                }
+                Gap::Waits(p, m) => {
+                    let kind: u8 = if row.periodic { 2 } else { 1 };
+                    match times_opt(p, m) {
+                        Some(v) => {
+                            terms_out.push(ChainTerm { kind, task: ti, value: v, times: m });
+                            acc = add_opt(acc, v);
+                        }
+                        None => {
+                            terms_out.push(ChainTerm { kind, task: ti, value: u64::MAX, times: m });
+                            acc = None;
+                        }
+                    }
                 }
                 Gap::Nothing => {}
                 _ => {
@@ -3710,7 +3908,7 @@ pub fn judge(f: &Front, a: &Analysed) -> (r: Option<Judgement>)
                     }
                 }
             }
-            terms_out.push(ChainTerm { kind: 3, task: ti, value: tj.r });
+            terms_out.push(ChainTerm { kind: 3, task: ti, value: tj.r, times: 1 });
             acc = add_opt(acc, tj.r);
             if !tj.schedulable {
                 every = false;

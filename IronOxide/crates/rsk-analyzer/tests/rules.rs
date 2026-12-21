@@ -1080,6 +1080,39 @@ fn r41_4_chain_bounds_follow_the_hops() {
     assert_eq!(c4.result, "UNBOUNDED");
     assert!(c4.terms.iter().any(|x| x.contains("not released by its role")), "{:?}", c4.terms);
 
+    // R41.4 as amended 2026-12-21 (audit of 2026-12-20, M9): the period is
+    // taken ceil(k / r) times, k the messages the hop's channel can hold
+    // (the capacity of the plain form) and r the receiving role's
+    // operations per Job. The demo declares capacity 4 and 4 operations
+    // (one period, above); with fewer operations a message can wait
+    // behind the others.
+    let sink_ops = |ops: u32| -> TaskModel {
+        let mut v = serde_json::to_value(&m).unwrap();
+        let ep = v["endpoints"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == "telemetry").unwrap();
+        assert_eq!(ep["capacity"], 4);
+        let role = ep["roles"].as_array_mut().unwrap().iter_mut().find(|r| r["task"] == "part1.log").unwrap();
+        assert_eq!(role["ops"], 4);
+        role["ops"] = ops.into();
+        serde_json::from_value(v).unwrap()
+    };
+    for (ops, times) in [(1u32, 4u64), (2, 2), (3, 2), (5, 1)] {
+        let mo = sink_ops(ops);
+        let ao = analyze(&mo, &w, &t, &manifest(&mo), names(), &dev());
+        let co = ao.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();
+        let ro = |id: &str| ao.report.tasks.iter().find(|x| x.id == id).unwrap();
+        assert_eq!(co.bound_cycles, ro("part0.control").r_cycles + times * t_log + ro("part1.log").r_cycles, "ops {ops}");
+        assert_eq!(co.terms.iter().any(|x| x.contains(&format!("{times} × T of `part1.log`"))), times > 1, "ops {ops}: {:?}", co.terms);
+    }
+    // The same under `defer`: the MIT that many times.
+    let mut v = serde_json::to_value(sporadic_log("defer", serde_json::json!({"endpoint": "telemetry", "role": "sink"}))).unwrap();
+    v["endpoints"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == "telemetry").unwrap()["roles"].as_array_mut().unwrap().iter_mut().find(|r| r["task"] == "part1.log").unwrap()["ops"] = 1.into();
+    let m6: TaskModel = serde_json::from_value(v).unwrap();
+    let a6 = analyze(&m6, &w, &t, &manifest(&m6), names(), &dev());
+    let c6 = a6.report.chains.iter().find(|c| c.id == "telemetry_path").unwrap();
+    let r6 = |id: &str| a6.report.tasks.iter().find(|x| x.id == id).unwrap();
+    assert_eq!(c6.bound_cycles, r6("part0.control").r_cycles + 4 * t_log + r6("part1.log").r_cycles);
+    assert!(c6.terms.iter().any(|x| x.contains("4 × MIT of `part1.log`")), "{:?}", c6.terms);
+
     // A chain that starts at an interrupt event: `pulse` (released by the
     // dual timer) in `control`'s place on the `telemetry` Endpoint.
     let mut v = serde_json::to_value(&m).unwrap();

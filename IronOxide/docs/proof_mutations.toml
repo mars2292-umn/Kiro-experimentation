@@ -5114,8 +5114,37 @@ package = "rsk-analyzer"
 id = "front-judge-omits-the-period-of-a-sampling-task"
 kills = "judge (R41.4; 2026-11-29): a later Periodic_Task of a chain adds its period to the bound (`gap`, `chain_sum`)"
 file = "crates/rsk-analyzer/src/front_v.rs"
-find = "            } else if row.periodic {\n                Gap::Term(period)"
-replace = "            } else if row.periodic {\n                Gap::Nothing"
+find = "                if row.periodic {\n                    if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }"
+replace = "                if row.periodic {\n                    if m == 0 { Gap::Idle } else { Gap::Nothing }"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+# 2026-12-21 (audit of 2026-12-20, M9; R41.4 amended): the period or the MIT
+# of a hop's receiving Task is taken as many times as a message can wait.
+[[mutation]]
+id = "front-judge-takes-the-period-once-whatever-waits"
+kills = "judge (R41.4 as amended 2026-12-21): a later Periodic_Task of a chain adds its period as many times as a message on the hop can wait (`gap`, `gap_value`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "                if row.periodic {\n                    if m == 0 { Gap::Idle } else { Gap::Waits(period, m) }"
+replace = "                if row.periodic {\n                    if m == 0 { Gap::Idle } else { Gap::Waits(period, 1) }"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-hop-waits-rounds-down"
+kills = "hop_waits_x (R41.4 as amended 2026-12-21): the waits of a hop are ceil(k / r), k the messages that can wait and r the receiving role's operations per Job (`hop_waits`)"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "Some(r) => if k <= r { 1 } else { (k as u64 + r as u64 - 1) / (r as u64) },"
+replace = "Some(r) => if k <= r { 1 } else { (k as u64) / (r as u64) },"
+expect = ["front_v.rs"]
+package = "rsk-analyzer"
+
+[[mutation]]
+id = "front-hop-waits-reads-the-capacity-of-a-protocol"
+kills = "hop_waits_x (R41.4 as amended 2026-12-21): for a Protocol the messages that can wait are the largest bound of a channel between the two Tasks' roles (`hop_k`), which the loop establishes of `chan_max`"
+file = "crates/rsk-analyzer/src/front_v.rs"
+find = "&& ep.channels[c].k > k {\n                k = ep.channels[c].k;"
+replace = "&& ep.channels[c].k > k {\n                k = ep.capacity;"
 expect = ["front_v.rs"]
 package = "rsk-analyzer"
 
