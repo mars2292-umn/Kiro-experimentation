@@ -20,14 +20,23 @@ under ``patternProperties``, the Pattern matches every Map entry key of the
 Path and no field under the Validator, and every Map entry value validates
 against the entry's value schema.
 
-The clause on accepted corpus suggestions has no producer yet; the task that
-adds it extends this test.
+The fourth test is the clause on corpus suggestions (24.5). The values are
+those of a field whose name a generated Corpus_Index knows, with
+``corpus.name_suggest`` on and the acceptance threshold at 0, so that the
+Confidence keeps nothing out. The index suggests Constraints the values
+satisfy and ones they violate. Every Constraint emitted with the record of
+the Technique, alone and with the others of the Path, accepts every value
+under the Validator with formats asserted; a suggestion a value violates is
+not emitted; and at most one of ``format`` and ``pattern``, and of ``enum``
+and ``const``, stands, whoever gave it.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+
+import itertools
 
 import pytest
 from hypothesis import event, given
@@ -44,8 +53,8 @@ from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.analyzer import StructureAnalyzer
 from jsinfer.values.inferrer import ValueInferrer
 from jsinfer.values.patterns import in_fragment
-from tests.conftest import write_bundle
-from tests.strategies import keyed_documents, scalar_documents, schema_object_pointers, value_technique_states
+from tests.conftest import write_bundle, write_corpus_bundle
+from tests.strategies import corpus_index_contents, keyed_documents, scalar_documents, schema_object_pointers, value_technique_states, values_for_suggestions
 
 VALIDATOR = Validator()
 BOUNDS = ("minimum", "maximum", "minLength", "maxLength")
@@ -153,3 +162,68 @@ def test_a_pattern_properties_pattern_matches_every_map_entry_key(
             assert VALIDATOR.is_valid(names, key) and VALIDATOR.is_valid(values, member), (pattern, key, member)
         whole = VALIDATOR.compile(node)
         assert all(VALIDATOR.is_valid(whole, value) for value in objects)
+
+
+_bundles = itertools.count()
+
+
+@pytest.fixture(scope="module")
+def directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return Path(tmp_path_factory.mktemp("p23-suggestions"))
+
+
+# Feature: json-schema-inference, Property 23: Value Constraints are sound
+@given(corpus_index_contents(), st.data(), values_for_suggestions(), value_technique_states())
+def test_an_accepted_suggestion_accepts_every_value(
+    directory: Path, contents: tuple[list[Any], tuple[str, ...]], data: st.DataObject, values: list[Any], state: dict[str, bool]
+) -> None:  # fmt: skip
+    schemas, excluded = contents
+    # A field the index defines, under one of its contexts or under none.
+    parent, name = data.draw(st.sampled_from(sorted({(held, named) for schema in schemas for held, named in schema.counts.definitions}, key=repr)))
+    keys = ("_".join(name),) if parent is None or data.draw(st.booleans()) else ("_".join(parent), "_".join(name))
+    held = values
+    for key in reversed(keys):
+        held = [{key: value} for value in held]
+    if not values:
+        return
+    bundle = ModelBundle.open(write_corpus_bundle(directory / f"bundle-{next(_bundles)}", schemas, 0.0))
+    ctx = make_context(RunConfiguration.resolve({**state, "techniques.corpus.name_suggest": True, "corpus.exclude_ids": list(excluded)}), bundle)
+    view = root_view(build_store(held, 3), FlagSet())
+    for key in keys:
+        view = view.child_key(key)
+    offers = ctx.advisor.lookup(view.path)
+    found = ValueInferrer().infer_scalar(view, ctx)
+    document = node_to_document(found.node)
+    assert set(found.records) == set(document)
+
+    whole = VALIDATOR.compile(document)
+    assert all(VALIDATOR.is_valid(whole, value) for value in values), (document, values)
+    suggested = [keyword for keyword, record in found.records.items() if record.technique == "corpus.name_suggest"]
+    event(f"{len(offers) and 'some'} suggested, {len(suggested)} emitted")
+    for keyword in suggested:
+        assert any((offer.keyword, offer.value) == (keyword, document[keyword]) for offer in offers)  # no other Constraint has the record
+        alone = VALIDATOR.compile({keyword: document[keyword]})
+        for value in values:
+            assert VALIDATOR.is_valid(alone, value), (keyword, document[keyword], value)
+        if keyword == "format":
+            assert all(VALIDATOR.satisfies_format(document[keyword], value) for value in values if isinstance(value, str))
+        assert found.records[keyword].support.total == found.records[keyword].support.consistent == len(values)
+    # A suggestion some value violates is not emitted, and none is emitted for a type its keyword does not apply to.
+    for offer in offers:
+        emitted = offer.keyword in suggested and document[offer.keyword] == offer.value
+        try:
+            alone = VALIDATOR.compile(offer.suggestion.constraint)
+            violated = not all(VALIDATOR.is_valid(alone, value) for value in values)
+        except Exception:  # noqa: BLE001 - a Constraint that does not compile accepts nothing
+            violated = True
+        if violated:
+            event("a suggestion the data violates")
+            assert not emitted, (offer, values)
+        if offer.keyword in ("format", "pattern", "minLength", "maxLength") and not all(isinstance(value, str) for value in values):
+            assert not emitted
+        if offer.keyword in ("minimum", "maximum") and not all(isinstance(value, int | float) and not isinstance(value, bool) for value in values):
+            assert not emitted
+    assert not ("format" in document and "pattern" in document)
+    assert not ("enum" in document and "const" in document)
+    assert "multipleOf" not in document  # outside the Kernel_Fragment
+

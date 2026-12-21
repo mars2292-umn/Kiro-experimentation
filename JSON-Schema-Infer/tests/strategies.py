@@ -1804,3 +1804,69 @@ def vote_matrices(draw: st.DrawFn, max_rows: int = 12, max_functions: int = 5, n
         vote = st.sampled_from([truth, truth, truth, -1, *range(n_classes)])
         rows.append([-1 if column in silent else draw(vote) for column in range(columns)])
     return rows
+
+
+# --- Corpus_Index contents (Properties 23 and 39) -----------------------------------------------
+
+CORPUS_FIELD_NAMES: Final = ("email", "EMAIL", "emailAddress", "email_address", "id", "name", "n", "state", "code")
+"""Field names as written; some are spellings of one normalized name."""
+CORPUS_PARENTS: Final = (None, "user", "items", "Order")
+CORPUS_CONSTRAINTS: Final[tuple[tuple[str, Any], ...]] = (
+    ("format", "email"), ("format", "uuid"), ("format", "date"), ("format", "hostname"), ("format", "ipv4"),
+    ("pattern", "^[a-z]"), ("pattern", "^(?:[A-Z]{2}-[0-9]{3})$(?!\\n)"), ("pattern", "@"), ("pattern", "("),
+    ("enum", ["on", "off"]), ("enum", [1, 2, 3, "x", None]), ("enum", [True, False]),
+    ("minimum", 0), ("minimum", 5), ("maximum", 10), ("maximum", 1000.5),
+    ("minLength", 1), ("minLength", 4), ("maxLength", 3), ("maxLength", 40),
+    ("multipleOf", 1),
+)  # fmt: skip
+"""Constraints a generated index declares: ones the usual values satisfy and ones they violate, a Pattern that does
+not compile, and a keyword outside the Kernel_Fragment."""
+
+
+_SUGGESTED_SHAPES: Final = (
+    st.builds("{}@{}.example".format, st.sampled_from(["ada", "bo", "cy"]), st.sampled_from(["a", "host", "mail"])),
+    st.uuids().map(str), st.integers(0, 10), st.integers(5, 1000), st.sampled_from(["on", "off"]), st.sampled_from([1, 2, 3, "x", None]),
+    st.builds("{}{}-{:03d}".format, st.sampled_from("ABC"), st.sampled_from("XYZ"), st.integers(0, 999)), st.sampled_from(["a", "be", "sea", "dee", "echo"]),
+)  # fmt: skip
+SUGGESTION_FAMILIES: Final = ("small integers", "decimals", "booleans", "null", "hosts", "formatted", "codes", "text")
+
+
+def values_for_suggestions() -> st.SearchStrategy[list[Any]]:
+    """The values of one field: of one shape that some of ``CORPUS_CONSTRAINTS`` fit and others do not, such a
+    collection with a stray value, or the mixed scalars of ``scalar_documents``. Now and then there is none."""
+    shaped = [st.lists(shape, min_size=1, max_size=12) for shape in _SUGGESTED_SHAPES]
+    stray = st.tuples(st.one_of(*shaped), st.one_of(*_SUGGESTED_SHAPES)).map(lambda both: [*both[0], both[1]])
+    mixed = scalar_documents(SUGGESTION_FAMILIES).map(lambda documents: [value for document in documents for value in document])
+    return st.one_of(*shaped, stray, mixed)
+
+
+@st.composite
+def corpus_index_contents(draw: st.DrawFn) -> tuple[list[Any], tuple[str, ...]]:
+    """What a Corpus_Index holds and the identifiers a run excludes: ``(schemas, excluded)``.
+
+    One to four schemas (``IndexedSchema``), each with the counts of up to five (parent-key context, name) pairs
+    from a small pool, so that one name is often defined in several schemas and contexts, and for each pair up to
+    four Constraints with how many of its definitions declare them. The excluded identifiers are some of the
+    schemas' and now and then one no schema has.
+    """
+    from jsinfer.core.determinism import canonical_bytes
+    from jsinfer.core.jsonvalue import canonical_value
+    from jsinfer.corpus.index import FieldCounts, IndexedSchema
+    from jsinfer.corpus.normalize import normalize_name
+
+    names = draw(st.lists(st.sampled_from(CORPUS_FIELD_NAMES), min_size=1, max_size=4, unique=True))
+    schemas = []
+    for at in range(draw(st.integers(1, 4))):
+        definitions: dict[Any, int] = {}
+        constraints: dict[Any, int] = {}
+        for parent, name in draw(st.lists(st.tuples(st.sampled_from(CORPUS_PARENTS), st.sampled_from(names)), min_size=1, max_size=5, unique=True)):
+            key = (None if parent is None else normalize_name(parent), normalize_name(name))
+            if key in definitions:  # another spelling of a pair this schema has
+                continue
+            definitions[key] = draw(st.integers(1, 4))
+            for keyword, value in draw(st.lists(st.sampled_from(CORPUS_CONSTRAINTS), min_size=draw(st.integers(0, 3)) and 1, max_size=4, unique_by=repr)):
+                constraints[(*key, (keyword, canonical_bytes(canonical_value(value)).decode("utf-8")))] = draw(st.integers(1, definitions[key]))
+        schemas.append(IndexedSchema(f"schema-{at}", "generated", FieldCounts(definitions, constraints)))
+    identifiers = [schema.id for schema in schemas]
+    excluded = draw(st.lists(st.sampled_from([*identifiers, "no-such-schema"]), max_size=draw(st.sampled_from([0, 1, 1, len(identifiers)])), unique=True))
+    return schemas, tuple(sorted(excluded))

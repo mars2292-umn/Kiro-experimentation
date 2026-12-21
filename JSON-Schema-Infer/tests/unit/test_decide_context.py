@@ -155,23 +155,25 @@ def test_a_weak_model_does_not_serve_while_weak_supervision_is_off(make_ctx, all
 def test_missing_model_for_each_accessor_of_the_empty_bundle(make_ctx, all_techniques, monkeypatch: pytest.MonkeyPatch) -> None:
     rows = {
         **context.ARTIFACTS,
-        "corpus.name_suggest": lambda bundle, config, kind: (CORPUS_INDEX, bundle.corpus_index()),
         "values.semantic_type": lambda bundle, config, kind: (SEMANTIC_CLASSIFIER, bundle.semantic_classifier()),
     }
     monkeypatch.setattr(context, "ARTIFACTS", rows)
     ctx = make_ctx()
     assert ctx.in_effect("decide.dm_record_map", "record_or_map") == (False, MISSING_MODEL)
-    assert ctx.in_effect("corpus.name_suggest", "suggestion") == (False, MISSING_MODEL)
+    # At `suggestion` the Technique reads a Learned_Threshold, which is looked at first; at `string_constraint` it reads none.
+    assert ctx.in_effect("corpus.name_suggest", "string_constraint") == (False, MISSING_MODEL)
+    assert ctx.in_effect("corpus.name_suggest", "suggestion") == (False, MISSING_THRESHOLD)
     assert ctx.in_effect("values.semantic_type", "string_constraint") == (False, MISSING_MODEL)
     assert [(name, technique, reason) for name, technique, _, reason, _ in substitutions(ctx)] == [
         (CORPUS_INDEX, "corpus.name_suggest", "missing"),
+        ("corpus.suggest_min_confidence", "corpus.name_suggest", "missing"),
         ("dm.record_or_map.synthetic", "decide.dm_record_map", "missing"),
         (SEMANTIC_CLASSIFIER, "values.semantic_type", "missing"),
     ]
 
 
 def test_the_five_decision_model_techniques_have_an_artifact_row() -> None:
-    assert sorted(context.ARTIFACTS) == sorted(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))
+    assert sorted(context.ARTIFACTS) == sorted(["corpus.name_suggest", *(id for id in registry.TECHNIQUES if id.startswith("decide.dm_"))])
 
 
 def test_asking_about_a_kind_the_technique_does_not_serve_is_an_error(make_ctx) -> None:

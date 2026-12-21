@@ -135,6 +135,11 @@ register(ThresholdSpec("iforest.score", "robust.isolation_forest", "document_out
 register(ThresholdSpec("lof.score", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (0.0, 1e9), grid=quantiles_of("lof.score")))
 register(ThresholdSpec("lof.n_neighbors", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (1, 1_000), integer=True, grid=lambda val: list(LOF_NEIGHBORS_GRID)))
 
+# The Corpus_Advisor (Requirement 24 criterion 5): the Confidence at or above which a suggested Constraint is accepted.
+# It is read where a suggestion is accepted, before the suggestion is a candidate of any Decision_Point.
+SUGGESTION_F1: Final = "F1 of accepted suggestions versus the source schema's Constraints"
+register(ThresholdSpec("corpus.suggest_min_confidence", "corpus.name_suggest", "suggestion", SUGGESTION_F1, (0.0, 1.0), grid=quantiles_of("corpus.suggest_min_confidence")))
+
 
 # The cut-offs of the Labeling_Functions (Requirement 23 criterion 1), `lf.<id>.<name>` for the function `<id>` of
 # `learn/labeling_functions.py`, each with the range of the statistic it is compared with. The Trainer fits them and

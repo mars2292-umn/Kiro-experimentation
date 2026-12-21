@@ -54,6 +54,13 @@ A training run
     written by the last stage alone, so a run that fails leaves none, and the ``TrainingError`` names the stage.
     What is not produced is recorded with the reason, and the run goes on.
 
+The Corpus_Index (24.1)
+    The stage that builds it reads the schemas chosen of the training split and no other, counts their field
+    definitions and the Constraints these declare (``corpus.index``), and writes two files whose bytes depend on
+    their content alone: ``corpus/index.sqlite`` and ``corpus/paths.jsonl``. With every Technique of the
+    Corpus_Advisor off, the index is omitted. ``corpus.suggest_min_confidence`` is fitted with the other
+    Learned_Thresholds, on what that index suggests for the fields of the validation-split collections.
+
 Weak supervision (Requirement 23)
     ``[weak_supervision] enabled`` is how the weak supervision Technique is enabled in a training configuration.
     The stage of the Labeling_Function thresholds fits each ``lf.<id>.<name>`` on the validation-split examples of
@@ -79,6 +86,7 @@ Caps (29.9)
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path as FilePath
@@ -97,8 +105,10 @@ from jsinfer.core.workers import run_chunks, stopwatch
 from jsinfer.decide.engine import Candidate, Decision, DecisionEngine, DecisionPoint
 from jsinfer.io.ingest import Ingestor
 from jsinfer.learn.bundle import (
-    CORPUS_INDEX, SEMANTIC_CLASSIFIER, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact, write_bundle,
+    CORPUS_INDEX, CORPUS_PATHS, SEMANTIC_CLASSIFIER, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact, write_bundle,
 )  # fmt: skip
+from jsinfer.corpus.index import CorpusIndex, IndexedSchema, index_bytes, indexed_schema, paths_bytes
+from jsinfer.io.load import SchemaLoadError, load_schema
 from jsinfer.learn.features import FEATURE_VERSION, feature_spec
 from jsinfer.learn.label_model import DawidSkene
 from jsinfer.learn.labeling_functions import LabelingFunction, functions_of, vote_matrix
@@ -126,6 +136,8 @@ TRAINING_SPLITS: Final = (TRAIN, VAL)
 
 
 WEAK_SUPERVISION_TECHNIQUE: Final = "decide.weak_supervision"
+ADVISOR_TECHNIQUES: Final = ("corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema")
+"""The Techniques of the Corpus_Advisor: the Corpus_Index is built while one of them is on."""
 CROSS_PATH_TECHNIQUES: Final = ("structure.shared_defs", "structure.recursion")
 """Off in every run the Trainer makes: their Judgment_Calls cross Paths and carry no planted label, and a merge
 would move the calls of a Path off the Paths of the source schema."""
@@ -868,6 +880,7 @@ class TrainingState:
     data: TrainingData | None = None
     examples: ExampleSet | None = None
     unlabeled: UnlabeledRead | None = None  # with weak supervision on
+    indexed: list[IndexedSchema] | None = None  # what the Corpus_Index holds; None when it is not built
     weak: dict[JudgmentKind, WeakLabels] = field(default_factory=dict)  # for each kind with a recorded Judgment_Call
     models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # trained, not calibrated
     weak_models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # the weakly supervised ones, likewise
@@ -923,9 +936,34 @@ def _verify(state: TrainingState) -> None:
     state.schemas = cap_schemas(supplied, int(state.cfg.resources[resources.TRAIN_MAX_SCHEMAS]), state.cfg.seed)
 
 
+def index_schemas(manifest: CorpusManifest, split: SchemaSplit, schema_ids: Iterable[str], ref_depth: int, max_paths: int) -> list[IndexedSchema]:
+    """What the Corpus_Index holds of each of the schemas, which are of the training split (24.1).
+
+    A schema the Schema_Loader refuses is not indexed. Raises ``ValueError`` for a schema of another split.
+    """
+    sources = {entry.id: entry.source for entry in manifest.schemas}
+    indexed = []
+    for schema_id in sorted(set(schema_ids)):
+        if split.split_of(schema_id) != TRAIN:
+            raise ValueError(f"schema {schema_id!r} is of the split {split.split_of(schema_id)!r}; the Corpus_Index is built from the training split")
+        try:
+            model = load_schema(manifest.schema_bytes(schema_id))
+        except (SchemaLoadError, SplitFileError):
+            continue
+        indexed.append(indexed_schema(schema_id, sources[schema_id], model, ref_depth, max_paths))
+    return indexed
+
+
 @stage(BUILD_INDEX)
 def _build_index(state: TrainingState) -> None:
-    state.without(("corpus.name_suggest", "corpus.cf_suggest", "corpus.nearest_schema"), (CORPUS_INDEX,))
+    cfg = state.cfg
+    assert state.manifest is not None and state.split is not None
+    if not any(cfg.techniques[technique] for technique in ADVISOR_TECHNIQUES):
+        state.omissions.append(Omission(CORPUS_INDEX, TECHNIQUE_OFF))
+        return
+    depth, most = int(cfg.resources[resources.NEAREST_REF_DEPTH]), int(cfg.resources[resources.NEAREST_MAX_PATHS])
+    state.indexed = index_schemas(state.manifest, state.split, state.schemas[TRAIN], depth, most)
+    state.artifacts[CORPUS_INDEX], state.artifacts[CORPUS_PATHS] = index_bytes(state.indexed), paths_bytes(state.indexed)
 
 
 @stage(GENERATE)
@@ -1042,7 +1080,7 @@ def _calibrate(state: TrainingState) -> None:
 
 @stage(FIT_THRESHOLDS)
 def _fit_thresholds(state: TrainingState) -> None:
-    from jsinfer.learn.fitting import fit_thresholds  # noqa: PLC0415 - as above
+    from jsinfer.learn.fitting import fit_thresholds, suggestion_validation  # noqa: PLC0415 - as above
 
     cfg, split = state.cfg, state.split
     assert split is not None and state.data is not None
@@ -1053,11 +1091,20 @@ def _fit_thresholds(state: TrainingState) -> None:
     config = oracle_configuration(cfg.seed, cfg.resources).with_flags(states)
     data = training_data_id(split, state.chosen, cfg.generator, cfg.seed, cfg.resources)
     names = [name for name in thresholds.THRESHOLDS if not name.startswith(LABELING_PREFIX)]
-    for name, found in fit_thresholds(val, config, data, names).items():
-        if isinstance(found, Omission):
-            state.omissions.append(found)
-        else:
-            state.thresholds[name] = found
+    built = {}
+    with tempfile.TemporaryDirectory(prefix="jsinfer-train-") as held:
+        if state.indexed is not None and cfg.techniques["corpus.name_suggest"]:
+            # The suggestions the validation-split fields would get from the index of the training split.
+            file = FilePath(held) / "index.sqlite"
+            file.write_bytes(state.artifacts[CORPUS_INDEX])
+            index = CorpusIndex(file)
+            built[thresholds.SUGGESTION_F1] = suggestion_validation(index, val, config, data)
+            index.close()
+        for name, found in fit_thresholds(val, config, data, names, built=built).items():
+            if isinstance(found, Omission):
+                state.omissions.append(found)
+            else:
+                state.thresholds[name] = found
 
 
 @stage(WRITE_MANIFEST)

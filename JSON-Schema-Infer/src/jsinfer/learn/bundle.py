@@ -68,6 +68,7 @@ TRAINED_WITH: Final = ("synthetic", "weak")
 SYNTHETIC_AND_WEAK: Final = "synthetic+weak"  # what a `weak` Decision_Model was trained with, and another name to ask for it by
 SEMANTIC_CLASSIFIER: Final = "semantic_type"
 CORPUS_INDEX: Final = "corpus.index"
+CORPUS_PATHS: Final = "corpus.paths"
 SEMANTIC_MAPPING: Final = "semantic_mapping"
 ARTIFACT_DIRECTORIES: Final = ("models", "corpus")
 # Where bundles named by an identifier, not by a path, are looked for: inside the installed package.
@@ -253,9 +254,20 @@ class ModelBundle:
         except ValueError:
             return Missing(CHECKSUM)
 
-    def corpus_index(self) -> Path | Missing:
-        """The file of the Corpus_Index, verified, or ``Missing``. The Corpus_Advisor opens it."""
-        return self._verified(CORPUS_INDEX)
+    def corpus_index(self) -> Any:
+        """The Corpus_Index, opened read-only once its file has the digest the manifest records, or ``Missing``."""
+        from jsinfer.corpus.index import CorpusIndex  # noqa: PLC0415
+
+        if CORPUS_INDEX not in self._loaded:
+            path = self._verified(CORPUS_INDEX)
+            if isinstance(path, Missing):
+                return path
+            self._loaded[CORPUS_INDEX] = CorpusIndex(path)
+        return self._loaded[CORPUS_INDEX]
+
+    def corpus_paths(self) -> Path | Missing:
+        """The file of the normalized Path sets of the indexed schemas, verified, or ``Missing``."""
+        return self._verified(CORPUS_PATHS)
 
     # --- Learned_Thresholds --------------------------------------------------------------------
 
@@ -384,7 +396,7 @@ def artifact_path(name: str) -> str:
         return f"models/{name}.json"
     if name == CORPUS_INDEX:
         return "corpus/index.sqlite"
-    if name == "corpus.paths":
+    if name == CORPUS_PATHS:
         return "corpus/paths.jsonl"
     if name.startswith("corpus.minhash."):
         return f"corpus/{name.removeprefix('corpus.')}.npz"

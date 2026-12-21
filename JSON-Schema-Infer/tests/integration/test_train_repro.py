@@ -81,6 +81,13 @@ def test_two_runs_give_equal_bundles(runs: tuple[list[Path], dict[str, np.ndarra
     assert first.threshold_names() == second.threshold_names() != []
     assert all(first.threshold_record(name) == second.threshold_record(name) for name in first.threshold_names())
 
+    # Every file under `corpus/` has the same bytes: its digest is part of the manifests compared below.
+    corpus = {name: entry for name, entry in first.manifest["artifacts"].items() if entry["path"].startswith("corpus/")}
+    assert corpus.keys() == {"corpus.index", "corpus.paths"}
+    for name, entry in corpus.items():
+        assert second.manifest["artifacts"][name] == entry
+        assert (directories[0] / entry["path"]).read_bytes() == (directories[other] / entry["path"]).read_bytes()
+
     ours, theirs = (manifest_of(directories[at]) for at in (0, other))
     if other == 1:
         assert ours == theirs

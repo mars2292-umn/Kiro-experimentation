@@ -74,6 +74,14 @@ def write_bundle(directory: Path, *, thresholds: dict | None = None, feature_spe
     return directory
 
 
+def write_corpus_bundle(directory: Path, schemas: list, cut: float | None = 0.0, **others: object) -> Path:
+    """A Model_Bundle by hand whose Corpus_Index holds ``schemas`` (``IndexedSchema``), with ``corpus.suggest_min_confidence`` at ``cut`` (None: without it)."""
+    from jsinfer.corpus.index import index_bytes
+
+    thresholds = {} if cut is None else {"corpus.suggest_min_confidence": {"value": cut}}
+    return write_bundle(directory, thresholds=thresholds, files={"corpus/index.sqlite": index_bytes(schemas)}, artifacts={"corpus.index": "corpus/index.sqlite"}, **others)  # type: ignore[arg-type]
+
+
 @pytest.fixture
 def empty_bundle(tmp_path: Path) -> Path:
     """A valid Model_Bundle with no artifacts and no Learned_Thresholds: every run on it uses the Fallback_Behaviors.

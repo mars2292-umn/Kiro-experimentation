@@ -41,7 +41,8 @@ from jsinfer.core.determinism import rng
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.views import FlagSet
 from jsinfer.io.validator import Validator
-from jsinfer.learn.bundle import ModelBundle, decision_model_artifact, record_substitution
+from jsinfer.corpus.advisor import CorpusAdvisor
+from jsinfer.learn.bundle import CORPUS_INDEX, ModelBundle, decision_model_artifact, record_substitution
 from jsinfer.learn.features import feature_spec
 
 if TYPE_CHECKING:
@@ -79,12 +80,17 @@ def _decision_model(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, A
     return decision_model_artifact(kind, "synthetic"), bundle.decision_model(kind, "synthetic")
 
 
+def _corpus_index(bundle: ModelBundle, config: Any, kind: str) -> tuple[str, Any]:
+    return CORPUS_INDEX, bundle.corpus_index()
+
+
 ARTIFACTS: dict[str, Artifact] = {
     "decide.dm_record_map": _decision_model,
     "decide.dm_closed_record": _decision_model,
     "decide.dm_tuple_list": _decision_model,
     "decide.dm_closed_enum": _decision_model,
     "decide.dm_merge_split": _decision_model,
+    "corpus.name_suggest": _corpus_index,
 }
 """The artifact each Technique needs from the Model_Bundle. A Technique with no row needs none; the task that
 builds a Technique which needs one adds its row."""
@@ -181,6 +187,7 @@ class InferenceContext:
     docs: DocumentStore | None = None  # the documents, once ingested
     stages: StageRunner | None = None  # the stage runner of the pipeline; None outside a pipeline run
     exceptions_off: bool = False  # outlier exclusion was abandoned (17.9): no candidate that rejects rows is built
+    advisor: CorpusAdvisor | None = None  # over the Corpus_Index of the Model_Bundle, without `corpus.exclude_ids`
 
     def enabled(self, technique: str) -> bool:
         """Whether the Run_Configuration enables the Technique, whatever Decision_Point it is asked at."""
@@ -218,6 +225,7 @@ def make_context(
     )  # fmt: skip
     ctx.in_effect = in_effect if in_effect is not None else build_in_effect(config, technique_registry, thresholds, bundle, report)
     ctx.scorer = MDLScorer(validator)
+    ctx.advisor = CorpusAdvisor(bundle.corpus_index(), config.corpus.exclude_ids)
     ctx.engine = (engine_factory or DecisionEngine)(ctx)
     return ctx
 

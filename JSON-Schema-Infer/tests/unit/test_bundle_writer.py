@@ -155,7 +155,7 @@ def test_every_artifact_has_its_file_and_the_digest_of_its_bytes(tmp_path: Path)
     assert (first / "corpus" / "index.sqlite").read_bytes() == source.read_bytes()
     assert (first / "models" / "semantic_mapping.json").read_bytes() == canonical_dumps({"a": 2, "b": 1})
     read = ModelBundle.open(first, feature_spec())
-    assert read.corpus_index() == first / "corpus" / "index.sqlite" and read.decision_model(KIND, "weak") == {"a": 2}
+    assert read.corpus_index().path == first / "corpus" / "index.sqlite" and read.decision_model(KIND, "weak") == {"a": 2}
 
 
 def test_a_model_trained_twice_has_one_digest(tmp_path: Path) -> None:

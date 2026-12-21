@@ -83,7 +83,7 @@ def test_artifacts_and_thresholds_of_a_trained_bundle(trained: Path) -> None:
     assert bundle.decision_model(KIND) is bundle.decision_model(KIND)  # loaded once
     assert bundle.decision_model(OTHER_KIND) == Missing("missing")
     assert bundle.semantic_classifier() == ["classifier"]
-    assert bundle.corpus_index() == trained / "corpus" / "index.sqlite"
+    assert bundle.corpus_index().path == trained / "corpus" / "index.sqlite"
     assert bundle.threshold("enum.max_ratio") == 0.2 and bundle.threshold("dbscan.min_samples") == 3
     assert bundle.threshold("absent") == Missing("missing") and bundle.threshold_names() == ["dbscan.min_samples", "enum.max_ratio"]
     assert len(bundle.artifact_names()) == 4
@@ -150,7 +150,7 @@ def test_a_feature_spec_mismatch_makes_every_decision_model_missing(trained: Pat
     assert bundle.decision_model(KIND, "synthetic") == Missing("feature-spec")
     assert bundle.decision_model(KIND, "weak") == Missing("feature-spec")
     assert bundle.decision_model(OTHER_KIND) == Missing("missing")  # the bundle never held it
-    assert bundle.corpus_index() == trained / "corpus" / "index.sqlite"
+    assert bundle.corpus_index().path == trained / "corpus" / "index.sqlite"
 
 
 def test_an_entry_of_an_unknown_name_leaves_the_decision_models_loadable(trained: Path) -> None:

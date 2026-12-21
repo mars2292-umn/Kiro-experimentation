@@ -7,9 +7,11 @@ completes and its schema accepts every document. The expected substitutions
 are worked out here from the bundle and the toggles; the report must list
 exactly those, and no decision may show a Technique that lacked something.
 
-The Semantic_Type_Classifier waits for task 57 and the Corpus_Index, with
-the suggestion Techniques of 24.9, for task 50: no implemented Technique
-asks for either yet.
+The Semantic_Type_Classifier waits for task 57: no implemented Technique
+asks for it yet. No bundle here has a Corpus_Index or the Learned_Threshold
+of the suggestions, so ``corpus.name_suggest`` lacks both in every run where
+it is enabled, and the two substitutions are expected; task 50.7 makes them
+states that are drawn like the others.
 """
 
 from __future__ import annotations
@@ -55,6 +57,9 @@ def expected_substitutions(states: dict[str, Any], models: dict[str, Any], enabl
     for technique, kind in JUDGMENTS.items():
         if enabled[technique] and consulted(kind, enabled) and isinstance(models[kind], str):
             out[artifact(kind), technique, kind] = models[kind]
+    if enabled["corpus.name_suggest"]:  # the threshold where the Technique reads one, the index where it reads none (50.7 varies both)
+        out["corpus.suggest_min_confidence", "corpus.name_suggest", "suggestion"] = MISSING
+        out["corpus.index", "corpus.name_suggest", "string_constraint"] = MISSING
     return out
 
 

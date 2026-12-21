@@ -61,8 +61,13 @@ from jsinfer.config import registry, thresholds
 from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES, WORKERS
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import (
-    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec,
+    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, SUGGESTION_F1, TAGGED_UNION_F1, VARIANT_ARI,
+    ThresholdSpec,
 )  # fmt: skip
+from jsinfer.corpus.advisor import MIN_CONFIDENCE as SUGGEST_MIN_CONFIDENCE
+from jsinfer.corpus.advisor import CorpusAdvisor, failed_condition, field_of
+from jsinfer.corpus.index import SUGGESTIBLE, constraint_text
+from jsinfer.io.validator import Validator
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import ROOT, Path
 from jsinfer.core.provenance import laplace
@@ -623,6 +628,75 @@ def exclusion_rule_f1(val: ValidationExamples, spec: ThresholdSpec, value: float
 
 
 register_objective(EXCLUSION_RULE_F1, exclusion_rule_f1, _exclusion_examples)
+
+
+# ---------------------------------------------------------------------------
+# Corpus suggestions
+# ---------------------------------------------------------------------------
+# An example is a Path of a collection that ends in a field of the schema (an entry under ``properties``) and at
+# which the documents hold a value. The Corpus_Index gives the suggestions of the field's name; each either meets
+# the conditions of acceptance that do not depend on the Learned_Threshold (a value, its type, the Validator, the
+# keyword) or does not, which is found once. For a value of the threshold, the accepted suggestions are those of
+# at least that Confidence, and the F1 compares them, over all examples together, with the suggestible Constraints
+# the schema declares for every value at the Path. Where no schema declares such a Constraint there is no example.
+
+
+@dataclass(frozen=True, eq=False)
+class _Suggested:
+    """What the schema declares at a field and what the Corpus_Index suggests there."""
+
+    declared: frozenset[tuple[str, str]]  # the Constraints, each a keyword and the canonical text of its value
+    candidates: tuple[tuple[float, tuple[str, str]], ...]  # the Confidence and the Constraint of each suggestion that the values accept
+
+
+def suggestion_validation(index: Any, collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """What ``corpus.suggest_min_confidence`` is fitted on: the suggestions ``index``, a ``CorpusIndex`` of the
+    training split, has for the fields of the validation-split collections."""
+    advisor, validator = CorpusAdvisor(index), Validator()
+    examples = []
+    confidences: list[float] = []
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        graph = SchemaGraph(load_schema(collection.schema))
+        nodes = graph.walk(int(config.resources[SYNTH_MAX_DEPTH]), int(config.resources[SYNTH_MAX_NODES]))
+        values = observed_values(schema_paths(collection.labels), collection.values())
+        for path in sorted(path for path in values if path in nodes and field_of(path) is not None):
+            declared = set()
+            for node in graph.binding(nodes[path]):
+                declared |= {(keyword, text) for keyword in SUGGESTIBLE if keyword in node.kw and (text := constraint_text(keyword, node.kw[keyword])) is not None}
+            offers = advisor.lookup(path)
+            if not offers and not declared:
+                continue
+            view = _view_of(values[path], path, config)
+            kept = [offer for offer in offers if failed_condition(offer.suggestion, view, validator, None) is None]
+            candidates = tuple((offer.confidence, (offer.keyword, constraint_text(offer.keyword, offer.value) or "")) for offer in kept)
+            examples.append(ValidationExample(collection, path, _Suggested(frozenset(declared), candidates)))
+            confidences.extend(confidence for confidence, _ in candidates)
+    declared_any = any(example.truth.declared for example in examples)
+    return ValidationExamples(tuple(examples) if declared_any else (), config, training_data, {SUGGEST_MIN_CONFIDENCE: confidences})
+
+
+def _suggestion_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """Without a Corpus_Index there is nothing to suggest from, and no example: the Trainer hands in the examples
+    of ``suggestion_validation`` over the index it built."""
+    return ValidationExamples((), config, training_data, {SUGGEST_MIN_CONFIDENCE: []})
+
+
+def suggestion_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of the suggestions accepted at the value against the Constraints the schemas declare, over all examples together."""
+    declared = accepted = correct = 0
+    for example in val:
+        truth = example.truth
+        taken = {constraint for confidence, constraint in truth.candidates if confidence >= value}
+        declared, accepted, correct = declared + len(truth.declared), accepted + len(taken), correct + len(taken & truth.declared)
+    if not correct:
+        return 0.0
+    recall, precision = correct / declared, correct / accepted
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(SUGGESTION_F1, suggestion_f1, _suggestion_examples)
 
 
 # ---------------------------------------------------------------------------

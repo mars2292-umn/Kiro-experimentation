@@ -43,7 +43,7 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
 def test_the_registry_holds_what_the_techniques_name() -> None:
     read_in_runs = {name: held for name, held in thresholds.THRESHOLDS.items() if not held.trainer_only}
     assert sorted(read_in_runs) == [
-        "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
+        "cooccur.min_confidence", "cooccur.min_support", "corpus.suggest_min_confidence", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
         "iforest.score", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
@@ -53,6 +53,7 @@ def test_the_registry_holds_what_the_techniques_name() -> None:
             "discriminator", "F1 of emitted Discriminator branches against the source schema") if name.startswith("tagged.") else (
             "exclusion_rule", "F1 of emitted Exclusion_Rules against the source schema") if name.startswith("exclusion.") else (
             "document_outlier", "F1 of flagging the corrupt documents") if name.startswith(("iforest.", "lof.")) else (
+            "suggestion", "F1 of accepted suggestions versus the source schema's Constraints") if name.startswith("corpus.") else (
             "variant_grouping", "adjusted Rand index of the grouping against the ground-truth branches")  # fmt: skip
         assert name in registry.TECHNIQUES[held.technique].thresholds and (held.decision_point, held.objective) == (kind, objective)
     assert thresholds.spec("dbscan.eps").problem(0) == "invalid" and thresholds.spec("dbscan.eps").problem(0.3) is None
@@ -160,6 +161,7 @@ def test_list_thresholds_of_the_real_registry_on_an_empty_bundle(empty_bundle: P
     listed = list_thresholds(ModelBundle.open(empty_bundle))
     assert [(held.name, held.technique, held.value, held.state) for held in listed] == [
         ("cooccur.min_confidence", "rules.cooccurrence", None, "missing"), ("cooccur.min_support", "rules.cooccurrence", None, "missing"),
+        ("corpus.suggest_min_confidence", "corpus.name_suggest", None, "missing"),
         ("dbscan.eps", "variants.dbscan", None, "missing"), ("dbscan.min_samples", "variants.dbscan", None, "missing"),
         ("exclusion.min_confidence", "rules.exclusion", None, "missing"),
         ("hdbscan.min_cluster_size", "variants.hdbscan", None, "missing"), ("iforest.score", "robust.isolation_forest", None, "missing"),

@@ -253,7 +253,7 @@ def manifest_of(directory: Path) -> TrainingManifest:
 
 
 def test_what_is_disabled_is_omitted_and_the_run_goes_on(here: Path) -> None:
-    identifier = Trainer().run(small(), here / "out")
+    identifier = Trainer().run(small(**{"techniques.corpus.name_suggest": False}), here / "out")
     read = ModelBundle.open(here / "out" / identifier, feature_spec())
     assert read.artifact_names() == [] and read.threshold_names() == []
     omitted = {one["artifact"]: one for one in manifest_of(read.directory).omitted_artifacts}
@@ -291,7 +291,7 @@ def test_the_configuration_reaches_the_runs_and_the_fits(here: Path, monkeypatch
     seen: dict[str, Any] = {}
     real = trainer.build_examples
     monkeypatch.setattr(trainer, "build_examples", lambda data, workers, config: seen.update(oracle=config) or real(data, workers, config))
-    monkeypatch.setattr(fitting, "fit_thresholds", lambda val, config, data, names: seen.update(val=val, config=config, data=data, names=names) or {"x": Omission("x", "r")})
+    monkeypatch.setattr(fitting, "fit_thresholds", lambda val, config, data, names, built=None: seen.update(val=val, config=config, data=data, names=names) or {"x": Omission("x", "r")})
     cfg = TrainingConfig({**NEEDED, "run.workers": 1, "run.seed": 9, "techniques.variants.dbscan": False, "resources.minhash.perm": 64,
                           **{f"techniques.{model_technique(kind)}": kind == "tuple_or_list" for kind in JUDGMENT_CLASSES}}, here)  # fmt: skip
     held = manifest_of(here / "out" / Trainer().run(cfg, here / "out"))
@@ -433,5 +433,5 @@ def test_a_matrix_of_the_other_split_stops_the_stage(tmp_path: Path, monkeypatch
 def test_a_technique_without_a_stage_is_an_error(tmp_path: Path) -> None:
     state = trainer.TrainingState(TrainingConfig(NEEDED), tmp_path)
     with pytest.raises(NotImplementedError, match=r"variants\.dbscan"):
-        state.without(("corpus.name_suggest", "variants.dbscan"), ("x",))
+        state.without(("corpus.cf_suggest", "variants.dbscan"), ("x",))
     assert state.omissions == []

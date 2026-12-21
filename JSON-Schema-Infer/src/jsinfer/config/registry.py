@@ -176,7 +176,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("decide.dm_merge_split", "must", implemented=True),
     technique("decide.weak_supervision", "should", implemented=True),
     # Corpus
-    technique("corpus.name_suggest", "should"),
+    technique("corpus.name_suggest", "should", implemented=True, thresholds=("corpus.suggest_min_confidence",)),
     technique("corpus.cf_suggest", "could"),
     technique("corpus.nearest_schema", "should"),
 )

@@ -97,7 +97,7 @@ def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> Non
     for name, held in found.items():
         if THRESHOLDS[name].trainer_only:
             assert isinstance(held, ThresholdRecord) or (held.artifact == name and held.reason != TECHNIQUE_OFF)  # see the next test
-        elif name.startswith(("cooccur.", "exclusion.")):
+        elif name.startswith(("cooccur.", "exclusion.", "corpus.")):  # no Corpus_Index is handed over here: the Trainer's stage does that
             assert isinstance(held, Omission) and held.artifact == name
         elif name.startswith(("iforest.", "lof.")):
             # One example per validation collection the Mutation_Operators give a Negative_Document for.

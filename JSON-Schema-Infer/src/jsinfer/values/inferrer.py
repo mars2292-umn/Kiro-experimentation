@@ -4,8 +4,9 @@
 
 1. the ``type`` Baseline_Rule;
 2. the sources of string candidates (Latent_Types and Format detection
-   here; the Semantic_Type_Classifier and corpus suggestions register as
-   further sources in their own tasks);
+   here, then the accepted ``format`` and ``pattern`` suggestions of the
+   Corpus_Advisor; the Semantic_Type_Classifier registers as a further
+   source in its own task);
 3. withholding: a candidate Format or Pattern that rejects a non-flagged
    string under the Validator is left out, and recorded in the report;
 4. selection: the surviving candidate with the lowest description length is
@@ -20,7 +21,15 @@
    Pattern;
 7. bounds, when the Path is not a Closed_Enum: ``minimum`` and ``maximum``
    over the numbers, ``minLength`` and ``maxLength`` over the code-point
-   lengths of the strings when no Format was selected.
+   lengths of the strings when no Format was selected;
+8. the other accepted suggestions of the Corpus_Advisor (24.5, 24.7): each
+   is resolved at the ``suggestion`` Decision_Point, against the Constraint
+   of the same keyword when the steps above gave the Path one.
+
+The Corpus_Advisor is asked once, before step 2, for the suggestions the
+values of the view accept; a Path that ends in no object-key step has none.
+Where a suggestion took part in the selection of step 4, every candidate
+that was not selected is also listed as rejected in the report.
 
 A string-candidate source is a function ``source(strings, ctx)`` from the
 distinct strings of the Path, with their counts, to the candidates it
@@ -54,7 +63,7 @@ decide the size bounds of arrays and Maps for the Structure_Analyzer.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
 
@@ -66,6 +75,7 @@ from jsinfer.core.provenance import ProvenanceRecord, Support, laplace
 from jsinfer.core.report import ReportBuilder
 from jsinfer.core.schema_model import SchemaNode
 from jsinfer.core.views import View
+from jsinfer.corpus.advisor import STRING_KEYWORDS, CorpusAdvisor, Offer
 from jsinfer.decide.engine import Candidate, DecisionEngine, DecisionPoint
 from jsinfer.io.validator import CompileError
 from jsinfer.decide.support import pattern_support
@@ -93,6 +103,7 @@ class StringCandidate:
     keyword: str  # "format" or "pattern"
     value: str
     details: Mapping[str, Any] = field(default_factory=dict)
+    confidence: float | None = None  # of a suggestion: the Confidence its record keeps
 
     @property
     def label(self) -> str:
@@ -187,6 +198,15 @@ def decide_type_exception(view: View, ctx: InferenceContext) -> View:
     return view
 
 
+def suggestion_source(offers: Sequence[Offer]) -> list[tuple[str, Source]]:
+    """The accepted Format and Pattern suggestions of a Path as sources of string candidates, one per suggesting Technique."""
+    by_technique: dict[str, list[StringCandidate]] = {}
+    for offer in offers:
+        if offer.keyword in STRING_KEYWORDS:
+            by_technique.setdefault(offer.technique, []).append(StringCandidate(offer.technique, offer.keyword, offer.value, confidence=offer.confidence))
+    return [(technique, lambda strings, ctx, held=held: list(held)) for technique, held in by_technique.items()]
+
+
 def collect_candidates(strings: Strings, ctx: InferenceContext, sources: list[tuple[str, Source]]) -> list[StringCandidate]:
     """The candidates of the sources whose Technique is in effect; a Constraint two of them offer is the first one's."""
     found: dict[tuple[str, str], StringCandidate] = {}
@@ -269,6 +289,11 @@ def _select_string(
     decision = engine.resolve(DecisionPoint(KIND, view.path), offered, view)
     selected = next((c for c in [*survivors, *bearing] if c.label == decision.outcome), None)
     left_out(selected)
+    if any(c.confidence is not None for c in survivors):
+        # A suggestion was an alternative here: what was not selected is listed as rejected (24.7).
+        for c in [*survivors, *bearing]:
+            if c is not selected:
+                CorpusAdvisor.not_selected(view.path, c.keyword, c.value, c.technique, c.confidence, ctx)
     if selected is None:
         return None, view
     if len(decision.rejects):
@@ -277,7 +302,10 @@ def _select_string(
     details: dict[str, Any] = dict(selected.details)
     if selected.keyword == "pattern" and not in_fragment(selected.value):
         details["pattern_fragment"] = False
-    return (selected, decision.template.record(Support(n, n), details=details)), view
+    record = decision.template.record(Support(n, n), details=details)
+    if selected.confidence is not None:
+        record = replace(record, confidence=selected.confidence)
+    return (selected, record), view
 
 
 def select_induced_pattern(
@@ -353,13 +381,14 @@ class ValueInferrer:
 
         exceptions = exceptions_offered(view, ctx)
         flagged = False
+        offers = ctx.advisor.accepted(view, ctx) if ctx.advisor is not None else []
         string_rows = scalars.of_type(JType.STRING)
         strings = _strings(string_rows)
         latent_type: str | None = None
         selected: StringCandidate | None = None
         shared: dict[str, Any] = {}
         if strings:
-            chosen, kept = _select_string(string_rows, strings, ctx, SOURCES, _string_node, exceptions=exceptions)
+            chosen, kept = _select_string(string_rows, strings, ctx, [*SOURCES, *suggestion_source(offers)] if offers else SOURCES, _string_node, exceptions=exceptions)
             if kept is not string_rows:
                 # The selected Format or Pattern set strings aside: what follows is decided without them.
                 flagged, string_rows, scalars = True, kept, scalars.refreshed()
@@ -409,6 +438,8 @@ class ValueInferrer:
                     flag_rows(numbers, bound.rejected, ctx, bound.decision, loosened=[bound.keyword])
                     flagged = True
                 _apply(bound, kw, records)
+        if offers:
+            ctx.advisor.resolve(offers, kw, records, view.refreshed() if flagged else view, ctx)  # type: ignore[union-attr]
         if flagged:
             retyped = type_constraint(scalars.refreshed())
             assert retyped is not None  # a candidate that rejects rows leaves rows

@@ -13,7 +13,6 @@ from jsinfer.config import registry
 from jsinfer.config.run_config import ConfigError, RunConfiguration
 from jsinfer.core.report import InferenceError, NoDocumentsError, ReportBuilder, comparable_json
 from jsinfer.core.workers import run_chunks
-from jsinfer.decide import context
 from jsinfer.decide.context import InferenceContext
 from jsinfer.decide.engine import DecisionEngine
 from jsinfer.learn.bundle import CORPUS_INDEX
@@ -114,10 +113,9 @@ def test_a_substitution_names_the_techniques_that_are_in_effect_instead(tmp_path
     }
 
 
-def test_a_technique_that_serves_two_kinds_gets_one_entry_for_each(monkeypatch: pytest.MonkeyPatch, empty_bundle: Path) -> None:
-    implement(monkeypatch, "corpus.name_suggest")
-    row = {**context.ARTIFACTS, "corpus.name_suggest": lambda bundle, config, kind: (CORPUS_INDEX, bundle.corpus_index())}
-    monkeypatch.setattr(context, "ARTIFACTS", row)
+def test_a_technique_that_serves_two_kinds_gets_one_entry_for_each(tmp_path: Path) -> None:
+    """A Model_Bundle with the Learned_Threshold of the suggestions and no Corpus_Index."""
+    bundle = write_bundle(tmp_path / "bundle", thresholds={"corpus.suggest_min_confidence": {"value": 0.5}})
     held: list[InferenceContext] = []
 
     class Asking(DecisionEngine):
@@ -130,7 +128,7 @@ def test_a_technique_that_serves_two_kinds_gets_one_entry_for_each(monkeypatch: 
             assert self.ctx.in_effect("corpus.name_suggest", "suggestion") == (False, "missing-model")
             return super().resolve(*rest)
 
-    report = run_pipeline(ValueSource(DOCUMENTS), configured(empty_bundle), engine_factory=Asking).report
+    report = run_pipeline(ValueSource(DOCUMENTS), configured(bundle), engine_factory=Asking).report
     entries = [(e["name"], e["kind"], e["reason"]) for e in report["substitutions"] if e["technique"] == "corpus.name_suggest"]
     assert entries == [(CORPUS_INDEX, "string_constraint", "missing"), (CORPUS_INDEX, "suggestion", "missing")]
     assert len(held) == 1 and held[0].stages is not None and held[0].docs is not None and len(held[0].docs) == 40
