@@ -1450,6 +1450,10 @@ fn waiting(st: &State) -> bool {
 // ventricular Pace pending in a Mode that paces the ventricle).
 #[cfg_attr(creusot, creusot_std::macros::ensures(sets_single(*st) ==> sets_single(^st)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(pair_inv(result, ^st)))]
+// 2026-12-21 (for the triggered response at the Sense that brings in a
+// change): in a Mode that paces the ventricle the ventricular Pace is
+// pending after the function (its last act is the tick's).
+#[cfg_attr(creusot, creusot_std::macros::ensures((result.mode.paces == Chambers::V || result.mode.paces == Chambers::Both) ==> (^st).chamber@[1].pending.armed))]
 fn switched(st: &mut State, chamber: Chamber, at: Micros, paced: bool, again: bool) -> Params {
     // PM14.6 to PM14.8: a ventricular event at which ATR Duration is out
     // with the tachycardia still there begins Fallback, and one at which
@@ -1725,7 +1729,14 @@ fn sense(p: &Params, before: &State, chamber: Chamber, at: Micros) -> (State, Ar
 // escape interval (`p2_fresh`; at an atrial event it supposes `av_fits`
 // too), and `p2_atrium` holds.
 #[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Paced { chamber, at } => s.change_waiting && !result.0.change_waiting ==> result.0.in_force_valid && p2_atrium(result.0.in_force, result.0) && (url_floor(result.0.in_force) && (chamber == Chamber::V || (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p1_inv(result.0.in_force, result.0)) && (chamber == Chamber::V || (av_fits(result.0.in_force) && url_floor(result.0.in_force) && (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p2_fresh(result.0.in_force, result.0, at)), _ => true }))]
-#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { chamber, at, .. } => s.change_waiting && !result.0.change_waiting ==> result.0.in_force_valid && p2_atrium(result.0.in_force, result.0) && (url_floor(result.0.in_force) && (chamber == Chamber::V || (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p1_inv(result.0.in_force, result.0)) && (chamber == Chamber::V || (av_fits(result.0.in_force) && url_floor(result.0.in_force) && (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p2_fresh(result.0.in_force, result.0, at)), _ => true }))]
+// 2026-12-21 (audit of 2026-12-20, M9; the user's word): at a Sense that
+// brings in a change, Property P1 of the new set is stated for a Mode
+// whose Paces are not triggered ones, P1's exception as in `p1_params`;
+// until then the clause had no exception. A triggered Mode in force from
+// the Sense paces the Chamber at the Sense (PM5.4), which is earlier than
+// the Sense plus the URL interval. The clause for a Pace's report is as
+// it was.
+#[cfg_attr(creusot, creusot_std::macros::ensures(match e { Event::Sense { chamber, at, .. } => s.change_waiting && !result.0.change_waiting ==> result.0.in_force_valid && p2_atrium(result.0.in_force, result.0) && (url_floor(result.0.in_force) && result.0.in_force.mode.response != Response::Triggered && (chamber == Chamber::V || (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p1_inv(result.0.in_force, result.0)) && (chamber == Chamber::V || (av_fits(result.0.in_force) && url_floor(result.0.in_force) && (s.chamber@[1].seen ==> at.0@ >= s.chamber@[1].last.0@)) ==> p2_fresh(result.0.in_force, result.0, at)), _ => true }))]
 // A tick: whether a change is waiting makes no difference to it in a Mode
 // that paces, and a tick that finds nothing pending (the first, and the
 // one after Pace-Now) makes every Pace the Mode has pending no later than
@@ -1885,6 +1896,14 @@ pub fn step(p: &Params, s: &State, e: Event, live: [bool; 2]) -> (State, Arming)
                 // The State machine: the change in force from this Sense.
                 let mut st = before;
                 let np = switched(&mut st, chamber, at, false, false);
+                // PM5.4 (audit of 2026-12-20, M9; the user's decision of
+                // 2026-12-21): the change is in force from this Sense, so
+                // the Mode now in force answers it. A triggered Mode that
+                // paces the Chamber paces it at once, as `sense` does;
+                // until then the Pace came one escape interval later.
+                if matches!(np.mode.response, Response::Triggered) && np.mode.paces(chamber) {
+                    st.chamber[chamber.index()].pending = Pending::at(at);
+                }
                 arm_difference(&np, &before, &st, &mut out);
                 set_marker(&mut out, chamber, Marker::Sense { refractory: false }, at);
                 return (st, out);

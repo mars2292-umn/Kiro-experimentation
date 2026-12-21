@@ -59,7 +59,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use rsk_protocol::ast::{Global, Message};
-use rsk_protocol::check_protocol;
+use rsk_protocol::{check_protocol, explore, project, well_formed, ProtocolError};
 
 /// The roles, in the Endpoint's declared order.
 const ROLES: [&str; 3] = ["a", "b", "c"];
@@ -209,6 +209,34 @@ fn reason(message: &str) -> String {
     out.trim().to_string()
 }
 
+/// Whether a refusal is a disagreement between the checker's parts (audit
+/// of 2026-12-20, M8). As in `r41_3_search.rs`: until then only a refusal naming R41.3
+/// counted, and the verified stages also refuse under R41.1 (their channel bounds
+/// against the explorer's) and R38.5 (the verified choice shape, the
+/// certificate's clauses on orphans and receptions), and the parser under
+/// R38.2 (the verified parser against the diagnostic one). The test runs
+/// the stages before the verified ones itself (the parse, the structural
+/// checks, the projection onto every role, the exploration): a Protocol
+/// they all accept and `check_protocol` refuses is a disagreement whatever
+/// rule the refusal names. So is a refusal that says so in its words.
+fn disagreement(text: &str, roles: &[&str], capacity: u32, e: &ProtocolError) -> bool {
+    if e.rule == "R41.3" || e.message.contains("the two disagree") {
+        return true;
+    }
+    let Ok(g) = rsk_protocol::parse::parse(text) else { return false };
+    if well_formed(&g, roles).is_err() {
+        return false;
+    }
+    let mut locals = Vec::new();
+    for r in roles {
+        match project(&g, r) {
+            Ok(l) => locals.push(((*r).to_string(), l)),
+            Err(_) => return false,
+        }
+    }
+    explore(&locals, capacity).is_ok()
+}
+
 impl Tally {
     fn check(&mut self, g: &Global) {
         self.total += 1;
@@ -226,7 +254,7 @@ impl Tally {
                 if e.rule == "R38.5" {
                     *self.by_reason.entry(reason(&e.message)).or_insert(0) += 1;
                 }
-                if e.rule == "R41.3" {
+                if disagreement(&text, &roles, CAPACITY, &e) {
                     self.counterexamples.push(format!("{text}\n    {e}"));
                 }
             }
@@ -278,7 +306,7 @@ fn r41_3_every_type_below_the_bounds_is_certified_or_refused_before_the_certific
     }
     assert!(
         grand.counterexamples.is_empty(),
-        "{} Protocol(s) accepted by structure, projection, and exploration but refused by the certificate:\n{}",
+        "{} Protocol(s) accepted by structure, projection, and exploration but refused by a verified stage:\n{}",
         grand.counterexamples.len(),
         grand.counterexamples.join("\n")
     );

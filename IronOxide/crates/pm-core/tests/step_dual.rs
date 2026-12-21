@@ -659,3 +659,42 @@ fn generated_runs_keep_the_compares_and_the_state_together() {
     assert!(vdd.extended > 100 && ddd.extended > 100, "{totals:?}");
     assert_eq!(ddi.extended, 0);
 }
+
+/// PM5.4 at the Sense that brings in a change (audit of 2026-12-20, M9; the
+/// user's decision of 2026-12-21): the Mode in force from the Sense
+/// answers it. A triggered Mode paces the Chamber at once; an inhibited
+/// Mode starts its escape interval from the Sense.
+#[test]
+fn a_sense_that_brings_in_a_change_is_answered_by_the_new_mode() {
+    for (mode, c, k) in [(Mode::VVT, V, 1), (Mode::AAT, A, 0)] {
+        let p = params(mode);
+        let s = State { therapy: Therapy::Permanent, programmed: true, permanent: p, ..State::POWER_ON_RESET };
+        let (s, _) = step_armed(&p, &s, tick(0));
+        // The same Mode at another rate: the triggered Pace is not lost.
+        let slower = Params { lrl: 1_200_000, ..p };
+        let (w, _) = step_armed(s.params(), &s, Event::Command(Command::Program(slower)));
+        assert!(w.change_waiting);
+        let (t, a) = step_armed(w.params(), &w, sense(c, 600_000));
+        assert!(!t.change_waiting);
+        assert_eq!(t.params().lrl, 1_200_000);
+        assert_eq!(if k == 1 { a.ventricular } else { a.atrial }, at(600_000), "{mode:?}");
+        assert_eq!(if k == 1 { a.markers.ventricular } else { a.markers.atrial }, sensed(600_000));
+        assert_eq!(t.chamber[k].pending, Pending::at(Micros(600_000)));
+        // The Pace's report starts the new set's interval.
+        let (_, a) = step_armed(t.params(), &t, paced(c, 600_700));
+        assert_eq!(if k == 1 { a.ventricular } else { a.atrial }, at(1_800_700), "{mode:?}");
+        // To the inhibited Mode of the Chamber: no Pace at the Sense.
+        let inhibited = Params { mode: if k == 1 { Mode::VVI } else { Mode::AAI }, ..p };
+        let (w, _) = step_armed(s.params(), &s, Event::Command(Command::Program(inhibited)));
+        let (_, a) = step_armed(w.params(), &w, sense(c, 600_000));
+        assert_eq!(if k == 1 { a.ventricular } else { a.atrial }, at(1_600_000), "{mode:?}");
+        // From the inhibited Mode to the triggered one: the Pace at once.
+        let q = inhibited;
+        let s = State { therapy: Therapy::Permanent, programmed: true, permanent: q, ..State::POWER_ON_RESET };
+        let (s, _) = step_armed(&q, &s, tick(0));
+        let (w, _) = step_armed(s.params(), &s, Event::Command(Command::Program(p)));
+        let (_, a) = step_armed(w.params(), &w, sense(c, 600_000));
+        assert_eq!(if k == 1 { a.ventricular } else { a.atrial }, at(600_000), "{mode:?}");
+    }
+}
+

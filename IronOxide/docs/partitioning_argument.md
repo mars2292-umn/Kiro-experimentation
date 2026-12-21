@@ -241,7 +241,7 @@ Audit low items: the ELF one-image check ignores physical addresses; a symbol lo
 
 ### Open findings that touch it
 
-Audit M8: the randomized search counts disagreements under one rule only. Audit M9, traced and not changed: a chain through a channel that holds more than one message can have a backlog its end-to-end bound omits (section 4). Audit low items: a role above 1 is mis-addressed by the plain send and receive; the checker's reported configuration count is the untrusted explorer's.
+Audit M9, traced and not changed: a chain through a channel that holds more than one message can have a backlog its end-to-end bound omits (section 4). Audit low items: a role above 1 is mis-addressed by the plain send and receive; the checker's reported configuration count is the untrusted explorer's.
 
 ## 11. The assembly and the hardware interface do what the model says
 
@@ -330,7 +330,7 @@ Audit M5 (the rest of the instruction forms; a run ends at every call). Audit lo
 
 ### Open findings that touch it
 
-Audit M9, decided and not built: a Sense that brings in a change of Mode is not answered by the new Mode's triggered response; the change failed one goal of `step` and waits on a restatement of an existing clause. Audit low items: the URL is not validated in non-tracking Modes but limits smoothing; DDD to AAI makes one A-A interval LRL + AV. `docs/pacemaker/proofs.md` lists the properties that are not proven.
+Audit M9, built 2026-12-21: a Sense that brings in a change is answered by the triggered response of the Mode in force from it, and the clause of `step` that states P1 at such a Sense now has P1's exception for triggered Paces (it had none); no rig run of the changed binaries was made. Audit low items: the URL is not validated in non-tracking Modes but limits smoothing; DDD to AAI makes one A-A interval LRL + AV. `docs/pacemaker/proofs.md` lists the properties that are not proven.
 
 ## 14. The proofs are not vacuous
 
