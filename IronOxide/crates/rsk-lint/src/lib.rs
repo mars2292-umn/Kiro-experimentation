@@ -38,6 +38,7 @@
 pub mod cfg;
 pub mod config;
 pub mod core_subset;
+pub mod follow;
 pub mod lints;
 pub mod profile_version;
 pub mod verus;
@@ -172,6 +173,77 @@ fn sources_at(dir: &Path, top: bool, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The audit of 2026-12-20, H9: the files that the files of `work` bring
+/// in as code by `include!` or `#[path]` are added to `work`, in the scope
+/// of the file that names them, and so are the modules such a file
+/// declares, and what those bring in in turn. Where the file cannot be
+/// found (the argument of `include!` is not one string literal, a `#[path]`
+/// stands inside a braced group, or no such file exists), that is a
+/// finding: code of the Flight_Build that the lint cannot read. Returns
+/// how many files were added.
+fn follow_brought_in(work: &mut Vec<(PathBuf, Scope)>, excluded: &[PathBuf], root: Option<&Path>, report: &mut Report) -> usize {
+    let same = |a: &Path, b: &Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    let given = work.len();
+    let mut k = 0;
+    while k < work.len() {
+        let (path, scope) = work[k].clone();
+        let outside = k >= given;
+        k += 1;
+        if excluded.iter().any(|e| path == *e || path.starts_with(e)) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = display(root, &path);
+        for b in follow::brought_in(&text, outside) {
+            let mut cannot = |why: String| report.findings.push(Finding { rule: "R3.2", file: name.clone(), line: b.line, message: format!("`{}` brings in code the Profile_Lint cannot read: {why}", b.how) });
+            let Some(target) = &b.target else {
+                cannot("its argument is not one string literal".into());
+                continue;
+            };
+            let candidates: Vec<PathBuf> = match b.how {
+                "mod" => {
+                    let base = match path.file_name().and_then(|n| n.to_str()) {
+                        Some("mod.rs") | Some("lib.rs") | Some("main.rs") => dir.clone(),
+                        _ => path.with_extension(""),
+                    };
+                    vec![base.join(format!("{target}.rs")), base.join(target).join("mod.rs")]
+                }
+                _ => vec![dir.join(target)],
+            };
+            if b.nested && b.how != "include!" {
+                cannot(format!("the declaration of `{target}` stands inside a braced group, so its directory is not the file's"));
+                continue;
+            }
+            match candidates.iter().find(|c| c.is_file()) {
+                Some(found) => {
+                    if !work.iter().any(|(w, _)| same(w, found)) {
+                        work.push((tidy(found), scope));
+                    }
+                }
+                None => cannot(format!("no file `{}`", candidates[0].display())),
+            }
+        }
+    }
+    work.len() - given
+}
+
+/// `p` without its `.` and `x/..` components (as written; links are not
+/// resolved).
+fn tidy(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir if matches!(out.components().next_back(), Some(std::path::Component::Normal(_))) => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn display(root: Option<&Path>, p: &Path) -> String {
     match root.and_then(|r| p.strip_prefix(r).ok()) {
         Some(rel) => rel.display().to_string(),
@@ -226,6 +298,10 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     let mut skipped = 0;
     for (scope, path) in &opts.files {
         work.push((path.clone(), *scope));
+    }
+    let followed = follow_brought_in(&mut work, &excluded, root, &mut report);
+    if followed > 0 {
+        report.notes.push(format!("{followed} files outside the directories given are brought in by `include!`, `#[path]` or a module of such a file, and are linted in the scope of the file that names them"));
     }
     for (path, scope) in &work {
         if excluded.iter().any(|e| path == e || path.starts_with(e)) {
@@ -316,5 +392,42 @@ mod source_tests {
         got.sort();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(got, vec!["gen/hidden.rs", "src/a/benches/hidden.rs", "src/examples/hidden.rs", "src/gen/hidden.rs", "src/lib.rs", "src/tests/hidden.rs"]);
+    }
+
+    /// The audit of 2026-12-20, H9: a file outside the crate's directory
+    /// that the crate brings in by `include!` or `#[path]` is linted, with
+    /// the modules it declares; one that cannot be found is a finding.
+    #[test]
+    fn code_brought_in_from_outside_is_linted_or_refused() {
+        let root = std::env::temp_dir().join(format!("rsk-lint-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bad = "pub async fn f() {}\n";
+        let files = [
+            ("app/src/lib.rs", "#![no_std]\n#[path = \"../../shared/m.rs\"]\nmod m;\ninclude!(\"../../shared/inc.rs\");\n#[cfg(test)]\n#[path = \"../../shared/only_test.rs\"]\nmod t;\n"),
+            ("shared/m.rs", "mod child;\n"),
+            ("shared/m/child.rs", bad),
+            ("shared/inc.rs", bad),
+            ("shared/only_test.rs", bad),
+            ("app2/src/lib.rs", "#![no_std]\ninclude!(concat!(env!(\"OUT_DIR\"), \"/g.rs\"));\n#[path = \"missing.rs\"]\nmod gone;\n"),
+        ];
+        for (f, text) in files {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+        }
+        let core = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../profile/core_subset.toml")).unwrap();
+        let run_on = |dir: &str| {
+            let opts = Options { app_dirs: vec![root.join(dir)], root: Some(root.clone()), core_subset_toml: core.clone(), ..Options::default() };
+            run(&opts).unwrap()
+        };
+        let r = run_on("app");
+        let mut at: Vec<(String, &str)> = r.findings.iter().filter(|f| f.rule == "PR-09").map(|f| (f.file.replace('\\', "/"), f.rule)).collect();
+        at.sort();
+        let r2 = run_on("app2");
+        let cannot: Vec<usize> = r2.findings.iter().filter(|f| f.rule == "R3.2").map(|f| f.line).collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(at, vec![("shared/inc.rs".to_string(), "PR-09"), ("shared/m/child.rs".to_string(), "PR-09")], "{:?}", r.findings);
+        assert!(r.notes.iter().any(|n| n.starts_with("3 files outside")), "{:?}", r.notes);
+        assert_eq!(cannot, vec![2, 4], "{:?}", r2.findings);
     }
 }
