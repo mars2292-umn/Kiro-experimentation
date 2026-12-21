@@ -27,10 +27,26 @@ WIDE = 0x1400   # the window round SP searched for an instruction's writes
 FORMS = ["cps", "push", "pop", "tst", "it", "vpush", "vpop", "mrs", "msr", "movr", "movi",
          "subsp", "addsp", "addrsp", "strsp", "ldrsp", "cmpi", "dsb", "isb", "b", "bcond",
          "cbz", "bl", "bx", "subspS", "addspS", "strpre", "ldrpost", "strdpre", "poppc", "ldrpc",
-         "vmovd", "vmsr"]
+         "vmovd", "vmsr",
+         # the ordinary operations of 2026-12-21 (`Arm.Op`)
+         "movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2"]
+# the forms of 2026-12-21: more encodings than a run can take, so a fixed
+# sample of each (as for `bl` and `b.w`)
+OP_FORMS = {"movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2"}
+# first halfwords of the families too large to enumerate (the data-processing
+# forms, the two-register and the negative-offset loads and stores): random
+# pairs under them are decoded instead
+OP_RANGES = [(0xF000, 0xF800), (0xEA00, 0xEC00), (0xE940, 0xE960), (0xE9C0, 0xE9E0),
+             (0xF800, 0xF880)]
+OP_PAIRS = 300000
+OP_SAMPLE = 30000
+# loads and stores through a register: the address is put inside the window
+# round SP, where memory is mapped and compared
+MEM_OPS = {"ld", "st", "ld2", "st2"}
 # forms that touch no data memory: the stack pointer may be anywhere
 NO_MEM = {"cps", "tst", "it", "mrs", "msr", "movr", "movi", "subsp", "addsp", "addrsp", "cmpi",
-          "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr"}
+          "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr",
+          "movw", "movt", "ext", "addr", "alu"}
 # the floating-point forms (added 2026-12-10: `vmov` to a doubleword register, `vmsr`)
 FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr"}
 FPSCR_BITS = 0xF7C0009F   # the bits of FPSCR a Cortex-M4 implements
@@ -63,7 +79,11 @@ FAMILY_H1 = ([0xE92D, 0xE8BD, 0xF3EF, 0xF3BF, 0xF8DD, 0xF84D, 0xF85D, 0xE96D,
               0xF1AD, 0xF5AD, 0xF2AD, 0xF6AD, 0xF10D, 0xF50D, 0xF20D, 0xF60D, 0xF11D, 0xF51D]
              + list(range(0xF380, 0xF390)) + list(range(0xF010, 0xF020))
              + list(range(0xF410, 0xF420)) + list(range(0xF1B0, 0xF1C0))
-             + list(range(0xF5B0, 0xF5C0)) + list(range(0xEC40, 0xEC50)))
+             + list(range(0xF5B0, 0xF5C0)) + list(range(0xEC40, 0xEC50))
+             # 2026-12-21: movw, movt; ldr, ldrb, ldrh, str, strb, strh with imm12
+             + list(range(0xF240, 0xF250)) + list(range(0xF640, 0xF650))
+             + list(range(0xF2C0, 0xF2D0)) + list(range(0xF6C0, 0xF6D0))
+             + list(range(0xF880, 0xF8E0)))
 
 
 def cmd_enum(a):
@@ -78,6 +98,18 @@ def cmd_enum(a):
             for lo in range(0, 65536, 4096):
                 f.write(f"{h1} {lo}\n")
     lean(["enum32"], blk, os.path.join(a.out, "enum32.txt"))
+    # the large families of 2026-12-21: random pairs, decoded, added to the list
+    rndo = random.Random(f"{a.seed}:op-pairs")
+    opin = os.path.join(a.out, "op32.in")
+    with open(opin, "w") as f:
+        for lo, hi in OP_RANGES:
+            for _ in range(OP_PAIRS):
+                f.write(f"{rndo.randrange(lo, hi)} {rndo.randrange(65536)}\n")
+    lean(["pairs32"], opin, os.path.join(a.out, "op32.txt"))
+    with open(os.path.join(a.out, "enum32.txt"), "a") as fo:
+        for line in open(os.path.join(a.out, "op32.txt")):
+            if line.split()[2] in OP_FORMS:
+                fo.write(line)
     # completeness: random pairs over every first halfword of a 32-bit
     # instruction; what is accepted outside the families must be bl or b
     rnd = random.Random(f"{a.seed}:pairs")
@@ -96,7 +128,8 @@ def cmd_enum(a):
     outside = collections.Counter()
     for line in open(os.path.join(a.out, "pairs32.txt")):
         h1, h2, form = line.split()
-        if int(h1) not in fam and form not in ("bl", "b"):
+        if int(h1) not in fam and form not in ("bl", "b") and \
+                not any(lo <= int(h1) < hi for lo, hi in OP_RANGES):
             outside[(int(h1), form)] += 1
     cnt = collections.Counter()
     for line in open(e16):
@@ -126,6 +159,9 @@ def load_encodings(out):
     for form in ("bl", "b"):
         lst = sorted(set(enc[(form, 32)]))
         enc[(form, 32)] = random.Random("fam:" + form).sample(lst, 15000)
+    for (form, w) in list(enc):
+        if form in OP_FORMS and len(set(enc[(form, w)])) > OP_SAMPLE:
+            enc[(form, w)] = random.Random(f"op:{form}:{w}").sample(sorted(set(enc[(form, w)])), OP_SAMPLE)
     rnd = collections.defaultdict(list)
     for line in open(os.path.join(out, "pairs32.txt")):
         h1, h2, form = line.split()
@@ -169,6 +205,21 @@ def gen_state(rnd, form, h1, h2, klass):
         sp |= rnd.randrange(1, 4)
     st["sp"] = sp
     st["lr"] = rv(rnd, hint)
+    if form in MEM_OPS:
+        # the base register holds an address whose offset lands near SP
+        if h1 >= 0xE800:
+            rn, off = h1 & 15, h2 & 0xFFF
+            if h1 >> 8 == 0xE9:      # ldrd, strd: imm8 * 4, added or subtracted
+                off = (h2 & 0xFF) * 4 * (1 if (h1 >> 7) & 1 else -1)
+            elif h1 >> 7 == 0x1F0:   # the negative offset
+                off = -(h2 & 0xFF)
+        else:
+            rn, off = (h1 >> 3) & 7, ((h1 >> 6) & 31) * {12: 4, 13: 4, 14: 1, 15: 1, 16: 2, 17: 2}[h1 >> 11]
+        base = (sp + rnd.randrange(-0x1000, 0x1000) - off) & M32
+        if rn <= 12:
+            st["r"][rn] = base
+        elif rn == 14:
+            st["lr"] = base
     st["psp"] = rnd.getrandbits(32) & ~3 if rnd.random() < 0.7 else rnd.choice(SP_WILD)
     st["pc"] = CODE_BASE + 0x1000 + 2 * rnd.randrange((CODE_SIZE - 0x2000) // 2)
     st["nzcv"] = rnd.randrange(16)
@@ -471,6 +522,10 @@ def run_chunk(arg):
         assert mform == form, (line, form)
         w = 32 if h1 >= 0xE800 else 16
         itu = it_unpredictable(form, st["it"])
+        # `movs rd, rm` (MOV register T2: 0000 0000 00 Rm Rd) is UNPREDICTABLE
+        # inside an IT block
+        if form == "alu" and h1 < 0x40 and st["it"] % 16 != 0:
+            itu = True
         cat = klass
         if itu:
             cat = "T"

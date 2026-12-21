@@ -38,6 +38,10 @@ def formName : Instr → String
   | .subspS .. => "subspS" | .addspS .. => "addspS" | .strpre .. => "strpre"
   | .ldrpost .. => "ldrpost" | .strdpre .. => "strdpre" | .poppc .. => "poppc"
   | .ldrpc .. => "ldrpc" | .vmovd .. => "vmovd" | .vmsr .. => "vmsr"
+  -- the ordinary operations of 2026-12-21, by form
+  | .op (.movw ..) => "movw" | .op (.movt ..) => "movt" | .op (.ld ..) => "ld"
+  | .op (.st ..) => "st" | .op (.ext ..) => "ext" | .op (.addr ..) => "addr"
+  | .op (.alu ..) => "alu" | .op (.ld2 ..) => "ld2" | .op (.st2 ..) => "st2"
 
 /-! ## Mutants: wrong copies of single rules (the self-test) -/
 

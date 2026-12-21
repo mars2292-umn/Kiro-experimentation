@@ -69,6 +69,41 @@ theorem fpCheck_sp {s u : St} (h : fpCheck s = some u) : u.sp = s.sp := by
     rw [← e]
     split <;> rfl
 
+/-- An ordinary operation whose registers its form allows leaves SP. -/
+theorem op_run_sp (o : Op) (s : St) (h : o.ok = true) : (o.run s).sp = s.sp := by
+  cases o with
+  | movw rd imm =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact setR_sp _ _ _ h.1
+  | movt rd imm =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact setR_sp _ _ _ h.1
+  | ld z rt rn off =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact setR_sp _ _ _ h.1
+  | st z rt rn off => rfl
+  | ext sg by' rd rm =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact setR_sp _ _ _ h.1
+  | addr rd rm =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact setR_sp _ _ _ h.1
+  | alu f sf rd rn src =>
+    cases rd with
+    | none =>
+      simp only [Op.run]
+      split <;> rfl
+    | some d =>
+      have hd : d ≠ 13 := by
+        simp only [Op.ok, Bool.and_eq_true, decide_eq_true_eq] at h
+        exact h.1.1.1
+      simp only [Op.run]
+      split <;> exact setR_sp _ _ _ hd
+  | ld2 rt rt2 rn off =>
+    simp only [Op.ok, decide_eq_true_eq] at h
+    exact (setR_sp _ _ _ h.2.2.1).trans (setR_sp _ _ _ h.1)
+  | st2 rt rt2 rn off => rfl
+
 /-- The instructions of the semantics whose operation leaves SP. -/
 def KeepsSp : Instr → Prop
   | .cps _ _ _ => True
@@ -104,6 +139,7 @@ def KeepsSp : Instr → Prop
   | .ldrpc _ => False
   | .vmovd _ _ _ => True
   | .vmsr _ => True
+  | .op _ => True
 
 theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
     (hk : KeepsSp i) : t.sp = s.sp := by
@@ -196,6 +232,12 @@ theorem eff_keeps_sp (i : Instr) (len : W) (s t : St) (h : eff i len s = some t)
     rw [← Option.some.inj e]
     show u.sp = s.sp
     exact fpCheck_sp hu
+  | op o =>
+    unfold eff at h; (try dsimp only at h)
+    rcases ite_some_cases h with ⟨c, h⟩ | ⟨_, h⟩
+    · rw [← Option.some.inj h]
+      exact op_run_sp o s c
+    · exact absurd h (by simp)
 
 theorem eff_push_sp (regs : Nat) (len : W) (s t : St) (h : eff (.push regs) len s = some t) :
     t.sp = s.sp - BitVec.ofNat 32 (4 * (maskRegs regs).length) := by
@@ -391,6 +433,7 @@ theorem tgt_bv (pc : Nat) (imm : Int) (n : Nat) (hpc : pc < 1073741824)
 
 /-! ## The 16-bit encodings -/
 
+set_option maxHeartbeats 4000000 in
 theorem d16_agrees (h pc : Nat) (hh : h < 65536) (hpc : pc < 1073741824) (i : Instr)
     (hd : decode16 h = some i) : SpAgrees (D16 h pc) i ∧ TargetAgrees (D16 h pc) i pc := by
   unfold decode16 at hd
@@ -586,6 +629,170 @@ theorem d16_agrees (h pc : Nat) (hh : h < 65536) (hpc : pc < 1073741824) (i : In
     refine ⟨?_, rfl⟩
     intro len s t ht
     exact eff_poppc_sp _ len s t ht
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- cmp with a byte (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- str (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldr (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- strb (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldrb (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- strh (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldrh (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- the extensions (2026-12-21): read as leaving SP
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- add of two registers (2026-12-21): read as leaving SP
+    dsimp only at hd
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- the shifts by a constant and movs (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- add and sub of registers or three bits (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- add and sub of a byte (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- the data-processing forms (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- cmp of two registers (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have hD : D16 h pc = .plain := by
+      unfold D16
+      eval_ifs
+    rw [hD]
+    exact ⟨sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
   exact absurd hd (by simp)
 
 /-! ## The 32-bit encodings -/
@@ -1024,6 +1231,214 @@ theorem d32_agrees (a b pc : Nat) (ha : a < 65536) (hb : b < 65536) (hpc : pc < 
     · exact absurd hd (by simp)
     have e := Option.some.inj hd
     subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- movw (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      rw [unread_30 a b (by omega)]
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- movt (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      rw [unread_30 a b (by omega)]
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldr.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldrb.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldrh.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- str.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- strb.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- strh.w (2026-12-21): read as leaving SP
+    rcases ite_some_cases hd with ⟨c2, hd⟩ | ⟨c2, hd⟩
+    · exact absurd hd (by simp)
+    have e := Option.some.inj hd
+    subst e
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- data processing with a modified constant (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      rw [unread_30 a b (by omega)]
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- addw, subw (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      rw [unread_30 a b (by omega)]
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- data processing with a shifted register (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- ldrd, strd (2026-12-21, the second batch): read as leaving SP
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
+    have nu : ¬ Unread a b := by
+      unfold Unread
+      eval_ifs
+      omega
+    have hD : D32 a b pc = some (.plain) := by
+      unfold D32
+      eval_ifs
+    exact ⟨_, hD, sp_plain _ (by first | trivial | simp [KeepsSp]) _ ⟨fun _ => by simp, fun _ => by simp⟩, trivial⟩
+  rcases ite_some_cases hd with ⟨c, hd⟩ | ⟨cn, hd⟩
+  · -- loads and stores with a negative offset (2026-12-21, the second batch): read as leaving SP
+    have h15 : ¬ (b / 4096 = 15 ∨ a % 16 = 15) := by
+      intro h15
+      dsimp only at hd
+      rw [if_pos h15] at hd
+      cases hd
+    have hi : ∃ o, i = .op o := by
+      revert hd
+      (try dsimp only)
+      repeat' split
+      all_goals first
+        | (intro hd; injection hd with e; exact ⟨_, e.symm⟩)
+        | (intro hd; injection hd)
+        | (intro hd; obtain ⟨o, _, e⟩ := map_some hd; exact ⟨o, e.symm⟩)
+    obtain ⟨o, rfl⟩ := hi
     have nu : ¬ Unread a b := by
       unfold Unread
       eval_ifs

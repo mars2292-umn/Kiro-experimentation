@@ -171,3 +171,30 @@ The run of 2026-12-10 (logs in `runs-2026-11-26/arm-diff-2026-12-10/`):
   `vpush` and `vpop`: it has neither bit. QEMU's class F agrees.
 - Self-test: nine mutants, each killed; two are of the new forms (`vmov`
   writing one word of the register, `vmsr` leaving FPSCR).
+
+## The ordinary operations of 2026-12-21 (`Instr.op`; audit M5)
+
+The model gained `Instr.op` with the kinds `movw`, `movt`, `ld`, `st`,
+`ld2`, `st2`, `ext`, `addr` and `alu` (the names `formName` prints). The
+32-bit families are too large to enumerate, so `enum` also decodes
+300,000 random pairs from each range of first halfwords in `OP_RANGES`
+and `run` samples 30,000 accepted encodings of each form from them
+(`OP_SAMPLE`). For a load or a store the base register is set so that the
+address falls in the window round SP that is mapped and compared.
+
+```sh
+$PY armdiff.py enum --out $OUT --seed 20261221
+$PY armdiff.py run  --out $OUT --seed 20261221 --only movw,movt,ld,st,ext,addr,cmpi
+$PY armdiff.py run  --out $OUT --seed 20261221 --only alu,ld2,st2,ld,st
+```
+
+The runs of 2026-12-21, against Unicorn only:
+
+- First run (the forms of the first batch): 679,968 states, every state
+  agrees.
+- Second run (after the second batch): 804,040 states; the classes N
+  (747,289), U (24,306) and P (32,241) agree on every state. Class T has
+  204 states, 97 differ in the flags: all are `movs rd, rm` (the shift by
+  nothing) inside an IT block, UNPREDICTABLE there, where the
+  model sets the flags and Unicorn does not.
+- Not run for these forms: `armqemu.py` and `selftest`.

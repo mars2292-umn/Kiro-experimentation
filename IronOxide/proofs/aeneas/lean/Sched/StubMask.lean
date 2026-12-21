@@ -157,6 +157,23 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
     · simp only [hl, Bool.false_eq_true, if_false, Option.bind_some, Option.some.injEq] at h
       subst h
       split <;> exact ⟨rfl, rfl⟩
+  | op o =>
+    simp only [eff] at h
+    split at h
+    · simp only [Option.some.injEq] at h; subst h
+      cases o with
+      | alu f sf rd rn src =>
+        simp only [Op.run]
+        split <;> (cases rd <;> first
+          | exact ⟨rfl, rfl⟩
+          | exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩)
+      | ld2 rt rt2 rn off =>
+        exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
+          (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
+      | _ => first
+        | exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩
+        | exact ⟨rfl, rfl⟩
+    · simp at h
 
 /-- **An instruction other than `cps` leaves both masks**, executed or
 skipped by its condition. -/

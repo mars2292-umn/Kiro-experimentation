@@ -148,6 +148,138 @@ def spWr (old v : W) : W := BitVec.ofNat 32 (v.toNat / 4 * 4 + old.toNat % 4)
 
 /-! ## The instructions the stubs use -/
 
+/-- The width of a load or a store: a byte, a halfword, a word. -/
+inductive Sz where
+  | b | h | w
+  deriving DecidableEq, Repr
+
+/-- `MemU[a, size]` zero-extended, least significant byte first. -/
+def rdn (mem : W → BitVec 8) (a : W) : Sz → W
+  | .b => BitVec.ofNat 32 (mem a).toNat
+  | .h => BitVec.ofNat 32 ((mem a).toNat + 256 * (mem (a + 1)).toNat)
+  | .w => rdw mem a
+
+/-- The memory with the low `size` bytes of `v` stored at `a`. -/
+def wrn (mem : W → BitVec 8) (a v : W) : Sz → W → BitVec 8
+  | .b => fun x => if x = a then BitVec.ofNat 8 v.toNat else mem x
+  | .h => fun x =>
+    if x = a then BitVec.ofNat 8 v.toNat
+    else if x = a + 1 then BitVec.ofNat 8 (v.toNat / 256)
+    else mem x
+  | .w => wrw mem a v
+
+/-- The arithmetic and logic operations of the data-processing forms. -/
+inductive Alu where
+  | and | bic | orr | orn | eor | add | adc | sbc | sub | rsb | mul
+  deriving DecidableEq, Repr
+
+/-- When a form writes the flags: never, always, or (the 16-bit forms)
+outside an IT block only. -/
+inductive Sf where
+  | no | yes | notIT
+  deriving DecidableEq, Repr
+
+def Sf.sets (f : Sf) (it : BitVec 8) : Bool :=
+  match f with
+  | .no => false
+  | .yes => true
+  | .notIT => decide (it.toNat % 16 = 0)
+
+/-- The second operand of a data-processing form. -/
+inductive Src where
+  /-- A constant, and the carry out of its expansion (`none`: the carry
+  flag as it is; A5.3.2, `ThumbExpandImm_C`). -/
+  | imm (v : W) (c : Option Bool)
+  /-- A register shifted by a constant (A7.4.2, `DecodeImmShift`): type 0
+  LSL, 1 LSR, 2 ASR, 3 ROR, 4 RRX. -/
+  | reg (rm ty n : Nat)
+  deriving DecidableEq, Repr
+
+/-- `AddWithCarry` (A2.2.1): the result, the carry out, the overflow. -/
+def addC (x y : W) (c : Bool) : W × Bool × Bool :=
+  let u := x.toNat + y.toNat + (if c then 1 else 0)
+  let r := BitVec.ofNat 32 u
+  (r, decide (4294967296 ≤ u), decide (x.msb = y.msb ∧ r.msb ≠ x.msb))
+
+/-- `Shift_C` (A2.2.1) for the amounts `DecodeImmShift` gives (0 to 31 for
+LSL and ROR, 1 to 32 for LSR and ASR, 1 for RRX): the result and the carry
+out. -/
+def shiftC (v : W) (ty n : Nat) (cin : Bool) : W × Bool :=
+  if n = 0 then (v, cin)
+  else if ty = 0 then (v <<< n, v.getLsbD (32 - n))
+  else if ty = 1 then (v >>> n, v.getLsbD (n - 1))
+  else if ty = 2 then (v.sshiftRight n, v.getLsbD (min (n - 1) 31))
+  else if ty = 3 then (v.rotateRight n, (v.rotateRight n).msb)
+  else ((v >>> 1) ||| (if cin then 0x80000000#32 else 0#32), v.getLsbD 0)
+
+/-- A data-processing operation on `x` and the operand `y`: the result, the
+carry and the overflow. `cin` is the carry flag, `shc` the carry out of the
+operand's expansion or shift, `v` the overflow flag (kept by the logical
+operations and the multiplication, which also keeps the carry flag). -/
+def aluRun (f : Alu) (x y : W) (cin shc v : Bool) : W × Bool × Bool :=
+  match f with
+  | .and => (x &&& y, shc, v)
+  | .bic => (x &&& ~~~y, shc, v)
+  | .orr => (x ||| y, shc, v)
+  | .orn => (x ||| ~~~y, shc, v)
+  | .eor => (x ^^^ y, shc, v)
+  | .add => addC x y false
+  | .adc => addC x y cin
+  | .sbc => addC x (~~~y) cin
+  | .sub => addC x (~~~y) true
+  | .rsb => addC (~~~x) y true
+  | .mul => (x * y, cin, v)
+
+/-- An ordinary operation (2026-12-21; audit of 2026-12-20, M5): an
+instruction of compiled code that writes one core register other than SP
+and the PC, or memory, reads no PC, writes no flag and goes to the next
+address. No stub contains one; the forms are here so that the machine-run
+theorem of the Link_Checker's stack bound (`Tools/LinkItRun.lean`,
+`mrun_within_frame`) covers runs through them. The operation of every
+form is one function (`Op.run`), so that what the proofs need of a form
+(SP, the PC, the masks) is proven once. Not compared with an emulator, as
+the stubs' forms were. Since the second batch of that day a form may
+write the flags too (`alu`), and the forms were compared with Unicorn
+(`proofs/aeneas/diff`). -/
+inductive Op where
+  /-- `movw rd, #imm16` (MOV immediate, encoding T3: no flags). -/
+  | movw (rd : Nat) (imm : W)
+  /-- `movt rd, #imm16`: the upper halfword of `rd`. -/
+  | movt (rd : Nat) (imm : W)
+  /-- `ldr`/`ldrh`/`ldrb rt, [rn, #off]`, zero-extended. -/
+  | ld (z : Sz) (rt rn : Nat) (off : W)
+  /-- `str`/`strh`/`strb rt, [rn, #off]`. -/
+  | st (z : Sz) (rt rn : Nat) (off : W)
+  /-- `sxtb`, `sxth`, `uxtb`, `uxth rd, rm` (no rotation). -/
+  | ext (signed byte : Bool) (rd rm : Nat)
+  /-- `add rd, rm` (ADD register, encoding T2: no flags). -/
+  | addr (rd rm : Nat)
+  /-- A data-processing form: `rd` (none: a comparison, flags only) from
+  `rn` (none: zero, for `mov`, `mvn` and the shifts) and the operand. -/
+  | alu (f : Alu) (sf : Sf) (rd rn : Option Nat) (src : Src)
+  /-- `ldrd rt, rt2, [rn, #off]`. -/
+  | ld2 (rt rt2 rn : Nat) (off : W)
+  /-- `strd rt, rt2, [rn, #off]`. -/
+  | st2 (rt rt2 rn : Nat) (off : W)
+  deriving DecidableEq, Repr
+
+/-- The registers of an ordinary operation are ones its form allows: no
+register written is SP or the PC, and none read is the PC (a store of SP
+is left out with them: UNPREDICTABLE for the byte and halfword forms). -/
+def Op.ok : Op → Bool
+  | .movw rd _ => decide (rd ≠ 13 ∧ rd ≠ 15)
+  | .movt rd _ => decide (rd ≠ 13 ∧ rd ≠ 15)
+  | .ld _ rt rn _ => decide (rt ≠ 13 ∧ rt ≠ 15 ∧ rn ≠ 15)
+  | .st _ rt rn _ => decide (rt ≠ 13 ∧ rt ≠ 15 ∧ rn ≠ 15)
+  | .ext _ _ rd rm => decide (rd ≠ 13 ∧ rd ≠ 15 ∧ rm ≠ 13 ∧ rm ≠ 15)
+  | .addr rd rm => decide (rd ≠ 13 ∧ rd ≠ 15 ∧ rm ≠ 15)
+  | .alu _ _ rd rn src =>
+    (match rd with | some d => decide (d ≠ 13 ∧ d ≠ 15) | none => true) &&
+    (match rn with | some n => decide (n ≠ 15) | none => true) &&
+    (match src with | .reg rm _ _ => decide (rm ≠ 15) | .imm _ _ => true)
+  | .ld2 rt rt2 rn _ => decide (rt ≠ 13 ∧ rt ≠ 15 ∧ rt2 ≠ 13 ∧ rt2 ≠ 15 ∧ rt ≠ rt2 ∧ rn ≠ 15)
+  | .st2 rt rt2 rn _ => decide (rt ≠ 13 ∧ rt ≠ 15 ∧ rt2 ≠ 13 ∧ rt2 ≠ 15 ∧ rn ≠ 15)
+
 inductive Instr where
   /-- `cpsid`/`cpsie` with the I and F flags. -/
   | cps (disable i f : Bool)
@@ -217,6 +349,8 @@ inductive Instr where
   | vmovd (m rt rt2 : Nat)
   /-- `vmsr fpscr, rt` (A7.7.247). -/
   | vmsr (rt : Nat)
+  /-- An ordinary operation (2026-12-21): see `Op`. -/
+  | op (o : Op)
   deriving DecidableEq, Repr
 
 /-! ## The decoders (chapter A7, by encoding) -/
@@ -237,6 +371,26 @@ def brOff (h1 h2 : Nat) : W :=
   let i2 := if h2 / 2048 % 2 = s then 1 else 0
   BitVec.ofNat 32 (s * (4294967296 - 16777216) + i1 * 8388608 + i2 * 4194304 +
     (h1 % 1024) * 4096 + (h2 % 2048) * 2)
+
+/-- The 16-bit data-processing forms 0100 00 op Rm Rdn (A5.2.2), without
+the shifts by a register. -/
+def dp16 (op rdn rm : Nat) : Option Op :=
+  let r := Src.reg rm 0 0
+  if op = 0 then some (.alu .and .notIT (some rdn) (some rdn) r)
+  else if op = 1 then some (.alu .eor .notIT (some rdn) (some rdn) r)
+  else if op = 5 then some (.alu .adc .notIT (some rdn) (some rdn) r)
+  else if op = 6 then some (.alu .sbc .notIT (some rdn) (some rdn) r)
+  else if op = 8 then some (.alu .and .yes none (some rdn) r)
+  -- RSB (immediate) T1: `rsbs rd, rn, #0`
+  else if op = 9 then some (.alu .rsb .notIT (some rdn) (some rm) (.imm 0#32 none))
+  else if op = 10 then some (.alu .sub .yes none (some rdn) r)
+  else if op = 11 then some (.alu .add .yes none (some rdn) r)
+  else if op = 12 then some (.alu .orr .notIT (some rdn) (some rdn) r)
+  -- MUL T1: `muls rdm, rn, rdm`
+  else if op = 13 then some (.alu .mul .notIT (some rdn) (some rm) (.reg rdn 0 0))
+  else if op = 14 then some (.alu .bic .notIT (some rdn) (some rdn) r)
+  else if op = 15 then some (.alu .orn .notIT (some rdn) none r)
+  else none
 
 /-- A 16-bit instruction. -/
 def decode16 (h : Nat) : Option Instr :=
@@ -288,6 +442,59 @@ def decode16 (h : Nat) : Option Instr :=
   else if h / 512 = 0x5E ∧ h / 256 % 2 = 0 ∧ h % 256 ≠ 0 then some (.pop (h % 256))
   -- POP T1 with the PC: 1011 110 1 register_list (the list may be empty)
   else if h / 512 = 0x5E ∧ h / 256 % 2 = 1 then some (.poppc (h % 256))
+  -- The forms below were added on 2026-12-21 (audit of 2026-12-20, M5) for
+  -- the machine-run theorem of the Link_Checker's stack bound; no stub
+  -- contains one.
+  -- CMP (immediate) T1: 0010 1 Rn imm8
+  else if h / 2048 = 0x05 then some (.cmpi (h / 256 % 8) (BitVec.ofNat 32 (h % 256)))
+  -- STR (immediate) T1: 0110 0 imm5 Rn Rt
+  else if h / 2048 = 0x0C then
+    some (.op (.st .w (h % 8) (h / 8 % 8) (BitVec.ofNat 32 ((h / 64 % 32) * 4))))
+  -- LDR (immediate) T1: 0110 1 imm5 Rn Rt
+  else if h / 2048 = 0x0D then
+    some (.op (.ld .w (h % 8) (h / 8 % 8) (BitVec.ofNat 32 ((h / 64 % 32) * 4))))
+  -- STRB (immediate) T1: 0111 0 imm5 Rn Rt
+  else if h / 2048 = 0x0E then
+    some (.op (.st .b (h % 8) (h / 8 % 8) (BitVec.ofNat 32 (h / 64 % 32))))
+  -- LDRB (immediate) T1: 0111 1 imm5 Rn Rt
+  else if h / 2048 = 0x0F then
+    some (.op (.ld .b (h % 8) (h / 8 % 8) (BitVec.ofNat 32 (h / 64 % 32))))
+  -- STRH (immediate) T1: 1000 0 imm5 Rn Rt
+  else if h / 2048 = 0x10 then
+    some (.op (.st .h (h % 8) (h / 8 % 8) (BitVec.ofNat 32 ((h / 64 % 32) * 2))))
+  -- LDRH (immediate) T1: 1000 1 imm5 Rn Rt
+  else if h / 2048 = 0x11 then
+    some (.op (.ld .h (h % 8) (h / 8 % 8) (BitVec.ofNat 32 ((h / 64 % 32) * 2))))
+  -- SXTH, SXTB, UXTH, UXTB T1: 1011 0010 op Rm Rd (op 00, 01, 10, 11)
+  else if h / 256 = 0xB2 then
+    some (.op (.ext (decide (h / 128 % 2 = 0)) (decide (h / 64 % 2 = 1)) (h % 8) (h / 8 % 8)))
+  -- ADD (register) T2: 0100 0100 DN Rm Rdn
+  else if h / 256 = 0x44 then
+    let rd := (h / 128 % 2) * 8 + h % 8
+    let rm := h / 8 % 16
+    if rd = 15 ∨ rd = 13 ∨ rm = 15 then none else some (.op (.addr rd rm))
+  -- The second batch of 2026-12-21: the data-processing forms.
+  -- MOV (register) T2 and LSL, LSR, ASR (immediate) T1: 000 op imm5 Rm Rd,
+  -- op not 11 (`movs rd, rm` is the shift by nothing, and always sets flags)
+  else if h / 8192 = 0 ∧ h / 2048 ≠ 3 then
+    some (.op (.alu .orr (if h / 2048 = 0 ∧ h / 64 % 32 = 0 then .yes else .notIT) (some (h % 8)) none
+      (.reg (h / 8 % 8) (h / 2048) (if h / 64 % 32 = 0 ∧ h / 2048 ≠ 0 then 32 else h / 64 % 32))))
+  -- ADD, SUB (register) T1: 0001 10 op Rm Rn Rd; (immediate) T1: 0001 11 op imm3 Rn Rd
+  else if h / 2048 = 3 then
+    some (.op (.alu (if h / 512 % 2 = 0 then .add else .sub) .notIT (some (h % 8)) (some (h / 8 % 8))
+      (if h / 1024 % 2 = 0 then .reg (h / 64 % 8) 0 0 else .imm (BitVec.ofNat 32 (h / 64 % 8)) none)))
+  -- ADD, SUB (immediate) T2: 0011 op Rdn imm8
+  else if h / 4096 = 3 then
+    some (.op (.alu (if h / 2048 % 2 = 0 then .add else .sub) .notIT (some (h / 256 % 8))
+      (some (h / 256 % 8)) (.imm (BitVec.ofNat 32 (h % 256)) none)))
+  -- data processing: 0100 00 op Rm Rdn
+  else if h / 1024 = 0x10 then (dp16 (h / 64 % 16) (h % 8) (h / 8 % 8)).map .op
+  -- CMP (register) T2: 0100 0101 N Rm Rn, not both registers low
+  else if h / 256 = 0x45 then
+    let rn := (h / 128 % 2) * 8 + h % 8
+    let rm := h / 8 % 16
+    if (rn < 8 ∧ rm < 8) ∨ rn = 15 ∨ rm = 15 then none
+    else some (.op (.alu .sub .yes none (some rn) (.reg rm 0 0)))
   else none
 
 /-- A modified immediate constant that is a plain byte: `i:imm3` is 0000
@@ -312,6 +519,50 @@ def expandImm (imm12 : Nat) : Option W :=
 /-- The 12 bits `i:imm3:imm8` of a data-processing instruction with an
 immediate. -/
 def imm12Of (h1 h2 : Nat) : Nat := (h1 / 1024 % 2) * 2048 + (h2 / 4096 % 8) * 256 + h2 % 256
+
+/-- The operation of the four bits `op` of a 32-bit data-processing form
+(A5.3.1, A5.3.11). -/
+def aluOf (op : Nat) : Option Alu :=
+  if op = 0 then some .and else if op = 1 then some .bic else if op = 2 then some .orr
+  else if op = 3 then some .orn else if op = 4 then some .eor else if op = 8 then some .add
+  else if op = 10 then some .adc else if op = 11 then some .sbc else if op = 13 then some .sub
+  else if op = 14 then some .rsb else none
+
+/-- The registers of a 32-bit data-processing form with the operand `src`:
+a comparison where Rd is 1111 with S (`tst`, `teq`, `cmn`, `cmp`); `mov`
+and `mvn` where Rn is 1111; SP as Rn for `add` and `sub` only. -/
+def dpForm (op : Nat) (s : Bool) (rd rn : Nat) (src : Src) : Option Op :=
+  (aluOf op).bind fun f =>
+    if rd = 15 then
+      if s ∧ (op = 0 ∨ op = 4 ∨ op = 8 ∨ op = 13) ∧ rn ≠ 15 ∧ rn ≠ 13 then
+        some (.alu f .yes none (some rn) src)
+      else none
+    else if rn = 15 then
+      if op = 2 ∨ op = 3 then some (.alu f (if s then .yes else .no) (some rd) none src) else none
+    else if rn = 13 ∧ ¬ (op = 8 ∨ op = 13) then none
+    else some (.alu f (if s then .yes else .no) (some rd) (some rn) src)
+
+/-- A 32-bit data-processing form with a modified immediate constant:
+11110 i 0 op S Rn | 0 imm3 Rd imm8. -/
+def dpImm (h1 h2 : Nat) : Option Op :=
+  (expandImm (imm12Of h1 h2)).bind fun v =>
+    dpForm (h1 / 32 % 16) (decide (h1 / 16 % 2 = 1)) (h2 / 256 % 16) (h1 % 16)
+      (.imm v (if imm12Of h1 h2 / 1024 % 4 = 0 then none else some v.msb))
+
+/-- A 32-bit data-processing form with a shifted register:
+1110 101 op S Rn | (0) imm3 Rd imm2 type Rm. -/
+def dpReg (h1 h2 : Nat) : Option Op :=
+  let rm := h2 % 16
+  let ty := h2 / 16 % 4
+  let imm5 := (h2 / 4096 % 8) * 4 + h2 / 64 % 4
+  if rm = 13 ∨ rm = 15 then none
+  else
+    dpForm (h1 / 32 % 16) (decide (h1 / 16 % 2 = 1)) (h2 / 256 % 16) (h1 % 16)
+      (if ty = 0 then .reg rm 0 imm5
+       else if ty = 1 then .reg rm 1 (if imm5 = 0 then 32 else imm5)
+       else if ty = 2 then .reg rm 2 (if imm5 = 0 then 32 else imm5)
+       else if imm5 = 0 then .reg rm 4 1
+       else .reg rm 3 imm5)
 
 /-- A 32-bit instruction, from its two halfwords. -/
 def decode32 (h1 h2 : Nat) : Option Instr :=
@@ -415,6 +666,74 @@ def decode32 (h1 h2 : Nat) : Option Instr :=
   -- VMSR T1: 1110 1110 1110 0001 | Rt 1010 0001 0000 (A7.7.247; Rt not SP or PC)
   else if h1 = 0xEEE1 ∧ h2 % 4096 = 0xA10 then
     if h2 / 4096 = 15 ∨ h2 / 4096 = 13 then none else some (.vmsr (h2 / 4096))
+  -- The forms below were added on 2026-12-21 (audit of 2026-12-20, M5) for
+  -- the machine-run theorem of the Link_Checker's stack bound; no stub
+  -- contains one.
+  -- MOV (immediate) T3 (`movw`): 11110 i 10 0100 imm4 | 0 imm3 Rd imm8,
+  -- the constant `imm4:i:imm3:imm8`
+  else if h1 / 2048 = 30 ∧ h1 / 16 % 64 = 0x24 ∧ h2 / 32768 = 0 then
+    if h2 / 256 % 16 = 15 ∨ h2 / 256 % 16 = 13 then none
+    else some (.op (.movw (h2 / 256 % 16) (BitVec.ofNat 32 ((h1 % 16) * 4096 + imm12Of h1 h2))))
+  -- MOVT T1: 11110 i 10 1100 imm4 | 0 imm3 Rd imm8
+  else if h1 / 2048 = 30 ∧ h1 / 16 % 64 = 0x2C ∧ h2 / 32768 = 0 then
+    if h2 / 256 % 16 = 15 ∨ h2 / 256 % 16 = 13 then none
+    else some (.op (.movt (h2 / 256 % 16) (BitVec.ofNat 32 ((h1 % 16) * 4096 + imm12Of h1 h2))))
+  -- LDR (immediate) T3 (Rn the SP is above): 1111 1000 1101 Rn | Rt imm12
+  else if h1 / 16 = 0xF8D then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.ld .w (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- LDRB (immediate) T2: 1111 1000 1001 Rn | Rt imm12
+  else if h1 / 16 = 0xF89 then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.ld .b (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- LDRH (immediate) T2: 1111 1000 1011 Rn | Rt imm12
+  else if h1 / 16 = 0xF8B then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.ld .h (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- STR (immediate) T3: 1111 1000 1100 Rn | Rt imm12
+  else if h1 / 16 = 0xF8C then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.st .w (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- STRB (immediate) T2: 1111 1000 1000 Rn | Rt imm12
+  else if h1 / 16 = 0xF88 then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.st .b (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- STRH (immediate) T2: 1111 1000 1010 Rn | Rt imm12
+  else if h1 / 16 = 0xF8A then
+    if h2 / 4096 = 15 ∨ h2 / 4096 = 13 ∨ h1 % 16 = 15 then none
+    else some (.op (.st .h (h2 / 4096) (h1 % 16) (BitVec.ofNat 32 (h2 % 4096))))
+  -- The second batch of 2026-12-21.
+  -- data processing (modified immediate): 11110 i 0 op S Rn | 0 imm3 Rd imm8
+  -- (`tst` and `cmp` with a plain byte, and the forms that write SP, are above)
+  else if h1 / 2048 = 30 ∧ h1 / 512 % 2 = 0 ∧ h2 / 32768 = 0 ∧ h2 / 256 % 16 ≠ 13 then
+    (dpImm h1 h2).map .op
+  -- ADD, SUB (immediate) T4 (`addw`, `subw`): 11110 i 1 0 op 0 0 Rn | 0 imm3 Rd imm8
+  else if h1 / 2048 = 30 ∧ (h1 / 16 % 64 = 0x20 ∨ h1 / 16 % 64 = 0x2A) ∧ h2 / 32768 = 0 ∧
+      h2 / 256 % 16 ≠ 13 then
+    if h2 / 256 % 16 = 15 ∨ h1 % 16 = 15 then none
+    else some (.op (.alu (if h1 / 16 % 64 = 0x20 then .add else .sub) .no (some (h2 / 256 % 16))
+      (some (h1 % 16)) (.imm (BitVec.ofNat 32 (imm12Of h1 h2)) none)))
+  -- data processing (shifted register): 1110 101 op S Rn | (0) imm3 Rd imm2 type Rm
+  else if h1 / 512 = 0x75 ∧ h2 / 32768 = 0 ∧ h2 / 256 % 16 ≠ 13 then (dpReg h1 h2).map .op
+  -- LDRD, STRD (immediate) T1 with P = 1, W = 0: 1110 1001 U 1 0 L Rn | Rt Rt2 imm8
+  else if h1 / 256 = 0xE9 ∧ h1 / 64 % 2 = 1 ∧ h1 / 32 % 2 = 0 ∧ h2 / 4096 ≠ 13 ∧
+      h2 / 256 % 16 ≠ 13 then
+    let off : W :=
+      if h1 / 128 % 2 = 1 then BitVec.ofNat 32 (h2 % 256 * 4) else 0#32 - BitVec.ofNat 32 (h2 % 256 * 4)
+    if h1 % 16 = 15 ∨ h2 / 4096 = 15 ∨ h2 / 256 % 16 = 15 then none
+    else if h1 / 16 % 2 = 1 then
+      if h2 / 4096 = h2 / 256 % 16 then none
+      else some (.op (.ld2 (h2 / 4096) (h2 / 256 % 16) (h1 % 16) off))
+    else some (.op (.st2 (h2 / 4096) (h2 / 256 % 16) (h1 % 16) off))
+  -- LDR, LDRH, LDRB, STR, STRH, STRB (immediate) with P = 1, U = 0, W = 0
+  -- (a negative offset): 1111 1000 0 size L Rn | Rt 1 1 0 0 imm8
+  else if h1 / 128 = 0x1F0 ∧ h1 / 32 % 4 ≠ 3 ∧ h2 / 256 % 16 = 0xC ∧ h2 / 4096 ≠ 13 then
+    let off : W := 0#32 - BitVec.ofNat 32 (h2 % 256)
+    let z : Sz := if h1 / 32 % 4 = 0 then .b else if h1 / 32 % 4 = 1 then .h else .w
+    if h2 / 4096 = 15 ∨ h1 % 16 = 15 then none
+    else
+      some (.op (if h1 / 16 % 2 = 1 then .ld z (h2 / 4096) (h1 % 16) off
+        else .st z (h2 / 4096) (h1 % 16) off))
   else none
 
 /-! ## Conditions and the IT block (A7.3) -/
@@ -464,6 +783,44 @@ def fpCheck (s : St) : Option St :=
 def subFlags (x y : W) : Bool × Bool × Bool × Bool :=
   let r := x - y
   (r.msb, decide (r = 0#32), decide (y.toNat ≤ x.toNat), decide (x.msb ≠ y.msb ∧ r.msb ≠ x.msb))
+
+/-- What an ordinary operation does (the PC apart). -/
+def Op.run (o : Op) (s : St) : St :=
+  match o with
+  | .movw rd imm => setR s rd imm
+  -- A7.7.79: `R[d]<31:16> = imm16`
+  | .movt rd imm => setR s rd ((getR s rd &&& 0xFFFF#32) ||| (imm <<< 16))
+  -- A7.7.43, A7.7.46, A7.7.55: `R[t] = ZeroExtend(MemU[R[n] + imm32, size])`
+  | .ld z rt rn off => setR s rt (rdn s.mem (getR s rn + off) z)
+  -- A7.7.161, A7.7.163, A7.7.170
+  | .st z rt rn off => { s with mem := wrn s.mem (getR s rn + off) (getR s rt) z }
+  -- A7.7.182, A7.7.184, A7.7.221, A7.7.223
+  | .ext signed byte rd rm =>
+    let v := getR s rm
+    setR s rd
+      (if byte then (if signed then (v.setWidth 8).signExtend 32 else v &&& 0xFF#32)
+       else (if signed then (v.setWidth 16).signExtend 32 else v &&& 0xFFFF#32))
+  -- A7.7.4 T2: `R[d] = R[d] + R[m]`, no flags
+  | .addr rd rm => setR s rd (getR s rd + getR s rm)
+  -- A7.7: `(result, carry, overflow)` from the operation; the flags when
+  -- the form sets them
+  | .alu f sf rd rn src =>
+    let x := match rn with | some n => getR s n | none => 0#32
+    let ys := match src with
+      | .imm v c => (v, c.getD s.c)
+      | .reg rm ty n => shiftC (getR s rm) ty n s.c
+    let r := aluRun f x ys.1 s.c ys.2 s.v
+    let t := match rd with | some d => setR s d r.1 | none => s
+    if sf.sets s.it then { t with n := r.1.msb, z := decide (r.1 = 0#32), c := r.2.1, v := r.2.2 }
+    else t
+  -- A7.7.50: the two words at the address
+  | .ld2 rt rt2 rn off =>
+    let a := getR s rn + off
+    setR (setR s rt (rdw s.mem a)) rt2 (rdw s.mem (a + 4#32))
+  -- A7.7.166
+  | .st2 rt rt2 rn off =>
+    let a := getR s rn + off
+    { s with mem := wrw (wrw s.mem a (getR s rt)) (a + 4#32) (getR s rt2) }
 
 /-- The effect of an instruction whose condition passed. The PC is the
 address of the instruction, `len` its length in bytes. -/
@@ -613,6 +970,7 @@ def eff (i : Instr) (len : W) (s : St) : Option St :=
     -- bits, which Unicorn and QEMU both contradicted.
     (fpCheck s).bind fun t =>
       some { t with fpscr := getR t rt &&& 0xF7C0009F#32, pc := next }
+  | .op o => if o.ok then some { o.run s with pc := next } else none
 
 /-- One instruction: `it` sets ITSTATE; a conditional branch tests its own
 condition; any other instruction is executed when the current condition
