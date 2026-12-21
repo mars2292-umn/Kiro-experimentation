@@ -14,8 +14,14 @@ a selected Format or a Closed_Enum.
 The second test does the same for the keys of a Map Path: the Format or
 Pattern ``key_constraint`` gives for ``propertyNames`` accepts every key.
 
-The clauses on ``patternProperties`` keys and on accepted corpus suggestions
-have no producer yet; the tasks that add them extend this test.
+The third test gives the objects of such a Path fixed fields beside their
+keys and runs the walk. Where the hybrid partition puts the Map entries
+under ``patternProperties``, the Pattern matches every Map entry key of the
+Path and no field under the Validator, and every Map entry value validates
+against the entry's value schema.
+
+The clause on accepted corpus suggestions has no producer yet; the task that
+adds it extends this test.
 """
 
 from __future__ import annotations
@@ -24,19 +30,22 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import event, given
+from hypothesis import strategies as st
 
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
 from jsinfer.core.schema_model import node_to_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
+from jsinfer.io.emit import SchemaEmitter
 from jsinfer.io.validator import Validator
 from jsinfer.learn.bundle import ModelBundle
+from jsinfer.structure.analyzer import StructureAnalyzer
 from jsinfer.values.inferrer import ValueInferrer
 from jsinfer.values.patterns import in_fragment
 from tests.conftest import write_bundle
-from tests.strategies import keyed_documents, scalar_documents, value_technique_states
+from tests.strategies import keyed_documents, scalar_documents, schema_object_pointers, value_technique_states
 
 VALIDATOR = Validator()
 BOUNDS = ("minimum", "maximum", "minLength", "maxLength")
@@ -113,3 +122,34 @@ def test_a_key_constraint_accepts_every_key(bundle: ModelBundle, documents: list
     if constraint.keyword == "pattern":
         assert in_fragment(constraint.value) and record.details["pattern_fragment"] is True
         assert record.support.total == sum(len(value) for document in documents for value in document)
+
+
+# Feature: json-schema-inference, Property 23: Value Constraints are sound
+@given(keyed_documents(), value_technique_states(), st.integers(1, 3), st.booleans())
+def test_a_pattern_properties_pattern_matches_every_map_entry_key(
+    bundle: ModelBundle, documents: list[list[dict[str, int]]], state: dict[str, bool], n_fields: int, induce: bool
+) -> None:  # fmt: skip
+    # Pattern induction is on in three draws of four: without it no Path takes the `patternProperties` form.
+    state = {**state, "techniques.values.pattern": state["techniques.values.pattern"] or induce}
+    # The objects of the Map Path, each with fixed fields beside its keys, so that the keys of the Path may be partitioned.
+    # The objects are not repeated: where every key recurs the Record is the cheaper encoding and nothing is partitioned.
+    fixed = {"id": 7, "name": "n", "ok": True}
+    held = [[{**dict(list(fixed.items())[:n_fields]), **value} for value in document] for document in documents]
+    objects = [value for document in held for value in document]
+    ctx = make_context(RunConfiguration.resolve(state), bundle)
+    model = StructureAnalyzer().infer(root_view(build_store(held, 3), FlagSet()), ctx)
+    document = SchemaEmitter().layout(model)[0]
+    found = [(pointer, node) for pointer, node in schema_object_pointers(document) if "patternProperties" in node]
+    event(f"{len(found)} partitioned by a Pattern")
+    for pointer, node in found:
+        assert pointer == "/items" and state["techniques.values.pattern"]
+        fields = sorted(node["properties"])
+        ((pattern, below),) = node["patternProperties"].items()
+        assert in_fragment(pattern)
+        names, values = VALIDATOR.compile({"pattern": pattern}), VALIDATOR.compile(below)
+        entries = [(key, member) for value in objects for key, member in value.items() if key not in fields]
+        assert entries and not any(VALIDATOR.is_valid(names, key) for key in fields)
+        for key, member in entries:
+            assert VALIDATOR.is_valid(names, key) and VALIDATOR.is_valid(values, member), (pattern, key, member)
+        whole = VALIDATOR.compile(node)
+        assert all(VALIDATOR.is_valid(whole, value) for value in objects)

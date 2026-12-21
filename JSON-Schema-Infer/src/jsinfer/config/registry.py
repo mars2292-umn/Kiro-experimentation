@@ -145,7 +145,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     technique("groups.bmf", "could", sample_param="sample.bmf"),
     # Structure
     # Hybrid partitioning is defined purely as an MDL comparison (4.5), hence the one prerequisite.
-    technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",)),
+    technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",), implemented=True),
     technique("structure.shared_defs", "should", implemented=True),
     technique("structure.recursion", "should", implemented=True),
     technique("structure.array_grammar", "could"),
@@ -188,6 +188,19 @@ TECHNIQUES: Mapping[str, TechniqueSpec] = build_registry(_ENTRIES)
 def technique_ids() -> tuple[str, ...]:
     """The registered ids in registration order."""
     return tuple(TECHNIQUES)
+
+
+def requiring(technique_id: str) -> tuple[str, ...]:
+    """The Techniques that cannot be enabled while ``technique_id`` is disabled, directly or through another, sorted (28.8)."""
+    found: set[str] = set()
+    waiting = [technique_id]
+    while waiting:
+        needed = waiting.pop()
+        for spec in TECHNIQUES.values():
+            if needed in spec.prerequisites and spec.id not in found:
+                found.add(spec.id)
+                waiting.append(spec.id)
+    return tuple(sorted(found))
 
 
 def get(technique_id: str) -> TechniqueSpec:

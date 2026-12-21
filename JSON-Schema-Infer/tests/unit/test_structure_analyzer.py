@@ -152,7 +152,7 @@ RECORDS: list[Any] = [{"a": i, "b": f"s{i}"} for i in range(6)]
 
 
 @pytest.mark.parametrize(("technique", "documents"), [
-    ("structure.hybrid_record_map", RECORDS), ("groups.bmf", RECORDS),
+    ("groups.bmf", RECORDS),
     ("structure.array_grammar", [[1]]),
 ])  # fmt: skip
 def test_an_implemented_technique_without_its_step_is_not_skipped(make_ctx: Any, implement: Any, technique: str, documents: list[Any]) -> None:

@@ -398,7 +398,7 @@ def test_near_identical_signatures_merge(make_ctx, bundle_of) -> None:
 
 
 def test_with_mdl_off_the_first_technique_in_priority_order_selects(make_ctx, bundle_of) -> None:
-    ctx = make_ctx(off("decide.mdl", MINHASH_LSH), bundle=bundle_of({"dbscan.eps": 0.3, "dbscan.min_samples": 100, "hdbscan.min_cluster_size": 2}))
+    ctx = make_ctx(off("decide.mdl", "structure.hybrid_record_map", MINHASH_LSH), bundle=bundle_of({"dbscan.eps": 0.3, "dbscan.min_samples": 100, "hdbscan.min_cluster_size": 2}))
     rows = view(A + B)
     offered = variant_groupings(rows, ctx)
     assert [grouping.technique for grouping in offered] == [DBSCAN_TECHNIQUE, HDBSCAN_TECHNIQUE, BERNOULLI_MIXTURE]
@@ -414,7 +414,7 @@ def test_with_mdl_off_the_first_technique_in_priority_order_selects(make_ctx, bu
     outcome = judge_merge_or_split(rows, grouping, ctx)
     assert len(outcome.views) == grouping.n_groups == 5 and outcome.decision.method == "fallback" and outcome.decision.outcome == "split"
 
-    alone = make_ctx(off("decide.mdl", MINHASH_LSH, DBSCAN_TECHNIQUE, HDBSCAN_TECHNIQUE))
+    alone = make_ctx(off("decide.mdl", "structure.hybrid_record_map", MINHASH_LSH, DBSCAN_TECHNIQUE, HDBSCAN_TECHNIQUE))
     grouping, decision = select_grouping(rows, variant_groupings(rows, alone), alone)
     assert decision.method == "priority" and decision.cutoff.source == "BIC" and decision.fallback is None  # one candidate: no comparison was skipped
 

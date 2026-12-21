@@ -55,7 +55,7 @@ from typing import TYPE_CHECKING, Any, Final
 from sklearn.metrics import adjusted_rand_score
 
 from jsinfer.bench.splits import VAL
-from jsinfer.config import thresholds
+from jsinfer.config import registry, thresholds
 from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
@@ -384,7 +384,10 @@ def dependent_required_f1(val: ValidationExamples, spec: ThresholdSpec, value: f
     ``cooccur.min_confidence`` selects rules only while description length does not, and is fitted with that
     Technique off; ``cooccur.min_support`` is fitted under the default selection.
     """
-    ctx = _trial(val, {**companions, spec.name: value}, {spec.technique: True, MDL_TECHNIQUE: spec.name != MIN_CONFIDENCE})
+    techniques = {spec.technique: True, MDL_TECHNIQUE: True}
+    if spec.name == MIN_CONFIDENCE:  # with the Techniques that require description length, which may not stay on without it (28.8)
+        techniques = {spec.technique: True, **dict.fromkeys((MDL_TECHNIQUE, *registry.requiring(MDL_TECHNIQUE)), False)}
+    ctx = _trial(val, {**companions, spec.name: value}, techniques)
     declared = found = emitted = correct = 0
     for number, example in enumerate(val):
         truth = example.truth

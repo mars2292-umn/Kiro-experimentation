@@ -42,6 +42,7 @@ from jsinfer.learn.fitting import OBJECTIVES, ThresholdRecord, declared_exclusio
 from jsinfer.pipeline.infer import ValueSource, run_pipeline
 from jsinfer.structure.nodes import Built
 from tests.conftest import write_bundle
+from tests.strategies import MDL_OFF
 from tests.unit.test_fitting import CONFIG, collection
 
 _numbers = itertools.count()
@@ -212,7 +213,7 @@ def test_a_rule_selected_by_description_length_alone(ctx_of) -> None:
     assert (details["expected_copresence"], details["rule_confidence"], details["objects"]) == (rule.expected, rule.confidence, 50)
     # The comparison is made whatever the state of `decide.mdl`.
     assert registry.decision_point(KIND).always_mdl and registry.decision_point(KIND).cutoff_selects
-    ctx = ctx_of(1.0, "decide.mdl")
+    ctx = ctx_of(1.0, "decide.mdl", "structure.hybrid_record_map")
     assert len(exclusions(view([*EXCLUSIVE, *some(10)]), (), [OPEN], ctx)) == 1 and decisions(ctx)[0]["method"] == "mdl"
 
 
@@ -407,7 +408,7 @@ def test_a_rule_beside_variant_branches(tmp_path: Path, make_ctx) -> None:
     dropped = [entry for entry in result.report["rejected"] if entry["kind"] == KIND]
     assert dropped and all(entry["reason"] == ENFORCED for entry in dropped) and not [entry for entry in result.report["decisions"] if entry["kind"] == KIND]
     # Open branches do not, and the rules are written beside them, in the `not` form though every object holds one of `p` and `q`.
-    result = run(documents, tmp_path, **{"techniques.decide.mdl": False})
+    result = run(documents, tmp_path, **MDL_OFF)
     assert len(result.document["anyOf"]) >= 2 and "additionalProperties" not in result.document["anyOf"][0]  # noqa: PLR2004
     pairs = [entry["required"] for entry in result.document["not"]["anyOf"]]
     assert ["p", "q"] in pairs and ["l1", "r1"] in pairs and all(valid(result, make_ctx, documents))

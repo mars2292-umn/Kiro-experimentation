@@ -278,7 +278,7 @@ def test_the_empty_set_wins_when_the_group_does_not_pay_for_its_entries(make_ctx
 
 
 def test_with_mdl_selection_off_the_retained_set_is_selected_by_priority(make_ctx) -> None:
-    ctx = make_ctx(config("decide.mdl", **{"fpgrowth.min_support": 1}))
+    ctx = make_ctx(config("decide.mdl", "structure.hybrid_record_map", **{"fpgrowth.min_support": 1}))
     built, _ = run(held_by("kab", *[f"k{letter}" for letter in "cdefghijlmnopqrstuvwxyz"], "k"), ctx)
     assert built.node.kw["dependentRequired"] == {"a": ["b"], "b": ["a"]}
     [entry] = decisions(ctx)

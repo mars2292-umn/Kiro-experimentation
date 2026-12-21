@@ -13,6 +13,7 @@ from jsinfer.config import thresholds
 from jsinfer.config.resources import TRAIN_GRID_STEPS
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, VARIANT_ARI, ThresholdSpec, quantiles_of
+from tests.strategies import MDL_OFF
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.paths import ROOT, parse, render
 from jsinfer.deps.cooccurrence import cooccurrence, mine
@@ -377,7 +378,7 @@ def test_the_confidence_is_fitted_without_description_length_and_the_support_wit
     val = OBJECTIVES[DEPENDENT_REQUIRED_F1][1]([collection(record({"a": ["b"]}), PLANTED)], CONFIG, "data")
     dependent_required_f1(val, thresholds.spec(CONFIDENCE), 0.5, {SUPPORT: 1})
     dependent_required_f1(val, thresholds.spec(SUPPORT), 4, {CONFIDENCE: 0.25})
-    without = dataclasses.replace(val, config=CONFIG.with_flags({"techniques.decide.mdl": False}), cache={})
+    without = dataclasses.replace(val, config=CONFIG.with_flags(MDL_OFF), cache={})
     dependent_required_f1(without, thresholds.spec(SUPPORT), 4, {CONFIDENCE: 0.25})
     assert seen == [(False, 1, 0.5), (True, 4, 0.25), (True, 4, 0.25)]
 

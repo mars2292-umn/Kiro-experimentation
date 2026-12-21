@@ -29,7 +29,7 @@ from jsinfer.decide.context import make_context
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.variants import GROUPING_TECHNIQUES, find_variants, object_signatures, variant_groupings
 from tests.conftest import write_bundle
-from tests.strategies import variant_collections
+from tests.strategies import MDL_OFF, variant_collections
 
 THRESHOLDS = st.fixed_dictionaries({
     "lsh.keyset_jaccard": st.sampled_from([0.0, 0.25, 0.5, 0.8, 1.0]),
@@ -99,7 +99,7 @@ def test_variant_partition_invariant(
         settings = {**settings, "lsh.bands": 1}
     switched = {f"techniques.{technique}": False for technique in GROUPING_TECHNIQUES if alone is not None and technique != alone}
     flags = FlagSet()
-    ctx = make_context(RunConfiguration.resolve({**settings, **switched}), WithThresholds(bundle, thresholds))  # type: ignore[arg-type]
+    ctx = make_context(RunConfiguration.resolve({**({} if settings["techniques.decide.mdl"] else MDL_OFF), **settings, **switched}), WithThresholds(bundle, thresholds))  # type: ignore[arg-type]
     view = root_view(build_store(objects, 3), flags)
 
     signatures = object_signatures(view)

@@ -964,10 +964,13 @@ class MDLScorer:
         by_pattern = node.kw.get("patternProperties") if isinstance(node.kw.get("patternProperties"), dict) else {}
         governing = np.full(len(extras), -1, dtype=np.int64)  # the patternProperties entry of each extra member, or -1
         sources = sorted(by_pattern)
+        coders = [SchemaNode(kw={"pattern": source}) for source in sources]
+        governed: dict[int, int] = {}  # by key id: the entry whose Pattern matches the key
         for key in np.unique(extra_keys).tolist():
-            for index, source in enumerate(sources):
-                if self._scalar_ok(SchemaNode(kw={"pattern": source}), store.keys[key]):
+            for index, coder in enumerate(coders):
+                if self._scalar_ok(coder, store.keys[key]):
                     governing[extra_keys == key] = index
+                    governed[key] = index
                     break
         closed = isinstance(additional, SchemaNode) and additional.boolean is False
         unknown = (governing < 0) if closed else np.zeros(len(extras), dtype=bool)
@@ -992,15 +995,20 @@ class MDLScorer:
             low, high = _count_bounds(node, "minProperties", "maxProperties")
             sizes, counts = np.unique(per_object, return_counts=True)
             tally.add(math.fsum(count * _count_bits(size, low, high) for size, count in zip(sizes.tolist(), counts.tolist(), strict=True)))
-        # Their keys: strings under `propertyNames`, or by STR.
+        # Their keys: a key a `patternProperties` Pattern matches under that Pattern's string code, the others as
+        # strings under `propertyNames`, or by STR.
         key_ids, counts = np.unique(free_keys, return_counts=True)
         key_schema = node.kw.get("propertyNames") if isinstance(node.kw.get("propertyNames"), SchemaNode) else None
-        tally.add(math.fsum(count * self._key_bits(key_schema, store.keys[key]) for key, count in zip(key_ids.tolist(), counts.tolist(), strict=True)))
+        tally.add(math.fsum(
+            count * (self._string_bits(coders[governed[key]], store.keys[key]) if key in governed else self._key_bits(key_schema, store.keys[key]))
+            for key, count in zip(key_ids.tolist(), counts.tolist(), strict=True)
+        ))  # fmt: skip
         # Their values: under the governing subschema, or with the universal code when there is none.
         if sources:
             changed["patternProperties"] = dict(by_pattern)
             for index, source in enumerate(sources):
-                changed["patternProperties"][source] = self._data(by_pattern[source], free.subset(free_governing == index), tally, context)
+                under = free.subset(free_governing == index)
+                changed["patternProperties"][source] = self._data(self._implied(by_pattern[source], under, context), under, tally, context)
         rest = free.subset(free_governing < 0)
         if isinstance(additional, SchemaNode) and additional.boolean is None:
             changed["additionalProperties"] = self._data(self._implied(additional, rest, context), rest, tally, context)

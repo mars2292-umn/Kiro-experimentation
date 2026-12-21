@@ -48,7 +48,7 @@ def off(*ids: str) -> RunConfiguration:
     return RunConfiguration.resolve({f"techniques.{id}": False for id in ids})
 
 
-NO_MDL = ("decide.mdl",)
+NO_MDL = ("decide.mdl", "structure.hybrid_record_map")  # with the Technique that requires it
 
 
 @pytest.fixture

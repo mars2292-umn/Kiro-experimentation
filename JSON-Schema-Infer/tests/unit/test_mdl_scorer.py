@@ -305,6 +305,21 @@ def test_a_map_with_and_without_max_properties() -> None:
     assert data(by_pattern, [{"k1": 1}, {"k2": 2, "zz": 0}])[2] == 1
 
 
+def test_a_key_under_pattern_properties_is_coded_by_its_pattern_and_its_value_by_the_patterns_schema() -> None:
+    # A partitioned object: a field beside Map entries. An entry's key costs its decomposition under the Pattern (one digit)
+    # where the same key under `additionalProperties` costs the string, and its value is coded under the Pattern's schema.
+    objects = [{"a": 1, "k1": 1}, {"a": 2, "k2": 2, "k3": 3}, {"a": 3}]
+    fields = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
+    rest = {**fields, "additionalProperties": {"type": "integer"}}
+    by_pattern = {**fields, "patternProperties": {"^(?:k[0-9])$(?!\\n)": {"type": "integer"}}}
+    assert data(rest, objects)[2] == data(by_pattern, objects)[2] == 0
+    assert data(rest, objects)[0] - data(by_pattern, objects)[0] == pytest.approx(STR("k1") + STR("k2") + STR("k3") - 3 * math.log2(10))
+    # The value schema of the Pattern is the one that judges an entry; a key no Pattern matches is still coded as a string.
+    assert data({**fields, "patternProperties": {"^(?:k[0-9])$(?!\\n)": {"type": "string"}}}, objects)[2] == 3  # the three entry values
+    other = [{"a": 1, "zz": 1}]
+    assert data(by_pattern, other) == data(fields, other)
+
+
 def test_presence_terms_with_rules_and_field_groups() -> None:
     objects = [{"a": 1, "b": 1, "c": 1}, {"a": 1, "b": 1}, {"c": 1}, {}, {"d": 1, "c": 1}]
     root = view(objects)

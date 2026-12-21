@@ -62,7 +62,7 @@ Run_Configurations
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, Final
 
 from hypothesis import assume
 from hypothesis import strategies as st
@@ -1388,6 +1388,10 @@ def scalar_documents(draw: st.DrawFn, families: Sequence[str] | None = None) -> 
 VALUE_TECHNIQUES = ("values.latent_type", "values.format", "values.pattern", "values.enum_estimation", "values.bounds")
 
 
+MDL_OFF: Final = {f"techniques.{name}": False for name in ("decide.mdl", *registry.requiring("decide.mdl"))}
+"""The settings that switch description-length selection off, with the Techniques that may not stay on without it (28.8)."""
+
+
 @st.composite
 def value_technique_states(draw: st.DrawFn) -> dict[str, bool]:
     """A state of the five value Techniques, as settings."""
@@ -1491,15 +1495,27 @@ def variant_collections(draw: st.DrawFn, max_families: int = 3, max_objects: int
 def object_collections(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
     """Documents that are arrays of values, the objects among them planted as a Record or as a Map.
 
-    Returns the planted kind (``record``, ``map`` or ``empty``, whose
-    objects hold no key) and the documents; the elements are the
+    Returns the planted kind (``record``, ``map``, ``hybrid``, or ``empty``,
+    whose objects hold no key) and the documents; the elements are the
     Observations of one Path. A few elements are not objects, and one
-    collection in a few has a single document.
+    collection in a few has a single document. A ``hybrid`` collection
+    holds more objects: each has two or three fixed fields beside one to
+    four keys that are data (identifiers out of a few hundred), whose
+    values are of one shape.
     """
-    kind = draw(st.sampled_from(["record", "record", "map", "map", "empty"]))
-    if kind == "record":
+    kind = draw(st.sampled_from(["record", "record", "map", "map", "empty", "hybrid", "hybrid"]))
+    if kind == "hybrid":
+        fixed = draw(st.lists(st.sampled_from(["id", "name", "ok", "kind"]), min_size=2, max_size=3, unique=True))
+        made = {"id": st.integers(0, 99), "name": st.sampled_from(["ann", "bo", "cy"]), "ok": st.booleans(), "kind": st.just("k")}
+        entry = draw(st.sampled_from([st.integers(0, 9), st.fixed_dictionaries({"score": st.integers(0, 9)})]))
+        prefix = draw(st.sampled_from(["u", "item-", ""]))
+        data_keys = st.integers(0, 299).map(lambda number: f"{prefix}{number:04d}")
+        one: st.SearchStrategy[Any] = st.builds(
+            lambda fields, entries: {**fields, **entries}, st.fixed_dictionaries({name: made[name] for name in fixed}), st.dictionaries(data_keys, entry, min_size=1, max_size=4)
+        )  # fmt: skip
+    elif kind == "record":
         family = draw(_family(_FIELD_NAMES))
-        one: st.SearchStrategy[Any] = _family_object(family)
+        one = _family_object(family)
     elif kind == "map":
         values = _TYPED[draw(st.sampled_from(sorted(_TYPED)))]
         one = st.dictionaries(st.sampled_from(_MAP_KEYS[: draw(st.integers(2, len(_MAP_KEYS)))]), values, max_size=4)
@@ -1508,7 +1524,7 @@ def object_collections(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
     other = st.sampled_from([1, "text", None, [1, 2], [], True])
     element = st.one_of(one, one, one, one, other) if draw(st.booleans()) else one
     n_documents = draw(st.sampled_from([1, 2, 2, 3, 4, 6]))
-    documents = [draw(st.lists(element, max_size=5)) for _ in range(n_documents)]
+    documents = [draw(st.lists(element, max_size=5, min_size=4 if kind == "hybrid" else 0)) for _ in range(n_documents)]
     if not any(isinstance(value, dict) for document in documents for value in document):
         documents[0] = [draw(one), *documents[0]]
     if draw(st.integers(0, 3)) == 0:  # the same objects again in another document: every key is then in two documents

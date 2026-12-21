@@ -67,6 +67,7 @@ TREES_MAX_DEPTH: Final = "trees.max_depth"
 TREES_MAX_VALUES: Final = "trees.max_values"
 EXCLUSION_MAX_MEMBERS: Final = "exclusion.max_members"
 EXCLUSION_MAX_CLIQUES: Final = "exclusion.max_cliques"
+HYBRID_MAX_FIELDS: Final = "hybrid.max_fields"
 SHARED_DEFS_MAX_SITES: Final = "shared_defs.max_sites"
 SHARED_DEFS_MAX_ROUNDS: Final = "shared_defs.max_rounds"
 SHARED_DEFS_MAX_MERGES: Final = "shared_defs.max_merges"
@@ -170,6 +171,8 @@ _count(EXCLUSION_MAX_CLIQUES, 2_000)
 # indexes the model again, so that a subschema holding an extracted one can be extracted in turn), and the cross-Path
 # merges made in one model.
 _count(SHARED_DEFS_MAX_SITES, 64)
+# The hybrid Record/Map partition: how many of the most frequent keys are tried as the Record fields (j = 1 … this many).
+_count(HYBRID_MAX_FIELDS, 64)
 _count(SHARED_DEFS_MAX_ROUNDS, 32)
 _count(SHARED_DEFS_MAX_MERGES, 16)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.

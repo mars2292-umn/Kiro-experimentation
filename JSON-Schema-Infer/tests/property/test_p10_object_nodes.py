@@ -22,9 +22,18 @@ keep all objects at one Path and in one node: arrays are Lists, and Variants
 merge (Properties 14, 11 and 12 cover the other outcomes).
 
 A Map may hold a key Constraint under ``propertyNames``: it accepts every
-key of every object at the Path, and a Record holds none. The hybrid clause
-has no producer yet: the test checks that ``patternProperties`` is not
-emitted, and task 47 extends it.
+key of every object at the Path, and a Record holds none.
+
+The hybrid clause is read on the walk and on the whole run, over all the
+collections; part of them hold fixed fields beside data-valued keys. Where
+the report selects a partition, the fields under ``properties`` and the
+other observed keys divide the keys with neither side empty, the recorded
+description length of the partition is strictly below those of both pure
+encodings, the Map part is one value schema under ``patternProperties`` or
+``additionalProperties``, and a ``patternProperties`` Pattern matches every
+Map key and no field. Only that form has a Closed-or-Open-Record entry,
+and closed it refuses a key that is neither. Where no partition is
+selected, or the Technique is off, no ``patternProperties`` is emitted.
 """
 
 from __future__ import annotations
@@ -36,7 +45,7 @@ from unittest import mock
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import event, given
 from hypothesis import strategies as st
 
 from jsinfer.config import registry
@@ -94,9 +103,13 @@ def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: An
     """The Record, Map and closed-Record clauses on an emitted object node; returns the class the report gives it."""
     here = {entry["kind"]: entry for entry in decisions if entry["path"] == "$[*]"}
     kind = here["record_or_map"]["selected"] if keys else "record"
-    assert "patternProperties" not in node and ("propertyNames" not in node or kind == "map")
     compiled = ctx.validator.compile(node)
     assert all(ctx.validator.is_valid(compiled, value) for value in objects)
+    split = here.get("record_map_partition")
+    assert (split is not None) == (len(keys) >= 2)  # noqa: PLR2004
+    if split is not None and split["selected"] != "no_partition":
+        return check_partitioned(node, here, ctx, objects, keys)
+    assert "patternProperties" not in node and ("propertyNames" not in node or kind == "map")
     if kind == "map":
         check_names(node, ctx, keys)
         assert isinstance(node["additionalProperties"], dict) and "properties" not in node and "required" not in node
@@ -110,6 +123,34 @@ def check_emitted(node: dict[str, Any], decisions: list[dict[str, Any]], ctx: An
     for value in objects[:3]:
         assert ctx.validator.is_valid(compiled, {**value, "not-observed": 0}) == (not closed)
     return kind
+
+
+def check_partitioned(node: dict[str, Any], here: dict[str, Any], ctx: Any, objects: list[dict[str, Any]], keys: list[str]) -> str:
+    """The hybrid clause on the node of a Path whose keys the report says are partitioned."""
+    split = here["record_map_partition"]
+    fields = sorted(node["properties"])
+    entries = [key for key in keys if key not in fields]
+    assert fields and entries and set(fields) <= set(keys)
+    # The partition's description length is strictly below both pure encodings, as the entry records them.
+    assert split["method"] == "mdl" and split["details"]["replaces"] == here["record_or_map"]["selected"]
+    scores = {candidate["outcome"]: candidate["score"] for candidate in split["candidates"]}
+    assert scores[split["selected"]] < min(split["details"]["record_bits"], split["details"]["map_bits"]) == scores["no_partition"]
+    assert node["required"] == [key for key in fields if all(key in value for value in objects)] and "propertyNames" not in node
+    if "patternProperties" in node:
+        ((pattern, below),) = node["patternProperties"].items()
+        assert all(ctx.validator.matches_pattern(pattern, key) for key in entries) and not any(ctx.validator.matches_pattern(pattern, key) for key in fields)
+        closed = here["closed_or_open_record"]["selected"] == "closed"
+        assert node.get("additionalProperties") is (False if closed else None)
+        assert not ctx.validator.matches_pattern(pattern, "not observed!")
+        compiled = ctx.validator.compile(node)
+        assert all(ctx.validator.is_valid(compiled, {**value, "not observed!": 0}) == (not closed) for value in objects[:3])
+    else:
+        below = node["additionalProperties"]
+        assert "closed_or_open_record" not in here
+    assert isinstance(below, dict)
+    one = ctx.validator.compile(below)
+    assert all(ctx.validator.is_valid(one, member) for value in objects for key, member in value.items() if key in entries)
+    return "hybrid"
 
 
 def check_names(node: dict[str, Any], ctx: Any, keys: list[str]) -> None:
@@ -217,7 +258,7 @@ def test_object_nodes_match_their_classification(
     assert len(inside) == ("propertyNames" in node.kw) and all(record is built.records[next(c for c in built.records if c.keyword == "propertyNames")] for record in inside)
 
     # The walk and the whole run on the same documents.
-    values = {**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}}
+    values = {**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off}}
     values |= {"model_bundle": str(bundle.directory), "workers": 1}
     whole = {**models, "dm.tuple_or_list.synthetic": Model((0.1, 0.9)), "dm.merge_or_split.synthetic": Model((0.9, 0.1))}
     ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)
@@ -228,4 +269,6 @@ def test_object_nodes_match_their_classification(
         check_emitted(object_node(walked), ctx.report.build()["decisions"], ctx, objects, keys, close_model),
         check_emitted(object_node(result.document), result.report["decisions"], ctx, objects, keys, close_model),
     }
-    assert len(classes) == 1 and (map_model is None or not keys or classes == {expected})
+    assert len(classes) == 1 and (map_model is None or not keys or classes <= {expected, "hybrid"})
+    assert mdl or "hybrid" not in classes
+    event(f"planted {planted}: {min(classes)}")

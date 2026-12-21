@@ -19,6 +19,7 @@ from jsinfer.io.emit import CleanPass, SchemaEmitter, emit_checked, model_digest
 from jsinfer.io.ingest import DocumentStore
 from jsinfer.kernel import adapter as kernel
 from jsinfer.mdl.scorer import values_of
+from tests.strategies import MDL_OFF
 from jsinfer.pipeline.soundness import Sound, count_instances, instances_of, recompute_support, run_soundness, validate_pass
 
 INTEGER, STRING = {"type": "integer"}, {"type": "string"}
@@ -41,7 +42,10 @@ def written(model: SchemaModel) -> Any:
 
 
 def configured(**settings: Any) -> RunConfiguration:
-    return RunConfiguration.resolve({"workers": 1, **{name.replace("__", "."): value for name, value in settings.items()}}, None)
+    values = {name.replace("__", "."): value for name, value in settings.items()}
+    if values.get("techniques.decide.mdl") is False:
+        values = {**MDL_OFF, **values}  # the Techniques that require description length go off with it
+    return RunConfiguration.resolve({"workers": 1, **values}, None)
 
 
 @pytest.fixture

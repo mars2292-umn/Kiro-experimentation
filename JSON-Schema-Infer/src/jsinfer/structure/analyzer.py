@@ -79,7 +79,7 @@ from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.arrays import array_node, tuple_or_list
 from jsinfer.structure.field_groups import FieldGroup, dependencies, select_groups
 from jsinfer.structure.nodes import Analyzed, Built, Definition, Reference, Slot, type_record
-from jsinfer.structure.record_map import RecordMapOutcome, closed_or_open, map_node, record_or_map
+from jsinfer.structure.record_map import closed_or_open, map_node, partition, partition_closed_or_open, partition_node, record_or_map
 from jsinfer.structure.shared_defs import RECURSION, SHARED_DEFS, Recursion, find_recursion, install
 from jsinfer.structure.variants import find_variants, variant_nodes
 from jsinfer.values.inferrer import ValueInferrer
@@ -310,7 +310,12 @@ class StructureAnalyzer:
             if recursive is not None:
                 return recursive
         outcome = record_or_map(objects, ctx)
-        self._hybrid_partition(objects, outcome, ctx)
+        hybrid = partition(objects, outcome, ctx)
+        if hybrid is not None:
+            # Part of the keys are fields and the others data (4.5): one object schema, on which nothing more is mined.
+            if hybrid.pattern is not None:
+                partition_closed_or_open(objects, hybrid, ctx)
+            return _Objects(partition_node(objects, hybrid))
         if not outcome.is_record:
             return _Objects(map_node(objects, outcome, ctx))
         closed_or_open(objects, outcome, ctx)
@@ -338,10 +343,6 @@ class StructureAnalyzer:
 
     # --- the steps other tasks build -----------------------------------------------------------------
     # Each is the place its Technique works at, and does nothing while the Technique is not in effect.
-
-    def _hybrid_partition(self, objects: View, outcome: RecordMapOutcome, ctx: InferenceContext) -> None:
-        """Part of the keys are fields and the others data (4.5): a partition that replaces the Record-or-Map outcome."""
-        call_point(ctx, "record_map_partition")
 
     def _array_pattern(self, arrays: View, ctx: InferenceContext) -> None:
         """The grammar of the element kinds (7.5 to 7.8)."""

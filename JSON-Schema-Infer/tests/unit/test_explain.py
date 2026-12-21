@@ -17,6 +17,7 @@ from jsinfer.io.explain import ExplainError, ExplanationFile, explain, load_expl
 from jsinfer.io.load import SchemaLoader, SchemaLoadError
 from jsinfer.pipeline.infer import InferenceResult, ValueSource, run_pipeline
 from tests.conftest import write_bundle
+from tests.strategies import MDL_OFF
 
 DOCUMENTS: list[Any] = [
     {"id": i, "n/a~": ["x", i], "kind": "ab"[i % 2], **({"street": "s", "zip": "z"} if i % 2 else {}), "rest": [None, 1.5, {"k": 1}][i % 3]} for i in range(40)
@@ -101,7 +102,7 @@ def test_a_schema_nested_deeper_than_a_document_may_be_is_loaded(empty_bundle: P
     for _ in range(120):
         value = {"a": value}
     for inline in (False, True):
-        config = RunConfiguration.resolve({"workers": 1, "model_bundle": str(empty_bundle), "output.inline_provenance": inline, "techniques.decide.mdl": False})
+        config = RunConfiguration.resolve({"workers": 1, "model_bundle": str(empty_bundle), "output.inline_provenance": inline, **MDL_OFF})
         deep = run_pipeline(ValueSource([value, value]), config)
         pointer = "/properties/a" * 120 + "/type"
         assert SchemaLoader().load(deep.schema_bytes) == deep.schema

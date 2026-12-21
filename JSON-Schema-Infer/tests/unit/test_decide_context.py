@@ -17,6 +17,7 @@ from jsinfer.decide.engine import DecisionEngine
 from jsinfer.learn.bundle import CORPUS_INDEX, SEMANTIC_CLASSIFIER, ModelBundle
 from jsinfer.mdl.scorer import MDLScorer
 from tests.conftest import write_bundle
+from tests.strategies import MDL_OFF
 
 LIMIT = "test.bound_ratio"
 
@@ -60,7 +61,7 @@ def test_make_ctx_without_arguments_uses_the_defaults_and_the_empty_bundle(make_
 
 
 def test_make_ctx_with_a_configuration_and_a_bundle(make_ctx, tmp_path: Path) -> None:
-    config = RunConfiguration.resolve({"seed": 9, "techniques.decide.mdl": False})
+    config = RunConfiguration.resolve({"seed": 9, **MDL_OFF})
     directory = write_bundle(tmp_path / "other", bundle_id="other")
     for bundle in (directory, ModelBundle.open(directory)):
         ctx = make_ctx(config, bundle)

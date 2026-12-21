@@ -198,7 +198,7 @@ def constraint_places(document: Any, pointer: str = "") -> list[str]:
     found = []
     for keyword, value in document.items():
         at = f"{pointer}/{keyword}"
-        if keyword in _VALUE or keyword in _ONE or keyword in ("prefixItems", "allOf"):
+        if keyword in _VALUE or keyword in _ONE or keyword in ("prefixItems", "allOf", "patternProperties"):
             found.append(at)
         elif keyword in ("required", "anyOf", "oneOf"):
             found += [f"{at}/{index}" for index in range(len(value))]
@@ -206,7 +206,7 @@ def constraint_places(document: Any, pointer: str = "") -> list[str]:
             found += [f"{at}/{escape_token(name)}" for name in value]
         if keyword in _EACH:
             found += [place for index, below in enumerate(value) for place in constraint_places(below, f"{at}/{index}")]
-        elif keyword in ("properties", "$defs"):
+        elif keyword in ("properties", "patternProperties", "$defs"):
             found += [place for name, below in value.items() for place in constraint_places(below, f"{at}/{escape_token(name)}")]
         elif keyword in _ONE or keyword in ("if", "then", "else"):
             found += constraint_places(value, at)

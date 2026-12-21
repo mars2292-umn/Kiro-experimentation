@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from jsinfer.config.run_config import RunConfiguration
+from tests.strategies import MDL_OFF
 from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.paths import ELEM_STEP, MAPVAL_STEP
 from jsinfer.core.provenance import (
@@ -184,7 +185,7 @@ def test_a_provenance_error_fails_the_run_in_the_soundness_stage(monkeypatch: py
 
 
 def test_an_enum_names_the_estimation_when_mdl_is_off(empty_bundle: Path) -> None:
-    config = RunConfiguration.resolve({"workers": 1, "model_bundle": str(empty_bundle), "techniques.decide.mdl": False})
+    config = RunConfiguration.resolve({"workers": 1, "model_bundle": str(empty_bundle), **MDL_OFF})
     result = run_pipeline(ValueSource([{"a": "xy"[i % 2]} for i in range(30)]), config)
     records = {result.pointers[constraint]: record for constraint, record in result.schema.provenance.items()}  # type: ignore[union-attr]
     assert records["/properties/a/enum"].technique == "values.enum_estimation"

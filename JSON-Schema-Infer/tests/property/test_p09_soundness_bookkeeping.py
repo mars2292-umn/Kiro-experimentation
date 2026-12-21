@@ -28,7 +28,7 @@ from jsinfer.io.validator import Validator
 from jsinfer.kernel import adapter as kernel
 from jsinfer.pipeline.naive_merge import naive_merge
 from jsinfer.pipeline.soundness import recompute_support, run_soundness
-from tests.strategies import document_collections
+from tests.strategies import MDL_OFF, document_collections
 
 TIGHT: list[dict[str, Any]] = [
     {"maximum": -2}, {"exclusiveMinimum": 0}, {"maxLength": 0}, {"minItems": 2}, {"maxProperties": 1}, {"enum": [1, "a"]}, {"const": None},
@@ -91,7 +91,7 @@ SPEAKS = {
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow])
 @given(documents=document_collections(), max_passes=st.integers(1, 3), mdl=st.booleans(), data=st.data())
 def test_the_soundness_records_add_up(make_ctx: Any, documents: list[Any], max_passes: int, mdl: bool, data: st.DataObject) -> None:
-    ctx = make_ctx(RunConfiguration.resolve({"soundness.max_passes": max_passes, "techniques.decide.mdl": mdl, "workers": 1}, None))
+    ctx = make_ctx(RunConfiguration.resolve({"soundness.max_passes": max_passes, **({} if mdl else MDL_OFF), "workers": 1}, None))
     root = naive_merge(documents).root
     tighten(root, data)
     model = SchemaModel(root)

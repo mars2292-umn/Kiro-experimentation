@@ -56,7 +56,7 @@ def kind_of(value: Any) -> str:
 
 SPEAKS = {
     "string": ("format", "pattern", "minLength", "maxLength", "x-latent-type"), "number": ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"),
-    "object": ("properties", "additionalProperties", "required", "dependentRequired", "minProperties", "maxProperties"),
+    "object": ("properties", "patternProperties", "additionalProperties", "required", "dependentRequired", "minProperties", "maxProperties"),
     "array": ("items", "prefixItems", "minItems", "maxItems"),
 }  # fmt: skip
 
@@ -87,8 +87,12 @@ class Count:
             for key, member in value.items():
                 if "propertyNames" in schema:  # the keys are what a key Constraint is evaluated on
                     self.visit(schema["propertyNames"], key, f"{at}/propertyNames")
+                matched = [pattern for pattern in schema.get("patternProperties", {}) if self.validator.matches_pattern(pattern, key)]
                 if key in schema.get("properties", {}):
                     self.visit(schema["properties"][key], member, f"{at}/properties/{escape_token(key)}")
+                elif matched:  # a partitioned object: its Map entries are those the Pattern matches
+                    for pattern in matched:
+                        self.visit(schema["patternProperties"][pattern], member, f"{at}/patternProperties/{escape_token(pattern)}")
                 elif "additionalProperties" in schema:
                     self.visit(schema["additionalProperties"], member, f"{at}/additionalProperties")
         if isinstance(value, list):
@@ -173,14 +177,19 @@ def test_every_constraint_has_one_sound_record(
     for pointer, record in records.items():
         owner, last = pointer.rsplit("/", 1)
         parts = owner.split("/")
-        if len(parts) > 1 and parts[-1] in ("properties", "dependentRequired", "required", "anyOf"):
+        if len(parts) > 1 and parts[-1] in ("properties", "patternProperties", "dependentRequired", "required", "anyOf"):
             continue  # a property or an entry that happens to be named like a keyword
         details = record.get("details", {})
         here = result.schema.resolve(pointer)
+        # A partitioned object holds its fields beside a Map part, and both stand on the partition decision.
+        schema_for_the_rest = f"{owner}/additionalProperties" in records and result.schema.resolve(f"{owner}/additionalProperties").boolean is None
+        hybrid = f"{owner}/properties" in records and (f"{owner}/patternProperties" in records or schema_for_the_rest)
         if last == "properties":
-            assert details["judgment"] == "record"
+            assert details["judgment"] == ("hybrid" if hybrid else "record")
+        elif last == "patternProperties":
+            assert hybrid and details["judgment"] == "hybrid" and list(here) == [details["pattern"]]
         elif last == "additionalProperties":
-            assert details["judgment"] == ("closed" if here.boolean is False else "map")
+            assert details["judgment"] == ("closed" if here.boolean is False else "hybrid" if hybrid else "map")
         elif last in ("prefixItems", "items"):
             assert details["judgment"] == ("tuple" if f"{owner}/prefixItems" in records else "list")
         elif last in ("enum", "const") and "discriminator" in details:

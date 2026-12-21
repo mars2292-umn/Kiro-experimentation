@@ -53,7 +53,7 @@ def test_field_groups_are_well_formed_and_hold(
     bundle: ModelBundle, objects: list[dict[str, Any]], mdl: bool, rules: bool, min_support: int, data: st.DataObject
 ) -> None:
     flagged = sorted(data.draw(st.sets(st.integers(0, len(objects) - 1), max_size=min(2, len(objects) - 1)), label="flagged"))
-    off = [name for name, on in (("decide.mdl", mdl), ("rules.cooccurrence", rules)) if not on]
+    off = [name for name, on in (("decide.mdl", mdl), ("structure.hybrid_record_map", mdl), ("rules.cooccurrence", rules)) if not on]
     config = RunConfiguration.resolve({**{f"techniques.{name}": False for name in off}, "fpgrowth.min_support": min_support})
     built, report, ctx = run(objects, flagged, config, bundle)
     node = built.node

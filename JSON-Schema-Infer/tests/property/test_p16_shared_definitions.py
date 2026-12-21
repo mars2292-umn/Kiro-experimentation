@@ -117,8 +117,12 @@ class Reached:
                 self.visit(branch, value, key)
         if isinstance(value, dict):
             for member_key, member in value.items():
+                matched = [pattern for pattern in schema.get("patternProperties", {}) if self.validator.matches_pattern(pattern, member_key)]
                 if member_key in schema.get("properties", {}):
                     self.visit(schema["properties"][member_key], member, member_key)
+                elif matched:  # a Map entry of a partitioned object: not an object-key step either
+                    for pattern in matched:
+                        self.visit(schema["patternProperties"][pattern], member, key)
                 elif "additionalProperties" in schema:
                     self.visit(schema["additionalProperties"], member, key)  # the step into a Map's value is not an object-key step
         if isinstance(value, list):

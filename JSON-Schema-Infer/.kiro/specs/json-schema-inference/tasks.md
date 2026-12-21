@@ -2690,39 +2690,47 @@ Conventions used by every task:
     - Property 41 (46.10): the test's own count follows `$ref`. "Read at the logical Path of the first site" is checked as: the `shared_definition` entry of an extracted definition stands at the first of its `site_paths`, and its `sites` are `$ref`s to it.
     - Not built: the lemma `Canon.RefFold` (K9, Table 2's second method for 8.2 and 8.4) is not in the Kernel, so those criteria have the Checked row only.
 
-- [ ] 47. Hybrid Record/Map partitioning
-  - [ ] 47.1 Score partitioned objects and build the top-j partitions (`src/jsinfer/structure/record_map.py`, `src/jsinfer/mdl/scorer.py`)
+- [x] 47. Hybrid Record/Map partitioning
+  - [x] 47.1 Score partitioned objects and build the top-j partitions (`src/jsinfer/structure/record_map.py`, `src/jsinfer/mdl/scorer.py`)
     - Sort the keys at the Path by descending object frequency, ties by name, and build the partitions in which the top j keys are Record fields and the rest are Map entries, for j = 1 … min(K − 1, `hybrid.max_fields`) (register this Resource_Parameter, default 64); record `cap_reached` in the decision details when the limit cuts the series.
     - Score each partition as its Naive_Merge encoding: the fields under `properties` with `required`, the entries' values under `additionalProperties`. Every observed key is in exactly one of the two sets.
     - Add to the MDL_Scorer the coding of an extra key matched by a `patternProperties` Pattern: the key under that Pattern's string code (as under `propertyNames`) and its value under the Pattern's value schema.
     - Unit tests: three fixed fields beside hundreds of id keys, a pure Record, a pure Map, and the limit.
     - _Requirements: 4.5_
-  - [ ] 47.2 Add the Pattern partition and resolve the partition decision (`src/jsinfer/structure/record_map.py`)
+  - [x] 47.2 Add the Pattern partition and resolve the partition decision (`src/jsinfer/structure/record_map.py`)
     - Take the Pattern the Value_Inferrer induces over the Map entry keys of the best top-j partition (through a side engine that writes no report entries), partition every key by whether it matches, and score that partition encoded under `patternProperties`, with and without the Pattern. While `values.pattern` is disabled there is no Pattern partition.
     - Resolve `record_map_partition` through the DecisionEngine: the Technique's "no partition" candidate is scored as the better of the all-Record and all-Map encodings, and a partition is offered only when its description length is strictly below it, so a partition is selected if and only if its description length is below both pure encodings. A selected partition replaces the Record-or-Map outcome, which stays in the report as the replaced judgment.
     - Choose the emitted form: `patternProperties` keyed by the Pattern when the Value_Inferrer infers a Pattern that matches every Map entry key and no Record field name; `additionalProperties` otherwise.
     - With `structure.hybrid_record_map` disabled, the Fallback_Behavior is no partition and the Record-or-Map outcome stands.
     - Unit tests: a Pattern partition winning, a top-j partition winning, a tie with a pure encoding (no partition), and a Pattern that also matches a field name (the `additionalProperties` form).
     - _Requirements: 4.5, 4.6_
-  - [ ] 47.3 Build the partitioned node and wire it into the walk (`src/jsinfer/structure/record_map.py`, `src/jsinfer/structure/analyzer.py`, `src/jsinfer/config/registry.py`)
+  - [x] 47.3 Build the partitioned node and wire it into the walk (`src/jsinfer/structure/record_map.py`, `src/jsinfer/structure/analyzer.py`, `src/jsinfer/config/registry.py`)
     - The partitioned node lists the Record fields under `properties` (children inferred by the walk), `required` over the fields present in every non-flagged object, and one value schema for the Map entries, inferred from the union of the entries' views at the Map wildcard step. In the `patternProperties` form the Value_Inferrer repeats the key induction in the run's engine and records it; every emitted `patternProperties` Pattern is Validator-checked against every Map entry key.
     - Resolve Closed-or-Open-Record on the partitioned Record in the `patternProperties` form only; a closed outcome emits `additionalProperties: false`, which rejects any key neither listed under `properties` nor matched by the Pattern. The closed candidate's Document_Support counts the keys under `properties`.
     - A partitioned Path has one object schema: Variants, Discriminators, Field_Groups, Co_Occurrence_Rules, and Exclusion_Rules do not run on it. Its `properties` and Map-part Constraints carry the partition decision's Provenance_Record with `details.judgment = "hybrid"`, the partition label, the fields, and the Pattern.
     - Set `structure.hybrid_record_map` to implemented. Its prerequisite `decide.mdl` is already in the registry of 12, whose Run_Configuration validation reports every enabled Technique with a disabled prerequisite; confirm that, now the Technique is enabled by default, a Run_Configuration that disables `decide.mdl` and leaves it enabled is a `ConfigError` naming both, raised before any document is read.
     - Unit tests: the emitted node in each form, a closed partitioned Record rejecting an unmatched key, the prerequisite error, and the Technique disabled.
     - _Requirements: 4.5, 4.6, 4.7, 4.8, 28.8_
-  - [ ] 47.4 Extend the property test for object node classification
+  - [x] 47.4 Extend the property test for object node classification
     - Add the hybrid clause over collections with fixed fields beside data-valued keys: the Record fields and Map entries partition the observed keys, the recorded partition description length is strictly below both pure encodings, and any `patternProperties` Pattern matches every Map key and no Record field.
     - **Property 10: Object nodes match their classification**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6, 4.8, 4.9**
-  - [ ] 47.5 Extend the property test for value Constraint soundness
+  - [x] 47.5 Extend the property test for value Constraint soundness
     - Add the `patternProperties` clause: every Pattern keying a `patternProperties` entry matches every non-flagged Map entry key at its Path under the Validator, and every Map entry value validates against the entry's value schema.
     - **Property 23: Value Constraints are sound**
     - **Validates: Requirements 13.6, 13.8, 14.1, 14.3, 14.7, 15.3, 16.6, 24.5**
-  - [ ] 47.6 Extend the property test for Technique isolation
+  - [x] 47.6 Extend the property test for Technique isolation
     - Add `structure.hybrid_record_map` to the toggled set (always together with its prerequisite): with it off, no node has both `properties` and a Map part from a partition, no record names it, and `record_map_partition` records its Fallback_Behavior.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
+  - As built (2026-12-21):
+    - The partition lives in `record_map.py` (`top_partitions`, `pattern_partition`, `partition`, `partition_closed_or_open`, `partition_node`), and the walk calls it right after Record-or-Map; `closed_or_open` and the partition's closure share one body (`_closure`), which charges and counts the keys under `properties`.
+    - A Path with fewer than two keys has no partition and no `record_map_partition` entry. A Pattern partition with the field set of the best top-j partition takes its place among the candidates. Where the induced Pattern also matches keys that were fields, the sets change and the induction is made once more over the new entries.
+    - The emitted form is decided after the selection, by the induction the run's Value_Inferrer records over the selected partition's entry keys: `patternProperties` when that Pattern matches every entry key and no field, `additionalProperties` otherwise (so always with `values.pattern` disabled).
+    - Data keys that recur in most objects are cheaper listed than matched, so such collections stay Records; the Pattern partition wins where the entry keys are sparse.
+    - The Technique is enabled by default and requires `decide.mdl`, so a Run_Configuration that disables `decide.mdl` has to disable it as well. `registry.requiring` names the Techniques that require another; the fitting of `cooccur.min_confidence` (which runs without description length) switches them off with it, and so do the tests that disable `decide.mdl` (`tests.strategies.MDL_OFF`).
+    - Property 23 has its own test for the `patternProperties` clause (about one drawn case in nine reaches the form). Properties 41 and 16 and `constraint_places` follow `patternProperties`. Property 48 also learned that a `variant_grouping` entry with an `origin` is the cross-Path Techniques' grouping of 46, not a decision of the Variant Techniques; the new set of toggles drew that case.
+    - Cost: up to `hybrid.max_fields` (64) further scorings at each object Path, about a second at a Path with 190 keys.
 
 - [ ] 48. Outlier detection and MDL exception encoding
   - [ ] 48.1 Compute document features for outlier scoring (`src/jsinfer/robust/outliers.py`, `src/jsinfer/config/resources.py`)

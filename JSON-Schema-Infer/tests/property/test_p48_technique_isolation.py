@@ -30,7 +30,16 @@ With ``structure.shared_defs`` disabled every ``$defs`` entry refers to
 itself, and no ``shared_definition`` entry is recorded. With
 ``structure.recursion`` disabled no ``$defs`` entry reaches itself through
 references. With both disabled the schema holds no ``$defs``. No record and no
-entry names either while it is disabled.
+entry names either while it is disabled. The grouping they make over a
+union of sites or levels is recorded as a ``variant_grouping`` entry under
+their own name, and is not a decision of the Variant Techniques.
+
+With ``structure.hybrid_record_map`` disabled no object schema is partitioned:
+none holds ``patternProperties``, and none holds ``properties`` beside a
+schema under ``additionalProperties``. No record names the Technique, and
+every ``record_map_partition`` entry records the Fallback_Behavior, which
+partitions nothing. The Technique is never on without its prerequisite
+``decide.mdl``.
 """
 
 from __future__ import annotations
@@ -52,6 +61,7 @@ from jsinfer.core.provenance import to_json
 from jsinfer.decide.context import every_answer, make_context
 from tests.conftest import write_bundle
 from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, definition_references, reaches_itself, run, run_collections, run_settings
+from tests.strategies import schema_object_pointers
 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 PATTERN = "values.pattern"
@@ -60,6 +70,7 @@ TREES = "rules.decision_trees"
 EXCLUSION = "rules.exclusion"
 SHARED = "structure.shared_defs"
 RECURSION = "structure.recursion"
+HYBRID = "structure.hybrid_record_map"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -156,7 +167,17 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
                 assert details == {"fallback": {"technique": EXCLUSION, "reason": "disabled"}}
             else:
                 assert "fallback" not in details and details["members"] and entry["method"] in ("mdl", "priority")
-        if kind in off:
+        if kind == "record_map_partition":
+            # Compared with the cheaper pure encoding while the Technique is on; its Fallback_Behavior while it is off.
+            if HYBRID in disabled:
+                assert (entry["method"], entry["selected"]) == ("fallback", "no_partition") and kind in off
+                assert details == {"fallback": {"technique": HYBRID, "reason": "disabled"}}
+            else:
+                assert "fallback" not in details and entry["method"] == "mdl" and details["replaces"] in ("record", "map")
+        if kind == "variant_grouping" and "origin" in details:
+            # The grouping of a union of sites or recursion levels: made by the cross-Path Technique that asked, whatever the Variant Techniques are.
+            assert entry["method"] == "priority" and entry["selected"] == details["origin"] and details["origin"] in (SHARED, RECURSION)
+        elif kind in off:
             assert entry["method"] == "fallback" and "cutoff" not in entry, entry
             assert entry["selected"] == registry.decision_point(kind).fallback(None)
             check_fallback(kind, details.get("fallback"), "withheld" in details)
@@ -184,6 +205,11 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
         # The only definitions there are then are those of recursion: each refers to itself, and nothing was compared for extraction.
         assert all(name in refers[name] for name in refers), refers
         assert not [entry for entry in result.report["decisions"] + result.report["rejected"] if entry["kind"] == "shared_definition"]
+    assert states["decide.mdl"] or HYBRID in disabled
+    if HYBRID in disabled:
+        for pointer, node in schema_object_pointers(json.loads(result.schema_bytes)):
+            assert "patternProperties" not in node, pointer
+            assert "properties" not in node or not isinstance(node.get("additionalProperties"), dict), pointer
     if RECURSION in disabled:
         assert not [name for name in refers if reaches_itself(name, refers)], refers
     if EXCLUSION in disabled:

@@ -352,7 +352,7 @@ def test_three_near_duplicates_end_as_one_definition(ctx_of) -> None:
 @pytest.mark.parametrize("how", ["decision_model", "fallback"])
 def test_a_split_outcome_leaves_the_sites_inline(ctx_of, how: str) -> None:
     # The Decision_Model says split; or neither it nor description-length selection is in effect, and the Fallback_Behavior is split.
-    ctx = ctx_of(models={"dm.merge_or_split.synthetic": Model(0.1, 0.9)}) if how == "decision_model" else ctx_of("decide.mdl")
+    ctx = ctx_of(models={"dm.merge_or_split.synthetic": Model(0.1, 0.9)}) if how == "decision_model" else ctx_of("decide.mdl", "structure.hybrid_record_map")
     documents = [near(i) for i in range(N)]
     model, _ = infer(documents, ctx)
     before = document(model)
@@ -477,7 +477,7 @@ def test_the_model_is_the_same_for_every_worker_count(ctx_of) -> None:
 @pytest.mark.parametrize("how", ["disabled", "fallback"])
 def test_without_recursion_detection_each_level_is_inline(ctx_of, how: str) -> None:
     # Disabled; or enabled while neither the Merge-or-Split Decision_Model nor description-length selection is in effect.
-    ctx = ctx_of(RECURSION) if how == "disabled" else ctx_of("decide.mdl")
+    ctx = ctx_of(RECURSION) if how == "disabled" else ctx_of("decide.mdl", "structure.hybrid_record_map")
     documents = [{"post": tree(2)} for _ in range(6)]
     model, _ = infer(documents, ctx)
     assert name_definitions(model) == {} and model.definitions == {}

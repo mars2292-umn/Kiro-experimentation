@@ -280,3 +280,9 @@ def test_importing_the_registry_loads_no_technique_package() -> None:
         for name in [name for name in sys.modules if name.startswith("jsinfer")]:
             del sys.modules[name]
         sys.modules.update(saved)
+
+
+def test_the_techniques_that_require_another() -> None:
+    # Whoever switches description-length selection off switches these off with it (28.8).
+    assert registry.requiring("decide.mdl") == ("structure.hybrid_record_map",)
+    assert registry.requiring("structure.hybrid_record_map") == () and registry.requiring("values.pattern") == ()

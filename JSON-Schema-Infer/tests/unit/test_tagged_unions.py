@@ -245,7 +245,7 @@ def test_the_comparison_does_not_depend_on_mdl_selection_and_a_tie_goes_to_the_s
     assert registry.decision_point(KIND).always_mdl and registry.decision_point(KIND).tie_rule == "smallest_name"
     # `s` tells the objects with `x` from the rest and `t` those with `y`: mirrored value groups of the same length.
     documents = [{"t": "q", "s": "p", "x": 1}] * 10 + [{"t": "p", "s": "q", "y": 1}] * 10 + [{"s": "q", "t": "q"}] * 10
-    for off in ((), ("decide.mdl",)):
+    for off in ((), ("decide.mdl", "structure.hybrid_record_map")):
         ctx = ctx_of(0.2, *off)
         union = discriminator(view(documents), [], ctx)
         [entry] = decisions(ctx)
