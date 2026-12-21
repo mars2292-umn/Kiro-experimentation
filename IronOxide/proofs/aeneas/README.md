@@ -759,6 +759,13 @@ I='{impl rsk_kernel::arch::SystemTables for _}'
 `isolation`, `cycles`, `cycles-fpu`, `plain-measure` (`Measure`),
 `coverage-kernel` (`Coverage`).
 
+Since 2026-12-21 `cargo xtask check` compares the `RSK_CONFIG_IMAGE` of
+every `Tab/<Configuration>/Tables.lean` with the generated crate of the
+declaration the file names (`xtask/src/checks/lean_tables.rs`): a
+declaration whose Tasks, Resources, Partitions or times changed needs its
+translation regenerated. The Endpoint, DMA, signal and binding tables are
+not in that image; after a change to one of them regenerate by hand.
+
 Until 2026-12-02 the Endpoint table `ENDPOINTS` was kept opaque (`--opaque
 'crate::ENDPOINTS'`): with its content, Lean took more than 17 minutes and
 11 GB to elaborate the QEMU configuration's file. The cost is in the form,

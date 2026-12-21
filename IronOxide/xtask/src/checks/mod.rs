@@ -6,6 +6,7 @@ pub mod deps;
 pub mod features;
 pub mod justifications;
 pub mod kani_bounds;
+pub mod lean_tables;
 pub mod stub_binary;
 pub mod stub_model;
 pub mod kernel_size;
@@ -51,6 +52,8 @@ pub fn repository(root: &Path, report: &mut Report) -> Option<Workspace> {
     plan_items::check(root, report);
     // R45.8: the Kani harness bounds against the demo's Generated_Config.
     kani_bounds::check(root, report);
+    // Audit of 2026-12-20 (M4): the Lean translations of the generated tables against the generated crates.
+    lean_tables::check(root, report);
     // Verification_Plan 5.17: the stub model against the assembly.
     stub_model::check(root, report);
     ws

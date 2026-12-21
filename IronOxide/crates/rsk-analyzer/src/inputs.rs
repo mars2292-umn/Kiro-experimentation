@@ -210,7 +210,23 @@ pub fn prepare(
             continue;
         }
         let of = hil_binaries.iter().find(|b| b.get("hash").and_then(|h| h.as_str()) == Some(r.binary_hash.as_str()));
-        if let Some(c) = of.and_then(|b| b.get("config_checksum")).and_then(|c| c.as_str()) {
+        // Audit of 2026-12-20 (M3): a HIL build with no Generated_Config
+        // checksum in the Build_Manifest (the field absent or null) cannot
+        // be shown to be of any configuration; its record is refused.
+        // Until 2026-12-21 such a record passed this check unexamined. A
+        // hash that is no build of the manifest at all is `front_v::screen`'s.
+        let Some(of_build) = of else { continue };
+        match of_build.get("config_checksum").and_then(|c| c.as_str()) {
+            None => early.push(reject(
+                "R28.3",
+                format!(
+                    "WCET_Record `{}` was measured on the HIL build `{}`, for which the Build_Manifest gives no Generated_Config checksum: the record cannot be shown to be of the analysed configuration ({})",
+                    r.item,
+                    of_build.get("target").and_then(|t| t.as_str()).unwrap_or("?"),
+                    model.config_checksum
+                ),
+            )),
+            Some(c) => {
             if c != model.config_checksum && !options.measured_on.iter().any(|m| m == c) {
                 early.push(reject(
                     "R28.3",
@@ -221,6 +237,7 @@ pub fn prepare(
                         model.config_checksum
                     ),
                 ));
+            }
             }
         }
     }

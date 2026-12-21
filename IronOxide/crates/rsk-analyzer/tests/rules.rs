@@ -889,6 +889,21 @@ fn task_19_1_a_measured_critical_section_record_replaces_the_placeholder_blockin
     w2.records.iter_mut().filter(|r| r.item == site).for_each(|r| r.binary_hash = "sha256:elsewhere".into());
     let r = rejections_of(&m, &w2, &t, &manifest, &dev());
     assert_rejects(&r, "R28.3", "sha256:elsewhere");
+    // Audit of 2026-12-20 (M3): a HIL build the manifest lists without a
+    // Generated_Config checksum (null, or the field absent) is of no known
+    // configuration; until 2026-12-21 its records passed unexamined.
+    for build in [
+        serde_json::json!({"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1, "config_checksum": null}),
+        serde_json::json!({"package": "p1-demo", "target": "p1-demo (nrf52840, stress-short)", "file": "p1-demo", "hash": "sha256:hil", "loadable_bytes": 1}),
+    ] {
+        let mut unknown = manifest.clone();
+        unknown["hil_binaries"] = serde_json::json!([build]);
+        let r = rejections_of(&m, &w, &t, &unknown, &dev());
+        assert_rejects(&r, "R28.3", "gives no Generated_Config checksum");
+        // Naming a checksum does not admit it: there is none to name.
+        let named = Options { measured_on: vec![m.config_checksum.clone()], ..dev() };
+        assert_rejects(&rejections_of(&m, &w, &t, &unknown, &named), "R28.3", "gives no Generated_Config checksum");
+    }
 }
 
 // ------------------------------------------------------------- R40.2, R41.4 (task 21.5)

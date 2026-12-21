@@ -42,6 +42,8 @@ pub enum Rule {
     /// R45.8: the harness bounds cover the Profile_Conformance_Suite
     /// Application's Generated_Config sizes and carry its configuration.
     KaniBounds,
+    /// The Lean translations of the generated tables are current (audit of 2026-12-20, M4).
+    LeanTables,
     /// The build policy table is missing or inconsistent.
     Policy,
     /// A build, test, or tool step failed.
@@ -79,6 +81,7 @@ impl Rule {
             Rule::Proof => "R44.6/R50.2",
             Rule::Kani => "R45.5",
             Rule::KaniBounds => "R45.8",
+            Rule::LeanTables => "LEAN-TABLES",
             Rule::Policy => "BUILD-POLICY",
             Rule::Step => "BUILD-STEP",
             Rule::Generator => "GENERATOR",
