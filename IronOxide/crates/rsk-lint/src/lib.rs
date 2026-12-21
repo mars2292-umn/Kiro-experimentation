@@ -144,17 +144,27 @@ impl Report {
     }
 }
 
-/// The Rust sources under `dir`, skipping `target`, `tests`, `benches`,
-/// and `examples` (not Flight_Build code).
+/// The Rust sources under the crate directory `dir`. Cargo's own
+/// directories beside `src` (`target`, `tests`, `benches`, `examples`) are
+/// not Flight_Build code and are skipped, at the crate's top level only.
+///
+/// The audit of 2026-12-20, H9: until then a directory of one of those
+/// names, or named `gen`, was skipped at any depth, so a module
+/// `src/tests/` or `src/gen/` of a Kernel or Application crate, which is
+/// compiled into the Flight_Build like any other, was never read.
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    sources_at(dir, true, out);
+}
+
+fn sources_at(dir: &Path, top: bool, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if p.is_dir() {
-            if !matches!(name, "target" | "tests" | "benches" | "examples" | "gen") {
-                sources(&p, out);
+            if !(top && matches!(name, "target" | "tests" | "benches" | "examples")) {
+                sources_at(&p, false, out);
             }
         } else if name.ends_with(".rs") {
             out.push(p);
@@ -269,5 +279,42 @@ fn check_profile_version(model_json: &str, report: &mut Report) {
         Some(v) if v == profile_version::PROFILE_VERSION => {}
         Some(v) => report.findings.push(Finding { rule: "R3.5", file: "task_model.json".into(), line: 0, message: format!("the Task_Model records Profile {v}; this Profile_Lint implements Profile {}", profile_version::PROFILE_VERSION) }),
         None => report.findings.push(Finding { rule: "R3.5", file: "task_model.json".into(), line: 0, message: "the Task_Model records no Profile version".into() }),
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    /// The audit of 2026-12-20, H9: only Cargo's directories at the crate's
+    /// top level are skipped; a module directory of the same name under
+    /// `src`, and one named `gen`, are read.
+    #[test]
+    fn only_the_crates_top_level_cargo_directories_are_skipped() {
+        let root = std::env::temp_dir().join(format!("rsk-lint-sources-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let files = [
+            "src/lib.rs",
+            "src/tests/hidden.rs",
+            "src/gen/hidden.rs",
+            "src/examples/hidden.rs",
+            "src/a/benches/hidden.rs",
+            "gen/hidden.rs",
+            "tests/t.rs",
+            "benches/b.rs",
+            "examples/e.rs",
+            "target/x.rs",
+        ];
+        for f in files {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "").unwrap();
+        }
+        let mut out = Vec::new();
+        sources(&root, &mut out);
+        let mut got: Vec<String> = out.iter().map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        got.sort();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got, vec!["gen/hidden.rs", "src/a/benches/hidden.rs", "src/examples/hidden.rs", "src/gen/hidden.rs", "src/lib.rs", "src/tests/hidden.rs"]);
     }
 }

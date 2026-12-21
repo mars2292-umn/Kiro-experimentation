@@ -578,10 +578,30 @@ impl CallGraph {
     /// handler ends in the safe state), so it is charged once per entry
     /// point and never forms part of a cycle (the "at most one panic"
     /// rule; task 12.3's no-panic-path check is to remove it altogether).
+    ///
+    /// The name is matched by its path, not by a part of its text (the
+    /// audit of 2026-12-20, H8): until then any symbol whose text held
+    /// `4core9panicking` or `rust_begin_unwind` was a panic path, so a
+    /// function of the Application in a module `core::panicking` of its own
+    /// crate, or one named `not_rust_begin_unwind`, ended the walk, and
+    /// what it called escaped the stack bound and the scans.
     pub fn is_panic_path(name: &str) -> bool {
-        let d = crate::demangle::demangle(name);
-        // Legacy (`_ZN..`) and v0 (`_R..`, `4core9panicking`) manglings.
-        d.starts_with("core::panicking::") || name.contains("4core9panicking") || name.contains("rust_begin_unwind")
+        if name == "rust_begin_unwind" {
+            return true;
+        }
+        if let Some(rest) = name.strip_prefix("_R") {
+            // v0: the crate first. `core::panicking::*`, or the handler as
+            // rustc names it (`__rustc::rust_begin_unwind`).
+            let ids = crate::scan::v0_idents(rest);
+            return (ids.len() >= 3 && ids[0] == "core" && ids[1] == "panicking") || (ids.len() == 2 && ids[1] == "rust_begin_unwind");
+        }
+        if name.starts_with("_ZN") {
+            // Legacy: the demangled path. The handler is `rust_begin_unwind`
+            // in whichever crate defines it.
+            let d = crate::demangle::demangle(name);
+            return d != name && (d.starts_with("core::panicking::") || d.rsplit("::").next() == Some("rust_begin_unwind"));
+        }
+        false
     }
 
     /// `core::fmt` in either mangling.
@@ -785,6 +805,39 @@ impl CallGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The audit of 2026-12-20, H8: a panic path is `core::panicking::*`
+    /// or the panic handler, by the symbol's path in either mangling; a
+    /// name that only holds their text is an ordinary function.
+    #[test]
+    fn a_panic_path_is_matched_by_its_path_not_by_a_part_of_its_text() {
+        for name in [
+            "rust_begin_unwind",
+            "_RNvCs0_7___rustc17rust_begin_unwind",
+            "_ZN9rsk_entry17rust_begin_unwind17h0000000000000000E",
+            "_RNvNtCs7ldSeZOOJos_4core9panicking18panic_bounds_check",
+            "_RNvNtCs7ldSeZOOJos_4core9panicking9panic_fmt",
+            "_RINvNtCs7ldSeZOOJos_4core9panicking13assert_failedjjECs1234_3app",
+            "_ZN4core9panicking5panic17h0123456789abcdefE",
+        ] {
+            assert!(CallGraph::is_panic_path(name), "{name}");
+        }
+        for name in [
+            // A module `core::panicking` of the Application's own crate.
+            "_ZN3app4core9panicking6decoy17h0123456789abcdefE",
+            "_RNvNtNtCs1234_3app4core9panicking5decoy",
+            // Names that hold the handler's.
+            "not_rust_begin_unwind",
+            "rust_begin_unwind_helper",
+            "_ZN3app21not_rust_begin_unwind17h0123456789abcdefE",
+            "_RNvCs1234_3app21not_rust_begin_unwind",
+            "_RNvNtCs1234_3app1m17rust_begin_unwind",
+            "_ZN4core3fmt5write17h0123456789abcdefE",
+            "Reset",
+        ] {
+            assert!(!CallGraph::is_panic_path(name), "{name}");
+        }
+    }
 
     /// Finding 77 of the audit of 2026-12-05: a function symbol near the
     /// top of the address range is an error before anything is decoded.
