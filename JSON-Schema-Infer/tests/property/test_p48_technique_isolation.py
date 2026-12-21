@@ -25,11 +25,18 @@ With ``rules.exclusion`` disabled no ``not`` and no ``oneOf`` branch of an
 Exclusion_Rule is emitted, no record names the Technique, and every
 ``exclusion_rule`` entry records the Fallback_Behavior, which selects no
 rule.
+
+With ``structure.shared_defs`` disabled every ``$defs`` entry refers to
+itself, and no ``shared_definition`` entry is recorded. With
+``structure.recursion`` disabled no ``$defs`` entry reaches itself through
+references. With both disabled the schema holds no ``$defs``. No record and no
+entry names either while it is disabled.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import json
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -44,13 +51,15 @@ from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.core.provenance import to_json
 from jsinfer.decide.context import every_answer, make_context
 from tests.conftest import write_bundle
-from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, run, run_collections, run_settings
+from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, definition_references, reaches_itself, run, run_collections, run_settings
 
 IMPLEMENTED = sorted(name for name, spec in registry.TECHNIQUES.items() if spec.implemented)
 PATTERN = "values.pattern"
 GROUPS = "groups.fpgrowth_slim"
 TREES = "rules.decision_trees"
 EXCLUSION = "rules.exclusion"
+SHARED = "structure.shared_defs"
+RECURSION = "structure.recursion"
 WITH_A_CONSTRAINT = ("record_or_map", "tuple_or_list")
 """The kinds whose Fallback_Behavior leads to a Constraint, ``properties`` or ``items``: one for each Variant it holds for."""
 
@@ -170,6 +179,13 @@ def test_a_toggle_reaches_its_own_technique_only_and_a_disabled_one_takes_no_par
             recorded[kind] += 1
     for kind in WITH_A_CONSTRAINT:
         assert recorded[kind] >= fallen[kind]
+    refers = definition_references(json.loads(result.schema_bytes))
+    if SHARED in disabled:
+        # The only definitions there are then are those of recursion: each refers to itself, and nothing was compared for extraction.
+        assert all(name in refers[name] for name in refers), refers
+        assert not [entry for entry in result.report["decisions"] + result.report["rejected"] if entry["kind"] == "shared_definition"]
+    if RECURSION in disabled:
+        assert not [name for name in refers if reaches_itself(name, refers)], refers
     if EXCLUSION in disabled:
         # The only `not` there is then is the one in the fallback branch of a Tagged_Union, on its Discriminator.
         assert all(len(tokens) > 2 and tokens[-3] == "properties" for pointer in result.pointers.values() for tokens in [pointer.split("/")] if tokens[-1] == "not")  # noqa: PLR2004

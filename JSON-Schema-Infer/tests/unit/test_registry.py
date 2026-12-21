@@ -162,7 +162,7 @@ def test_a_duplicate_id_in_the_table_fails_at_import(monkeypatch: pytest.MonkeyP
     assert source is not None
     with open(source, encoding="utf-8") as handle:
         text = handle.read()
-    line = '    technique("structure.recursion", "should"),\n'
+    line = '    technique("structure.recursion", "should", implemented=True),\n'
     assert text.count(line) == 1
     namespace = {"__name__": "jsinfer.config._registry_with_duplicate"}
     # dataclasses resolves the annotations of a class through sys.modules[cls.__module__].

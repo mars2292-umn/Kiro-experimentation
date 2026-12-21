@@ -2,7 +2,8 @@
 
 A collection is generated from a schema of the supported keyword grammar, or from one built here that has every kind
 of Judgment_Call, and goes through the Trainer's featurization pass. The same documents, in another order, then go
-through an ordinary run with the plain DecisionEngine and the Decision_Model Techniques on. Its models are stubs:
+through an ordinary run with the plain DecisionEngine and the Decision_Model Techniques on, and, as in the pass, the
+Techniques that work across Paths off. Its models are stubs:
 each keeps the vector the Inferrer hands it and answers with the class the pass had taken at that point, so that both
 runs meet the same views. The two sequences of vectors are equal bit for bit.
 """
@@ -25,7 +26,7 @@ from jsinfer.learn import trainer
 from jsinfer.learn.labels import JUDGMENT_CLASSES
 from jsinfer.learn.synth import Distribution, GeneratedCollection, GeneratorConfig, SchemaExcluded, SyntheticGenerator
 from jsinfer.learn.trainer import EMPTY_BUNDLE, RecordingEngine, featurize_collection, oracle_configuration
-from tests.pipeline_runs import artifact, run
+from tests.pipeline_runs import PATH_BY_PATH, artifact, run
 from tests.strategies import supported_schema_documents
 
 CONFIG = GeneratorConfig(size=Distribution("uniform", {"low": 2, "high": 50}), array_length=Distribution("uniform", {"low": 0, "high": 4}))
@@ -90,7 +91,7 @@ def test_the_trainer_and_the_inferrer_compute_the_same_features(schema: Any, see
     models = {artifact(kind): Scripted(kind, taken[kind]) for kind in JUDGMENT_CLASSES}
     documents = collection.values()
     order.shuffle(documents)
-    plain = run(documents, {"seed": seed, "model_bundle": EMPTY_BUNDLE, "workers": 1}, models)
+    plain = run(documents, {**PATH_BY_PATH, "seed": seed, "model_bundle": EMPTY_BUNDLE, "workers": 1}, models)
     asked = [(entry["kind"], entry["path"]) for entry in plain.result.report["decisions"] if entry["method"] == "decision_model"]
     for kind in JUDGMENT_CLASSES:
         held = [example for example in examples if example.kind == kind]

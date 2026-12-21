@@ -63,6 +63,7 @@ from jsinfer.pipeline.soundness import STAGE as SOUNDNESS
 from jsinfer.pipeline.soundness import Sound, finalize_provenance, flagged_places, run_soundness
 from jsinfer.structure.analyzer import STAGE as STRUCTURE_ANALYZER
 from jsinfer.structure.analyzer import StructureAnalyzer
+from jsinfer.structure.shared_defs import SharedDefinitionPass
 from jsinfer.values.induction import reinduce
 
 __all__ = [
@@ -295,8 +296,7 @@ def _analyze(store: ObservationStore, segments: Sequence[Sequence[int]], ctx: Ct
     for _ in segments:  # one segment, every document; the version task takes the rows of each segment here
         view: View = root_view(store, ctx.flags)
         model = StructureAnalyzer().infer(view, ctx)
-        call_point(ctx, "shared_definition")
-        models.append(model)
+        models.append(SharedDefinitionPass().run(model, model.sites, ctx))
     for kind in ("key", "reference", "fd"):
         call_point(ctx, kind)
     return models

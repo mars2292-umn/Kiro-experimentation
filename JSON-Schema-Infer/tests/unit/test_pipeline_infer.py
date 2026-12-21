@@ -162,7 +162,7 @@ def test_without_their_techniques_outliers_and_versions_fall_back_at_the_root(em
 
 
 @pytest.mark.parametrize(("technique", "stage"), [
-    ("robust.isolation_forest", "Outlier_Detector"), ("robust.change_point", "Version_Detector"), ("structure.recursion", "Structure_Analyzer"),
+    ("robust.isolation_forest", "Outlier_Detector"), ("robust.change_point", "Version_Detector"),
     ("rules.keys", "Structure_Analyzer"), ("rules.fd_ind", "Structure_Analyzer"), ("corpus.nearest_schema", "Schema_Emitter"),
 ])  # fmt: skip
 def test_an_implemented_technique_without_its_step_fails_the_run(monkeypatch: pytest.MonkeyPatch, empty_bundle: Path, technique: str, stage: str) -> None:

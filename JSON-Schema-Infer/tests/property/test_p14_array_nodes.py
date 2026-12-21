@@ -37,6 +37,7 @@ from jsinfer.learn.bundle import ModelBundle
 from jsinfer.pipeline.naive_merge import naive_merge, naive_node
 from jsinfer.structure.arrays import array_node, tuple_or_list
 from tests.conftest import write_bundle
+from tests.pipeline_runs import PATH_BY_PATH
 from tests.strategies import array_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
@@ -68,7 +69,7 @@ def test_array_nodes_match_their_classification(
     off = ([] if model is not None else ["decide.dm_tuple_list"]) + ([] if mdl else ["decide.mdl", "structure.hybrid_record_map"])
     models = {"dm.tuple_or_list.synthetic": Model(model)} if model else {}
     with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE):
-        ctx = make_context(RunConfiguration.resolve({f"techniques.{technique}": False for technique in off}), bundle, models=models)
+        ctx = make_context(RunConfiguration.resolve({**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off}}), bundle, models=models)
         view = root_view(build_store(documents, 3), FlagSet()).elements()
         outcome = tuple_or_list(view, ctx)
         built = array_node(view, outcome, ctx)

@@ -54,7 +54,7 @@ from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure import field_groups
 from jsinfer.structure.nodes import Built
 from tests.conftest import write_bundle
-from tests.pipeline_runs import VALID_THRESHOLDS, run
+from tests.pipeline_runs import PATH_BY_PATH, VALID_THRESHOLDS, run
 from tests.strategies import exclusive_objects, group_objects, implication_objects
 
 Pairs = set[tuple[str, str]]
@@ -105,7 +105,7 @@ def test_emitted_rules_hold_and_are_irredundant(
     bundles: dict[tuple[int, float], ModelBundle], objects: list[dict[str, Any]], mdl: bool, support: int, confidence: float, copies: int, data: st.DataObject
 ) -> None:
     objects = objects * copies  # repeated objects let a rule pay for itself under MDL
-    config = RunConfiguration.resolve({} if mdl else {"techniques.decide.mdl": False})
+    config = RunConfiguration.resolve({**PATH_BY_PATH, **({} if mdl else {"techniques.decide.mdl": False})})
     ctx = make_context(config, bundles[(support, confidence)])
     view = root_view(build_store(objects, 3), FlagSet())
     built = Built(SchemaNode(kw={"type": ["object"]}))
@@ -174,7 +174,7 @@ def analyzed(objects: list[dict[str, Any]], config: RunConfiguration, bundle: Mo
 def test_rules_beside_field_groups_hold_and_are_irredundant(
     bundles: dict[tuple[int, float], ModelBundle], objects: list[dict[str, Any]], mdl: bool, data: st.DataObject
 ) -> None:
-    config = RunConfiguration.resolve({"fpgrowth.min_support": 1, **({} if mdl else {"techniques.decide.mdl": False})})
+    config = RunConfiguration.resolve({**PATH_BY_PATH, "fpgrowth.min_support": 1, **({} if mdl else {"techniques.decide.mdl": False})})
     built, report = analyzed(objects, config, bundles[(1, 0.0)])
     node = built.node
     entries = node.kw.get("dependentRequired", {})
@@ -242,7 +242,7 @@ def test_emitted_exclusion_rules_hold_and_were_selected(
     exclusion_bundles: dict[float, str], planted: tuple[list[dict[str, Any]], list[tuple[str, ...]]], least: float, mdl: bool, groups: bool
 ) -> None:
     objects, _ = planted
-    off = {} if mdl else {"techniques.decide.mdl": False}
+    off = {**PATH_BY_PATH, **({} if mdl else {"techniques.decide.mdl": False})}
     values = {"model_bundle": exclusion_bundles[least], "workers": 1, **off, **({} if groups else {"techniques.groups.fpgrowth_slim": False})}
     result = run(objects, values).result
     document = result.document

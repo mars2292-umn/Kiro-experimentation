@@ -146,8 +146,8 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     # Structure
     # Hybrid partitioning is defined purely as an MDL comparison (4.5), hence the one prerequisite.
     technique("structure.hybrid_record_map", "should", prerequisites=("decide.mdl",)),
-    technique("structure.shared_defs", "should"),
-    technique("structure.recursion", "should"),
+    technique("structure.shared_defs", "should", implemented=True),
+    technique("structure.recursion", "should", implemented=True),
     technique("structure.array_grammar", "could"),
     # Inter-field rules
     technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),

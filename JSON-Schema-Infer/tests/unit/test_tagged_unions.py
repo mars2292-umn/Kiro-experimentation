@@ -325,7 +325,8 @@ def support(record: dict[str, Any]) -> tuple[int, int]:
 
 
 def exactly_one(result: Any, documents: list[Any], ctx: Any) -> bool:
-    compiled = [ctx.validator.compile({"$schema": result.document["$schema"], **branch}) for branch in result.document["anyOf"]]
+    shared = {name: result.document[name] for name in ("$schema", "$defs") if name in result.document}  # a branch may refer to a Shared_Definition
+    compiled = [ctx.validator.compile({**shared, **branch}) for branch in result.document["anyOf"]]
     return all(sum(ctx.validator.is_valid(branch, value) for branch in compiled) == 1 for value in documents)
 
 

@@ -42,6 +42,7 @@ from jsinfer.pipeline.naive_merge import naive_merge, naive_node
 from jsinfer.structure.record_map import closed_or_open, record_or_map
 from jsinfer.structure.variants import find_variants, variant_nodes
 from tests.conftest import write_bundle
+from tests.pipeline_runs import PATH_BY_PATH
 from tests.strategies import variant_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
@@ -74,7 +75,7 @@ def test_variant_branch_emission(
     off += ["decide.dm_record_map", *without] + ([] if mdl else ["decide.mdl", "structure.hybrid_record_map"])
     models = {f"dm.{kind}.synthetic": Model(held) for kind, held in (("merge_or_split", merge_model), ("closed_or_open_record", close_model)) if held}
     with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE):
-        ctx = make_context(RunConfiguration.resolve({f"techniques.{technique}": False for technique in off}), bundle, models=models)
+        ctx = make_context(RunConfiguration.resolve({**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off}}), bundle, models=models)
         view = root_view(build_store(objects, 3), FlagSet())
         record = record_or_map(view, ctx)
         if not record.is_record:

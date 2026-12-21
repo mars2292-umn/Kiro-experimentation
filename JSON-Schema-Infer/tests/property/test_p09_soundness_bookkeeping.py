@@ -63,7 +63,7 @@ def tighten(root: SchemaNode, data: st.DataObject) -> None:
             node.kw["items"] = SchemaNode(boolean=False)
         elif way == "false" and node.kw.get("properties"):
             node.kw["properties"][sorted(node.kw["properties"])[0]] = SchemaNode(boolean=False)
-    root.kw["$defs"] = {"tight": node_from_document({"type": ["integer", "string", "array"], "maxLength": 1, "maxItems": 1})}
+    root.kw.setdefault("$defs", {})["tight"] = node_from_document({"type": ["integer", "string", "array"], "maxLength": 1, "maxItems": 1})
 
 
 def reached(pointer: str, document: Any) -> list[Any] | None:

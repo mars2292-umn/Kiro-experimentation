@@ -34,11 +34,10 @@ from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, KIND, TECHNIQUE, fit_tree
 from jsinfer.io.validator import Validator
 from jsinfer.mdl.codes import CAT, UNI
 from tests.conftest import write_bundle
-from tests.pipeline_runs import VALID_THRESHOLDS, run
+from tests.pipeline_runs import PATH_BY_PATH, VALID_THRESHOLDS, run
 from tests.strategies import tagged_objects
 
 SUPPORTS = (0.05, 0.2, 0.4)
-OFF = {"techniques.structure.shared_defs": False, "techniques.structure.recursion": False}
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +59,7 @@ def keyed(value: Any) -> tuple[str, Any]:
 @given(planted=tagged_objects(), support=st.sampled_from(SUPPORTS), mdl=st.booleans())
 def test_tagged_unions_are_exact(bundles: dict[float, str], planted: tuple[list[dict[str, Any]], str], support: float, mdl: bool) -> None:
     objects, _ = planted
-    values = {**OFF, "model_bundle": bundles[support], "workers": 1, **({} if mdl else {"techniques.decide.mdl": False})}
+    values = {**PATH_BY_PATH, "model_bundle": bundles[support], "workers": 1, **({} if mdl else {"techniques.decide.mdl": False})}
     result = run(objects, values).result
     entries = [entry for entry in result.report["decisions"] if entry["kind"] == KIND and entry["path"] == "$"]
     assert len(entries) <= 1

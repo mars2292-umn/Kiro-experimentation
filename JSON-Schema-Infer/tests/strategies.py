@@ -18,6 +18,9 @@ Schema documents of the Kernel_Fragment
 Collections and Schema_Models
     ``document_collections()``: small lists of documents, of one shape family
     so that inference has something to find.
+    ``shared_collections()``: documents with one substructure at several
+    Paths, near-duplicates of it, and recursive trees, with documents whose
+    trees are deeper than every observed one.
     ``schema_models()``: Schema_Models in the supported keyword grammar, with
     every form of local ``$ref`` (``#``, a pointer into the document, a
     ``$defs`` entry), recursive ones included.
@@ -1688,3 +1691,80 @@ def exclusive_objects(draw: st.DrawFn, max_objects: int = 14) -> tuple[list[dict
         objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
     groups = [alternative for alternatives in sets for alternative in alternatives if len(alternative) > 1]
     return objects * draw(st.integers(1, 6)), groups
+
+
+# ---------------------------------------------------------------------------
+# Repeated substructures and recursive trees (task 46)
+# ---------------------------------------------------------------------------
+
+_ENTITY_FIELDS: dict[str, list[Any]] = {
+    "street": ["1 Main St", "22 Oak Ave", "7 Hill Rd", "350 Fifth Ave"], "zip": ["10001", "94110", "60601"], "lat": [0.5, 12.25, -33.75, 51.5],
+    "floor": [0, 1, 2, 17], "po_box": [True, False], "kind": ["home", "work"],
+}  # fmt: skip
+_ENTITY_KEYS = ["billing", "shipping", "origin", "a/b", "é"]
+_TREE_VALUES = [0, 1, 2, 3, "t", "u"]
+
+
+def _tree(draw: st.DrawFn, form: str, depth: int, values: list[Any], width: int) -> Any:
+    """A tree of exactly ``depth`` levels below its root: a chain through ``next``, or nodes with a list of ``kids``."""
+    node: dict[str, Any] = {"v": draw(st.sampled_from(values))}
+    if form == "chain":
+        node["next"] = _tree(draw, form, depth - 1, values, width) if depth else None
+    else:
+        count = draw(st.integers(1, width)) if depth else 0
+        node["kids"] = [_tree(draw, form, depth - 1 if at == 0 else draw(st.integers(0, depth - 1)), values, width) for at in range(count)]
+    return node
+
+
+@st.composite
+def shared_collections(draw: st.DrawFn, max_documents: int = 10, max_depth: int = 3) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Documents with one substructure at several Paths and, in most draws, a recursive tree; then deeper documents.
+
+    An entity of two to four fields stands under two or three keys of every
+    document, and in some draws in a list as well. In some draws the entity
+    at one key holds one field more in part of the documents, so that the
+    subschemas of the keys share property names and are not equivalent. The
+    tree is a chain through ``next`` that ends in ``null``, or nodes with a
+    list of ``kids`` that is empty at a leaf; its depth is drawn for each
+    document, at most ``max_depth``.
+
+    The second list holds observed documents whose trees are replaced by
+    trees deeper than every observed one, by one to three levels, with node
+    values and widths that were observed. It is empty when no tree was drawn
+    or no tree has a level below its root. The third value is the greatest
+    depth of an observed tree, -1 without one.
+    """
+    names = draw(st.lists(st.sampled_from(sorted(_ENTITY_FIELDS)), min_size=2, max_size=4, unique=True))
+    keys = draw(st.lists(st.sampled_from(_ENTITY_KEYS), min_size=2, max_size=3, unique=True))
+    near = draw(st.booleans())
+    listed = draw(st.booleans())
+    form = draw(st.sampled_from(["chain", "kids", "kids", None]))
+    values = draw(st.lists(st.sampled_from(_TREE_VALUES), min_size=1, max_size=3, unique=True))
+    width = draw(st.integers(1, 2))
+
+    def entity(extra: bool) -> dict[str, Any]:
+        held = {name: draw(st.sampled_from(_ENTITY_FIELDS[name])) for name in names}
+        return {**held, "note": draw(st.sampled_from(["n", "m"]))} if extra else held
+
+    def document(depth: int) -> dict[str, Any]:
+        made: dict[str, Any] = {key: entity(near and at == 0 and draw(st.booleans())) for at, key in enumerate(keys)}
+        if listed:
+            made["stops"] = [entity(False) for _ in range(draw(st.integers(0, 3)))]
+        if form is not None:
+            made["tree"] = _tree(draw, form, depth, values, width)
+        return made
+
+    depths = draw(st.lists(st.integers(0, max_depth), min_size=3, max_size=max_documents))
+    documents = [document(depth) for depth in depths]
+    if form is None or max(depths) == 0:
+        return documents, [], -1 if form is None else 0
+    nodes = [made["tree"] for made in documents]
+    for node in nodes:  # the list grows as it is read: every node of every tree
+        nodes += node.get("kids", []) if form == "kids" else [node["next"]] if node["next"] is not None else []
+    seen = sorted({node["v"] for node in nodes}, key=repr)
+    widest = max((len(node["kids"]) for node in nodes), default=1) if form == "kids" else 1
+    deeper = [
+        {**draw(st.sampled_from(documents)), "tree": _tree(draw, form, max(depths) + more, seen, widest)}
+        for more in draw(st.lists(st.integers(1, 3), min_size=1, max_size=3))
+    ]  # fmt: skip
+    return documents, deeper, max(depths)

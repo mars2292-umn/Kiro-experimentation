@@ -1,19 +1,17 @@
-"""Shared_Definitions and recursion: hashes and sites, names, extraction, cross-Path merges, recursion (tasks 46.1 to 46.5)."""
+"""Shared_Definitions and recursion: hashes and sites, names, extraction, cross-Path merges, recursion, and the pass (tasks 46.1 to 46.6)."""
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import random
 from typing import Any
 
 import pytest
 
-from jsinfer.config import registry
 from jsinfer.config.run_config import RunConfiguration
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import parse, render
-from jsinfer.core.schema_model import SchemaModel, definition_name, definition_ref, node_from_document, walk
+from jsinfer.core.schema_model import ConstraintId, SchemaModel, definition_name, definition_ref, node_from_document, walk
 from jsinfer.core.views import View, root_view
 from jsinfer.io.emit import SchemaEmitter
 from jsinfer.io.validator import Validator
@@ -27,6 +25,7 @@ from jsinfer.structure.shared_defs import (
     ONE_REFERENCE,
     RECURSION,
     SHARED_DEFS,
+    SharedDefinitionPass,
     canonical_hash,
     definition_names,
     extract_equivalent,
@@ -40,18 +39,10 @@ N = 12
 
 
 @pytest.fixture
-def ctx_of(make_ctx, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN001, ANN201
-    """``ctx_of(*off, built=True, models=None, **settings)``: a context in which the two Techniques are implemented and on.
+def ctx_of(make_ctx):  # noqa: ANN001, ANN201
+    """``ctx_of(*off, models=None, **settings)``: a context with the Techniques ``off`` disabled, one worker, and the given settings."""
 
-    ``built=False`` leaves the registry as it is: the Techniques are registered and not implemented, so they are disabled.
-    """
-
-    def build(*off: str, built: bool = True, models: dict[str, Any] | None = None, **settings: Any) -> Any:
-        if built:
-            specs = dict(registry.TECHNIQUES)
-            for name in (SHARED_DEFS, RECURSION):
-                specs[name] = dataclasses.replace(specs[name], implemented=True, default_enabled=True)
-            monkeypatch.setattr(registry, "TECHNIQUES", specs)
+    def build(*off: str, models: dict[str, Any] | None = None, **settings: Any) -> Any:
         config = RunConfiguration.resolve({"workers": 1, **{f"techniques.{name}": False for name in off}, **settings})
         return make_ctx(config, models=models)
 
@@ -305,7 +296,7 @@ def test_a_definition_holds_a_reference_to_another(ctx_of) -> None:
 
 
 def test_nothing_is_extracted_while_the_technique_is_disabled(ctx_of) -> None:
-    for ctx in (ctx_of(built=False), ctx_of(SHARED_DEFS)):
+    for ctx in (ctx_of(SHARED_DEFS, RECURSION), ctx_of(SHARED_DEFS)):
         documents = [nested(i) for i in range(N)]
         model, view = infer(documents, ctx)
         before = json.dumps(document(model))
@@ -483,10 +474,10 @@ def test_the_model_is_the_same_for_every_worker_count(ctx_of) -> None:
     assert seen[0] == seen[1]
 
 
-@pytest.mark.parametrize("how", ["not_built", "disabled", "fallback"])
+@pytest.mark.parametrize("how", ["disabled", "fallback"])
 def test_without_recursion_detection_each_level_is_inline(ctx_of, how: str) -> None:
     # Disabled; or enabled while neither the Merge-or-Split Decision_Model nor description-length selection is in effect.
-    ctx = {"not_built": lambda: ctx_of(built=False), "disabled": lambda: ctx_of(RECURSION), "fallback": lambda: ctx_of("decide.mdl")}[how]()
+    ctx = ctx_of(RECURSION) if how == "disabled" else ctx_of("decide.mdl")
     documents = [{"post": tree(2)} for _ in range(6)]
     model, _ = infer(documents, ctx)
     assert name_definitions(model) == {} and model.definitions == {}
@@ -500,3 +491,89 @@ def test_without_recursion_detection_each_level_is_inline(ctx_of, how: str) -> N
     judged = [entry for entry in entries(ctx, "merge_or_split") if entry.get("details", {}).get("origin") == RECURSION]
     assert [entry["selected"] for entry in judged] == (["split"] * len(judged) if how == "fallback" else [])
     assert (len(judged) > 0) == (how == "fallback")
+
+
+# --- 46.6 the pass ------------------------------------------------------------------------------------
+
+
+def shop(i: int) -> dict[str, Any]:
+    """Two addresses with the same values over the collection, in other documents, and a comment tree."""
+    return {"billing": address(i), "shipping": address((i + 5) % N), "origin": address(i)["geo"], "comments": [tree(i % 3)], "n": i}
+
+
+def passed(documents: list[Any], ctx: Any) -> tuple[SchemaModel, dict[str, Any]]:
+    model, _ = infer(documents, ctx)
+    assert SharedDefinitionPass().run(model, model.sites, ctx) is model
+    return model, document(model)
+
+
+def test_the_pass_extracts_names_and_lists_the_sites_as_pointers(ctx_of) -> None:
+    ctx = ctx_of()
+    documents = [shop(i) for i in range(N)]
+    model, schema = passed(documents, ctx)
+    assert sorted(schema["$defs"]) == ["billing", "geo", "replies"] and sorted(model.definitions) == ["billing", "geo", "replies"]
+    assert schema["properties"]["billing"] == schema["properties"]["shipping"] == {"$ref": "#/$defs/billing"}
+    assert all(valid(schema, documents))
+    adapter.to_root(schema)
+    entry, inner = sorted((entry for entry in entries(ctx, KIND) if entry["selected"] == "extracted"), key=lambda entry: entry["path"])
+    assert inner["details"]["sites"] == ["/$defs/billing/properties/geo", "/properties/origin"] and inner["details"]["definition"] == "geo"
+    details = entry["details"]
+    assert (entry["path"], details["definition"]) == ("$.billing", "billing")
+    assert (details["sites"], details["site_paths"]) == (["/properties/billing", "/properties/shipping"], ["$.billing", "$.shipping"])
+    assert all(model.resolve(site).kw == {"$ref": definition_ref("billing")} for site in details["sites"])
+    # Each `$ref` carries the decision with the instances of its own site, and no record is left without its Constraint.
+    for site in details["sites"]:
+        record = model.provenance[ConstraintId(model.resolve(site).nid, "$ref")]
+        assert (record.technique, record.support.consistent, record.support.total) == (SHARED_DEFS, N, N)
+        assert record.resolution is not None and record.resolution.selected == "extracted"
+    assert sorted(model.provenance) == model.constraints()
+
+
+def test_a_definition_is_inferred_again_from_the_union_of_its_sites(ctx_of) -> None:
+    ctx = ctx_of()
+    model, schema = passed([shop(i) for i in range(N)], ctx)
+    body = model.resolve("/$defs/billing")
+    # The decisions of the body stand on the objects of both sites, and so do the entries of the report at its Path.
+    closed = model.provenance[ConstraintId(body.nid, "additionalProperties")]
+    assert closed.resolution is not None and closed.resolution.selected == "closed"
+    (entry,) = [entry for entry in entries(ctx, "closed_or_open_record") if entry["path"] == "$.billing"]
+    assert {candidate["n_scored"] for candidate in entry["candidates"]} == {2 * N}
+    # The body is what the union gives: each city stands twice in it, so the cities are a Closed_Enum, which one site alone does not give.
+    (judged,) = [entry for entry in entries(ctx, "closed_or_open_enum") if entry["path"] == "$.billing.city"]
+    assert judged["selected"] == "closed" and len(schema["$defs"]["billing"]["properties"]["city"]["enum"]) == N
+    alone, _ = infer([{"billing": address(i)} for i in range(N)], ctx_of())
+    assert "enum" not in document(alone)["properties"]["billing"]["properties"]["city"]
+    # The reference the body held to another definition stands where it stood.
+    assert schema["$defs"]["billing"]["properties"]["geo"] == schema["properties"]["origin"] == {"$ref": "#/$defs/geo"}
+    assert all(valid(schema, [shop(i) for i in range(N)]))
+
+
+def test_replacing_a_site_removes_exactly_its_entries(ctx_of) -> None:
+    def keyed(ctx: Any) -> list[tuple[str, str, str]]:
+        report = ctx.report.build()
+        return sorted((section, entry["kind"], entry["path"]) for section in ("decisions", "rejected") for entry in report[section])
+
+    def below(held: list[tuple[str, str, str]], path: str) -> list[tuple[str, str, str]]:
+        return [entry for entry in held if entry[2] == path or entry[2].startswith(path + ".")]
+
+    both, one, joined = ctx_of(), ctx_of(), ctx_of()
+    passed([shop(i) for i in range(N)], both)
+    passed([{key: value for key, value in shop(i).items() if key != "shipping"} for i in range(N)], one)
+    passed([{"billing": shop(i)[key]} for key in ("billing", "shipping") for i in range(N)], joined)
+    with_two, with_one = keyed(both), keyed(one)
+    # Nothing is left at the site that was replaced. The first site holds the entries of the one inference of the body,
+    # which are those of a Path that holds the objects of both sites.
+    assert below(with_two, "$.shipping") == []
+    own = [entry for entry in below(with_two, "$.billing") if entry[1] != KIND]
+    assert own == [entry for entry in below(keyed(joined), "$.billing") if entry[1] != KIND] and own != below(with_one, "$.billing")
+    # What the run recorded elsewhere is what it records without the second site.
+    elsewhere = [entry for entry in with_two if not below([entry], "$.billing") and entry[1] != KIND]
+    assert elsewhere == [entry for entry in with_one if not below([entry], "$.billing") and entry[1] != KIND]
+
+
+def test_the_pass_leaves_a_model_alone_while_both_techniques_are_disabled(ctx_of) -> None:
+    ctx = ctx_of(SHARED_DEFS, RECURSION)
+    model, _ = infer([shop(i) for i in range(N)], ctx)
+    before, entries_before = document(model), ctx.report.build()
+    assert SharedDefinitionPass().run(model, model.sites, ctx) is model
+    assert document(model) == before and "$defs" not in before and ctx.report.build() == entries_before and model.definitions == {}

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
@@ -59,6 +60,10 @@ CAUSES: Final = (
 FORMAT_ORACLE: Final = "jsonschema-rs"
 STAGE: Final = "Certify"
 CHUNK: Final = 1_000
+CHECK_FRAMES: Final = 20_000
+"""The interpreter's recursion limit while the Kernel checks a chunk. The compiled ``Check`` recurses once for each
+level of a document and once more for each ``$ref`` it follows, some ten frames a step: a document at the deepest
+nesting ingestion accepts, read by a definition that refers to itself, needs more than the interpreter's default."""
 """Documents checked per work unit. Each unit converts and admits the schema once, which for one of 1,756 keywords was
 measured at what 100 of its documents take."""
 
@@ -254,9 +259,14 @@ _Unit = tuple[Any, list[tuple[int, bytes]], int]
 def _check_unit(unit: _Unit) -> tuple[int, list[tuple[int, str, str]]]:
     """How many documents of a chunk the schema rejects, and the first of them with their pointers."""
     document, documents, limit = unit
-    answers = adapter.check_all(
-        adapter.to_root(document), [adapter.to_json(parse_document(raw)[0]) for _, raw in documents], adapter.oracles(Validator())
-    )  # fmt: skip
+    frames = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(frames, CHECK_FRAMES))
+    try:
+        answers = adapter.check_all(
+            adapter.to_root(document), [adapter.to_json(parse_document(raw)[0]) for _, raw in documents], adapter.oracles(Validator())
+        )  # fmt: skip
+    finally:
+        sys.setrecursionlimit(frames)
     rejected = [(index, *answer) for (index, _), answer in zip(documents, answers, strict=True) if answer is not None]
     return len(rejected), rejected[:limit]  # type: ignore[return-value]
 

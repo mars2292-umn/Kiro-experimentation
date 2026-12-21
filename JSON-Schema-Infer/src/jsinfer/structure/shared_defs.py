@@ -19,9 +19,17 @@ one definition from the union of the two views. A definition made by an
 earlier merge is a site of later ones, so three near-duplicates end as one
 definition, and the definition nothing refers to any more is pruned.
 
-**Equivalence extraction** (8.1, 8.2, 8.6; ``extract_equivalent``).
-Structurally equivalent subschemas at two or more Paths become one
-definition when the model is strictly shorter in bits with it.
+**Equivalence extraction** (8.1, 8.2, 8.6; ``extract``). Structurally
+equivalent subschemas at two or more Paths become one definition when the
+model is strictly shorter in bits with it.
+
+``SharedDefinitionPass`` runs the last two on the model of a segment, names
+the definitions, infers each extracted one once more from the union of its
+sites' views (``reinfer``), so that its Constraints, records and report
+entries speak of every referencing Path, and then records the
+``shared_definition`` decisions with the final names and the pointers of
+the ``$ref``s. What a replaced subschema's analysis recorded in the report
+is forgotten with it, by the range of entries its node holds.
 
 The union of sites or levels is judged in one way (``judge_union``). Its
 objects are grouped by Object_Signature, each signature going to the site or
@@ -63,6 +71,7 @@ from jsinfer.config import resources
 from jsinfer.core.jsonvalue import JType
 from jsinfer.core.paths import ELEM_STEP, KEY, Path, Step, key_step, render
 from jsinfer.core.provenance import CandidateScore, ProvenanceRecord, Resolution, Support, to_json
+from jsinfer.core.report import ReportBuilder
 from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, constraints_of, definition_name, definition_ref, walk
 from jsinfer.core.views import View
 from jsinfer.decide.engine import Candidate, DecisionPoint, RecordTemplate
@@ -70,7 +79,7 @@ from jsinfer.io.emit import subschema_bytes
 from jsinfer.learn.features import featurize
 from jsinfer.mdl.scorer import Score
 from jsinfer.pipeline.naive_merge import naive_node
-from jsinfer.structure.nodes import Analyzed, Definition, Reference
+from jsinfer.structure.nodes import Analyzed, Built, Definition, Reference
 from jsinfer.structure.variants import KIND as GROUPING_KIND
 from jsinfer.structure.variants import MERGE_KIND, MERGED, SPLIT, canonical_labels, object_signatures
 
@@ -224,12 +233,18 @@ def _definitions(root: SchemaNode) -> dict[str, SchemaNode]:
     return held if isinstance(held, dict) else {}
 
 
-def _discard(model: SchemaModel, node: SchemaNode) -> list[int]:
-    """Forget what the model records about a subschema that left it; returns the ids of its nodes."""
+def _discard(model: SchemaModel, node: SchemaNode, report: ReportBuilder | None = None) -> list[int]:
+    """Forget what the model records about a subschema that left it; returns the ids of its nodes.
+
+    With ``report``, the entries the analysis of each of its nodes recorded are forgotten too: exactly those, by
+    the range each node holds, so that the report describes the schema as it is emitted.
+    """
     gone = []
     for _, below in walk(node):
         gone.append(below.nid)
-        model.sites.pop(below.nid, None)
+        held = model.sites.pop(below.nid, None)
+        if report is not None and held is not None and held.entries is not None:
+            report.forget_between(*held.entries)
         for constraint in constraints_of(below):
             model.provenance.pop(constraint, None)
     return gone
@@ -278,8 +293,8 @@ def _referring(node: SchemaNode, *, defs: bool = True) -> list[tuple[str, Schema
     return found
 
 
-def prune(model: SchemaModel) -> list[str]:
-    """Remove the definitions nothing refers to any more, with what the model records about them; returns their names."""
+def prune(model: SchemaModel, report: ReportBuilder | None = None) -> list[str]:
+    """Remove the definitions nothing refers to any more, with what the model (and ``report``) records about them; returns their names."""
     defs = _definitions(model.root)
     reached: dict[str, None] = {}
     waiting = [name for name, _ in _referring(model.root, defs=False)]
@@ -291,16 +306,16 @@ def prune(model: SchemaModel) -> list[str]:
         waiting += [inner for inner, _ in _referring(defs[name])]
     removed = [name for name in sorted(defs) if name not in reached and name in model.definitions]
     for name in removed:
-        _discard(model, defs.pop(name))
+        _discard(model, defs.pop(name), report)
         del model.definitions[name]
     if not defs:
         model.root.kw.pop("$defs", None)
     return removed
 
 
-def name_definitions(model: SchemaModel) -> dict[str, str]:
+def name_definitions(model: SchemaModel, report: ReportBuilder | None = None) -> dict[str, str]:
     """Give every Shared_Definition of the model its name (8.5) and rewrite the ``$ref``s; returns old name to new."""
-    prune(model)
+    prune(model, report)
     defs = _definitions(model.root)
     old = sorted(model.definitions)
     if not old:
@@ -558,7 +573,7 @@ def _merge(model: SchemaModel, pair: tuple[_ObjectSite, _ObjectSite], judged: Ju
             reference = Reference(SchemaNode(), site.first, len(site.view))
             positions[site.node.nid].put(reference.node)
             definition.references.append(reference)
-            _discard(model, site.node)
+            _discard(model, site.node, ctx.report)
     name = install(model, [*built.definitions, definition])[-1]
     for site in pair:
         if site.name is not None:
@@ -568,7 +583,7 @@ def _merge(model: SchemaModel, pair: tuple[_ObjectSite, _ObjectSite], judged: Ju
                 if target == site.name and id(node) in earlier:
                     definition.references.append(earlier[id(node)])
                     _refer(model, name, definition, earlier[id(node)])
-    prune(model)
+    prune(model, ctx.report)
 
 
 def merge_sites(model: SchemaModel, ctx: InferenceContext) -> int:
@@ -614,13 +629,32 @@ class _Compared:
     def details(self) -> dict[str, Any]:
         return {"hash": self.digest, "keywords": list(self.keywords), "site_paths": [render(site.path) for site in self.sites]}
 
+    def candidate(self) -> dict[str, Any]:
+        return {"hash": self.digest, "keywords": list(self.keywords)}
 
-def _resolve(compared: _Compared, view: View, ctx: InferenceContext) -> RecordTemplate:
+
+@dataclass(eq=False)
+class Extraction:
+    """What equivalence extraction did to a model, before the report says so (``record_extraction``)."""
+
+    view: View  # the documents of the model
+    kept: dict[str, _Compared] = field(default_factory=dict)  # the definitions made, by provisional name
+    views: dict[str, list[View]] = field(default_factory=dict)  # the view of every site of each definition made
+    rejected: list[_Compared] = field(default_factory=list)  # left inline: the model is not shorter
+    inlined: list[_Compared] = field(default_factory=list)  # put back inline: one reference was left
+
+    @property
+    def made(self) -> int:
+        return len(self.kept)
+
+
+def _resolve(compared: _Compared, view: View, ctx: InferenceContext, extra: Mapping[str, Any] | None = None) -> RecordTemplate:
     candidates = [
         Candidate(None, (0,), None, INLINE, score=compared.inline),
         Candidate(SHARED_DEFS, (1,), None, EXTRACTED, score=compared.extracted),
     ]
-    decision = ctx.engine.resolve(DecisionPoint(KIND, compared.sites[0].path, compared.details()), candidates, view)  # type: ignore[union-attr]
+    details = {**compared.details(), **(extra or {})}
+    decision = ctx.engine.resolve(DecisionPoint(KIND, compared.sites[0].path, details), candidates, view)  # type: ignore[union-attr]
     assert (decision.outcome == EXTRACTED) == (compared.extracted.total < compared.inline.total)
     return decision.template
 
@@ -657,8 +691,8 @@ def _extract(model: SchemaModel, sites: Sequence[Site], positions: Mapping[int, 
             number += 1
         name = f"{PROVISIONAL}{number}"
         defs[name] = body.node
-    references = [Reference(SchemaNode(kw={"$ref": definition_ref(name)}), site.path, site.count) for site in sites if site is not body or not defined]
     replaced = [site for site in sites if site is not body or not defined]
+    references = [Reference(SchemaNode(kw={"$ref": definition_ref(name)}), site.path, site.count) for site in replaced]
     for site, reference in zip(replaced, references, strict=True):
         positions[site.node.nid].put(reference.node)
 
@@ -673,21 +707,19 @@ def _extract(model: SchemaModel, sites: Sequence[Site], positions: Mapping[int, 
     return name, references, undo
 
 
-def _inline_single(model: SchemaModel, kept: dict[str, tuple[_Compared, tuple[Any, Any]]], ctx: InferenceContext) -> int:
-    """Put back inline each definition of ``kept`` that one ``$ref`` names; returns how many there were.
+def _inline_single(model: SchemaModel, extraction: Extraction) -> None:
+    """Put back inline each definition made by the extraction that one ``$ref`` names.
 
     The sites of an extracted subschema may lie in copies of a larger one that is extracted afterwards, which
-    leaves one copy and one reference. The model is strictly shorter with that subschema inline again, so its
-    ``extracted`` entry is forgotten and it is recorded as rejected.
+    leaves one copy and one reference. The model is strictly shorter with that subschema inline again.
     """
-    undone = 0
     while True:
         naming: dict[str, list[SchemaNode]] = {}
         for name, node in _referring(model.root):
             naming.setdefault(name, []).append(node)
-        single = [name for name in sorted(kept) if len(naming.get(name, ())) == 1]
+        single = [name for name in sorted(extraction.kept) if len(naming.get(name, ())) == 1]
         if not single:
-            return undone
+            return
         name, (node,) = single[0], naming[single[0]]
         defs = _definitions(model.root)
         _positions(model.root)[node.nid].put(defs.pop(name))
@@ -695,38 +727,36 @@ def _inline_single(model: SchemaModel, kept: dict[str, tuple[_Compared, tuple[An
         del model.definitions[name]
         if not defs:
             model.root.kw.pop("$defs", None)
-        compared, (first, last) = kept.pop(name)
-        ctx.report.forget_between(first, last)
-        ctx.report.rejected(KIND, compared.sites[0].path, {"hash": compared.digest, "keywords": list(compared.keywords)}, ONE_REFERENCE, details=compared.details())
-        undone += 1
+        extraction.inlined.append(extraction.kept.pop(name))
+        del extraction.views[name]
 
 
-def extract_equivalent(model: SchemaModel, view: View, ctx: InferenceContext) -> int:
-    """Extract structurally equivalent subschemas where that shortens the model (8.1, 8.2, 8.6); returns how many definitions it leaves.
+def extract(model: SchemaModel, view: View, ctx: InferenceContext) -> Extraction:
+    """Extract structurally equivalent subschemas where that shortens the model (8.1, 8.2, 8.6).
 
     ``view`` holds the documents the model describes. A candidate is a subschema of two or more keywords at two
     or more distinct Paths. Its two description lengths are those of the whole model, with the definitions
     extracted so far, on the documents: the data bits are the same in both, a ``$ref`` costs ``UNI(D)`` and
-    ``$defs`` costs ``LN0(D)`` and the definitions. The ``shared_definition`` Decision_Point selects the
-    extracted form only when it is strictly shorter. Each round indexes the model again, so that a subschema
-    which holds an extracted one is a candidate in turn; a round that extracts nothing is the last, and so is
-    round ``shared_defs.max_rounds``. What the last round leaves inline is recorded as rejected, with its Paths
-    and both lengths. A definition that one reference names in the end is inline again (``_inline_single``).
+    ``$defs`` costs ``LN0(D)`` and the definitions. The extracted form is taken only when it is strictly
+    shorter. Each round indexes the model again, so that a subschema which holds an extracted one is a
+    candidate in turn; a round that extracts nothing is the last, and so is round ``shared_defs.max_rounds``.
+    A definition that one reference names in the end is inline again (``_inline_single``).
 
-    Nothing is done while ``structure.shared_defs`` is not in effect (8.7).
+    The report entries of the replaced sites are forgotten here; the decisions are recorded by
+    ``record_extraction``, once the definitions have their names. Nothing is done while
+    ``structure.shared_defs`` is not in effect (8.7).
     """
+    extraction = Extraction(view)
     if not ctx.in_effect(SHARED_DEFS, KIND)[0]:  # type: ignore[misc]
-        return 0
+        return extraction
     scorer = ctx.scorer
     assert scorer is not None
     most, rounds = int(ctx.resources.read(resources.SHARED_DEFS_MAX_SITES)), int(ctx.resources.read(resources.SHARED_DEFS_MAX_ROUNDS))
     data: tuple[float, float, int] | None = None
-    rejected: list[_Compared] = []
-    kept: dict[str, tuple[_Compared, tuple[Any, Any]]] = {}  # the definitions made here, each with its entry in the report
     for _ in range(rounds):
         positions = _positions(model.root)
         gone: dict[int, None] = {}
-        rejected, extracted = [], False
+        extraction.rejected, extracted = [], False
         for digest, indexed in site_index(model, most=most).items():
             sites = _replaceable(indexed, positions, gone, model.root)
             if len(dict.fromkeys(site.path for site in sites)) < 2:  # noqa: PLR2004
@@ -739,29 +769,183 @@ def extract_equivalent(model: SchemaModel, view: View, ctx: InferenceContext) ->
             compared = _Compared(digest, tuple(sites), keywords, inline, Score(scorer.model_bits(model.root), data[0], data[1], data[2], len(view)))
             if not compared.extracted.total < compared.inline.total:
                 undo()
-                rejected.append(compared)
+                extraction.rejected.append(compared)
                 continue
-            first = ctx.report.mark()
-            template = _resolve(compared, view, ctx)
             definition = model.definitions.get(name)
             if definition is None:
-                definition = model.definitions[name] = Definition(sites[0].node, [], ((sites[0].path, sites[0].count),), SHARED_DEFS, template)
-                kept[name] = (compared, (first, ctx.report.mark()))
+                # Its record template is the decision's, which `record_extraction` resolves.
+                definition = model.definitions[name] = Definition(sites[0].node, [], ((sites[0].path, sites[0].count),), SHARED_DEFS, None)  # type: ignore[arg-type]
+                extraction.kept[name] = compared
+                extraction.views[name] = [sites[0].view]
             for reference in references:
                 definition.references.append(reference)
-                _refer(model, name, definition, reference)
+                if name not in extraction.kept:
+                    _refer(model, name, definition, reference)  # a definition a merge or a recursion made: its decision stands
             body = _definitions(model.root)[name]
             for site in sites:
                 if site.node is not body:
-                    gone.update(dict.fromkeys(_discard(model, site.node)))
+                    gone.update(dict.fromkeys(_discard(model, site.node, ctx.report)))
                     if (site.path, site.count) not in definition.sites:
                         definition.sites = (*definition.sites, (site.path, site.count))
+                    if name in extraction.views:
+                        extraction.views[name].append(site.view)
             extracted = True
         if not extracted:
             break
-    for compared in rejected:
-        _resolve(compared, view, ctx)
+    _inline_single(model, extraction)
+    return extraction
+
+
+_BRANCHES: Final = ("anyOf", "oneOf", "allOf")
+"""The keywords whose subschemas have no position of their own: the branches of two inferences need not be in one order."""
+
+
+def _is_reference(node: SchemaNode) -> bool:
+    return node.boolean is None and definition_name(node.kw.get("$ref")) is not None
+
+
+def _kept_references(body: SchemaNode, fresh: SchemaNode) -> list[tuple[_Position, SchemaNode, SchemaNode]] | None:
+    """Where the references of a definition's body stand in the same subschema inferred afresh.
+
+    Each is given as the position in the fresh tree, the body's ``$ref`` node, and the fresh subschema that
+    stands there. ``None`` when a reference of the body has no place in the fresh tree: it stands under a
+    subschema the fresh tree lacks, or in a branch of an ``anyOf``.
+    """
+    found: list[tuple[_Position, SchemaNode, SchemaNode]] = []
+    waiting = [(body, fresh)]
+    while waiting:
+        old, new = waiting.pop()
+        if _is_reference(old):
+            return None  # the body is itself a reference: there is nothing to infer in its place
+        below = dict(new.children()) if new.boolean is None else {}
+        for tokens, child in old.children():
+            if tokens[0] == "$defs":
+                continue
+            if tokens not in below or tokens[0] in _BRANCHES:
+                if any(_is_reference(inner) for _, inner in walk(child)):
+                    return None
+            elif _is_reference(child):
+                item: str | int | None = None
+                if len(tokens) > 1:
+                    item = int(tokens[1]) if isinstance(new.kw[tokens[0]], list) else tokens[1]
+                found.append((_Position(new, tokens[0], item), child, below[tokens]))
+            else:
+                waiting.append((child, below[tokens]))
+    return found
+
+
+def reinfer(model: SchemaModel, name: str, views: Sequence[View], ctx: InferenceContext) -> bool:
+    """Infer an extracted definition once more, from the union of its sites' views; returns whether its body was replaced.
+
+    The subschema inferred from the union becomes the body, so its Constraints, their Provenance_Records and
+    the report entries at its Path, which is the Path of its first site, all speak of the Observations of every
+    referencing Path. The references the body held to other definitions are put back where they stood, and
+    what the fresh analysis recorded for the subschemas in their places is forgotten. What the first site
+    recorded alone is forgotten with the old body.
+
+    The body is left as the first site inferred it, with its records and entries, in two cases: the union is
+    found to be a recursion, which no site alone was, or a reference of the body has no place in the fresh
+    subschema.
+    """
+    from jsinfer.structure.analyzer import StructureAnalyzer  # noqa: PLC0415 - the analyzer imports this module
+
+    defs = _definitions(model.root)
+    body = defs[name]
+    union = views[0]
+    for view in views[1:]:
+        union = union.union(view)
+    report = ctx.report
+    first = report.mark()
+    built = StructureAnalyzer().walk(union, ctx)
+    kept = None if built.definitions else _kept_references(body, built.node)
+    if kept is None:
+        report.forget_between(first, report.mark())
+        return False
+    # The old body leaves the model, short of its references.
+    moved = {reference.nid: None for _, reference, _ in kept}
+    earlier = model.sites.get(body.nid)
+    if earlier is not None and earlier.entries is not None:
+        report.forget_between(*earlier.entries)  # what the first site recorded alone
+    for _, old in walk(body):
+        if old.nid not in moved:
+            model.sites.pop(old.nid, None)
+            for constraint in constraints_of(old):
+                model.provenance.pop(constraint, None)
+    # The fresh one takes its place, with the references where they stood.
+    for position, reference, replaced in kept:
+        for _, gone in walk(replaced):
+            held = built.analyzed.get(gone.nid)
+            if held is not None and held.entries is not None:
+                report.forget_between(*held.entries)
+        position.put(reference)
+    live = {node.nid: None for _, node in walk(built.node)}
+    model.provenance.update({constraint: record for constraint, record in built.records.items() if constraint.nid in live and constraint.nid not in moved})
+    model.sites.update({nid: held for nid, held in built.analyzed.items() if nid in live})
+    defs[name] = model.definitions[name].body = built.node
+    return True
+
+
+def record_extraction(model: SchemaModel, extraction: Extraction, ctx: InferenceContext, renamed: Mapping[str, str] | None = None) -> None:
+    """Resolve the ``shared_definition`` Decision_Point of every candidate the extraction compared, and record it.
+
+    An extracted candidate's entry names its definition and lists its sites as the JSON Pointers of the
+    ``$ref``s in the model as it is now, and as rendered Paths; each ``$ref`` gets the decision as its record,
+    with the instances of its own site as Support. A candidate left inline, or put back inline, gets its entry
+    and a ``rejected`` entry with its Paths and both lengths (8.6). ``renamed`` maps the provisional names of the
+    definitions to the names they have now.
+    """
+    pointers: dict[int, str] = {node.nid: pointer for pointer, node in walk(model.root)}
+    naming: dict[str, list[SchemaNode]] = {}
+    for name, node in _referring(model.root):
+        naming.setdefault(name, []).append(node)
+    for provisional in sorted(extraction.kept):
+        compared = extraction.kept[provisional]
+        name = (renamed or {}).get(provisional, provisional)
+        definition = model.definitions[name]
+        live = {node.nid: None for node in naming.get(name, ())}
+        definition.references = [reference for reference in definition.references if reference.node.nid in live]
+        sites = sorted(pointers[reference.node.nid] for reference in definition.references)
+        definition.template = _resolve(compared, extraction.view, ctx, {"definition": name, "sites": sites})
+        for reference in definition.references:
+            _refer(model, name, definition, reference)
+    for compared, reason in (*((held, NOT_SHORTER) for held in extraction.rejected), *((held, ONE_REFERENCE) for held in extraction.inlined)):
         lengths = {"inline_bits": compared.inline.total, "extracted_bits": compared.extracted.total}
-        ctx.report.rejected(KIND, compared.sites[0].path, {"hash": compared.digest, "keywords": list(compared.keywords)}, NOT_SHORTER, details={**compared.details(), **lengths})
-    _inline_single(model, kept, ctx)
-    return len(kept)
+        if reason == NOT_SHORTER:
+            _resolve(compared, extraction.view, ctx)
+        ctx.report.rejected(KIND, compared.sites[0].path, compared.candidate(), reason, details={**compared.details(), **lengths})
+
+
+def extract_equivalent(model: SchemaModel, view: View, ctx: InferenceContext) -> int:
+    """``extract`` and ``record_extraction`` in one step, under the provisional names; returns how many definitions were made."""
+    extraction = extract(model, view, ctx)
+    record_extraction(model, extraction, ctx)
+    return extraction.made
+
+
+# ---------------------------------------------------------------------------
+# 46.6 The pass
+# ---------------------------------------------------------------------------
+
+
+class SharedDefinitionPass:
+    """The Shared_Definition pass of a run: after the walk of a segment, before the soundness check. It holds no state."""
+
+    def run(self, model: SchemaModel, views: Mapping[int, Analyzed], ctx: InferenceContext) -> SchemaModel:
+        """Cross-Path merges, then equivalence extraction, then the names (8.1 to 8.7).
+
+        ``views`` is what the walk analyzed each node from. The recursive definitions the walk made are in the
+        model already, under provisional names. Each extracted definition is inferred once more from the union
+        of its sites' views, and the decisions of the extraction are recorded last, when the ``$ref``s have their
+        final pointers. While neither Technique is in effect the model comes back as it was.
+        """
+        if views is not model.sites:
+            model.sites = dict(views)
+        merge_sites(model, ctx)
+        whole = model.sites.get(model.root.nid)
+        extraction = extract(model, whole.view, ctx) if whole is not None else None
+        renamed = name_definitions(model, ctx.report)
+        if extraction is not None:
+            for provisional in sorted(extraction.kept):
+                reinfer(model, renamed[provisional], extraction.views[provisional], ctx)
+            record_extraction(model, extraction, ctx, renamed)
+        return model

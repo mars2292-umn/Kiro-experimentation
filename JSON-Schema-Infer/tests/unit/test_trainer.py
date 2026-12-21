@@ -25,6 +25,7 @@ from jsinfer.learn.labels import JUDGMENT_CLASSES, derive_labels
 from jsinfer.learn.synth import Distribution, GeneratedCollection, GeneratorConfig, SampledParams
 from jsinfer.learn.synth_values import SplitRefusal
 from jsinfer.learn.trainer import (
+    CROSS_PATH_TECHNIQUES,
     EMPTY_BUNDLE,
     FeaturizationError,
     RecordingEngine,
@@ -205,9 +206,11 @@ def test_a_run_that_fails_in_a_worker_is_named_too() -> None:
 
 def test_the_oracle_configuration(all_techniques) -> None:
     config = oracle_configuration(17)
-    models = sorted(technique for technique, on in config.techniques.items() if not on)
-    assert models == ["decide.dm_closed_enum", "decide.dm_closed_record", "decide.dm_merge_split", "decide.dm_record_map", "decide.dm_tuple_list"]
-    assert (config.seed, config.workers, config.model_bundle) == (17, 1, EMPTY_BUNDLE) and len(registry.TECHNIQUES) > len(models)
+    off = sorted(technique for technique, on in config.techniques.items() if not on)
+    models = ["decide.dm_closed_enum", "decide.dm_closed_record", "decide.dm_merge_split", "decide.dm_record_map", "decide.dm_tuple_list"]
+    # The Decision_Models, and the two Techniques that work across Paths: a label is the answer at one Path.
+    assert off == [*models, "structure.recursion", "structure.shared_defs"] and tuple(off[-2:]) == tuple(sorted(CROSS_PATH_TECHNIQUES))
+    assert (config.seed, config.workers, config.model_bundle) == (17, 1, EMPTY_BUNDLE) and len(registry.TECHNIQUES) > len(off)
     bundle = ModelBundle.open(EMPTY_BUNDLE)
     assert (bundle.bundle_id, bundle.artifact_names(), bundle.threshold_names()) == ("empty", [], [])
 

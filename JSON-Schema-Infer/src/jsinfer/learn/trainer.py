@@ -100,6 +100,11 @@ EXCLUSION_CAUSES: Final = (UNKNOWN_LABEL, NO_OBSERVATION)
 TRAINING_SPLITS: Final = (TRAIN, VAL)
 
 
+CROSS_PATH_TECHNIQUES: Final = ("structure.shared_defs", "structure.recursion")
+"""Off in every run the Trainer makes: their Judgment_Calls cross Paths and carry no planted label, and a merge
+would move the calls of a Path off the Paths of the source schema."""
+
+
 def model_technique(kind: JudgmentKind) -> str:
     """The Technique that asks the Decision_Model of a Judgment_Call kind."""
     (found,) = [technique for technique in registry.decision_point(kind).serving if technique.startswith("decide.dm_")]
@@ -110,11 +115,13 @@ def oracle_configuration(seed: int, settings: Mapping[str, int | float] | None =
     """The Run_Configuration of every inference run the Trainer makes.
 
     It uses no trained artifact and no Learned_Threshold, whatever the default Model_Bundle holds. The
-    Decision_Model Techniques are off and every other one is at its default. ``settings`` are the
+    Decision_Model Techniques are off, and so are the two Techniques that work across Paths
+    (``CROSS_PATH_TECHNIQUES``); every other one is at its default. ``settings`` are the
     Resource_Parameters of the training configuration, without ``workers``.
     """
     models = {TECHNIQUES_PREFIX + model_technique(kind): False for kind in JUDGMENT_CLASSES}
-    return RunConfiguration.resolve({**(settings or {}), "seed": seed, "model_bundle": EMPTY_BUNDLE, resources.WORKERS: 1, **models})
+    across = dict.fromkeys((TECHNIQUES_PREFIX + technique for technique in CROSS_PATH_TECHNIQUES), False)
+    return RunConfiguration.resolve({**(settings or {}), "seed": seed, "model_bundle": EMPTY_BUNDLE, resources.WORKERS: 1, **models, **across})
 
 
 # ---------------------------------------------------------------------------

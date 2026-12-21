@@ -3,8 +3,8 @@
 ``run`` calls ``run_pipeline`` with three places a test may reach into:
 stub Decision_Models stand in for the bundle's, documents can be flagged as
 the Outlier_Detector will flag them (task 48), and the model the
-Structure_Analyzer returns can be changed before the soundness stage sees
-it. Everything else is the run itself.
+Structure_Analyzer stage returns, after its pass over the Shared_Definitions,
+can be changed before the soundness stage sees it. Everything else is the run itself.
 """
 
 from __future__ import annotations
@@ -19,16 +19,17 @@ from hypothesis import strategies as st
 
 from jsinfer.config import resources
 from jsinfer.config.resources import ResourceReader
-from jsinfer.config.run_config import RunConfiguration
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
 from jsinfer.config.thresholds import ThresholdReader
 from jsinfer.core.provenance import BASELINE_RULES, ProvenanceRecord, Support, fallback_technique
-from jsinfer.core.schema_model import SchemaModel, escape_token
+from jsinfer.core.schema_model import SchemaModel, definition_name, escape_token
 from jsinfer.core.views import FlagSet
 from jsinfer.decide.context import make_context
 from jsinfer.pipeline import infer
 from jsinfer.pipeline.infer import Emission, InferenceResult, ValueSource, run_pipeline
-from jsinfer.structure.analyzer import StructureAnalyzer
-from tests.strategies import document_collections, json_values, setting_values, tagged_objects, variant_collections
+from jsinfer.learn.trainer import CROSS_PATH_TECHNIQUES
+from jsinfer.structure.shared_defs import SharedDefinitionPass
+from tests.strategies import document_collections, json_values, schema_object_pointers, setting_values, shared_collections, tagged_objects, variant_collections
 
 JUDGMENTS = {
     "decide.dm_record_map": "record_or_map", "decide.dm_closed_record": "closed_or_open_record", "decide.dm_tuple_list": "tuple_or_list",
@@ -40,6 +41,10 @@ VALID_THRESHOLDS: dict[str, float] = {
     "lsh.keyset_jaccard": 0.5, "dbscan.eps": 0.5, "dbscan.min_samples": 2, "hdbscan.min_cluster_size": 2,
     "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2, "exclusion.min_confidence": 0.9,
 }  # fmt: skip
+
+
+PATH_BY_PATH: Final = {TECHNIQUES_PREFIX + technique: False for technique in CROSS_PATH_TECHNIQUES}
+"""The settings of a run whose structure is read Path by Path: no Shared_Definition and no recursive one."""
 
 
 class Model:
@@ -88,12 +93,14 @@ def _linked(draw: st.DrawFn) -> list[Any]:
 
 
 def run_collections() -> st.SearchStrategy[list[Any]]:
-    """Document_Collections of at most 50 shallow documents: records, Variants, linked fields, arbitrary values, and documents seen several times."""
+    """Document_Collections of at most 50 shallow documents: records, Variants, linked fields, arbitrary values, documents seen several times,
+    and documents with one substructure at several Paths, near-duplicates of it, and recursive trees."""
     arbitrary = st.lists(json_values(max_leaves=6, max_depth=2), min_size=1, max_size=12)
     repeated = st.tuples(st.lists(json_values(max_leaves=5, max_depth=1), min_size=1, max_size=5), st.integers(2, 10)).map(lambda held: held[0] * held[1])
     variants = variant_collections(max_objects=12).map(lambda held: held[0])
     tagged = tagged_objects(max_per_value=6).map(lambda held: held[0])
-    return st.one_of(document_collections(max_size=50), _linked(), variants, tagged, arbitrary, repeated)
+    shared = shared_collections().map(lambda held: held[0])
+    return st.one_of(document_collections(max_size=50), _linked(), variants, tagged, arbitrary, repeated, shared)
 
 
 def _record_of(keyword: str) -> ProvenanceRecord:
@@ -124,7 +131,7 @@ def run(
     resources_read: dict[str, Any] = {}
     tokens: list[Any] = []
     emissions: list[Emission] = []
-    read_threshold, read_resource, analyze, emit = ThresholdReader.read, ResourceReader.read, StructureAnalyzer.infer, infer.emit_checked
+    read_threshold, read_resource, share, emit = ThresholdReader.read, ResourceReader.read, SharedDefinitionPass.run, infer.emit_checked
 
     def threshold(self: Any, name: str) -> Any:
         return thresholds_read.setdefault(name, read_threshold(self, name))
@@ -140,8 +147,8 @@ def run(
         for index in flagged:
             flags.flag_document(index)
 
-    def analyzed(self: Any, view: Any, ctx: Any) -> SchemaModel:
-        model = analyze(self, view, ctx)
+    def analyzed(self: Any, model: SchemaModel, views: Any, ctx: Any) -> SchemaModel:
+        model = share(self, model, views, ctx)
         if change is not None:
             change(model)
             records = {constraint: model.provenance.get(constraint) or _record_of(constraint.keyword) for constraint in model.constraints()}
@@ -155,7 +162,7 @@ def run(
 
     patches = [
         mock.patch.object(ThresholdReader, "read", threshold), mock.patch.object(ResourceReader, "read", resource),
-        mock.patch.object(StructureAnalyzer, "infer", analyzed), mock.patch.object(infer, "emit_checked", checked),
+        mock.patch.object(SharedDefinitionPass, "run", analyzed), mock.patch.object(infer, "emit_checked", checked),
     ]  # fmt: skip
     if models is not None:
         patches.append(mock.patch.object(infer, "make_context", context))
@@ -206,3 +213,24 @@ def constraint_places(document: Any, pointer: str = "") -> list[str]:
         else:
             assert keyword in (*_VALUE, "required", "dependentRequired", "$schema", "x-provenance"), keyword
     return found
+
+
+def definition_references(document: Any) -> dict[str, set[str]]:
+    """The ``$defs`` entries each entry of a schema document refers to, by name."""
+    return {
+        name: {definition_name(below["$ref"]) for _, below in schema_object_pointers(body) if "$ref" in below}
+        for name, body in document.get("$defs", {}).items()
+    }  # fmt: skip
+
+
+def reaches_itself(name: str, refers: dict[str, set[str]]) -> bool:
+    seen: set[str] = set()
+    waiting = sorted(refers[name])
+    while waiting:
+        other = waiting.pop()
+        if other == name:
+            return True
+        if other not in seen:
+            seen.add(other)
+            waiting += sorted(refers[other])
+    return False

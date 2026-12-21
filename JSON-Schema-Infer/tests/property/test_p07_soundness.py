@@ -10,8 +10,14 @@ documents may be flagged; task 48 supplies the detected ones.
 Each document is validated here with a Validator of the test's own, with
 ``format`` asserted, against the emitted bytes.
 
-The clauses on Schema_Versions and the combined schema wait for task 60, and
-the merge of subschemas of different Paths (8.3) for task 46.
+Part of the collections hold one substructure at several Paths, near-duplicates
+of it whose subschemas share property names, and recursive trees, and the
+Techniques ``structure.shared_defs`` and ``structure.recursion`` are toggled
+with the others: a subschema merged from several Paths, or from the levels
+of a tree, accepts the objects of every one of them (8.3). The over-tight
+Constraints are then put into the definitions as well.
+
+The clauses on Schema_Versions and the combined schema wait for task 60.
 """
 
 from __future__ import annotations

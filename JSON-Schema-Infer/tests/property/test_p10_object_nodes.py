@@ -51,7 +51,7 @@ from jsinfer.pipeline.naive_merge import naive_node
 from jsinfer.structure.record_map import closed_or_open, map_node, record_node, record_or_map
 from jsinfer.structure.analyzer import StructureAnalyzer
 from tests.conftest import write_bundle
-from tests.pipeline_runs import run
+from tests.pipeline_runs import PATH_BY_PATH, run
 from tests.strategies import object_collections
 
 EVERY_TECHNIQUE = {id: dataclasses.replace(spec, implemented=True, default_enabled=True) for id, spec in registry.TECHNIQUES.items()}
@@ -133,7 +133,7 @@ def test_object_nodes_match_their_classification(
     off += [] if mdl else ["decide.mdl", "structure.hybrid_record_map"]
     models = {f"dm.{kind}.synthetic": Model(held) for kind, held in (("record_or_map", map_model), ("closed_or_open_record", close_model)) if held}
     with mock.patch.object(registry, "TECHNIQUES", EVERY_TECHNIQUE):
-        ctx = make_context(RunConfiguration.resolve({f"techniques.{technique}": False for technique in off}), bundle, models=models)
+        ctx = make_context(RunConfiguration.resolve({**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off}}), bundle, models=models)
         view = root_view(build_store(documents, 3), FlagSet()).elements()
         outcome = record_or_map(view, ctx)
         if outcome.is_record:
@@ -217,7 +217,7 @@ def test_object_nodes_match_their_classification(
     assert len(inside) == ("propertyNames" in node.kw) and all(record is built.records[next(c for c in built.records if c.keyword == "propertyNames")] for record in inside)
 
     # The walk and the whole run on the same documents.
-    values = {f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}
+    values = {**PATH_BY_PATH, **{f"techniques.{technique}": False for technique in off if technique != "structure.hybrid_record_map"}}
     values |= {"model_bundle": str(bundle.directory), "workers": 1}
     whole = {**models, "dm.tuple_or_list.synthetic": Model((0.1, 0.9)), "dm.merge_or_split.synthetic": Model((0.9, 0.1))}
     ctx = make_context(RunConfiguration.resolve(values), bundle, models=whole)

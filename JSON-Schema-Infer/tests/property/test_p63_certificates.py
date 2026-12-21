@@ -92,6 +92,8 @@ def fails_there(schema: Any, keyword: str, value: Any, instance: str) -> bool:
     """Whether the keyword's schema object (or the ``false`` the pointer names) rejects the value the instance pointer names."""
     validator = Validator()
     owner = False if at(schema, keyword) is False else at(schema, keyword.rpartition("/")[0])
+    if isinstance(owner, dict) and isinstance(schema, dict) and "$defs" in schema:
+        owner = {"$defs": schema["$defs"], **owner}  # the object may refer to a Shared_Definition of the document
     return not validator.is_valid(validator.compile(owner), at(value, instance))
 
 

@@ -9,7 +9,15 @@ In some runs over-tight Constraints are put into the model, so that records
 of relaxed and of newly made Constraints are read as well; those schemas hold
 keywords the count does not know, and only the form of their records is
 checked. A stub Closed-or-Open-Record Decision_Model closes Records in part
-of the runs. The clause on Constraints inside ``$defs`` waits for task 46.
+of the runs.
+
+The count follows a ``$ref`` into the ``$defs`` entry it names, so a Constraint
+of an entry counts the values of every site that refers to it, a ``$ref``
+those of its own site, and an entry nothing refers to none. The collections
+with one substructure at several Paths and with recursive trees give the
+entries, and the over-tight runs add one that nothing refers to. The entry of
+the report that extracts a definition stands at the Path of its first site,
+and names its sites by pointers that hold a ``$ref`` to it.
 """
 
 from __future__ import annotations
@@ -24,11 +32,12 @@ from hypothesis import strategies as st
 
 from jsinfer.config import registry
 from jsinfer.core.provenance import KIND_SPECIFIC_CONFIDENCE, to_json
-from jsinfer.core.schema_model import escape_token
+from jsinfer.core.schema_model import definition_name, definition_ref, escape_token, split_pointer
 from jsinfer.io.validator import Validator
 from tests.conftest import write_bundle
 from tests.pipeline_runs import MODELS, VALID_THRESHOLDS, constraint_places, run, run_collections, run_settings
 from tests.property.test_p09_soundness_bookkeeping import tighten
+from tests.strategies import schema_object_pointers
 
 STATISTICS = ("n", "S_obs", "f1", "f2", "good_turing", "chao1")
 
@@ -55,16 +64,24 @@ SPEAKS = {
 class Count:
     """The values each schema object of a document is evaluated on, by the object's pointer and the kind of value."""
 
-    def __init__(self, validator: Validator) -> None:
-        self.validator, self.seen = validator, {}  # type: ignore[var-annotated]
+    def __init__(self, validator: Validator, defs: dict[str, Any]) -> None:
+        self.validator, self.defs, self.seen = validator, defs, {}  # type: ignore[var-annotated]
+
+    def accepts(self, branch: Any, value: Any) -> bool:
+        """Whether a subschema of the document accepts a value; its references are those of the document."""
+        whole = {"$defs": self.defs, **branch} if isinstance(branch, dict) and self.defs else branch
+        return self.validator.is_valid(self.validator.compile(whole), value)
 
     def visit(self, schema: Any, value: Any, at: str) -> None:
         kinds = self.seen.setdefault(at, {})
         kinds[kind_of(value)] = kinds.get(kind_of(value), 0) + 1
         if isinstance(schema, bool):
             return
+        if "$ref" in schema:  # the entry is evaluated on the values of every site that refers to it
+            name = definition_name(schema["$ref"])
+            self.visit(self.defs[name], value, f"/$defs/{escape_token(name)}")
         for index, branch in enumerate(schema.get("anyOf", [])):
-            if self.validator.is_valid(self.validator.compile(branch), value):
+            if self.accepts(branch, value):
                 self.visit(branch, value, f"{at}/anyOf/{index}")
         if isinstance(value, dict):
             for key, member in value.items():
@@ -128,12 +145,26 @@ def test_every_constraint_has_one_sound_record(
             assert record["confidence"] == (support["consistent"] + 1) / (support["total"] + 2)
         if method in ("mdl", "decision_model"):
             assert all("score" in candidate for candidate in record["resolution"]["candidates"])
+    document = json.loads(result.schema_bytes)
+    defs = document.get("$defs", {})
+    referred = {definition_name(below["$ref"]) for _, below in schema_object_pointers(document) if "$ref" in below}
+    assert referred <= set(defs)
+    for pointer, record in records.items():
+        tokens = split_pointer(pointer)
+        if tokens[0] == "$defs" and tokens[1] not in referred:  # an entry nothing refers to is evaluated on nothing
+            assert (record["support"]["consistent"], record["support"]["total"]) == (0, 0), pointer
+    # A definition is extracted at the Path of its first site, and its sites are named by pointers that refer to it.
+    for entry in result.report["decisions"]:
+        if entry["kind"] == "shared_definition" and entry["selected"] == "extracted":
+            details = entry["details"]
+            assert entry["path"] == details["site_paths"][0] and details["definition"] in defs and len(details["sites"]) >= 2  # noqa: PLR2004
+            if not tight:
+                assert all(result.schema.resolve(site).kw["$ref"] == definition_ref(details["definition"]) for site in details["sites"])
     if tight:
         return
 
     # Every Support, against the count made here.
-    document = json.loads(result.schema_bytes)
-    count = Count(Validator())
+    count = Count(Validator(), defs)
     for value in documents:
         count.visit(document, value, "")
     assert {pointer: record["support"] for pointer, record in records.items()} == {pointer: count.support(pointer) for pointer in places}
