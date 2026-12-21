@@ -47,7 +47,7 @@ MODEL_SELECTION_CRITERIA: Final = ("BIC",)
 # How a relaxation was shown to accept every document accepted before it (Requirement 3 criterion 5).
 MONOTONICITY: Final = ("widening-check", "next-pass")
 # The Techniques that define a Confidence of their own. Finalization leaves it as it was recorded.
-KIND_SPECIFIC_CONFIDENCE: Final = ("rules.cooccurrence",)
+KIND_SPECIFIC_CONFIDENCE: Final = ("rules.cooccurrence", "rules.exclusion")
 
 
 class ProvenanceError(ValueError):

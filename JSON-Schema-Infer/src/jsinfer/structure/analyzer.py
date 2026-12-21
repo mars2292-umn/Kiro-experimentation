@@ -52,12 +52,13 @@ from jsinfer.core.schema_model import ConstraintId, SchemaModel, SchemaNode, wal
 from jsinfer.core.views import FlagSet, View, ViewPart
 from jsinfer.core.workers import run_chunks, single_threaded
 from jsinfer.decide.context import Answer, answered, call_point, every_answer, make_context
+from jsinfer.deps.exclusions import emit_exclusions, exclusions
 from jsinfer.decide.engine import Decision, DecisionEngine
 from jsinfer.deps.presence import presence
 from jsinfer.deps.tagged_unions import TaggedUnion, discriminator, finish, tagged_nodes
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure.arrays import array_node, tuple_or_list
-from jsinfer.structure.field_groups import FieldGroup, add_dependencies, select_groups
+from jsinfer.structure.field_groups import FieldGroup, dependencies, select_groups
 from jsinfer.structure.nodes import Built, type_record
 from jsinfer.structure.record_map import RecordMapOutcome, closed_or_open, map_node, record_or_map
 from jsinfer.structure.variants import find_variants, variant_nodes
@@ -99,6 +100,18 @@ class _Objects:
     branches: list[_Branch] = field(default_factory=list)  # one per Variant of a Record; none for a Map
     split: Decision | None = None  # the decision that left two or more branches: Merge-or-Split, or the Discriminator's
     tagged: _Tagged | None = None  # the Tagged_Union of the Path, when a Discriminator was selected
+    record: _Record | None = None  # what the Exclusion_Rules of a Record Path are mined from; None for a Map
+
+
+@dataclass(frozen=True, eq=False)
+class _Record:
+    """The objects of a Record Path, and the schema object and branches they are described by."""
+
+    objects: View
+    node: SchemaNode  # the Path's object schema: the Record node, or the node that holds its branches
+    nodes: list[SchemaNode]  # every branch at the Path; the Record node itself when there is one schema
+    holds: str | None = None  # which branches the schema object holds, in words
+    mixed: bool = False  # whether the Path holds values that are no objects
 
 
 @dataclass
@@ -116,6 +129,7 @@ class _Step:
     built: Built
     branches: list[_Branch] = field(default_factory=list)
     tagged: _Tagged | None = None
+    record: _Record | None = None
 
 
 class StructureAnalyzer:
@@ -182,15 +196,20 @@ class StructureAnalyzer:
         scalars = self._scalars(view, ctx) if n_objects + n_arrays < len(view) else None
         if objects is None:
             return _Step(_lay_out(view, objects, arrays, scalars))
-        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged)
+        record = replace(objects.record, mixed=n_objects < len(view)) if objects.record is not None else None
+        return _Step(_lay_out(view, objects, arrays, scalars), objects.branches, objects.tagged, record)
 
     def _close(self, step: _Step, ctx: InferenceContext) -> None:
-        """What is mined on each Record branch after its children are inferred (6, and 9.1 to 9.9)."""
+        """What is mined after the children are inferred: on each Record branch its dependencies (6, and 9.1 to
+        9.9), and last, over all objects of the Path, the Exclusion_Rules (11)."""
+        groups: list[tuple[str, ...]] = []
         for branch in step.branches:
-            add_dependencies(step.built, branch.node, branch.objects, ctx, branch.index)
-            self._exclusion_rules(branch, ctx)
+            groups += dependencies(step.built, branch.node, branch.objects, ctx, branch.index)[1].field_sets
         if step.tagged is not None:
             finish(step.built, step.tagged.union, step.tagged.base, step.tagged.total)
+        if step.record is not None:
+            held = step.record
+            emit_exclusions(step.built, held.node, exclusions(held.objects, groups, held.nodes, ctx), held.holds, held.mixed)
 
     def _scalars(self, view: View, ctx: InferenceContext) -> _Scalars:
         found = ValueInferrer().infer_scalar(view, ctx)
@@ -217,12 +236,14 @@ class StructureAnalyzer:
             # is one, is not mined: it requires the Base_Fields of the Path only.
             built = tagged_nodes(objects, outcome, union, total)
             branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(union.nodes, union.views, strict=False)) if index < len(union.dedicated)]
-            return _Objects(built, branches, union.decision, _Tagged(union, presence(objects).required, total))
+            record = _Record(objects, built.node, list(union.nodes), "Tagged_Union branches")
+            return _Objects(built, branches, union.decision, _Tagged(union, presence(objects).required, total), record)
         built = variant_nodes(objects, outcome, variants, total)
         split = len(variants.views) > 1
         nodes = built.node.kw["anyOf"] if split else [built.node]
         branches = [_Branch(node, held, index) for index, (node, held) in enumerate(zip(nodes, variants.views, strict=True))]
-        return _Objects(built, branches, variants.decision if split else None)
+        record = _Record(objects, built.node, list(nodes), "Variant branches" if split else None)
+        return _Objects(built, branches, variants.decision if split else None, record=record)
 
     def field_groups(self, variant: View, base: frozenset[str], ctx: InferenceContext, index: int = 0) -> list[FieldGroup]:
         """The Field_Groups selected for a Variant whose Base_Fields are ``base`` (6): none, or those a Technique retains."""
@@ -236,10 +257,6 @@ class StructureAnalyzer:
     def _hybrid_partition(self, objects: View, outcome: RecordMapOutcome, ctx: InferenceContext) -> None:
         """Part of the keys are fields and the others data (4.5): a partition that replaces the Record-or-Map outcome."""
         call_point(ctx, "record_map_partition")
-
-    def _exclusion_rules(self, branch: _Branch, ctx: InferenceContext) -> None:
-        """Fields that never occur together (11), mined after the Co_Occurrence_Rules."""
-        call_point(ctx, "exclusion_rule")
 
     def _array_pattern(self, arrays: View, ctx: InferenceContext) -> None:
         """The grammar of the element kinds (7.5 to 7.8)."""

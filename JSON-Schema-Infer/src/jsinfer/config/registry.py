@@ -152,7 +152,7 @@ _ENTRIES: tuple[TechniqueSpec, ...] = (
     # Inter-field rules
     technique("rules.cooccurrence", "must", implemented=True, thresholds=("cooccur.min_confidence", "cooccur.min_support")),
     technique("rules.decision_trees", "should", implemented=True, sample_param="sample.trees", thresholds=("tagged.branch_support",)),
-    technique("rules.exclusion", "should"),
+    technique("rules.exclusion", "should", implemented=True, thresholds=("exclusion.min_confidence",)),
     technique("rules.keys", "could"),
     technique("rules.fd_ind", "could", sample_param="sample.fd"),
     # Values
@@ -237,6 +237,11 @@ class DecisionPointSpec:
     the gate Technique is enabled as well. ``always_mdl`` marks a kind whose
     requirement selects by description length whatever the state of
     ``decide.mdl``: the DecisionEngine's MDL step always runs for it.
+    ``cutoff_selects`` marks a kind whose requirement selects a Technique's
+    candidate when it lowers the description length *or* passes the
+    Technique's own cut-off: where the MDL step selects an outcome of the
+    analyzer's own, a Technique's candidate that carries a cut-off is
+    selected by that cut-off.
     """
 
     kind: str
@@ -246,6 +251,7 @@ class DecisionPointSpec:
     tie_rule: str | None = None
     gates: tuple[tuple[str, str], ...] = ()
     always_mdl: bool = False
+    cutoff_selects: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.always_mdl, bool):
@@ -392,6 +398,8 @@ _DECISION_POINTS: tuple[DecisionPointSpec, ...] = (
         serving=("rules.exclusion",),
         fallback_doc="none",
         fallback=constant("none"),
+        always_mdl=True,
+        cutoff_selects=True,
     ),
     DecisionPointSpec(
         kind="key",

@@ -65,6 +65,8 @@ FPGROWTH_MIN_SUPPORT: Final = "fpgrowth.min_support"
 FPGROWTH_MAX_ITEMSETS: Final = "fpgrowth.max_itemsets"
 TREES_MAX_DEPTH: Final = "trees.max_depth"
 TREES_MAX_VALUES: Final = "trees.max_values"
+EXCLUSION_MAX_MEMBERS: Final = "exclusion.max_members"
+EXCLUSION_MAX_CLIQUES: Final = "exclusion.max_cliques"
 
 
 @dataclass(frozen=True)
@@ -157,6 +159,10 @@ _count(FPGROWTH_MAX_ITEMSETS, 2_000)
 # The decision trees of the Discriminator search: the splits on the way to a leaf, and the values of a feature that may be tested.
 _count(TREES_MAX_DEPTH, 4)
 _count(TREES_MAX_VALUES, 32)
+# Exclusion mining: the members that take part (the most frequent ones) and the maximal sets that are reported. The maximal
+# cliques of the never-co-occur graph are exponential in the members.
+_count(EXCLUSION_MAX_MEMBERS, 64)
+_count(EXCLUSION_MAX_CLIQUES, 2_000)
 # The soundness stage: how many validation passes may be made before failing Constraints are removed instead of relaxed.
 _count(MAX_PASSES, 5)
 # How many rejected documents the check of a Certificate reports.

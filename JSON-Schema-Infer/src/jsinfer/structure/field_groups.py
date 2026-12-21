@@ -511,16 +511,22 @@ def emit_groups(built: Built, node: SchemaNode, held: Presence, selected: Select
     node.kw["dependentRequired"] = {name: entries[name] for name in sorted(entries)}
 
 
-def add_dependencies(built: Built, node: SchemaNode, variant: View, ctx: InferenceContext, index: int = 0) -> Presence:
+def dependencies(built: Built, node: SchemaNode, variant: View, ctx: InferenceContext, index: int = 0) -> tuple[Presence, Selected]:
     """Give the Record node of one Variant its ``required`` list, its Field_Groups and its Co_Occurrence_Rules.
 
     The cliques of the selected Field_Groups are written first. The rules
     take them as given: none repeats one, and a rule whose antecedent a
-    clique holds joins that entry, whose record then carries both.
+    clique holds joins that entry, whose record then carries both. Returns
+    the fields of the Variant and the Field_Groups selected for it.
     """
     held = presence(variant, index)
     emit_required(built, node, held)
     selected = select_groups(variant, held, ctx)
     emit_groups(built, node, held, selected)
     emit_rules(built, node, held, cooccurrence(variant, held, selected.field_sets, ctx))
-    return held
+    return held, selected
+
+
+def add_dependencies(built: Built, node: SchemaNode, variant: View, ctx: InferenceContext, index: int = 0) -> Presence:
+    """``dependencies``, for a caller that wants the fields of the Variant only."""
+    return dependencies(built, node, variant, ctx, index)[0]

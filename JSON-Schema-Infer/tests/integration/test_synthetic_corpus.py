@@ -86,14 +86,14 @@ def test_the_fixture_corpus_trains_the_same_models_for_every_worker_count() -> N
 
 
 def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> None:
-    """The validation split has Variants, and no `dependentRequired`."""
+    """The validation split has Variants, and neither `dependentRequired` nor fields declared exclusive."""
     manifest, split = CorpusManifest.load(CORPUS / "manifest.json"), SchemaSplit.load(CORPUS / "split.json")
     data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4)
     found = fit_thresholds(data.collections, oracle_configuration(0), "data")
     assert list(found) == sorted(THRESHOLDS) and fit_thresholds(reversed(data.collections), oracle_configuration(0), "data") == found
     places = {(c.schema_id, c.k, choice.path) for c in data.collections if c.split == VAL for choice in c.choices}
     for name, held in found.items():
-        if name.startswith("cooccur."):
+        if name.startswith(("cooccur.", "exclusion.")):
             assert isinstance(held, Omission) and held.artifact == name
         else:
             assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and held.n_examples == len(places) > 0

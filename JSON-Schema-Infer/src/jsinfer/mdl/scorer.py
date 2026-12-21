@@ -347,6 +347,30 @@ class MDLScorer:
         names = sorted(properties) if properties is not None else [view.store.keys[key] for key in stats.key_ids.tolist()]
         return self._presence(objects, names, set(required), _implications(rules))
 
+    def exclusion_bits(self, view: View, members: Sequence[Sequence[str]]) -> tuple[float, float]:
+        """The presence terms of the members of an Exclusion_Rule over the objects of the view: coded jointly, and each alone.
+
+        A member is a field or the fields of a Field_Group, and is present in
+        an object that holds one of its fields. No object holds two members,
+        so one ``CAT`` over (no member, member 1, ..., member k) says which
+        member each object holds: the first number. The second is what the
+        members cost without the rule, one ``CAT(present, absent)`` each.
+        """
+        objects = view.of_type(JType.OBJECT)
+        stats, store, n = view_stats(objects), objects.store, len(objects)
+        held = np.zeros(n, dtype=np.int64)
+        counts = []
+        for member in members:
+            present = np.zeros(n, dtype=bool)
+            for name in member:
+                present |= stats.key_presence(store.key_id(name))
+            held += present
+            counts.append(int(present.sum()))
+        if n and int(held.max()) > 1:
+            raise ValueError("an object holds two members: they are not exclusive")
+        joint = CAT((n - sum(counts), *counts))
+        return joint, math.fsum(CAT((count, n - count)) for count in counts)
+
     def tree_bits(self, testable: Sequence[int], leaves: Sequence[Sequence[int]], n_features: int) -> float:
         """The description length of a decision tree over categorical features.
 

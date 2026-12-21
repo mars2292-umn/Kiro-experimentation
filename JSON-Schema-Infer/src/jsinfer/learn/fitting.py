@@ -31,6 +31,16 @@ The objectives
     the declared branches as the objects show them. No Variant tree is trained here: the Variants depend on other
     Learned_Thresholds.
 
+    *Exclusion_Rules.* An example is a Path of a collection at which the schema has exactly one object subschema, a
+    Record, and the documents hold an object: fields of different branches are apart because of the branches, which
+    the Inferrer's enforcement test sees and the fitting does not. What the schema declares there is read as sets of fields no object may hold together: the
+    ``required`` list under a ``not`` (alone, or in each entry of an ``anyOf`` under it), and for a ``oneOf`` whose
+    branches each require fields of their own and declare those of the others ``false``, the fields of each pair of
+    branches. The candidates are mined from the objects once, with every field a member of its own. For a value,
+    the candidates whose Confidence reaches it give their pairs of members, and the F1 compares the two sides as
+    sets of field sets, over all examples together. Description length takes no part: the threshold is what selects
+    a rule that description length does not. Where no schema declares such a set there is no example.
+
 What does not depend on the value (the flattened objects, their signatures, the description lengths, the mined and
 judged rules) is kept in ``ValidationExamples.cache``.
 """
@@ -46,9 +56,9 @@ from sklearn.metrics import adjusted_rand_score
 
 from jsinfer.bench.splits import VAL
 from jsinfer.config import thresholds
-from jsinfer.config.resources import CHUNK_SIZE, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
+from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
-from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
+from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
 from jsinfer.core.observations import build_store
 from jsinfer.core.paths import Path
 from jsinfer.core.provenance import laplace
@@ -58,6 +68,7 @@ from jsinfer.core.workers import single_threaded
 from jsinfer.decide.context import InferenceContext, make_context
 from jsinfer.decide.engine import MDL_TECHNIQUE
 from jsinfer.deps.cooccurrence import MIN_CONFIDENCE, MIN_SUPPORT, Pair, cooccurrence, derives, mine, reduce_rules, select, supported
+from jsinfer.deps import exclusions
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, DiscriminatorCandidate, mine_candidates
 from jsinfer.io.load import load_schema
@@ -499,3 +510,91 @@ def tagged_union_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, 
 
 
 register_objective(TAGGED_UNION_F1, tagged_union_f1, _tagged_examples)
+
+
+# ---------------------------------------------------------------------------
+# Exclusion_Rules
+# ---------------------------------------------------------------------------
+
+FieldSet = frozenset[str]
+"""Fields no object may hold together."""
+
+
+@dataclass(frozen=True, eq=False)
+class _Exclusive:
+    """What the schema forbids at the Path of an example, and the candidates of its objects with their Confidences."""
+
+    declared: frozenset[FieldSet]
+    candidates: tuple[tuple[float, frozenset[FieldSet]], ...]  # the Confidence, and the fields of each pair of members
+
+
+def _names(value: Any) -> FieldSet | None:
+    return frozenset(value) if isinstance(value, list) and len(value) >= 2 and all(isinstance(name, str) for name in value) else None  # noqa: PLR2004
+
+
+def declared_exclusions(nodes: Iterable[Any]) -> frozenset[FieldSet]:
+    """The sets of fields the ``nodes`` of one Path forbid together, by the two forms an Exclusion_Rule is written in."""
+    found: set[FieldSet] = set()
+    for node in nodes:
+        if node.boolean is not None:
+            continue
+        inner = node.kw.get("not")
+        if inner is not None and inner.boolean is None:
+            entries = inner.kw["anyOf"] if isinstance(inner.kw.get("anyOf"), list) else [inner]
+            found.update(names for names in (_names(entry.kw.get("required")) for entry in entries if entry.boolean is None) if names)
+        branches = node.kw.get("oneOf")
+        if isinstance(branches, list) and len(branches) >= 2 and all(branch.boolean is None for branch in branches):  # noqa: PLR2004
+            needed = [frozenset(name for name in branch.kw.get("required", ()) if isinstance(name, str)) for branch in branches]
+            banned = [
+                {name for name, held in branch.kw.get("properties", {}).items() if held.boolean is False} if isinstance(branch.kw.get("properties"), dict) else set()
+                for branch in branches
+            ]  # fmt: skip
+            others = [frozenset().union(*(needed[other] for other in range(len(branches)) if other != index)) for index in range(len(branches))]
+            if all(needed) and all(others[index] - needed[index] <= banned[index] for index in range(len(branches))):
+                found.update(needed[a] | needed[b] for a in range(len(branches)) for b in range(a + 1, len(branches)) if needed[a] != needed[b])
+    return frozenset(found)
+
+
+def _exclusion_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """One example per collection and Path with one Record subschema and an object, if any schema forbids fields together at such a Path."""
+    examples = []
+    statistics: dict[str, list[float]] = {exclusions.MIN_CONFIDENCE: []}
+    most, limit = int(config.resources[EXCLUSION_MAX_MEMBERS]), int(config.resources[EXCLUSION_MAX_CLIQUES])
+    for collection in collections:
+        if collection.split != VAL:
+            continue
+        labels = collection.labels
+        graph = SchemaGraph(load_schema(collection.schema))
+        nodes = graph.walk(int(config.resources[SYNTH_MAX_DEPTH]), int(config.resources[SYNTH_MAX_NODES]))
+        values = observed_values(schema_paths(labels), collection.values())
+        records = [path for path in schema_paths(labels) if (labels[path, "record_or_map"], labels[path, "merge_or_split"]) == ("record", "merged")]
+        for path in sorted(records):
+            objects = [value for value in values.get(path, ()) if isinstance(value, dict)]
+            if not objects:
+                continue
+            members = exclusions.members_of(presence(_view_of(objects, path, config)), (), most)
+            candidates = []
+            for clique in exclusions.maximal_cliques(exclusions.never_together(members), limit)[0]:
+                expected = exclusions.expected_copresence(members.n, [members.counts[index] / members.n for index in clique])
+                pairs = frozenset(frozenset({*members.members[a], *members.members[b]}) for at, a in enumerate(clique) for b in clique[at + 1 :])
+                candidates.append((exclusions.confidence(expected), pairs))
+            examples.append(ValidationExample(collection, path, _Exclusive(declared_exclusions(graph.binding(nodes[path])), tuple(candidates))))
+            statistics[exclusions.MIN_CONFIDENCE].extend(held for held, _ in candidates)
+    declared = any(example.truth.declared for example in examples)
+    return ValidationExamples(tuple(examples) if declared else (), config, training_data, statistics)
+
+
+def exclusion_rule_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The F1 of the field sets the rules selected by Confidence forbid against those the schema forbids, over all examples together."""
+    declared = emitted = correct = 0
+    for example in val:
+        truth = example.truth
+        forbidden = frozenset().union(*(pairs for held, pairs in truth.candidates if held >= value))
+        declared, emitted, correct = declared + len(truth.declared), emitted + len(forbidden), correct + len(forbidden & truth.declared)
+    if not correct:
+        return 0.0
+    recall, precision = correct / declared, correct / emitted
+    return 2 * precision * recall / (precision + recall)
+
+
+register_objective(EXCLUSION_RULE_F1, exclusion_rule_f1, _exclusion_examples)

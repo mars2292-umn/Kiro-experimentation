@@ -139,7 +139,10 @@ def test_a_certificate_checks_exactly_when_its_claim_holds(
         cause = "rejected-document"
         if tampering == "constraint":
             chosen = data.draw(st.integers(0, len(documents) - 1), label="document")
-            schema = {"not": {"const": documents[chosen]}, **(schema if isinstance(schema, dict) else {})}
+            # Beside a `not` the schema holds already (an Exclusion_Rule's), the document is refused as well.
+            given_schema = schema if isinstance(schema, dict) else {}
+            banned: dict[str, Any] = {"const": documents[chosen]}
+            schema = {**given_schema, "not": {"anyOf": [given_schema["not"], banned]} if "not" in given_schema else banned}
             compiled = validator.compile(schema)
             expected = [index for index, value in enumerate(documents) if not validator.is_valid(compiled, value)]
             assert chosen in expected

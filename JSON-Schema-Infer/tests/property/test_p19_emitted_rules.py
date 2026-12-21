@@ -1,8 +1,8 @@
 """Property 19: Emitted rules hold and are irredundant (Requirements 9.5, 9.6, 11.5, 11.6, 12.6, 12.7, 12.8).
 
-This file holds the Co_Occurrence_Rule clauses. The Exclusion_Rule clauses are
-added by task 45, and the ``x-key``, ``x-references``,
-``x-functional-dependency`` and ``uniqueItems`` clauses by task 56.
+This file holds the Co_Occurrence_Rule and the Exclusion_Rule clauses. The
+``x-key``, ``x-references``, ``x-functional-dependency`` and ``uniqueItems``
+clauses are added by task 56.
 
 Variants with planted implications, cycles and required fields go through
 mining, the Support filter, selection, reduction and emission, with the MDL
@@ -19,17 +19,28 @@ selected groups count as given: no rule repeats one, the rules with
 ``required`` and the cliques derive every selected rule, none follows from
 the rest, and a set of mutually implying fields that no group touches still
 gives its one code-point cycle.
+
+The Exclusion_Rules (task 45) are read from whole runs over objects with
+planted alternatives, under hand-set values of ``exclusion.min_confidence``.
+Every rule the run selected is found in the ``not`` of the root schema, as
+the combined ``required`` set of each pair of its members. No document
+holds the fields of such a pair, a document to which they are added is
+rejected, and the record of each entry says which of the two tests selected
+its rule: the description length, with the two lengths, or the Confidence,
+which is computed again here from the documents. The ``oneOf`` form is read
+once task 51 emits it.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 
 from jsinfer.config.run_config import RunConfiguration
@@ -38,11 +49,13 @@ from jsinfer.core.schema_model import SchemaNode, node_to_document
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.decide.context import make_context
 from jsinfer.deps.cooccurrence import add_dependencies, given_entries, reduce_rules
+from jsinfer.io.validator import Validator
 from jsinfer.learn.bundle import ModelBundle
 from jsinfer.structure import field_groups
 from jsinfer.structure.nodes import Built
 from tests.conftest import write_bundle
-from tests.strategies import group_objects, implication_objects
+from tests.pipeline_runs import VALID_THRESHOLDS, run
+from tests.strategies import exclusive_objects, group_objects, implication_objects
 
 Pairs = set[tuple[str, str]]
 MIN_SUPPORTS, MIN_CONFIDENCES = (1, 2, 4), (0.0, 0.7, 0.8)
@@ -208,3 +221,81 @@ def test_rules_beside_field_groups_hold_and_are_irredundant(
     order = data.draw(st.permutations(range(len(objects))), label="objects")
     again, _ = analyzed([objects[at] for at in order], config, bundles[(1, 0.0)])
     assert node_to_document(again.node) == node_to_document(node)
+
+
+EXCLUSION_CONFIDENCES = (0.0, 0.5, 0.99, 1.0)
+
+
+@pytest.fixture(scope="module")
+def exclusion_bundles(tmp_path_factory: pytest.TempPathFactory) -> dict[float, str]:
+    directory = Path(tmp_path_factory.mktemp("p19x"))
+    return {
+        least: str(write_bundle(directory / str(number), thresholds={name: {"value": value} for name, value in {**VALID_THRESHOLDS, "exclusion.min_confidence": least}.items()}))
+        for number, least in enumerate(EXCLUSION_CONFIDENCES)
+    }  # fmt: skip
+
+
+# Feature: json-schema-inference, Property 19: Emitted rules hold and are irredundant
+@settings(suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large])
+@given(exclusive_objects(), st.sampled_from(EXCLUSION_CONFIDENCES), st.booleans(), st.booleans())
+def test_emitted_exclusion_rules_hold_and_were_selected(
+    exclusion_bundles: dict[float, str], planted: tuple[list[dict[str, Any]], list[tuple[str, ...]]], least: float, mdl: bool, groups: bool
+) -> None:
+    objects, _ = planted
+    off = {} if mdl else {"techniques.decide.mdl": False}
+    values = {"model_bundle": exclusion_bundles[least], "workers": 1, **off, **({} if groups else {"techniques.groups.fpgrowth_slim": False})}
+    result = run(objects, values).result
+    document = result.document
+    records = json.loads(result.explanation_bytes)["records"]
+    selected = [entry for entry in result.report["decisions"] if entry["kind"] == "exclusion_rule" and entry["selected"] == "rule"]
+
+    under = document.get("not", {})
+    assert "oneOf" not in document and set(under) <= {"required", "anyOf"}  # objects only at the root: no type is named
+    pairs = [under["required"]] if "required" in under else [entry["required"] for entry in under.get("anyOf", [])]
+    pointers = ["/not"] if "required" in under else [f"/not/anyOf/{index}" for index in range(len(pairs))]
+    assert pairs == sorted(pairs) and len({tuple(pair) for pair in pairs}) == len(pairs) and ("not" in document) == bool(selected)
+
+    # The entries are the pairs of members of the selected rules, and nothing else.
+    wanted = set()
+    for entry in selected:
+        members = entry["details"]["members"]
+        assert len(members) >= 2 and members == sorted(members)  # noqa: PLR2004
+        # Each member is held by an object, and no object holds fields of two.
+        assert all(any(name in value for value in objects for name in member) for member in members)
+        assert all(sum(1 for member in members if any(name in value for name in member)) <= 1 for value in objects)
+        wanted |= {tuple(sorted({*a, *b})) for at, a in enumerate(members) for b in members[at + 1 :]}
+        # The Confidence, from the documents: how many would hold two or more members by chance.
+        rates = [sum(1 for value in objects if any(name in value for name in member)) / len(objects) for member in members]
+        none = math.prod(1 - rate for rate in rates)
+        one = sum(rate * math.prod(1 - other for at, other in enumerate(rates) if at != index) for index, rate in enumerate(rates))
+        expected = len(objects) * (1 - none - one)
+        assert entry["details"]["expected_copresence"] == pytest.approx(expected, abs=1e-9)
+        assert entry["details"]["rule_confidence"] == pytest.approx(1 - math.exp(-expected), abs=1e-12)
+        # Selected by the description length, or by the Confidence where the length did not select it.
+        lengths = entry["details"]["description_lengths"]
+        if entry["method"] == "mdl":
+            assert lengths["rule"] < lengths["none"] and entry["cutoff"] == {"source": "MDL comparison", "scores": lengths}
+        else:
+            assert entry["method"] == "priority" and lengths["rule"] >= lengths["none"]
+            assert entry["cutoff"] == {"source": "exclusion.min_confidence", "value": least} and entry["details"]["rule_confidence"] >= least
+    assert {tuple(pair) for pair in pairs} == wanted
+    event(f"rules selected by: {sorted({entry['method'] for entry in selected}) or 'none selected'}")
+    event(f"a member is a Field_Group: {any(len(member) > 1 for entry in selected for member in entry['details']['members'])}")
+
+    validator = Validator()
+    compiled = validator.compile(document)
+    assert all(validator.is_valid(compiled, value) for value in objects)
+    for pair, pointer in zip(pairs, pointers, strict=True):
+        # The rule holds on every document, and a document that is given the fields of both members is rejected.
+        assert not any(all(name in value for name in pair) for value in objects)
+        assert not validator.is_valid(compiled, {**objects[0], **dict.fromkeys(pair, 0)})
+        record = records[pointer]
+        assert record["technique"] == "rules.exclusion" and record["details"]["form"] == "not"
+        assert all(records[f"{pointer}/required/{index}"] == record for index in range(len(pair))) or pointer == "/not"
+        assert set(pair) == {name for a in record["details"]["members"] for name in a} & set(pair)
+        assert record["confidence"] == pytest.approx(1 - math.exp(-record["details"]["expected_copresence"]), abs=1e-12)
+        assert record["resolution"]["method"] == "mdl" or (record["cutoff"]["source"] == "exclusion.min_confidence" and record["confidence"] >= least)
+    # Every candidate that was judged and not selected is in the report with its members and its Confidence.
+    for entry in result.report["decisions"]:
+        if entry["kind"] == "exclusion_rule" and entry["selected"] == "none":
+            assert entry["details"]["members"] and entry["details"]["rule_confidence"] < least

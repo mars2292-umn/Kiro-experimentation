@@ -117,6 +117,10 @@ register(ThresholdSpec("cooccur.min_confidence", "rules.cooccurrence", "cooccurr
 TAGGED_UNION_F1: Final = "F1 of emitted Discriminator branches against the source schema"
 register(ThresholdSpec("tagged.branch_support", "rules.decision_trees", "discriminator", TAGGED_UNION_F1, (1e-9, 1.0), grid=quantiles_of("tagged.branch_support")))
 
+# The Confidence of an Exclusion_Rule (11.2) at or above which a rule is selected that description length does not select.
+EXCLUSION_RULE_F1: Final = "F1 of emitted Exclusion_Rules against the source schema"
+register(ThresholdSpec("exclusion.min_confidence", "rules.exclusion", "exclusion_rule", EXCLUSION_RULE_F1, (0.0, 1.0), grid=quantiles_of("exclusion.min_confidence")))
+
 
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""

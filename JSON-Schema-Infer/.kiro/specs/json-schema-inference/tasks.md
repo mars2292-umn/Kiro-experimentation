@@ -2552,24 +2552,24 @@ Conventions used by every task:
     - `_unrecorded` of `values/inferrer.py` is now `unrecorded`; the tie rule `smallest_name` is new in the engine; `VALID_THRESHOLDS` of the test runs holds the new threshold, so the whole-run properties exercise the step.
     - Property 20 reads the Closed_Enum judgment from the branch records, and checks the clause on the splits on `fit_tree` (a tree with a split is shorter than the single leaf; a tree of one split has the length computed in the test).
 
-- [ ] 45. Exclusion mining
-  - [ ] 45.1 Mine maximal Exclusion_Rule candidates (`src/jsinfer/deps/exclusions.py`)
+- [x] 45. Exclusion mining
+  - [x] 45.1 Mine maximal Exclusion_Rule candidates (`src/jsinfer/deps/exclusions.py`)
     - Members at a Path are the Field_Groups selected in the Path's branches and every field that belongs to no Field_Group there; a field in a Field_Group is represented only through its group. Each member must appear in at least one non-flagged object at the Path.
     - Build the never-co-occur graph over members from the presence bitsets (an edge when no non-flagged object at the Path contains fields from both) and report each maximal clique of two or more members as one candidate, using Bron–Kerbosch with pivoting over members in canonical order.
     - Bound the search with `exclusion.max_members` (default 64; the most frequent members take part, ties by name) and `exclusion.max_cliques` (default 2,000), both Resource_Parameters registered here, and record in the decision entry when a bound was reached.
     - Unit tests: two exclusive fields, three pairwise-exclusive fields reported as one candidate, a Field_Group as a member, a member that co-occurs once (no candidate), and each bound.
     - _Requirements: 11.1_
-  - [ ] 45.2 Compute the Exclusion_Rule Confidence (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/core/provenance.py`)
+  - [x] 45.2 Compute the Exclusion_Rule Confidence (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/core/provenance.py`)
     - `expected_copresence(n, rates)` returns E, the number of non-flagged objects at the Path expected to contain two or more members if member presences were independent: `n · (1 − Π(1 − pᵢ) − Σᵢ pᵢ Π_{j≠i}(1 − pⱼ))`, with n the non-flagged objects at the Path and pᵢ the member's presence rate.
     - Confidence is `1 − exp(−E)`, a value in [0, 1] that strictly increases with E. Report E beside the Confidence in the Provenance_Record of an emitted rule or in the Inference_Report entry of a discarded candidate.
     - Add `rules.exclusion` to `KIND_SPECIFIC_CONFIDENCE`, the set of Techniques whose Confidence provenance finalization (26) leaves unchanged.
     - Unit tests: E computed by hand for two and for three members, E = 0 giving Confidence 0, and a larger E giving a larger Confidence.
     - _Requirements: 11.2_
-  - [ ] 45.3 Write property test for Confidence monotonicity
+  - [x] 45.3 Write property test for Confidence monotonicity
     - Write the test for the Exclusion_Rule Confidence: for expected co-presence counts E₁ < E₂ at one Path, c(E₁) < c(E₂) and both lie in [0, 1]. The clause on Key, Reference, and Functional_Dependency candidates waits for 56.
     - **Property 21: Confidence functions are monotone**
     - **Validates: Requirements 11.2, 12.5**
-  - [ ] 45.4 Discard enforced and unsupported candidates (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/mdl/scorer.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/learn/trainer.py`)
+  - [x] 45.4 Discard enforced and unsupported candidates (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/mdl/scorer.py`, `src/jsinfer/config/thresholds.py`, `src/jsinfer/learn/trainer.py`)
     - Enforcement test: for each pair of members build witness objects from observed values (an observed object of one member with the other member's fields added) and validate them with the Validator against every emitted Variant or Tagged_Union branch at the Path (a Path with one object schema has that schema as its only branch). Discard the candidate as already enforced when no branch accepts any witness of any pair, and record the candidate and the enforcing branches in the Inference_Report. When no witness can be built, retain the candidate.
     - Scoring: the MDL_Scorer codes the presence of an Exclusion_Rule's members jointly, one `CAT` over (no member, member 1, …, member k) per object in place of independent presence codes, and charges the model bits of the form the rule is emitted in; the candidate is compared with the same object schema without it.
     - Register the Learned_Threshold `exclusion.min_confidence` with its `ThresholdSpec`: Technique `rules.exclusion`, Decision_Point `exclusion_rule`, admissible range [0, 1], candidate grid (quantiles of the candidates' Confidences plus the range ends), and the objective name `exclusion_rule_f1`.
@@ -2577,7 +2577,7 @@ Conventions used by every task:
     - Resolve the `exclusion_rule` Decision_Point per remaining candidate: select it when it lowers the total description length or its Confidence is at or above the threshold; otherwise discard it and record the rejection with its members and Confidence in the Inference_Report. The description-length comparison does not depend on `decide.mdl`: set `always_mdl = True` on the `DecisionPointSpec` of `exclusion_rule` (the field of 20), so the MDL step runs whatever the state of that Technique; the Confidence test is applied to a candidate the MDL step does not select. The record's cut-off names "MDL comparison" with the two scores, or the threshold with its value, whichever selected the rule.
     - Unit tests: a rule enforced by closed Variant branches, a rule selected by description length alone, a rule selected by Confidence alone, and a rule discarded by both; and `fit_threshold` returning a record for `exclusion.min_confidence` on the fixture corpus.
     - _Requirements: 11.3, 11.4, 20.7_
-  - [ ] 45.5 Emit Exclusion_Rules and wire the Technique into the walk (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/structure/analyzer.py`)
+  - [x] 45.5 Emit Exclusion_Rules and wire the Technique into the walk (`src/jsinfer/deps/exclusions.py`, `src/jsinfer/structure/analyzer.py`)
     - `DependencyMiner.exclusions(view, groups, branches, ctx)` runs last among the rule miners of an object Path, over all non-flagged objects at the Path.
     - When at least one non-flagged object contains fields from no member, express the rule on the Path's object schema as one `not` over the combined `required` set of each pair of members: `not: {"required": […]}` for two members, `not: {"anyOf": [{"required": …}, …]}` for more. The `not` keyword is the rule's Constraint, with the Path's non-flagged objects as its Support; the entries inside it share its Provenance_Record and its Confidence. Several rules on one schema object share one `not` with one `anyOf` entry per pair, each entry carrying its own rule's record. Build this form in one public function, `not_form(rules)`, which returns the `not` Constraint for the rules of one schema object with their Provenance_Records; it is the only builder of the form, and 51 calls it when a rule emitted under `oneOf` has to be rewritten.
     - When every non-flagged object contains fields from exactly one member, the rule's target form is a `oneOf` with one branch per member, each branch requiring that member's fields and declaring every field of every other member `false` under `properties` (11.5). `exclusion_branches(rule)` builds that branch list; each branch and the keywords inside it carry the rule's Provenance_Record.
@@ -2586,18 +2586,29 @@ Conventions used by every task:
     - Set `rules.exclusion` to implemented (threshold `exclusion.min_confidence`). With the Technique disabled, or `exclusion.min_confidence` missing or invalid in the Model_Bundle, report no candidates and emit no Constraint from an Exclusion_Rule; record the Fallback_Behavior and, for the threshold, the substitution with its reason.
     - Unit tests: the `not` form for two and for three members, the exactly-one case emitted in the `not` form with its recorded reason, the output of `exclusion_branches` (each branch requires its member and declares the other members' fields `false`) and the `oneOf` layout with `branch_form_allowed` stubbed to True, two rules on one object, a rule beside Variant branches, the disabled Technique, and the missing threshold.
     - _Requirements: 11.5, 11.6, 11.7, 5.5, 20.6_
-  - [ ] 45.6 Extend the property test for mining primitives
+  - [x] 45.6 Extend the property test for mining primitives
     - Add the exclusion leg: for any small generated object set, the maximal Exclusion_Rule candidates equal the maximal never-co-occurring member sets found by exhaustive enumeration.
     - **Property 17: Mining primitives equal brute-force references**
     - **Validates: Requirements 5.7, 6.3, 9.3, 11.1, 12.1, 12.2, 12.3, 12.4**
-  - [ ] 45.7 Extend the property test for emitted rules
+  - [x] 45.7 Extend the property test for emitted rules
     - Add the Exclusion_Rule clauses: every emitted rule holds on all non-flagged objects; its schema rejects a generated object that combines two members; and each emitted rule either lowered the description length or has Confidence at or above `exclusion.min_confidence`. The rule is read from the `not` form, and from the `oneOf` form once 51 emits it.
     - **Property 19: Emitted rules hold and are irredundant**
     - **Validates: Requirements 9.5, 9.6, 11.5, 11.6, 12.6, 12.7, 12.8**
-  - [ ] 45.8 Extend the property test for Technique isolation
+  - [x] 45.8 Extend the property test for Technique isolation
     - Add `rules.exclusion` to the toggled set: with it off, no `not` and no `oneOf` branch from an Exclusion_Rule is emitted, no record names it, and `exclusion_rule` records its Fallback_Behavior.
     - **Property 48: Technique isolation**
     - **Validates: Requirements 26.10, 28.2, 28.4, 28.11, 28.12**
+  - As built (2026-12-20):
+    - The miner runs once per Record Path in `StructureAnalyzer._close`, after the dependencies of every branch and after `finish` completes a Tagged_Union's branches, over all objects of the Path; the `not` is written on the Path's object schema (the Record node, or the node that holds the branches). `field_groups.dependencies` returns the selected Field_Groups for it; `add_dependencies` is kept for callers that want the fields only.
+    - Mixed-type Paths: `required` holds of every value that is no object, so a bare `not: {"required": …}` would reject the other values. Where the schema object admits other types, the subschema under `not` also names `"type": "object"`, under the rule's record. This is an addition to the form the task text gives.
+    - Selection needed one engine addition: `DecisionPointSpec.cutoff_selects` (set on `exclusion_rule` only). Where the MDL step selects no rule and the rule's candidate carries the cut-off of `exclusion.min_confidence`, the candidate is selected as a `priority` resolution whose cut-off names the threshold. Provenance finalization refuses scores on a priority resolution, so the two lengths are in the entry's details (`description_lengths`).
+    - The scoring is an exchange on the Record schema of the Path's objects (`MDLScorer.exclusion_bits` for the data, `model_bits` of that schema with the `not` form for the model). The full scoring pass does not code the members of an emitted `not` jointly: `not` stays a keyword that is only checked.
+    - Enforcement witnesses: two per pair of members, from the first observed object of each. The enforcing branches recorded are all branches of the Path, since the test is that none accepts.
+    - The objective registry is in `src/jsinfer/learn/fitting.py`, and the objective is registered under the text "F1 of emitted Exclusion_Rules against the source schema" (`EXCLUSION_RULE_F1`). It compares sets of fields that may not be held together (the `required` sets under a `not`, and the pairs of branches of a `oneOf` whose branches shut each other's fields out), with every field a member of its own; Field_Groups and the enforcement test take no part in fitting. No example where no schema declares such a set.
+    - `E` is summed member by member with no subtraction (exactly 0 where at most one rate is not). `1 − exp(−E)` is 1.0 in floating point from about E = 37 on, so Property 21 checks the strict inequality for counts up to 30 and `<=` above.
+    - `branch_form_allowed` answers False (51 supplies the Kernel check behind `_kernel_accepts`), and also wherever the schema object holds branches or admits other types. The `oneOf` layout is tested with `_kernel_accepts` stubbed, on the emitter directly and not through a whole run.
+    - With a Model_Bundle that lacks `exclusion.min_confidence` (the default bundle does) the Technique is not in effect: runs gain `exclusion_rule` fallback entries and one substitution, and no schema changes.
+    - Closed Variant branches enforce most candidates, so those are reported as rejected and no `not` is written; with open branches each pair of fields from different Variants is a candidate of its own and the `not` can carry many entries.
 
 - [ ] 46. Shared_Definitions and recursion
   - [ ] 46.1 Hash subschemas canonically and index their sites (`src/jsinfer/structure/shared_defs.py`)

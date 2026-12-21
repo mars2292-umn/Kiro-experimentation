@@ -220,9 +220,10 @@ def test_an_always_mdl_kind_compares_in_bits_while_mdl_selection_is_off(make_ctx
     decision = resolve(ctx, "bound", [C(0, "values.bounds", S(2, 9)), C(5, "values.bounds", S(3, 7)), C("omit", None, S(1, 12))], extreme=6)
     assert (decision.method, decision.outcome, decision.fallback, decision.template.technique) == ("mdl", 5, None, "values.bounds")
     assert decision.resolution.selected == "5" and set(decision.cutoff.scores) == {"0", "5", "omit"}
-    for kind in ("string_constraint", "closed_or_open_enum", "bound", "discriminator"):
+    for kind in ("string_constraint", "closed_or_open_enum", "bound", "discriminator", "exclusion_rule"):
         assert registry.decision_point(kind).always_mdl
-    assert sum(registry.decision_point(kind).always_mdl for kind in registry.decision_point_kinds()) == 4  # noqa: PLR2004
+    assert sum(registry.decision_point(kind).always_mdl for kind in registry.decision_point_kinds()) == 5  # noqa: PLR2004
+    assert [kind for kind in registry.decision_point_kinds() if registry.decision_point(kind).cutoff_selects] == ["exclusion_rule"]
 
 
 # --- 20.3 the priority step ----------------------------------------------------------------------
@@ -258,8 +259,8 @@ def test_with_every_serving_technique_off_the_fallback_behavior_applies(make_ctx
 
 
 def test_the_default_registry_resolves_an_unbuilt_kind_by_its_fallback(make_ctx) -> None:
-    decision = resolve(make_ctx(), "exclusion_rule", [C("g", "rules.exclusion", S(1, 1))])
-    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("rules.exclusion", "disabled"))
+    decision = resolve(make_ctx(), "key", [C("g", "rules.keys", S(1, 1))])
+    assert (decision.method, decision.outcome, decision.fallback) == ("fallback", "none", FallbackInfo("rules.keys", "disabled"))
 
 
 def test_no_candidate_means_the_fallback_behavior(make_ctx, all_techniques) -> None:

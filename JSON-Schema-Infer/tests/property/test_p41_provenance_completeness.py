@@ -23,7 +23,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from jsinfer.config import registry
-from jsinfer.core.provenance import to_json
+from jsinfer.core.provenance import KIND_SPECIFIC_CONFIDENCE, to_json
 from jsinfer.core.schema_model import escape_token
 from jsinfer.io.validator import Validator
 from tests.conftest import write_bundle
@@ -124,7 +124,7 @@ def test_every_constraint_has_one_sound_record(
         assert 0 <= support["consistent"] <= support["total"] and 0 <= record["confidence"] <= 1
         assert support["ratio"] == (support["consistent"] / support["total"] if support["total"] else 1.0)
         method = record.get("resolution", {}).get("method")
-        if method in (None, "priority", "fallback") and producer != "rules.cooccurrence":
+        if method in (None, "priority", "fallback") and producer not in KIND_SPECIFIC_CONFIDENCE:
             assert record["confidence"] == (support["consistent"] + 1) / (support["total"] + 2)
         if method in ("mdl", "decision_model"):
             assert all("score" in candidate for candidate in record["resolution"]["candidates"])
@@ -152,6 +152,9 @@ def test_every_constraint_has_one_sound_record(
             assert details["judgment"] == ("closed" if here.boolean is False else "map")
         elif last in ("prefixItems", "items"):
             assert details["judgment"] == ("tuple" if f"{owner}/prefixItems" in records else "list")
+        elif last in ("enum", "const") and "discriminator" in details:
+            # The value set of a Tagged_Union branch: the Discriminator's decision stands on it, not a Closed_Enum's.
+            assert record["technique"] == "rules.decision_trees" and "branch" in details
         elif last in ("enum", "const"):
             assert all(name in details for name in STATISTICS) and details["outcome"] == "closed" and details["technique"] == record["technique"]
     # A Path judged open under the enum estimation is reported with its statistics.

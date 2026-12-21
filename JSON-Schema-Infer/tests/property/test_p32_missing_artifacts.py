@@ -30,7 +30,7 @@ from tests.pipeline_runs import JUDGMENTS, VALID_THRESHOLDS, Model, artifact, ru
 BAD: dict[str, list[Any]] = {
     "lsh.keyset_jaccard": [-0.1, 1.5, "0.5"], "dbscan.eps": [0, 1.01, None], "dbscan.min_samples": [0, 2.5, True],
     "hdbscan.min_cluster_size": [1, 2.5, "2"], "cooccur.min_support": [0, 1.5, -1], "cooccur.min_confidence": [-1, 1.0001, [0.5]],
-    "tagged.branch_support": [0, 1.2, "0.2"],
+    "tagged.branch_support": [0, 1.2, "0.2"], "exclusion.min_confidence": [-0.5, 1.5, "0.9"],
 }  # fmt: skip
 """Values outside the admissible range, or no number at all. ``None`` is what an absent value reads as."""
 

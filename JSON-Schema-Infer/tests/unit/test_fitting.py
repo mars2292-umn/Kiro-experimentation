@@ -423,15 +423,17 @@ def test_generated_collections_have_what_the_objectives_need() -> None:
         {"type": "object", "properties": {"kind": {"const": kind}, own: {"type": "integer"}}, "required": ["kind", own], "additionalProperties": False}
         for kind, own in (("circle", "radius"), ("square", "side"))
     ]}  # fmt: skip
+    exclusive = {"type": "object", "properties": {name: {"type": "integer"} for name in "abc"}, "required": ["c"], "not": {"required": ["a", "b"]}}
     cfg = GeneratorConfig(size=Distribution("constant", {"value": 400}), presence=Distribution("constant", {"value": 0.4}))
     generator = SyntheticGenerator()
     held = [
         dataclasses.replace(generator.collection(load_schema(canonical_bytes(given)), name, 0, cfg, 0), split=VAL)
-        for name, given in (("v", schema), ("r", rules), ("t", tagged))
+        for name, given in (("v", schema), ("r", rules), ("t", tagged), ("x", exclusive))
     ]
     assert load_schema(held[1].schema).root.kw["required"] == ["in"]
     found = fit_thresholds(held, CONFIG, "data")
     assert set(found) == set(thresholds.THRESHOLDS)
     for name, record_ in found.items():
         assert isinstance(record_, ThresholdRecord) and record_.objective_value > 0.9, name  # noqa: PLR2004
-    assert mine(OBJECTIVES[DEPENDENT_REQUIRED_F1][1](held, CONFIG, "data")[-1].truth.held)
+    ruled = [example for example in OBJECTIVES[DEPENDENT_REQUIRED_F1][1](held, CONFIG, "data") if example.collection.schema_id == "r"]
+    assert mine(ruled[-1].truth.held)

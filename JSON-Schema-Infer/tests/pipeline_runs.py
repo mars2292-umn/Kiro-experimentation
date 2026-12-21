@@ -38,7 +38,7 @@ JUDGMENTS = {
 
 VALID_THRESHOLDS: dict[str, float] = {
     "lsh.keyset_jaccard": 0.5, "dbscan.eps": 0.5, "dbscan.min_samples": 2, "hdbscan.min_cluster_size": 2,
-    "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2,
+    "cooccur.min_support": 2, "cooccur.min_confidence": 0.8, "tagged.branch_support": 0.2, "exclusion.min_confidence": 0.9,
 }  # fmt: skip
 
 

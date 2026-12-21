@@ -6,8 +6,10 @@ test; the legs are added by the tasks that build the primitives:
 
 * LSH candidate groups (task 22), Co_Occurrence_Rule candidates (23) and
   FP-growth itemsets (43);
-* Exclusion_Rule candidates (45), and Key_Constraint, Reference_Constraint
-  and Functional_Dependency candidates (56).
+* Exclusion_Rule candidates (45): the maximal sets of members no object
+  holds two of, over fields alone and with Field_Groups among the members;
+* Key_Constraint, Reference_Constraint and Functional_Dependency candidates
+  (56).
 
 The LSH leg
     MinHash estimates the Jaccard similarity of two key sets, and LSH
@@ -36,10 +38,11 @@ from hypothesis import strategies as st
 from jsinfer.core.observations import build_store
 from jsinfer.core.views import FlagSet, root_view
 from jsinfer.deps.cooccurrence import mine
+from jsinfer.deps.exclusions import maximal_cliques, members_of, never_together
 from jsinfer.deps.presence import presence
 from jsinfer.structure.field_groups import fpgrowth, mine_itemsets, transactions
 from jsinfer.structure.variants import lsh_groups, lsh_pairs
-from tests.strategies import implication_objects, key_set_collections
+from tests.strategies import exclusive_objects, implication_objects, key_set_collections
 
 MAX_PERM = 1024
 THRESHOLDS = [Fraction(1, 6), Fraction(5, 12), Fraction(7, 12), Fraction(5, 6)]
@@ -89,11 +92,30 @@ def reference_itemsets(objects: list[dict[str, Any]], min_support: int) -> list[
     return sorted(found, key=lambda held: (-held[1], -len(held[0]), held[0]))
 
 
+def reference_exclusions(objects: list[dict[str, Any]], groups: list[tuple[str, ...]]) -> list[tuple[tuple[str, ...], ...]]:
+    """Every set of two or more members no object holds two of, kept when no further member can join it.
+
+    The members are the groups and each field in none of them; an object holds a member when it holds one of its fields.
+    """
+    grouped = {name for group in groups for name in group}
+    members = sorted([*groups, *((name,) for name in {key for value in objects for key in value} if name not in grouped)])
+
+    def apart(chosen: tuple[tuple[str, ...], ...]) -> bool:
+        return all(sum(1 for member in chosen if any(name in value for name in member)) <= 1 for value in objects)
+
+    sets = [chosen for size in range(2, len(members) + 1) for chosen in itertools.combinations(members, size) if apart(chosen)]
+    return sorted(chosen for chosen in sets if not any(set(chosen) < set(other) for other in sets))
+
+
 # Feature: json-schema-inference, Property 17: Mining primitives equal brute-force references
-@given(key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1), implication_objects(), st.integers(1, 4), st.integers(1, 70))
+@given(
+    key_set_collections(), st.sampled_from(THRESHOLDS), st.integers(0, 2**32 - 1), implication_objects(), st.integers(1, 4), st.integers(1, 70),
+    exclusive_objects(), st.booleans(),
+)  # fmt: skip
 def test_mining_primitives_equal_brute_force_references(
-    key_sets: list[frozenset[str]], threshold: Fraction, seed: int, objects: list[dict[str, Any]], min_support: int, most: int
-) -> None:
+    key_sets: list[frozenset[str]], threshold: Fraction, seed: int, objects: list[dict[str, Any]], min_support: int, most: int,
+    alternatives: tuple[list[dict[str, Any]], list[tuple[str, ...]]], grouped: bool,
+) -> None:  # fmt: skip
     # --- LSH candidate groups (5.7) ---
     pairs = lsh_pairs(key_sets, MAX_PERM, MAX_PERM, seed)
     exact = {(a, b): jaccard(key_sets[a], key_sets[b]) for a in range(len(key_sets)) for b in range(a + 1, len(key_sets))}
@@ -113,3 +135,12 @@ def test_mining_primitives_equal_brute_force_references(
     assert not any(name in held.required for fields, _ in itemsets for name in fields)
     # A limit cuts the same list short, whatever the order of the rows, and the search says it was complete.
     assert mine_itemsets(rows[::-1], min_support, most) == (itemsets[:most], True)
+
+    # --- Exclusion_Rule candidates (11.1) ---
+    for held_objects, groups in ((alternatives[0], alternatives[1] if grouped else []), (objects, [])):
+        # A group is a member only where its fields occur: one that no object holds a field of is none.
+        groups = [group for group in groups if any(name in value for value in held_objects for name in group)]
+        members = members_of(presence(root_view(build_store(held_objects, 3), FlagSet())), groups)
+        cliques, complete = maximal_cliques(never_together(members))
+        assert complete and [tuple(members.members[index] for index in clique) for clique in cliques] == reference_exclusions(held_objects, groups)
+

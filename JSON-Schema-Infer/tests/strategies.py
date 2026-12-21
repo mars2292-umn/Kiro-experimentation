@@ -1646,3 +1646,45 @@ def tagged_objects(draw: st.DrawFn, max_per_value: int = 10) -> tuple[list[dict[
     if draw(st.booleans()):
         objects += [filled(f"open{number}" if isinstance(values[0], str) else 100 + number, []) for number in range(6)]
     return draw(st.permutations(objects)), name
+
+
+@st.composite
+def exclusive_objects(draw: st.DrawFn, max_objects: int = 14) -> tuple[list[dict[str, Any]], list[tuple[str, ...]]]:
+    """The objects of a Path with planted alternatives, and Field_Groups to mine them with.
+
+    Three to eight fields. One or two sets of alternatives are planted: each
+    alternative is one field, or two fields held together, and an object
+    holds one alternative of a set, or none where the set is drawn as
+    optional. The other fields are present by draws; one of them may be held
+    by every object. Now and then an object breaks a set by holding two of
+    its alternatives. The objects are repeated a drawn number of times.
+
+    The groups are the alternatives of two fields, so that a miner given
+    them has Field_Groups among its members.
+    """
+    names = draw(st.lists(st.sampled_from(_FIELD_NAMES), min_size=3, max_size=8, unique=True))
+    free = names[: draw(st.integers(0, 2))]
+    rest = names[len(free) :]
+    sets: list[list[tuple[str, ...]]] = []
+    while len(rest) >= 2 and len(sets) < 2:  # noqa: PLR2004
+        alternatives: list[tuple[str, ...]] = []
+        for _ in range(draw(st.integers(2, 3))):
+            size = min(len(rest), draw(st.sampled_from([1, 1, 2])))
+            if size:
+                alternatives.append(tuple(sorted(rest[:size])))
+                rest = rest[size:]
+        if len(alternatives) >= 2:  # noqa: PLR2004
+            sets.append(alternatives)
+    optional = [draw(st.booleans()) for _ in sets]
+    always = free[:1] if draw(st.booleans()) else []
+    objects = []
+    for _ in range(draw(st.integers(1, max_objects))):
+        held = {*always, *(name for name in (*free, *rest) if draw(st.booleans()))}
+        for alternatives, may_lack in zip(sets, optional, strict=True):
+            if not may_lack or draw(st.booleans()):
+                held |= set(draw(st.sampled_from(alternatives)))
+            if draw(st.integers(0, 24)) == 0:
+                held |= set(draw(st.sampled_from(alternatives)))
+        objects.append({name: draw(st.sampled_from([None, 0, 1, "t"])) for name in names if name in held})
+    groups = [alternative for alternatives in sets for alternative in alternatives if len(alternative) > 1]
+    return objects * draw(st.integers(1, 6)), groups

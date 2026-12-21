@@ -51,7 +51,7 @@ The fallback branch
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final
 
@@ -66,6 +66,7 @@ from jsinfer.core.sampling import SampleInfo, sample_indices
 from jsinfer.core.schema_model import ConstraintId, SchemaNode
 from jsinfer.core.views import View, member_positions
 from jsinfer.decide.engine import Candidate, Decision, DecisionPoint
+from jsinfer.deps.exclusions import Rule, exclusions
 from jsinfer.deps.presence import Presence, presence
 from jsinfer.mdl.scorer import Score
 from jsinfer.pipeline.naive_merge import naive_node
@@ -428,6 +429,10 @@ class DependencyMiner:
 
     def discriminator(self, view: View, variants: Sequence[View], ctx: InferenceContext) -> TaggedUnion | None:
         return discriminator(view, variants, ctx)
+
+    def exclusions(self, view: View, groups: Iterable[Sequence[str]], branches: Sequence[SchemaNode], ctx: InferenceContext) -> list[Rule]:
+        """The Exclusion_Rules of an object Path (11): the last of its rule miners, over all its objects."""
+        return exclusions(view, groups, branches, ctx)
 
 
 # --- the branches (10.4, 10.5, 10.7, 10.8) -------------------------------------------------------

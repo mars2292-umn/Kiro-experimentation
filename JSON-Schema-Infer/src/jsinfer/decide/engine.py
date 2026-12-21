@@ -276,6 +276,12 @@ class DecisionEngine:
             outcome = self._model_step(dp, offered, features, scored, model_technique)
         if outcome is None and offered and (mdl_on or spec.always_mdl):
             outcome, compared = self._mdl_step(dp, spec, offered, scored, beside_model), True
+            passed = [c for c in offered if c.technique is not None and c.cutoff is not None] if spec.cutoff_selects else []
+            if passed and outcome.selected.technique is None:
+                # Description length does not select the Technique's candidate, and its own cut-off does (11.4). The
+                # resolution compares no scores; the caller puts the lengths into the details of the Decision_Point.
+                entries = tuple(CandidateScore(c.technique, c.label) for c in offered)
+                outcome = _Outcome("priority", passed[0], entries, None, passed[0].cutoff, None, passed[0].technique)  # type: ignore[arg-type]
         if outcome is None and any(c.technique is not None for c in offered):
             outcome = self._priority_step(dp, spec, offered, mdl_reason)
         # The winner of the Decision_Model step (also when equal probabilities were broken in bits between the two
