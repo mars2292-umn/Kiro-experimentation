@@ -59,11 +59,16 @@ pub fn timing_covers(timing: &rsk_model::KernelTiming) -> Vec<&'static str> {
     TIMING_CRITERIA.iter().filter(|(_, symbols)| symbols.iter().all(|s| measured(s))).map(|(c, _)| *c).collect()
 }
 
-/// The verdict line and the operating duration of a campaign report
-/// (`Verdict: **pass**`, `Operating duration 3660 s on ...`), the first of
-/// each.
+/// The verdict and the operating duration of a campaign report
+/// (`Verdict: **pass**`, `Operating duration 3660 s on ...`). A report may
+/// carry more than one verdict line (a stress report has the campaign's and
+/// the one of its measured response times, task 19.4): the verdict is the
+/// first that is not `pass`, and `pass` only when every one is (the audit
+/// of 2026-12-20, H3: the first line alone was read, so a failed later
+/// section was stored as a pass). The duration is the first stated.
 pub fn report_facts(text: &str) -> (Option<String>, Option<u64>) {
-    let verdict = text.lines().find_map(|l| l.strip_prefix("Verdict: **").and_then(|r| r.split("**").next()).map(str::to_string));
+    let verdicts: Vec<String> = text.lines().filter_map(|l| l.strip_prefix("Verdict: **").and_then(|r| r.split("**").next()).map(str::to_string)).collect();
+    let verdict = verdicts.iter().find(|v| v.as_str() != "pass").or(verdicts.first()).cloned();
     let secs = text.lines().find_map(|l| l.strip_prefix("Operating duration ").and_then(|r| r.split(' ').next()).and_then(|n| n.parse().ok()));
     (verdict, secs)
 }
@@ -227,6 +232,16 @@ pub fn items(root: &Path, manifest: &serde_json::Value) -> Vec<RigItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The audit of 2026-12-20, H3: a later failed verdict is the report's.
+    #[test]
+    fn a_report_passes_only_when_every_verdict_line_does() {
+        assert_eq!(report_facts("Verdict: **pass**\nOperating duration 3660 s on x\nVerdict: **pass**\n"), (Some("pass".into()), Some(3660)));
+        assert_eq!(report_facts("Verdict: **pass**\ntext\nVerdict: **FAIL**\n").0.as_deref(), Some("FAIL"));
+        assert_eq!(report_facts("Verdict: **FAIL**\nVerdict: **pass**\n").0.as_deref(), Some("FAIL"));
+        assert_eq!(report_facts("Verdict: **pass** (15 rules matched)\n").0.as_deref(), Some("pass"));
+        assert_eq!(report_facts("no verdict").0, None);
+    }
 
     fn record(hash: &str, symbols: &[(&str, &str)]) -> String {
         let params: Vec<String> = symbols

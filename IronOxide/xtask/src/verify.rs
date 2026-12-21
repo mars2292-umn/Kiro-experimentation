@@ -957,6 +957,17 @@ fn qemu_spike(ws: &Workspace, target_dir: &Path, store: &mut Store, manifest_id:
     commands
 }
 
+/// Whether one of the Analyzer's result lines is the line of one of
+/// `tasks`. A Task's line starts with its id and ` (Partition ` (the
+/// Analyzer's text report), so `part0.echo` is not found in the line of
+/// `part0.echo2`, nor in a line that names it as a source of interference.
+/// The audit of 2026-12-20, H2: the ids were searched for between
+/// backticks, which the lines do not carry, so no unschedulable Task was
+/// ever found to be a protected one.
+pub fn names_any_task(lines: &[String], tasks: &[String]) -> bool {
+    lines.iter().any(|l| tasks.iter().any(|t| l.trim_start().strip_prefix(t.as_str()).is_some_and(|r| r.starts_with(" (Partition "))))
+}
+
 /// The exit status by which the job and the rig judge an Analyzer run
 /// (the audit of 2026-12-05, finding 66). Since 2026-12-06 the Analyzer
 /// ends a run it stops for R28.2, R28.4 or R33.5 with the result FAIL,
@@ -2566,10 +2577,10 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, hil_builds: &[crate
             .map(|m| {
                 let top = m.partitions.iter().map(|p| p.level.clone()).min().unwrap_or_default();
                 let ids: Vec<String> = m.partitions.iter().filter(|p| p.level == top).map(|p| p.id.clone()).collect();
-                m.tasks.iter().filter(|t| ids.contains(&t.partition)).map(|t| format!("`{}`", t.id)).collect()
+                m.tasks.iter().filter(|t| ids.contains(&t.partition)).map(|t| t.id.clone()).collect()
             })
             .unwrap_or_default();
-        let protected_schedulable = fault_injection && judged == 1 && !protected.is_empty() && !unschedulable.iter().any(|l| protected.iter().any(|t| l.contains(t.as_str())));
+        let protected_schedulable = fault_injection && judged == 1 && !protected.is_empty() && !names_any_task(&unschedulable, &protected);
         let verdict = match judged {
             0 => Verdict::Pass,
             1 if protected_schedulable => Verdict::Pass,
@@ -2585,7 +2596,7 @@ fn analyzer_measured_runs(ws: &Workspace, target_dir: &Path, hil_builds: &[crate
             0 => report.note(format!("task 19.3: `{variant}`: schedulable with the measured Kernel_Timing_Parameters of {} and {wcet_used}; {measured_line}", ws.rel(record))),
             1 if protected_schedulable => report.note(format!(
                 "task 19.3: `{variant}`: the protected Partition's Tasks ({}) schedulable with the measured Kernel_Timing_Parameters of {} and {wcet_used}, the lower-criticality Tasks not, as the fault-injection configuration claims (R18.7, 11.14): {}; {measured_line}",
-                protected.join(", "),
+                protected.iter().map(|t| format!("`{t}`")).collect::<Vec<_>>().join(", "),
                 ws.rel(record),
                 unschedulable.join(" | ")
             )),
@@ -3297,6 +3308,21 @@ mod step_tests {
         assert_eq!(analyzer_judged_status(1, "[R29.5] the recurrence did not converge"), 1);
         assert_eq!(analyzer_judged_status(2, "[R34.6] rejected"), 2);
         assert_eq!(analyzer_judged_status(0, "RESULT PASS"), 0);
+    }
+
+    /// The audit of 2026-12-20, H2: a protected Task among the
+    /// unschedulable ones is found on the Analyzer's own line format.
+    #[test]
+    fn an_unschedulable_protected_task_is_found_on_the_analyzers_line() {
+        let line = |id: &str| format!("{id} (Partition part0, level A, Priority 5): T=1 D=1 C=1 B=0 (from none) O=0 J=0 R=2 NOT schedulable (lower bound) slack=0");
+        let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(names_any_task(&[line("part0.echo")], &ids(&["part0.control", "part0.echo"])));
+        assert!(!names_any_task(&[line("part1.log")], &ids(&["part0.control", "part0.echo"])));
+        assert!(!names_any_task(&[line("part0.echo2")], &ids(&["part0.echo"])));
+        assert!(!names_any_task(&[], &ids(&["part0.echo"])));
+        // The Task line is produced by the Analyzer's report as assumed.
+        let report = include_str!("../../crates/rsk-analyzer/src/report.rs");
+        assert!(report.contains(r#""  {} (Partition {}, level {}, Priority {}): "#));
     }
 
     /// The total the job prints with each heading is the number of headings
