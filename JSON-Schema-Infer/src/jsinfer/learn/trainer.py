@@ -39,13 +39,30 @@ The training configuration
         [resources]                                  # any Resource_Parameter but `workers`
         "synth.collections_per_schema" = 3
 
-    A setting outside the last two tables is described by a ``TrainingSetting``; a task that needs a new one, or a
+        [weak_supervision]                           # off unless `enabled`; both manifests are needed when it is on
+        enabled = true
+        unlabeled_manifest = "unlabeled.json"        # {"collections": [{"id": "logs", "documents": "logs.jsonl"}, ...]}
+        real_datasets_manifest = "real/manifest.json"
+        slice_sizes = [10, 100]                      # besides each whole collection, slices of these many documents
+        slices_per_size = 2
+
+    A setting outside the tables ``techniques`` and ``resources`` is described by a ``TrainingSetting``; a task that needs a new one, or a
     new table, registers it with ``register_setting``.
 
 A training run
     ``Trainer.run`` takes the stages of ``STAGES`` in order. Each works on one ``TrainingState``. The bundle is
     written by the last stage alone, so a run that fails leaves none, and the ``TrainingError`` names the stage.
     What is not produced is recorded with the reason, and the run goes on.
+
+Weak supervision (Requirement 23)
+    ``[weak_supervision] enabled`` is how the weak supervision Technique is enabled in a training configuration.
+    The stage of the Labeling_Function thresholds fits each ``lf.<id>.<name>`` on the validation-split examples of
+    the kind of its function. The weak supervision stage reads the unlabeled collections (``read_unlabeled``:
+    documents as the Ingestor parses them, in ``documents`` of an entry, one path or a list, relative to the manifest
+    file), leaves out what the Evaluation_Harness is evaluated on, and records the Judgment_Calls of each collection
+    and of seeded slices of it under the configuration of the oracle runs, with no label (``record_unlabeled``).
+    ``weak_labels`` makes the vote matrix of a kind, fits the label model on it, and keeps as weak examples the
+    rows with one most probable class.
 
 Caps (29.9)
     What a run costs is bounded by settings alone: ``train.max_schemas`` schemas, ``synth.collections_per_schema``
@@ -68,22 +85,27 @@ import numpy as np
 
 from jsinfer.bench.splits import HELDOUT, TRAIN, VAL, CorpusManifest, SchemaSplit, SplitFileError
 from jsinfer.config import registry, resources, thresholds
-from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration, load_config_file
+from jsinfer.config.run_config import TECHNIQUES_PREFIX, ConfigError, InputOptions, RunConfiguration, load_config_file
 from jsinfer.config.tables import REQUIRED, RESOURCES_TABLE, TECHNIQUES_TABLE, Setting, accepts, flatten, is_names, resolve, table_of
-from jsinfer.core.determinism import digest, rng
+from jsinfer.core.determinism import canonical_bytes, digest, rng
+from jsinfer.core.report import NoDocumentsError
 from jsinfer.core.paths import ELEM, ELEM_STEP, KEY, MAPVAL_STEP, ROOT, Path, key_step
 from jsinfer.core.workers import run_chunks, stopwatch
 from jsinfer.decide.engine import Candidate, Decision, DecisionEngine, DecisionPoint
+from jsinfer.io.ingest import Ingestor
 from jsinfer.learn.bundle import (
     CORPUS_INDEX, SEMANTIC_CLASSIFIER, TECHNIQUE_OFF, BundleId, Omission, TrainingManifest, decision_model_artifact, write_bundle,
 )  # fmt: skip
 from jsinfer.learn.features import FEATURE_VERSION, feature_spec
+from jsinfer.learn.label_model import DawidSkene
+from jsinfer.learn.labeling_functions import LabelingFunction, functions_of, vote_matrix
 from jsinfer.learn.labels import JUDGMENT_CLASSES, UNKNOWN, JudgmentKind, Label
 from jsinfer.learn.synth import GENERATOR_RANGES, Distribution, GeneratorConfig, TrainingData, generate_training_data
 from jsinfer.learn.synth_values import split_for_training
 from jsinfer.pipeline.infer import JsonlSource, run_pipeline
 
 if TYPE_CHECKING:
+    from jsinfer.bench.real import RealDatasets
     from jsinfer.core.views import View
     from jsinfer.decide.context import InferenceContext
     from jsinfer.learn.decision_models import DecisionModel
@@ -100,6 +122,7 @@ EXCLUSION_CAUSES: Final = (UNKNOWN_LABEL, NO_OBSERVATION)
 TRAINING_SPLITS: Final = (TRAIN, VAL)
 
 
+WEAK_SUPERVISION_TECHNIQUE: Final = "decide.weak_supervision"
 CROSS_PATH_TECHNIQUES: Final = ("structure.shared_defs", "structure.recursion")
 """Off in every run the Trainer makes: their Judgment_Calls cross Paths and carry no planted label, and a merge
 would move the calls of a Path off the Paths of the source schema."""
@@ -240,16 +263,21 @@ def featurize_collection(collection: GeneratedCollection, labels: Labels, config
     ``config`` is an ``oracle_configuration``. The run is complete, the soundness stage included, and what it
     emits is dropped. Raises ``FeaturizationError`` when it fails.
     """
+    try:
+        return _recorded(collection.documents, labels, config)
+    except Exception as error:
+        raise FeaturizationError(collection.schema_id, collection.k, f"{type(error).__name__}: {error}") from error
+
+
+def _recorded(documents: Sequence[bytes], labels: Labels | None, config: RunConfiguration) -> list[Example]:
+    """The Judgment_Calls of one inference run on documents given as JSON texts, recorded by ``RecordingEngine``s."""
     engines: list[RecordingEngine] = []
 
     def recording(ctx: InferenceContext) -> RecordingEngine:
         engines.append(RecordingEngine(ctx, labels))
         return engines[-1]
 
-    try:
-        run_pipeline(JsonlSource(b"\n".join(collection.documents)), config, engine_factory=recording)
-    except Exception as error:
-        raise FeaturizationError(collection.schema_id, collection.k, f"{type(error).__name__}: {error}") from error
+    run_pipeline(JsonlSource(b"\n".join(documents)), config, engine_factory=recording)
     return [example for engine in engines for example in engine.examples]
 
 
@@ -398,6 +426,19 @@ for _name in GENERATOR_RANGES:
     register_setting(_generator_setting(_name, getattr(GeneratorConfig(), _name)))
 
 
+def _is_count(value: Any, least: int) -> bool:
+    return type(value) is int and value >= least
+
+
+register_setting(TrainingSetting("weak_supervision.enabled", False, accepts("true or false", lambda value: isinstance(value, bool))))
+register_setting(TrainingSetting("weak_supervision.unlabeled_manifest", None, _a_path))
+register_setting(TrainingSetting("weak_supervision.real_datasets_manifest", None, _a_path))
+register_setting(TrainingSetting(
+    "weak_supervision.slice_sizes", [], accepts("a list of integers >= 1", lambda value: isinstance(value, list) and all(_is_count(size, 1) for size in value))
+))  # fmt: skip
+register_setting(TrainingSetting("weak_supervision.slices_per_size", 0, accepts("an integer >= 0", lambda value: _is_count(value, 0))))
+
+
 @dataclass(frozen=True)
 class TrainingConfig:
     """Every setting of a training run. Building one validates it and fills in the defaults.
@@ -458,6 +499,36 @@ class TrainingConfig:
     def resources(self) -> dict[str, int | float]:
         """Every Resource_Parameter but ``workers``."""
         return self._table(RESOURCES_TABLE)
+
+    @property
+    def weak_supervision(self) -> bool:
+        """Whether the weak supervision Technique is enabled in this training configuration (23.2, 23.4).
+
+        Once the Technique is one a run can enable, switching it off in the table ``techniques`` disables it here too.
+        """
+        technique = registry.TECHNIQUES[WEAK_SUPERVISION_TECHNIQUE]
+        return self.settings["weak_supervision.enabled"] and (self.techniques[technique.id] or not technique.implemented)
+
+    def _file(self, name: str) -> FilePath | None:
+        given = self.settings[name]
+        return None if given is None else self.base / given
+
+    @property
+    def unlabeled_manifest(self) -> FilePath | None:
+        return self._file("weak_supervision.unlabeled_manifest")
+
+    @property
+    def real_datasets_manifest(self) -> FilePath | None:
+        return self._file("weak_supervision.real_datasets_manifest")
+
+    @property
+    def slice_sizes(self) -> list[int]:
+        """The sizes of the slices drawn of each unlabeled collection, ascending, each once."""
+        return sorted(set(self.settings["weak_supervision.slice_sizes"]))
+
+    @property
+    def slices_per_size(self) -> int:
+        return self.settings["weak_supervision.slices_per_size"]
 
     def to_json(self) -> dict[str, dict[str, Any]]:
         """Every setting, by table and key. The paths are as they were given."""
@@ -529,6 +600,205 @@ def cap_schemas(supplied: Mapping[str, Sequence[str]], most: int, seed: int) -> 
 
 
 # ---------------------------------------------------------------------------
+# Weak supervision
+# ---------------------------------------------------------------------------
+
+WHOLE: Final = "whole"  # the part of an unlabeled collection that is all of it
+SLICE_PURPOSE: Final = "ws.slice"
+NO_IDENTIFIER: Final = "has no identifier"
+NO_LOCATION: Final = "gives no location of its documents: 'documents' is a path or a list of paths"
+REPEATED: Final = "repeats the identifier of an earlier entry"
+REAL_IDENTIFIER: Final = "has the identifier of a Real_Dataset"
+UNREADABLE: Final = "its documents cannot be read"
+NO_DOCUMENT: Final = "holds no parseable document"
+ALL_REAL: Final = "every document of it is a document of a Real_Dataset"
+NO_WEAK_EXAMPLE: Final = "weak supervision gave no weakly labeled example of the kind"
+WEAK_MODEL_PENDING: Final = "the Trainer does not train the weakly supervised Decision_Models yet"
+_NOT_READ: Final = ("the file cannot be read", "the directory cannot be read")  # how the Ingestor describes an input it could not open
+
+
+def check_weak_supervision(cfg: TrainingConfig) -> None:
+    """``TrainingError`` when weak supervision is enabled and one of its two manifest files is not given or cannot be
+    read: without the Real_Dataset definitions the unlabeled collections cannot be told from what is evaluated on."""
+    if not cfg.weak_supervision:
+        return
+    problems = []
+    for name, file in (("unlabeled_manifest", cfg.unlabeled_manifest), ("real_datasets_manifest", cfg.real_datasets_manifest)):
+        if file is None:
+            problems.append(f"`weak_supervision.{name}` is not given")
+            continue
+        try:
+            with file.open("rb"):
+                pass
+        except OSError as error:
+            problems.append(f"`weak_supervision.{name}`, {file}, cannot be read: {error.strerror or error}")
+    if problems:
+        raise TrainingError(WEAK_SUPERVISION, "weak supervision is enabled and " + "; ".join(problems))
+
+
+@dataclass(frozen=True, eq=False)
+class Unlabeled:
+    """An unlabeled Document_Collection that is given to the Weak_Supervision_Module."""
+
+    id: str
+    documents: tuple[bytes, ...]  # each as one line of JSON, in the order they were read
+
+
+@dataclass(frozen=True, eq=False)
+class UnlabeledRead:
+    """What a manifest of unlabeled collections came to."""
+
+    collections: tuple[Unlabeled, ...]  # in the order of the manifest
+    excluded: tuple[tuple[str, str], ...]  # the identifier and the reason of each entry that is not used
+    removed: int  # the documents left out of the collections because a Real_Dataset has them
+
+
+def _parsed(files: Sequence[FilePath]) -> tuple[list[Any], str | None]:
+    """The documents of some inputs as the Ingestor of an inference run reads them, or why there is none."""
+    try:
+        read = Ingestor(InputOptions()).ingest(list(files))
+    except ConfigError as error:
+        return [], f"{UNREADABLE}: {error}"
+    except NoDocumentsError as error:
+        errors = list(getattr(error, "errors", []))
+        if errors and all(one.description.startswith(_NOT_READ) for one in errors):
+            return [], f"{UNREADABLE}: {errors[0].description}"
+        return [], NO_DOCUMENT
+    return [read.store[index] for index in range(len(read.origins))], None
+
+
+def real_document_keys(real: RealDatasets) -> frozenset[bytes]:
+    """A key for each document and Negative_Document of the Real_Datasets, equal for equal JSON values (``1`` and
+    ``1.0``, and objects whatever the order of their keys)."""
+    from jsinfer.bench.synthetic import value_key  # noqa: PLC0415 - the benchmark imports the Trainer's modules
+
+    return frozenset(value_key(value) for dataset in real.datasets for value in _parsed([*dataset.documents, *dataset.negatives])[0])
+
+
+def read_unlabeled(manifest: FilePath, real: RealDatasets) -> UnlabeledRead:
+    """Read the unlabeled collections a manifest file lists, without what the Real_Datasets hold (23.2, 23.6, 23.7).
+
+    An entry is not used when it has no identifier or no location, repeats an identifier, has the identifier of a
+    Real_Dataset, cannot be read, or holds no parseable document, or none that is not also a document of a
+    Real_Dataset. ``ValueError`` for a file that is not a JSON object with a list ``collections``.
+    """
+    from jsinfer.bench.synthetic import value_key  # noqa: PLC0415 - as above
+    from jsinfer.io.ingest import ParseFailure, parse_document  # noqa: PLC0415
+
+    try:
+        held = parse_document(manifest.read_bytes())[0]
+    except ParseFailure as failure:
+        raise ValueError(f"{manifest}: is not valid JSON: {failure}") from None
+    if not isinstance(held, dict) or not isinstance(held.get("collections"), list):
+        raise ValueError(f"{manifest}: has no list 'collections'")
+    real_ids, real_keys = {dataset.id for dataset in real.datasets}, real_document_keys(real)
+    kept: list[Unlabeled] = []
+    excluded: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    removed = 0
+    for number, entry in enumerate(held["collections"]):
+        identifier = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(identifier, str) or not identifier:
+            excluded.append((f"collections[{number}]", NO_IDENTIFIER))
+            continue
+        if identifier in seen:
+            excluded.append((identifier, REPEATED))
+            continue
+        seen.add(identifier)
+        located = entry.get("documents")
+        located = [located] if isinstance(located, str) else located
+        if identifier in real_ids:
+            excluded.append((identifier, REAL_IDENTIFIER))
+        elif not isinstance(located, list) or not located or not all(isinstance(one, str) and one for one in located):
+            excluded.append((identifier, NO_LOCATION))
+        else:
+            values, problem = _parsed([manifest.parent / one for one in located])
+            own = [value for value in values if value_key(value) not in real_keys]
+            removed += len(values) - len(own)
+            if problem is not None or not own:
+                excluded.append((identifier, problem or ALL_REAL))
+            else:
+                kept.append(Unlabeled(identifier, tuple(canonical_bytes(value) for value in own)))
+    return UnlabeledRead(tuple(kept), tuple(excluded), removed)
+
+
+def slices_of(collection: Unlabeled, sizes: Iterable[int], per_size: int, seed: int) -> list[tuple[str, tuple[bytes, ...]]]:
+    """The parts of a collection that are recorded, each with its name: the whole, and ``per_size`` slices of each
+    size, drawn without replacement and in the order of the documents. A size the collection does not exceed gives
+    no slice: it would be the whole again."""
+    parts, n = [(WHOLE, collection.documents)], len(collection.documents)
+    for size in sorted(set(sizes)):
+        for number in range(per_size if size < n else 0):
+            rows = np.sort(rng(seed, SLICE_PURPOSE, collection.id, size, number).choice(n, size=size, replace=False))
+            parts.append((f"{size}/{number}", tuple(collection.documents[row] for row in rows.tolist())))
+    return parts
+
+
+@dataclass(frozen=True, eq=False)
+class Recorded:
+    """The Judgment_Calls of one part of an unlabeled collection, in their order."""
+
+    collection: str
+    part: str
+    examples: list[Example]
+
+
+def _record_unit(unit: tuple[str, str, tuple[bytes, ...], RunConfiguration]) -> Recorded:
+    identifier, part, documents, config = unit
+    try:
+        return Recorded(identifier, part, _recorded(documents, None, config))
+    except Exception as error:
+        raise RuntimeError(f"unlabeled collection {identifier!r}, part {part}: {type(error).__name__}: {error}") from error
+
+
+def record_unlabeled(
+    collections: Iterable[Unlabeled], sizes: Iterable[int], per_size: int, seed: int, workers: int, config: RunConfiguration
+) -> list[Recorded]:  # fmt: skip
+    """Run each part of each collection through the pipeline under ``config``, an ``oracle_configuration``, and keep
+    the feature vector of every Judgment_Call with a candidate of both classes. No label is forced. The result does
+    not depend on ``workers``."""
+    sizes = list(sizes)
+    units = [(collection.id, part, documents, config) for collection in collections for part, documents in slices_of(collection, sizes, per_size, seed)]
+    return run_chunks(_record_unit, units, workers, WEAK_SUPERVISION)
+
+
+def recorded_features(recorded: Iterable[Recorded], kind: JudgmentKind) -> np.ndarray:
+    """The feature vectors recorded for a kind, a row each, in the order of the parts."""
+    rows = [example.features for part in recorded for example in part.examples if example.kind == kind]
+    return np.array(rows, dtype=np.float64).reshape(len(rows), feature_spec()["entries"][kind]["dimension"])
+
+
+@dataclass(frozen=True, eq=False)
+class WeakLabels:
+    """The votes at the recorded Judgment_Calls of a kind, the label model fitted on them, and the weak examples."""
+
+    kind: JudgmentKind
+    votes: np.ndarray  # (recorded, functions), -1 for an abstention
+    model: DawidSkene
+    posteriors: np.ndarray  # (recorded, classes); NaN where every function abstained
+    rows: np.ndarray  # the recorded Judgment_Calls that are weak examples
+    features: np.ndarray  # of the weak examples
+    targets: np.ndarray  # the most probable class of each
+    weights: np.ndarray  # its probability
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+
+def weak_labels(
+    kind: JudgmentKind, features: np.ndarray, functions: Sequence[LabelingFunction], cuts: Mapping[str, float], max_iter: int, tol: float
+) -> WeakLabels:  # fmt: skip
+    """Vote with ``functions`` at each recorded Judgment_Call, fit one label model on all the rows, and keep as weak
+    examples the rows with a probabilistic label whose highest probability one class alone has (23.3, 23.4)."""
+    votes = vote_matrix(functions, features, cuts)
+    model = DawidSkene(max_iter, tol).fit(votes, len(JUDGMENT_CLASSES[kind]))
+    posteriors = model.predict_proba(votes)
+    top = posteriors.max(axis=1) if len(posteriors) else np.zeros(0, dtype=np.float64)  # NaN where there is no label
+    rows = np.flatnonzero((posteriors == top[:, None]).sum(axis=1) == 1)
+    return WeakLabels(kind, votes, model, posteriors, rows, features[rows], posteriors[rows].argmax(axis=1).astype(np.int64), top[rows])
+
+
+# ---------------------------------------------------------------------------
 # The training run
 # ---------------------------------------------------------------------------
 
@@ -545,7 +815,7 @@ FIT_THRESHOLDS: Final = "fit the Learned_Thresholds"
 WRITE_MANIFEST: Final = "write the metrics and the manifest"
 WRITE_BUNDLE: Final = "write the Model_Bundle"
 
-LABELING_PREFIX: Final = "lf."  # of the names of the Learned_Thresholds the Labeling_Functions read
+LABELING_PREFIX: Final = thresholds.LABELING_PREFIX  # of the names of the Learned_Thresholds the Labeling_Functions read
 
 
 @dataclass
@@ -559,6 +829,8 @@ class TrainingState:
     schemas: dict[str, list[str]] = field(default_factory=dict)  # the identifiers chosen, by split
     data: TrainingData | None = None
     examples: ExampleSet | None = None
+    unlabeled: UnlabeledRead | None = None  # with weak supervision on
+    weak: dict[JudgmentKind, WeakLabels] = field(default_factory=dict)  # for each kind with a recorded Judgment_Call
     models: dict[JudgmentKind, DecisionModel] = field(default_factory=dict)  # trained, not calibrated
     artifacts: dict[str, Any] = field(default_factory=dict)  # what the Model_Bundle is to hold, by name
     thresholds: dict[str, ThresholdRecord] = field(default_factory=dict)
@@ -629,12 +901,48 @@ def _featurize(state: TrainingState) -> None:
 
 @stage(FIT_LABELING)
 def _fit_labeling_thresholds(state: TrainingState) -> None:
-    state.without(("decide.weak_supervision",), (name for name in thresholds.THRESHOLDS if name.startswith(LABELING_PREFIX)))
+    from jsinfer.learn.fitting import fit_thresholds, labeling_validation  # noqa: PLC0415 - it imports the examples from here
+
+    cfg, split = state.cfg, state.split
+    assert split is not None and state.data is not None and state.examples is not None
+    names = sorted(name for name in thresholds.THRESHOLDS if name.startswith(LABELING_PREFIX))
+    if not cfg.weak_supervision:
+        state.omissions += [Omission(name, TECHNIQUE_OFF) for name in names]
+        return
+    val = [collection for collection in state.data.collections if collection.split == VAL and split.split_of(collection.schema_id) == VAL]
+    for examples in state.examples.kinds.values():
+        handed_to_a_fit(examples.part(VAL), VAL, split)
+    config = oracle_configuration(cfg.seed, cfg.resources)
+    data = training_data_id(split, state.chosen, cfg.generator, cfg.seed, cfg.resources)
+    built = {thresholds.LABELING_VOTES: labeling_validation(state.examples.kinds, val, config, data)}
+    for name, found in fit_thresholds(val, config, data, names, built=built, gated=False).items():
+        if isinstance(found, Omission):
+            state.omissions.append(found)
+        else:
+            state.thresholds[name] = found
 
 
 @stage(WEAK_SUPERVISION)
 def _weak_supervision(state: TrainingState) -> None:
-    state.without(("decide.weak_supervision",), (name for kind in JUDGMENT_CLASSES for name in (f"label_model.{kind}", decision_model_artifact(kind, "weak"))))
+    from jsinfer.bench.real import load_real_datasets  # noqa: PLC0415 - the benchmark imports the Trainer's modules
+
+    cfg = state.cfg
+    artifacts = {kind: (f"label_model.{kind}", decision_model_artifact(kind, "weak")) for kind in JUDGMENT_CLASSES}
+    if not cfg.weak_supervision:
+        state.omissions += [Omission(name, TECHNIQUE_OFF) for names in artifacts.values() for name in names]
+        return
+    assert state.manifest is not None and cfg.unlabeled_manifest is not None
+    state.unlabeled = read_unlabeled(cfg.unlabeled_manifest, load_real_datasets(cfg.real_datasets_manifest, state.manifest))
+    config = oracle_configuration(cfg.seed, cfg.resources)
+    recorded = record_unlabeled(state.unlabeled.collections, cfg.slice_sizes, cfg.slices_per_size, cfg.seed, cfg.workers, config)
+    cuts = {name: held.value for name, held in state.thresholds.items() if name.startswith(LABELING_PREFIX)}
+    limit, tolerance = int(cfg.resources[resources.DS_MAX_ITER]), float(cfg.resources[resources.DS_TOL])
+    for kind, names in artifacts.items():
+        features = recorded_features(recorded, kind)
+        if len(features):
+            state.weak[kind] = weak_labels(kind, features, functions_of(kind), cuts, limit, tolerance)
+        reason = WEAK_MODEL_PENDING if kind in state.weak and len(state.weak[kind]) else NO_WEAK_EXAMPLE
+        state.omissions += [Omission(name, reason) for name in names]
 
 
 @stage(TRAIN_MODELS)
@@ -697,12 +1005,16 @@ def _fit_thresholds(state: TrainingState) -> None:
 def _write_manifest(state: TrainingState) -> None:
     assert state.split is not None and state.data is not None and state.examples is not None
     excluded = {exclusion.schema_id: f"{exclusion.reason}: {exclusion.detail}" for exclusion in state.data.exclusions}
+    unlabeled = state.unlabeled
     state.record = TrainingManifest(
         training_config=state.cfg.to_json(), seed=state.cfg.seed, schema_split={"id": state.split.id, "seed": state.split.seed},
         schemas={name: [schema_id for schema_id in ids if schema_id not in excluded] for name, ids in state.schemas.items()},
         excluded_schemas=[{"id": schema_id, "reason": reason} for schema_id, reason in excluded.items()],
         collections=[{"schema_id": one.schema_id, "k": one.k, "split": one.split, "sampled_params": one.params.to_json()} for one in state.data.collections],
         example_exclusions=state.examples.excluded, omitted_artifacts=[omission.to_json() for omission in state.omissions], metrics=state.metrics,
+        unlabeled_collections=[collection.id for collection in unlabeled.collections] if unlabeled is not None else [],
+        ws_excluded=[{"id": identifier, "reason": reason} for identifier, reason in unlabeled.excluded] if unlabeled is not None else [],
+        ws_removed_docs=unlabeled.removed if unlabeled is not None else 0,
     )  # fmt: skip
 
 
@@ -734,9 +1046,11 @@ class Trainer:
     def run(self, cfg: TrainingConfig, out_dir: str | os.PathLike[str], observer: Observer | None = None) -> BundleId:
         """Train under ``cfg`` and write the Model_Bundle ``out_dir/<identifier>``; returns the identifier.
 
-        Raises a ``TrainingError`` naming the stage that failed, with its error as the cause. No Model_Bundle, whole
-        or in part, is then in ``out_dir``.
+        Raises a ``TrainingError`` naming the stage that failed, with its error as the cause; before any stage, one
+        for weak supervision enabled without its manifest files. No Model_Bundle, whole or in part, is then in
+        ``out_dir``.
         """
+        check_weak_supervision(cfg)
         state = TrainingState(cfg, FilePath(out_dir))
         for name, run in STAGES.items():
             try:

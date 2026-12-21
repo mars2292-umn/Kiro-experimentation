@@ -61,7 +61,8 @@ def test_a_file_gives_every_setting_and_the_rest_are_at_their_defaults(tmp_path:
     assert cfg.resources == expected
 
     held = cfg.to_json()
-    assert held.keys() == {"generator", "inputs", "resources", "run", "techniques"}
+    assert held.keys() == {"generator", "inputs", "resources", "run", "techniques", "weak_supervision"}
+    assert held["weak_supervision"] == {"enabled": False, "unlabeled_manifest": None, "real_datasets_manifest": None, "slice_sizes": [], "slices_per_size": 0}
     assert held["inputs"] == {"corpus_manifest": "corpus/manifest.json", "schema_split": "/abs/split.json", "schemas": ["b", "a"]}
     assert held["techniques"] == cfg.techniques and held["resources"] == cfg.resources and held["generator"].keys() == {"size", "presence", "array_length", "enum_skew"}
 

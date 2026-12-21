@@ -43,6 +43,7 @@ class ThresholdSpec:
     admissible: tuple[float, float]  # inclusive range of valid values
     integer: bool = False
     grid: Callable[[Any], Any] | None = None  # candidate values for the fit, from the validation examples; the ends of the range are always tried
+    trainer_only: bool = False  # read by the Trainer alone: no run reads it, and a Model_Bundle without it is complete
 
     def __post_init__(self) -> None:
         if self.technique not in registry.TECHNIQUES:
@@ -52,6 +53,11 @@ class ThresholdSpec:
         low, high = self.admissible
         if not (math.isfinite(low) and math.isfinite(high) and low <= high):
             raise ValueError(f"Learned_Threshold {self.name!r}: the admissible range is two finite numbers, low <= high")
+
+    @property
+    def group(self) -> str:
+        """What the Learned_Thresholds fitted together share: the Technique, or the Labeling_Function ``lf.<id>``."""
+        return self.name.rpartition(".")[0] if self.trainer_only else self.technique
 
     def problem(self, value: Any) -> str | None:
         """``missing`` or ``invalid`` when ``value`` is not a valid value of this threshold, else None."""
@@ -130,6 +136,33 @@ register(ThresholdSpec("lof.score", "robust.lof", "document_outlier", OUTLIER_FL
 register(ThresholdSpec("lof.n_neighbors", "robust.lof", "document_outlier", OUTLIER_FLAG_F1, (1, 1_000), integer=True, grid=lambda val: list(LOF_NEIGHBORS_GRID)))
 
 
+# The cut-offs of the Labeling_Functions (Requirement 23 criterion 1), `lf.<id>.<name>` for the function `<id>` of
+# `learn/labeling_functions.py`, each with the range of the statistic it is compared with. The Trainer fits them and
+# votes with them; the weak supervision Technique reads none of them in a run.
+LABELING_PREFIX: Final = "lf."
+LABELING_VOTES: Final = "correct minus wrong votes of the Labeling_Function on the validation-split synthetic examples"
+_BITS: Final = 64.0  # no entropy of a view is larger
+_COUNT: Final = 1e12
+_LABELING: Final = {
+    "lf.jxplain_key_entropy.min_entropy": (0.0, _BITS),
+    "lf.key_pattern.min_share": (0.0, 1.0),
+    "lf.jsonoid_dynamic_object.max_type_entropy": (0.0, _BITS),
+    "lf.jsonoid_dynamic_object.min_keys": (0.0, _COUNT),
+    "lf.key_set_stability.min_stability": (0.0, 1.0),
+    "lf.good_turing_keys.max_unseen_mass": (0.0, 1.0),
+    "lf.jxplain_fixed_length.min_kinds": (0.0, _BITS),
+    "lf.jxplain_fixed_length.min_modal_share": (0.0, 1.0),
+    "lf.positional_type_entropy.max_gain": (-_BITS, _BITS),
+    "lf.distinct_ratio.max_ratio": (0.0, 1.0),
+    "lf.chao1_ratio.max_ratio": (0.0, _COUNT),
+    "lf.jsonoid_enum.max_values": (0.0, _COUNT),
+    "lf.key_set_jaccard.min_jaccard": (0.0, 1.0),
+    "lf.discriminator_presence.min_information": (0.0, _BITS),
+}
+for _name, _admissible in _LABELING.items():
+    register(ThresholdSpec(_name, "decide.weak_supervision", "judgment_model", LABELING_VOTES, _admissible, grid=quantiles_of(_name), trainer_only=True))
+
+
 def spec(name: str) -> ThresholdSpec:
     """The registered Learned_Threshold ``name``; ``KeyError`` when there is none."""
     if name not in THRESHOLDS:
@@ -139,7 +172,7 @@ def spec(name: str) -> ThresholdSpec:
 
 def read_by(technique_id: str, kind: str) -> list[str]:
     """The Learned_Thresholds a Technique reads at a Decision_Point kind, in code-point order."""
-    return sorted(name for name, held in THRESHOLDS.items() if held.technique == technique_id and held.decision_point == kind)
+    return sorted(name for name, held in THRESHOLDS.items() if held.technique == technique_id and held.decision_point == kind and not held.trainer_only)
 
 
 class _Bundle(Protocol):
@@ -221,11 +254,13 @@ VALID: Final = "valid"
 
 
 def list_thresholds(bundle: _Bundle) -> list[ThresholdListing]:
-    """Every registered Learned_Threshold with the Technique and Decision_Point kind that use it and its value in
-    the bundle, in code-point order of the names."""
+    """Every registered Learned_Threshold a run reads, with the Technique and Decision_Point kind that use it and its
+    value in the bundle, in code-point order of the names. Those the Trainer alone reads are not listed."""
     listed = []
     for name in sorted(THRESHOLDS):
         held = THRESHOLDS[name]
+        if held.trainer_only:
+            continue
         value = bundle.threshold(name)
         problem = held.problem(value)
         listed.append(ThresholdListing(name, held.technique, held.decision_point, value if problem is None else None, problem or VALID))

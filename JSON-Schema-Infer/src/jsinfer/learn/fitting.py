@@ -58,11 +58,13 @@ from sklearn.metrics import adjusted_rand_score
 
 from jsinfer.bench.splits import VAL
 from jsinfer.config import registry, thresholds
-from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES
+from jsinfer.config.resources import CHUNK_SIZE, EXCLUSION_MAX_CLIQUES, EXCLUSION_MAX_MEMBERS, IFOREST_N_ESTIMATORS, SYNTH_MAX_DEPTH, SYNTH_MAX_NODES, WORKERS
 from jsinfer.config.run_config import TECHNIQUES_PREFIX, RunConfiguration
-from jsinfer.config.thresholds import DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec
+from jsinfer.config.thresholds import (
+    DEPENDENT_REQUIRED_F1, EXCLUSION_RULE_F1, LABELING_VOTES, LOF_NEIGHBORS_GRID, OUTLIER_FLAG_F1, TAGGED_UNION_F1, VARIANT_ARI, ThresholdSpec,
+)  # fmt: skip
 from jsinfer.core.observations import build_store
-from jsinfer.core.paths import Path
+from jsinfer.core.paths import ROOT, Path
 from jsinfer.core.provenance import laplace
 from jsinfer.core.sampling import sample_indices
 from jsinfer.core.schema_model import split_pointer
@@ -77,9 +79,10 @@ from jsinfer.deps.tagged_unions import BRANCH_SUPPORT, DiscriminatorCandidate, m
 from jsinfer.io.load import load_schema
 from jsinfer.io.validator import CompileError
 from jsinfer.learn.bundle import TECHNIQUE_OFF, ModelBundle, Omission
-from jsinfer.learn.labels import SchemaGraph
+from jsinfer.learn.labeling_functions import ABSTAIN, function_of, functions_of, reader
+from jsinfer.learn.labels import JUDGMENT_CLASSES, JudgmentKind, SchemaGraph
 from jsinfer.learn.mutations import negatives
-from jsinfer.learn.trainer import observed_values, schema_paths
+from jsinfer.learn.trainer import KindExamples, build_examples, observed_values, oracle_configuration, schema_paths
 from jsinfer.robust.outliers import (
     IFOREST_SCORE, ISOLATION_FOREST, LOF, LOF_NEIGHBORS, LOF_SCORE, SAMPLE_LOF, canonical_order, document_features, isolation_forest_scores, lof_scores,
 )  # fmt: skip
@@ -117,6 +120,8 @@ class ValidationExamples(Sequence[ValidationExample]):
     training_data: str  # the identifier of the Training_Data
     statistics: Mapping[str, Sequence[float]] = field(default_factory=dict)  # by Learned_Threshold: what it is compared with
     cache: dict[Any, Any] = field(default_factory=dict)  # for the objective: what does not depend on the value tried
+    parts: Mapping[str, ValidationExamples] = field(default_factory=dict)  # by Learned_Threshold: the examples it is fitted on, where they differ
+    unfit: Omission | None = None  # why nothing can be fitted on these examples, though there are some
 
     def __len__(self) -> int:
         return len(self.examples)
@@ -185,11 +190,14 @@ def fit_threshold(spec: ThresholdSpec, val: ValidationExamples, companions: Mapp
     not registered.
     """
     objective, _ = _registered(spec)
+    val = val.parts.get(spec.name, val)
     for example in val:
         if example.split != VAL:
             raise ValueError(f"Learned_Threshold {spec.name!r} is fitted on the validation split, not on schema {example.collection.schema_id} of {example.split!r}")
     if not len(val):
         return Omission(spec.name, NO_EXAMPLE)
+    if val.unfit is not None:
+        return replace(val.unfit, artifact=spec.name)
     held = dict(companions or {})
     with single_threaded():
         scored = [(objective(val, spec, value, held), value) for value in candidate_values(spec, val)]
@@ -198,25 +206,31 @@ def fit_threshold(spec: ThresholdSpec, val: ValidationExamples, companions: Mapp
 
 
 def fit_thresholds(
-    collections: Iterable[GeneratedCollection], config: RunConfiguration, training_data: str, names: Iterable[str] | None = None
-) -> dict[str, ThresholdRecord | Omission]:
+    collections: Iterable[GeneratedCollection], config: RunConfiguration, training_data: str, names: Iterable[str] | None = None,
+    *, built: Mapping[str, ValidationExamples] | None = None, gated: bool = True,
+) -> dict[str, ThresholdRecord | Omission]:  # fmt: skip
     """Fit the registered Learned_Thresholds, or only those ``names``, in order of name; one entry for each.
 
-    Raises ``ValueError``, before anything is fitted, when an objective is not registered.
+    The Learned_Thresholds fitted together are those of one Technique, or of one Labeling_Function. ``built`` gives
+    the validation examples of an objective that the caller has already, by the name of the objective. With
+    ``gated`` off, what a disabled Technique reads is fitted too. Raises ``ValueError``, before anything is fitted,
+    when an objective is not registered.
     """
     held = list(collections)
     specs = [thresholds.spec(name) for name in sorted(set(thresholds.THRESHOLDS if names is None else names))]
     for spec in specs:
         _registered(spec)
-    built: dict[str, ValidationExamples] = {}
+    built = dict(built or {})
     fitted: dict[str, ThresholdRecord | Omission] = {}
     for spec in specs:
-        together = [other for other in specs if other.technique == spec.technique and other.name != spec.name]
-        if not config.techniques[spec.technique]:
+        together = [other for other in specs if other.group == spec.group and other.name != spec.name]
+        if gated and not config.techniques[spec.technique]:
             fitted[spec.name] = Omission(spec.name, TECHNIQUE_OFF)
             continue
-        if any(isinstance(fitted.get(other.name), Omission) for other in together):
-            fitted[spec.name] = Omission(spec.name, COMPANION_OMITTED)
+        omitted = [fitted[other.name] for other in together if isinstance(fitted.get(other.name), Omission)]
+        if omitted:
+            # The cut-offs of one Labeling_Function are fitted on the same examples: what left one out leaves the other out.
+            fitted[spec.name] = replace(omitted[0], artifact=spec.name) if spec.trainer_only else Omission(spec.name, COMPANION_OMITTED)
             continue
         if spec.objective not in built:
             built[spec.objective] = _registered(spec)[1](held, config, training_data)
@@ -714,3 +728,50 @@ def outlier_flag_f1(val: ValidationExamples, spec: ThresholdSpec, value: float, 
 
 
 register_objective(OUTLIER_FLAG_F1, outlier_flag_f1, _outlier_examples)
+
+
+# ---------------------------------------------------------------------------
+# The cut-offs of the Labeling_Functions
+# ---------------------------------------------------------------------------
+
+ONE_CLASS: Final = "the validation split has no example of one of the two classes of the Judgment_Call kind"
+
+
+def labeling_validation(
+    kinds: Mapping[JudgmentKind, KindExamples], collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str
+) -> ValidationExamples:  # fmt: skip
+    """What the Learned_Thresholds of the Labeling_Functions are fitted on: for each, the validation-split examples
+    of the kind of its function, with the statistic it is compared with. The examples are those the Trainer
+    featurized; ``collections`` are theirs."""
+    by_number = {(collection.schema_id, collection.k): collection for collection in collections}
+    parts: dict[str, ValidationExamples] = {}
+    for kind in JUDGMENT_CLASSES:
+        held = kinds[kind].part(VAL)
+        targets = held.targets
+        examples = tuple(
+            ValidationExample(by_number[at], ROOT, (row, int(target)))
+            for at, row, target in zip(zip(held.schema_ids, held.collections, strict=True), held.features, targets, strict=True)
+        )
+        unfit = None if len(set(targets.tolist())) != 1 else Omission("", ONE_CLASS, held.class_counts())
+        for function in functions_of(kind):
+            statistics = {name: [function.statistics[name](reader(kind, row)) for row in held.features] for name in function.thresholds}
+            part = ValidationExamples(examples, config, training_data, statistics, {"features": held.features, "targets": targets.tolist()}, unfit=unfit)
+            parts.update(dict.fromkeys(function.thresholds, part))
+    return ValidationExamples((), config, training_data, parts=parts)
+
+
+def _labeling_examples(collections: Sequence[GeneratedCollection], config: RunConfiguration, training_data: str) -> ValidationExamples:
+    """As ``labeling_validation``, from the collections: their validation-split ones are featurized here."""
+    val = [collection for collection in collections if collection.split == VAL]
+    settings = {name: value for name, value in config.resources.items() if name != WORKERS}
+    return labeling_validation(build_examples(val, 1, oracle_configuration(config.seed, settings)).kinds, val, config, training_data)
+
+
+def labeling_votes(val: ValidationExamples, spec: ThresholdSpec, value: float, companions: Mapping[str, float]) -> float:
+    """The votes of the function of ``spec`` that are the label of their example, less those that are another class."""
+    function, cuts = function_of(spec.name), {**companions, spec.name: value}
+    votes = [function.vote(row, cuts) for row in val.cache["features"]]
+    return float(sum(1 if vote == target else -1 for vote, target in zip(votes, val.cache["targets"], strict=True) if vote != ABSTAIN))
+
+
+register_objective(LABELING_VOTES, labeling_votes, _labeling_examples)

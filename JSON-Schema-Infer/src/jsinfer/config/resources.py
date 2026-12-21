@@ -48,6 +48,8 @@ SYNTH_MAX_DEPTH: Final = "synth.max_depth"
 SYNTH_MAX_NODES: Final = "synth.max_nodes"
 SYNTH_MAX_SCHEMA_NODES: Final = "synth.max_schema_nodes"
 ECE_BINS: Final = "ece.bins"
+DS_MAX_ITER: Final = "ds.max_iter"
+DS_TOL: Final = "ds.tol"
 TRAIN_MAX_SCHEMAS: Final = "train.max_schemas"
 TRAIN_GRID_STEPS: Final = "train.grid_steps"
 SPLIT_TRAIN: Final = "split.train"
@@ -205,6 +207,10 @@ _count(SYNTH_MAX_NODES, 2_000)
 _count(SYNTH_MAX_SCHEMA_NODES, 200_000)
 # The confidence bins of the expected calibration error the training manifest records.
 _count(ECE_BINS, 15)
+# The Dawid-Skene label model of weak supervision: the most EM iterations, and the change of the log-likelihood at or
+# below which it stops. A tolerance is above 0.
+_count(DS_MAX_ITER, 100)
+register(SettingSpec(DS_TOL, float, (1e-15, None), 1e-6))
 # The training-split and validation-split schemas one training run uses, together.
 _count(TRAIN_MAX_SCHEMAS, 2_000)
 # The steps between the quantiles tried when a Learned_Threshold is fitted: one value more, and both ends of its range.

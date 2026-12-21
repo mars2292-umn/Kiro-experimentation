@@ -13,7 +13,9 @@ from jsinfer.core.determinism import canonical_bytes
 from jsinfer.core.paths import render
 from jsinfer.io.validator import Validator
 from jsinfer.learn.decision_models import DecisionModel, Omission, calibrate, train_decision_model, validation_metrics
-from jsinfer.learn.fitting import ThresholdRecord, fit_thresholds
+from jsinfer.learn.bundle import TECHNIQUE_OFF
+from jsinfer.learn.fitting import NO_EXAMPLE, ONE_CLASS, ThresholdRecord, fit_thresholds
+from jsinfer.learn.labeling_functions import function_of
 from jsinfer.learn.labels import semantic_examples
 from jsinfer.learn.synth import NO_DOCUMENT, UNCOMPILABLE, GeneratorConfig, TrainingData, generate_training_data
 from jsinfer.learn.trainer import NO_OBSERVATION, build_examples, oracle_configuration
@@ -93,7 +95,9 @@ def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> Non
     assert list(found) == sorted(THRESHOLDS) and fit_thresholds(reversed(data.collections), oracle_configuration(0), "data") == found
     places = {(c.schema_id, c.k, choice.path) for c in data.collections if c.split == VAL for choice in c.choices}
     for name, held in found.items():
-        if name.startswith(("cooccur.", "exclusion.")):
+        if THRESHOLDS[name].trainer_only:
+            assert held == Omission(name, TECHNIQUE_OFF)  # the weak supervision Technique is off in the oracle runs
+        elif name.startswith(("cooccur.", "exclusion.")):
             assert isinstance(held, Omission) and held.artifact == name
         elif name.startswith(("iforest.", "lof.")):
             # One example per validation collection the Mutation_Operators give a Negative_Document for.
@@ -101,3 +105,23 @@ def test_the_fixture_corpus_fits_the_same_thresholds_whatever_the_order() -> Non
             assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and 0 < held.n_examples <= collections
         else:
             assert isinstance(held, ThresholdRecord) and THRESHOLDS[name].problem(held.value) is None and held.n_examples == len(places) > 0
+
+
+def test_the_fixture_corpus_fits_the_cut_offs_of_the_labeling_functions() -> None:
+    """Whatever the state of the Technique, from the validation-split collections, featurized as the Trainer does."""
+    manifest, split = CorpusManifest.load(CORPUS / "manifest.json"), SchemaSplit.load(CORPUS / "split.json")
+    data = generate_training_data(split, manifest, [*split.ids(VAL), *split.ids(TRAIN)], GeneratorConfig(), 0, 4)
+    names = [name for name, spec in THRESHOLDS.items() if spec.trainer_only]
+    found = fit_thresholds(data.collections, oracle_configuration(0), "data", names, gated=False)
+    assert list(found) == sorted(names) and fit_thresholds(reversed(data.collections), oracle_configuration(0), "data", names, gated=False) == found
+    examples = build_examples([c for c in data.collections if c.split == VAL], 1, oracle_configuration(0)).kinds
+    fitted = {name: held for name, held in found.items() if isinstance(held, ThresholdRecord)}
+    assert fitted
+    for name, held in found.items():
+        of_kind = examples[function_of(name).kind]
+        if isinstance(held, ThresholdRecord):
+            assert THRESHOLDS[name].problem(held.value) is None and held.n_examples == len(of_kind) and min(of_kind.class_counts().values()) > 0
+            assert -held.n_examples <= held.objective_value <= held.n_examples and held.objective_value >= 0
+        else:
+            assert held.reason == (ONE_CLASS if len(of_kind) else NO_EXAMPLE)
+

@@ -41,13 +41,14 @@ def reader(tmp_path: Path, values: dict[str, Any], *, enabled: bool = True) -> t
 
 
 def test_the_registry_holds_what_the_techniques_name() -> None:
-    assert sorted(thresholds.THRESHOLDS) == [
+    read_in_runs = {name: held for name, held in thresholds.THRESHOLDS.items() if not held.trainer_only}
+    assert sorted(read_in_runs) == [
         "cooccur.min_confidence", "cooccur.min_support", "dbscan.eps", "dbscan.min_samples", "exclusion.min_confidence", "hdbscan.min_cluster_size",
         "iforest.score", "lof.n_neighbors", "lof.score", "lsh.keyset_jaccard", "tagged.branch_support",
     ]  # fmt: skip
     named = sorted(name for spec in registry.TECHNIQUES.values() for name in spec.thresholds)
-    assert named == sorted(thresholds.THRESHOLDS)
-    for name, held in thresholds.THRESHOLDS.items():
+    assert named == sorted(read_in_runs)
+    for name, held in read_in_runs.items():
         kind, objective = ("cooccurrence_rule", "F1 of emitted `dependentRequired` against the source schema") if name.startswith("cooccur.") else (
             "discriminator", "F1 of emitted Discriminator branches against the source schema") if name.startswith("tagged.") else (
             "exclusion_rule", "F1 of emitted Exclusion_Rules against the source schema") if name.startswith("exclusion.") else (
