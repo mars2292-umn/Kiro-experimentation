@@ -473,7 +473,9 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
   the instruction after the call, SP as it was at the call, the IT state
   clear. What the callee did in between is not the body's and is not
   stated here: these three facts of its return are what the constructor
-  supposes of it. -/
+  supposes of it. Since 2026-12-22 `Tools/LinkCallRun.lean` has the run
+  whose calls are the callee's own machine run (`MRunR`, `MRet`), where
+  the fact about SP is proven and not supposed (`mret_returns`). -/
   | call {i j k : Nat} {s t u : Arm.St} {h1 h2 : U32} {off : Arm.W} :
       i < insns.length → j < insns.length →
       flow_v.halves code base (insns[i]!) = ok (h1, h2) → Decodes (insns[i]!) h1 h2 (.bl off) →
@@ -521,7 +523,8 @@ inductive MRun (code : Slice U8) (base : U32) (insns : List thumb.Insn)
   of the body's bytes at a position `pos` inside the table (below the next
   instruction of the list), which is to say that the memory the
   instruction read holds the body's bytes and that its index is inside the
-  table. -/
+  table. Since 2026-12-22 `Tools/LinkTableRun.lean` proves the landing from
+  those two facts (`table_lands`, `mrun_table_mem`). -/
   | table {i j k : Nat} {s t u : Arm.St} {h1 h2 : U32} {rm : Nat} {half : Bool} {pos e : Nat} :
       i < insns.length → j < insns.length →
       flow_v.halves code base (insns[i]!) = ok (h1, h2) →

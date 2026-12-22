@@ -42,8 +42,11 @@ gives a conditional increment of SP no weight, so the height at
 the naked interrupt stub. So for those functions that a call returns
 with SP as it was stays taken as given. The steps are those of
 `SpStepC`; that the machine's `bl` leaves SP and that a return leads to
-the address after the call are not shown here (`Tools/LinkItRun.lean`'s
-run ends at a call). Handwritten; no `sorry`. -/
+the address after the call are not shown here. Since 2026-12-22
+`Tools/LinkCallRun.lean` makes the same induction on runs of the machine
+(`mret_returns`), with the `bl` and the exits executed by the semantics;
+that the return leads to the address after the call stays supposed there.
+Handwritten; no `sorry`. -/
 
 namespace rsk_link
 
