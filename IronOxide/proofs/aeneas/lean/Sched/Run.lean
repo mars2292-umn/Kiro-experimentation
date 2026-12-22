@@ -14,9 +14,10 @@ model's accounts.
 - Per Task: the nominal instant of its last Release (`jl`) and whether that
   Release still awaits the Kernel entry that makes it (`jwait`); the
   execution its pending Job will ask for (`pend`) and the execution its Job
-  in progress still needs (`run`); how many locks, unlocks and Budget
-  events its Job in progress may still take and how much Kernel time its
-  Endpoint operations may still take (`rl`, `ru`, `rb`, `re`).
+  in progress still needs (`run`), the Kernel time of its lock and unlock
+  entries included; how many Budget events its Job in progress may still
+  take and how much Kernel time its Endpoint operations may still take
+  (`rb`, `re`).
 - Per event source (a timed event of a Task, the intake of a
   Release_Source, the housekeeping event): the instant of its last event
   (`el`) and whether that event still awaits its Kernel entry (`ewait`).
@@ -38,8 +39,6 @@ structure St (NT NR NL : Usize) where
   allow : Nat → Nat
   ks : Nat
   kp : Nat
-  rl : Nat → Nat
-  ru : Nat → Nat
   re : Nat → Nat
   rb : Nat → Nat
 
@@ -121,9 +120,15 @@ executes meanwhile; a section begins only when none is in progress
 - `dispatch`: the start of a pending Task the eligibility test accepts and
   that has the highest Priority among those it accepts (`start`).
 - `lock`, `unlock`: the Job on top takes or returns a Resource (`lock`,
-  `unlock`, when they grant it); at most `S` of each per Job. The
-  Critical_Section may take `a`, at most `L` of the Task and the Resource,
-  from the lock call on.
+  `unlock`, when they grant it). The entry's `c` units are part of the
+  Job's execution: they are taken from what the Job still needs (`run`),
+  which stays positive, so a Job takes as many locks and unlocks as its
+  execution has room for and no count per Job is supposed (until
+  2026-12-22 a Job took at most `S` of each and their time was not its
+  execution's; the audit of 2026-12-20, M9). A lock takes at least one
+  unit of the execution whatever its entry's time (`max c 1`): the call
+  itself is the Job's. The Critical_Section may take `a`, at most `L` of
+  the Task and the Resource, from the lock call on.
 - `svc`: an Endpoint send or receive of the Job on top (no change of the
   scheduler state); at most `EP` of Kernel time per Job.
 - `bevent`: the Budget event of the Job on top, found without an overrun
@@ -203,8 +208,6 @@ inductive Step (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St N
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 }
   | lock (st : St NT NR NL)
@@ -212,7 +215,7 @@ inductive Step (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St N
       (hk : st.ks = 0)
       (r : U8) (a c : Nat) (s' : logic.sched.Sched NT NR NL)
       (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))
-      (hrl : 0 < st.rl (stk st.s (st.s.depth.val - 1)))
+      (hrl : max c 1 < st.run (stk st.s (st.s.depth.val - 1)))
       (hc : c ≤ P.Kin)
       (ha : a ≤ P.L (stk st.s (st.s.depth.val - 1)) r.val)
       (hal : ∀ p, topEntry st.s p → c ≤ st.allow p)
@@ -220,23 +223,23 @@ inductive Step (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St N
       Step cfg P st { st with
         s := s',
         allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
-        ks := c, kp := stk st.s (st.s.depth.val - 1),
-        rl := Function.update st.rl (stk st.s (st.s.depth.val - 1))
-          (st.rl (stk st.s (st.s.depth.val - 1)) - 1) }
+        run := Function.update st.run (stk st.s (st.s.depth.val - 1))
+          (st.run (stk st.s (st.s.depth.val - 1)) - max c 1),
+        ks := c, kp := stk st.s (st.s.depth.val - 1) }
   | unlock (st : St NT NR NL)
       (hne : ∀ u, ¬ Elig cfg st.s u)
       (hk : st.ks = 0)
       (r : U8) (c : Nat) (s' : logic.sched.Sched NT NR NL)
       (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))
-      (hru : 0 < st.ru (stk st.s (st.s.depth.val - 1)))
+      (hru : c < st.run (stk st.s (st.s.depth.val - 1)))
       (hc : c ≤ P.Kout)
       (hal : ∀ p, topEntry st.s p → c ≤ st.allow p)
       (hs : logic.sched.Sched.unlock st.s cfg r = ok (true, s')) :
       Step cfg P st { st with
         s := s', allow := deduct st.s st.allow c,
-        ks := c, kp := stk st.s (st.s.depth.val - 1),
-        ru := Function.update st.ru (stk st.s (st.s.depth.val - 1))
-          (st.ru (stk st.s (st.s.depth.val - 1)) - 1) }
+        run := Function.update st.run (stk st.s (st.s.depth.val - 1))
+          (st.run (stk st.s (st.s.depth.val - 1)) - c),
+        ks := c, kp := stk st.s (st.s.depth.val - 1) }
   | svc (st : St NT NR NL)
       (hne : ∀ u, ¬ Elig cfg st.s u)
       (hk : st.ks = 0) (c : Nat)
@@ -308,7 +311,7 @@ inductive Step (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St N
 def St.boot (s0 : logic.sched.Sched NT NR NL) : St NT NR NL :=
   { s := s0, now := 0, jl := fun _ => none, jwait := fun _ => false, el := fun _ => none,
     ewait := fun _ => false, pend := fun _ => 0, run := fun _ => 0, allow := fun _ => 0,
-    ks := 0, kp := 0, rl := fun _ => 0, ru := fun _ => 0, re := fun _ => 0, rb := fun _ => 0 }
+    ks := 0, kp := 0, re := fun _ => 0, rb := fun _ => 0 }
 
 /-- The states a run reaches from boot. -/
 inductive Reach (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → Prop
@@ -578,7 +581,13 @@ theorem Wf.step {cfg : logic.Config NT NR NP} {P : Params} {st st' : St NT NR NL
     · intro p hp; rw [hstk]; rw [hdep] at hp; exact w.stk_lt p hp
     · intro p q hpq hq; rw [hstk, hstk]; rw [hdep] at hq; exact w.sorted p q hpq hq
     · intro k hk; rw [hjob, hdep]; simp only [hstk]; exact w.on_stack k hk
-    · intro k hk; rw [hjob]; exact w.run_iff k hk
+    · intro k hk; rw [hjob]
+      by_cases h : k = stk st.s (st.s.depth.val - 1)
+      · subst h
+        have := (w.run_iff _ hk).mp hrun
+        simp only [Function.update_self]
+        exact ⟨fun _ => this, fun _ => by omega⟩
+      · rw [Function.update_of_ne h]; exact w.run_iff k hk
     · intro k hk; rw [hrel]; exact w.pend_iff k hk
     · rw [hll, hlc]
       obtain ⟨c1, c2⟩ := w.ceil_is
@@ -632,7 +641,13 @@ theorem Wf.step {cfg : logic.Config NT NR NP} {P : Params} {st st' : St NT NR NL
     · intro p hp; rw [hstk]; rw [hdep] at hp; exact w.stk_lt p hp
     · intro p q hpq hq; rw [hstk, hstk]; rw [hdep] at hq; exact w.sorted p q hpq hq
     · intro k hk; rw [hjob, hdep]; simp only [hstk]; exact w.on_stack k hk
-    · intro k hk; rw [hjob]; exact w.run_iff k hk
+    · intro k hk; rw [hjob]
+      by_cases h : k = stk st.s (st.s.depth.val - 1)
+      · subst h
+        have := (w.run_iff _ hk).mp hrun
+        simp only [Function.update_self]
+        exact ⟨fun _ => this, fun _ => by omega⟩
+      · rw [Function.update_of_ne h]; exact w.run_iff k hk
     · intro k hk; rw [hrel]; exact w.pend_iff k hk
     · rw [hll]; exact hcl.same hlr
     · intro p hp; rw [hld, hdep]; rw [hll] at hp; exact w.ldep_lt p (by omega)

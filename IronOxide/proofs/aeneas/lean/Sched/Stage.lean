@@ -61,13 +61,17 @@ def ovx (P : Params) (k : Nat) : Nat := if P.stop k then P.Kov - (P.Kt + P.Kc) e
 /-- The Kernel time of the sections one Job of Task `k` may begin from its
 dispatch on: the dispatch, a lock and an unlock per Critical_Section site,
 its Endpoint operations, one Budget event, and its end; an overrun's entry
-is the Budget event and the end, with `ovx` more. -/
+is the Budget event and the end, with `ovx` more.
+Since 2026-12-22 the run takes the time of a Job's lock and unlock entries
+from its execution (`Step.lock`, `Step.unlock`), so the two terms with `S`
+are charged here and consumed by no transition: the bound keeps the
+Analyzer's term for the sites and is the larger for it. -/
 def Ojob (P : Params) (k : Nat) : Nat :=
   P.Kd + P.S k * P.Kin + P.S k * P.Kout + P.EP k + P.Kt + P.Kc + ovx P k
 
 /-- What of it the Job in progress may still take. -/
 def remJ (P : Params) (st : St NT NR NL) (k : Nat) : Nat :=
-  st.rl k * P.Kin + st.ru k * P.Kout + st.re k + st.rb k * P.Kt + P.Kc + ovx P k
+  P.S k * P.Kin + P.S k * P.Kout + st.re k + st.rb k * P.Kt + P.Kc + ovx P k
 
 /-- The Kernel time Task `k`'s released Jobs may still take. -/
 def cred (P : Params) (st : St NT NR NL) (k : Nat) : Nat :=
@@ -841,8 +845,6 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
           s := s', run := Function.update st.run t.val (st.pend t.val),
           pend := Function.update st.pend t.val 0,
           ks := c, kp := t.val,
-          rl := Function.update st.rl t.val (P.S t.val),
-          ru := Function.update st.ru t.val (P.S t.val),
           re := Function.update st.re t.val (P.EP t.val),
           rb := Function.update st.rb t.val 1 } = 0 :=
         ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
@@ -858,6 +860,18 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     obtain ⟨⟨hrel, hjob, hstk, hdep⟩, hd1, hl, hll, hlr, hld, hlc⟩ := lock_views hs
     have htopn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by omega)
     have hjt : job st.s (stk st.s (st.s.depth.val - 1)) = 1 := (w.run_iff _ htopn).mp hrun
+    have hpr : ∀ k, 0 < st.pend k + Function.update st.run (stk st.s (st.s.depth.val - 1))
+        (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) k → 0 < st.pend k + st.run k := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self] at hx; omega
+      · rw [Function.update_of_ne e] at hx; exact hx
+    have hq0 : ∀ k, st.pend k + st.run k = 0 → st.pend k + Function.update st.run
+        (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) k = 0 := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self]; omega
+      · rw [Function.update_of_ne e]; exact hx
     have hold : ∀ q, q < st.s.lock_len.val → (blocking cfg i s' q ↔ blocking cfg i st.s q) := by
       intro q hq
       unfold blocking
@@ -873,7 +887,8 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
         rintro p ⟨_, _, hp⟩ ⟨_, hd0⟩
         rw [hd0] at hp; omega
       refine Or.inr ⟨s0, β, hs0,
-        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi, hthird, ?_⟩
+        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hk1 : ksOf st x = 0 := ksOf_zero hk0 x
         unfold wkJ
@@ -884,7 +899,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
         by_cases hxt : x = stk st.s (st.s.depth.val - 1)
         · subst hxt
           simp only [Function.update_self, hjt, ↓reduceIte]
-          have := mul_pred_add (K := P.Kin) hrl hc
+          have := hrl
           omega
         · have hne' : ¬ (stk st.s (st.s.depth.val - 1) = x) := fun e => hxt e.symm
           simp only [Function.update_of_ne hxt, hne', ↓reduceIte]
@@ -898,7 +913,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
             s := s',
             allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
             ks := c, kp := stk st.s (st.s.depth.val - 1),
-            rl := Function.update st.rl (stk st.s (st.s.depth.val - 1)) (st.rl (stk st.s (st.s.depth.val - 1)) - 1) } = 0 :=
+            run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) } = 0 :=
           ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
         unfold Blk
         refine Blkf.keep ?_ ?_ ?_ ?_ hblk
@@ -926,7 +941,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     · have hlow : prio cfg (stk st.s (st.s.depth.val - 1)) < prio cfg i := by omega
       have hnq : ¬ Quiet cfg i st := by
         intro hQ; apply hq'
-        exact ⟨hQ.1, Or.inr ⟨htopn, hlow⟩⟩
+        exact ⟨fun k hk => hq0 k (hQ.1 k hk), Or.inr ⟨htopn, hlow⟩⟩
       obtain ⟨k, hk, hpos⟩ := level_of_not_quiet hnq hk0
       obtain ⟨_, ⟨pb, hpb⟩, hall⟩ := busy_block w hNT hprio hne hk hpos (Or.inr hlow)
       obtain ⟨p0, hbp0, hmin, hle0⟩ := hblk.2 pb hpb
@@ -935,12 +950,13 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
           s := s',
           allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
           ks := c, kp := stk st.s (st.s.depth.val - 1),
-          rl := Function.update st.rl (stk st.s (st.s.depth.val - 1)) (st.rl (stk st.s (st.s.depth.val - 1)) - 1) } = c := by
+          run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) } = c := by
         unfold ksLow; split
         · rfl
         · rename_i hn; exact absurd ⟨htopn, hlow⟩ hn
       refine Or.inr ⟨s0, β, hs0,
-        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi, hthird, ?_⟩
+        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hxt : x ≠ stk st.s (st.s.depth.val - 1) := by
           intro e; rw [e] at hl'; omega
@@ -983,6 +999,18 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     obtain ⟨⟨hrel, hjob, hstk, hdep⟩, hl1, hd1, _, _, hll, hlr, hld, hcl⟩ := unlock_views hs
     have htopn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by omega)
     have hjt : job st.s (stk st.s (st.s.depth.val - 1)) = 1 := (w.run_iff _ htopn).mp hrun
+    have hpr : ∀ k, 0 < st.pend k + Function.update st.run (stk st.s (st.s.depth.val - 1))
+        (st.run (stk st.s (st.s.depth.val - 1)) - c) k → 0 < st.pend k + st.run k := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self] at hx; omega
+      · rw [Function.update_of_ne e] at hx; exact hx
+    have hq0 : ∀ k, st.pend k + st.run k = 0 → st.pend k + Function.update st.run
+        (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) k = 0 := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self]; omega
+      · rw [Function.update_of_ne e]; exact hx
     have hbl : ∀ q, blocking cfg i s' q ↔ (blocking cfg i st.s q ∧ q < st.s.lock_len.val - 1) := by
       intro q
       unfold blocking
@@ -997,7 +1025,8 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
         rintro p ⟨_, _, hp⟩ ⟨_, hd0⟩
         rw [hd0] at hp; omega
       refine Or.inr ⟨s0, β, hs0,
-        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi, hthird, ?_⟩
+        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hk1 : ksOf st x = 0 := ksOf_zero hk0 x
         unfold wkJ
@@ -1008,7 +1037,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
         by_cases hxt : x = stk st.s (st.s.depth.val - 1)
         · subst hxt
           simp only [Function.update_self, hjt, ↓reduceIte]
-          have := mul_pred_add (K := P.Kout) hru hc
+          have := hru
           omega
         · have hne' : ¬ (stk st.s (st.s.depth.val - 1) = x) := fun e => hxt e.symm
           simp only [Function.update_of_ne hxt, hne', ↓reduceIte]
@@ -1021,7 +1050,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
       · have hκ' : ksLow cfg i { st with
             s := s', allow := deduct st.s st.allow c,
             ks := c, kp := stk st.s (st.s.depth.val - 1),
-            ru := Function.update st.ru (stk st.s (st.s.depth.val - 1)) (st.ru (stk st.s (st.s.depth.val - 1)) - 1) } = 0 :=
+            run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) } = 0 :=
           ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
         unfold Blk
         refine Blkf.keep (fun q hq => ⟨q, Nat.le_refl _, ((hbl q).mp hq).1⟩)
@@ -1037,7 +1066,7 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
     · have hlow : prio cfg (stk st.s (st.s.depth.val - 1)) < prio cfg i := by omega
       have hnq : ¬ Quiet cfg i st := by
         intro hQ; apply hq'
-        exact ⟨hQ.1, Or.inr ⟨htopn, hlow⟩⟩
+        exact ⟨fun k hk => hq0 k (hQ.1 k hk), Or.inr ⟨htopn, hlow⟩⟩
       obtain ⟨k, hk, hpos⟩ := level_of_not_quiet hnq hk0
       obtain ⟨_, ⟨pb, hpb⟩, hall⟩ := busy_block w hNT hprio hne hk hpos (Or.inr hlow)
       obtain ⟨p0, hbp0, hmin, hle0⟩ := hblk.2 pb hpb
@@ -1045,12 +1074,13 @@ theorem level_step {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {dea
       have hκ' : ksLow cfg i { st with
           s := s', allow := deduct st.s st.allow c,
           ks := c, kp := stk st.s (st.s.depth.val - 1),
-          ru := Function.update st.ru (stk st.s (st.s.depth.val - 1)) (st.ru (stk st.s (st.s.depth.val - 1)) - 1) } = c := by
+          run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) } = c := by
         unfold ksLow; split
         · rfl
         · rename_i hn; exact absurd ⟨htopn, hlow⟩ hn
       refine Or.inr ⟨s0, β, hs0,
-        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi, hthird, ?_⟩
+        Nat.le_trans (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hxt : x ≠ stk st.s (st.s.depth.val - 1) := by
           intro e; rw [e] at hl'; omega

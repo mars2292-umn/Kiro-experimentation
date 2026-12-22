@@ -133,8 +133,8 @@ theorem whole_live (W : Whole ki ai ti tables hv pv vector group cfg t0 n st0 σ
     (ht : t0.val < NT.val) {i : Nat} (h1 : 1 ≤ i) (h4 : i ≤ 4)
     {x : KSt NT NR NP NL NS NE} (hk : x.k = (σ i).b.kernel) (hx : JI t0 (phE i) x) :
     0 < x.pend t0.val + x.run t0.val := by
-  have run1 : JJob t0 x → 0 < x.pend t0.val + x.run t0.val := fun h => by
-    have := h.2.2.2; omega
+  have run1 : ∀ {r : Nat}, JJob t0 r x → 0 < r → 0 < x.pend t0.val + x.run t0.val :=
+    fun h hr => by have := h.2.2.2; omega
   obtain rfl | rfl | rfl | rfl : i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
   · rcases hx with h | h
     · have hp := W.pend
@@ -142,11 +142,11 @@ theorem whole_live (W : Whole ki ai ti tables hv pv vector group cfg t0 n st0 σ
       rcases h.2.2.2 _ ht with h | h
       · omega
       · omega
-    · exact run1 h.1
-  · exact run1 hx.1
-  · exact run1 hx.1
+    · exact run1 h.1 (by decide)
+  · rcases hx with h | h <;> exact run1 h.1 (by decide)
+  · exact run1 hx.1 (by decide)
   · rcases hx with h | h
-    · exact run1 h.1
+    · exact run1 h.1 (by decide)
     · have hd := W.free.2
       rw [← hk] at hd
       have := h.2

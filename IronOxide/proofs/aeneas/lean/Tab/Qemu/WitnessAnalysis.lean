@@ -231,7 +231,9 @@ theorem siteCountQ : 1 ≤ siteCount sitesQ.val (0#u8 : U8).val sitesQ.val.lengt
 noncomputable abbrev runQ : Params :=
   runParams (7#usize : Usize).val tasksQ.val sitesQ.val paramsQ windowsQ.val lockQ
 
+theorem hbud2Q : ∀ t ∈ tasksQ.val, 1 < t.budget.val := by simp [tasksQ, mkv]
+
 theorem jobpQ : JobP runQ (7#usize : Usize).val (0#u8 : U8).val :=
-  jobp_runparams hlenQ hbudQ siteCountQ
+  jobp_runparams hlenQ hbud2Q
 
 end rsk_system

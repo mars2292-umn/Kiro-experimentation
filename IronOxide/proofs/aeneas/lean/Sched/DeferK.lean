@@ -65,8 +65,6 @@ inductive KDStep (cfg : logic.Config NT NR NP) (P : Params) (q0 : Nat) :
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update x.rl t.val (P.S t.val),
-        ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
         rb := Function.update x.rb t.val 1 }, none, ds⟩
 

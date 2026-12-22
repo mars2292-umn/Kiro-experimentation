@@ -530,7 +530,7 @@ name = "JobP"
 file = "Sched/FollowsJob.lean"
 witness = "witness_JobP"
 witness_file = "Tab/Qemu/WitnessJob.lean"
-on = "parameters of the model with one unit of work and one lock to a Job, each Task released by the event source of its number, and every cost 0 (`paramsJ`); the parameters of the Analyzer's link are such parameters too (`jobp_runparams`)"
+on = "parameters of the model with two units of work to a Job (one for its lock, since 2026-12-22), each Task released by the event source of its number, and every cost 0 (`paramsJ`); the parameters of the Analyzer's link are such parameters too (`jobp_runparams`)"
 
 [[structure]]
 name = "Idle0"

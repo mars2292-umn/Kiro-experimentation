@@ -29,10 +29,12 @@ For each phase `JI` is the invariant and `JG` the relation:
 
 `follows_job`, `follows_job_late` and `follows_job_defer`: for every
 configuration, every phase and every parameters of the model under which
-each Task has an event source of its own and work, and `t0` a lock to
-spend (`JobP`), `Follows`, `FollowsLate` and `FollowsDefer` hold of
+each Task has an event source of its own and two units of work
+(`JobP`), `Follows`, `FollowsLate` and `FollowsDefer` hold of
 `JI ph` and `JG ph`, with every cost of a Kernel section 0 and each Job's
-work one unit. The other five structures follow (`Follows.sel`,
+work two units, of which the lock takes one (since 2026-12-22 a lock
+takes at least one unit of the Job's execution, `KStep.lock`; until then
+the work was one unit and `JobP` asked for a lock site). The other five structures follow (`Follows.sel`,
 `FollowsSel.hw`, `toFollowsNone`, `toFollowsRest`, `FollowsLate.win`).
 `jobp_runparams`: the parameters the Analyzer's link gives
 (`runParams`) are such parameters.
@@ -160,36 +162,35 @@ def JW (x : KSt NT NR NP NL NS NE) : Prop :=
   x.ks = 0 ∧ (∀ k, x.jwait k = false) ∧ ∀ q, x.ewait q = false
 
 /-- Before the dispatch: no Job; each Task has had no Release, or has one
-pending with one unit of work. -/
+pending with two units of work. -/
 def JIdle (x : KSt NT NR NP NL NS NE) : Prop :=
   JW x ∧ x.k.sched.depth.val = 0 ∧ x.k.sched.lock_len.val = 0 ∧
   ∀ t, t < NT.val →
     (rel x.k.sched t = 0 ∧ x.jl t = none ∧ x.el t = none ∧ x.pend t = 0) ∨
-    (rel x.k.sched t = 1 ∧ x.pend t = 1)
+    (rel x.k.sched t = 1 ∧ x.pend t = 2)
 
-/-- The Job of `t0` in progress, alone, with one unit of work. -/
-def JJob (t0 : U8) (x : KSt NT NR NP NL NS NE) : Prop :=
-  JW x ∧ x.k.sched.depth.val = 1 ∧ x.top = t0.val ∧ x.run t0.val = 1
+/-- The Job of `t0` in progress, alone, with `r` units of work left. -/
+def JJob (t0 : U8) (r : Nat) (x : KSt NT NR NP NL NS NE) : Prop :=
+  JW x ∧ x.k.sched.depth.val = 1 ∧ x.top = t0.val ∧ x.run t0.val = r
 
 /-- The invariant of a phase. -/
 def JI (t0 : U8) : JPh → KSt NT NR NP NL NS NE → Prop
   | .rel, x => JIdle x
-  | .disp, x => JIdle x ∨
-      (JJob t0 x ∧ x.k.sched.lock_len.val = 0 ∧ 1 ≤ x.rl t0.val ∧ 1 ≤ x.ru t0.val)
-  | .lock, x => JJob t0 x ∧ 1 ≤ x.ru t0.val ∧
-      ((x.k.sched.lock_len.val = 0 ∧ 1 ≤ x.rl t0.val) ∨ x.k.sched.lock_len.val = 1)
-  | .unlock, x => JJob t0 x ∧
-      ((x.k.sched.lock_len.val = 1 ∧ 1 ≤ x.ru t0.val) ∨ x.k.sched.lock_len.val = 0)
-  | .fin, x => (JJob t0 x ∧ x.k.sched.lock_len.val = 0) ∨
+  | .disp, x => JIdle x ∨ (JJob t0 2 x ∧ x.k.sched.lock_len.val = 0)
+  | .lock, x => (JJob t0 2 x ∧ x.k.sched.lock_len.val = 0) ∨
+      (JJob t0 1 x ∧ x.k.sched.lock_len.val = 1)
+  | .unlock, x => JJob t0 1 x ∧
+      (x.k.sched.lock_len.val = 1 ∨ x.k.sched.lock_len.val = 0)
+  | .fin, x => (JJob t0 1 x ∧ x.k.sched.lock_len.val = 0) ∨
       (JW x ∧ x.k.sched.depth.val = 0)
   | .idle, x => JW x ∧ x.k.sched.depth.val = 0
 
 /-- What is asked of the model's parameters: Task `t` has the event source
-`t`, which releases it and is no deadline's, and work; and `t0` has a lock
-to spend. -/
+`t`, which releases it and is no deadline's, and two units of work (one
+for the lock of `t0`'s Job, which takes at least one, and one to end with).
+Until 2026-12-22 one unit, and a lock site of `t0` (`1 ≤ P.S t0`). -/
 structure JobP (P : Params) (nt t0 : Nat) : Prop where
-  src : ∀ t, t < nt → t < P.NQ ∧ P.relOf t = some t ∧ P.dlOf t = none ∧ 1 ≤ P.C t
-  site : 1 ≤ P.S t0
+  src : ∀ t, t < nt → t < P.NQ ∧ P.relOf t = some t ∧ P.dlOf t = none ∧ 2 ≤ P.C t
 
 section
 variable {cfg : logic.Config NT NR NP} {P : Params} {t0 : U8} {ph : JPh}
@@ -251,19 +252,16 @@ theorem jdisp_post (hNT : NT.val ≤ 256) (hP : JobP P NT.val t0.val) {x : KSt N
         k := k', run := Function.update x.run t0.val (x.pend t0.val),
         pend := Function.update x.pend t0.val 0,
         ks := 0, kp := t0.val,
-        rl := Function.update x.rl t0.val (P.S t0.val),
-        ru := Function.update x.ru t0.val (P.S t0.val),
         re := Function.update x.re t0.val (P.EP t0.val),
         rb := Function.update x.rb t0.val 1 } := by
   obtain ⟨⟨_, hj, he⟩, hdep, hlk, hall⟩ := hI
   obtain ⟨hdd, hst, hll⟩ := stk_start (dispatch_eff hd)
   obtain ⟨hlt, hr, _⟩ := elig_views.mp (select_some hNT hsel).1
-  have hp : x.pend t0.val = 1 := by
+  have hp : x.pend t0.val = 2 := by
     rcases hall t0.val hlt with ⟨h, _⟩ | ⟨_, h⟩
     · rw [h] at hr; cases hr
     · exact h
-  have h1 := hP.site
-  refine Or.inr ⟨⟨⟨rfl, hj, he⟩, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine Or.inr ⟨⟨⟨rfl, hj, he⟩, ?_, ?_, ?_⟩, ?_⟩
   · show k'.sched.depth.val = 1
     omega
   · show stk k'.sched (k'.sched.depth.val - 1) = t0.val
@@ -271,8 +269,6 @@ theorem jdisp_post (hNT : NT.val ≤ 256) (hP : JobP P NT.val t0.val) {x : KSt N
   · simp [hp]
   · show k'.sched.lock_len.val = 0
     rw [hll]; exact hlk
-  · simpa using h1
-  · simpa using h1
 
 set_option maxHeartbeats 1600000 in
 /-- **The run follows the call of a phase**: transitions that leave the
@@ -303,9 +299,9 @@ theorem jbig_follow (hNT : NT.val ≤ 256) (hP : JobP P NT.val t0.val) {x : KSt 
       intro r hr
       have : x.el t.val = some r := hr
       rw [hel] at this; cases this)
-    have s3 := KStep.periodic (P := P) x2 t.val t i 1 0 k' hq hks
+    have s3 := KStep.periodic (P := P) x2 t.val t i 2 0 k' hq hks
       (by simp [x2]) hrq hnd (Nat.zero_le _) hs
-      (fun _ _ => ⟨by simp [x2, x1], le_refl 1, hC⟩)
+      (fun _ _ => ⟨by simp [x2, x1], by omega, hC⟩)
     rw [ite_eq_left (show rel x2.k.sched t.val = 0 ∧ rel k'.sched t.val = 1 from ⟨hr, hr1⟩)] at s3
     refine ⟨x2, _, .step _ _ _ (.step _ _ _ (.refl x) s1 le_rfl le_rfl) s2 le_rfl le_rfl, rfl, s3,
       rfl, ⟨rfl, ?_, ?_⟩, ?_, ?_, ?_⟩
@@ -336,36 +332,39 @@ theorem jbig_follow (hNT : NT.val ≤ 256) (hP : JobP P NT.val t0.val) {x : KSt 
     · omega
   | lock =>
     obtain ⟨r, hl0, hsel, hs⟩ := g
-    obtain ⟨⟨⟨hks, hj, he⟩, hdep, htop, hrun⟩, hru, hc⟩ := hI
-    have hrl : 1 ≤ x.rl t0.val := by
-      rcases hc with ⟨_, h⟩ | h
-      · exact h
-      · omega
+    rcases hI with ⟨⟨⟨hks, hj, he⟩, hdep, htop, hrun⟩, _⟩ | ⟨_, h1⟩
+    swap
+    · omega
+    have hm : max 0 1 = 1 := rfl
     obtain ⟨_, _, n, d, c, hn, _, _, e⟩ := lock_ok (svc_lock_eff hs)
     have s1 := KStep.lock (P := P) x hsel hks r 0 0 k' (by rw [htop]; omega) (by rw [htop]; omega)
       (Nat.zero_le _) (Nat.zero_le _) (fun _ _ => Nat.zero_le _) hs
-    refine ⟨x, _, .refl x, rfl, s1, rfl, ⟨⟨rfl, hj, he⟩, ?_, ?_, hrun⟩, hru, Or.inr ?_⟩
+    refine ⟨x, _, .refl x, rfl, s1, rfl, Or.inr ⟨⟨⟨rfl, hj, he⟩, ?_, ?_, ?_⟩, ?_⟩⟩
     · show k'.sched.depth.val = 1
       rw [e]; exact hdep
     · show stk k'.sched (k'.sched.depth.val - 1) = t0.val
       rw [e]; exact htop
+    · show Function.update x.run x.top (x.run x.top - max 0 1) t0.val = 1
+      rw [htop, Function.update_self, hrun, hm]
     · show k'.sched.lock_len.val = 1
       rw [e]; dsimp only; omega
   | unlock =>
     obtain ⟨r, hsel, hs⟩ := g
     obtain ⟨⟨⟨hks, hj, he⟩, hdep, htop, hrun⟩, hc⟩ := hI
     obtain ⟨hl1, _, _, _, n, c, hn, _, e⟩ := unlock_ok (svc_unlock_eff hs)
-    obtain ⟨hl, hru⟩ : x.k.sched.lock_len.val = 1 ∧ 1 ≤ x.ru t0.val := by
+    have hl : x.k.sched.lock_len.val = 1 := by
       rcases hc with h | h
       · exact h
       · omega
     have s1 := KStep.unlock (P := P) x hsel hks r 0 k' (by rw [htop]; omega) (by rw [htop]; omega)
       (Nat.zero_le _) (fun _ _ => Nat.zero_le _) hs
-    refine ⟨x, _, .refl x, rfl, s1, rfl, ⟨⟨rfl, hj, he⟩, ?_, ?_, hrun⟩, Or.inr ?_⟩
+    refine ⟨x, _, .refl x, rfl, s1, rfl, ⟨⟨rfl, hj, he⟩, ?_, ?_, ?_⟩, Or.inr ?_⟩
     · show k'.sched.depth.val = 1
       rw [e]; exact hdep
     · show stk k'.sched (k'.sched.depth.val - 1) = t0.val
       rw [e]; exact htop
+    · show Function.update x.run x.top (x.run x.top - 0) t0.val = 1
+      rw [htop, Function.update_self, hrun]
     · show k'.sched.lock_len.val = 0
       rw [e]; dsimp only; omega
   | fin =>
@@ -450,7 +449,7 @@ theorem ji_ks {x : KSt NT NR NP NL NS NE} (hI : JI t0 ph x) : x.ks = 0 := by
   · rcases hI with h | h
     · exact h.1.1
     · exact h.1.1.1
-  · exact hI.1.1.1
+  · rcases hI with h | h <;> exact h.1.1.1
   · exact hI.1.1.1
   · rcases hI with h | h
     · exact h.1.1.1
@@ -543,12 +542,14 @@ theorem ji_next {x : KSt NT NR NP NL NS NE} (hI : JI t0 ph x) (h : JDone ph x.k)
   | rel => exact Or.inl hI
   | disp =>
     simp only [JDone] at h
-    rcases hI with ⟨_, hd, _⟩ | ⟨hj, hl, hrl, hru⟩
+    rcases hI with ⟨_, hd, _⟩ | hI
     · omega
-    · exact ⟨hj, hru, Or.inl ⟨hl, hrl⟩⟩
+    · exact Or.inl hI
   | lock =>
     simp only [JDone] at h
-    exact ⟨hI.1, Or.inl ⟨h, hI.2.1⟩⟩
+    rcases hI with ⟨_, h0⟩ | ⟨hj, hl⟩
+    · omega
+    · exact ⟨hj, Or.inl hl⟩
   | unlock =>
     simp only [JDone] at h
     exact Or.inl ⟨hI.1, h⟩
@@ -561,22 +562,21 @@ theorem ji_next {x : KSt NT NR NP NL NS NE} (hI : JI t0 ph x) (h : JDone ph x.k)
 
 end
 
-open rsk_analyzer (siteCount) in
 /-- The parameters of the Analyzer's link are such parameters, when every
-Task has a Budget and the Task `t0` a lock site. -/
+Task has a Budget of two units or more. -/
 theorem jobp_runparams {n t0 : Nat} {tasks : List rsk_analyzer.terms.TaskIn}
     {sites : List rsk_analyzer.terms.Site} {p : rsk_analyzer.terms.Params}
     {windows : List rsk_analyzer.terms.Window} {L : Nat → Nat → Nat} (hlen : tasks.length = n)
-    (hbud : ∀ t ∈ tasks, 0 < t.budget.val) (hs : 1 ≤ siteCount sites t0 sites.length) :
+    (hbud : ∀ t ∈ tasks, 1 < t.budget.val) :
     JobP (runParams n tasks sites p windows L) n t0 := by
-  refine ⟨fun t ht => ⟨?_, ?_, ?_, ?_⟩, hs⟩
+  refine ⟨fun t ht => ⟨?_, ?_, ?_, ?_⟩⟩
   · show t < n + (n + (n + (n + 1)))
     omega
   · show (if srcKind n t = 0 ∨ srcKind n t = 3 then some (srcTask n t) else none) = some t
     rw [(kind0 ht).1, (kind0 ht).2]; rfl
   · show (if srcKind n t = 1 then some (srcTask n t) else none) = none
     rw [(kind0 ht).1]; rfl
-  · show 1 ≤ (match tasks[t]? with | some t => t.budget.val | none => 0)
+  · show 2 ≤ (match tasks[t]? with | some t => t.budget.val | none => 0)
     rw [List.getElem?_eq_getElem (by omega)]
     exact hbud _ (List.getElem_mem _)
 

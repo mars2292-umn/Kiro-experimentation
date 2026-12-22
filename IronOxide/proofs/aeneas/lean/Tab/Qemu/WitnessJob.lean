@@ -399,12 +399,12 @@ structure JobRun (tb : TbJ) (g : _) (k : KW) (hw0 : HWJ) (σ μ : Nat → MSJ) :
   whole : Whole kiJ aiJ tiT tb (hvP (lv := id)) (pvP (lv := id)) vectorOf (groupJ (toK g)) (toK g)
     0#u8 (vecOf 36#u32) stJ σ μ
 
-/-- Parameters of the model: one unit of work to a Task, each released by
-the event source of its own number, one lock to a Job, and every cost and
-jitter 0. -/
+/-- Parameters of the model: two units of work to a Task (one for the lock
+of its Job, since 2026-12-22), each released by the event source of its own
+number, and every cost and jitter 0. -/
 def paramsJ : Params where
   T := fun _ => 1
-  C := fun _ => 1
+  C := fun _ => 2
   J := fun _ => 0
   D := fun _ => 1
   S := fun _ => 1
@@ -425,7 +425,7 @@ def paramsJ : Params where
   dlOf := fun _ => none
 
 theorem jobp_params : JobP paramsJ (7#usize : Usize).val (0#u8 : U8).val :=
-  ⟨fun _ ht => ⟨ht, rfl, rfl, le_refl _⟩, le_refl _⟩
+  ⟨fun _ ht => ⟨ht, rfl, rfl, le_refl _⟩⟩
 
 /-- **The execution of a whole Job exists**, for every register file and
 leaf state the hardware starts in. -/

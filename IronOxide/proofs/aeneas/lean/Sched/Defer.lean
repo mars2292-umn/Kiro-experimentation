@@ -729,8 +729,6 @@ inductive DStep (cfg : logic.Config NT NR NP) (P : Params) (g : Nat → Nat) (q0
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 }, none, phNext g st.s s' ph, ds⟩
 
@@ -1090,8 +1088,6 @@ theorem dreach_inv {cfg : logic.Config NT NR NP} {P : Params} {g : Nat → Nat} 
                 ((virt st (phKeep s' ph)).pend t.val),
               pend := Function.update (virt st (phKeep s' ph)).pend t.val 0,
               ks := c, kp := t.val,
-              rl := Function.update (virt st (phKeep s' ph)).rl t.val ((addG P g).S t.val),
-              ru := Function.update (virt st (phKeep s' ph)).ru t.val ((addG P g).S t.val),
               re := Function.update (virt st (phKeep s' ph)).re t.val ((addG P g).EP t.val),
               rb := Function.update (virt st (phKeep s' ph)).rb t.val 1 } := by
           by_cases hlv : prio cfg i ≤ prio cfg t.val

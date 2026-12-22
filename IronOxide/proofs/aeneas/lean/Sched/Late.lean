@@ -61,6 +61,12 @@ open rsk_analyzer (ceilDiv)
 
 variable {NT NR NL NP NS NE : Usize}
 
+/-- An account from which `c` was taken at one index is nowhere larger. -/
+theorem upd_sub_le (f : Nat → Nat) (a c x : Nat) : Function.update f a (f a - c) x ≤ f x := by
+  by_cases e : x = a
+  · subst e; simp
+  · rw [Function.update_of_ne e]
+
 /-- The transitions of `Step` but the dispatch and the lock: what can
 happen while a dispatch stub waits for its core. -/
 inductive WStep (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St NT NR NL → Prop
@@ -104,15 +110,15 @@ inductive WStep (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St 
       (hk : st.ks = 0)
       (r : U8) (c : Nat) (s' : logic.sched.Sched NT NR NL)
       (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))
-      (hru : 0 < st.ru (stk st.s (st.s.depth.val - 1)))
+      (hru : c < st.run (stk st.s (st.s.depth.val - 1)))
       (hc : c ≤ P.Kout)
       (hal : ∀ p, topEntry st.s p → c ≤ st.allow p)
       (hs : logic.sched.Sched.unlock st.s cfg r = ok (true, s')) :
       WStep cfg P st { st with
         s := s', allow := deduct st.s st.allow c,
-        ks := c, kp := stk st.s (st.s.depth.val - 1),
-        ru := Function.update st.ru (stk st.s (st.s.depth.val - 1))
-          (st.ru (stk st.s (st.s.depth.val - 1)) - 1) }
+        run := Function.update st.run (stk st.s (st.s.depth.val - 1))
+          (st.run (stk st.s (st.s.depth.val - 1)) - c),
+        ks := c, kp := stk st.s (st.s.depth.val - 1) }
   | svc (st : St NT NR NL)
       (hne : ∀ u, ¬ Elig cfg st.s u)
       (hk : st.ks = 0) (c : Nat)
@@ -294,8 +300,6 @@ inductive LtStep (cfg : logic.Config NT NR NP) (P : Params) : LSt NT NR NL → L
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 }, none⟩
 
@@ -330,8 +334,6 @@ theorem Wf.ldisp {cfg : logic.Config NT NR NP} {P : Params} {st : St NT NR NL}
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } := by
   obtain ⟨_, hr1, hj0, hcl, htop⟩ := elig_views.mp he
@@ -523,7 +525,7 @@ theorem WStep.src {cfg : logic.Config NT NR NP} {P : Params} {st st' : St NT NR 
   | unlock hne hk0 r c s' hrun hru hc hal hs =>
     obtain ⟨_, _, hd1, _⟩ := unlock_views hs
     intro _ _
-    exact jobstep_quiet w htk hne (fun _ => Nat.le_refl _) (Or.inr ⟨by omega, rfl⟩)
+    exact jobstep_quiet w htk hne (fun _ => Nat.add_le_add_left (upd_sub_le _ _ _ _) _) (Or.inr ⟨by omega, rfl⟩)
   | svc hne hk0 c hd hrun hre hal =>
     intro _ _
     exact jobstep_quiet w htk hne (fun _ => Nat.le_refl _) (Or.inr ⟨hd, rfl⟩)
@@ -1019,7 +1021,7 @@ theorem full_step {cfg : logic.Config NT NR NP} {P : Params} {i R B β : Nat} {d
       · rw [hκ']; exact hblk.1
   | unlock hne hk0 r c s' hrun hru hc hal hs =>
     obtain ⟨_, _, hd1, _⟩ := unlock_views hs
-    exact (hq' (jobstep_quiet w htk hne (fun _ => Nat.le_refl _) (Or.inr ⟨by omega, rfl⟩))).elim
+    exact (hq' (jobstep_quiet w htk hne (fun _ => Nat.add_le_add_left (upd_sub_le _ _ _ _) _) (Or.inr ⟨by omega, rfl⟩))).elim
   | svc hne hk0 c hd hrun hre hal =>
     exact (hq' (jobstep_quiet w htk hne (fun _ => Nat.le_refl _) (Or.inr ⟨hd, rfl⟩))).elim
   | bevent hne hk0 c hd hrun hrb hc =>
@@ -1054,8 +1056,6 @@ theorem level_ldisp {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {de
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } := by
   have hil : i ∈ lvl cfg i := mem_lvl.mpr ⟨hi, Nat.le_refl _⟩
@@ -1064,8 +1064,6 @@ theorem level_ldisp {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {de
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 }
   · exact Or.inl hq'
@@ -1146,8 +1144,6 @@ theorem level_ldisp {cfg : logic.Config NT NR NP} {P : Params} {i R B : Nat} {de
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } = 0 :=
       ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
@@ -1177,8 +1173,6 @@ theorem level_ldisp_low {cfg : logic.Config NT NR NP} {P : Params} {i R β : Nat
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } := by
   obtain ⟨htn, hr1, hj0, hcl, htop⟩ := elig_views.mp he

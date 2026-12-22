@@ -237,8 +237,6 @@ structure FollowsLate (I : KSt NT NR NP NL NS NE → Prop)
         k := k', run := Function.update x1.run t.val (x1.pend t.val),
         pend := Function.update x1.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update x1.rl t.val (P.S t.val),
-        ru := Function.update x1.ru t.val (P.S t.val),
         re := Function.update x1.re t.val (P.EP t.val),
         rb := Function.update x1.rb t.val 1 }
 

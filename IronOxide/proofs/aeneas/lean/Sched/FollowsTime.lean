@@ -126,8 +126,20 @@ theorem reach_no_overlap {cfg : logic.Config NT NR NP} {P : Params} {i : Nat}
         exact ⟨fun h => ⟨rfl, (ihw h).1⟩, fun hp => by omega⟩
       · rw [Function.update_of_ne e, Function.update_of_ne e]
         exact ⟨ihw, iho⟩
-    | lock hne hk r a c s' hrun hrl hc ha hal hs => exact ⟨ihw, iho⟩
-    | unlock hne hk r c s' hrun hru hc hal hs => exact ⟨ihw, iho⟩
+    | lock hne hk r a c s' hrun hrl hc ha hal hs =>
+      dsimp only
+      by_cases e : i = stk st.s (st.s.depth.val - 1)
+      · rw [← e, Function.update_self]
+        exact ⟨fun h => by have := ihw h; omega, fun hp => iho ⟨hp.1, by omega⟩⟩
+      · rw [Function.update_of_ne e]
+        exact ⟨ihw, iho⟩
+    | unlock hne hk r c s' hrun hru hc hal hs =>
+      dsimp only
+      by_cases e : i = stk st.s (st.s.depth.val - 1)
+      · rw [← e, Function.update_self]
+        exact ⟨fun h => by have := ihw h; omega, fun hp => iho ⟨hp.1, by omega⟩⟩
+      · rw [Function.update_of_ne e]
+        exact ⟨ihw, iho⟩
     | svc hne hk c hd hrun hre hal => exact ⟨ihw, iho⟩
     | bevent hne hk c hd hrun hrb hc => exact ⟨ihw, iho⟩
     | idle hne hk hj hd => exact ⟨ihw, iho⟩

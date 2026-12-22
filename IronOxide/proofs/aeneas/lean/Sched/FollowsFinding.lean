@@ -11,8 +11,10 @@ returning no Task, that the run has transitions to a state of `I` with the
 Kernel state the call returned; the same for the unlock. The Kernel grants
 a lock whenever the Task may access the Resource, does not hold it and the
 lock stack has room: it counts nothing per Job. The run's only transition
-that lengthens the lock stack, `KStep.lock`, takes one of the Job's `rl`
-locks, and `rl` is set at a dispatch and only falls.
+that lengthens the lock stack, `KStep.lock`, takes at least one unit of the
+execution the Job still needs (since 2026-12-22; until then it took one of
+a count of locks per Job, `rl`, set at a dispatch), and that execution is
+set at a dispatch from the pending Job's and only falls.
 
 This file proves the consequence that was argued on 2026-12-04:
 
@@ -37,9 +39,9 @@ granted lock and unlock change the scheduler state alone) is read from
 lock and unlock. Configurations with Periodic_Tasks:
 `Sched/FollowsPeriodic.lean`.)
 
-How. `allowance` is the number of locks the run can still take without a
-Release being made: the `rl` of every Task with execution left, and `P.S`
-for every Task with a pending Job. No transition raises it but one that
+How. `allowance` is the execution the run can still take without a
+Release being made: what every Task's Job in progress still needs and what
+its pending Job will ask for. No transition raises it but one that
 makes a Release pending (`kstep_ghost`); a transition that lengthens the
 lock stack is `KStep.lock`, which lowers it (`kstep_len`, the proof of
 `kstep_shape` with the ghost side kept). A Release of a non-periodic Task
@@ -71,30 +73,50 @@ variable {NT NR NL NP NS NE : Usize}
 
 /-! ## The allowance -/
 
-/-- The locks one Task can still take with no Release made: its `rl` while
-its Job has execution left, and `S` more while a Job of it is pending. -/
-def allowAt (S run rl pend : Nat) : Nat :=
-  (if 0 < run then rl else 0) + (if 0 < pend then S else 0)
+/-- The execution one Task can still take with no Release made: what its
+Job in progress still needs and what its pending Job will ask for. A lock
+takes at least one unit of it (`KStep.lock`), so it bounds the locks. (Until
+2026-12-22 the run counted locks per Job and this was that count.) -/
+def allowAt (run pend : Nat) : Nat := run + pend
 
-theorem allowAt_le {S run rl pend run' rl' pend' : Nat}
-    (h1 : 0 < run' → 0 < run ∧ rl' ≤ rl) (h2 : 0 < pend' → 0 < pend) :
-    allowAt S run' rl' pend' ≤ allowAt S run rl pend := by
+theorem allowAt_le {run pend run' pend' : Nat} (h1 : run' ≤ run) (h2 : pend' ≤ pend) :
+    allowAt run' pend' ≤ allowAt run pend := by
   unfold allowAt
-  split_ifs <;> omega
+  omega
 
-theorem allowAt_dispatch (S run rl pend : Nat) :
-    allowAt S pend S 0 ≤ allowAt S run rl pend := by
+theorem allowAt_dispatch (run pend : Nat) : allowAt pend 0 ≤ allowAt run pend := by
   unfold allowAt
-  split_ifs <;> omega
+  omega
 
-theorem allowAt_lock {S run rl pend : Nat} (hr : 0 < run) (hl : 0 < rl) :
-    allowAt S run (rl - 1) pend < allowAt S run rl pend := by
+theorem allowAt_lock {run pend c : Nat} (h0 : 0 < c) (hc : c < run) :
+    allowAt (run - c) pend < allowAt run pend := by
   unfold allowAt
-  split_ifs <;> omega
+  omega
 
 /-- Task `u`'s part of the allowance in a state of the run. -/
-def allowOf (P : Params) (x : KSt NT NR NP NL NS NE) (u : Nat) : Nat :=
-  allowAt (P.S u) (x.run u) (x.rl u) (x.pend u)
+def allowOf (_P : Params) (x : KSt NT NR NP NL NS NE) (u : Nat) : Nat :=
+  allowAt (x.run u) (x.pend u)
+
+theorem normRun_le (s : logic.sched.Sched NT NR NL) (run : Nat → Nat) (u : Nat) :
+    normRun s run u ≤ run u := by
+  unfold normRun
+  split <;> omega
+
+theorem normPend_le (s : logic.sched.Sched NT NR NL) (pend : Nat → Nat) (u : Nat) :
+    normPend s pend u ≤ pend u := by
+  unfold normPend
+  split <;> omega
+
+theorem upd_take_le (f : Nat → Nat) (a c x : Nat) :
+    Function.update f a (f a - c) x ≤ f x := by
+  by_cases e : x = a
+  · subst e; simp
+  · rw [Function.update_of_ne e]
+
+theorem upd_zero_le (f : Nat → Nat) (v u : Nat) : Function.update f v 0 u ≤ f u := by
+  by_cases e : u = v
+  · subst e; simp
+  · rw [Function.update_of_ne e]
 
 /-- The allowance of a state: over every value a Task's index can take. -/
 def allowance (P : Params) (x : KSt NT NR NP NL NS NE) : Nat :=
@@ -123,17 +145,12 @@ a Release pending.** -/
 theorem kstep_ghost {cfg : logic.Config NT NR NP} {P : Params}
     {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y) :
     (∃ u, MadeAt x y u) ∨ ∀ u, allowOf P y u ≤ allowOf P x u := by
-  have norm : ∀ (s : logic.sched.Sched NT NR NL) (run pend rl : Nat → Nat) (u : Nat),
-      allowAt (P.S u) (normRun s run u) (rl u) (normPend s pend u)
-        ≤ allowAt (P.S u) (run u) (rl u) (pend u) := fun s run pend rl u =>
-    allowAt_le (fun h => ⟨normRun_pos h, Nat.le_refl _⟩) normPend_pos
-  have zero : ∀ (run pend rl : Nat → Nat) (v u : Nat),
-      allowAt (P.S u) (Function.update run v 0 u) (rl u) (pend u)
-        ≤ allowAt (P.S u) (run u) (rl u) (pend u) := fun run pend rl v u => by
-    refine allowAt_le (fun h => ⟨?_, Nat.le_refl _⟩) id
-    by_cases e : u = v
-    · subst e; simp at h
-    · rwa [Function.update_of_ne e] at h
+  have norm : ∀ (s : logic.sched.Sched NT NR NL) (run pend : Nat → Nat) (u : Nat),
+      allowAt (normRun s run u) (normPend s pend u) ≤ allowAt (run u) (pend u) :=
+    fun s run pend u => allowAt_le (normRun_le s run u) (normPend_le s pend u)
+  have zero : ∀ (run pend : Nat → Nat) (v u : Nat),
+      allowAt (Function.update run v 0 u) (pend u) ≤ allowAt (run u) (pend u) :=
+    fun run pend v u => allowAt_le (upd_zero_le run v u) (Nat.le_refl _)
   cases hs with
   | jarrive t ht hsp => exact Or.inr fun u => Nat.le_refl _
   | earrive q hq hsp => exact Or.inr fun u => Nat.le_refl _
@@ -141,12 +158,12 @@ theorem kstep_ghost {cfg : logic.Config NT NR NP} {P : Params}
     split
     · rename_i hc
       exact Or.inl ⟨t.val, hc.2, by omega⟩
-    · exact Or.inr fun u => norm _ _ _ _ u
+    · exact Or.inr fun u => norm _ _ _ u
   | intake q t sp off now d c k' hq hk hw hrel hnd hc hs hmade =>
     split
     · rename_i hc
       exact Or.inl ⟨t.val, hc.2, by omega⟩
-    · exact Or.inr fun u => norm _ _ _ _ u
+    · exact Or.inr fun u => norm _ _ _ u
   | dispatch t pc c k' hk hsel hc hs =>
     refine Or.inr fun u => ?_
     unfold allowOf
@@ -154,25 +171,26 @@ theorem kstep_ghost {cfg : logic.Config NT NR NP} {P : Params}
     by_cases e : u = t.val
     · subst e
       simp only [Function.update_self]
-      exact allowAt_dispatch _ _ _ _
+      exact allowAt_dispatch _ _
     · simp only [Function.update_of_ne e]
       exact Nat.le_refl _
   | lock hsel hk r a c k' hrun hrl hc ha hal hs =>
     refine Or.inr fun u => ?_
     unfold allowOf
     dsimp only
-    exact allowAt_le (fun h => ⟨h, by
-      by_cases e : u = x.top
-      · rw [e, Function.update_self]; omega
-      · rw [Function.update_of_ne e]⟩) id
-  | unlock hsel hk r c k' hrun hru hc hal hs => exact Or.inr fun u => Nat.le_refl _
-  | finish hsel hk hj ec c k' hd hr0 hr hc hal hs => exact Or.inr fun u => zero _ _ _ _ u
-  | unwind ec k' hs => exact Or.inr fun u => zero _ _ _ _ u
-  | resp partition response cause t k' hs => exact Or.inr fun u => norm _ _ _ _ u
-  | faulted kind kn k' hs => exact Or.inr fun u => norm _ _ _ _ u
-  | faulted_of kind t k' hs => exact Or.inr fun u => norm _ _ _ _ u
-  | bserved t i k' hs => exact Or.inr fun u => norm _ _ _ _ u
-  | opend i k1 k' hcode h1 hs => exact Or.inr fun u => norm _ _ _ _ u
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
+  | unlock hsel hk r c k' hrun hru hc hal hs =>
+    refine Or.inr fun u => ?_
+    unfold allowOf
+    dsimp only
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
+  | finish hsel hk hj ec c k' hd hr0 hr hc hal hs => exact Or.inr fun u => zero _ _ _ u
+  | unwind ec k' hs => exact Or.inr fun u => zero _ _ _ u
+  | resp partition response cause t k' hs => exact Or.inr fun u => norm _ _ _ u
+  | faulted kind kn k' hs => exact Or.inr fun u => norm _ _ _ u
+  | faulted_of kind t k' hs => exact Or.inr fun u => norm _ _ _ u
+  | bserved t i k' hs => exact Or.inr fun u => norm _ _ _ u
+  | opend i k1 k' hcode h1 hs => exact Or.inr fun u => norm _ _ _ u
   | settle r k' hs => exact Or.inr fun u => Nat.le_refl _
   | observed now k' hs => exact Or.inr fun u => Nat.le_refl _
   | charged t rc b hs => exact Or.inr fun u => Nat.le_refl _
@@ -183,37 +201,35 @@ theorem kstep_ghost {cfg : logic.Config NT NR NP} {P : Params}
     split
     · rename_i hc
       exact Or.inl ⟨t.val, hc.2, by omega⟩
-    · exact Or.inr fun u => norm _ _ _ _ u
-  | deadline q c t i k' hq hk hw hc hdl hs => exact Or.inr fun u => norm _ _ _ _ u
+    · exact Or.inr fun u => norm _ _ _ u
+  | deadline q c t i k' hq hk hw hc hdl hs => exact Or.inr fun u => norm _ _ _ u
   | plain_h q c k' hq hk hw hc hnd i hcode hs => exact Or.inr fun u => Nat.le_refl _
   | svc_h hsel hk c k' hd hrun hre hal hcode => exact Or.inr fun u => Nat.le_refl _
   | bevent_h hq harmed hk c k' hd hrun hrb hc t i hcode hs =>
     exact Or.inr fun u => Nat.le_refl _
   | overrun_h hq harmed hk hj c r k' hd hr0 hr hstop hrb hc hal t i hcode hs =>
-    exact Or.inr fun u => zero _ _ _ _ u
+    exact Or.inr fun u => zero _ _ _ u
   | overrun_p hq harmed hk hj c r s1 k' hd hr0 hr hstop hrb hc hal t i hcode hs hrs =>
-    exact Or.inr fun u => Nat.le_trans (norm _ _ _ _ u) (zero _ _ _ _ u)
+    exact Or.inr fun u => Nat.le_trans (norm _ _ _ u) (zero _ _ _ u)
   | bevent_r hq harmed hk c k' hd hrun hrb hc t i hcode =>
-    exact Or.inr fun u => norm _ _ _ _ u
+    exact Or.inr fun u => norm _ _ _ u
   | ktick hk hj => exact Or.inr fun u => Nat.le_refl _
   | idle hsel hk hj hd => exact Or.inr fun u => Nat.le_refl _
   | exec hsel hk hj hd hr hal =>
     refine Or.inr fun u => ?_
     unfold allowOf
     dsimp only
-    refine allowAt_le (fun h => ⟨?_, Nat.le_refl _⟩) id
-    by_cases e : u = x.top
-    · rw [e]; omega
-    · rwa [Function.update_of_ne e] at h
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
 
 /-- **A transition that lengthens the lock stack is `KStep.lock`**: the
-Job on top has execution left and a lock left, and the transition takes
-one. (`kstep_shape`'s proof, with what the lock does to the accounts.) -/
+transition takes `c` units, at least one and fewer than the execution the
+Job on top has left, from that execution. (`kstep_shape`'s
+proof, with what the lock does to the accounts.) -/
 theorem kstep_len {cfg : logic.Config NT NR NP} {P : Params}
     {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y) :
     y.k.sched.lock_len.val ≤ x.k.sched.lock_len.val ∨
-    (0 < x.run x.top ∧ 0 < x.rl x.top ∧ y.run = x.run ∧ y.pend = x.pend ∧
-      y.rl = Function.update x.rl x.top (x.rl x.top - 1)) := by
+    (∃ c, 0 < c ∧ c < x.run x.top ∧
+      y.run = Function.update x.run x.top (x.run x.top - c) ∧ y.pend = x.pend) := by
   cases hs with
   | jarrive t ht hsp => exact Or.inl (Nat.le_refl _)
   | earrive q hq hsp => exact Or.inl (Nat.le_refl _)
@@ -230,7 +246,7 @@ theorem kstep_len {cfg : logic.Config NT NR NP} {P : Params}
     · exact Or.inl (down_rsteps hrs).1
   | dispatch t pc c k' hk hsel hc hs =>
     exact Or.inl (down_same (start_views (dispatch_eff hs)).2.2.2.2.2.2).1
-  | lock hsel hk r a c k' hrun hrl hc ha hal hs => exact Or.inr ⟨hrun, hrl, rfl, rfl, rfl⟩
+  | lock hsel hk r a c k' hrun hrl hc ha hal hs => exact Or.inr ⟨max c 1, by omega, hrl, rfl, rfl⟩
   | unlock hsel hk r c k' hrun hru hc hal hs =>
     exact Or.inl (down_unlock (svc_unlock_eff hs)).1
   | finish hsel hk hj ec c k' hd hr0 hr hc hal hs =>
@@ -358,7 +374,7 @@ theorem kstep_fall {cfg : logic.Config NT NR NP} {P : Params}
       omega
     · exact h
   refine ⟨Finset.sum_le_sum fun u _ => hle u, fun hlen => ?_⟩
-  rcases kstep_len hs with h | ⟨hrun, hrl, erun, epend, erl⟩
+  rcases kstep_len hs with h | ⟨c, hc0, hc, erun, epend⟩
   · omega
   · have htop : x.top ∈ Finset.range 256 := by
       rw [Finset.mem_range]
@@ -366,8 +382,8 @@ theorem kstep_fall {cfg : logic.Config NT NR NP} {P : Params}
       scalar_tac
     refine Finset.sum_lt_sum (fun u _ => hle u) ⟨x.top, htop, ?_⟩
     unfold allowOf
-    rw [erun, epend, erl, Function.update_self]
-    exact allowAt_lock hrun hrl
+    rw [erun, epend, Function.update_self]
+    exact allowAt_lock hc0 hc
 
 /-- The same over a stretch of the run. -/
 theorem ksteps_fall {cfg : logic.Config NT NR NP} {P : Params}

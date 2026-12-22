@@ -327,17 +327,12 @@ the function named.) -/
 theorem kstep_ghost2 {cfg : logic.Config NT NR NP} {P : Params}
     {x y : KSt NT NR NP NL NS NE} (hs : KStep cfg P x y) :
     ∀ u, allowOf P y u ≤ allowOf P x u ∨ MadeBy cfg x.k y.k u := by
-  have norm : ∀ (s : logic.sched.Sched NT NR NL) (run pend rl : Nat → Nat) (u : Nat),
-      allowAt (P.S u) (normRun s run u) (rl u) (normPend s pend u)
-        ≤ allowAt (P.S u) (run u) (rl u) (pend u) := fun s run pend rl u =>
-    allowAt_le (fun h => ⟨normRun_pos h, Nat.le_refl _⟩) normPend_pos
-  have zero : ∀ (run pend rl : Nat → Nat) (v u : Nat),
-      allowAt (P.S u) (Function.update run v 0 u) (rl u) (pend u)
-        ≤ allowAt (P.S u) (run u) (rl u) (pend u) := fun run pend rl v u => by
-    refine allowAt_le (fun h => ⟨?_, Nat.le_refl _⟩) id
-    by_cases e : u = v
-    · subst e; simp at h
-    · rwa [Function.update_of_ne e] at h
+  have norm : ∀ (s : logic.sched.Sched NT NR NL) (run pend : Nat → Nat) (u : Nat),
+      allowAt (normRun s run u) (normPend s pend u) ≤ allowAt (run u) (pend u) :=
+    fun s run pend u => allowAt_le (normRun_le s run u) (normPend_le s pend u)
+  have zero : ∀ (run pend : Nat → Nat) (v u : Nat),
+      allowAt (Function.update run v 0 u) (pend u) ≤ allowAt (run u) (pend u) :=
+    fun run pend v u => allowAt_le (upd_zero_le run v u) (Nat.le_refl _)
   cases hs with
   | jarrive t ht hsp => exact fun u => Or.inl (Nat.le_refl _)
   | earrive q hq hsp => exact fun u => Or.inl (Nat.le_refl _)
@@ -352,7 +347,7 @@ theorem kstep_ghost2 {cfg : logic.Config NT NR NP} {P : Params}
         unfold allowOf
         dsimp only
         rw [Function.update_of_ne e]
-    · exact fun u => Or.inl (norm _ _ _ _ u)
+    · exact fun u => Or.inl (norm _ _ _ u)
   | intake q t sp off now d c k' hq hk hw hrel hnd hc hs hmade =>
     split
     · rename_i hc
@@ -364,7 +359,7 @@ theorem kstep_ghost2 {cfg : logic.Config NT NR NP} {P : Params}
         unfold allowOf
         dsimp only
         rw [Function.update_of_ne e]
-    · exact fun u => Or.inl (norm _ _ _ _ u)
+    · exact fun u => Or.inl (norm _ _ _ u)
   | dispatch t pc c k' hk hsel hc hs =>
     refine fun u => Or.inl ?_
     unfold allowOf
@@ -372,25 +367,26 @@ theorem kstep_ghost2 {cfg : logic.Config NT NR NP} {P : Params}
     by_cases e : u = t.val
     · subst e
       simp only [Function.update_self]
-      exact allowAt_dispatch _ _ _ _
+      exact allowAt_dispatch _ _
     · simp only [Function.update_of_ne e]
       exact Nat.le_refl _
   | lock hsel hk r a c k' hrun hrl hc ha hal hs =>
     refine fun u => Or.inl ?_
     unfold allowOf
     dsimp only
-    exact allowAt_le (fun h => ⟨h, by
-      by_cases e : u = x.top
-      · rw [e, Function.update_self]; omega
-      · rw [Function.update_of_ne e]⟩) id
-  | unlock hsel hk r c k' hrun hru hc hal hs => exact fun u => Or.inl (Nat.le_refl _)
-  | finish hsel hk hj ec c k' hd hr0 hr hc hal hs => exact fun u => Or.inl (zero _ _ _ _ u)
-  | unwind ec k' hs => exact fun u => Or.inl (zero _ _ _ _ u)
-  | resp partition response cause t k' hs => exact fun u => Or.inl (norm _ _ _ _ u)
-  | faulted kind kn k' hs => exact fun u => Or.inl (norm _ _ _ _ u)
-  | faulted_of kind t k' hs => exact fun u => Or.inl (norm _ _ _ _ u)
-  | bserved t i k' hs => exact fun u => Or.inl (norm _ _ _ _ u)
-  | opend i k1 k' hcode h1 hs => exact fun u => Or.inl (norm _ _ _ _ u)
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
+  | unlock hsel hk r c k' hrun hru hc hal hs =>
+    refine fun u => Or.inl ?_
+    unfold allowOf
+    dsimp only
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
+  | finish hsel hk hj ec c k' hd hr0 hr hc hal hs => exact fun u => Or.inl (zero _ _ _ u)
+  | unwind ec k' hs => exact fun u => Or.inl (zero _ _ _ u)
+  | resp partition response cause t k' hs => exact fun u => Or.inl (norm _ _ _ u)
+  | faulted kind kn k' hs => exact fun u => Or.inl (norm _ _ _ u)
+  | faulted_of kind t k' hs => exact fun u => Or.inl (norm _ _ _ u)
+  | bserved t i k' hs => exact fun u => Or.inl (norm _ _ _ u)
+  | opend i k1 k' hcode h1 hs => exact fun u => Or.inl (norm _ _ _ u)
   | settle r k' hs => exact fun u => Or.inl (Nat.le_refl _)
   | observed now k' hs => exact fun u => Or.inl (Nat.le_refl _)
   | charged t rc b hs => exact fun u => Or.inl (Nat.le_refl _)
@@ -408,28 +404,25 @@ theorem kstep_ghost2 {cfg : logic.Config NT NR NP} {P : Params}
         unfold allowOf
         dsimp only
         rw [Function.update_of_ne e]
-    · exact fun u => Or.inl (norm _ _ _ _ u)
-  | deadline q c t i k' hq hk hw hc hdl hs => exact fun u => Or.inl (norm _ _ _ _ u)
+    · exact fun u => Or.inl (norm _ _ _ u)
+  | deadline q c t i k' hq hk hw hc hdl hs => exact fun u => Or.inl (norm _ _ _ u)
   | plain_h q c k' hq hk hw hc hnd i hcode hs => exact fun u => Or.inl (Nat.le_refl _)
   | svc_h hsel hk c k' hd hrun hre hal hcode => exact fun u => Or.inl (Nat.le_refl _)
   | bevent_h hq harmed hk c k' hd hrun hrb hc t i hcode hs =>
     exact fun u => Or.inl (Nat.le_refl _)
   | overrun_h hq harmed hk hj c r k' hd hr0 hr hstop hrb hc hal t i hcode hs =>
-    exact fun u => Or.inl (zero _ _ _ _ u)
+    exact fun u => Or.inl (zero _ _ _ u)
   | overrun_p hq harmed hk hj c r s1 k' hd hr0 hr hstop hrb hc hal t i hcode hs hrs =>
-    exact fun u => Or.inl (Nat.le_trans (norm _ _ _ _ u) (zero _ _ _ _ u))
+    exact fun u => Or.inl (Nat.le_trans (norm _ _ _ u) (zero _ _ _ u))
   | bevent_r hq harmed hk c k' hd hrun hrb hc t i hcode =>
-    exact fun u => Or.inl (norm _ _ _ _ u)
+    exact fun u => Or.inl (norm _ _ _ u)
   | ktick hk hj => exact fun u => Or.inl (Nat.le_refl _)
   | idle hsel hk hj hd => exact fun u => Or.inl (Nat.le_refl _)
   | exec hsel hk hj hd hr hal =>
     refine fun u => Or.inl ?_
     unfold allowOf
     dsimp only
-    refine allowAt_le (fun h => ⟨?_, Nat.le_refl _⟩) id
-    by_cases e : u = x.top
-    · rw [e]; omega
-    · rwa [Function.update_of_ne e] at h
+    exact allowAt_le (upd_take_le _ _ _ _) (Nat.le_refl _)
 
 /-! ## What each of the three functions does to the Task's rank -/
 
@@ -604,7 +597,7 @@ theorem kstep_fall2 {cfg : logic.Config NT NR NP} {P : Params}
       · omega
       · exact absurd (hnl u hu hnp) h
   refine ⟨Finset.sum_le_sum fun u _ => hle u, fun hlen => ?_⟩
-  rcases kstep_len hs with h | ⟨hrun, hrl, erun, epend, erl⟩
+  rcases kstep_len hs with h | ⟨c, hc0, hc, erun, epend⟩
   · omega
   · have htop : x.top ∈ Finset.range 256 := by
       rw [Finset.mem_range]
@@ -612,8 +605,8 @@ theorem kstep_fall2 {cfg : logic.Config NT NR NP} {P : Params}
       scalar_tac
     refine Finset.sum_lt_sum (fun u _ => hle u) ⟨x.top, htop, ?_⟩
     unfold allowOf
-    rw [erun, epend, erl, Function.update_self]
-    exact allowAt_lock hrun hrl
+    rw [erun, epend, Function.update_self]
+    exact allowAt_lock hc0 hc
 
 /-- The same over a stretch of the run. -/
 theorem ksteps_fall2 {cfg : logic.Config NT NR NP} {P : Params}

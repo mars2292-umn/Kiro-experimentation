@@ -33,8 +33,6 @@ structure KSt (NT NR NP NL NS NE : Usize) where
   allow : Nat → Nat
   ks : Nat
   kp : Nat
-  rl : Nat → Nat
-  ru : Nat → Nat
   re : Nat → Nat
   rb : Nat → Nat
 
@@ -42,8 +40,8 @@ structure KSt (NT NR NP NL NS NE : Usize) where
 scheduler state and the accounts. -/
 @[reducible] def KSt.st (x : KSt NT NR NP NL NS NE) : St NT NR NL :=
   { s := x.k.sched, now := x.now, jl := x.jl, jwait := x.jwait, el := x.el, ewait := x.ewait,
-    pend := x.pend, run := x.run, allow := x.allow, ks := x.ks, kp := x.kp, rl := x.rl,
-    ru := x.ru, re := x.re, rb := x.rb }
+    pend := x.pend, run := x.run, allow := x.allow, ks := x.ks, kp := x.kp,
+    re := x.re, rb := x.rb }
 
 /-- The Task whose Job is on top of the stack. -/
 abbrev KSt.top (x : KSt NT NR NP NL NS NE) : Nat := stk x.k.sched (x.k.sched.depth.val - 1)
@@ -224,35 +222,33 @@ inductive KStep (cfg : logic.Config NT NR NP) (P : Params) :
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update x.rl t.val (P.S t.val),
-        ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
         rb := Function.update x.rb t.val 1 }
   | lock (x : KSt NT NR NP NL NS NE)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0)
       (r : U8) (a c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
-      (hrun : 0 < x.run x.top) (hrl : 0 < x.rl x.top)
+      (hrun : 0 < x.run x.top) (hrl : max c 1 < x.run x.top)
       (hc : c ≤ P.Kin) (ha : a ≤ P.L x.top r.val)
       (hal : ∀ p, topEntry x.k.sched p → c ≤ x.allow p)
       (hs : logic.kernel.Kernel.svc_lock x.k cfg r = ok (true, k')) :
       KStep cfg P x { x with
         k := k',
         allow := Function.update (deduct x.k.sched x.allow c) x.k.sched.lock_len.val (a - c),
-        ks := c, kp := x.top,
-        rl := Function.update x.rl x.top (x.rl x.top - 1) }
+        run := Function.update x.run x.top (x.run x.top - max c 1),
+        ks := c, kp := x.top }
   | unlock (x : KSt NT NR NP NL NS NE)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0)
       (r : U8) (c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
-      (hrun : 0 < x.run x.top) (hru : 0 < x.ru x.top)
+      (hrun : 0 < x.run x.top) (hru : c < x.run x.top)
       (hc : c ≤ P.Kout)
       (hal : ∀ p, topEntry x.k.sched p → c ≤ x.allow p)
       (hs : logic.kernel.Kernel.svc_unlock x.k cfg r = ok (true, k')) :
       KStep cfg P x { x with
         k := k', allow := deduct x.k.sched x.allow c,
-        ks := c, kp := x.top,
-        ru := Function.update x.ru x.top (x.ru x.top - 1) }
+        run := Function.update x.run x.top (x.run x.top - c),
+        ks := c, kp := x.top }
   | finish (x : KSt NT NR NP NL NS NE)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0) (hj : JitterOk P x.st)
@@ -451,7 +447,7 @@ Kernel section. -/
 def KSt.boot (k0 : logic.kernel.Kernel NT NR NP NL NS NE) : KSt NT NR NP NL NS NE :=
   { k := k0, now := 0, jl := fun _ => none, jwait := fun _ => false, el := fun _ => none,
     ewait := fun _ => false, pend := fun _ => 0, run := fun _ => 0, allow := fun _ => 0,
-    ks := 0, kp := 0, rl := fun _ => 0, ru := fun _ => 0, re := fun _ => 0, rb := fun _ => 0 }
+    ks := 0, kp := 0, re := fun _ => 0, rb := fun _ => 0 }
 
 /-- The states a run over the Kernel's functions reaches from boot. -/
 inductive KReach (cfg : logic.Config NT NR NP) (P : Params) : KSt NT NR NP NL NS NE → Prop

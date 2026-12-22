@@ -1073,22 +1073,26 @@ replace = "      (hk : True)\n      (he : Elig cfg st.s t.val)\n"
 expect = ["Sched/Stage.lean"]
 prover = "lean"
 
+# Restated 2026-12-22 (audit of 2026-12-20, M9, the lock count): the run
+# no longer counts a Job's locks and unlocks; their time is taken from the
+# Job's execution. `lean-lock-charge-dropped` was `lean-lock-count-dropped`
+# and `lean-unlock-charge-dropped` was `lean-unlock-count-dropped`.
 [[mutation]]
-id = "lean-lock-count-dropped"
-kills = "level_step (a Job takes at most as many locks as its Task has Critical_Section sites: the (Δ_lock_in + Δ_lock_out) · sites of R29.3)"
+id = "lean-lock-charge-dropped"
+kills = "Wf.step (a lock takes its entry's time, and at least one unit, from the execution the Job still needs, which stays positive: a Job in progress has execution left)"
 file = "proofs/aeneas/lean/Sched/Run.lean"
-find = "      (hrl : 0 < st.rl (stk st.s (st.s.depth.val - 1)))\n"
+find = "      (hrl : max c 1 < st.run (stk st.s (st.s.depth.val - 1)))\n"
 replace = "      (hrl : True)\n"
-expect = ["Sched/Stage.lean"]
+expect = ["Sched/Run.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-unlock-count-dropped"
-kills = "level_step (a Job returns at most as many Resources as its Task has Critical_Section sites)"
+id = "lean-unlock-charge-dropped"
+kills = "Wf.step (an unlock takes its entry's time from the execution the Job still needs, which stays positive)"
 file = "proofs/aeneas/lean/Sched/Run.lean"
-find = "      (hru : 0 < st.ru (stk st.s (st.s.depth.val - 1)))\n"
+find = "      (hru : c < st.run (stk st.s (st.s.depth.val - 1)))\n"
 replace = "      (hru : True)\n"
-expect = ["Sched/Stage.lean"]
+expect = ["Sched/Run.lean"]
 prover = "lean"
 
 [[mutation]]
@@ -1111,11 +1115,11 @@ prover = "lean"
 
 [[mutation]]
 id = "lean-lock-by-killed-job"
-kills = "level_step (only a Job in progress, not a killed one, makes a Kernel call)"
+kills = "Wf.step (only a Job in progress, not a killed one, makes a Kernel call; restated 2026-12-22 with the lock's charge, which implies it)"
 file = "proofs/aeneas/lean/Sched/Run.lean"
-find = "      (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))\n      (hrl : 0 < st.rl (stk st.s (st.s.depth.val - 1)))\n"
-replace = "      (hrun : True)\n      (hrl : 0 < st.rl (stk st.s (st.s.depth.val - 1)))\n"
-expect = ["Sched/Stage.lean"]
+find = "      (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))\n      (hrl : max c 1 < st.run (stk st.s (st.s.depth.val - 1)))\n"
+replace = "      (hrun : True)\n      (hrl : True)\n"
+expect = ["Sched/Run.lean"]
 prover = "lean"
 
 [[mutation]]
@@ -9734,11 +9738,11 @@ expect = ["Sched/FollowsJob.lean"]
 prover = "lean"
 
 [[mutation]]
-id = "lean-job-without-a-lock-site"
-kills = "jdisp_post and jbig_follow (Sched/FollowsJob.lean, 2026-12-15): the Job of `t0` can lock only if the model's parameters give it a lock"
+id = "lean-job-without-work-for-a-lock"
+kills = "jbig_follow (Sched/FollowsJob.lean; restated 2026-12-22, it was `lean-job-without-a-lock-site`): the Job of `t0` can lock only if the model's parameters give it two units of work, one for the lock"
 file = "proofs/aeneas/lean/Sched/FollowsJob.lean"
-find = "  site : 1 ≤ P.S t0"
-replace = "  site : 0 ≤ P.S t0"
+find = "P.dlOf t = none ∧ 2 ≤ P.C t"
+replace = "P.dlOf t = none ∧ 1 ≤ P.C t"
 expect = ["Sched/FollowsJob.lean"]
 prover = "lean"
 

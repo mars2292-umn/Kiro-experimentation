@@ -175,7 +175,7 @@ inductive JTr (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St NT
       (hk : st.ks = 0)
       (r : U8) (a c : Nat) (s' : logic.sched.Sched NT NR NL)
       (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))
-      (hrl : 0 < st.rl (stk st.s (st.s.depth.val - 1)))
+      (hrl : max c 1 < st.run (stk st.s (st.s.depth.val - 1)))
       (hc : c ≤ P.Kin)
       (ha : a ≤ P.L (stk st.s (st.s.depth.val - 1)) r.val)
       (hal : ∀ p, topEntry st.s p → c ≤ st.allow p)
@@ -183,23 +183,23 @@ inductive JTr (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St NT
       JTr cfg P st { st with
         s := s',
         allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
-        ks := c, kp := stk st.s (st.s.depth.val - 1),
-        rl := Function.update st.rl (stk st.s (st.s.depth.val - 1))
-          (st.rl (stk st.s (st.s.depth.val - 1)) - 1) }
+        run := Function.update st.run (stk st.s (st.s.depth.val - 1))
+          (st.run (stk st.s (st.s.depth.val - 1)) - max c 1),
+        ks := c, kp := stk st.s (st.s.depth.val - 1) }
   | unlock (st : St NT NR NL)
       (hne : ∀ u, ¬ Elig cfg st.s u)
       (hk : st.ks = 0)
       (r : U8) (c : Nat) (s' : logic.sched.Sched NT NR NL)
       (hrun : 0 < st.run (stk st.s (st.s.depth.val - 1)))
-      (hru : 0 < st.ru (stk st.s (st.s.depth.val - 1)))
+      (hru : c < st.run (stk st.s (st.s.depth.val - 1)))
       (hc : c ≤ P.Kout)
       (hal : ∀ p, topEntry st.s p → c ≤ st.allow p)
       (hs : logic.sched.Sched.unlock st.s cfg r = ok (true, s')) :
       JTr cfg P st { st with
         s := s', allow := deduct st.s st.allow c,
-        ks := c, kp := stk st.s (st.s.depth.val - 1),
-        ru := Function.update st.ru (stk st.s (st.s.depth.val - 1))
-          (st.ru (stk st.s (st.s.depth.val - 1)) - 1) }
+        run := Function.update st.run (stk st.s (st.s.depth.val - 1))
+          (st.run (stk st.s (st.s.depth.val - 1)) - c),
+        ks := c, kp := stk st.s (st.s.depth.val - 1) }
   | svc (st : St NT NR NL)
       (hne : ∀ u, ¬ Elig cfg st.s u)
       (hk : st.ks = 0) (c : Nat)
@@ -266,8 +266,6 @@ inductive DTr (cfg : logic.Config NT NR NP) (P : Params) : St NT NR NL → St NT
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } t.val
 
@@ -890,8 +888,6 @@ theorem slack_dsp {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
           s := s', run := Function.update st.run t.val (st.pend t.val),
           pend := Function.update st.pend t.val 0,
           ks := c, kp := t.val,
-          rl := Function.update st.rl t.val (P.S t.val),
-          ru := Function.update st.ru t.val (P.S t.val),
           re := Function.update st.re t.val (P.EP t.val),
           rb := Function.update st.rb t.val 1 } = 0 :=
         ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
@@ -936,6 +932,18 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
     obtain ⟨⟨hrel, hjob, hstk, hdep⟩, hd1, hl, hll, hlr, hld, hlc⟩ := lock_views hs
     have htopn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by omega)
     have hjt : job st.s (stk st.s (st.s.depth.val - 1)) = 1 := (w.run_iff _ htopn).mp hrun
+    have hpr : ∀ k, 0 < st.pend k + Function.update st.run (stk st.s (st.s.depth.val - 1))
+        (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) k → 0 < st.pend k + st.run k := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self] at hx; omega
+      · rw [Function.update_of_ne e] at hx; exact hx
+    have hq0 : ∀ k, st.pend k + st.run k = 0 → st.pend k + Function.update st.run
+        (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) k = 0 := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self]; omega
+      · rw [Function.update_of_ne e]; exact hx
     have hold : ∀ q, q < st.s.lock_len.val → (blocking cfg i s' q ↔ blocking cfg i st.s q) := by
       intro q hq
       unfold blocking
@@ -950,7 +958,8 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
         rintro p ⟨_, _, hp⟩ ⟨_, hd0⟩
         rw [hd0] at hp; omega
       refine fin β (Or.inl rfl) ⟨hs0,
-        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi, hthird, ?_⟩
+        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hk1 : ksOf st x = 0 := ksOf_zero hk0 x
         unfold wkJ
@@ -961,7 +970,7 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
         by_cases hxt : x = stk st.s (st.s.depth.val - 1)
         · subst hxt
           simp only [Function.update_self, hjt, ↓reduceIte]
-          have := mul_pred_add (K := P.Kin) hrl hc
+          have := hrl
           omega
         · have hne' : ¬ (stk st.s (st.s.depth.val - 1) = x) := fun e => hxt e.symm
           simp only [Function.update_of_ne hxt, hne', ↓reduceIte]
@@ -975,7 +984,7 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
             s := s',
             allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
             ks := c, kp := stk st.s (st.s.depth.val - 1),
-            rl := Function.update st.rl (stk st.s (st.s.depth.val - 1)) (st.rl (stk st.s (st.s.depth.val - 1)) - 1) } = 0 :=
+            run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) } = 0 :=
           ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
         unfold Blk
         refine Blkf.keep ?_ ?_ ?_ ?_ hblk
@@ -1009,12 +1018,13 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
           s := s',
           allow := Function.update (deduct st.s st.allow c) st.s.lock_len.val (a - c),
           ks := c, kp := stk st.s (st.s.depth.val - 1),
-          rl := Function.update st.rl (stk st.s (st.s.depth.val - 1)) (st.rl (stk st.s (st.s.depth.val - 1)) - 1) } = c := by
+          run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - max c 1) } = c := by
         unfold ksLow; split
         · rfl
         · rename_i hn; exact absurd ⟨htopn, hlow⟩ hn
       refine fin β (Or.inl rfl) ⟨hs0,
-        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi, hthird, ?_⟩
+        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hxt : x ≠ stk st.s (st.s.depth.val - 1) := by
           intro e; rw [e] at hl'; omega
@@ -1057,6 +1067,18 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
     obtain ⟨⟨hrel, hjob, hstk, hdep⟩, hl1, hd1, _, _, hll, hlr, hld, hcl⟩ := unlock_views hs
     have htopn : stk st.s (st.s.depth.val - 1) < NT.val := w.stk_lt _ (by omega)
     have hjt : job st.s (stk st.s (st.s.depth.val - 1)) = 1 := (w.run_iff _ htopn).mp hrun
+    have hpr : ∀ k, 0 < st.pend k + Function.update st.run (stk st.s (st.s.depth.val - 1))
+        (st.run (stk st.s (st.s.depth.val - 1)) - c) k → 0 < st.pend k + st.run k := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self] at hx; omega
+      · rw [Function.update_of_ne e] at hx; exact hx
+    have hq0 : ∀ k, st.pend k + st.run k = 0 → st.pend k + Function.update st.run
+        (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) k = 0 := by
+      intro k hx
+      by_cases e : k = stk st.s (st.s.depth.val - 1)
+      · subst e; simp only [Function.update_self]; omega
+      · rw [Function.update_of_ne e]; exact hx
     have hbl : ∀ q, blocking cfg i s' q ↔ (blocking cfg i st.s q ∧ q < st.s.lock_len.val - 1) := by
       intro q
       unfold blocking
@@ -1070,7 +1092,8 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
         rintro p ⟨_, _, hp⟩ ⟨_, hd0⟩
         rw [hd0] at hp; omega
       refine fin β (Or.inl rfl) ⟨hs0,
-        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi, hthird, ?_⟩
+        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hk1 : ksOf st x = 0 := ksOf_zero hk0 x
         unfold wkJ
@@ -1081,7 +1104,7 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
         by_cases hxt : x = stk st.s (st.s.depth.val - 1)
         · subst hxt
           simp only [Function.update_self, hjt, ↓reduceIte]
-          have := mul_pred_add (K := P.Kout) hru hc
+          have := hru
           omega
         · have hne' : ¬ (stk st.s (st.s.depth.val - 1) = x) := fun e => hxt e.symm
           simp only [Function.update_of_ne hxt, hne', ↓reduceIte]
@@ -1094,7 +1117,7 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
       · have hκ' : ksLow cfg i { st with
             s := s', allow := deduct st.s st.allow c,
             ks := c, kp := stk st.s (st.s.depth.val - 1),
-            ru := Function.update st.ru (stk st.s (st.s.depth.val - 1)) (st.ru (stk st.s (st.s.depth.val - 1)) - 1) } = 0 :=
+            run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) } = 0 :=
           ksLow_of_not_low (fun h => by have := h.2; dsimp only at this; omega)
         unfold Blk
         refine Blkf.keep (fun q hq => ⟨q, Nat.le_refl _, ((hbl q).mp hq).1⟩)
@@ -1115,12 +1138,13 @@ theorem slack_job {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat} {
       have hκ' : ksLow cfg i { st with
           s := s', allow := deduct st.s st.allow c,
           ks := c, kp := stk st.s (st.s.depth.val - 1),
-          ru := Function.update st.ru (stk st.s (st.s.depth.val - 1)) (st.ru (stk st.s (st.s.depth.val - 1)) - 1) } = c := by
+          run := Function.update st.run (stk st.s (st.s.depth.val - 1)) (st.run (stk st.s (st.s.depth.val - 1)) - c) } = c := by
         unfold ksLow; split
         · rfl
         · rename_i hn; exact absurd ⟨htopn, hlow⟩ hn
       refine fin β (Or.inl rfl) ⟨hs0,
-        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi, hthird, ?_⟩
+        Nat.le_trans (Nat.add_le_add_right (Phi.mono (fun x _ => wkOf_le ?_ ?_) (fun _ _ => rfl)) δ) hphi,
+        fun hx => hthird (hpr i hx), ?_⟩
       · intro hx hl'
         have hxt : x ≠ stk st.s (st.s.depth.val - 1) := by
           intro e; rw [e] at hl'; omega
@@ -1984,8 +2008,6 @@ theorem sd_ldisp_low {cfg : logic.Config NT NR NP} {P : Params} {i R δ β : Nat
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 } := by
   obtain ⟨htn, hr1, hj0, hcl, htop⟩ := elig_views.mp he
@@ -2516,8 +2538,6 @@ inductive NStep (cfg : logic.Config NT NR NP) (P : Params) : NSt NT NR NL → NS
         s := s', run := Function.update st.run t.val (st.pend t.val),
         pend := Function.update st.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update st.rl t.val (P.S t.val),
-        ru := Function.update st.ru t.val (P.S t.val),
         re := Function.update st.re t.val (P.EP t.val),
         rb := Function.update st.rb t.val 1 }, none⟩, owe, bud, rep⟩
   | drop (st : St NT NR NL) (t : Nat) (owe bud rep : Nat → Bool) (he : Elig cfg st.s t) :

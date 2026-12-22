@@ -118,6 +118,11 @@ const NRF52840_PERIPHERALS: &[Peripheral] = &[
     Peripheral { name: "TIMER3", window_base: 0x4001_A000, window_size: 0x1000, irq: Some(26), kernel_owned: false, easy_dma: false, dma: None },
     Peripheral { name: "PWM0", window_base: 0x4001_C000, window_size: 0x1000, irq: Some(28), kernel_owned: false, easy_dma: true, dma: None },
     Peripheral { name: "PPI", window_base: 0x4001_F000, window_size: 0x1000, irq: None, kernel_owned: true, easy_dma: false, dma: None },
+    // The GPIO block with both ports, whatever the name says: port 0 is
+    // at 0x5000_0000 and port 1 at 0x5000_0300, inside the same 4 KiB
+    // window. A Partition granted `P0` can write every pin of either
+    // port, in a HIL build the Kernel's trace pins (P1.11 to P1.14) too
+    // (audit of 2026-12-20, M9; docs/proofs_and_assumptions.md, section 10).
     Peripheral { name: "P0", window_base: 0x5000_0000, window_size: 0x1000, irq: None, kernel_owned: false, easy_dma: false, dma: None },
 ];
 

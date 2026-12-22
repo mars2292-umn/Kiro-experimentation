@@ -82,7 +82,7 @@ From `docs/audit_2026-12-20.md`. The chain backlog was closed on 2026-12-21; the
 
 | Finding | Touches | Effect |
 |---|---|---|
-| Lock entries per Job (M9, a finding) | Time, T7 and T8 | The analysis counts one lock and unlock pair per Resource a Task uses. Jobs in the tree lock a Resource more than once. Nothing proved or checked makes the count hold, so the overhead term can be short by the extra entries |
+| Lock entries per Job (M9) | Time, T7 and T8 | Closed 2026-12-22: the Lean run takes the time of a Job's lock and unlock entries from its execution and counts none, so a Job that locks a Resource more than once is covered as long as its execution with those entries is within its Budget, which the Budget enforces. The analysis still charges one lock and unlock pair per Resource a Task uses, now a surplus |
 | Chain backlog (M9, closed 2026-12-21) | Time, T7 | Where a channel holds more than one message and the receiver takes fewer per Job than can wait, the end-to-end bound of a chain was short by the backlog. The Analyzer now takes the receiver's period or MIT ceil(k / r) times (R41.4 amended; `front_v::hop_waits`, Verus). It supposes that a Job of the receiving role takes its r messages when they wait, which nothing checks. No chain in the tree changed its bound |
 | Two free entry kinds (item 4 above) | Time, T8 | The reported bound omits their cost |
 | Machine-level stack bound (M5) | Memory, item 5 | Closed 2026-12-21: every instruction form of the Kernel's functions in the demo image is in the semantics; calls, supervisor calls and table branches are steps whose return or landing is supposed; floating-point arithmetic (two instructions of one Application function, since the data moves got a form on 2026-12-22) has no form; the Link_Checker's R6.6 scan refuses it in Kernel code |
@@ -94,7 +94,7 @@ In order of weight:
 
 1. **Static execution-time bounds** for the Kernel's entries and Critical_Sections (R36, deferred by decision). Without it "time partitioning is proved" always carries "given measured overheads".
 2. **Terms for the two free entry kinds**, with their counts proved as the deferred dispatch's were.
-3. **The lock count**: either a declared count per Task that the Kernel or the lint enforces, or a run that charges lock entries to the Job's execution time.
+3. **The lock count**: done 2026-12-22, the run charges lock and unlock entries to the Job's execution (`Sched/Run.lean`). What is left of it is the join of that execution with the Kernel's Budget accounting, which is an input of the run and not derived in Lean.
 4. **Property 18 for a real execution**: the per-execution form instantiated beyond one Job at clock 0, or a general form of `Follows` that a configuration with locks satisfies.
 5. **A fresh rig campaign and verification job** on the present binaries, so that the test evidence and the proof run are of what would ship.
 

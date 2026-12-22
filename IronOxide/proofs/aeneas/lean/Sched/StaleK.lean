@@ -69,27 +69,27 @@ inductive KJob (cfg : logic.Config NT NR NP) (P : Params) :
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0)
       (r : U8) (a c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
-      (hrun : 0 < x.run x.top) (hrl : 0 < x.rl x.top)
+      (hrun : 0 < x.run x.top) (hrl : max c 1 < x.run x.top)
       (hc : c ≤ P.Kin) (ha : a ≤ P.L x.top r.val)
       (hal : ∀ p, topEntry x.k.sched p → c ≤ x.allow p)
       (hs : logic.kernel.Kernel.svc_lock x.k cfg r = ok (true, k')) :
       KJob cfg P x { x with
         k := k',
         allow := Function.update (deduct x.k.sched x.allow c) x.k.sched.lock_len.val (a - c),
-        ks := c, kp := x.top,
-        rl := Function.update x.rl x.top (x.rl x.top - 1) }
+        run := Function.update x.run x.top (x.run x.top - max c 1),
+        ks := c, kp := x.top }
   | unlock (x : KSt NT NR NP NL NS NE)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0)
       (r : U8) (c : Nat) (k' : logic.kernel.Kernel NT NR NP NL NS NE)
-      (hrun : 0 < x.run x.top) (hru : 0 < x.ru x.top)
+      (hrun : 0 < x.run x.top) (hru : c < x.run x.top)
       (hc : c ≤ P.Kout)
       (hal : ∀ p, topEntry x.k.sched p → c ≤ x.allow p)
       (hs : logic.kernel.Kernel.svc_unlock x.k cfg r = ok (true, k')) :
       KJob cfg P x { x with
         k := k', allow := deduct x.k.sched x.allow c,
-        ks := c, kp := x.top,
-        ru := Function.update x.ru x.top (x.ru x.top - 1) }
+        run := Function.update x.run x.top (x.run x.top - c),
+        ks := c, kp := x.top }
   | finish (x : KSt NT NR NP NL NS NE)
       (hsel : logic.sched.Sched.select x.k.sched cfg = ok none)
       (hk : x.ks = 0) (hj : JitterOk P x.st)
@@ -730,8 +730,6 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update x.rl t.val (P.S t.val),
-        ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
         rb := Function.update x.rb t.val 1 }, none, clip owe k'.sched, clip bud k'.sched, clip rep k'.sched⟩
   | take (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep : Nat → Bool) (hk : x.ks = 0)
@@ -767,8 +765,6 @@ inductive KNStep (cfg : logic.Config NT NR NP) (P : Params) :
         k := k', run := Function.update x.run t.val (x.pend t.val),
         pend := Function.update x.pend t.val 0,
         ks := c, kp := t.val,
-        rl := Function.update x.rl t.val (P.S t.val),
-        ru := Function.update x.ru t.val (P.S t.val),
         re := Function.update x.re t.val (P.EP t.val),
         rb := Function.update x.rb t.val 1 }, none, owe, bud, rep⟩
   | drop (x : KSt NT NR NP NL NS NE) (t : Nat) (owe bud rep : Nat → Bool)
