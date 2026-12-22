@@ -251,7 +251,8 @@ class ReportBuilder:
     def outliers_abandoned(self, reason: str, discarded: int | None = None) -> None:
         """Outlier exclusion was abandoned, why, and how many Flagged_Items were discarded (17.9).
 
-        A run that abandons twice (the flagged documents, then the flagged values) reports the sum of what it discarded.
+        The numbers of more than one call are added. A run abandons once: after the flagged documents are discarded
+        no value is flagged (``robust.outliers.apply_document_flags``).
         """
         self._outliers_abandoned = reason
         if discarded is not None:

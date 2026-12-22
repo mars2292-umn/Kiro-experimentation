@@ -299,12 +299,16 @@ class OutlierDetector:
 
 
 def apply_document_flags(detector: OutlierDetector, flagged: FlagSet, n_docs: int, ctx: InferenceContext) -> bool:
-    """Make the flagged documents Flagged_Items of the run, one report entry each; ``False`` when that was abandoned (17.9)."""
+    """Make the flagged documents Flagged_Items of the run, one report entry each; ``False`` when that was abandoned (17.9).
+
+    An abandoned run keeps no Flagged_Item at all: no exception candidate is offered from there on, so the walk
+    flags no value of a run whose report says outlier exclusion was abandoned."""
     documents = flagged.documents().tolist()
     if not documents:
         return True
     if len(documents) >= n_docs:
         ctx.report.outliers_abandoned(ALL_FLAGGED, len(documents))
+        ctx.exceptions_off = True
         return False
     for doc in documents:
         ctx.flags.flag_document(doc)
