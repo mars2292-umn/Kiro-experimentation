@@ -230,5 +230,44 @@ run of the same states had 946 differences in memory, spread over every
 form: an index on SP of up to 0x400 shifted by up to 3 put stores outside
 the window, and their bytes stayed in the emulator's RAM for later
 states (11 chunks reported it). With the index bounded the count is 0.
-Not run for these forms: `armqemu.py` and `selftest` (there is no mutant
-of a new form).
+Not run for these forms then: `armqemu.py` and `selftest` (see the fourth
+batch).
+
+### The fourth batch (2026-12-21, night)
+
+Kinds `clz`, `ub16`, `mlal`, `pkh`, `hint` (`nop`, `wfi`), `ldl` (the
+literal load in 16 bits) and the instruction `tb` (`tbb`, `tbh` on the
+PC); `tst` and `cmp` in 32 bits with a constant that is not a plain byte
+decode to `alu`. A literal load and a table branch read code memory, where
+the model holds `hash_byte` and the emulators do not: `code_reads` gives
+the bytes read, and both scripts write them into the emulator after the
+instruction. `clz`, `uxtb16` and the table branch are enumerated
+(`FAMILY_H1`). A table branch inside an IT block that is not at its end
+is UNPREDICTABLE and counted in class T.
+
+```sh
+$PY armdiff.py enum --out $OUT
+$PY armdiff.py run  --out $OUT --seed 20261129 --only clz,ub16,mlal,pkh,hint,ldl,tb,alu,tst,cmpi
+$PY armdiff.py selftest --out $OUT --scale 0.1
+$PY armqemu.py instr --out $OUT --per-form 400 --only movw,movt,ld,st,ext,addr,alu,ld2,st2,ldx,stx,lds,ldw,stw,shr,extr,bfx,bfi,mla,div,mull,adr,ldm,stm,clz,ub16,mlal,pkh,ldl,tb,bcond,tst,cmpi
+```
+
+- Unicorn: 463,800 states; no state of the classes N (430,441), U (13,933)
+  and P (18,436) differs. Class T: 387 of 776 table branches inside an IT
+  block differ, and the 90 `movs` states.
+- Self-test: 17 mutants, each killed; mutants 10 to 17 are of the forms of
+  2026-12-21 (`clz`, shift by a register, `sbfx`, register index, `stm`,
+  table branch, `smull`, load with writeback).
+- QEMU, every form of 2026-12-21 but `hint` (a `wfi` would wait): 18,743
+  states; classes N (16,638) and H (1,665) have no difference. 71 states
+  of class N are `model-none`: `ldrd`, `strd`, `ldm`, `stm` at an address
+  that is not a multiple of 4, and on each of them QEMU takes a fault (the
+  handler is lost and set up again: 10, 25, 11, 25 by form), where Unicorn
+  executes them. The emulator ended itself on 177 states: conditional
+  branches inside an IT block (95) and those unaligned accesses (82).
+- `armqemu.py` changed for this: the compared window is `armdiff.WIDE`
+  (it was 1,100 bytes either side of SP, and stores placed up to 0x1000
+  from SP stayed in RAM and showed as memory differences in a first run),
+  and the gdb link has a timeout of 20 s, after which the emulator is
+  started again and the state recorded as aborted (one run hung without
+  it).

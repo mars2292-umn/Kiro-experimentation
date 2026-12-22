@@ -32,12 +32,14 @@ FORMS = ["cps", "push", "pop", "tst", "it", "vpush", "vpop", "mrs", "msr", "movr
          "movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2",
          # the third batch of 2026-12-21
          "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
-         "adr", "ldm", "stm"]
+         "adr", "ldm", "stm",
+         # the fourth batch of 2026-12-21
+         "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb"]
 # the forms of 2026-12-21: more encodings than a run can take, so a fixed
 # sample of each (as for `bl` and `b.w`)
 OP_FORMS = {"movw", "movt", "ld", "st", "ext", "addr", "alu", "ld2", "st2",
             "ldx", "stx", "lds", "ldw", "stw", "shr", "extr", "bfx", "bfi", "mla", "div", "mull",
-            "adr", "ldm", "stm",
+            "adr", "ldm", "stm", "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb",
             # the 32-bit conditional branch (the third batch of 2026-12-21)
             "bcond"}
 # first halfwords of the families too large to enumerate (the data-processing
@@ -62,7 +64,8 @@ ALIGNED_OPS = {"ld2", "st2", "ldm", "stm"}
 NO_MEM = {"cps", "tst", "it", "mrs", "msr", "movr", "movi", "subsp", "addsp", "addrsp", "cmpi",
           "dsb", "isb", "b", "bcond", "cbz", "bl", "bx", "subspS", "addspS", "vmovd", "vmsr",
           "movw", "movt", "ext", "addr", "alu",
-          "shr", "extr", "bfx", "bfi", "mla", "div", "mull", "adr"}
+          "shr", "extr", "bfx", "bfi", "mla", "div", "mull", "adr",
+          "clz", "ub16", "mlal", "pkh", "hint", "ldl", "tb"}
 # the floating-point forms (added 2026-12-10: `vmov` to a doubleword register, `vmsr`)
 FP_FORMS = {"vpush", "vpop", "vmovd", "vmsr"}
 FPSCR_BITS = 0xF7C0009F   # the bits of FPSCR a Cortex-M4 implements
@@ -99,7 +102,11 @@ FAMILY_H1 = ([0xE92D, 0xE8BD, 0xF3EF, 0xF3BF, 0xF8DD, 0xF84D, 0xF85D, 0xE96D,
              # 2026-12-21: movw, movt; ldr, ldrb, ldrh, str, strb, strh with imm12
              + list(range(0xF240, 0xF250)) + list(range(0xF640, 0xF650))
              + list(range(0xF2C0, 0xF2D0)) + list(range(0xF6C0, 0xF6D0))
-             + list(range(0xF880, 0xF8E0)))
+             + list(range(0xF880, 0xF8E0))
+             # the fourth batch of 2026-12-21: the table branch on the PC
+             + [0xE8DF]
+             # `clz` and `uxtb16`: too sparse for the random pairs
+             + list(range(0xFAB0, 0xFAC0)) + [0xFA3F])
 
 
 def cmd_enum(a):
@@ -269,6 +276,13 @@ def gen_state(rnd, form, h1, h2, klass):
             x = rnd.randrange(0x400) if rnd.random() < 0.5 else rnd.getrandbits(32)
             put(rm, x)
             put(rn, target - (x << sh))
+    if form == "tb":
+        # the index of a table that follows the instruction (see `code_reads`)
+        rm = h2 & 15
+        if rm <= 12:
+            st["r"][rm] = rnd.randrange(0x200)
+        elif rm == 14:
+            st["lr"] = rnd.randrange(0x200)
     st["psp"] = rnd.getrandbits(32) & ~3 if rnd.random() < 0.7 else rnd.choice(SP_WILD)
     st["pc"] = CODE_BASE + 0x1000 + 2 * rnd.randrange((CODE_SIZE - 0x2000) // 2)
     st["nzcv"] = rnd.randrange(16)
@@ -293,6 +307,26 @@ def gen_state(rnd, form, h1, h2, klass):
     if klass == "F":
         st["lspact"], st["aspen"] = rnd.choice([(1, 1), (0, 0), (1, 0)])
     return st
+
+
+def code_reads(form, h1, h2, st):
+    """What an instruction reads from code memory, as (address, bytes): the
+    model's memory holds `hash_byte` everywhere, so the emulator is given
+    the same bytes there (after the instruction is written; a literal may
+    lie over the filler that follows a 16-bit instruction)."""
+    pc = st["pc"]
+    if form == "ldl":
+        a = ((pc + 4) & ~3) + (h1 & 0xFF) * 4
+        n = 4
+    elif form == "tb":
+        rm = h2 & 15
+        idx = st["lr"] if rm == 14 else st["r"][rm]
+        half = (h2 >> 4) & 1
+        a = pc + 4 + (idx << half)
+        n = 2 if half else 1
+    else:
+        return []
+    return [(a, bytes(hash_byte(a + k) for k in range(n)))]
 
 
 def pick_class(rnd, form):
@@ -353,7 +387,7 @@ class Emu:
                     A.UC_ARM_REG_FAULTMASK, A.UC_ARM_REG_BASEPRI, A.UC_ARM_REG_CONTROL,
                     A.UC_ARM_REG_FPSCR] + [A.UC_ARM_REG_S0 + k for k in range(32)])
 
-    def run(self, h1, h2, st):
+    def run(self, h1, h2, st, form=""):
         A, uc = self.A, self.uc
         it = st["it"]
         xpsr = (st["nzcv"] << 28) | (st["q"] << 27) | (1 << 24) | ((it & 3) << 25) | \
@@ -370,6 +404,9 @@ class Emu:
         st["fpscr"] = uc.reg_read(A.UC_ARM_REG_FPSCR)
         pc = st["pc"]
         uc.mem_write(pc, struct.pack("<HH", h1, h2))
+        patches = code_reads(form, h1, h2, st)
+        for a, b in patches:
+            uc.mem_write(a, b)
         # also what was translated earlier at the address the step stops at:
         # a cached block there runs on past it
         uc.ctl_remove_cache(pc, pc + 8)
@@ -380,6 +417,8 @@ class Emu:
             uc.emu_start(pc | 1, pc + (4 if h1 >= 0xE800 else 2), count=1)
         except self.UcError as e:
             err = str(e)
+        for a, b in patches:
+            uc.mem_write(a, bytes(len(b)))
         v = uc.reg_read_batch(self.rd)
         x = v[18]
         res = {"r": list(v[0:13]), "sp": v[13], "msp": v[14], "lr": v[15], "pc": v[16],
@@ -449,7 +488,7 @@ def it_unpredictable(form, it):
         return False
     if form in ("it", "cps", "cbz", "bcond"):
         return True
-    if form in ("b", "bl", "bx", "poppc", "ldrpc") and it % 8 != 0:
+    if form in ("b", "bl", "bx", "poppc", "ldrpc", "tb") and it % 8 != 0:
         return True
     return False
 
@@ -549,7 +588,7 @@ def run_chunk(arg):
             rnd = random.Random(key)
             klass = pick_class(rnd, form)
             st = gen_state(rnd, form, h1, h2, klass)
-            u = emu.run(h1, h2, st)
+            u = emu.run(h1, h2, st, form)
             wins = windows(rnd, st, u)
             udiff = emu.memdiff(wins)
             emu.restore()
@@ -714,7 +753,16 @@ MUTANTS = {1: ("cmpi", "cmp computes the carry as an addition does"),
            6: ("movi,strsp,ldrsp,movr", "ITSTATE not advanced over an instruction whose condition fails"),
            7: ("vpush", "vpush does not set CONTROL.FPCA"),
            8: ("vmovd", "vmov dm, rt, rt2 writes only the low word of the register"),
-           9: ("vmsr", "vmsr leaves FPSCR")}
+           9: ("vmsr", "vmsr leaves FPSCR"),
+           # the forms of 2026-12-21
+           10: ("clz", "clz counts one bit too many"),
+           11: ("shr", "a shift by a register takes the amount modulo 32"),
+           12: ("bfx", "sbfx does not extend the sign"),
+           13: ("ldx", "a register index is not shifted"),
+           14: ("stm", "stm without the writeback"),
+           15: ("tb", "a table branch does not double the entry"),
+           16: ("mull", "smull multiplies as umull"),
+           17: ("ldw", "a load with writeback always reads at the new address")}
 
 
 def cmd_selftest(a):

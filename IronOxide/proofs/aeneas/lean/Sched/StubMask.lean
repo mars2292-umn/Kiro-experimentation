@@ -122,6 +122,7 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
   | cbz nz rn off => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
   | bl off => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
   | bx rm => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+  | tb rm half => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
   | subspS imm => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
   | addspS imm => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
   | strpre rt imm => simp only [eff, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl⟩
@@ -174,6 +175,9 @@ theorem eff_masks {i : Instr} {len : W} {a a' : Arm.St} (h : eff i len a = some 
         exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
           (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
       | mull signed rdlo rdhi rn rm =>
+        exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
+          (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
+      | mlal signed rdlo rdhi rn rm =>
         exact ⟨(setR_primask _ _ _).trans (setR_primask _ _ _),
           (setR_faultmask _ _ _).trans (setR_faultmask _ _ _)⟩
       | stw z pre rt rn off => exact ⟨setR_primask _ _ _, setR_faultmask _ _ _⟩

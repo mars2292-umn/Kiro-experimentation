@@ -48,6 +48,9 @@ def formName : Instr → String
   | .op (.extr ..) => "extr" | .op (.bfx ..) => "bfx" | .op (.bfi ..) => "bfi"
   | .op (.mla ..) => "mla" | .op (.div ..) => "div" | .op (.mull ..) => "mull"
   | .op (.adr ..) => "adr" | .op (.ldm ..) => "ldm" | .op (.stm ..) => "stm"
+  -- the fourth batch of 2026-12-21
+  | .op (.clz ..) => "clz" | .op (.ub16 ..) => "ub16" | .op (.mlal ..) => "mlal"
+  | .op (.pkh ..) => "pkh" | .op .hint => "hint" | .op (.ldl ..) => "ldl" | .tb .. => "tb"
 
 /-! ## Mutants: wrong copies of single rules (the self-test) -/
 
@@ -86,6 +89,31 @@ def effM (m : Nat) (i : Instr) (len : W) (s : St) : Option St :=
       some { t with s := fun k => if k = 2 * dm then getR t rt else t.s k, pc := next }
   -- 9: `vmsr` leaves FPSCR
   | 9, .vmsr _ => (fpCheck s).bind fun t => some { t with pc := next }
+  -- The mutants of the forms of 2026-12-21.
+  -- 10: `clz` counts one bit too many
+  | 10, .op (.clz rd rm) =>
+    let v := (getR s rm).toNat
+    some { setR s rd (BitVec.ofNat 32 (if v = 0 then 32 else 32 - Nat.log2 v)) with pc := next }
+  -- 11: a shift by a register takes the amount modulo 32
+  | 11, .op (.shr ty sf rd rn rm) =>
+    let r := shiftRg (getR s rn) ty ((getR s rm).toNat % 32) s.c
+    let t := setR s rd r.1
+    some { (if sf.sets s.it then { t with n := r.1.msb, z := decide (r.1 = 0#32), c := r.2 } else t)
+           with pc := next }
+  -- 12: `sbfx` does not extend the sign
+  | 12, .op (.bfx true rd rn lsb width) => eff (.op (.bfx false rd rn lsb width)) len s
+  -- 13: a register index is not shifted
+  | 13, .op (.ldx z sg rt rn rm _) => eff (.op (.ldx z sg rt rn rm 0)) len s
+  -- 14: `stm` without the writeback
+  | 14, .op (.stm rn regs _) => eff (.op (.stm rn regs false)) len s
+  -- 15: a table branch does not double the entry
+  | 15, .tb rm half =>
+    let a := s.pc + 4#32 + (if half then getR s rm <<< 1 else getR s rm)
+    some { s with pc := s.pc + 4#32 + rdn s.mem a (if half then .h else .b) }
+  -- 16: `smull` multiplies as `umull`
+  | 16, .op (.mull true rdlo rdhi rn rm) => eff (.op (.mull false rdlo rdhi rn rm)) len s
+  -- 17: a load with writeback always reads at the new address
+  | 17, .op (.ldw z sg _ rt rn off) => eff (.op (.ldw z sg true rt rn off)) len s
   | _, _ => eff i len s
 
 /-- `execI` over `effM`; mutant 6 does not advance ITSTATE over an

@@ -21,6 +21,7 @@ def PcAfter (i : Instr) (len : W) (s t : St) : Prop :=
   | .bl off => t.pc = s.pc + 4#32 + off
   | .cbz _ _ off => t.pc = s.pc + 4#32 + off ∨ t.pc = s.pc + len
   | .bx _ => True
+  | .tb _ _ => True
   | .poppc _ => True
   | .ldrpc _ => True
   | _ => t.pc = s.pc + len
@@ -31,6 +32,7 @@ theorem eff_pc (i : Instr) (len : W) (s t : St) (h : eff i len s = some t) :
   | it fc m => unfold eff at h; exact absurd h (by simp)
   | bcond c off => unfold eff at h; exact absurd h (by simp)
   | bx rm => exact True.intro
+  | tb rm half => exact True.intro
   | poppc r => exact True.intro
   | ldrpc m => exact True.intro
   | vpush d regs =>

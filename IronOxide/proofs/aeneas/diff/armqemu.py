@@ -26,7 +26,10 @@ A_MSR_PSP, A_MSR_BASEPRI, A_MSR_CONTROL, A_MSR_PRIMASK, A_MSR_FAULTMASK = 0x400,
 A_STR, A_SVC, A_BXLR, A_NOPS = 0x420, 0x424, 0x428, 0x430
 V_SVC, V_NMI, V_PENDSV, V_HARD = 0x501, 0x541, 0x581, 0x5C1
 REG_XPSR, REG_D0, REG_FPSCR, REG_MSP = 25, 26, 42, 43
-WIN = 1100
+# the window round SP that is compared and restored: as wide as armdiff.py's
+# (1100 until 2026-12-21; the loads and stores through a register of that
+# day are placed up to 0x1000 from SP, with up to 60 bytes written)
+WIN = D.WIDE
 
 
 def image():
@@ -60,6 +63,10 @@ class Gdb:
             except OSError:
                 time.sleep(0.1)
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # a step the emulator never reports back from (2026-12-21) is taken
+        # as the emulator having ended: the caller starts a new one and
+        # records the state
+        self.s.settimeout(20)
         self.buf = b""
         self.noack = False
         self.cmd("QStartNoAckMode")
@@ -71,7 +78,10 @@ class Gdb:
         self.s.sendall(b"$" + data + b"#" + b"%02x" % (sum(data) & 0xFF))
         while True:
             while b"#" not in self.buf or len(self.buf) < self.buf.index(b"#") + 3:
-                d = self.s.recv(65536)
+                try:
+                    d = self.s.recv(65536)
+                except socket.timeout:
+                    raise EOFError
                 if not d:
                     raise EOFError
                 self.buf += d
@@ -355,6 +365,8 @@ def cmd_instr(a):
                             q.set_fp(st["s"])
                         q.msr_all(st["psp"], st["basepri"], st["control"], st["primask"], st["faultmask"])
                         q.wm(st["pc"], struct.pack("<HH", h1, h2))
+                        for ca, cb in D.code_reads(form, h1, h2, st):
+                            q.wm(ca, cb)
                         q.setregs(st["r"] + [st["sp"], st["lr"], st["pc"],
                                              xpsr_of(st["nzcv"], st["it"], 0, st["q"])])
                         # the state as the emulator holds it is the model's input

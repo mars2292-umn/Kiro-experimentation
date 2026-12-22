@@ -21,8 +21,9 @@ the machine of `Sched/Arm.lean`, from what is known of the instruction:
   executed at the instruction's address is a call or a return, or leaves
   the PC outside the body, or leaves it at an instruction `j` of the list
   with `Pass i j`. In particular an instruction that goes to the next
-  address is not one the check took to stop (`fall_not_stops`): a `tbb`
-  and `udf` have no instruction in the semantics, a conditional branch
+  address is not one the check took to stop (`fall_not_stops`): `udf` has
+  no instruction in the semantics, a table branch is excluded (its step
+  is `MRun.table`), a conditional branch
   has not the unconditional encodings, and nothing else is read as a
   transfer of control (`TargetAgrees`'s last clause, `NotCtl`).
 - `step_spc`: such a step changes SP as `SpStepC` says, an increment
@@ -48,9 +49,17 @@ theorem decode16_tbb_none (h : Nat) (hh : h = 59615) : Arm.decode16 h = none := 
   unfold Arm.decode16
   ifs
 
-theorem decode32_tbb_none (a b : Nat) (ha : a = 59615) : Arm.decode32 a b = none := by
+/-- 1110 1000 1101 1111 is a table branch on the PC or nothing (until the
+fourth batch of 2026-12-21 the semantics had no table branch and this
+said `none`). -/
+theorem decode32_tbb_of (a b : Nat) (ha : a = 59615) :
+    Arm.decode32 a b = none ∨ ∃ rm half, Arm.decode32 a b = some (.tb rm half) := by
   unfold Arm.decode32
   ifs
+  repeat' split
+  all_goals first
+    | exact Or.inl rfl
+    | exact Or.inr ⟨_, _, rfl⟩
 
 /-- A halfword 11100... is the unconditional branch. -/
 theorem decode16_b_of (h : Nat) (hh : h / 2048 = 28) : ∃ off, Arm.decode16 h = some (.b off) := by
@@ -70,18 +79,20 @@ theorem and_FF00 (x : Nat) (hx : x < 65536) : x &&& 65280 = x / 256 * 256 := by 
 /-! ## An instruction that can go to the next address does not stop -/
 
 /-- An instruction whose operation can leave the PC at the next address:
-not `b`, `bl`, `bx` or a return that loads the PC from the stack. -/
+not `b`, `bl`, `bx`, a return that loads the PC from the stack or a table
+branch. -/
 def Falls (i : Arm.Instr) : Prop :=
   (∀ off, i ≠ .b off) ∧ (∀ off, i ≠ .bl off) ∧ (∀ rm, i ≠ .bx rm) ∧
-  (∀ r, i ≠ .poppc r) ∧ ∀ m, i ≠ .ldrpc m
+  (∀ r, i ≠ .poppc r) ∧ (∀ m, i ≠ .ldrpc m) ∧ ∀ rm half, i ≠ .tb rm half
 
 /-- What the reading of such an instruction is: no transfer of control,
 or the branch of a conditional branch, or a `cbz`'s. -/
 theorem falls_reading {i : Arm.Instr} {e : AEff} {pc : Nat} (hf : Falls i)
     (h : TargetAgrees e i pc) :
     NotCtl e ∨ ((∃ t, e = .branch t) ∧ ∃ c off, i = .bcond c off) ∨ ∃ t, e = .cbranch t := by
-  obtain ⟨f1, f2, f3, f4, f5⟩ := hf
+  obtain ⟨f1, f2, f3, f4, f5, f6⟩ := hf
   cases i
+  case tb rm half => exact absurd rfl (f6 rm half)
   case b off => exact absurd rfl (f1 off)
   case bl off => exact absurd rfl (f2 off)
   case bx rm => exact absurd rfl (f3 rm)
@@ -168,7 +179,10 @@ theorem fall_not_stops {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     have hv : h1.val = 59615 := by rw [hk1]; rfl
     rcases hdec with ⟨hl, hd⟩ | ⟨hl, hd⟩
     · rw [decode16_tbb_none _ hv] at hd; cases hd
-    · rw [decode32_tbb_none _ _ hv] at hd; cases hd
+    · rcases decode32_tbb_of h1.val h2.val hv with hn | ⟨rm, half, hs⟩
+      · rw [hn] at hd; cases hd
+      · rw [hs] at hd
+        exact hf.2.2.2.2.2 rm half (Option.some.inj hd).symm
   case Other =>
     simp only [lift, bind_ok] at hhard
     split at hhard
@@ -249,8 +263,10 @@ def CallOrRet (i : Arm.Instr) : Prop :=
 
 theorem pcafter_next {i : Arm.Instr} {len : Arm.W} {s t : Arm.St} (hc : ¬ CallOrRet i)
     (hb : ∀ off, i ≠ .b off) (hz : ∀ nz rn off, i ≠ .cbz nz rn off)
+    (ht : ∀ rm half, i ≠ .tb rm half)
     (h : PcAfter i len s t) : t.pc = s.pc + len := by
   cases i
+  case tb rm half => exact absurd rfl (ht rm half)
   case b off => exact absurd rfl (hb off)
   case cbz nz rn off => exact absurd rfl (hz nz rn off)
   case bl off => exact absurd (Or.inl ⟨off, rfl⟩) hc
@@ -259,9 +275,11 @@ theorem pcafter_next {i : Arm.Instr} {len : Arm.W} {s t : Arm.St} (hc : ¬ CallO
   case ldrpc m => exact absurd (Or.inr (Or.inr (Or.inr ⟨m, rfl⟩))) hc
   all_goals exact h
 
-theorem falls_of {i : Arm.Instr} (hc : ¬ CallOrRet i) (hb : ∀ off, i ≠ .b off) : Falls i :=
+theorem falls_of {i : Arm.Instr} (hc : ¬ CallOrRet i) (hb : ∀ off, i ≠ .b off)
+    (ht : ∀ rm half, i ≠ .tb rm half) : Falls i :=
   ⟨hb, fun off e => hc (Or.inl ⟨off, e⟩), fun rm e => hc (Or.inr (Or.inl ⟨rm, e⟩)),
-    fun r e => hc (Or.inr (Or.inr (Or.inl ⟨r, e⟩))), fun m e => hc (Or.inr (Or.inr (Or.inr ⟨m, e⟩)))⟩
+    fun r e => hc (Or.inr (Or.inr (Or.inl ⟨r, e⟩))), fun m e => hc (Or.inr (Or.inr (Or.inr ⟨m, e⟩))),
+    ht⟩
 
 /-- **One step of the machine follows a passage of the certificate.** For
 an instruction of a list that satisfies `FlowL`, whose halfwords the
@@ -276,6 +294,7 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     {h1 h2 : U32} (hh : flow_v.halves code base (insns[i]!) = ok (h1, h2))
     {instr : Arm.Instr}
     (hdec : Decodes (insns[i]!) h1 h2 instr)
+    (hntb : ∀ rm half, instr ≠ .tb rm half)
     {s t : Arm.St} (hpc : s.pc = BitVec.ofNat 32 (insns[i]!).address.val)
     (hit : cond[i]! = false → s.it.toNat % 16 = 0)
     (hx : Arm.execI instr (BitVec.ofNat 32 (insns[i]!).len.val) s = some t) :
@@ -329,7 +348,7 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     · refine fallcase (fun hs => ?_) hnext
       exact h0 (hit hs.1)
     · refine fallcase ?_ hnext
-      refine fall_not_stops F hi hh hdec htg (falls_of hcr ?_)
+      refine fall_not_stops F hi hh hdec htg (falls_of hcr ?_ hntb)
       intro off e; rw [hins] at e; cases e
   · by_cases hb : ∃ off, instr = .b off
     · obtain ⟨off, rfl⟩ := hb
@@ -345,11 +364,11 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
         rcases hp with hp | hp
         · exact tgt tt (Or.inr hab) (by rw [hp, hpc, hbv])
         · refine fallcase ?_ hp
-          exact fall_not_stops F hi hh hdec htg (falls_of hcr (by intro o e; cases e))
+          exact fall_not_stops F hi hh hdec htg (falls_of hcr (by intro o e; cases e) hntb)
       · have hb' : ∀ off, instr ≠ .b off := fun off e => hb ⟨off, e⟩
         have hz' : ∀ nz rn off, instr ≠ .cbz nz rn off := fun nz rn off e => hz ⟨nz, rn, off, e⟩
-        refine fallcase ?_ (pcafter_next hcr hb' hz' hpa)
-        exact fall_not_stops F hi hh hdec htg (falls_of hcr hb')
+        refine fallcase ?_ (pcafter_next hcr hb' hz' hntb hpa)
+        exact fall_not_stops F hi hh hdec htg (falls_of hcr hb' hntb)
   · -- a conditional branch
     subst hins
     have ⟨tt, hab, hbv⟩ : ∃ tt, absE (insns[i]!).effect = .branch tt ∧
@@ -357,7 +376,7 @@ theorem step_follows {code : Slice U8} {base : U32} {insns : List thumb.Insn}
     rcases htk with hp | hp
     · exact tgt tt (Or.inl hab) (by rw [hp, hpc, hbv])
     · refine fallcase ?_ hp
-      exact fall_not_stops F hi hh hdec htg (falls_of hcr (by intro o e; cases e))
+      exact fall_not_stops F hi hh hdec htg (falls_of hcr (by intro o e; cases e) hntb)
 
 /-- **And changes SP as the certificate's weights take it to**: `SpStepC`,
 for an instruction other than `it`, a conditional branch and the two
