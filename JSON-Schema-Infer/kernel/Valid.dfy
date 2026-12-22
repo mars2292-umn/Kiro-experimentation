@@ -359,6 +359,15 @@ module Valid {
     assert OfType(name).keywords.type_.value[0] == name;
   }
 
+  // Inside any document that can evaluate it, it says what it says alone.
+  lemma OfTypeSame(root: Root, name: string, v: Json, o: Oracles)
+    requires Evaluable(root, map[], 0, OfType(name))
+    ensures Refs(OfType(name), false) == {}
+    ensures Holds(root, map[], 0, OfType(name), v, o) <==> Accepts(OfType(name), v, o)
+  {
+    assert OfType(name).keywords.type_.value[0] == name;
+  }
+
   // `properties` constrains the members it names and no others; the member's
   // subschema is applied to the member's value.
   lemma ExampleProperties(o: Oracles)
@@ -476,13 +485,102 @@ module Valid {
     NoReferencesIsEvaluable(Node(EmptyKeywords.(anyOf := ExampleBranches())));
   }
 
+  // 1.0 is an integer and a number: two branches accept it.
+  lemma ExampleOneOfBoth(o: Oracles)
+    ensures var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+            Refs(s, false) == {} && !Accepts(s, Num(1.0), o)
+  {
+    var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+    var b := ExampleBranches().value;
+    NoReferencesIsEvaluable(s);
+    var r := Alone(s);
+    ChildrenWithinRank(r, map[], s, 0);
+    assert |b| == 2 && s.keywords.oneOf.value == b && b[0] == OfType("integer") && b[1] == OfType("number");
+    // What each branch says of the value, judged inside `s`.
+    ExampleBranchesAccept(o);
+    OfTypeSame(r, "integer", Num(1.0), o);
+    OfTypeSame(r, "number", Num(1.0), o);
+    assert Holds(r, map[], 0, b[0], Num(1.0), o) && Holds(r, map[], 0, b[1], Num(1.0), o);
+  }
+
+  // `oneOf` holds when the branch at `i` holds and no other does.
+  lemma OneOfByWitness(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, i: nat, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node? && s.keywords.oneOf.Schemas? && i < |s.keywords.oneOf.value|
+    requires (ChildrenWithinRank(root, ranks, s, rank); Holds(root, ranks, rank, s.keywords.oneOf.value[i], v, o))
+    requires forall j | 0 <= j < |s.keywords.oneOf.value| && j != i ::
+               (ChildrenWithinRank(root, ranks, s, rank); !Holds(root, ranks, rank, s.keywords.oneOf.value[j], v, o))
+    ensures KeywordHolds(root, ranks, rank, s, KOneOf, v, o)
+  {
+  }
+
+  // The example schema has no keyword but `oneOf`: it accepts where that holds.
+  lemma OneOfAlone(v: Json, o: Oracles)
+    ensures var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+            && Refs(s, false) == {} && Evaluable(Alone(s), map[], 0, s)
+            && (KeywordHolds(Alone(s), map[], 0, s, KOneOf, v, o) ==> Accepts(s, v, o))
+  {
+    var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+    NoReferencesIsEvaluable(s);
+    var r := Alone(s);
+    ChildrenWithinRank(r, map[], s, 0);
+    if KeywordHolds(r, map[], 0, s, KOneOf, v, o) {
+      assert Holds(r, map[], 0, s, v, o);
+    }
+  }
+
+  // 1.5 is a number and no integer: one branch accepts it.
+  lemma {:fuel Holds, 0} ExampleOneOfOne(o: Oracles)
+    ensures var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+            Refs(s, false) == {} && Accepts(s, Num(1.5), o)
+  {
+    var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+    var b := ExampleBranches().value;
+    NoReferencesIsEvaluable(s);
+    var r := Alone(s);
+    ChildrenWithinRank(r, map[], s, 0);
+    var k := s.keywords;
+    assert |b| == 2 && k.oneOf.value == b && b[0] == OfType("integer") && b[1] == OfType("number");
+    // What each branch says of the value, judged inside `s`.
+    ExampleBranchesAccept(o);
+    OfTypeSame(r, "integer", Num(1.5), o);
+    OfTypeSame(r, "number", Num(1.5), o);
+    assert !Holds(r, map[], 0, b[0], Num(1.5), o) && Holds(r, map[], 0, b[1], Num(1.5), o);
+    // The witness of `oneOf`: the branch at 1, and no other.
+    forall j | 0 <= j < |k.oneOf.value| && j != 1
+      ensures !Holds(r, map[], 0, k.oneOf.value[j], Num(1.5), o)
+    {
+      assert j == 0 && k.oneOf.value[j] == b[0];
+    }
+    OneOfByWitness(r, map[], 0, s, 1, Num(1.5), o);
+    OneOfAlone(Num(1.5), o);
+  }
+
+  // `null` is neither: no branch accepts it.
+  lemma ExampleOneOfNone(o: Oracles)
+    ensures var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+            Refs(s, false) == {} && !Accepts(s, Null, o)
+  {
+    var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
+    var b := ExampleBranches().value;
+    NoReferencesIsEvaluable(s);
+    var r := Alone(s);
+    ChildrenWithinRank(r, map[], s, 0);
+    assert |b| == 2 && s.keywords.oneOf.value == b && b[0] == OfType("integer") && b[1] == OfType("number");
+    // What each branch says of the value, judged inside `s`.
+    ExampleBranchesAccept(o);
+    OfTypeSame(r, "integer", Null, o);
+    OfTypeSame(r, "number", Null, o);
+    assert !Holds(r, map[], 0, b[0], Null, o) && !Holds(r, map[], 0, b[1], Null, o);
+  }
+
   // `oneOf` needs exactly one: 1.0 is an integer and a number, so it is rejected.
   lemma ExampleOneOf(o: Oracles)
     ensures var s := Node(EmptyKeywords.(oneOf := ExampleBranches()));
             Refs(s, false) == {} && !Accepts(s, Num(1.0), o) && Accepts(s, Num(1.5), o) && !Accepts(s, Null, o)
   {
-    ExampleBranchesAccept(o);
-    NoReferencesIsEvaluable(Node(EmptyKeywords.(oneOf := ExampleBranches())));
+    ExampleOneOfBoth(o);
+    ExampleOneOfOne(o);
+    ExampleOneOfNone(o);
   }
 
   // `allOf` needs every branch.

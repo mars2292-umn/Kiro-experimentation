@@ -288,6 +288,22 @@ def test_the_log_is_classified_into_failed_timed_out_and_over_the_limit(verify) 
     assert not run.ok
 
 
+def test_a_part_of_a_proof_cut_into_batches_belongs_to_its_declaration(verify) -> None:
+    log = LOG_HEADER + (
+        "M.Split (well-formedness),Passed,00:00:00.01,300,0\n"
+        "M.Split (correctness) (assertion batch 1),Passed,00:00:00.01,400,0\n"
+        "M.Split (correctness) (assertion batch 2),Failed,00:00:00.01,5000,0\n"
+    )
+    output = "M.dfy(12,8): Error: Verification out of resource (M.Split)\n"
+    run = verify.ProofRun(verify.parse_proof_log(log, output), 4, output, 4000)
+    assert [(proof.name, proof.declaration, proof.outcome) for proof in run.proofs] == [
+        ("M.Split (well-formedness)", "M.Split", verify.PASSED),
+        ("M.Split (correctness) (assertion batch 1)", "M.Split", verify.PASSED),
+        ("M.Split (correctness) (assertion batch 2)", "M.Split", verify.OVER_LIMIT),
+    ]
+    assert verify.failure_report(run) == ["M.Split: the proof is over the resource limit of 4000"]
+
+
 def test_the_module_report_shows_the_largest_resource_use_of_each_module(verify) -> None:
     log = LOG_HEADER + (
         "Check.CheckCorrect (correctness),Passed,00:00:00.01,9000000,0\n"

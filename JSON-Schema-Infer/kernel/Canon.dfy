@@ -99,12 +99,30 @@ module Canon {
     reveal StripEntries();
   }
 
+  // The members of the lists of a schema object are parts of it. The
+  // statement of `StrippedNode` calls this, so that the check that its own
+  // text is well formed (`StripAll` and `StripEntries` need this of their
+  // lists) is handed the fact and does not search for it.
+  lemma MembersAreParts(s: Schema)
+    requires s.Node?
+    ensures var k := s.keywords;
+            && (k.prefixItems.Schemas? ==> forall i | 0 <= i < |k.prefixItems.value| :: k.prefixItems.value[i] < s)
+            && (k.anyOf.Schemas? ==> forall i | 0 <= i < |k.anyOf.value| :: k.anyOf.value[i] < s)
+            && (k.oneOf.Schemas? ==> forall i | 0 <= i < |k.oneOf.value| :: k.oneOf.value[i] < s)
+            && (k.allOf.Schemas? ==> forall i | 0 <= i < |k.allOf.value| :: k.allOf.value[i] < s)
+            && (k.properties.Properties? ==> forall i | 0 <= i < |k.properties.value| :: k.properties.value[i].1 < s)
+            && (k.patternProperties.Patterns? ==>
+                  forall i | 0 <= i < |k.patternProperties.value| :: k.patternProperties.value[i].1 < s)
+  {
+  }
+
   // What `StripSchema` does to a schema object, field by field: the lemmas
   // below use this in place of unfolding the definition.
   lemma StrippedNode(s: Schema)
     requires s.Node?
     ensures StripSchema(s).Node?
-    ensures var k := s.keywords;
+    ensures (MembersAreParts(s);
+            var k := s.keywords;
             var k' := StripSchema(s).keywords;
             && k'.annotations == map[]
             && k'.type_ == k.type_ && k'.required == k.required && k'.enum == k.enum
@@ -130,7 +148,7 @@ module Canon {
                                else NoProperties)
             && k'.patternProperties == (if k.patternProperties.Patterns?
                                       then Patterns(StripEntries(s, k.patternProperties.value))
-                                      else NoPatterns)
+                                      else NoPatterns))
   {
   }
 
@@ -446,6 +464,7 @@ module Canon {
       var k := s.keywords;
       var t := StripSchema(s);
       StrippedNode(s);
+      MembersAreParts(s);
       if k.not.Some? {
         StripKeepsRefs(k.not.value, u);
       }
@@ -930,6 +949,7 @@ module Canon {
     var root' := Strip(root);
     var s' := StripSchema(s);
     StrippedNode(s);
+    MembersAreParts(s);
     var k := s.keywords;
     var k' := s'.keywords;
     var top := RootRank(root);
@@ -939,12 +959,31 @@ module Canon {
     ChildrenWithinRank(root', ranks, s', rank);
     PartsAreSmaller(v);
     if k.anyOf.Schemas? {
+      assert k'.anyOf == Schemas(StripAll(s, k.anyOf.value));
+      assert k'.anyOf.Schemas? && |k'.anyOf.value| == |k.anyOf.value|;
+      assert {:split_here} true;
       forall i | 0 <= i < |k.anyOf.value|
         ensures k'.anyOf.value[i] == StripSchema(k.anyOf.value[i])
         ensures SameAnswer(root, ranks, rank, k.anyOf.value[i], v, o)
       {
         StrippedAt(s, k.anyOf.value, i);
+        assert Evaluable(root, ranks, rank, k.anyOf.value[i]);
         HoldsStripped(root, ranks, rank, k.anyOf.value[i], v, o);
+      }
+      // The branch that holds on one side is the witness on the other.
+      assert {:split_here} true;
+      if KeywordHolds(root, ranks, rank, s, KAnyOf, v, o) {
+        var i :| 0 <= i < |k.anyOf.value| && Holds(root, ranks, rank, k.anyOf.value[i], v, o);
+        assert SameAnswer(root, ranks, rank, k.anyOf.value[i], v, o);
+        assert Holds(root', ranks, rank, k'.anyOf.value[i], v, o);
+        assert KeywordHolds(root', ranks, rank, s', KAnyOf, v, o);
+      }
+      assert {:split_here} true;
+      if KeywordHolds(root', ranks, rank, s', KAnyOf, v, o) {
+        var i :| 0 <= i < |k'.anyOf.value| && Holds(root', ranks, rank, k'.anyOf.value[i], v, o);
+        assert SameAnswer(root, ranks, rank, k.anyOf.value[i], v, o);
+        assert Holds(root, ranks, rank, k.anyOf.value[i], v, o);
+        assert KeywordHolds(root, ranks, rank, s, KAnyOf, v, o);
       }
     }
   }
@@ -1719,14 +1758,23 @@ module Canon {
       invariant 0 <= j <= |s|
       invariant Insert(less, x, s) == s[..j] + Insert(less, x, s[j..])
     {
-      assert s[j..][1..] == s[j + 1..];
+      ghost var rest := s[j..];
+      assert |rest| > 0 && rest[0] == s[j];
+      assert Insert(less, x, rest) == [s[j]] + Insert(less, x, rest[1..]);
+      assert rest[1..] == s[j + 1..];
       assert s[..j + 1] == s[..j] + [s[j]];
+      assert s[..j] + ([s[j]] + Insert(less, x, s[j + 1..])) == (s[..j] + [s[j]]) + Insert(less, x, s[j + 1..]);
       j := j + 1;
     }
+    ghost var rest := s[j..];
     if j < |s| && x == s[j] {
+      assert rest[0] == x && Insert(less, x, rest) == rest;
       assert s[..j] + s[j..] == s;
       return s;
     }
+    assert |rest| == 0 || (rest[0] == s[j] && x != rest[0] && less(x, rest[0]));
+    assert Insert(less, x, rest) == [x] + rest;
+    assert s[..j] + [x] + rest == s[..j] + ([x] + rest);
     return s[..j] + [x] + s[j..];
   }
 
@@ -3332,6 +3380,7 @@ module Canon {
           CanonicalEntryAt(s, entries, p);
           HoldsCanonical(root, ranks, top, entries[p].1, v.members[m].1, o);
         }
+        assert KeywordHolds(root', ranks, rank, s', KProperties, v, o);
       }
       if KeywordHolds(root', ranks, rank, s', KProperties, v, o) {
         forall m, p | 0 <= m < |v.members| && 0 <= p < |entries| && v.members[m].0 == k.properties.value[p].0
@@ -3340,6 +3389,7 @@ module Canon {
           CanonicalEntryAt(s, entries, p);
           HoldsCanonical(root, ranks, top, entries[p].1, v.members[m].1, o);
         }
+        assert KeywordHolds(root, ranks, rank, s, KProperties, v, o);
       }
     }
   }
@@ -3371,6 +3421,7 @@ module Canon {
           CanonicalEntryAt(s, entries, p);
           HoldsCanonical(root, ranks, top, entries[p].1, v.members[m].1, o);
         }
+        assert KeywordHolds(root', ranks, rank, s', KPatternProperties, v, o);
       }
       if KeywordHolds(root', ranks, rank, s', KPatternProperties, v, o) {
         forall m, p | 0 <= m < |v.members| && 0 <= p < |entries| && Matches(o, k.patternProperties.value[p].0, v.members[m].0)
@@ -3379,6 +3430,7 @@ module Canon {
           CanonicalEntryAt(s, entries, p);
           HoldsCanonical(root, ranks, top, entries[p].1, v.members[m].1, o);
         }
+        assert KeywordHolds(root, ranks, rank, s, KPatternProperties, v, o);
       }
     }
   }

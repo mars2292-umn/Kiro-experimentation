@@ -1381,34 +1381,74 @@ module Widen {
     Mono(c, rank, rank', s, s'.keywords.allOf.value[j], v, o);
   }
 
+  // The three facts `AnyOfPair` needs, each stated alone so that its proof
+  // sees nothing else of the schema objects.
+  lemma {:fuel Holds, 0} {:fuel Walk, 0} {:fuel Refs, 0} {:fuel Hidden, 0} OldBranchesOk(c: Sides, rank: nat, s: Schema)
+    requires Linked(c) && OldOk(c, rank, s) && s.Node?
+    ensures s.keywords.anyOf.Schemas? ==> forall i | 0 <= i < |s.keywords.anyOf.value| :: OldOk(c, rank, s.keywords.anyOf.value[i])
+    ensures s.keywords.oneOf.Schemas? ==> forall i | 0 <= i < |s.keywords.oneOf.value| :: OldOk(c, rank, s.keywords.oneOf.value[i])
+  {
+    var k := s.keywords;
+    OldChildren(c, rank, s);
+    if k.anyOf.Schemas? {
+      forall i | 0 <= i < |k.anyOf.value| ensures OldOk(c, rank, k.anyOf.value[i]) { assert Listed(k.anyOf)[i] == k.anyOf.value[i]; }
+    }
+    if k.oneOf.Schemas? {
+      forall i | 0 <= i < |k.oneOf.value| ensures OldOk(c, rank, k.oneOf.value[i]) { assert Listed(k.oneOf)[i] == k.oneOf.value[i]; }
+    }
+  }
+
+  lemma {:fuel Holds, 0} {:fuel Walk, 0} {:fuel Refs, 0} {:fuel Hidden, 0} NewAnyOfBranchOk(c: Sides, rank': nat, s': Schema, i: nat)
+    requires Linked(c) && NewOk(c, rank', s') && s'.Node? && s'.keywords.anyOf.Schemas? && i < |s'.keywords.anyOf.value|
+    ensures NewOk(c, rank', s'.keywords.anyOf.value[i])
+  {
+    ChildrenWithinRank(c.r', c.ranks', s', rank');
+  }
+
+  lemma {:fuel Walk, 0} {:fuel Refs, 0} {:fuel Hidden, 0} BranchKeywordsHold(root: Root, ranks: map<string, nat>, rank: nat, s: Schema, v: Json, o: Oracles)
+    requires Evaluable(root, ranks, rank, s) && s.Node? && Holds(root, ranks, rank, s, v, o)
+    ensures KeywordHolds(root, ranks, rank, s, KAnyOf, v, o) && KeywordHolds(root, ranks, rank, s, KOneOf, v, o)
+  {
+    HoldsGivesSame(root, ranks, rank, s, v, o);
+  }
+
+  // The old branch that holds and the new `anyOf` branch at its place: the
+  // old one is of the old `anyOf`, or of the old `oneOf`, of which exactly
+  // one held. No induction here; `AnyOfMono` applies it to the pair.
+  lemma {:fuel Holds, 0} {:fuel Walk, 0} {:fuel Refs, 0} {:fuel Hidden, 0} AnyOfPair(c: Sides, rank: nat, rank': nat, s: Schema, s': Schema, v: Json, o: Oracles)
+    returns (i: nat, g: Schema)
+    requires Step(c, rank, rank', s, s', v, o) && s'.keywords.anyOf.Schemas?
+    ensures i < |s'.keywords.anyOf.value|
+    ensures OldOk(c, rank, g) && NewOk(c, rank', s'.keywords.anyOf.value[i])
+    ensures Walk(c.f, g, s'.keywords.anyOf.value[i])
+    ensures Holds(c.r, c.ranks, rank, g, v, o)
+  {
+    var k, k' := s.keywords, s'.keywords;
+    OldBranchesOk(c, rank, s);
+    BranchKeywordsHold(c.r, c.ranks, rank, s, v, o);
+    assert AnyOfOk(c.f, k, s');
+    if k.anyOf.Schemas? && PrefixWidens(c.f, s', k.anyOf.value, k'.anyOf.value) {
+      i :| 0 <= i < |k.anyOf.value| && Holds(c.r, c.ranks, rank, k.anyOf.value[i], v, o);
+      g := k.anyOf.value[i];
+    } else {
+      assert k.oneOf.Schemas? && PrefixWidens(c.f, s', k.oneOf.value, k'.anyOf.value);
+      i :| 0 <= i < |k.oneOf.value| && Holds(c.r, c.ranks, rank, k.oneOf.value[i], v, o);
+      g := k.oneOf.value[i];
+    }
+    assert Walk(c.f, g, k'.anyOf.value[i]);
+    NewAnyOfBranchOk(c, rank', s', i);
+  }
+
   lemma {:fuel Holds, 0} {:fuel Walk, 0} {:fuel Refs, 0} {:fuel Hidden, 0} AnyOfMono(c: Sides, rank: nat, rank': nat, s: Schema, s': Schema, v: Json, o: Oracles)
     requires Step(c, rank, rank', s, s', v, o)
     ensures KeywordHolds(c.r', c.ranks', rank', s', KAnyOf, v, o)
     decreases Size(v), rank + rank', s', 0, 0
   {
-    var k, k' := s.keywords, s'.keywords;
+    var k' := s'.keywords;
     if k'.anyOf.Schemas? {
-      assert Listed(k.allOf) == (if k.allOf.Schemas? then k.allOf.value else []);
-      assert Listed(k.anyOf) == (if k.anyOf.Schemas? then k.anyOf.value else []);
-      assert Listed(k.oneOf) == (if k.oneOf.Schemas? then k.oneOf.value else []);
-      OldChildren(c, rank, s);
-      ChildrenWithinRank(c.r', c.ranks', s', rank');
-      HoldsGivesSame(c.r, c.ranks, rank, s, v, o);
-      assert KeywordHolds(c.r, c.ranks, rank, s, KAnyOf, v, o);
-      assert KeywordHolds(c.r, c.ranks, rank, s, KOneOf, v, o);
-      assert AnyOfOk(c.f, k, s');
-      if k.anyOf.Schemas? && PrefixWidens(c.f, s', k.anyOf.value, k'.anyOf.value) {
-        var i :| 0 <= i < |k.anyOf.value| && Holds(c.r, c.ranks, rank, k.anyOf.value[i], v, o);
-        assert Listed(k.anyOf)[i] == k.anyOf.value[i];
-        Mono(c, rank, rank', k.anyOf.value[i], k'.anyOf.value[i], v, o);
-      } else {
-        assert k.oneOf.Schemas? && PrefixWidens(c.f, s', k.oneOf.value, k'.anyOf.value);
-        var i :| 0 <= i < |k.oneOf.value| && Holds(c.r, c.ranks, rank, k.oneOf.value[i], v, o);
-        assert Listed(k.oneOf)[i] == k.oneOf.value[i];
-        assert OldOk(c, rank, k.oneOf.value[i]);
-        assert Walk(c.f, k.oneOf.value[i], k'.anyOf.value[i]);
-        Mono(c, rank, rank', k.oneOf.value[i], k'.anyOf.value[i], v, o);
-      }
+      var i, g := AnyOfPair(c, rank, rank', s, s', v, o);
+      Mono(c, rank, rank', g, k'.anyOf.value[i], v, o);
+      assert Holds(c.r', c.ranks', rank', k'.anyOf.value[i], v, o);
     }
   }
 

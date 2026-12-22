@@ -1827,8 +1827,18 @@ module Include {
     var r, k, l := Doc(w, it.left), K(it), it.left;
     ChildrenWithinRank(r, Ranks(r), it.schema, RootRank(r));
     ChildrenFit(w, it);
-    if v.Obj? {
-      forall m | 0 <= m < |v.members| ensures Size(Str(v.members[m].0)) < Size(v) { KeyIsSmaller(v, m); }
+    if v.Obj? && k.propertyNames.Some? {
+      // Member by member: the key is smaller than the object, and the item
+      // made of `propertyNames` accepts it exactly when the keyword's own
+      // clause holds of it.
+      var p := k.propertyNames.value;
+      assert Fits(w, Item(l, p));
+      forall m | 0 <= m < |v.members|
+        ensures Size(Str(v.members[m].0)) < Size(v)
+        ensures Accepts(w, Item(l, p), Str(v.members[m].0)) <==> Holds(r, Ranks(r), RootRank(r), p, Str(v.members[m].0), w.o)
+      {
+        KeyIsSmaller(v, m);
+      }
     }
   }
 
@@ -3015,6 +3025,14 @@ module Include {
     AllAcceptConcat(w, lists, v);
   }
 
+  // Where member `j` of a list without its member `i` was in the list.
+  lemma WithoutAt<T>(xs: seq<T>, i: nat, j: nat) returns (b: nat)
+    requires i < |xs| && j < |xs[..i] + xs[i + 1..]|
+    ensures b < |xs| && b != i && (xs[..i] + xs[i + 1..])[j] == xs[b]
+  {
+    b := if j < i then j else j + 1;
+  }
+
   lemma NoneButSound(w: World, l: bool, branches: seq<Schema>, owner: Schema, i: nat, v: Json)
     requires i < |branches| && OnlyBranch(w, l, branches, i, v) && Fits(w, Item(l, owner))
     requires forall j | 0 <= j < |branches| :: Refs(branches[j], false) <= Refs(owner, false)
@@ -3029,13 +3047,17 @@ module Include {
       forall name | name in Refs(s, false) ensures name in Refs(owner, false) {
         OwnRef(s, name);
         var j :| 0 <= j < |rest| && name in Refs(rest[j], false);
-        assert rest[j] == if j < i then branches[j] else branches[j + 1];
+        var b := WithoutAt(branches, i, j);
+        assert name in Refs(branches[b], false);
       }
       FitsWithFewerRefs(w, l, owner, s);
       if Accepts(w, Item(l, s), v) {
         Says(w, Item(l, s), v);
+        assert AnyOfFact(w, l, s.keywords, v);
         var j :| 0 <= j < |rest| && Accepts(w, Item(l, rest[j]), v);
-        assert rest[j] == if j < i then branches[j] else branches[j + 1];
+        var b := WithoutAt(branches, i, j);
+        assert Accepts(w, Item(l, branches[b]), v) && b != i;
+        assert false;
       }
       NegatedSound(w, l, s, v);
     }

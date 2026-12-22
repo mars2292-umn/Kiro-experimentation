@@ -433,7 +433,9 @@ def parse_proof_log(log: str, output: str) -> tuple[Proof, ...]:
         raise ValueError(f"the Dafny proof log lacks the columns {missing}")
     for row in reader:
         name = row["TestResult.DisplayName"]
-        declaration = re.sub(r"\s*\([^()]*\)$", "", name)
+        # A proof Dafny cut into parts is named with the part after the kind:
+        # "M.L (correctness) (assertion batch 3)".
+        declaration = re.sub(r"(\s*\([^()]*\))+$", "", name)
         if row["TestResult.Outcome"] == "Passed":
             outcome = PASSED
         elif declaration in over:
