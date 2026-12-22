@@ -92,8 +92,16 @@ pub struct Endpoint {
     pub payload_bytes: u64,
     /// (task id, arrival releases the Task) per role, in order.
     pub roles: Vec<(String, bool)>,
-    /// Per role: whether it declares a validation function (R42.4).
-    pub validating: Vec<bool>,
+    /// Per role: the labels it declares a validation function for (R42.4),
+    /// `None` for the payload of the plain form.
+    pub validated: Vec<Vec<Option<String>>>,
+    /// Per role: its name in the Endpoint's declaration.
+    pub role_names: Vec<String>,
+    /// The Endpoint has a Protocol (its roles' local types are in
+    /// `projections`); otherwise it is of the plain form.
+    pub protocol: bool,
+    /// (role name, its local type as the Task_Model renders it).
+    pub projections: Vec<(String, String)>,
     pub storage_offset: u64,
 }
 
@@ -268,18 +276,27 @@ impl Model {
         for (i, e) in json.get("endpoints").and_then(|e| e.as_array()).map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
             let eat = format!("endpoints[{i}]");
             let mut roles = Vec::new();
-            let mut validating = Vec::new();
+            let mut validated = Vec::new();
+            let mut role_names = Vec::new();
             for (j, r) in e.get("roles").and_then(|r| r.as_array()).map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
                 let rat = format!("{eat}.roles[{j}]");
                 roles.push((str_of(r, "task", &rat)?, bool_of(r, "release", &rat)?));
-                validating.push(r.get("validate").and_then(|v| v.as_array()).is_some_and(|a| !a.is_empty()));
+                validated.push(r.get("validate").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.get("label").and_then(|l| l.as_str()).map(str::to_string)).collect()).unwrap_or_default());
+                role_names.push(r.get("role").and_then(|v| v.as_str()).unwrap_or("").to_string());
             }
             endpoints.push(Endpoint {
                 id: str_of(e, "id", &eat)?,
                 capacity: u64_of(e, "capacity", &eat)?,
                 payload_bytes: u64_of(e, "payload_bytes", &eat)?,
                 roles,
-                validating,
+                validated,
+                role_names,
+                protocol: e.get("protocol").is_some_and(|p| !p.is_null()),
+                projections: e
+                    .get("projections")
+                    .and_then(|p| p.as_array())
+                    .map(|a| a.iter().filter_map(|p| Some((p.get("role")?.as_str()?.to_string(), p.get("local_type")?.as_str()?.to_string()))).collect())
+                    .unwrap_or_default(),
                 storage_offset: e.get("storage_offset").and_then(|v| v.as_u64()).unwrap_or(0),
             });
         }

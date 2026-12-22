@@ -785,6 +785,137 @@ pub fn check_binary(m: &Model, img: &Image, tables_len: usize, t: &Tables, out: 
     }
 }
 
+/// The receives of a local type as the Task_Model renders it
+/// (`rec X.T`, `peer!{L(p).T, ..}`, `peer?{L(p).T, ..}`, `end`, a
+/// recursion variable): (the sending role's name, the label, whether the
+/// message has a payload), one entry per branch of each receive. A text
+/// that is not of this form is refused.
+pub fn receives_of(text: &str) -> Result<Vec<(String, String, bool)>, String> {
+    fn ident(s: &[u8], at: &mut usize) -> Option<String> {
+        let start = *at;
+        while *at < s.len() && (s[*at].is_ascii_alphanumeric() || s[*at] == b'_') {
+            *at += 1;
+        }
+        (*at > start).then(|| String::from_utf8_lossy(&s[start..*at]).into_owned())
+    }
+    fn take(s: &[u8], at: &mut usize, c: u8) -> Result<(), String> {
+        if s.get(*at) == Some(&c) {
+            *at += 1;
+            Ok(())
+        } else {
+            Err(format!("`{}` expected at byte {}", c as char, *at))
+        }
+    }
+    fn ty(s: &[u8], at: &mut usize, depth: u32, out: &mut Vec<(String, String, bool)>) -> Result<(), String> {
+        if depth > 64 {
+            return Err("nested more than 64 deep".to_string());
+        }
+        let name = ident(s, at).ok_or_else(|| format!("a name expected at byte {}", *at))?;
+        if name == "rec" && s.get(*at) == Some(&b' ') {
+            *at += 1;
+            ident(s, at).ok_or_else(|| format!("a recursion variable expected at byte {}", *at))?;
+            take(s, at, b'.')?;
+            return ty(s, at, depth + 1, out);
+        }
+        let receive = match s.get(*at) {
+            Some(b'!') => false,
+            Some(b'?') => true,
+            // `end` or a recursion variable.
+            _ => return Ok(()),
+        };
+        *at += 1;
+        take(s, at, b'{')?;
+        loop {
+            let label = ident(s, at).ok_or_else(|| format!("a label expected at byte {}", *at))?;
+            take(s, at, b'(')?;
+            let start = *at;
+            let mut open = 1u32;
+            while open > 0 {
+                match s.get(*at) {
+                    Some(b'(') => open += 1,
+                    Some(b')') => open -= 1,
+                    Some(_) => {}
+                    None => return Err("a payload without its closing parenthesis".to_string()),
+                }
+                *at += 1;
+            }
+            let payload = *at - 1 > start;
+            if receive {
+                out.push((name.clone(), label, payload));
+            }
+            take(s, at, b'.')?;
+            ty(s, at, depth + 1, out)?;
+            if s.get(*at) == Some(&b',') {
+                *at += 1;
+                take(s, at, b' ')?;
+            } else {
+                break;
+            }
+        }
+        take(s, at, b'}')
+    }
+    let s = text.as_bytes();
+    let (mut at, mut out) = (0usize, Vec::new());
+    ty(s, &mut at, 0, &mut out)?;
+    if at != s.len() {
+        return Err(format!("text after the type at byte {at}"));
+    }
+    Ok(out)
+}
+
+/// R42.4 (audit finding 2 of 2026-11-13; restated 2026-12-22 after the
+/// audit of 2026-12-20, M2): `validates[r][f]`, the edges on which the
+/// Kernel accepts a rejection report: role `r` declares a validation
+/// function for a message it receives from role `f`, and `f` is of
+/// another Partition of lower Criticality_Level. Recomputed from the
+/// Task_Model alone: the Partitions and levels by its indices, and what a
+/// role receives from whom by the plain form's rule (two roles, each
+/// receives the payload from the other) or, for a Protocol, by the role's
+/// own local type as the model renders it (`receives_of`). Until
+/// 2026-12-22 the flag was computed as the Generator computed it before
+/// its change of 2026-12-21, for every such `f` once `r` declared any
+/// function, and the two tools disagreed on an Endpoint whose validating
+/// role receives nothing with a payload from one of its lower peers.
+pub fn validation_edges(m: &Model, e: &crate::model::Endpoint) -> Result<Vec<Vec<bool>>, String> {
+    let part_of = |r: usize| e.roles.get(r).and_then(|(task, _)| m.task_index(task)).and_then(|t| m.partition_index(&m.tasks[t].partition));
+    // Per role: (label, the sender's role index) of what it receives with a payload.
+    let mut received: Vec<Vec<(Option<String>, usize)>> = Vec::new();
+    for r in 0..e.roles.len() {
+        let mut row = Vec::new();
+        if !e.protocol {
+            if e.roles.len() == 2 {
+                row.push((None, 1 - r));
+            }
+        } else if e.validated.get(r).is_some_and(|v| !v.is_empty()) {
+            let name = e.role_names.get(r).map(String::as_str).unwrap_or("");
+            let text = e.projections.iter().find(|(role, _)| role == name).map(|(_, t)| t.as_str()).ok_or_else(|| format!("Endpoint `{}`: role `{name}` declares a validation function and the Task_Model has no local type of it", e.id))?;
+            for (from, label, payload) in receives_of(text).map_err(|why| format!("Endpoint `{}`: the local type of role `{name}` is not read ({why})", e.id))? {
+                let f = e.role_names.iter().position(|n| *n == from).ok_or_else(|| format!("Endpoint `{}`: the local type of role `{name}` receives from `{from}`, which is no role of the Endpoint", e.id))?;
+                if payload {
+                    row.push((Some(label), f));
+                }
+            }
+        }
+        received.push(row);
+    }
+    let mut out = Vec::new();
+    for r in 0..image::MAX_ROLES {
+        let mut row = Vec::new();
+        for f in 0..image::MAX_ROLES {
+            row.push(match (part_of(r), part_of(f)) {
+                (Some(pr), Some(pf)) => {
+                    pr != pf
+                        && m.partitions[pr].level < m.partitions[pf].level
+                        && received.get(r).is_some_and(|got| got.iter().any(|(label, from)| *from == f && e.validated.get(r).is_some_and(|v| v.contains(label))))
+                }
+                _ => false,
+            });
+        }
+        out.push(row);
+    }
+    Ok(out)
+}
+
 /// R26.4 for the Endpoint table (task 21.2): the Kernel's table against
 /// the Task_Model's Endpoints, recomputed independently: each capacity and
 /// payload as declared, the role Tasks and their Partitions by the model's
@@ -800,20 +931,13 @@ pub fn expected_endpoints(m: &Model) -> Result<(Vec<image::EndpointCfg>, u32), S
             return Err(format!("Endpoint `{}`: {} roles", e.id, e.roles.len()));
         }
         let part_of = |r: usize| e.roles.get(r).and_then(|(task, _)| m.task_index(task)).and_then(|t| m.partition_index(&m.tasks[t].partition));
-        let (mut tasks, mut partitions, mut release, mut validates) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut tasks, mut partitions, mut release) = (Vec::new(), Vec::new(), Vec::new());
+        let validates = validation_edges(m, e)?;
         for r in 0..image::MAX_ROLES {
             let ti = e.roles.get(r).and_then(|(task, _)| m.task_index(task));
             tasks.push(ti.map_or(255, |t| t as u8));
             partitions.push(part_of(r).map_or(255, |p| p as u8));
             release.push(e.roles.get(r).is_some_and(|(_, release)| *release));
-            let mut row = Vec::new();
-            for f in 0..image::MAX_ROLES {
-                row.push(match (part_of(r), part_of(f)) {
-                    (Some(pr), Some(pf)) => e.validating.get(r).copied().unwrap_or(false) && pr != pf && m.partitions[pr].level < m.partitions[pf].level,
-                    _ => false,
-                });
-            }
-            validates.push(row);
         }
         out.push(image::EndpointCfg {
             capacity: u8::try_from(e.capacity).map_err(|_| format!("Endpoint `{}`: capacity {}", e.id, e.capacity))?,
@@ -914,19 +1038,17 @@ pub fn check_endpoints(m: &Model, img: &Image, table: &[image::EndpointCfg], sto
                 }
             }
         }
-        // R42.4 (audit finding 2, 2026-11-13): the Kernel accepts a rejection
-        // report of role r against role f exactly where r declares a
-        // validation function and f is of another Partition of lower
-        // Criticality_Level, recomputed from the model's Partitions.
-        let part_of = |r: usize| e.roles.get(r).and_then(|(task, _)| m.task_index(task)).and_then(|t| m.partition_index(&m.tasks[t].partition));
-        for r in 0..4 {
-            for f in 0..4 {
-                let want = match (part_of(r), part_of(f)) {
-                    (Some(pr), Some(pf)) => e.validating.get(r).copied().unwrap_or(false) && pr != pf && m.partitions[pr].level < m.partitions[pf].level,
-                    _ => false,
-                };
-                out.mismatch(item(&format!("validates[{r}][{f}]")), want, c.validates[r][f]);
+        // R42.4: the Kernel accepts a rejection report of role r against
+        // role f exactly on the edges of `validation_edges`.
+        match validation_edges(m, e) {
+            Ok(edges) => {
+                for r in 0..4 {
+                    for f in 0..4 {
+                        out.mismatch(item(&format!("validates[{r}][{f}]")), edges[r][f], c.validates[r][f]);
+                    }
+                }
             }
+            Err(why) => out.require(item("validates"), false, "validation edges the Task_Model's values give", why),
         }
         // Checked (the audit of 2026-12-05, finding 56; until 2026-12-06 a
         // capacity and a payload whose product exceeds 64 bits made this
@@ -1100,6 +1222,60 @@ mod tests {
 
     fn demo() -> Model {
         Model::parse(&serde_json::from_str(DEMO).unwrap()).unwrap()
+    }
+
+    /// R42.4 (2026-12-22; audit of 2026-12-20, M2): the receives of a
+    /// local type are read from its text, and a rejection report is
+    /// accepted only against a role that sends the validating role a
+    /// message it validates. The demo's `triangle`: `ctl` validates `Ack`,
+    /// which `sink` sends it, so the edge is `ctl` against `sink` and not
+    /// against `mid`, which sends `ctl` nothing (the edge the rule had until
+    /// this date).
+    #[test]
+    fn r42_4_validation_edges_follow_the_senders_of_validated_labels() {
+        let got = |t: &str| receives_of(t).unwrap();
+        let r = |from: &str, label: &str, payload: bool| (from.to_string(), label.to_string(), payload);
+        assert_eq!(got("rec L.mid!{Req(u32).sink?{Ack(u32).L}, Stop().end}"), [r("sink", "Ack", true)]);
+        assert_eq!(got("rec L.ctl?{Req(u32).sink!{Fwd(u32).L}, Stop().sink!{Done().end}}"), [r("ctl", "Req", true), r("ctl", "Stop", false)]);
+        assert_eq!(got("a?{M((u8, [u16; 2])).b?{N().end}}"), [r("a", "M", true), r("b", "N", false)]);
+        assert_eq!(got("end"), []);
+        for bad in ["", "a?{M(u8.end}", "a?{M(u8).end", "a?{M(u8).end} x", "a?{(u8).end}", "rec .end", "a?{M(u8).end,N().end}"] {
+            assert!(receives_of(bad).is_err(), "`{bad}` was read");
+        }
+        let m = demo();
+        let edges = |id: &str| {
+            let e = m.endpoints.iter().find(|e| e.id == id).expect("the Endpoint");
+            let v = validation_edges(&m, e).unwrap();
+            let mut set = Vec::new();
+            for (r, row) in v.iter().enumerate() {
+                for (f, on) in row.iter().enumerate() {
+                    if *on {
+                        set.push((e.role_names[r].clone(), e.role_names[f].clone()));
+                    }
+                }
+            }
+            set
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        // `sink` validates `Fwd`, which `mid` sends it.
+        assert_eq!(edges("triangle"), [pair("ctl", "sink"), pair("sink", "mid")]);
+        assert_eq!(edges("pingpong"), [pair("ctl", "sink")]);
+        // The plain form: the one receiver that validates, against its peer.
+        assert_eq!(edges("telemetry").len(), 1);
+        // A label the role does not receive gives no edge; a local type
+        // that is absent or not read is a refusal.
+        let mut other = m.clone();
+        let t = other.endpoints.iter_mut().find(|e| e.id == "triangle").unwrap();
+        t.validated[0] = vec![Some("Fwd".to_string())];
+        assert!(validation_edges(&other, &other.endpoints.iter().find(|e| e.id == "triangle").unwrap().clone()).unwrap()[0].iter().all(|on| !on));
+        let mut absent = m.clone();
+        let t = absent.endpoints.iter_mut().find(|e| e.id == "triangle").unwrap();
+        t.projections.clear();
+        assert!(expected_endpoints(&absent).is_err());
+        let mut broken = m.clone();
+        let t = broken.endpoints.iter_mut().find(|e| e.id == "triangle").unwrap();
+        t.projections[0].1 = "rec L.mid!{Req(u32).sink?{Ack(u32).L}".to_string();
+        assert!(expected_endpoints(&broken).is_err());
     }
 
     /// The generated demo Task_Model's derived values are what this
